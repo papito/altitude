@@ -333,13 +333,16 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An Incremental backup of three assets: the original of one is damaged there, that of another is missing, and the Preview of
-     * the third is damaged. It is restored into a new server with the option to skip damaged files.
+     * An Incremental backup of three assets, whose Previews are all damaged there. The original of one is damaged too, and that
+     * of another is missing. It is restored into a new server with the option to skip damaged files. The damaged original is then
+     * copied back, and the server is started.
      *
      * Assertions:
      *
-     * The new server has every other file, and nothing of those three. A list in the Data directory has the two originals by file
-     * name, Library, ID and place, and the Preview by its path. The log warns of both numbers, and says where the list is.
+     * The new server has every other file, and none of those five. A list in the Data directory has the two originals by file
+     * name, Library, ID and place, and the Previews by their paths. The log warns of both numbers, and says where the list is.
+     *
+     * All three assets wait for their Previews. The start makes the two whose originals are there, with the bytes that they had.
      */
     val List(damaged, missing, whole) = List("beach.png", "dunes.png", "cliffs.png").map(imported(_)): @unchecked
     val destination = directory("backups")
@@ -351,10 +354,10 @@ import altitude.core.util.Sha256
     def shared(path: String): Path = backup.resolve(listed.find(_.path == path).get.storedAt).normalize
 
     val originals = List(damaged, missing).map(pathOf(Const.DataStore.FILES, _))
-    val preview = pathOf(Const.DataStore.PREVIEW, whole)
-    damage(shared(originals.head))
+    val previews = List(damaged, missing, whole).map(pathOf(Const.DataStore.PREVIEW, _))
+    val original = Files.readAllBytes(shared(originals.head))
+    (originals.head :: previews).foreach(path => damage(shared(path)))
     Files.delete(shared(originals.last))
-    damage(shared(preview))
 
     withNewServer {
       server =>
@@ -363,16 +366,22 @@ import altitude.core.util.Sha256
           .filter(_.level == Level.WARN)
           .map(_.message)
 
-        filesOf(storeOf(server)) shouldBe files -- originals - preview
+        filesOf(storeOf(server)) shouldBe files -- originals -- previews
         val list = Path.of(Altitude.dataPathOf(server), ServerRestore.LEFT_OUT)
         val lines = Files.readString(list).linesIterator.toList
         for ((asset, path) <- List(damaged, missing).zip(originals))
-          lines.filter(_.contains(asset.persistedId)).loneElement should
-            (include(asset.fileName)
-              .and(include(testContext.repository.name))
-              .and(include(s"${Const.DataStore.REPOSITORIES}/$path")))
-        lines.filter(_.contains(whole.persistedId)).loneElement should include(preview)
-        List("2", "1", list.toString).filterNot(expected => warnings.exists(_.contains(expected))) shouldBe empty
+          lines.filter(_.contains(s"${Const.DataStore.REPOSITORIES}/$path")).loneElement should
+            (include(asset.fileName).and(include(testContext.repository.name)))
+        lines should contain allElementsOf previews
+        List("2", "3", list.toString).filterNot(expected => warnings.exists(_.contains(expected))) shouldBe empty
+
+        onDatabaseOf(server)(needingPreview()) shouldBe Set(damaged, missing, whole).map(_.persistedId)
+        Files.write(storeOf(server).resolve(originals.head), original)
+        val restored = TestAltitudeApp.build(server)
+        try {
+          restored.service.preview.queueMissing()
+          eventually(filesOf(storeOf(server)) shouldBe files - originals.last - pathOf(Const.DataStore.PREVIEW, missing))
+        } finally TestAltitudeApp.shutDown(restored)
     }
   }
 
@@ -453,7 +462,8 @@ import altitude.core.util.Sha256
     val another = directory("another")
     FileUtils.cleanDirectory(storeOf(testApp.config).toFile)
     val noOriginals = mutable.Map[String, mutable.Map[String, Long]]()
-    val written = new BackupWriter(testApp, another).write(BackupFormat.Incremental, noOriginals, (_, _) => ())
+    val written =
+      new BackupWriter(testApp, another).write(BackupFormat.Incremental, leavesOutPreviews = false, noOriginals, (_, _) => ())
     withNewServer {
       server =>
         Files.delete(storeOf(server))

@@ -159,6 +159,10 @@ There are two formats, and you can restore the whole server from any Backup of e
   `files` beside them, so move or copy the whole directory, never one Backup alone.
 - **Archive** puts everything into one `.zip` file each time. You can carry that file away by itself.
 
+If you check **Leave out Previews**, Backups have far fewer files, though they take up nearly as much space. A Preview is
+the small picture that stands for a photo or a video, and a restored server makes it again from the original. Previews that
+it could not make again, such as those of External folders, are always in the Backup.
+
 Altitude keeps the latest 7 Backups unless you change the number. If a backup fails, a warning icon shows on **Settings**,
 and the Backup page says why. Altitude does not notify you in any other way, so check that page now and then.
 
@@ -290,6 +294,9 @@ you renamed is not deleted.
 ### After a restore
 
 - Everyone has to sign in again.
+- If the Backup was made without Previews, Altitude makes them again in the background. With many photos this takes a while,
+  but you can use Altitude meanwhile. The bottom of the page shows the progress, and a photo without its Preview shows an
+  hourglass. Reload the page to see new Previews.
 - Watch folders are paused, so that they do not import or delete files meant for the old server. Resume each one on the
   Import page.
 - Backups are off until an Admin saves the Backup page. The old directory is refused as long as the file

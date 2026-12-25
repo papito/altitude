@@ -45,7 +45,7 @@ class ExportService(val app: Altitude):
   protected val txManager: TransactionManager = app.txManager
 
   /** As many as the render queue has, but apart from those. All exports share them, first come, first served. */
-  private[core] val renderSlots = Semaphore(app.editRenderParallelism, true)
+  private[core] val renderSlots = Semaphore(app.renderParallelism, true)
 
   /**
    * What an export of the picked assets holds, read from one snapshot. Only live assets of the Library are taken, so none in the

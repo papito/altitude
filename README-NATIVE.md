@@ -145,9 +145,9 @@ Altitude backs itself up while it runs, the database included.
    Windows, `D:\Backups`. Choose a format and a schedule, then press **Save**. The time is in the machine's own time zone.
 3. Press **Back up now** to make the first Backup at once.
 
-[Back up](README-DOCKER.md#back-up) in the Docker guide explains the two formats, what a Backup does not hold, and why only
-you should be able to read it. Here, the files to keep with the Backups yourself are `application.conf`, if you have one, and
-the jar.
+[Back up](README-DOCKER.md#back-up) in the Docker guide explains the two formats, the option to leave out Previews, what a
+Backup does not hold, and why only you should be able to read it. Here, the files to keep with the Backups yourself are
+`application.conf`, if you have one, and the jar.
 
 You can also copy the Data directory yourself, for example with backup software that you already use. Stop the server first,
 so that the database is copied whole. On PostgreSQL, copy its database too.

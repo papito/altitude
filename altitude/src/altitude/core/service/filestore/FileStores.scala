@@ -41,7 +41,8 @@ class FileStores(app: Altitude) extends AutoCloseable:
 
   protected def http(connections: Int): SdkHttpClient = ObjectStoreService.http(connections)
 
-  private val disk = FileSystemStoreService(app)
+  /** The store of the Libraries on This server */
+  val disk: FileSystemStoreService = FileSystemStoreService(app)
 
   // Each thread uses one connection at a time: Undertow's request threads, 8 a core, then the import's threads, each of which can
   // have the Face images of another Library's asset stored by threads of their own, the checks, and 4 a core for purges, Edit

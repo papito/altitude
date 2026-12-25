@@ -52,6 +52,7 @@ import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
 import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
+import altitude.core.service.PreviewService
 import altitude.core.service.ProgressService
 import altitude.core.service.PurgePipelineService
 import altitude.core.service.RefreshPipelineService
@@ -322,8 +323,8 @@ class Altitude(
 
   final val models: ModelFiles = ModelFiles.ensure(config)
 
-  // A render decodes a whole original in floats, so Edit renders get their own, smaller pool
-  final val editRenderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
+  // A render holds a whole decoded original in memory, so renders get a smaller pool of their own
+  final val renderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
 
   val actorSystem: ActorSystem[AltitudeActorSystem.Command] =
     val dispatchers = ConfigFactory.parseString(s"""
@@ -332,10 +333,10 @@ class Altitude(
         executor = "thread-pool-executor"
         thread-pool-executor.fixed-pool-size = $importParallelism
       }
-      altitude.edit-render-dispatcher {
+      altitude.render-dispatcher {
         type = Dispatcher
         executor = "thread-pool-executor"
-        thread-pool-executor.fixed-pool-size = $editRenderParallelism
+        thread-pool-executor.fixed-pool-size = $renderParallelism
       }
     """)
     ActorSystem[AltitudeActorSystem.Command](
@@ -347,8 +348,9 @@ class Altitude(
   final val importDispatcher: ExecutionContextExecutor =
     actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.import-dispatcher"))
 
-  final val editRenderDispatcher: ExecutionContextExecutor =
-    actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.edit-render-dispatcher"))
+  /** Runs the work of every `RenderQueue` */
+  final val renderDispatcher: ExecutionContextExecutor =
+    actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.render-dispatcher"))
 
   /** Share resolutions across scan features so a stalled path uses a single in-flight call. */
   final val realPaths: RealPaths = RealPaths()
@@ -393,6 +395,7 @@ class Altitude(
     val asset: AssetService = AssetService(app)
     val assetEdit: AssetEditService = AssetEditService(app)
     val editRender: EditRenderService = EditRenderService(app)
+    val preview: PreviewService = PreviewService(app)
     val folder: FolderService = FolderService(app)
     val album: AlbumService = AlbumService(app)
     val location: LocationService = LocationService(app)
@@ -483,8 +486,10 @@ class Altitude(
     service.importPipeline.shutdown()
     refreshing.join()
     service.purgePipeline.shutdown()
-    // A render cut off, or not yet queued, is queued again at the next startup
+    // What is cut off, or not yet queued, is queued again at the next startup. Side by side, as they share a dispatcher
+    val makingPreviews = Thread.ofVirtual().start(() => service.preview.shutdown())
     service.editRender.shutdown()
+    makingPreviews.join()
     service.fileStores.close()
     // A timed-out drain may leave an embedding under way. Closing waits for it and rejects subsequent work.
     sceneEmbedder.close()

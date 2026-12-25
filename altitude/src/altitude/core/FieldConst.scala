@@ -29,6 +29,7 @@ object FieldConst:
     val DESTINATION = "destination"
     val MARKER_ID = "marker_id"
     val FORMAT = "format"
+    val LEAVES_OUT_PREVIEWS = "leaves_out_previews"
     val SCHEDULE_KIND = "schedule_kind"
     val SCHEDULE_WEEKDAY = "schedule_weekday"
     val SCHEDULE_MINUTE = "schedule_minute"
@@ -154,6 +155,7 @@ object FieldConst:
     val SIGLIP2_EMBEDDING = "siglip2_embedding"
     val SEQUENCE_ID = "sequence_id"
     val EDIT_REV = "edit_rev"
+    val NEEDS_PREVIEW = "needs_preview"
 
   object AssetEdit:
     val ASSET_ID = "asset_id"

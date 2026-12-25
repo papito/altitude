@@ -89,9 +89,10 @@ that a later version adds, as an older database does not have it yet.
 | `MigrationService.adminOf` | `account`: `id`, `username_key`, `email_key`, `password_hash`, `account_type`, `is_active` |
 | `MigrationService.assetCount` | `asset`: the number of its rows |
 | `ServerRestore.adapt` | `system`: `version`, `server_id`<br>`import_watch_folder`: `is_paused`, `status_reason`<br>`backup`: `schedule_kind`, `is_restored`, `last_started_at`, `last_ended_at`, `last_outcome`, `last_error`, `last_missing_files`<br>`asset_edit`: `rendered_version`<br>`repository`: `name`, `file_store_type` |
+| `ServerRestore.markWithoutPreview` | `asset`: `id`, `repository_id`, `is_pipeline_processed`, `is_purged`, `needs_preview` |
 | `ServerRestore.NAMES_OF_ORIGINAL` | `asset`: `id`, `repository_id`, `filename`, `is_pipeline_processed`, `is_purged`<br>`repository`: `id`, `name` |
 
-The last two belong to the Server restore, which runs them on the database it has just loaded. If the Backup is of an older
+The last three belong to the Server restore, which runs them on the database it has just loaded. If the Backup is of an older
 version, no start has migrated that database yet (**The Server restore**, [backup.md](backup.md)).
 
 ## How a Migration runs

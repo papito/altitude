@@ -79,6 +79,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       perceptualHash = row.perceptualHash.map(PerceptualHash(_)),
       sequenceId = row.sequenceId,
       editRev = row.editRev,
+      needsPreview = row.needsPreview,
       createdAt = row.createdAt.map(toLocalDateTime)
     )
 
@@ -129,6 +130,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         siglip2 = rec.get(SceneModel.Siglip2.column).flatMap(getVectorField)),
       sequenceId = Option(rec(FieldConst.Asset.SEQUENCE_ID)).map(_.toString),
       editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)),
+      needsPreview = getBooleanField(rec(FieldConst.Asset.NEEDS_PREVIEW)),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
@@ -428,6 +430,22 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql = s"SELECT ${FieldConst.Asset.OWNER_USER_ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption
       .map(_(FieldConst.Asset.OWNER_USER_ID).toString.trim)
+
+  override def getNeedingPreview: List[String] =
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.NEEDS_PREVIEW} = TRUE
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(_(FieldConst.ID).toString)
+
+  override def clearNeedsPreview(assetId: String): Int =
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.NEEDS_PREVIEW} = FALSE
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${FieldConst.Asset.IS_PURGED} = FALSE
+    """
+    updateByBySql(sql, List(RequestContext.getRepository.persistedId, assetId))
 
   override def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime] =
     if assetIds.isEmpty then return Map.empty

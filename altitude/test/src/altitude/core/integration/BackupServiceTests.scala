@@ -524,7 +524,8 @@ import altitude.core.util.Util
 
     FileUtils.deleteDirectory(storeOf(testApp.config).toFile)
     val none = mutable.Map[String, mutable.Map[String, Long]]()
-    val written = new BackupWriter(testApp, directory("another")).write(BackupFormat.Archive, none, (_, _) => ())
+    val written =
+      new BackupWriter(testApp, directory("another")).write(BackupFormat.Archive, leavesOutPreviews = false, none, (_, _) => ())
     withNewServer {
       server =>
         ServerRestore(server, written.backup.path).run()

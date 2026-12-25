@@ -1839,6 +1839,9 @@ is expected after a Server restore." and the button "Use files on this server…
   the Library’s files", with an "Open".
 - Where the Object store fails: "The files can’t be used yet: {cause}."
 
+**A Preview that is still to be made after a Server restore**, to screen readers: "The Preview is not ready yet". The cell shows
+an hourglass over the image's grey tile.
+
 **Empty results**, over the grid:
 - Browse: "No assets here"
 - Triage: "No triaged assets here"
@@ -1898,7 +1901,7 @@ all results (in new tab)" in Triage.
 
 | Where | Text |
 |---|---|
-| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets" or "Backing up the server" |
+| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets", "Restoring Previews for {library}" or "Backing up the server" |
 | Upload with no name | "Importing files" |
 | Progress in the footer | "{n}%" with a total, "{n} found" for a scan, "Copying the database" for a backup or "{n} processed" for another task without a total |
 | Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |
@@ -2434,6 +2437,8 @@ Else:
   their buckets separately."
 - Incremental: "Shares unchanged files to save time and space."
 - Archive: "Creates a single, self-contained archive."
+- Leave out Previews: "Backups contain far fewer files but take up nearly as much space. After a restore, Altitude makes the
+  Previews again in the background. Previews of External assets are always included."
 - Under Backups to keep: "Keep this many recent Backups, plus one older Backup if it’s missing fewer originals."
 - Under Time: "Server time ({time zone})"
 
@@ -2458,8 +2463,8 @@ Else:
 - A warning notice: "The backup destination shares a disk with the Data directory. Choose a separate disk."
 - Over the list: "Run the command on the empty target server before its first start. Use that server’s JAR filename, or mount
   the directory at the command’s container path in Docker."
-- After a Backup’s size: "1 missing original" or "{n} missing originals". Open the commands with "Restore commands". In place
-  of the size and the commands, "Damaged or unreadable".
+- After a Backup’s size: "1 missing original" or "{n} missing originals", then "Without Previews" where any were left out.
+  Open the commands with "Restore commands". In place of the size and the commands, "Damaged or unreadable".
 - In place of the list, an error notice: "Couldn’t list Backups. Check the drive and reload the page." or the Directory error
   of a drive that did not respond.
 
@@ -2495,8 +2500,8 @@ and is left out where it says nothing.
 - {n} originals were missing or damaged on the source server. Their Library entries were restored without the files.
   For one, use "1 original was missing …".
 - In `server-restore-left-out.txt`: "Before starting Altitude, copy any unchanged originals to their listed paths under the
-  Data directory to retain their albums, edits and people." · "Altitude rebuilds edited images on startup. Missing Previews
-  and face images stay missing."
+  Data directory to retain their albums, edits and people." · "After it starts, Altitude makes missing Previews and edited images
+  again from their originals. Missing face images and Previews of External assets stay missing."
 
 ### User Preferences
 

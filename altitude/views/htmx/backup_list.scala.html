@@ -32,7 +32,10 @@ case Right(Listing(backups, _)) => {
         <span>@includes.html.local_time(manifest.createdAt, withTime = true)</span>
         <span>@formatOf(entry.backup)</span>
         <span>@Util.humanReadableByteCount(manifest.bytes)</span>
-        <span>@if(manifest.lackedOriginals > 0) {<span class="status-chip lacking">@Util.counted(manifest.lackedOriginals, "missing original")</span>}</span>
+        <span class="marks">
+            @if(manifest.lackedOriginals > 0) {<span class="status-chip lacking">@Util.counted(manifest.lackedOriginals, "missing original")</span>}
+            @if(manifest.leftOutPreviews > 0) {<span class="status-chip">Without Previews</span>}
+        </span>
         <details id="restore-@{URLEncoder.encode(entry.backup.path.toString, UTF_8)}" hx-preserve>
             <summary>Restore commands</summary>
             <div class="commands">

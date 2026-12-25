@@ -347,7 +347,7 @@ import altitude.core.util.SearchQuery
     val slots = exports.renderSlots
     val taken = slots.drainPermits()
     try {
-      taken shouldBe testApp.editRenderParallelism
+      taken shouldBe testApp.renderParallelism
       def exporting(asset: Asset)(check: EditedFile => Any) =
         onAnotherThread(check(exports.editedFile(asset.persistedId)): Unit)
 

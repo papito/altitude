@@ -120,7 +120,7 @@ versions.
 | `src/altitude/core/routes/` | Controllers for pages in `web/`, htmx fragments in `web/partial/` and JSON APIs in `api/`. `decorators.scala` contains all gates. |
 | `src/altitude/core/service/` | Services. `scan/` contains shared Watch folder and External folder scan logic, plus scans specific to External folders. `filestore/` contains the store of each Library's files, on This server or an Object store. |
 | `src/altitude/core/dao/` | DAO traits, shared statements in `jdbc/`, engine-specific implementations in `postgres/` and `sqlite/`, and typed tables and search in `sql/`. |
-| `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge and edit-render queues, plus the import status and progress feeds |
+| `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge, edit-render and preview queues, plus the import status and progress feeds |
 | `resources/` | `migrations/<engine>/all.sql`, the config defaults (`reference.conf`, `environment.conf`), logging |
 | `views/`, `static/` | Twirl templates (edit here, never the generated copies under `out/`), JS, CSS |
 | `test/` | Unit, SQLite, PostgreSQL, Controller and Object store suites. The root `scripts/test-js/` directory contains the client module tests. |

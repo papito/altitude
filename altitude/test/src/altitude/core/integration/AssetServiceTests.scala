@@ -68,19 +68,19 @@ import altitude.core.util.Util
     testApp.service.asset.getById(foreign.persistedId).isPipelineProcessed shouldBe false
   }
 
-  test("Completing a measured asset stores its Image quality, perceptual hash and Sequence") {
+  test("Every read of an asset gives its Image quality, perceptual hash and Sequence, and whether its Preview is missing") {
 
     /**
      * Setup:
      *
      * Two assets added through the asset service and completed as an import completes them: a triaged one (only a triaged row
-     * takes a Sequence) carrying an Image quality and a perceptual hash with the high bit set, then put in a Sequence, and one
-     * carrying none of them.
+     * takes a Sequence) carrying an Image quality and a perceptual hash with the high bit set, then put in a Sequence and marked
+     * as a Server restore marks an asset without a Preview, and one with none of these.
      *
      * Assertions:
      *
-     * The metrics, the hash and the Sequence survive a read by ID, a query and the hand-written locking read; the other asset
-     * reads back with none on every path.
+     * The metrics, the hash, the Sequence and the mark survive a read by ID, a query and the hand-written locking read; the other
+     * asset reads back with none on every path.
      */
     val quality = ImageQuality(sharpness = 123.5, luminance = 0.45, clippedHighlights = 0.01, crushedShadows = 0.002, score = 87)
     val hash = PerceptualHash(Long.MinValue + 42)
@@ -90,14 +90,17 @@ import altitude.core.util.Util
     val unmeasured = testApp.service.asset.markAsCompleted(testApp.service.asset.add(testContext.makeAsset()))
     val sequenceId = BaseDao.genId
     testApp.txManager.withTransaction(testApp.DAO.asset.setSequence(Set(measured.persistedId), sequenceId)) shouldBe 1
+    testApp.txManager.withTransaction(update("UPDATE asset SET needs_preview = TRUE WHERE id = ?", measured.persistedId))
 
     def check(assets: Map[String, Asset]): Unit = {
       assets(measured.persistedId).imageQuality shouldBe Some(quality)
       assets(measured.persistedId).perceptualHash shouldBe Some(hash)
       assets(measured.persistedId).sequenceId shouldBe Some(sequenceId)
+      assets(measured.persistedId).needsPreview shouldBe true
       assets(unmeasured.persistedId).imageQuality shouldBe None
       assets(unmeasured.persistedId).perceptualHash shouldBe None
       assets(unmeasured.persistedId).sequenceId shouldBe None
+      assets(unmeasured.persistedId).needsPreview shouldBe false
     }
 
     val ids = Set(measured.persistedId, unmeasured.persistedId)

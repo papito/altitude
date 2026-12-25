@@ -35,7 +35,9 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.BackupException
 import altitude.core.Const
+import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
+import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.migration.MigrationService
 import altitude.core.transactions.TransactionManager
 import altitude.core.transactions.TransactionManager.rowsOf
@@ -88,6 +90,9 @@ object ServerRestore:
   private val NAMES_OF_ORIGINAL =
     """SELECT r.name, a.filename FROM asset a JOIN repository r ON r.id = a.repository_id
         WHERE a.id = ? AND a.is_pipeline_processed = TRUE AND a.is_purged = FALSE"""
+
+  private val COMPLETE_ASSETS =
+    "SELECT repository_id, id FROM asset WHERE is_pipeline_processed = TRUE AND is_purged = FALSE"
 
   /** A file that the Backup does not have whole. The cause is null if it could be read, but has other bytes. */
   final private class DamagedFile(cause: IOException) extends Exception(cause)
@@ -343,6 +348,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       var originals = 0
       def finish(conn: Connection): Unit =
         adapt(conn, manifest)
+        markWithoutPreview(conn, leftOut)
         if leftOut.nonEmpty then originals = listLeftOut(conn, leftOut)
       if isPostgres then loadPostgres(contents, finish, placeStore) else loadSqlite(contents, finish, placeStore)
       (originals, leftOut.size - originals)
@@ -497,7 +503,8 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     ) ++ originals ++ List(
       "",
       s"Other files, such as Previews, edited images and face images: ${others.size}",
-      "Altitude rebuilds edited images on startup. Missing Previews and face images stay missing."
+      "After it starts, Altitude makes missing Previews and edited images again from their originals. Missing face images and " +
+        "Previews of External assets stay missing."
     ) ++ others
     onDisk(Backup.writing(leftOutList)(_.write(lines.mkString("", "\n", "\n").getBytes(UTF_8))))
     originals.size
@@ -537,11 +544,12 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
             }
             madeLast.map((_, make) => make)
         }
+        // Before the vector indexes are built, as each asset that it marks would add an entry to them
+        finish(conn)
         logger.info("Building the foreign keys and the vector indexes")
         // Fits 120,000 photos, the default 30,000. A parallel build would need it in /dev/shm, which has 64 MB in a container.
         execute(conn, "SET LOCAL maintenance_work_mem = '256MB'; SET LOCAL max_parallel_maintenance_workers = 0")
         remade.foreach(execute(conn, _))
-        finish(conn)
         placeStore()
     }
 
@@ -578,6 +586,35 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       logger.warn(
         s"Backups leave out the files of Libraries on Object stores: ${elsewhere.mkString(", ")}. Set up the same Object stores in " +
           "this server's config file. Stop the original server for good, and an Admin can then have this server use those files")
+
+  /**
+   * Marks the assets that have their originals among the restored files but no Preview, for the start to make one
+   * (`PreviewService`). An original in `leftOut` counts too, as an Admin may copy it back by hand ([[LEFT_OUT]]). The marks in
+   * the Backup are cleared first, as they tell of the original server's files.
+   */
+  private def markWithoutPreview(conn: Connection, leftOut: List[Backup.StoredFile]): Unit =
+    val leftOutPaths = leftOut.map(_.path).toSet
+    def isRestored(path: String): Boolean = Files.exists(unfinishedStore.resolve(path))
+
+    execute(conn, "UPDATE asset SET needs_preview = FALSE WHERE needs_preview = TRUE")
+    val withoutPreview = rowsOf(conn, COMPLETE_ASSETS)(row => (row.getString(1), row.getString(2))).filter {
+      (libraryId, assetId) =>
+        val original = FileStoreService.nameIn(libraryId, Const.DataStore.FILES, assetId)
+        val preview =
+          FileStoreService.nameIn(libraryId, Const.DataStore.PREVIEW, assetId, AssetImage.Preview(contentKey = None).suffix)
+        (isRestored(original) || leftOutPaths(original)) && !isRestored(preview)
+    }
+    Using.resource(conn.prepareStatement("UPDATE asset SET needs_preview = TRUE WHERE id = ?")) {
+      statement =>
+        withoutPreview.foreach {
+          (_, assetId) =>
+            statement.setString(1, assetId)
+            statement.addBatch()
+        }
+        statement.executeBatch()
+    }: Unit
+    if withoutPreview.nonEmpty then
+      logger.info(s"Previews to make again in the background once the server starts: ${withoutPreview.size}")
 
   private def txManager = TransactionManager(config, None, () => None)
 

@@ -31,6 +31,7 @@ import altitude.core.Altitude
 import altitude.core.BackupException
 import altitude.core.Const
 import altitude.core.models.BackupFormat
+import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.FileSystemStoreService
 import altitude.core.util.JsonCodec
 import altitude.core.util.RelPath
@@ -43,7 +44,8 @@ object BackupWriter:
   /** `missingFiles` counts the originals that were not found whole on the disk, those that the Backup has from before too */
   final case class Written(backup: Backup, manifest: Backup.Manifest, missingFiles: Int)
 
-  // What a Library's directory in the store has. In each, a file is in the directory that its ID starts with.
+  // What a Library's directory in the store has. In each, a file is in the directory that its ID starts with. The originals come
+  // before the Previews: what was stored of them decides which Previews are left out.
   private val STORE_DIRECTORIES =
     List(Const.DataStore.FILES, Const.DataStore.PREVIEW, Const.DataStore.DISPLAY, Const.DataStore.FACES)
   private val START_OF_ID = "[0-9a-f]{2}".r
@@ -82,6 +84,9 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
   // Files of the store that could not be read, each logged once however often the store is walked
   private val leftOut = mutable.Set[Path]()
 
+  // The assets whose originals, among those that must exist, were stored whole
+  private val storedWhole = mutable.Set[String]()
+
   /** Ends the backup from another thread, wherever it is: `write` then throws. It has no effect once the Backup is complete. */
   def stop(): Unit =
     isStopped = true
@@ -92,10 +97,13 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
    * disk, so the missing ones are left. `onProgress` gets the files done and all there are, first with none done once the
    * database is copied. Files that come and go meanwhile can change the total.
    *
+   * With `leavesOutPreviews`, the Backup holds a Preview only if this call did not store the asset's original whole, as the
+   * Preview could then not be made again.
+   *
    * Whatever ends it early is a [[BackupException]], or an error that nobody expected. What it wrote is then deleted, but for the
    * complete shared files, which the next backup can use. After a stop, which cannot wait, the next backup deletes it.
    */
-  def write(format: BackupFormat, originals: Originals, onProgress: (Int, Int) => Unit): Written =
+  def write(format: BackupFormat, leavesOutPreviews: Boolean, originals: Originals, onProgress: (Int, Int) => Unit): Written =
     try
       // Creating a Library on This server makes it
       if originals.nonEmpty && !Files.isDirectory(store) then
@@ -108,7 +116,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
           val directory = Files.createDirectory(destination.resolve(name))
           createIfMissing(shared)
           val target = Incremental(directory)
-          val manifest = fill(target, createdAt, originals, onProgress)
+          val manifest = fill(target, createdAt, leavesOutPreviews, originals, onProgress)
           // The names of the shared files are on the disk before the manifest that vouches for them
           Backup.namesIn(shared).map(shared.resolve).filter(Files.isDirectory(_)).foreach(Backup.flushDirectory)
           Backup.flushDirectory(shared)
@@ -124,7 +132,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
               // Images, videos and `database.zip` are compressed already
               zip.setLevel(Deflater.NO_COMPRESSION)
               val target = Archive(zip)
-              val manifest = fill(target, createdAt, originals, onProgress)
+              val manifest = fill(target, createdAt, leavesOutPreviews, originals, onProgress)
               writeManifest(target, manifest)
               zip.finish()
               manifest
@@ -148,14 +156,19 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
     Backup.failure(s"The backup could not be written to $destination", e)
 
   /** Writes all of a Backup but its manifest, which it answers */
-  private def fill(target: Target, createdAt: Instant, originals: Originals, onProgress: (Int, Int) => Unit): Backup.Manifest =
+  private def fill(
+      target: Target,
+      createdAt: Instant,
+      leavesOutPreviews: Boolean,
+      originals: Originals,
+      onProgress: (Int, Int) => Unit): Backup.Manifest =
     val database = target.put(Backup.DATABASE)(
       DatabaseCopy(app).write(_, Backup.requireSpace(_, destination, destination.toString), () => carryOn()))
     val total = checkSpace(target)
     onProgress(0, total)
 
     val expected = countOf(originals)
-    var (done, files, bytes, lacked) = (0, 0, 0L, 0)
+    var (done, files, bytes, lacked, leftOutPreviews) = (0, 0, 0L, 0, 0)
     // By path, those with other bytes than were imported. What to list of them is known once the store is walked.
     val damaged = mutable.Map[String, Backup.StoredFile]()
     // An archive takes one file at a time, so the list waits elsewhere for the last of them
@@ -170,13 +183,15 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
             walk {
               found =>
-                target.store(found).foreach {
-                  (content, storedAt) =>
-                    // The size that was read, with the time from before the reading: a file that changed meanwhile does not match
-                    // its line, so the next Backup reads it again
-                    val line = Backup.StoredFile(found.relPath, content.size, found.modifiedAt, content.sha256, storedAt)
-                    if takeOut(originals, line) then add(line) else damaged(line.path) = line
-                }
+                if leavesOutPreviews && canBeMadeAgain(found) then leftOutPreviews += 1
+                else
+                  target.store(found).foreach {
+                    (content, storedAt) =>
+                      // The size that was read, with the time from before the reading: a file that changed meanwhile does not
+                      // match its line, so the next Backup reads it again
+                      val line = Backup.StoredFile(found.relPath, content.size, found.modifiedAt, content.sha256, storedAt)
+                      if takeOut(originals, line) then add(line) else damaged(line.path) = line
+                  }
                 done += 1
                 onProgress(done, total.max(done))
             }
@@ -189,7 +204,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
               (assetId, size) <- missing
             do
               carryOn()
-              val path = List(libraryId, Const.DataStore.FILES, assetId.take(2), assetId).mkString(RelPath.SEPARATOR)
+              val path = FileStoreService.nameIn(libraryId, Const.DataStore.FILES, assetId)
               val earlier = target.earlier(path)
               val isHeld = earlier.exists(_.size == size)
               if !isHeld then lacked += 1
@@ -204,6 +219,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
           files = files,
           bytes = bytes,
           lackedOriginals = lacked,
+          leftOutPreviews = leftOutPreviews,
           databaseSha256 = database.sha256,
           fileListSha256 = list.sha256
         )
@@ -214,17 +230,29 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
   private def countOf(originals: Originals): Int = originals.values.map(_.size).sum
 
-  /** Takes the file out of the originals, if it is one of them. False if it is, and has another size than was imported. */
+  /**
+   * Takes the file out of the originals and notes it as stored whole, if it is one of them. False if it is, and has another size
+   * than was imported.
+   */
   private def takeOut(originals: Originals, file: Backup.StoredFile): Boolean =
     file.path.split(RelPath.SEPARATOR) match
       case Array(libraryId, Const.DataStore.FILES, _, assetId) =>
         val sizes = originals.getOrElse(libraryId, mutable.Map.empty)
         val isWhole = sizes.get(assetId).forall(_ == file.size)
-        if isWhole then sizes -= assetId
+        if isWhole && sizes.remove(assetId).isDefined then storedWhole += assetId
         isWhole
       case _ => true
 
-  /** How many files there are to back up. Fails if those that `target` has to copy do not fit in the destination. */
+  /** Whether the file is a Preview, edited or not, of an asset whose original was stored whole */
+  private def canBeMadeAgain(found: Found): Boolean =
+    found.relPath.split(RelPath.SEPARATOR) match
+      case Array(_, Const.DataStore.PREVIEW, _, name) => storedWhole(FileStoreService.idIn(name))
+      case _ => false
+
+  /**
+   * How many files there are, the Previews to leave out included, as those are not known yet. Fails if the files that `target`
+   * has to copy do not fit in the destination.
+   */
   private def checkSpace(target: Target): Int =
     var total = 0
     def needed(isThere: Found => Boolean): Long =

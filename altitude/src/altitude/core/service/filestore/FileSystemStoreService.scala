@@ -50,15 +50,18 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
     try Files.deleteIfExists(directory): Unit
     catch case ex: IOException => logger.warn(s"Could not delete the directory $directory of a Library that was not created: $ex")
 
+  /** Where the asset's original is, for a decoder that opens the file itself. It may not be there. */
+  def pathOfOriginal(assetId: String): Path = pathOf(originalOf(assetId))
+
   override def openOriginal(assetId: String): OpenOriginal =
-    val file = pathOf(originalOf(assetId))
+    val file = pathOfOriginal(assetId)
     try LocalOriginal(FileChannel.open(file, StandardOpenOption.READ))
     catch
       case _: NoSuchFileException => throw NotFoundException(s"Cannot find file $file")
       case ex: IOException => throw StorageException(s"Error opening $file: $ex")
 
   override def isOriginal(assetId: String, file: Path): Boolean =
-    val original = pathOf(originalOf(assetId))
+    val original = pathOfOriginal(assetId)
     try !Files.notExists(original) && Files.isSameFile(file, original)
     catch case ex: IOException => throw StorageException(s"Cannot tell $file from $original: $ex")
 

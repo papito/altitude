@@ -107,12 +107,20 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
         // A directory added since the check may overlap this one, and no transaction may wait for a disk to tell
         val isStillValid = checked.forall(_.inUse == inUse)
         if isStillValid then
-          dao.save(destination.toString, markerId, format.get, BackupSchedule(kind.get, weekday, time), keepCount.get)
+          dao.save(
+            destination.toString,
+            markerId,
+            format.get,
+            spec.leavesOutPreviews,
+            BackupSchedule(kind.get, weekday, time),
+            keepCount.get)
         isStillValid
       }
     finally if !isStored && claimed.contains(true) then destinations.release(destination)
     if isStored then
-      logger.info(s"Saved the Backup page: ${format.get} into $destination, schedule ${kind.get}, ${keepCount.get} to keep")
+      logger.info(
+        s"Saved the Backup page: ${format.get} into $destination, Previews left out: ${spec.leavesOutPreviews}, " +
+          s"schedule ${kind.get}, ${keepCount.get} to keep")
     else checkAndStore(spec)
 
   // None names the context's Library, as the page belongs to none

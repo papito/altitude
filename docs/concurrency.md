@@ -75,6 +75,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Two people kept as different (`markAsDistinct`) | the two people, then the pair's row. Its undo (`unmarkAsDistinct`) locks neither |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
 | Edit: the revision that a render takes (`AssetEditDao.takeRev`) | the Edit alone |
+| A Preview made after a Server restore (`PreviewService.make`) | the asset alone, once the image is stored |
 | Images: the discard of those that a write stored and the database does not have (`AssetService.discardImages`, `FaceRecognitionService.discardImages`) | the asset alone, to wait for a commit still under way. An import's new Faces hold it by their keys alone, so the discard of their images takes it `FOR UPDATE` |
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
@@ -231,7 +232,7 @@ grants read directly are none, so a rule that reads them (`AssetRules`) refuses.
 
 | Work | Binds |
 |---|---|
-| A pipeline stage, a purge's flows, an Edit render, and an Export's archive, which is written on the request's thread once the request's context is cleared | the `PipelineContext` it carries, through `PipelineUtils.withContext`: Library, account, Permissions and the grants these make |
+| A pipeline stage, a purge's flows, an Edit render, a Preview made after a Server restore, and an Export's archive, which is written on the request's thread once the request's context is cleared | the `PipelineContext` it carries, through `PipelineUtils.withContext`: Library, account, Permissions and the grants these make |
 | A scan of a Watch folder or an External folder | the same way: the Library alone up to the end of its walk, then its owner too (`ScanRun.asOwner`) |
 | A startup or scheduled task (the prune of the Import history, the rounds of scans), a backup's read of the originals | each Library in turn, through `LibraryService.forEachRepository` |
 | The writers of Face images on an Object store (`ObjectStoreService.storeFaceImages`) | the Library alone. The caller waits for them all, also after one has failed |

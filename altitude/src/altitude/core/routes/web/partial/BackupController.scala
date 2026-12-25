@@ -69,6 +69,7 @@ class BackupController extends BaseController:
       val entered = BackupSpec(
         destination = fieldText(json, F.DESTINATION),
         format = fieldText(json, F.FORMAT),
+        leavesOutPreviews = fieldText(json, F.LEAVES_OUT_PREVIEWS) == "true",
         scheduleKind = fieldText(json, F.SCHEDULE_KIND),
         weekday = fieldText(json, F.SCHEDULE_WEEKDAY),
         time = fieldText(json, F.SCHEDULE_MINUTE),

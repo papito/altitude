@@ -592,6 +592,26 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   box-shadow: var(--drop-shadow);
 }
 
+/* Over the grey tile of a Preview that is still to be made, in place of the play badge. It is not scoped to `#assets`, as the
+   stand-in of a dragged thumbnail is outside it. It takes no pointer: a click there is one on the image */
+.preview-pending {
+  display: none;
+}
+
+img[data-app-image-failed] + .preview-pending {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-xl);
+  pointer-events: none;
+}
+
+#assets .cell .drag-drop:has(> img[data-app-image-failed] + .preview-pending) .play-badge {
+  display: none;
+}
+
 #assets .cell .drag-drop .triage-marker,
 #assets .cell .drag-drop .no-date-marker {
   position: absolute;
@@ -628,6 +648,7 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
 #assets .cell .drag-drop.dragging .triage-marker,
 #assets .cell.move-pending .drag-drop .triage-marker,
 #assets .cell .drag-drop.dragging .external-badge,
+#assets .cell .drag-drop.dragging .preview-pending,
 #assets .cell .drag-drop.dragging .no-date-marker,
 #assets .cell.move-pending .drag-drop .no-date-marker {
   display: none;

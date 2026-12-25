@@ -291,6 +291,12 @@ trait AssetDao extends BaseDao[Asset]:
   /** The owner the asset's row holds now, which an account's delete may have changed since the asset was read; None for none */
   def getOwner(assetId: String): Option[String]
 
+  /** The IDs of the assets whose Previews are still to be made after a Server restore (`PreviewService`) */
+  def getNeedingPreview: List[String]
+
+  /** Takes the asset off [[getNeedingPreview]], unless it is marked for purging; how many rows changed */
+  def clearNeedsPreview(assetId: String): Int
+
   /** The recycle stamp of each of the assets that has one, as its UTC wall clock */
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
 

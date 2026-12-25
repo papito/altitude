@@ -3,16 +3,12 @@ package altitude.core.service
 import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.actor.Cancellable
 import org.apache.pekko.actor.typed.ActorSystem
-import org.apache.pekko.stream.scaladsl.Flow
 import org.opencv.core.Mat
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.concurrent.Promise
-import scala.concurrent.TimeoutException
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters._
@@ -32,8 +28,7 @@ import altitude.core.models.AssetImage
 import altitude.core.models.EditRecipe
 import altitude.core.models.Repository
 import altitude.core.pipeline.PipelineTypes.PipelineContext
-import altitude.core.pipeline.PipelineUtils.withContext
-import altitude.core.pipeline.QueuedPipeline
+import altitude.core.pipeline.RenderQueue
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.EditRenderer
 import altitude.core.util.ImageUtil
@@ -124,9 +119,6 @@ class EditRenderService(app: Altitude):
   // Set by shutdown, after which no render is queued: the next startup queues what is left
   @volatile private var stopping = false
 
-  // The renders under way, which shutdown waits for
-  private val underWay = ConcurrentHashMap.newKeySet[Future[Unit]]()
-
   private val scheduled = ConcurrentHashMap[String, Scheduled]()
 
   // The assets being rendered by the queue: one render of an asset at a time, as only the latest one's images are kept
@@ -139,21 +131,7 @@ class EditRenderService(app: Altitude):
   // renders every Edit that is left
   private val waiting = ConcurrentHashMap[String, String]()
 
-  private val queue = QueuedPipeline[(String, PipelineContext)](
-    "edit-render",
-    Flow[(String, PipelineContext)].mapAsyncUnordered(app.editRenderParallelism) {
-      (assetId, context) =>
-        val rendering = renderedOnDispatcher(assetId, context)
-        underWay.add(rendering)
-        rendering.onComplete(_ => underWay.remove(rendering))(using ExecutionContext.parasitic)
-        rendering
-    },
-    describe = (assetId, _) => s"the Edit of asset [$assetId]",
-    // What the queue holds is dropped at shutdown and found again at startup, so it need hold no more than render at once
-    bufferSize = app.editRenderParallelism,
-    shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
-    restartOnFailure = app.isPipelineRestartEnabled
-  )
+  private val queue = RenderQueue(app, "edit-render", assetId => s"the Edit of asset [$assetId]", renderOrLog)
 
   /** Queues the asset's Edit, in the context repository, to render after `delay`; each call restarts a waiting render's delay */
   def enqueue(assetId: String, delay: FiniteDuration = debounce): Unit =
@@ -241,30 +219,6 @@ class EditRenderService(app: Altitude):
     scheduled.values.forEach(_.timer.foreach(_.cancel()))
     scheduled.clear()
     queue.stop()
-    val timeout = app.settings.server.pipelineShutdownTimeout.seconds
-    try Await.ready(Future.sequence(underWay.asScala.toList)(using implicitly, system.executionContext), timeout): Unit
-    catch case _: TimeoutException => logger.warn(s"Renders of Edits still under way after $timeout are left as they are")
-
-  /**
-   * Runs the render on the render dispatcher, returning a future that completes whatever it throws. Under `Future.apply` a fatal
-   * error (an `OutOfMemoryError` decoding a huge original) would leave the future pending, losing the queue's slot for good, and
-   * Pekko's handler of an uncaught fatal error would stop the JVM. So any `Throwable` is logged and the edit version left for the
-   * next startup; [[renderOrLog]] has already retried what is not fatal.
-   */
-  private def renderedOnDispatcher(assetId: String, context: PipelineContext): Future[Unit] =
-    val rendered = Promise[Unit]()
-    app.editRenderDispatcher.execute {
-      () =>
-        try withContext(context)(renderOrLog(assetId))
-        catch
-          case fatal: Throwable =>
-            if fatal.isInstanceOf[InterruptedException] then Thread.currentThread.interrupt()
-            logger.error(
-              s"The Edit of asset [$assetId] could not be rendered: a fatal error; it is tried again at the next start",
-              fatal)
-        finally rendered.success(())
-    }
-    rendered.future
 
   /**
    * Renders the asset, or queues it again when a render of it is under way. A render that throws is retried with a doubling delay

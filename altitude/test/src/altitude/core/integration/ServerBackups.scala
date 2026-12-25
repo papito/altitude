@@ -35,11 +35,13 @@ trait ServerBackups extends ExternalDirectories {
 
   protected val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
 
-  // A backup covers every Library, and the originals of the tests before are gone, so none of their assets may count as complete
+  // A backup covers every Library, and the originals of the tests before are gone, so none of their assets may count as complete,
+  // or wait for a Preview
   override def beforeEach(): Unit = {
     super.beforeEach()
     testApp.txManager.withTransaction {
       update("UPDATE asset SET is_pipeline_processed = FALSE WHERE is_pipeline_processed = TRUE")
+      update("UPDATE asset SET needs_preview = FALSE WHERE needs_preview = TRUE")
       update("""UPDATE backup
               SET destination = NULL, marker_id = NULL, schedule_kind = 'off', schedule_saved_at = NULL, is_restored = FALSE,
                   last_started_at = NULL, last_ended_at = NULL, last_outcome = NULL, last_error = NULL,
@@ -94,6 +96,10 @@ trait ServerBackups extends ExternalDirectories {
 
   private def managerOf(config: Config) = new TransactionManager(config, None, () => None)
 
+  /** The IDs of the assets whose Previews are still to be made, in the database that the thread's connection is to */
+  protected def needingPreview(): Set[String] =
+    query("SELECT id FROM asset WHERE needs_preview = TRUE").map(_("id").toString).toSet
+
   /** What `read` makes of each table of the database that the thread's connection is to. It gets the SQL `FROM <table>`. */
   protected def eachTable[T](read: String => T): Map[String, T] = {
     val tables =
@@ -106,8 +112,10 @@ trait ServerBackups extends ExternalDirectories {
   }
 
   /** An asset with its original and Preview, and the size that an import stores, where a fixture's is made up */
-  protected def imported(filename: String = "beach.png"): Asset = {
-    val staged = testApp.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(150))
+  protected def imported(
+      filename: String = "beach.png",
+      data: => Array[Byte] = IntegrationTestUtil.generateRandomImagBytesBgr(150)): Asset = {
+    val staged = testApp.service.staging.stage(data)
     testApp.service.library.addAsset(testApp.service.library.fileToAsset(filename, staged))
   }
 
@@ -118,14 +126,17 @@ trait ServerBackups extends ExternalDirectories {
       destination: Path,
       format: BackupFormat = BackupFormat.Incremental,
       schedule: BackupSchedule = NO_SCHEDULE,
-      keepCount: Int = 7): BackupSpec =
+      keepCount: Int = 7,
+      leavesOutPreviews: Boolean = false): BackupSpec =
     BackupSpec(
       destination.toString,
       format.dbValue,
+      leavesOutPreviews,
       schedule.kind.dbValue,
       schedule.weekday.getValue.toString,
       schedule.time.toString,
-      keepCount.toString)
+      keepCount.toString
+    )
 
   protected def started(start: BackupService.Start): Future[Unit] = start match {
     case BackupService.Start.Started(ended) => ended
@@ -142,7 +153,7 @@ trait ServerBackups extends ExternalDirectories {
   protected def backedUp(destination: Path, format: BackupFormat, assets: List[Asset]): Map[String, String] = {
     val originals = Map(
       testContext.repository.persistedId -> mutable.Map.from(assets.map(asset => asset.persistedId -> asset.sizeBytes)))
-    val written = new BackupWriter(testApp, destination).write(format, originals, (_, _) => ())
+    val written = new BackupWriter(testApp, destination).write(format, leavesOutPreviews = false, originals, (_, _) => ())
     (written.missingFiles, written.manifest.lackedOriginals) shouldBe (0, 0)
     contentOf(written.backup)
   }

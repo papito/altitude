@@ -117,23 +117,29 @@ import altitude.core.service.backup.BackupMarker
         }
         errors.distinct shouldBe errors
 
+        val leavesOutPreviews = s"""name="${F.LEAVES_OUT_PREVIEWS}" value="true" checked"""
         val allWrong = save(
           host,
           repoId,
           "backups",
+          F.LEAVES_OUT_PREVIEWS -> "true",
           F.FORMAT -> "tar",
           F.SCHEDULE_KIND -> "weekly",
           F.SCHEDULE_WEEKDAY -> "8",
           F.SCHEDULE_MINUTE -> "24:00",
-          F.KEEP_COUNT -> "0")
+          F.KEEP_COUNT -> "0"
+        )
         errorsIn(allWrong.text()) should have size 5
+        allWrong.text() should include(leavesOutPreviews)
         errorsIn(postRows(s"$host/htmx/backup/r/$repoId", "{}").text()) should have size 4
 
         val destination = directory()
+        (save(host, repoId, destination.toString).text() should not).include(leavesOutPreviews)
         val saved = save(
           host,
           repoId,
           destination.toString,
+          F.LEAVES_OUT_PREVIEWS -> "true",
           F.FORMAT -> "archive",
           F.SCHEDULE_KIND -> "weekly",
           F.SCHEDULE_WEEKDAY -> "2",
@@ -147,7 +153,13 @@ import altitude.core.service.backup.BackupMarker
         val shown = page(host, repoId)
         shown.statusCode shouldBe 200
         (valuesOf(shown.text(), "value") should contain).allOf(destination.toString, "04:30", "12")
-        for (chosen <- List("""value="archive" checked""", """value="weekly" selected""", """value="2" selected"""))
+        for (
+          chosen <- List(
+            """value="archive" checked""",
+            leavesOutPreviews,
+            """value="weekly" selected""",
+            """value="2" selected""")
+        )
           shown.text() should include(chosen)
     }
   }

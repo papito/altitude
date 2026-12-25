@@ -116,8 +116,9 @@ alone.
 
 ### The queues
 
-The import, refresh, purge and edit-render queues are each a `QueuedPipeline`, whose comments say what an offer, a
-refusal and a restart do. For a new one:
+The import, refresh, purge, edit-render and preview queues are each a `QueuedPipeline`, whose comments say what an
+offer, a refusal and a restart do. The last two are set up by `RenderQueue` (**The render queue**, `docs/image-edits.md`).
+For a new one:
 
 - Offer many elements through `offerAll`. It ends at the first refusal, which means that the server is stopping, and
   logs the refusal and how many were left, rather than a line for each. It answers that number, and those left are the

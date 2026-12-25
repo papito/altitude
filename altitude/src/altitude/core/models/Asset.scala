@@ -79,6 +79,8 @@ case class Asset(
     // The revision of the asset's edited images (the edited Preview and Display image), their URLs' cache key; 0 when it has
     // none, so the original's are shown
     editRev: Int = 0,
+    // The Preview is still to be made after a Server restore (`PreviewService`)
+    needsPreview: Boolean = false,
     createdAt: Option[LocalDateTime] = None)
   extends BaseModel:
 

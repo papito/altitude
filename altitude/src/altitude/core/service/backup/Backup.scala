@@ -88,6 +88,7 @@ object Backup:
   /**
    * `files` and `bytes` count the Libraries' files that the Backup holds, and `lackedOriginals` the originals that it should hold
    * and does not hold whole. One that is missing on the disk is none of these if the Backup has it from an earlier one.
+   * `leftOutPreviews` counts the Previews, edited ones included, that the Backup lacks because an Admin chose to leave them out.
    */
   final case class Manifest(
       formatVersion: Int,
@@ -97,6 +98,7 @@ object Backup:
       files: Int,
       bytes: Long,
       lackedOriginals: Int,
+      leftOutPreviews: Int,
       databaseSha256: String,
       fileListSha256: String)
 

@@ -17,7 +17,8 @@
    image has the key of its content, by which js/edit/render-status.js names its unedited Preview. Its thumbnail has the badge of
    one and its path row the icon of one, slashed as `unreadable` has it, which is none of an asset of the Library's own. Where
    the asset's own file is gone the cell says so (`data-is-original-gone`): the badge then stays slashed when the script finds the
-   directory available again. *@
+   directory available again. An asset whose Preview is still to be made has an hourglass, which the stylesheet shows only beside
+   an image that failed, as the Preview may be made before the image is requested. *@
 @(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, locations: Seq[Location] = Nil, unreadable: UnreadableOriginals = UnreadableOriginals())
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
@@ -61,6 +62,9 @@
              data-src="@{imgUrl}"
              alt="@{ asset.fileName }"
              class="responsive-image">
+        @if(asset.needsPreview) {
+          <div class="preview-pending"><i class="fas fa-hourglass-half" aria-hidden="true"></i><span class="visually-hidden">The Preview is not ready yet</span></div>
+        }
 
     </div>
 

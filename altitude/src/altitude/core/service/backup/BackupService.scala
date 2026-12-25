@@ -276,6 +276,7 @@ class BackupService(
             val originals = originalsByLibrary()
             val written = run.writer.write(
               state.format,
+              state.leavesOutPreviews,
               originals,
               (done, total) =>
                 // The total first, so that no report has more done than there is
@@ -323,7 +324,8 @@ class BackupService(
     val manifest = written.manifest
     val took = Duration.between(run.startedAt, Util.utcNow.toLocalDateTime)
     logger.info(
-      s"The Backup ${written.backup.name} is complete: ${manifest.files} files, ${manifest.bytes} bytes, ${took.toSeconds} s")
+      s"The Backup ${written.backup.name} is complete: ${manifest.files} files, ${manifest.bytes} bytes, " +
+        s"${manifest.leftOutPreviews} Previews left out, ${took.toSeconds} s")
     if written.missingFiles > 0 then
       logger.warn(
         s"The originals of ${written.missingFiles} assets are missing in the Data directory, cannot be read or are not whole. " +

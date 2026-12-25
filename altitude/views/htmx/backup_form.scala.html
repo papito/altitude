@@ -35,13 +35,15 @@
 
 @error(name: String) = {@for(message <- errors.get(name)) {<div class="error" role="alert">@message</div>}}
 
-@choice(offered: BackupFormat, label: String, cost: String) = {
+@card(label: String, help: String)(input: Html) = {
 <label>
-    <input type="radio" name="@F.FORMAT" value="@offered.dbValue"@if(entered.format == offered.dbValue) { checked}@if(offered == BackupFormat.Incremental) {@focused(F.FORMAT)}>
+    @input
     <span class="name">@label</span>
-    <span class="help">@cost</span>
+    <span class="help">@help</span>
 </label>
 }
+
+@radio(offered: BackupFormat) = {<input type="radio" name="@F.FORMAT" value="@offered.dbValue"@if(entered.format == offered.dbValue) { checked}@if(offered == BackupFormat.Incremental) {@focused(F.FORMAT)}>}
 
 <form action="#"
       id="backupForm"
@@ -70,9 +72,18 @@
     <div class="setting" role="radiogroup" aria-labelledby="backupFormatLabel">
         <span id="backupFormatLabel" class="form-label">Format</span>
         <div class="control formats">
-            @choice(BackupFormat.Incremental, "Incremental", "Shares unchanged files to save time and space.")
-            @choice(BackupFormat.Archive, "Archive", "Creates a single, self-contained archive.")
+            @card("Incremental", "Shares unchanged files to save time and space.") {@radio(BackupFormat.Incremental)}
+            @card("Archive", "Creates a single, self-contained archive.") {@radio(BackupFormat.Archive)}
             @error(F.FORMAT)
+        </div>
+    </div>
+
+    <div class="setting" role="group" aria-labelledby="backupContentsLabel">
+        <span id="backupContentsLabel" class="form-label">Contents</span>
+        <div class="control formats">
+            @card("Leave out Previews", "Backups contain far fewer files but take up nearly as much space. After a restore, Altitude makes the Previews again in the background. Previews of External assets are always included.") {
+                <input type="checkbox" name="@F.LEAVES_OUT_PREVIEWS" value="true"@if(entered.leavesOutPreviews) { checked}>
+            }
         </div>
     </div>
 

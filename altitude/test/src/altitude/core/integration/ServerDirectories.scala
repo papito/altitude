@@ -110,7 +110,15 @@ trait ServerDirectories extends IntegrationTestCore {
 
   /** Has the Backups go to the directory, with no schedule */
   protected def backUpTo(directory: Path): Unit =
-    testApp.service.backup.save(BackupSpec(directory.toString, "incremental", "off", weekday = "", time = "", keepCount = "7"))
+    testApp.service.backup.save(
+      BackupSpec(
+        directory.toString,
+        "incremental",
+        leavesOutPreviews = false,
+        scheduleKind = "off",
+        weekday = "",
+        time = "",
+        keepCount = "7"))
 
   /** A symbolic link, or the test cancelled where the system makes none (`IntegrationTestUtil.symbolicLink`) */
   protected def symbolicLink(link: Path, target: Path): Path = IntegrationTestUtil.symbolicLink(link, target)

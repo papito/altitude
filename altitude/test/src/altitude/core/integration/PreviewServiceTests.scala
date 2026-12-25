@@ -1,0 +1,219 @@
+package altitude.core.integration
+
+import altitude.test.LoggedLine
+import altitude.test.TestAltitudeApp
+import altitude.test.TestVideos
+import ch.qos.logback.classic.Level
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+
+import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.models.Asset
+import altitude.core.models.AssetImage
+import altitude.core.models.BackupFormat
+import altitude.core.models.EditRecipe
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskState
+import altitude.core.service.PreviewService
+import altitude.core.service.backup.Backup
+import altitude.core.service.backup.BackupService
+import altitude.core.service.backup.ServerRestore
+import altitude.core.util.Sha256
+
+/** The Previews that a Backup leaves out, and that the server makes again after a Server restore */
+@DoNotDiscover class PreviewServiceTests(override val testApp: Altitude) extends ServerBackups {
+
+  test("A Backup without Previews is restored, and the start makes them again") {
+
+    /**
+     * Setup:
+     *
+     * A photo with a rendered Edit, a Video, an asset in an External folder, and three photos whose originals are lost, cut short
+     * and unreadable. A backup runs in each format, with the option to leave out Previews. Each Backup is restored into a new
+     * server, on which an instance is then started.
+     *
+     * Assertions:
+     *
+     * Each Backup lacks the Previews of the photo and the Video, the edited one included, and has every other file that can be
+     * read. Its manifest counts the Previews left out apart from the files that it holds and the originals that it lacks. The
+     * photo and the Video alone wait for their Previews on the new server. After its start none does, and each Preview has the
+     * bytes that it had.
+     *
+     * Edge cases:
+     *
+     * Where the server can read any file, a second lost original stands in for the unreadable one. The asset of the lost original
+     * waited for its Preview on the original server too, and does not on the new one.
+     */
+    val photo = imported()
+    testApp.service.assetEdit.save(photo.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), admin)
+    eventually(testApp.service.assetEdit.status(photo.persistedId).renderedVersion should not be empty)
+    val video = imported("clip.mp4", Files.readAllBytes(TestVideos.oneFace))
+    withImages(directory("photos"), Seq("dunes.png"))
+    val List(lost, cut, unreadable) = List.fill(3)(imported().persistedId): @unchecked
+    Files.delete(testContext.storedFile(lost))
+    markNeedingPreview(lost)
+    Files.write(testContext.storedFile(cut), Files.readAllBytes(testContext.storedFile(cut)).dropRight(1))
+
+    val stored = filesOf(storeOf(testApp.config))
+    val leftOut =
+      previewsAmong(stored).keySet.filter(path => List(photo, video).exists(asset => path.contains(asset.persistedId)))
+    leftOut should have size 3
+    if (unreadableFiles)
+      Files.setPosixFilePermissions(testContext.storedFile(unreadable), PosixFilePermissions.fromString("---------"))
+    else Files.delete(testContext.storedFile(unreadable))
+
+    val destination = directory("backups")
+    val backups = new BackupService(testApp)
+    for (format <- BackupFormat.values) withClue(s"$format: ") {
+      backups.save(entered(destination, format, leavesOutPreviews = true))
+      completed(backups.start())
+      val backup = Backup.allIn(destination).head
+      backup.format shouldBe format
+      val held = contentOf(backup)
+      held shouldBe stored -- leftOut - testContext.storedName(Const.DataStore.FILES, unreadable)
+      val manifest = Backup.read(backup.path)(_.manifest)
+      (manifest.leftOutPreviews, manifest.files, manifest.lackedOriginals) shouldBe (leftOut.size, held.size, 3)
+
+      withNewServer {
+        server =>
+          ServerRestore(server, backup.path).run()
+          onDatabaseOf(server)(needingPreview()) shouldBe Set(photo.persistedId, video.persistedId)
+
+          val restored = TestAltitudeApp.build(server)
+          try {
+            restored.service.editRender.requeuePendingRenders()
+            restored.service.preview.queueMissing()
+            eventually {
+              restored.txManager.asReadOnly(needingPreview()) shouldBe empty
+              withoutRevisions(previewsAmong(filesOf(storeOf(server)))) shouldBe withoutRevisions(previewsAmong(stored))
+            }
+          } finally TestAltitudeApp.shutDown(restored)
+      }
+    }
+  }
+
+  test("An original that cannot be decoded is given up on, and one that cannot be read is tried again at the next start") {
+
+    /**
+     * Setup:
+     *
+     * Three assets that wait for their Previews: a photo whose original is no image any more, and a photo and a Video whose
+     * originals cannot be read. The Previews are queued as at a start, then once more after both originals can be read again.
+     *
+     * Assertions:
+     *
+     * The first start warns of each of the three and stores no Preview. Only the two whose originals it could not read go on
+     * waiting. The second start makes their Previews with the bytes that they had.
+     *
+     * Each start is one Background task under the Library's name. It counts every Preview that was dealt with, made or not, and
+     * ends as finished.
+     */
+    val List(broken, photo, video) =
+      List(imported(), imported(), imported("clip.mp4", Files.readAllBytes(TestVideos.oneFace))): @unchecked
+    val waiting = List(broken, photo, video)
+    val previews = waiting.map(asset => Sha256.hex(previewOf(asset)))
+    waiting.foreach {
+      asset =>
+        Files.delete(previewOf(asset))
+        markNeedingPreview(asset.persistedId)
+    }
+    Files.writeString(testContext.storedFile(broken.persistedId), "no image")
+    val unreadable = List(photo, video).map(asset => testContext.storedFile(asset.persistedId))
+    val contents = unreadable.map(Files.readAllBytes)
+    unreadable.foreach(testContext.makeUnreadable)
+    val reports = reportsOf(TaskPhase.RestoringPreviews)
+    // A finished task has no more reports, so the last one of each task is its end
+    def ended = reports().filter(_.state != TaskState.Running).map(report => (report.state, report.done, report.total))
+
+    LoggedLine.capturing {
+      lines =>
+        testApp.service.preview.queueMissing()
+        eventually {
+          val warnings = lines().filter(_.level == Level.WARN).map(_.message)
+          waiting.filterNot(asset => warnings.exists(_.contains(asset.persistedId))) shouldBe empty
+        }
+    }
+    eventually(ended shouldBe List((TaskState.Finished, 3, Some(3))))
+    marked() shouldBe Set(photo.persistedId, video.persistedId)
+    waiting.map(previewOf).filter(Files.exists(_)) shouldBe empty
+
+    unreadable.zip(contents).foreach {
+      (file, bytes) =>
+        Files.delete(file)
+        Files.write(file, bytes)
+    }
+    testApp.service.preview.queueMissing()
+    eventually(ended.tail shouldBe List((TaskState.Finished, 2, Some(2))))
+    marked() shouldBe empty
+    waiting.map(previewOf).filter(Files.exists(_)).map(Sha256.hex(_)) shouldBe previews.tail
+    reports().map(report => (report.taskClass, report.label)).distinct shouldBe
+      List((TaskClass.Preview, Some(testContext.repository.name)))
+  }
+
+  test("Previews that a stopped queue refuses are taken off their Background task, which then ends") {
+
+    /**
+     * Setup:
+     *
+     * An asset that waits for its Preview, and a service of the test's own that is shut down, as when the server stops.
+     *
+     * Assertions:
+     *
+     * The task of the Previews that the service is told to queue ends as finished, with a total of 0. The asset goes on waiting.
+     */
+    val asset = imported()
+    markNeedingPreview(asset.persistedId)
+    val stopped = new PreviewService(testApp)
+    stopped.shutdown()
+    val reports = reportsOf(TaskPhase.RestoringPreviews)
+
+    stopped.queueMissing()
+    eventually {
+      reports().lastOption.map(report => (report.state, report.done, report.total)) shouldBe
+        Some((TaskState.Finished, 0, Some(0)))
+    }
+    marked() shouldBe Set(asset.persistedId)
+  }
+
+  test("A Preview is not kept if its asset is marked for purging while it is made") {
+
+    /**
+     * Setup:
+     *
+     * An asset that waits for its Preview. A transaction that marks it for purging is held open until the Preview is made and
+     * waits to be recorded. No purge follows, so nothing else deletes files.
+     *
+     * Assertions:
+     *
+     * The Preview is deleted, as a purge may have deleted the files of the asset by then.
+     */
+    val asset = imported()
+    Files.delete(previewOf(asset))
+    markNeedingPreview(asset.persistedId)
+
+    contendOutside(update("UPDATE asset SET is_recycled = TRUE, is_purged = TRUE WHERE id = ?", asset.persistedId)) {
+      testApp.service.preview.make(asset.persistedId)
+    }
+    testContext.storedImages(asset.persistedId) shouldBe empty
+  }
+
+  private def markNeedingPreview(assetId: String): Unit =
+    testApp.txManager.withTransaction(update("UPDATE asset SET needs_preview = TRUE WHERE id = ?", assetId))
+
+  private def marked(): Set[String] = testApp.txManager.asReadOnly(needingPreview())
+
+  private def previewOf(asset: Asset): Path = testContext.storedImage(asset.persistedId, AssetImage.Preview(None))
+
+  /** The Previews, edited ones too, among the files by path that a store or a Backup has */
+  private def previewsAmong(files: Map[String, String]): Map[String, String] =
+    files.filter(_._1.contains(s"/${Const.DataStore.PREVIEW}/"))
+
+  /** The files under names without the revision of an edited image, which a second render of the same Edit does not reuse */
+  private def withoutRevisions(files: Map[String, String]): Map[String, String] =
+    files.map((path, sha256) => path.replaceAll("-r\\d+", "-r") -> sha256)
+}

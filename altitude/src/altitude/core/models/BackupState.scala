@@ -55,8 +55,18 @@ case class BackupSchedule(kind: BackupScheduleKind, weekday: DayOfWeek, time: Lo
         Iterator.iterate(yesterday.`with`(TemporalAdjusters.nextOrSame(weekday)))(_.plusWeeks(1))
     days.map(_.atTime(time).atZone(zone).toInstant).find(_.isAfter(moment))
 
-/** What an Admin enters on the Backup page, as text: a choice by its `dbValue`, a weekday as 1 to 7, a time as HH:mm */
-case class BackupSpec(destination: String, format: String, scheduleKind: String, weekday: String, time: String, keepCount: String)
+/**
+ * What an Admin enters on the Backup page, as text but for the checkboxes: a choice by its `dbValue`, a weekday as 1 to 7, a time
+ * as HH:mm
+ */
+case class BackupSpec(
+    destination: String,
+    format: String,
+    leavesOutPreviews: Boolean,
+    scheduleKind: String,
+    weekday: String,
+    time: String,
+    keepCount: String)
 
 object BackupSpec:
   /** The form over what is stored; the destination is empty until an Admin saves the page */
@@ -64,6 +74,7 @@ object BackupSpec:
     BackupSpec(
       destination = state.destination.getOrElse(""),
       format = state.format.dbValue,
+      leavesOutPreviews = state.leavesOutPreviews,
       scheduleKind = state.schedule.kind.dbValue,
       weekday = state.schedule.weekday.getValue.toString,
       time = state.schedule.time.toString,
@@ -91,6 +102,7 @@ case class BackupState(
     destination: Option[String],
     markerId: Option[String],
     format: BackupFormat,
+    leavesOutPreviews: Boolean,
     schedule: BackupSchedule,
     keepCount: Int,
     scheduleSavedAt: Option[LocalDateTime],

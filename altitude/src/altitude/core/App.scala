@@ -146,6 +146,7 @@ object App extends ServerApp:
     instance.service.library.deleteSpentFolders()
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
+    instance.service.preview.queueMissing()
     instance.service.library.reconcileStats()
     instance.service.watchFolder.start()
     // After the Watch folders, whose start warns of the encoding that file names are read in for both. Once its first scans have

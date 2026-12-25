@@ -33,6 +33,7 @@ abstract class BackupDao(override val config: Config) extends BaseDao[BackupStat
       destination = row.destination,
       markerId = row.markerId,
       format = BackupFormat.fromDbValue(row.format),
+      leavesOutPreviews = row.leavesOutPreviews,
       schedule = scheduleOf(row.scheduleKind, row.scheduleWeekday, row.scheduleMinute),
       keepCount = row.keepCount,
       scheduleSavedAt = row.scheduleSavedAt.map(toLocalDateTime),
@@ -56,6 +57,7 @@ abstract class BackupDao(override val config: Config) extends BaseDao[BackupStat
       destination = text(FieldConst.Backup.DESTINATION),
       markerId = text(FieldConst.Backup.MARKER_ID),
       format = BackupFormat.fromDbValue(rec(FieldConst.Backup.FORMAT).toString),
+      leavesOutPreviews = getBooleanField(rec(FieldConst.Backup.LEAVES_OUT_PREVIEWS)),
       schedule = scheduleOf(
         rec(FieldConst.Backup.SCHEDULE_KIND).toString,
         getIntField(rec(FieldConst.Backup.SCHEDULE_WEEKDAY)),
@@ -82,12 +84,19 @@ abstract class BackupDao(override val config: Config) extends BaseDao[BackupStat
   // The table's one row
   override def get: BackupState = getOneByQuery(new Query())
 
-  override def save(destination: String, markerId: String, format: BackupFormat, schedule: BackupSchedule, keepCount: Int): Unit =
+  override def save(
+      destination: String,
+      markerId: String,
+      format: BackupFormat,
+      leavesOutPreviews: Boolean,
+      schedule: BackupSchedule,
+      keepCount: Int): Unit =
     val sql = s"""
       UPDATE $tableName
          SET ${FieldConst.Backup.DESTINATION} = ?,
              ${FieldConst.Backup.MARKER_ID} = ?,
              ${FieldConst.Backup.FORMAT} = ?,
+             ${FieldConst.Backup.LEAVES_OUT_PREVIEWS} = ?,
              ${FieldConst.Backup.SCHEDULE_KIND} = ?,
              ${FieldConst.Backup.SCHEDULE_WEEKDAY} = ?,
              ${FieldConst.Backup.SCHEDULE_MINUTE} = ?,
@@ -102,6 +111,7 @@ abstract class BackupDao(override val config: Config) extends BaseDao[BackupStat
         destination,
         markerId,
         format.dbValue,
+        nativeBool(leavesOutPreviews),
         schedule.kind.dbValue,
         schedule.weekday.getValue,
         schedule.time.get(ChronoField.MINUTE_OF_DAY),

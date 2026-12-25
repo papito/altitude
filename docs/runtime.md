@@ -301,10 +301,12 @@ The startup tasks, in order:
    daily keeps both within their Settings.
 3. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
-4. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
-   work, and a Library has no owner to stand in. The purges and the renders of a Library that is not Reachable are
-   queued once it is, as all Libraries share the queues. Folders that these purges empty go with the next daily sweep.
-   The daily job queues the purges again too, last of its tasks (`Altitude.runDailyTasks`).
+4. `requeuePurgePending`, `requeuePendingRenders` and `PreviewService.queueMissing` queue in the background, with no
+   account: no request asked for this work, and a Library has no owner to stand in. The third queues the Previews that a
+   Server restore did not have (**What differs on the restored server**, [backup.md](backup.md)). The purges and the
+   renders of a Library that is not Reachable are queued once it is, as all Libraries share the queues. Folders that
+   these purges empty go with the next daily sweep. The daily job queues the purges again too, last of its tasks
+   (`Altitude.runDailyTasks`).
 5. `reconcileStats`.
 6. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
@@ -336,7 +338,8 @@ during the startup tasks therefore runs only the last, which also stops the serv
 2. The backup schedule, and the backup under way, which holds the purge queue. That backup is waited for 5 seconds,
    then its failure is recorded within 2. No other starts from here on.
 3. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
-4. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
+4. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders
+   and the Previews, side by side for the same reason.
 5. The clients of the Object stores and the embedders, which those threads used.
 6. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 

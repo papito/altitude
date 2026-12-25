@@ -202,6 +202,7 @@ import altitude.core.dao.sql.tables._
       "perceptual_hash",
       "sequence_id",
       "edit_rev",
+      "needs_preview",
       "created_at"
     )
 

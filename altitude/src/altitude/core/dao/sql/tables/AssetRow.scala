@@ -69,6 +69,7 @@ case class AssetRow[T[_]](
     perceptualHash: T[Option[Long]],
     sequenceId: T[Option[String]],
     editRev: T[Int],
+    needsPreview: T[Boolean],
     createdAt: T[Option[OffsetDateTime]])
 
 object AssetRow extends Table[AssetRow]:

@@ -9,6 +9,7 @@ case class BackupRow[T[_]](
     destination: T[Option[String]],
     markerId: T[Option[String]],
     format: T[String],
+    leavesOutPreviews: T[Boolean],
     scheduleKind: T[String],
     scheduleWeekday: T[Int],
     scheduleMinute: T[Int],

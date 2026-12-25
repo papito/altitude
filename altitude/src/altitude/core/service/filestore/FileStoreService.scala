@@ -40,11 +40,18 @@ object FileStoreService:
   /**
    * Whether the file can be one that the app stores, of any Library in any store, reached by a mount or a copy of it, as far as
    * its path tells: its name begins with an ID, whatever follows, in a directory named by the first two characters of that, as
-   * `nameOf` has it
+   * [[nameIn]] has it
    */
   def looksStored(file: Path): Boolean =
     val name = file.getFileName.toString
-    Validators.isUuid(name.take(ID_LENGTH)) && file.getParent.endsWith(name.take(2))
+    Validators.isUuid(idIn(name)) && file.getParent.endsWith(name.take(2))
+
+  /** What the Library's file of the asset or the Face with the ID is called, below the store's root */
+  def nameIn(libraryId: String, kind: String, id: String, suffix: String = ""): String =
+    s"$libraryId/$kind/${id.take(2)}/$id$suffix"
+
+  /** The ID that the name of a stored file starts with, its asset's or its Face's */
+  def idIn(name: String): String = name.take(ID_LENGTH)
 
   private val ID_LENGTH = 36
 
@@ -120,9 +127,9 @@ trait FileStoreService:
 
   final protected def originalOf(assetId: String): String = nameOf(C.DataStore.FILES, assetId)
 
-  /** What the context Library's file of the asset or the Face with the ID is called, below the store's root */
+  /** [[FileStoreService.nameIn]] of the context Library */
   final protected def nameOf(kind: String, id: String, suffix: String = ""): String =
-    s"${RequestContext.getRepository.persistedId}/$kind/${id.take(2)}/$id$suffix"
+    FileStoreService.nameIn(RequestContext.getRepository.persistedId, kind, id, suffix)
 
   private def faceImageOf(faceId: String): String =
     nameOf(C.DataStore.FACES, faceId, s"-display.${MimedFaceData.FILE_EXTENSION}")

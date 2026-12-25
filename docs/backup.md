@@ -86,8 +86,8 @@ system's scheduler calls `tick` once a minute, from a minute after the app is se
 
 ### What an Admin enters
 
-`BackupService.save` takes the values of the form as text (`BackupSpec`), and names every refused field at once
-(`BackupForm`). The weekday and the time may be missing where the schedule has no use for them, and then stay as they were.
+`BackupService.save` takes what the form holds (`BackupSpec`), and names every refused field at once (`BackupForm`). The
+weekday and the time may be missing where the schedule has no use for them, and then stay as they were.
 
 - **The destination** is a directory that is there, that the server can list and write to, and that overlaps neither the app's
   own directories nor a Watch folder or External folder of any Library, one deleted but not purged yet included. A Watch
@@ -104,8 +104,8 @@ system's scheduler calls `tick` once a minute, from a minute after the app is se
   is deleted if the save then stores nothing, so saves take turns. One may still be left in a refused directory, by a write that
   ends after its time ran out, or by a crash. After a first save it has an ID that the next start does not know, so the directory
   is then refused as another server's until that marker is deleted.
-- **A backup under way goes on as it started**, with the destination, the format and the number to keep of its start. So its
-  retention never reaches a new destination, and its end writes only the columns of the last run.
+- **A backup under way goes on as it started**, with the destination, the format, the contents and the number to keep of its
+  start. So its retention never reaches a new destination, and its end writes only the columns of the last run.
 
 ### The marker
 
@@ -175,7 +175,7 @@ Both formats hold the same things, an Archive backup as entries of its zip:
 |---|---|
 | `database.zip` | The database copy, above |
 | `files.gz` | A line of JSON for each of the Libraries' files: `path`, `size`, `modified_at`, `sha256` and `stored_at` |
-| `backup.json` | The format version, the engine, the schema version, the time, the numbers of files, bytes and lacked originals, and the SHA-256 of `database.zip` and `files.gz` |
+| `backup.json` | The format version, the engine, the schema version, the time, the numbers of files, bytes, lacked originals and left-out Previews, and the SHA-256 of `database.zip` and `files.gz` |
 | `repositories/<path>` | In an Archive backup alone, the files themselves, not compressed again |
 
 - `path` is relative to the data directory's `repositories`, `stored_at` to the Backup itself. In an Incremental backup
@@ -190,6 +190,11 @@ Both formats hold the same things, an Archive backup as entries of its zip:
   time from before, so the next Incremental backup sees another file and reads it again.
 - **An original of the wrong size** is copied and listed as it is, unless an earlier Backup has it whole.
 - **Lacked originals** are counted, not listed.
+- **An Admin can leave out Previews**, and nothing else. The run then passes over the Previews of each asset whose original it
+  has stored whole, the edited one too, as the restored server makes both again. All others are in the Backup: those of External
+  assets, and those of originals that are missing or of the wrong size, even if an earlier Backup has these whole.
+  `left_out_previews` counts the files left out. The progress and the check of the space count them as files to copy, as which
+  ones they are is known only during the copy.
 
 ### What an Incremental backup copies
 
@@ -290,14 +295,16 @@ and so does a failure to write to the Data directory.
 - **The log ends with a WARN** that has the number of originals, the number of other files, and the path of the list.
 - **An original that is left out** keeps its asset, which cannot be opened. The next backup counts it as missing, and the mark
   shows (**A run**). Of an asset that was being imported or purged it is listed with the other files, as no backup expects it.
-- **An edited image** is rendered again by the start, if its original is there. A Preview or a face image shows as missing.
+- **An edited image or a Preview** is made again by the start, if the original is there. A face image, or the Preview of an
+  External asset, shows as missing.
 - **A Backup that is gone is not a damaged one.** A drive that is disconnected midway would have every file after that left out.
   So `backup.json` is read again at each damaged file, and the restore fails if it cannot be. It also fails after
   many unreadable files in a row (`UNREADABLE_IN_A_ROW`), and if no original could be restored, or no file at all.
 - **To put a photo back** that a person still has, copy the unchanged file to the path that the list gives, before the first
-  start. The asset then has all it had, in the Trash too. After a start its Edit stays unrendered until it is changed. An
-  import does not do it: it is refused as a duplicate of a live asset, and a Watch folder that deletes would delete the file.
-  With the asset in the Trash it makes a new one, without the albums, the Edit and the people, that keeps the old one there.
+  start. The asset then has all it had, in the Trash too. If the file is copied later, the next start makes a missing Preview,
+  but the Edit stays unrendered until it is changed. An import does not do it: it is refused as a duplicate of a live asset, and
+  a Watch folder that deletes would delete the file. With the asset in the Trash it makes a new one, without the albums, the
+  Edit and the people, that keeps the old one there.
 
 ### The command
 
@@ -335,6 +342,7 @@ The original server may still run, on this computer or another, and its director
 | The Watch folders are paused, with a reason on their cards. One that was paused before keeps its own reason, or none | They would import, and delete, the files that the original server waits for |
 | The backup schedule is off, `is_restored` is set, and there is no last run | The destination is the original server's (**The marker**). The Backup was made during a run, which would look cut off |
 | No Edit counts as rendered (`asset_edit.rendered_version`) | An edited image may be newer than the database, or gone since. The start renders each again |
+| The assets marked as waiting for a Preview (`asset.needs_preview`) are those with an original and no unedited Preview among the restored files | The start makes these Previews (`PreviewService`). The files decide, not `left_out_previews`, so a damaged Preview is made again too. An original that `--skip-damaged` left out counts as restored, as an Admin may copy it back |
 | It has no server ID (`system.server_id`), so its start makes a new one | The marker of a Library on an Object store names the original server, which may still use the files. So the Library is Unreachable until an Admin has the restored server take it over (**Which server uses a Library's files**, [runtime.md](runtime.md)) |
 
 The rest is as it was:
