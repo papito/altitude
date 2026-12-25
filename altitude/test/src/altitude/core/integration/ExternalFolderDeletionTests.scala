@@ -63,7 +63,6 @@ import altitude.core.util.Util
   with WholeSearches {
 
   private def folders = testApp.service.folder
-  private def library = testApp.service.library
   private def people = testApp.service.person
 
   /** How many rows of the External folder are left: its own, its folders, its assets and what it remembers of its files */
@@ -169,7 +168,7 @@ import altitude.core.util.Util
       topLevel should not contain name
       testApp.service.search.folderOptions("", CountedAssets.Sorted).map(_.name) should not contain name
       liveAssets shouldBe Set(own.persistedId)
-      library.idsInTrash(all) shouldBe empty
+      testApp.service.purge.idsInTrash(all) shouldBe empty
       testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
       testContext.originalChecksum(asset) shouldBe None
       storedStats(Stats.SORTED_ASSETS) + storedStats(Stats.TRIAGE_ASSETS) shouldBe 1
@@ -210,8 +209,8 @@ import altitude.core.util.Util
         purgedNow(anew) should have size 6
         isGone(anew)
       }
-      library.recycleAssets(Set(own.persistedId)): Unit
-      library.purgeRecycleBin()
+      testApp.service.library.recycleAssets(Set(own.persistedId)): Unit
+      testApp.service.purge.purgeRecycleBin()
     }
   }
 
@@ -258,7 +257,8 @@ import altitude.core.util.Util
             .groups
             .flatMap(_.alternatives)
             .flatMap(_.ids.getOrElse(SearchSource.Folder, Set.empty))),
-      "the Trash" -> (() => library.search(new SearchQuery(params = TRASH, rpp = 50)).records.map(_.folderId))
+      "the Trash" -> (
+        () => testApp.service.librarySearch.search(new SearchQuery(params = TRASH, rpp = 50)).records.map(_.folderId))
     )
     def shown: Map[String, Set[String]] = reads.map((read, ids) => read -> ids().toSet.intersect(theirs)).toMap
 
@@ -465,7 +465,7 @@ import altitude.core.util.Util
       rowsLeft(first).take(3) shouldBe List(1, 1, 1)
     } finally letGo()
 
-    library.requeuePurgePending()
+    testApp.service.purge.requeuePurgePending()
     isGone(first)
   }
 
@@ -506,7 +506,7 @@ import altitude.core.util.Util
           rowsLeft(archive).head shouldBe 1
           imports.failInterrupted()
         }
-        library.requeuePurgePending()
+        testApp.service.purge.requeuePurgePending()
         start()
         isGone(archive)
         inProgress.foreach(anImport => imports.getById(anImport.persistedId).destPath shouldBe Some(name))
@@ -627,17 +627,17 @@ import altitude.core.util.Util
       image(dir, "new.png", size = 80)
       val (opened, elements) = testContext.offeredExternal(archive, "new.png")
       val element = elements.head._1
-      val persisted = library.persistAndIndex(element.asset)
+      val persisted = testApp.service.intake.persistAndIndex(element.asset)
       var removed = 0
       def remove(): Unit = removed = externalFolders.remove(archive.persistedId)
-      def complete(): Unit = library.completeImport(persisted, element.origin): Unit
+      def complete(): Unit = testApp.service.intake.completeImport(persisted, element.origin): Unit
 
       if (isRemovalFirst) {
         val closed = intercept[ExternalFolderClosedException](contend(remove(), complete()))
         closed.getMessage shouldBe E.EXTERNAL_FOLDER_REMOVED
         imports.getById(opened.persistedId).isInProgress shouldBe true
         imports.settleDropped(element.origin.get.importFileId, persisted, DropCause.of(closed))
-        library.discardImport(persisted)
+        testApp.service.purge.discardImport(persisted)
       } else contend(complete(), remove())
 
       removed shouldBe (if (isRemovalFirst) 2 else 3)

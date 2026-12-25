@@ -731,7 +731,7 @@ import altitude.core.util.Util
     imports.settle(duplicate.persistedId, ImportOutcome.Duplicate, reason = Some("Triage"), assetId = asset.id)
 
     testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
+    testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId))
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis))) {
       testApp.service.asset.queryAll(new Query()).total shouldBe 0
     }
@@ -2128,8 +2128,8 @@ import altitude.core.util.Util
      *
      * The file is failed with the duplicate's drop reason, no longer pending, and its Import closes.
      */
-    val original = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
-    testApp.service.library.completeImport(original): Unit
+    val original = testApp.service.intake.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    testApp.service.intake.completeImport(original): Unit
     val copy = testContext.makeAsset(isTriaged = true).copy(checksum = original.checksum)
 
     val (upload, List(file)) = importOf("copy.jpg"): @unchecked
@@ -2161,7 +2161,7 @@ import altitude.core.util.Util
      */
     val clients = testApp.service.folder.add("Clients")
     val wedding = testApp.service.folder.add("Wedding", clients.id)
-    val unfinished = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    val unfinished = testApp.service.intake.persistAndIndex(testContext.makeAsset(isTriaged = true))
     val copy = testContext.makeAsset(isTriaged = true).copy(checksum = unfinished.checksum)
 
     val sorting = imports.open(ImportSource.Upload, destFolderId = wedding.id)
@@ -2176,7 +2176,7 @@ import altitude.core.util.Util
       None)
     counters(sorting) shouldBe (1, 0, 0, 0, 1)
 
-    testApp.service.library.completeImport(unfinished): Unit
+    testApp.service.intake.completeImport(unfinished): Unit
     imports.settleDropped(late.persistedId, copy, DropCause.of(DuplicateException()))
 
     (stored(late).outcome, stored(late).reason, stored(late).assetId) shouldBe (

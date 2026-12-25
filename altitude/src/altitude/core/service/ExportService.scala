@@ -59,11 +59,11 @@ class ExportService(val app: Altitude):
     }
 
   /**
-   * [[contents]] of every asset a search matches now, scoped like `LibraryService.count`. A Describe search is refused, as
-   * `LibraryService.onMatching` refuses it.
+   * [[contents]] of every asset a search matches now, scoped like `LibrarySearchService.count`. A Describe search is refused, as
+   * `LibrarySearchService.onMatching` refuses it.
    */
   def contentsMatching(query: SearchQuery, description: Option[String]): List[ExportedAsset] =
-    app.service.library.requireUndescribed(query, description)
+    app.service.librarySearch.requireUndescribed(query, description)
 
     txManager.asReadOnly {
       read(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))

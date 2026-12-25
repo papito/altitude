@@ -25,7 +25,7 @@ object DeletePurgedFromDBFlow:
             debugInfo(s"\tDeleting purged asset from the database ${asset.persistedId}")
 
             // A row that cannot be deleted stays marked for purging, for the daily job or the next start to queue again
-            try app.service.library.deletePurgedAsset(asset.persistedId)
+            try app.service.purge.deletePurgedAsset(asset.persistedId)
             catch
               // Gone already, as where it was purged between the read of the marked assets and their queueing; or no asset to
               // purge, whose row is left as it is

@@ -55,7 +55,7 @@ import altitude.core.util.SearchQuery
     new SearchQuery(text = text, params = params, folderIds = folderIds, locationIds = locationIds)
 
   private def cellsOf(bbox: BoundingBox = world, zoom: Int = 12, query: SearchQuery = searchQuery()): MapCells =
-    testApp.service.library.mapCells(query, bbox, zoom)
+    testApp.service.librarySearch.mapCells(query, bbox, zoom)
 
   /** Cells as (count, representative asset), in a stable order for comparison */
   private def summary(cells: List[MapCell]): List[(Int, String)] = cells.map(cell => (cell.count, cell.assetId)).sorted
@@ -63,7 +63,7 @@ import altitude.core.util.SearchQuery
   private def locationSummary(locations: List[MapLocation]): List[(String, Option[String], Int)] =
     locations.map(location => (location.name, location.categoryName, location.count)).sorted
 
-  private def bounds(query: SearchQuery = searchQuery()): Option[MapBounds] = testApp.service.library.mapBounds(query)
+  private def bounds(query: SearchQuery = searchQuery()): Option[MapBounds] = testApp.service.librarySearch.mapBounds(query)
 
   test("Cells count assets at their own positions and use Location pins for assets without positions") {
 
@@ -143,7 +143,7 @@ import altitude.core.util.SearchQuery
     testApp.service.location.addAssets(rome.persistedId, Set(pinned))
 
     def around(latitude: Double, longitude: Double): Set[String] =
-      testApp.service.library
+      testApp.service.librarySearch
         .search(
           searchQuery().copy(
             rpp = 10,

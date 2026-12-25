@@ -230,7 +230,7 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
   `SettingType` gets a text field unless the template says otherwise. The reset button knows a checkbox and a text
   input alone, and a numeric type joins the template's `number` class, which sets the field's width.
 - While the Triage switch is unchecked, a notice under it says how many assets the save would sort, as that cannot be undone:
-  the Library's, or on Defaults those of every Library that follows it (`LibraryService.triagedCount`). It comes with the
+  the Library's, or on Defaults those of every Library that follows it (`TriageService.triagedCount`). It comes with the
   form, and CSS shows it by the box (`.while-unchecked`).
 - A save reads the nav again, as it can take Triage's entry away or bring it back.
 - Save sticks to the bottom of the window, over the fields. Whatever can take the focus has a `scroll-margin-bottom`

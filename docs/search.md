@@ -45,14 +45,15 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
 
 ## Search results and date grouping
 
-`LibraryService.search` and `searchGrouped` resolve the search (`SearchService.withResolvedScope`) and read the page in
-one snapshot. The root folder is no folder filter, since a triaged asset may be in no folder; any other folder is itself
-and every folder below it. A query whose Search text was not resolved is refused, not searched by its documents alone.
+`LibrarySearchService.search` and `searchGrouped` resolve the search (`SearchService.withResolvedScope`) and read the
+page in one snapshot. The root folder is no folder filter, since a triaged asset may be in no folder; any other folder
+is itself and every folder below it. A query whose Search text was not resolved is refused, not searched by its
+documents alone.
 
-Choose a count by what it is for. `LibraryService.count` is exact, for a number an operation is confirmed with, and
-counts the assets that Stacks hide too. `cappedCount` stops one past `SearchQuery.totalCap`, for a number that is only
-shown. `SearchService.matchingIds` reads the ID of every result, however many, for an operation on a whole search. None
-of them knows of a description, which is not part of the query.
+Choose a count by what it is for. `LibrarySearchService.count` is exact, for a number an operation is confirmed with,
+and counts the assets that Stacks hide too. `cappedCount` stops one past `SearchQuery.totalCap`, for a number that is
+only shown. `SearchService.matchingIds` reads the ID of every result, however many, for an operation on a whole search.
+None of them knows of a description, which is not part of the query.
 
 ### Stacks in the results
 
@@ -73,7 +74,7 @@ total, group count, map point and folder count has the same rule:
   (`SearchQuery.ofPrimaries` says why). So a pin does not count a hidden asset whose primary has no position, a to-do of
   a hidden asset is not counted, and a description ranks the primary for its Stack. A grid grouped by Location does not
   list a hidden asset at a Location that its primary is not at. A search of that Location shows it.
-- **An operation takes the hidden assets with their primary**, so its number is `LibraryService.countTaken`: the
+- **An operation takes the hidden assets with their primary**, so its number is `LibrarySearchService.countTaken`: the
   matches, and those they hide (`SearchQueries.countHidden`). Read these from the assets that name a primary. Looking a
   hidden asset up for each match took 1.4 s instead of 45 ms in a Library of 500,000.
 - PostgreSQL plans the test of the primary as an anti-join (`SearchDialect.standsForItself`), by the primary's key for a

@@ -1742,7 +1742,7 @@ import altitude.core.util.Sha256
     testApp.service.externalFolder.pause(externalFolder.persistedId)
     val assetIds = Set(first.persistedId, second.persistedId)
     val files = testContext.externalMemory(externalFolder).filter(_.assetId.exists(assetIds.contains)).map(_.persistedId)
-    testApp.service.library.removeExternalAssets(externalFolder.persistedId)(assetIds)(
+    testApp.service.externalAsset.removeExternalAssets(externalFolder.persistedId)(assetIds)(
       _ => testApp.DAO.externalFile.forget(files.toSet))
     fx.unknown.copy(
       asset = first.persistedId,

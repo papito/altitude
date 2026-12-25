@@ -108,7 +108,7 @@ trait ServerBackups extends ExternalDirectories {
   /** An asset with its original and Preview, and the size that an import stores, where a fixture's is made up */
   protected def imported(filename: String = "beach.png"): Asset = {
     val staged = testApp.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(150))
-    testApp.service.library.addAsset(testApp.service.library.fileToAsset(filename, staged))
+    testContext.addAsset(testApp.service.intake.fileToAsset(filename, staged))
   }
 
   protected val NO_SCHEDULE = BackupSchedule(BackupScheduleKind.Off, DayOfWeek.SUNDAY, LocalTime.of(3, 0))

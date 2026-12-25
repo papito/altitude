@@ -265,7 +265,7 @@ trait ExternalDirectories extends ServerDirectories {
   protected def afterThePurgeQueue(): Unit = {
     val marker = testContext.insertAsset(testContext.makeAsset(user = Some(admin)))
     testApp.service.library.recycleAssets(Set(marker.persistedId)): Unit
-    testApp.service.library.purgeSelectedAssets(Set(marker.persistedId)) shouldBe 1
+    testApp.service.purge.purgeSelectedAssets(Set(marker.persistedId)) shouldBe 1
     eventually(isPurged(marker) shouldBe true)
   }
 

@@ -19,7 +19,7 @@ import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 import altitude.core.util.Util
 
-@DoNotDiscover class LibraryServicePruneTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class PurgeServicePruneTests(override val testApp: Altitude) extends IntegrationTestCore {
   test("Pruning removes all assets left in an undefined state") {
 
     /**
@@ -39,7 +39,7 @@ import altitude.core.util.Util
     testApp.service.asset.queryAll(assetQuery).total shouldBe assetCount
 
     val assetSearchQuery = new SearchQuery(rpp = 3)
-    testApp.service.library.search(assetSearchQuery).total shouldBe Some(assetCount)
+    testApp.service.librarySearch.search(assetSearchQuery).total shouldBe Some(assetCount)
 
     def searchDocumentCount: Int = testApp.txManager.asReadOnly {
       query("SELECT count(*) AS n FROM search_document WHERE repository_id = ?", testContext.repository.persistedId)
@@ -58,10 +58,10 @@ import altitude.core.util.Util
     val danglingAssets: List[Asset] = testApp.service.asset.getDanglingAssets
     danglingAssets.length shouldBe assetCount
 
-    testApp.service.library.pruneDanglingAssets()
+    testApp.service.purge.pruneDanglingAssets()
 
     testApp.service.asset.queryAll(assetQuery).total shouldBe 0
-    testApp.service.library.search(assetSearchQuery).total shouldBe Some(0)
+    testApp.service.librarySearch.search(assetSearchQuery).total shouldBe Some(0)
     // A search document cascades with its asset
     searchDocumentCount shouldBe 0
   }
@@ -86,7 +86,7 @@ import altitude.core.util.Util
     testApp.service.asset.updateById(secondAsset.persistedId, unprocessed)
 
     switchContextRepo(firstRepo)
-    testApp.service.library.discardImport(secondAsset)
+    testApp.service.purge.discardImport(secondAsset)
 
     switchContextRepo(secondRepo)
     testApp.service.asset.getDanglingAssets.map(_.persistedId) shouldBe List(secondAsset.persistedId)
@@ -107,7 +107,7 @@ import altitude.core.util.Util
      * files remain, and the Person the cut-off import started is gone. The stats, which count an asset only once its import
      * completes, are unchanged.
      */
-    val complete = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
+    val complete = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
     val (coverFace, person) = testApp.service.person.getAssetFacesWithPeople(complete.persistedId).head
     val statsBefore = storedStats
 
@@ -116,7 +116,7 @@ import altitude.core.util.Util
     testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 2
     val startedPerson = cutOffFaces.map(_._2).find(_.persistedId != person.persistedId).get
 
-    testApp.service.library.pruneDanglingAssets()
+    testApp.service.purge.pruneDanglingAssets()
 
     testApp.service.asset.getDanglingAssets shouldBe empty
     cutOff.foreach {
@@ -162,12 +162,12 @@ import altitude.core.util.Util
     testApp.service.library.recycleAssets(Set(purging.persistedId))
     testApp.service.asset.updateById(purging.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
 
-    val cutOff = testApp.service.library.persistAndIndex(testContext.makeAsset())
+    val cutOff = testApp.service.intake.persistAndIndex(testContext.makeAsset())
     val cover =
       testContext.addTestFace(person, cutOff, TestContext.unitVector(3), detectionScore = 0.9, withFiles = true)
     testApp.service.person.setFaceAsCover(added.persistedId, cover.persistedId)
 
-    testApp.service.library.discardImport(cutOff)
+    testApp.service.purge.discardImport(cutOff)
 
     person.coverFaceId shouldBe Some(kept.persistedId)
     intercept[NotFoundException](testApp.service.person.getFaceById(cover.persistedId))
@@ -202,8 +202,8 @@ import altitude.core.util.Util
     val stuck = testContext.storedFile(assetId) :: stuckImages
 
     val warnings = testContext.whileUndeletable(stuck*) {
-      val lines = LoggedLine.during(testApp.service.library.discardImport(cutOff)).filter(_.level.isGreaterOrEqual(Level.WARN))
-      testApp.service.library.pruneDanglingAssets()
+      val lines = LoggedLine.during(testApp.service.purge.discardImport(cutOff)).filter(_.level.isGreaterOrEqual(Level.WARN))
+      testApp.service.purge.pruneDanglingAssets()
       lines
     }
 
@@ -215,7 +215,7 @@ import altitude.core.util.Util
       warnings.filter(_.message.contains(file.getFileName.toString)).map(_.level) shouldBe Seq(Level.WARN)
     }
 
-    testApp.service.library.requeuePurgePending()
+    testApp.service.purge.requeuePurgePending()
     Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(50, Millis))) {
       testContext.storedAsset(assetId) shouldBe None
     }
@@ -251,7 +251,7 @@ import altitude.core.util.Util
     val importer = users.create(admin.persistedId, testContext.makeUser(), "password 1", grants)
     val List(lowerId, higherId) = List.fill(2)(BaseDao.genId).sorted
     val cutOff =
-      testApp.service.library.persistAndIndex(testContext.makeAsset(user = Some(importer)).copy(id = Some(lowerId)))
+      testApp.service.intake.persistAndIndex(testContext.makeAsset(user = Some(importer)).copy(id = Some(lowerId)))
     val other = testContext.insertAsset(testContext.makeAsset(user = Some(importer)).copy(id = Some(higherId)))
     val person = testApp.service.person.addPerson(Person())
     testContext.addTestFace(person, cutOff, TestContext.unitVector(1))
@@ -263,7 +263,7 @@ import altitude.core.util.Util
       query("SELECT dimension FROM stats WHERE repository_id = ? FOR UPDATE", testContext.repository.persistedId): Unit)(
       () => testApp.service.library.recycleAssets(Set(other.persistedId)),
       () => users.update(admin.persistedId, renamed, grants, opened): Unit,
-      () => testApp.service.library.discardImport(cutOff)
+      () => testApp.service.purge.discardImport(cutOff)
     )
 
     intercept[NotFoundException](testApp.service.asset.getById(cutOff.persistedId))
@@ -274,8 +274,8 @@ import altitude.core.util.Util
 
   /** An import cut off before it completed: persisted and indexed, its faces recognized, its preview made, its file stored */
   private def danglingImport(relPath: String): Asset = {
-    val staged = testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath))
-    val persisted = testApp.service.library.persistAndIndex(staged.asset.copy(id = Some(BaseDao.genId)))
+    val staged = testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath))
+    val persisted = testApp.service.intake.persistAndIndex(staged.asset.copy(id = Some(BaseDao.genId)))
     val dataAsset = staged.copy(asset = persisted)
 
     testApp.service.faceRecognition.recognizeAndStore(persisted, testApp.service.faceRecognition.detect(dataAsset))

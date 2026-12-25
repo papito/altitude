@@ -226,7 +226,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       showsHidden = true
     )
 
-    val mergedFaceCount = app.service.library.count(recountQuery)
+    val mergedFaceCount = app.service.librarySearch.count(recountQuery)
 
     val nameFields: Map[String, Any] = takenName match
       case Some(name) =>

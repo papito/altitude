@@ -1,9 +1,14 @@
 package altitude.core.util
 
+import altitude.core.FieldConst
+
 object Query:
   /** A parameter that matches any of the values, where a plain value matches only itself */
   case class IN(values: Set[Any]):
     require(values.nonEmpty)
+
+  /** The rows of these IDs, of which there must be one */
+  def withIds(ids: Set[String]): Query = new Query().add(FieldConst.ID -> IN(ids.toSet[Any]))
 
 enum SortDirection(val id: Int):
   case ASC extends SortDirection(0)

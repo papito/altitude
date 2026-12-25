@@ -5,9 +5,14 @@ must keep to, how any of them runs on everything a search matches, as a Batch op
 folders go for good. Read it before you change or add an operation on assets, a stat, a step of the purge, or a dialog
 or route of a Batch op.
 
-The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), and the steps
-they share as assets leave the live ones or come back are in
-[LiveAssets.scala](../altitude/src/altitude/core/service/LiveAssets.scala). The routes of the Batch ops are in
+The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), but for the
+sort ([TriageService.scala](../altitude/src/altitude/core/service/TriageService.scala)), the purge
+([PurgeService.scala](../altitude/src/altitude/core/service/PurgeService.scala)) and those on External assets
+([ExternalAssetService.scala](../altitude/src/altitude/core/service/ExternalAssetService.scala)). The steps they share
+as assets leave the live ones or come back are in
+[LiveAssets.scala](../altitude/src/altitude/core/service/LiveAssets.scala). A search, its counts and an operation on all
+that it matches are in [LibrarySearchService.scala](../altitude/src/altitude/core/service/LibrarySearchService.scala).
+The routes of the Batch ops are in
 [BatchController.scala](../altitude/src/altitude/core/routes/web/partial/BatchController.scala), but for the export's
 ([ExportController.scala](../altitude/src/altitude/core/routes/web/ExportController.scala)), and the reader of their
 forms is [BatchOpForm.scala](../altitude/src/altitude/core/routes/BatchOpForm.scala). What the page does is in
@@ -23,9 +28,10 @@ Which assets an operation may reach:
   (**Picked assets or a whole search**).
 - **Hold a purge of a search to the assets its dialog counted**, and give that bound no default. Nothing brings a purged
   asset back (**A purge is held to its count**).
-- **Run an operation on a whole search through `LibraryService.onMatching` alone**, in a twin named `…Matching` over the
-  operation on IDs. Never resolve a search to IDs in a route, and never write the operation a second time: the twin
-  keeps every rule the operation has for assets given by ID. An export alone goes around it (**An export only reads**).
+- **Run an operation on a whole search through `LibrarySearchService.onMatching` alone**, in a twin named `…Matching`
+  over the operation on IDs. Never resolve a search to IDs in a route, and never write the operation a second time: the
+  twin keeps every rule the operation has for assets given by ID. An export alone goes around it (**An export only
+  reads**).
 - **Exclude Recoverable assets from Library operations.** Treat their IDs as unknown. A statement that writes
   without reading its target first must exclude them itself. See [Who reads and writes
   one](external-recovery.md#who-reads-and-writes-one).
@@ -178,15 +184,15 @@ first, a restore too (`lockWithPrimaries`), so nothing is missed after that.
 
 ## An operation on a whole search
 
-After Select all a Batch op names a search and its Exclusions, not assets. `LibraryService.onMatching` takes the tree's
-turn, resolves the search, reads the ID of every match and hands the IDs to the operation, all in one transaction that
-rolls back whole. What follows from it:
+After Select all a Batch op names a search and its Exclusions, not assets. `LibrarySearchService.onMatching` takes the
+tree's turn, resolves the search, reads the ID of every match and hands the IDs to the operation, all in one transaction
+that rolls back whole. What follows from it:
 
 - **It takes the assets that match as it runs**, in a page of the results or not and past the cap of their total. One
   imported since the dialog counted is taken too, so the number a dialog states is a promise for a purge alone.
 - **The matches are the results, and the operation adds what they hide**, as it does for picked assets. The dialog's
-  count has both (`LibraryService.countTaken`), a removal's only those that are in its album or Location. An excluded
-  primary keeps the assets it hides out as well.
+  count has both (`LibrarySearchService.countTaken`), a removal's only those that are in its album or Location. An
+  excluded primary keeps the assets it hides out as well.
 - **The Exclusions are part of the query** (`SearchQuery.exceptIds`). `WholeSearch.query` puts them in, and both the
   dialog's count and the operation use that query. Never take them off a count or a set of IDs afterwards.
 - **A Describe search is refused**: its ranking ends where a threshold and a limit say, so only assets picked among its
@@ -274,7 +280,7 @@ holds: an empty or malformed list is refused as a list, never read as a search. 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.
 - **The page confirms a purge and a restore of picked assets too.** Their dialog counts those in the Trash now
-  (`LibraryService.idsInTrash`) and hands on these IDs alone: one that was left out can be back in the Trash by the
+  (`PurgeService.idsInTrash`) and hands on these IDs alone: one that was left out can be back in the Trash by the
   submit, and would be purged beyond the number confirmed. The asset API's purge and restore ask nothing and are for API
   clients. Never call them from the page.
 

@@ -558,7 +558,8 @@ import altitude.core.util.Sha256
 
     val refused = intercept[IllegalOperationException] {
       contend(
-        first = imported.set(library.persistAndIndex(testContext.makeAsset(user = Some(admin)).copy(checksum = content))),
+        first = imported.set(
+          testApp.service.intake.persistAndIndex(testContext.makeAsset(user = Some(admin)).copy(checksum = content))),
         second = externalFolders.restore(archive.persistedId): Unit
       )
     }

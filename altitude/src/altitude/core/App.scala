@@ -124,17 +124,17 @@ object App extends cask.Main:
 
     instance.service.backup.startup()
     instance.service.imports.startup()
-    instance.service.library.pruneDanglingAssets()
+    instance.service.purge.pruneDanglingAssets()
     // As the Import history is pruned at the start (`ImportService.startup`): a server restarted more often than daily still keeps
     // its External folder history within the Setting
     instance.service.externalFolder.pruneHistory()
     // After the interrupted Imports are closed, which keep their destinations until then, and before the requeued purges, which
     // run in the background: the folders those leave empty go with the next daily run
-    instance.service.library.deleteSpentFolders()
-    instance.service.library.requeuePurgePending()
+    instance.service.folder.deleteSpentFolders()
+    instance.service.purge.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
-    instance.service.library.endTriageWhereOff()
-    instance.service.library.reconcileStats()
+    instance.service.triage.endTriageWhereOff()
+    instance.service.stats.reconcileAll()
     instance.service.faceScan.startAll()
     instance.service.watchFolder.start()
     // After the Watch folders, whose start warns of the encoding that file names are read in for both. Once its first scans have

@@ -1061,7 +1061,7 @@ import altitude.core.util.*
 
     val first = firstPage(grouping, sort, rpp = 3)
     ids(first) shouldEqual List(moved.head.id, moved(1).id, overtaken.head.id)
-    testApp.service.library.sortAssets(Set(moved.head.id)) shouldBe 1
+    testApp.service.triage.sortAssets(Set(moved.head.id)) shouldBe 1
 
     val second = continue(first.nextCursor.get, grouping, sort, rpp = 3)
     second.groups.map(_.key.cursorGroupId) shouldEqual List(Some(overtakenId), Some(movedId), None)

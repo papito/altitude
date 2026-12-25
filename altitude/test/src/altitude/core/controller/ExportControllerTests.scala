@@ -436,7 +436,7 @@ import altitude.core.util.ExportLayout
     Files.createDirectories(originalOf(named).getParent)
     Files.write(originalOf(named), original)
 
-    val gif = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.gif"))
+    val gif = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.gif"))
     val List(gone, editedAndGone) = List.fill(2)(testContext.persistAsset()): @unchecked
     List(gif, editedAndGone).foreach(edit)
     List(gone, editedAndGone).foreach(asset => Files.delete(originalOf(asset)))

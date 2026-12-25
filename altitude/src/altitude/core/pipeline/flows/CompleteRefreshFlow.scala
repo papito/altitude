@@ -17,5 +17,5 @@ object CompleteRefreshFlow:
     storingStage(app, "Refresh completion", parallelism = 1, discard = app.service.faceRecognition.discardDetected) {
       dataAsset =>
         debugInfo(s"\tCompleting the refresh of ${dataAsset.asset.fileName}")
-        Left(dataAsset.copy(asset = app.service.library.completeRefresh(dataAsset)))
+        Left(dataAsset.copy(asset = app.service.externalAsset.completeRefresh(dataAsset)))
     }

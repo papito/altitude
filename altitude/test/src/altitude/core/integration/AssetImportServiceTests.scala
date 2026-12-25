@@ -68,10 +68,10 @@ import altitude.core.util.SearchQuery
      * The second import is rejected as a duplicate, and its staged copy is discarded instead of being left in staging.
      */
     val importAsset = IntegrationTestUtil.getImportAsset("images/2.jpg")
-    testApp.service.library.addImportAsset(importAsset)
+    testContext.addImportAsset(importAsset)
 
     intercept[DuplicateException] {
-      testApp.service.library.addImportAsset(importAsset)
+      testContext.addImportAsset(importAsset)
     }
 
     stagedFiles shouldBe empty
@@ -90,7 +90,7 @@ import altitude.core.util.SearchQuery
      * copy of the source, of the size recorded on the asset.
      */
     val importAsset = IntegrationTestUtil.getImportAsset("images/2.jpg")
-    val imported: Asset = testApp.service.library.addImportAsset(importAsset)
+    val imported: Asset = testContext.addImportAsset(importAsset)
 
     Files.exists(importAsset.path) should be(true)
     stagedFiles shouldBe empty
@@ -117,7 +117,7 @@ import altitude.core.util.SearchQuery
      *
      * The display rotation swaps the stored width and height relative to the encoded frame.
      */
-    val imported = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
+    val imported = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
     imported.assetType.mediaType shouldBe "video"
     imported.assetType.mime should startWith("video/")
 
@@ -143,7 +143,7 @@ import altitude.core.util.SearchQuery
      * The capture time is that instant as a zoneless wall-clock time, sourced from the container creation time, on the imported
      * asset and when read back.
      */
-    val imported = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.dated.toFile))
+    val imported = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.dated.toFile))
     imported.originalCreatedAt shouldBe Some(LocalDateTime.of(2023, 6, 9, 12, 34, 56))
     imported.originalCreatedAtSource shouldBe Some(CaptureDateSource.ContainerCreationTime)
     testApp.service.asset.getById(imported.persistedId).originalCreatedAt shouldBe imported.originalCreatedAt
@@ -161,7 +161,7 @@ import altitude.core.util.SearchQuery
      * The import fails as an unsupported media type, and its staged copy is discarded.
      */
     intercept[UnsupportedMediaTypeException] {
-      testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("audio/all.mp3"))
+      testContext.addImportAsset(IntegrationTestUtil.getImportAsset("audio/all.mp3"))
     }
     stagedFiles shouldBe empty
   }
@@ -204,7 +204,7 @@ import altitude.core.util.SearchQuery
     val importAsset = IntegrationTestUtil.getImportAsset("people/keanu1.jpg")
     val fileSha256 = IntegrationTestUtil.jdkSha256Hex(Files.readAllBytes(importAsset.path))
 
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
 
     importedAsset.assetType.mediaType shouldBe "image"
     importedAsset.checksum shouldBe fileSha256
@@ -237,7 +237,7 @@ import altitude.core.util.SearchQuery
      * transparent, so there is no alpha plane.
      */
     val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
     val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
     val preview: MimedPreviewData = testApp.service.asset.getPreview(asset.persistedId)
 
@@ -260,7 +260,7 @@ import altitude.core.util.SearchQuery
      * The preview has an alpha channel. The image fills the box's height and is centered horizontally with the odd column of the
      * border after it: columns 0 to 10 and 188 to 199 are transparent, columns 11 to 187 opaque.
      */
-    val imported = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
     val image = IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(imported.persistedId).data)
     val box = Const.AssetView.PREVIEW_BOX_PIXELS
     (image.cols, image.rows, image.channels) shouldBe (box, box, 4)
@@ -292,9 +292,9 @@ import altitude.core.util.SearchQuery
     switchContextUser(importer)
     val expected = AccountSnapshot(importer.persistedId, importer.name, importer.username, importer.email)
 
-    val imported = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
     val read = testApp.service.asset.getById(imported.persistedId): Asset
-    val searched = testApp.service.library
+    val searched = testApp.service.librarySearch
       .search(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, rpp = 100))
       .records
       .find(_.id == imported.id)
@@ -332,7 +332,7 @@ import altitude.core.util.SearchQuery
     val List(renamed, deactivated, deleted) = List.fill(3)(testContext.persistUser())
     def staged(account: altitude.core.models.User, file: String): AssetWithData = {
       switchContextUser(account)
-      testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(file))
+      testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(file))
     }
     val stagedFiles = List(renamed -> "images/1.jpg", deactivated -> "images/2.jpg", deleted -> "images/4.jpg").map {
       (account, file) => account -> staged(account, file)
@@ -346,7 +346,7 @@ import altitude.core.util.SearchQuery
 
     def importAs(account: altitude.core.models.User): Asset = {
       switchContextUser(account)
-      testApp.service.library.addAsset(stagedFiles.find(_._1 == account).get._2)
+      testContext.addAsset(stagedFiles.find(_._1 == account).get._2)
     }
     val imported = importAs(renamed)
     imported.ownerUserId shouldBe renamed.persistedId
@@ -372,7 +372,7 @@ import altitude.core.util.SearchQuery
      * The photo reads back complete with the five metrics in range and the hash the import returned. The Video, which the
      * measurement stage passes through untouched, has neither. `ImportPipelineServiceTests` covers an animated GIF.
      */
-    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg"))
+    val photo = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg"))
     val stored: Asset = testApp.service.asset.getById(photo.persistedId)
     stored.isPipelineProcessed shouldBe true
     val quality = stored.imageQuality.value
@@ -385,7 +385,7 @@ import altitude.core.util.SearchQuery
     quality.crushedShadows should be > quality.clippedHighlights
     stored.perceptualHash.value shouldBe photo.perceptualHash.value
 
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
+    val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
     val storedVideo: Asset = testApp.service.asset.getById(video.persistedId)
     storedVideo.imageQuality shouldBe None
     storedVideo.perceptualHash shouldBe None
@@ -408,8 +408,8 @@ import altitude.core.util.SearchQuery
      *
      * With no IDs, nothing is read.
      */
-    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
+    val photo = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
+    val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
 
     val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo.persistedId)))
     val measured: Histogram =
@@ -538,7 +538,7 @@ import altitude.core.util.SearchQuery
      * Both embedding columns of its row are NULL, and the Video reads back with neither: no Scene model embeds a Video.
      */
     withSceneModels {
-      val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
+      val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
       testApp.service.asset.getById(video.persistedId).isPipelineProcessed shouldBe true
 
       rawEmbeddingColumns(video.persistedId) shouldBe (None, None)
@@ -559,7 +559,7 @@ import altitude.core.util.SearchQuery
      * The measurement ran before recognition stored the Faces, so each Face of the photo has its sharpness. The asset's sharpness
      * is the one measured with no faces, while its score is the one measured with them. The Faces of the Video have none.
      */
-    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
+    val photo = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
     val stored: Asset = testApp.service.asset.getById(photo.persistedId)
     val faces = testApp.service.person.getAssetFaces(photo.persistedId)
     faces should not be empty
@@ -571,7 +571,7 @@ import altitude.core.util.SearchQuery
       stored.imageQuality.value.score shouldBe ImageMeasurement.measure(decoded, faces).quality.score
     finally decoded.release()
 
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.oneFace.toFile))
+    val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.oneFace.toFile))
     val videoFaces = testApp.service.person.getAssetFaces(video.persistedId)
     videoFaces should not be empty
     all(videoFaces.map(_.sharpness)) shouldBe None
@@ -610,7 +610,7 @@ import altitude.core.util.SearchQuery
      * than answering that the file has another picture.
      */
     val clip = IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile)
-    val video = testApp.service.asset.getById(testApp.service.library.addImportAsset(clip).persistedId)
+    val video = testApp.service.asset.getById(testContext.addImportAsset(clip).persistedId)
     val file = AssetWithData(video, clip.path)
     testApp.service.asset.hasPictureOf(video, file) shouldBe true
 

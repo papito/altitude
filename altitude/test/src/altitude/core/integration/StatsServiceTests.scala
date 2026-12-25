@@ -174,7 +174,7 @@ import altitude.core.util.Query
     testApp.service.library.recycleAssets(allAssetIds)
 
     // The purge moves the stats synchronously; only the row deletion is queued
-    testApp.service.library.purgeRecycleBin()
+    testApp.service.purge.purgeRecycleBin()
 
     val stats = testApp.service.stats.getStats
     stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
@@ -260,8 +260,8 @@ import altitude.core.util.Query
     testApp.service.library.recycleAssets(Set(asset.persistedId))
 
     testApp.txManager.withTransaction {
-      testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
-      testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
+      testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId))
+      testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId))
     }
 
     storedStats(Stats.RECYCLED_ASSETS) shouldBe 0
@@ -284,8 +284,8 @@ import altitude.core.util.Query
     testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)
 
     testApp.txManager.withTransaction {
-      testApp.service.library.purgeSelectedAssets(Set(assets.head.persistedId))
-      testApp.service.library.purgeRecycleBin()
+      testApp.service.purge.purgeSelectedAssets(Set(assets.head.persistedId))
+      testApp.service.purge.purgeRecycleBin()
     }
 
     storedStats(Stats.RECYCLED_ASSETS) shouldBe 0
@@ -338,8 +338,8 @@ import altitude.core.util.Query
     val purged = assets.head
 
     contend(
-      testApp.service.library.purgeSelectedAssets(Set(purged.persistedId)),
-      testApp.service.library.purgeSelectedAssets(Set(purged.persistedId)))
+      testApp.service.purge.purgeSelectedAssets(Set(purged.persistedId)),
+      testApp.service.purge.purgeSelectedAssets(Set(purged.persistedId)))
 
     storedStats(Stats.RECYCLED_ASSETS) shouldBe 1
     storedStats(Stats.RECYCLED_BYTES) shouldBe assets.last.sizeBytes
@@ -369,7 +369,7 @@ import altitude.core.util.Query
     val purgePending = importedAsset(sizeBytes = 5000)
     testApp.service.library.recycleAssets((purgePending :: recycled).map(_.persistedId).toSet)
     testApp.service.asset.updateById(purgePending.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
-    testApp.service.library.persistAndIndex(testContext.makeAsset().copy(sizeBytes = 70000))
+    testApp.service.intake.persistAndIndex(testContext.makeAsset().copy(sizeBytes = 70000))
     setEveryStat(999)
 
     testApp.service.stats.reconcile() shouldBe sixStats.map(_ -> 999L).toMap

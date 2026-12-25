@@ -682,7 +682,7 @@ import altitude.core.util.Sha256
     importsOf(archive).map(_.isInProgress) shouldBe List(true)
 
     imports.startup()
-    testApp.service.library.pruneDanglingAssets()
+    testApp.service.purge.pruneDanglingAssets()
     recorded(archive) shouldBe List(("a.png", ImportOutcome.Failed, Some("Interrupted by a restart")))
     importsOf(archive).map(_.isInProgress) shouldBe List(false)
     memory(archive) shouldBe List("a.png", "b.png", "c.png").map(_ -> (State.Seen, 0)).toMap

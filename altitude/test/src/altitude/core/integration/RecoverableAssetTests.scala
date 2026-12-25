@@ -129,15 +129,15 @@ import altitude.core.util.SortDirection
     def whose(found: Set[String], of: Held => String): Set[String] =
       external.filter(held => found.contains(of(held))).map(_.id).toSet
     def showing(query: Held => SearchQuery): Set[String] =
-      external.filter(held => idsOf(library.search(query(held)).records).contains(held.id)).map(_.id).toSet
+      external.filter(held => idsOf(testApp.service.librarySearch.search(query(held)).records).contains(held.id)).map(_.id).toSet
     def grouped(by: GroupBy): Set[String] = {
       val query = new SearchQuery(params = BROWSE, rpp = 50, searchSort = byFilename, grouping = Some(SearchGrouping(by)))
-      idsOf(library.searchGrouped(query).assets)
+      idsOf(testApp.service.librarySearch.searchGrouped(query).assets)
     }
     List[Read](
-      Shows("Browse's results")(() => idsOf(library.search(browse).records)),
-      Counts("Browse's count")(() => library.count(browse).toLong),
-      Counts("Browse's capped count")(() => library.cappedCount(browse).toLong),
+      Shows("Browse's results")(() => idsOf(testApp.service.librarySearch.search(browse).records)),
+      Counts("Browse's count")(() => testApp.service.librarySearch.count(browse).toLong),
+      Counts("Browse's capped count")(() => testApp.service.librarySearch.cappedCount(browse).toLong),
       Counts("the stats of sorted assets")(() => testApp.service.stats.getStats.getSortedAssetCount),
       Shows("a search of each one's folder")(
         () => showing(held => new SearchQuery(params = BROWSE, rpp = 50, folderIds = Set(held.asset.folderId)))),
@@ -150,11 +150,14 @@ import altitude.core.util.SortDirection
         () => showing(held => new SearchQuery(params = BROWSE, rpp = 50, personIds = Set(held.person)))),
       Shows("a search of each one's word")(
         () => showing(held => new SearchQuery(params = BROWSE, rpp = 50, text = Some(held.word)))),
-      Shows("the map's cells")(() => library.mapCells(browse, world, zoom = 2).cells.map(_.assetId).toSet),
+      Shows("the map's cells")(() => testApp.service.librarySearch.mapCells(browse, world, zoom = 2).cells.map(_.assetId).toSet),
       Shows("the map's Locations") {
-        () => whose(library.mapCells(browse, world, zoom = 2).locations.filter(_.count > 0).map(_.id).toSet, _.location)
+        () =>
+          whose(
+            testApp.service.librarySearch.mapCells(browse, world, zoom = 2).locations.filter(_.count > 0).map(_.id).toSet,
+            _.location)
       },
-      Counts("the map's bounds")(() => library.mapBounds(browse).fold(0L)(_.count.toLong)),
+      Counts("the map's bounds")(() => testApp.service.librarySearch.mapBounds(browse).fold(0L)(_.count.toLong)),
       Shows("the folder tree's counts") {
         () =>
           whose(flattened(testApp.service.folder.getTree()).filter(_.numOfAssets > 0).map(_.persistedId).toSet, _.asset.folderId)
@@ -188,16 +191,17 @@ import altitude.core.util.SortDirection
         () => testApp.service.curation.selectionSet(allIds).toList.flatMap(_.frames).map(_.asset.persistedId).toSet
       },
       Shows("Triage's results", View.Triage) {
-        () => idsOf(library.search(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, rpp = 50)).records)
+        () => idsOf(testApp.service.librarySearch.search(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, rpp = 50)).records)
       },
-      Counts("Triage's summary", View.Triage)(() => library.triageSummary().total.toLong),
+      Counts("Triage's summary", View.Triage)(() => testApp.service.triage.triageSummary().total.toLong),
       Shows("Curation's queue", View.Triage)(() => testApp.service.curation.queue().map(_.coverId).toSet),
-      Shows("the Trash's results", View.Trash)(() => idsOf(library.search(trash).records)),
-      Counts("the Trash's count", View.Trash)(() => library.count(trash).toLong),
+      Shows("the Trash's results", View.Trash)(() => idsOf(testApp.service.librarySearch.search(trash).records)),
+      Counts("the Trash's count", View.Trash)(() => testApp.service.librarySearch.count(trash).toLong),
       Counts("the stats of the Trash", View.Trash)(() => testApp.service.stats.getStats.getRecycledAssetCount),
       Shows("Select all in the Trash", View.Trash)(() => search.matchingIds(trash)),
-      Counts("the count of a purge of the Trash's search", View.Trash)(() => library.countPurge(trash).count.toLong),
-      Shows("the picked assets in the Trash", View.Trash)(() => library.idsInTrash(allIds)),
+      Counts("the count of a purge of the Trash's search", View.Trash)(
+        () => testApp.service.purge.countPurge(trash).count.toLong),
+      Shows("the picked assets in the Trash", View.Trash)(() => testApp.service.purge.idsInTrash(allIds)),
       Shows("what a purge of picked assets takes", View.Trash)(() => idsOf(assets.getAssetsToPurge(Some(allIds)))),
       Shows("what emptying the Trash takes", View.Trash)(() => idsOf(assets.getAssetsToPurge(None))),
       Shows("what a restore takes", View.Trash)(() => idsOf(assets.getAssetsToRestore(allIds)))
@@ -367,7 +371,7 @@ import altitude.core.util.SortDirection
 
     val ofLibrary = s"Repo: ${testContext.repository.name}"
     val lines = LoggedLine.during {
-      library.requeuePurgePending()
+      testApp.service.purge.requeuePurgePending()
       eventually(isPurged(own) shouldBe true)
       afterThePurgeQueue()
     }
@@ -505,11 +509,11 @@ import altitude.core.util.SortDirection
     val made = rowsMadeOf(gone.persistedId)
     val purged = testContext.insertAsset(testContext.makeAsset(user = Some(admin)))
     library.recycleAssets(Set(purged.persistedId)): Unit
-    library.purgeSelectedAssets(Set(purged.persistedId)) shouldBe 1
+    testApp.service.purge.purgeSelectedAssets(Set(purged.persistedId)) shouldBe 1
     eventually(isPurged(purged) shouldBe true)
 
     for ((name, asset) <- List("a Recoverable asset" -> gone, "a live asset" -> live, "an asset purged already" -> purged))
-      withClue(s"$name: ")(a[NotFoundException] should be thrownBy library.deletePurgedAsset(asset.persistedId))
+      withClue(s"$name: ")(a[NotFoundException] should be thrownBy testApp.service.purge.deletePurgedAsset(asset.persistedId))
 
     (keptOf(gone.persistedId).isRecoverable, rowsMadeOf(gone.persistedId)) shouldBe (true, made)
     itsPeople.map(people.getById(_).persistedId) shouldBe itsPeople
@@ -597,22 +601,22 @@ import altitude.core.util.SortDirection
           () => library.moveAssetsToNewFolder(ids, "New", trips.persistedId, fromTriage = false, isRecycled = None)._2.counts
         },
         Write("a recycle", LeavesOut(none))(() => library.recycleAssets(ids).counts),
-        Write("a sort out of Triage", LeavesOut(0))(() => library.sortAssets(ids)),
-        Write("a purge", LeavesOut(0))(() => library.purgeSelectedAssets(ids)),
-        Write("the Trash emptied", LeavesOut(()))(() => library.purgeRecycleBin()),
+        Write("a sort out of Triage", LeavesOut(0))(() => testApp.service.triage.sortAssets(ids)),
+        Write("a purge", LeavesOut(0))(() => testApp.service.purge.purgeSelectedAssets(ids)),
+        Write("the Trash emptied", LeavesOut(()))(() => testApp.service.purge.purgeRecycleBin()),
         Write("a restore of the Trash's search", LeavesOut(none))(() => library.restoreMatching(trash, None)),
         Write("a purge of the Trash's search", LeavesOut(0))(
-          () => library.purgeMatching(trash, None, library.countPurge(trash).bound)),
+          () => testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound)),
         Write("an add to an album", LeavesOut(0))(() => testApp.service.album.addAssets(ownAlbum.persistedId, ids)),
         Write("a removal from the album it was in", LeavesOut(0))(() => testApp.service.album.removeAssets(album, ids)),
         Write("an add to a Location", LeavesOut(0))(() => testApp.service.location.addAssets(ownLocation.persistedId, ids)),
         Write("a removal from the Location it was in", LeavesOut(0))(() => testApp.service.location.removeAssets(location, ids)),
         Write("a Curation recycling", LeavesOut(Set.empty[String]))(() => curation.recycle(ids).recycled),
         Write("a removal of its External folder's assets", LeavesOut(0)) {
-          () => library.removeExternalAssets(archive.persistedId)(ids)(_ => ())
+          () => testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(ids)(_ => ())
         },
         Write("a placement of its External folder's assets", LeavesOut(())) {
-          () => library.placeExternalAssets(archive, Map(id -> "Trams/ferry.png"), Set(List("Trams")))
+          () => testApp.service.externalAsset.placeExternalAssets(archive, Map(id -> "Trams/ferry.png"), Set(List("Trams")))
         },
         Write("the render of its Edit", LeavesOut(EditRenderService.Outcome.Gone))(() => renders.render(id))
       )

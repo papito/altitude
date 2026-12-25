@@ -5,6 +5,7 @@ import altitude.test.SwitchableDescribeEmbedder
 import altitude.test.TestAltitudeApp
 import altitude.test.TestFocus
 import com.typesafe.config.ConfigValueFactory
+import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.sql.SQLException
 import java.time.Instant
@@ -52,6 +53,36 @@ import altitude.core.util.Sha256
     val other = TestAltitudeApp.build(testApp.dataSourceType)
     try f(other)
     finally TestAltitudeApp.shutDown(other)
+  }
+
+  test("A started instance has given every service what it needs") {
+
+    /**
+     * Setup:
+     *
+     * The test instance, with all its services built.
+     *
+     * Assertions:
+     *
+     * No service holds a null in a field that it never sets again. One that was built before a service it is given would hold
+     * one, and fail only once it is used.
+     */
+    def finalFieldsOf(owner: AnyRef): List[(String, AnyRef)] =
+      Iterator
+        .iterate[Class[?]](owner.getClass)(_.getSuperclass)
+        .takeWhile(_.getName.startsWith("altitude."))
+        .flatMap(_.getDeclaredFields)
+        .filter(field => Modifier.isFinal(field.getModifiers) && !Modifier.isStatic(field.getModifiers))
+        .map {
+          field =>
+            field.setAccessible(true)
+            (s"${owner.getClass.getSimpleName}.${field.getName}", field.get(owner))
+        }
+        .toList
+
+    val services = finalFieldsOf(testApp.service).map(_._2)
+    (services should contain).allOf(testApp.service.library, testApp.service.intake)
+    services.flatMap(finalFieldsOf).collect { case (name, null) => name } shouldBe empty
   }
 
   test("An instance's cleanup closes its Describe embedder") {

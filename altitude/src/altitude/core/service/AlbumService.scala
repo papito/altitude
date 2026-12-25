@@ -58,9 +58,9 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       added
     }
 
-  /** [[addAssets]] of every asset a search matches as the add runs (`LibraryService.onMatching`) */
+  /** [[addAssets]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
   def addMatching(albumId: String, query: SearchQuery, description: Option[String]): Int =
-    app.service.library.onMatching("Add to album", query, description)(addAssets(albumId, _))
+    app.service.librarySearch.onMatching("Add to album", query, description)(addAssets(albumId, _))
 
   /** In one transaction, so a failed add leaves no empty album behind; returns the album and how many assets it added */
   def addAssetsToNewAlbum(name: String, assetIds: Set[String]): (Album, Int) =
@@ -71,9 +71,9 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       (album, added)
     }
 
-  /** [[addAssetsToNewAlbum]] of every asset a search matches as the add runs (`LibraryService.onMatching`) */
+  /** [[addAssetsToNewAlbum]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
   def addMatchingToNewAlbum(name: String, query: SearchQuery, description: Option[String]): (Album, Int) =
-    app.service.library.onMatching("Add to new album", query, description)(addAssetsToNewAlbum(name, _))
+    app.service.librarySearch.onMatching("Add to new album", query, description)(addAssetsToNewAlbum(name, _))
 
   /** Takes the assets among the IDs, and those that the Stack of one hides, out of the album; how many were in it */
   def removeAssets(albumId: String, assetIds: Set[String]): Int =
@@ -92,9 +92,9 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       removed
     }
 
-  /** [[removeAssets]] of every asset a search matches as the removal runs (`LibraryService.onMatching`) */
+  /** [[removeAssets]] of every asset a search matches as the removal runs (`LibrarySearchService.onMatching`) */
   def removeMatching(albumId: String, query: SearchQuery, description: Option[String]): Int =
-    app.service.library.onMatching("Remove from album", query, description)(removeAssets(albumId, _))
+    app.service.librarySearch.onMatching("Remove from album", query, description)(removeAssets(albumId, _))
 
   def removeAssetsFromAllAlbums(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0

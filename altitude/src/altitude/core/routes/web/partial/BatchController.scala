@@ -139,12 +139,12 @@ class BatchController extends BaseController:
   def purge(repoId: String)(using request: Request): Response[String] =
     answering {
       val form = unscrubbedJson.get
-      val library = App.altitude.service.library
+      val purge = App.altitude.service.purge
       val purged = pickedIn(form, BatchOp.Purge) match
-        case Some(assetIds) => library.purgeSelectedAssets(assetIds)
+        case Some(assetIds) => purge.purgeSelectedAssets(assetIds)
         case None =>
           val search = BatchOpForm.wholeSearch(form, BatchOp.Purge)
-          library.purgeMatching(search.query, search.scope.description, BatchOpForm.purgeBound(form))
+          purge.purgeMatching(search.query, search.scope.description, BatchOpForm.purgeBound(form))
       batchOpResponse(BatchCounts(purged))
     }
 
@@ -258,7 +258,7 @@ class BatchController extends BaseController:
    * all.
    */
   private def overPicked(op: BatchOp.Confirmed, assetIds: Set[String]): Html =
-    val inTrash = App.altitude.service.library.idsInTrash(assetIds)
+    val inTrash = App.altitude.service.purge.idsInTrash(assetIds)
     logger.debug(s"Dialog of ${op.apiValue} over ${assetIds.size} picked assets: ${inTrash.size} in the Trash")
     htmx.html.batch_confirm_dialog(
       op,
@@ -275,7 +275,7 @@ class BatchController extends BaseController:
     val search = BatchOpForm.wholeSearch(form, BatchOp.Purge)
     search.refuseDescription()
 
-    val counted = App.altitude.service.library.countPurge(search.query)
+    val counted = App.altitude.service.purge.countPurge(search.query)
     logger.debug(s"Dialog of ${BatchOp.Purge.apiValue} over a whole search: ${counted.count} assets")
     val fields = search.filters ++ BatchOpForm.fieldsOf(counted.bound)
     htmx.html.batch_confirm_dialog(BatchOp.Purge, counted.count, fields, search.exceptIds)

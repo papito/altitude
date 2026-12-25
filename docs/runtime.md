@@ -160,7 +160,7 @@ as the Library is created, once the Object store has stored, read, listed and de
 - A request that fails because there were too many (`Throttled`), or for a reason that says nothing about the Object
   store (`Other`), starts no check.
 - `FileStores.onChange` tells of each change, on the thread of the check. A listener only queues the work that waits for
-  a Library's files: its purges (`LibraryService.requeuePurgePending`), its Edits that are not rendered
+  a Library's files: its purges (`PurgeService.requeuePurgePending`), its Edits that are not rendered
   (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`). It never uses the files itself. The
   progress feed tells the open pages (**The progress actor**, `docs/progress.md`).
 - **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins, as an upload, an Export
@@ -310,8 +310,9 @@ The startup tasks, in order:
    work, and a Library has no owner to stand in. The purges and the renders of a Library that is not Reachable are
    queued once it is, as all Libraries share the queues. Folders that these purges empty go with the next daily sweep.
    The daily job queues the purges again too (`Altitude.runDailyTasks`).
-5. `endTriageWhereOff` sorts what a stop left in the Triage of a Library that has it off, before `reconcileStats`
-   counts. `FaceScanService.startAll` then looks for missed faces in the background. The daily job repeats both.
+5. `endTriageWhereOff` sorts what a stop left in the Triage of a Library that has it off, before
+   `StatsService.reconcileAll` counts. `FaceScanService.startAll` then looks for missed faces in the background. The
+   daily job repeats both.
 6. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
 7. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
@@ -320,7 +321,7 @@ The startup tasks, in order:
    scan of this server has walked a directory, a file may have come back to it while the server was down (**The end of
    the window**, `docs/external-recovery.md`).
 
-- A startup task runs in each Library through `LibraryService.forEachRepository`. A stop may cut it off at any point,
+- A startup task runs in each Library through `RepositoryService.forEachRepository`. A stop may cut it off at any point,
   and the next start has to put right what it left.
 - A startup task that throws ends the process. Housekeeping that a later run repeats logs its failure instead, as
   `deleteSpentFolders`, `requeuePurgePending`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task

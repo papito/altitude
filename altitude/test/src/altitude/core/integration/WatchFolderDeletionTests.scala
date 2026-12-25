@@ -591,8 +591,8 @@ import altitude.core.util.Sha256
       val library = testContext.repository
       val (dir, shown) = (directory("watched"), directory("shown"))
       val files = List("a.png", "b.png", "own.png").zipWithIndex.map((name, m) => image(dir, name, size = 40 + 12 * n + 4 * m))
-      val own = testApp.service.library
-        .addAsset(testApp.service.library.fileToAsset("own.png", testApp.service.staging.stageCopy(files.last)))
+      val own = testContext
+        .addAsset(testApp.service.intake.fileToAsset("own.png", testApp.service.staging.stageCopy(files.last)))
       files.foreach(file => mirrored(file, shown, file.getFileName.toString))
       val archive = externalFolders.add(ExternalFolderSpec(s"Archive $n", shown.toString))
       for (_ <- 1 to 2) scanExternal(archive, library)
@@ -697,7 +697,7 @@ import altitude.core.util.Sha256
             scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
             isKeptFor(isPurged = true)
           } finally letGo()
-          testApp.service.library.requeuePurgePending()
+          testApp.service.purge.requeuePurgePending()
         case _ =>
           letDaysPass(2)
           externalFolders.endRecoveryWindows()
@@ -1444,7 +1444,7 @@ import altitude.core.util.Sha256
           if (isDone.compareAndSet(false, true)) asAdmin(repository) {
             val assetIds = Set(assetOf(file).get.persistedId)
             testApp.service.library.recycleAssets(assetIds)
-            testApp.service.library.purgeSelectedAssets(assetIds) shouldBe 1
+            testApp.service.purge.purgeSelectedAssets(assetIds) shouldBe 1
           }),
       watchFolder
     )(_ => ())

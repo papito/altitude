@@ -7,9 +7,9 @@ import org.slf4j.LoggerFactory
 
 import scala.util.control.NonFatal
 
-import altitude.core.Altitude
 import altitude.core.ContentImportedMeanwhileException
 import altitude.core.dao.AssetDao
+import altitude.core.dao.ExternalFileDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.transactions.TransactionManager
@@ -49,8 +49,9 @@ object LiveAssets:
 
 /**
  * Takes assets out of a Library's live assets (`CONTEXT.md`) and brings them back: the steps that every such operation of
- * `LibraryService` shares, kept here so that none is left out or done out of order. The operation keeps what is its own: the
- * tree's turn and the row locks, Permission rules, folders, an External folder's memory and history, and its answer.
+ * `LibraryService` and `ExternalAssetService` shares, kept here so that none is left out or done out of order. The operation
+ * keeps what is its own: the tree's turn and the row locks, Permission rules, folders, an External folder's memory and history,
+ * and its answer.
  *
  * The caller hands over the rows as it locked them, in the transaction that locked them and, for a way back, under the tree's
  * turn, which every operation that brings assets back takes first: of two that bring back copies of one content, the second reads
@@ -86,11 +87,19 @@ object LiveAssets:
  *      written, with the covers where they were. For a Recoverable asset that is back, an Edit that did not render while it was
  *      out of sight is queued again too.
  */
-class LiveAssets(app: Altitude):
+class LiveAssets(
+    txManager: TransactionManager,
+    assetDao: AssetDao,
+    externalFileDao: ExternalFileDao,
+    assetService: AssetService,
+    statsService: StatsService,
+    personService: PersonService,
+    albumService: AlbumService,
+    locationService: LocationService,
+    editRenderService: EditRenderService):
   import LiveAssets.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
-  private val txManager: TransactionManager = app.txManager
 
   /**
    * Takes live assets, whose rows the caller's transaction has locked, out of the live ones by the way given: External assets as
@@ -108,20 +117,20 @@ class LiveAssets(app: Altitude):
         val assetIds = assets.map(_.persistedId).toSet
         val written = writtenOut(assets, how)
         val pointers = StackRule.settle(assets, staying, _ => None).pointers
-        app.DAO.asset.setStackPrimaries(pointers, pointers.keySet.intersect(leavingSequence).map(_ -> None).toMap): Unit
-        app.service.stats.transition(before = assets, after = written)
-        app.service.person.recycleFacesForAssets(assetIds)
-        val kept = app.DAO.asset.keepMemberships(assetIds)
-        app.service.album.removeAssetsFromAllAlbums(assetIds)
-        app.service.location.removeAssetsFromAllLocations(assetIds)
-        val places = if isOfRecoverable(how) then app.DAO.externalFile.keepPlaces(assetIds) else 0
+        assetDao.setStackPrimaries(pointers, pointers.keySet.intersect(leavingSequence).map(_ -> None).toMap): Unit
+        statsService.transition(before = assets, after = written)
+        personService.recycleFacesForAssets(assetIds)
+        val kept = assetDao.keepMemberships(assetIds)
+        albumService.removeAssetsFromAllAlbums(assetIds)
+        locationService.removeAssetsFromAllLocations(assetIds)
+        val places = if isOfRecoverable(how) then externalFileDao.keepPlaces(assetIds) else 0
         logger.debug(
           s"${assets.size} assets left the live ones, $how: kept $kept album and Location memberships, and where $places " +
             "files were")
 
         onceCommitted("move the covers off the Faces of assets that left the live ones, which are out all the same", assetIds) {
-          if isOfRecoverable(how) then app.service.person.moveCoversOffRecoverable(assetIds): Unit
-          else app.service.person.moveCoversOffInTrash(assetIds): Unit
+          if isOfRecoverable(how) then personService.moveCoversOffRecoverable(assetIds): Unit
+          else personService.moveCoversOffInTrash(assetIds): Unit
         }
     }
 
@@ -153,19 +162,19 @@ class LiveAssets(app: Altitude):
       else
         val assetIds = free.map(_.persistedId).toSet
         val back = refusingAContentImportedMeanwhile(writtenBack(free, how))
-        app.service.stats.transition(before = if isRecoverable then Nil else free, after = back)
-        app.service.person.restoreFacesForAssets(assetIds)
-        val covers = app.service.person.takeMovedCovers(assetIds)
-        val returned = app.DAO.asset.returnMemberships(assetIds)
-        if isRecoverable then app.DAO.externalFile.dropPlaces(assetIds): Unit
+        statsService.transition(before = if isRecoverable then Nil else free, after = back)
+        personService.restoreFacesForAssets(assetIds)
+        val covers = personService.takeMovedCovers(assetIds)
+        val returned = assetDao.returnMemberships(assetIds)
+        if isRecoverable then externalFileDao.dropPlaces(assetIds): Unit
         logger.debug(
           s"${back.size} assets are back among the live ones, $how: put back $returned album and Location memberships, with " +
             s"${covers.size} covers to give back")
 
         onceCommitted("give back the covers on the Faces of assets that came back, which are live all the same", assetIds) {
-          app.service.person.restoreCovers(assetIds, covers)
+          personService.restoreCovers(assetIds, covers)
         }
-        if isRecoverable then txManager.afterCommit(app.service.editRender.enqueueUnrendered(assetIds))
+        if isRecoverable then txManager.afterCommit(editRenderService.enqueueUnrendered(assetIds))
         Rejoined(back, stayed)
     }
 
@@ -179,16 +188,16 @@ class LiveAssets(app: Altitude):
     val assetIds = assets.map(_.persistedId).toSet
     how match
       case Leaving.ToTrash(at) =>
-        app.DAO.asset.setRecycled(assetIds, Some(at)): Unit
+        assetDao.setRecycled(assetIds, Some(at)): Unit
         assets.map(_.copy(isRecycled = true))
       case Leaving.AsRecoverable(at) =>
-        app.DAO.asset.setRemoved(assetIds, at): Unit
+        assetDao.setRemoved(assetIds, at): Unit
         Nil
 
   // Those of the assets that come back out of their Stacks. What they name is read once their caller has its locks, so no recycle
   // can take a primary away before the caller commits (`AssetDao.getAssetsToRestore`)
   private def leavingStacks(assets: List[Asset], how: Rejoining): Set[String] =
-    val primaries = app.DAO.asset.getByIds(assets.flatMap(_.stackPrimaryId).toSet).filterNot(_.isRecycled)
+    val primaries = assetDao.getByIds(assets.flatMap(_.stackPrimaryId).toSet).filterNot(_.isRecycled)
     StackRule.returning(
       assets,
       primaries,
@@ -208,23 +217,23 @@ class LiveAssets(app: Altitude):
       require(written == assets.size, s"Only Recoverable assets come back $how: $written of ${assets.size} rows were written")
     val back = how match
       case Rejoining.OutOfTrash =>
-        app.DAO.asset.setRecycled(assetIds, None, leaving): Unit
+        assetDao.setRecycled(assetIds, None, leaving): Unit
         assets.map(_.copy(isRecycled = false))
       case Rejoining.OutOfTrashInto(folderId) =>
-        app.DAO.asset.moveTo(assetIds, folderId, leaving): Unit
+        assetDao.moveTo(assetIds, folderId, leaving): Unit
         assets.map(_.copy(isRecycled = false, folderId = folderId))
       case Rejoining.WithItsFile(folderId, fileName) =>
-        requireAll(assets.map(asset => app.DAO.asset.setReturned(asset.persistedId, folderId, fileName, leaving)).sum)
+        requireAll(assets.map(asset => assetDao.setReturned(asset.persistedId, folderId, fileName, leaving)).sum)
         assets.map(_.copy(isRecycled = false, folderId = folderId, fileName = fileName))
       case Rejoining.WithItsExternalFolder =>
-        requireAll(app.DAO.asset.setRestored(assetIds, leaving))
+        requireAll(assetDao.setRestored(assetIds, leaving))
         assets.map(_.copy(isRecycled = false))
     back.map(asset => if leaving.contains(asset.persistedId) then asset.copy(stackPrimaryId = None) else asset)
 
   // The assets whose content no live asset has, in their order, and for each of the others the live asset that has it:
   // one that was live already, or one that comes back before it
   private def withFreeContent(assets: List[Asset]): (List[Asset], Map[String, String]) =
-    val live = app.service.asset.liveWithContent(assets.map(_.checksum).toSet).map(one => one.checksum -> one.assetId).toMap
+    val live = assetService.liveWithContent(assets.map(_.checksum).toSet).map(one => one.checksum -> one.assetId).toMap
     val (free, stayed, _) = assets.foldLeft((List.empty[Asset], Map.empty[String, String], live)) {
       case ((free, stayed, holders), asset) =>
         holders.get(asset.checksum) match

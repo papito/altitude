@@ -29,12 +29,12 @@ trait BurstFrames { self: IntegrationTestCore =>
       model: Option[String] = Some(MODEL),
       fileName: String = "burst.jpg"): Asset = {
     val staged = testApp.service.staging.stage(bytes)
-    val dataAsset = testApp.service.library.fileToAsset(fileName, staged)
+    val dataAsset = testApp.service.intake.fileToAsset(fileName, staged)
     val metadata = ExtractedMetadata()
     model.foreach(metadata.addValue("Exif IFD0", "Model", _))
     taken.foreach(metadata.addValue("Exif SubIFD", "Date/Time Original", _))
     subSecond.foreach(metadata.addValue("Exif SubIFD", "Sub-Sec Time Original", _))
-    testApp.service.library.addAsset(dataAsset.copy(asset = dataAsset.asset.copy(extractedMetadata = metadata)))
+    testContext.addAsset(dataAsset.copy(asset = dataAsset.asset.copy(extractedMetadata = metadata)))
   }
 
   /** A frame imported with no metadata under `fileName`, so only its name dates it */

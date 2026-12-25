@@ -27,9 +27,9 @@ import altitude.core.pipeline.sinks.AssetErrorLoggingSink
 
 /**
  * Refreshes the External assets whose originals were rewritten: the stages of the import pipeline that read the file, over the
- * file where it is, and then one transaction that has the asset be what they made of it (`LibraryService.completeRefresh`). No
- * stage before that writes anything of the asset, so a refresh that is dropped, or that a stop cuts off, leaves it as it was, and
- * none of the stages that undo an import is here. The import dispatcher's threads bound it and every import together.
+ * file where it is, and then one transaction that has the asset be what they made of it (`ExternalAssetService.completeRefresh`).
+ * No stage before that writes anything of the asset, so a refresh that is dropped, or that a stop cuts off, leaves it as it was,
+ * and none of the stages that undo an import is here. The import dispatcher's threads bound it and every import together.
  *
  * A refresh is no file of an Import. One that a stop cuts off is offered again by the first scan after the next start, since the
  * External folder remembers the file as one that changed until its refresh is complete.

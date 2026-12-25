@@ -213,12 +213,12 @@ import altitude.core.models.Restoration
         val restorable = triaged()
         val dataAsset = testContext.makeAssetWithData(Some(testContext.makeAsset(isTriaged = true)))
         val secondCopy = dataAsset.copy(path = testApp.service.staging.stageCopy(dataAsset.path))
-        val duplicate: Asset = testApp.service.library.addAsset(dataAsset)
+        val duplicate: Asset = testContext.addAsset(dataAsset)
         val recycle = List(restorable, duplicate)
 
         val resolved = post(host, repoId, "resolve", outcome(List(keep), recycle))
         resolved.statusCode shouldBe 200
-        testApp.service.library.addAsset(secondCopy)
+        testContext.addAsset(secondCopy)
 
         val response = post(host, repoId, "reopen", undoOf(ujson.read(resolved.text())))
         response.statusCode shouldBe 200
