@@ -886,12 +886,12 @@ and imports the files it has already accepted before it closes the database.
 
 The first start downloads the model files from GitHub and Hugging Face. A server that cannot reach them does not
 start, and its log (`docker compose logs altitude`) lists each missing file with its URL, size and SHA-256. Download
-the seven files on another machine ([Models](README.md#models) lists them), put them in a folder named `v1`, and mount that
+the eight files on another machine ([Models](README.md#models) lists them), put them in a folder named `v2`, and mount that
 folder's parent as `/models`:
 
 ```sh
-sudo mkdir -p /srv/altitude/models/v1
-# copy the seven files into /srv/altitude/models/v1, then:
+sudo mkdir -p /srv/altitude/models/v2
+# copy the eight files into /srv/altitude/models/v2, then:
 sudo chown -R 1000:1000 /srv/altitude/models
 ```
 

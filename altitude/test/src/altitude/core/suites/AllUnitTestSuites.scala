@@ -25,6 +25,7 @@ import altitude.core.unit.ExifCopyTests
 import altitude.core.unit.ExportNamesTests
 import altitude.core.unit.ExternalFolderDialogTests
 import altitude.core.unit.ExternalWatchersTests
+import altitude.core.unit.EyeOpennessTests
 import altitude.core.unit.FaceClusteringTests
 import altitude.core.unit.FaceVoteTests
 import altitude.core.unit.FolderModelTests
@@ -159,6 +160,7 @@ abstract class AllUnitTestSuites
     new VideoServiceTests,
     new ImageUtilTests,
     new ImageMeasurementTests,
+    new EyeOpennessTests,
     new SceneEmbedderTests,
     new Siglip2TokenizerTests,
     new DescribeEmbedderTests,

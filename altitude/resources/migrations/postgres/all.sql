@@ -165,6 +165,7 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('sequence.max_hash_distance', '10', '10'),
   ('curation.blur_ratio', '0.5', '0.5'),
   ('curation.face_quality_gap', '2.0', '2.0'),
+  ('curation.eyes_closed_limit', '0.15', '0.15'),
   ('curation.clipped_fraction', '0.05', '0.05'),
   ('curation.crushed_fraction', '0.05', '0.05'),
   ('curation.dark_luminance', '0.15', '0.15'),
@@ -612,6 +613,10 @@ CREATE TABLE face (
   -- How much fine detail the box holds at the measurement scale (ImageMeasurement), comparable only between Faces of one Person
   -- at a similar size; NULL for a Face in a Video, a box too small to say, or an image that could not be measured
   sharpness DOUBLE PRECISION,
+  -- How far apart the eyelids are, as a fraction of the eye's width, the mean of both eyes (EyeOpenness), comparable only
+  -- between Faces of one Person; NULL for a Face in a Video, a face turned too far, eyes too small to say, or a face the mesh
+  -- could not read
+  eye_openness DOUBLE PRECISION,
   UNIQUE (id, repository_id),
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, person_id) REFERENCES person (repository_id, id) ON DELETE CASCADE

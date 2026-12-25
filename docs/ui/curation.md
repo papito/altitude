@@ -80,7 +80,9 @@ Undo restores a recycled Pick's keep state (`viewAfterUndo`). Otherwise a subseq
 recycle it again.
 
 The face strip aligns each Person's row with frames in rail order. Choosing a crop zooms both panes to
-that Person's Face and leaves a frame whole if it has no matching Face.
+that Person's Face and leaves a frame whole if it has no matching Face. A crop carries the Eyes closed mark where the
+rule found that Person's eyes closed in that frame (`CurationSet.closedEyes`): by a Bundle's reason, or in every frame,
+which the set's notice counts.
 
 Two traps for any pane whose image changes:
 

@@ -205,6 +205,10 @@ its live frames, past the window.
   similar size as measured (`ImageMeasurement.fitScale`), so that frames of two resolutions compare by their framing.
 - Take a Person's best from the other frames, and judge a frame by its best Face of that Person. A Person twice in one
   frame (twins, or two people merged into one) is nothing a Pick can tell apart.
+- Eyes closed is a same-Person test that stays within one Sequence all the same: across scenes, a frame where a Person
+  looks down is no worse. Eye openness (**Faces**, `docs/faces.md`) cannot tell lowered eyes from shut ones, and eyes
+  differ by person, so a frame is flagged only where the same Person's eyes are open in another frame of the Sequence. A
+  Person whose eyes are closed in every frame where they were read gives a `CurationNotice`, as no Pick can fix it.
 - Poor faces also catches a Person absent from a frame when that Person appears in more than half the frames of its
   Sequence in the set. Requiring a strict majority keeps a two-frame Sequence with a different Person in each frame
   from flagging both frames as incomplete.

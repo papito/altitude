@@ -46,6 +46,34 @@ The portrait and crop fixtures in `SceneEmbedderTests` show a difference between
 tight crop of a portrait closer to the original than another portrait. SigLIP 2 scores the other portrait 0.69 and
 the crop 0.68. Both are below the Sequence threshold. The fixture asserts this ordering only for DINOv2.
 
+## Eye openness
+
+`curation.eyes_closed_limit` defaults to 0.15. It was set on 1,304 faces that YuNet found in about 1,070 private family
+photos. 351 of them were labelled by hand, from small crops with the scores in view: the 150 lowest by each candidate
+measure and 120 at random. So the figures are rough.
+
+| Eye openness under | Shut eyes found | Lowered eyes found | Open eyes flagged | Laughing squints flagged |
+|---|---|---|---|---|
+| 0.12 | 79% | 76% | 0.0% | 24% |
+| 0.14 | 92% | 86% | 0.4% | 35% |
+| 0.16 | 96% | 92% | 1.0% | 45% |
+| 0.18 | 96% | 95% | 1.6% | 66% |
+
+What the figures say:
+
+- **Lowered eyes are not told from shut ones.** The two score alike, by the lid gap and by MediaPipe's blink and
+  look-down blendshapes too. So the rule flags a frame only where the same Person's eyes are open in another frame of
+  the Sequence.
+- **Laughing squints are the false alarms.** A third of them are under the default limit.
+- **The lid gap matches the blink blendshape.** Each ranks a face with no visible iris above an open one 98 to 99% of
+  the time. The blendshape net does not load in OpenCV 4.9, so the mesh alone is shipped. OpenVINO's
+  `open-closed-eye-0001` classifier manages 86% and calls open eyes closed with full confidence.
+- **The second mesh pass matters.** On the region of YuNet's box alone the lid gap finds 83% of shut eyes at 0.16.
+- **A face YuNet misses has no reading.** It found none in 9 of 30 stock photos of closed eyes: people lying down,
+  tilted heads and extreme close-ups.
+
+The comparison within a Person was not measured, as the photos carried no identities. The scripts are not kept.
+
 ## A description's match probability
 
 A description's embedding (`DescribeEmbedder`) and an image's SigLIP 2 Scene embedding give the probability, by the
@@ -161,7 +189,8 @@ holding one), which the same cosine ranks close together. The scripts are not ke
 - **Image quality.** Compare Tenengrad sharpness, subject-region sharpness, noise and motion-blur estimates with the
   existing measurements. `MeasureImageFlow` has a decoded frame, so these experiments can reuse it. For model-based
   quality, compare BRISQUE or NIMA with a head trained on the stored SigLIP 2 embeddings.
-- **Faces.** Eye-state measurements could support a Bundle for closed eyes. Video face clustering could inform
-  experiments on whether several frames improve recognition of the same Person.
+- **Faces.** Video face clustering could inform experiments on whether several frames improve recognition of the same
+  Person. For Eyes closed, a model that tells lowered eyes and laughing squints from shut ones would lift the
+  limitations that **Eye openness** records.
 - **Ranking.** Curation uses explainable Bundle tests for poor faces and missing people. A future score would need
   to preserve those signals so averaging across faces cannot hide a single poor face in a group shot.

@@ -209,6 +209,45 @@ import altitude.core.util.ImageUtil.matFromBytes
     testApp.service.faceDetection.extractFaces(bytes) shouldBe empty
   }
 
+  test("Closed eyes are under the seeded Eyes closed limit and open eyes over it") {
+
+    /**
+     * Setup:
+     *
+     * `people/closed-eyes.jpg`, a portrait of a woman with her eyes shut, and three portraits of people whose eyes are open,
+     * `people/keanu1.jpg`, `people/woman-in-park.jpg` and `people/woman-on-grass.jpg`, each detected directly.
+     *
+     * Assertions:
+     *
+     * Each Face has an eye openness. The shut eyes' openness is under the seeded Eyes closed limit, and that of each open pair is
+     * over it.
+     */
+    val limit = testApp.settings.library.curationEyesClosedLimit
+    eyeOpennessIn("people/closed-eyes.jpg") should be < limit
+    for (file <- List("people/keanu1.jpg", "people/woman-in-park.jpg", "people/woman-on-grass.jpg")) withClue(s"[$file] ") {
+      eyeOpennessIn(file) should be > limit
+    }
+  }
+
+  test("An imported photo's Face is stored with its eye openness") {
+
+    /**
+     * Setup:
+     *
+     * `people/closed-eyes.jpg`, imported.
+     *
+     * Assertions:
+     *
+     * The photo's stored Face has the eye openness that detection gives the photo.
+     */
+    val importAsset = IntegrationTestUtil.getImportAsset("people/closed-eyes.jpg")
+    val asset = testContext.addImportAsset(importAsset)
+
+    val stored = testApp.service.person.getAllAssetFaces(asset.persistedId)
+    stored should have size 1
+    stored.head.eyeOpenness.get shouldBe eyeOpennessIn("people/closed-eyes.jpg") +- 1e-9
+  }
+
   test("Embeddings computed concurrently match the ones computed one at a time", SkipCi) {
 
     /**
@@ -256,6 +295,13 @@ import altitude.core.util.ImageUtil.matFromBytes
   private def detectedIn(relPath: String): Int =
     val importAsset = IntegrationTestUtil.getImportAsset(relPath)
     testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName)).length
+
+  /** The eye openness of the one face in the test resource at `relPath`, read as bytes and detected directly */
+  private def eyeOpennessIn(relPath: String): Double =
+    val importAsset = IntegrationTestUtil.getImportAsset(relPath)
+    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName))
+    faces should have size 1
+    faces.head._1.eyeOpenness.get
 
   /** The first face YuNet finds in the image, aligned for ArcFace */
   private def alignedFace(image: Mat): Mat =

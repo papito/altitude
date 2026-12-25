@@ -31,7 +31,11 @@ case class Face(
     frameTimeMs: Option[Long] = None,
     // How much fine detail the Face's box holds at the measurement scale (ImageMeasurement); comparable only between Faces of
     // one Person at a similar size. None for a Face in a Video, a box too small to say, or an image that could not be measured
-    sharpness: Option[Double] = None)
+    sharpness: Option[Double] = None,
+    // How far apart the eyelids are, as a fraction of the eye's width, the mean of both eyes (EyeOpenness); comparable only
+    // between Faces of one Person. None for a Face in a Video, a face turned too far, eyes too small to say, or a face the mesh
+    // could not read
+    eyeOpenness: Option[Double] = None)
   extends BaseModel:
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]

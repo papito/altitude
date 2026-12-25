@@ -2103,12 +2103,16 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - The mark on a Pick: "Keep" · "Keep and {n} more"
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged
-  as “{Bundle}.” At least one limit per frame ({readings})." where no one reading holds for all. `{Bundle}` is Poor faces · Blurry · Too dark · Too bright.
+  as “{Bundle}.” At least one limit per frame ({readings})." where no one reading holds for all. `{Bundle}` is Too dark · Too bright.
   `{readings}`, joined by "; ": "at least {v} crushed shadows, the limit {l}" · "at least {v} blown highlights, the limit
   {l}" · "luminance at most {v}, under {l}" · "luminance at least {v}, over {l}".
+- A warning where a Person's eyes are closed in every frame of a Sequence: "1 person's eyes are closed or lowered in every
+  frame of a Sequence." · "{n} people's eyes are closed or lowered in every frame of a Sequence."
+- A Bundle's name: Poor faces · Eyes closed · Blurry · Too dark · Too bright
 - A frame's reasons, the Bundle showing the first, then ", and {n} more":
   - Face quality {v} (personal best {b}).
   - Missing here. Detected in {x} of {n} frames.
+  - Eye openness {v} (personal best {b}).
   - Face sharpness {v} (personal best {b}).
   - Sharpness {v} (Sequence best {b}).
   - Crushed shadows {v} (limit {l}).
@@ -2116,6 +2120,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
   - Luminance {v}, under {l}
   - Luminance {v}, over {l}
   - Brightness {v} (closest to target {b}).
+- A face strip crop's label: "Zoom to this person" · "Zoom to this person. Eyes closed", where the crop carries the mark of
+  closed eyes
 
 **Footer:** "1 frame marked for Trash belongs to an album or Location." · "{n} frames marked for Trash belong to an album or Location."
 

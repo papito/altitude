@@ -928,18 +928,18 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The seven files of the set, read offline from `ModelFile`.
+     * The eight files of the set, read offline from `ModelFile`.
      *
      * Assertions:
      *
-     * Six are release assets at `.../releases/download/v1/<name>` and ArcFace is at a pinned revision of `maze/faceX`; every name
-     * is distinct, every size positive, and every SHA-256 64 lowercase hex characters.
+     * Seven are release assets at `.../releases/download/v2/<name>` and ArcFace is at a pinned revision of `maze/faceX`; every
+     * name is distinct, every size positive, and every SHA-256 64 lowercase hex characters.
      *
      * Edge cases:
      *
      * The URLs are built along with the enum's cases, so a tag or revision not yet initialized then would show as `null`.
      */
-    val release = "https://github.com/renegade-otter/altitude-models/releases/download/v1"
+    val release = "https://github.com/renegade-otter/altitude-models/releases/download/v2"
     ModelFile.values.map(file => file -> file.spec.url.toString).toMap shouldEqual Map(
       ModelFile.Dinov2 -> s"$release/dinov2_vitb14.onnx",
       ModelFile.Siglip2Image -> s"$release/siglip2_b16_256_image.onnx",
@@ -947,6 +947,7 @@ import altitude.core.util.Sha256
       ModelFile.Siglip2TokenEmbeddings -> s"$release/siglip2_token_embeddings.f16",
       ModelFile.Siglip2Tokenizer -> s"$release/siglip2_tokenizer.tsv",
       ModelFile.YuNet -> s"$release/face_detection_yunet_2023mar.onnx",
+      ModelFile.FaceMesh -> s"$release/face_landmarks_mediapipe.onnx",
       ModelFile.ArcFace ->
         "https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22dd2aec6f37320e3d850/w600k_r50.onnx"
     )
@@ -976,7 +977,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * An absolute `models.dir` is the root; an empty one is `$XDG_CACHE_HOME/altitude/models`, else `~/.cache/altitude/models`.
-     * The files are in the root's `v1` directory, by name.
+     * The files are in the root's `v2` directory, by name.
      *
      * Edge cases:
      *
@@ -994,8 +995,8 @@ import altitude.core.util.Sha256
     ModelFiles.root("", xdg("cache"), abs("/home/user")) shouldEqual Path.of(abs("/home/user/.cache/altitude/models"))
 
     val models = ModelFiles(Path.of(abs("/srv/models")))
-    models.directory shouldEqual Path.of(abs("/srv/models/v1"))
-    models.path(ModelFile.Dinov2) shouldEqual Path.of(abs("/srv/models/v1/dinov2_vitb14.onnx"))
+    models.directory shouldEqual Path.of(abs("/srv/models/v2"))
+    models.path(ModelFile.Dinov2) shouldEqual Path.of(abs("/srv/models/v2/dinov2_vitb14.onnx"))
   }
 
   test("models.dir expands ~ against an absolute home path and requires explicit configuration when that path is missing") {

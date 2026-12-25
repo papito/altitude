@@ -21,8 +21,9 @@ import altitude.core.models.LibrarySettings
  * so a changed threshold applies from the next read.
  *
  * Relative tests compare only what is comparable: sharpness and exposure across scenes mostly reflect content, so whole-frame and
- * luminance comparisons stay within one Sequence, while same-Person tests run across the set. Faces are never compared across
- * Persons, and the Image quality's score is never read.
+ * luminance comparisons stay within one Sequence, while same-Person tests run across the set. Eyes are the exception among those:
+ * across scenes, a frame where a Person looks down is no worse, so eyes too stay within one Sequence. Faces are never compared
+ * across Persons, and the Image quality's score is never read.
  */
 object CurationRule:
 
@@ -37,10 +38,18 @@ object CurationRule:
     val darkNotice = noticeOf(BundleKind.TooDark, inCaptureOrder.map(absoluteDark(_, settings)))
     val brightNotice = noticeOf(BundleKind.TooBright, inCaptureOrder.map(absoluteBright(_, settings)))
 
-    val assessed = inCaptureOrder.map {
+    val inSequence = inCaptureOrder.map {
       frame =>
+        val sequenceMates = inCaptureOrder.filter(other => (other ne frame) && isSameSequence(frame, other))
+        (frame, sequenceMates, closedEyes(frame, sequenceMates, settings))
+    }
+    val closedThroughout = inSequence.flatMap(_._3.collect { case (person, None) => person }).toSet
+    val eyesNotice =
+      Option.when(closedThroughout.nonEmpty)(CurationNotice(BundleKind.EyesClosed, Nil, people = closedThroughout.size))
+
+    val assessed = inSequence.map {
+      (frame, sequenceMates, eyes) =>
         val others = inCaptureOrder.filterNot(_ eq frame)
-        val sequenceMates = others.filter(other => frame.asset.sequenceId.exists(other.asset.sequenceId.contains))
         val (darker, brighter) = luminanceGap(frame, sequenceMates, settings).toList
           .partition(_.luminance < ImageMeasurement.TARGET_LUMINANCE)
 
@@ -52,6 +61,7 @@ object CurationRule:
           if frame.isMeasured then
             List(
               CurationProblem(BundleKind.PoorFaces, poorFaces(frame, others, sequenceMates, settings)),
+              CurationProblem(BundleKind.EyesClosed, eyes.collect { case (_, Some(reason)) => reason }),
               CurationProblem(BundleKind.Blurry, blurry(frame, others, sequenceMates, settings)),
               CurationProblem(BundleKind.TooDark, dark ++ darker),
               CurationProblem(BundleKind.TooBright, bright ++ brighter)
@@ -67,9 +77,10 @@ object CurationRule:
 
     CurationSet(
       frames = inCaptureOrder,
-      notices = darkNotice.toList ++ brightNotice,
+      notices = eyesNotice.toList ++ darkNotice ++ brightNotice,
       bundles = BundleKind.values.toList.flatMap(kind => bundledByKind.get(kind).map(CurationBundle(kind, _))),
-      contenders = assessed.collect { case (frame, Nil) => frame }
+      contenders = assessed.collect { case (frame, Nil) => frame },
+      closedEyes = inSequence.flatMap((frame, _, eyes) => eyes.map((person, _) => frame.asset.persistedId -> person)).toSet
     )
 
   /**
@@ -110,6 +121,30 @@ object CurationRule:
     }
 
     belowBest ++ missing
+
+  private def isSameSequence(frame: CurationFrame, other: CurationFrame): Boolean =
+    frame.asset.sequenceId.exists(other.asset.sequenceId.contains)
+
+  /**
+   * Each Person whose eyes are closed here and were read in another frame of the Sequence, with the reason where they are open in
+   * one of those frames, and with None where they are closed in all of them (the set's notice). A Person twice in this frame is
+   * judged by their more open eyes, as in Poor faces.
+   */
+  private def closedEyes(
+      frame: CurationFrame,
+      sequenceMates: List[CurationFrame],
+      settings: LibrarySettings): List[(String, Option[EyesClosed])] =
+    val limit = settings.curationEyesClosedLimit
+    val matesEyes = sequenceMates.map(eyesByPerson(_).toMap)
+    for
+      (person, openness) <- eyesByPerson(frame)
+      if openness < limit
+      best <- matesEyes.flatMap(_.get(person)).maxOption
+    yield person -> Option.when(best >= limit)(EyesClosed(person, openness, best))
+
+  /** The most open eyes of each Person whose eyes were read in the frame, the Persons in the order of their first Face */
+  private def eyesByPerson(frame: CurationFrame): List[(String, Double)] =
+    facesByPerson(frame).flatMap((person, faces) => faces.flatMap(_.eyeOpenness).maxOption.map(person -> _))
 
   /**
    * A Person under the ratio of their sharpest similar-size Face in another frame. Of a Person twice here, only the Face that

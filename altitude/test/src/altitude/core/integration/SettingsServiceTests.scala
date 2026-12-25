@@ -94,6 +94,7 @@ import altitude.core.models.SettingType
     library.sequenceMaxHashDistance shouldBe 10
     library.curationBlurRatio shouldBe 0.5
     library.curationFaceQualityGap shouldBe 2.0
+    library.curationEyesClosedLimit shouldBe 0.15
     library.curationClippedFraction shouldBe 0.05
     library.curationCrushedFraction shouldBe 0.05
     library.curationDarkLuminance shouldBe 0.15
@@ -581,14 +582,14 @@ import altitude.core.models.SettingType
     /**
      * Setup:
      *
-     * The registry's entries of the seven Curation thresholds, and values validated for them.
+     * The registry's entries of the eight Curation thresholds, and values validated for them.
      *
      * Assertions:
      *
-     * Each is a Live setting of the Triage section on both engines. Each of the six fractions takes 1 and refuses a value just
-     * outside 0 to 1. The blur ratio and the dark limit take 0, which turns their test off. The clipped and crushed fractions and
-     * the brightness gap flag a frame at their value, so at 0 they would flag every frame: they are refused at 0 and take a value
-     * just above it.
+     * Each is a Live setting of the Triage section on both engines. Each of the seven fractions takes 1 and refuses a value just
+     * outside 0 to 1. The blur ratio, the Eyes closed limit and the dark limit take 0, which turns their test off. The clipped
+     * and crushed fractions and the brightness gap flag a frame at their value, so at 0 they would flag every frame: they are
+     * refused at 0 and take a value just above it.
      *
      * Edge cases:
      *
@@ -600,6 +601,7 @@ import altitude.core.models.SettingType
     val curation = List(
       Settings.CURATION_BLUR_RATIO,
       Settings.CURATION_FACE_QUALITY_GAP,
+      Settings.CURATION_EYES_CLOSED_LIMIT,
       Settings.CURATION_CLIPPED_FRACTION,
       Settings.CURATION_CRUSHED_FRACTION,
       Settings.CURATION_DARK_LUMINANCE,
@@ -631,7 +633,7 @@ import altitude.core.models.SettingType
         testApp.settings.validate(apart + (name -> "1.01")) shouldBe Map(name -> "Must be at most 1")
     }
 
-    List(Settings.CURATION_BLUR_RATIO, Settings.CURATION_DARK_LUMINANCE).foreach {
+    List(Settings.CURATION_BLUR_RATIO, Settings.CURATION_EYES_CLOSED_LIMIT, Settings.CURATION_DARK_LUMINANCE).foreach {
       name => testApp.settings.validate(apart + (name -> "0")) shouldBe empty
     }
     testApp.settings.validate(Map(Settings.CURATION_DARK_LUMINANCE -> "0", Settings.CURATION_BRIGHT_LUMINANCE -> "0")) shouldBe

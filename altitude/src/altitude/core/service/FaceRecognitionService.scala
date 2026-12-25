@@ -256,7 +256,9 @@ class FaceRecognitionService(val app: Altitude):
         frames.flatMap {
           frame =>
             val faces =
-              try app.service.faceDetection.extractFaces(frame.image, Some(s"${frame.timeMs}ms-${dataAsset.asset.fileName}"))
+              try
+                app.service.faceDetection
+                  .extractFaces(frame.image, Some(s"${frame.timeMs}ms-${dataAsset.asset.fileName}"), measuresEyes = false)
               finally frame.image.release()
             faces.map { case (face, image) => (face.copy(frameTimeMs = Some(frame.timeMs)), image) }
         }.toList

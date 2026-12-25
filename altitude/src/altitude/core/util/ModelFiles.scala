@@ -100,6 +100,16 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
+  /** MediaPipe's Face Mesh V2, whose landmarks place a face's eyelids (`EyeOpenness`) */
+  case FaceMesh
+    extends ModelFile(
+      ModelFile.release(
+        "face_landmarks_mediapipe.onnx",
+        4920219L,
+        "44c2afde13ae6cb30bbeba70dd99f2cc2abc42bfb6f599a8b737e88d54190909"
+      )
+    )
+
   /** The face recognition net */
   case ArcFace
     extends ModelFile(
@@ -120,7 +130,7 @@ object ModelFile:
   // SHA-256, in that order, with no other Long literal between. It fails when it does not find them so
 
   /** The release tag of the set, and the name of its directory under `models.dir` */
-  inline val TAG = "v1"
+  inline val TAG = "v2"
 
   /** The revision of `maze/faceX` on Hugging Face that ArcFace is downloaded from */
   inline val FACEX_REVISION = "e010b5098c3685fd00b22dd2aec6f37320e3d850"
