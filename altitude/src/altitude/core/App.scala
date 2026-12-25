@@ -4,7 +4,6 @@ import com.typesafe.config.Config
 import com.typesafe.config.ConfigValueFactory
 import io.undertow.server.HttpHandler
 import io.undertow.server.handlers.GracefulShutdownHandler
-import java.nio.file.Files
 import java.nio.file.Path
 import java.time.ZoneId
 import org.apache.pekko.actor.typed.ActorSystem
@@ -108,12 +107,11 @@ object App extends ServerApp:
   private def start(): Altitude =
     prepare()
 
-    // The whole config is checked first: otherwise a mistake would show only after a Migration, which can take hours
+    // The whole config is checked and the native libraries load ahead of the database: otherwise a mistake or a missing system
+    // library would show only after a Migration, which can take hours
     val loadedConfig = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig()
     val objectStores = ObjectStore.allOf(loadedConfig)
     val config = Altitude.prepareConfig(loadedConfig)
-
-    prepareDatabase(config, objectStores)
 
     // Load OpenCV through Bytedeco because the standard org.opencv loader does not link this native build.
     // https://stackoverflow.com/a/58064096/53687
@@ -121,6 +119,8 @@ object App extends ServerApp:
     // FFmpeg's libraries, all of them, now rather than at the first Video: on Linux `avdevice` links ALSA and XCB, and without
     // them the start fails naming the packages to install (`SystemLibraries`), where a Video's import would fail on its own
     FFmpegFrameGrabber.tryLoad()
+
+    prepareDatabase(config, objectStores)
 
     val instance = newInstance(config, objectStores)
 
@@ -162,10 +162,8 @@ object App extends ServerApp:
    */
   private def prepareDatabase(config: Config, objectStores: Map[String, ObjectStore]): Unit =
     val isSqlite = config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.SQLITE
-    // Opening a SQLite database that does not exist would create its file, and a failed start would leave it behind
-    if isSqlite && !Files.exists(Altitude.sqliteFileOf(config)) then return
-
-    // A batch or a script holds its connection for as long as it takes, which is no leak
+    // A batch or a script takes as long as it needs: holding its connection is no leak, and with no Settings no statement has a
+    // time limit
     val withoutLeakDetection = config.withValue(Const.Conf.DB_POOL_LEAK_DETECTION_THRESHOLD, ConfigValueFactory.fromAnyRef(0))
     val txManager = TransactionManager(withoutLeakDetection, None, () => None)
     try

@@ -196,8 +196,9 @@ object TransactionManager:
  * transaction would otherwise be discarded by its closing rollback. Only the write connection refreshes the statistics.
  *
  * Read transactions end with a rollback. An `explainer` (development only) wraps each connection in an [[ExplainingConnection]].
- * `settings` is read as each transaction begins; it is None before the first load, when a fresh database's schema is created
- * without a time limit.
+ * `settings` is read as each transaction begins. It is None before the first load, when a fresh database's schema is created, and
+ * throughout a Migration. No statement has a time limit then, whatever the PostgreSQL server, the role or `db.postgres.options`
+ * say.
  */
 class TransactionManager(val config: Config, explainer: Option[SqlExplainer], settings: () => Option[ServerSettings]):
 
@@ -270,8 +271,10 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     try
       // On SQLite this begins the transaction, IMMEDIATE on the write connection
       conn.setAutoCommit(false)
-      if readOnly && engine == Const.DbEngineName.POSTGRES then
-        beginPostgresRead(conn, settings().map(_.dbPostgresReadStatementTimeout))
+      if engine == Const.DbEngineName.POSTGRES then
+        val loaded = settings()
+        if readOnly then beginPostgresRead(conn, loaded.fold(0)(_.dbPostgresReadStatementTimeout))
+        else if loaded.isEmpty then liftTimeLimit(conn)
       if engine == Const.DbEngineName.SQLITE then registerVectorColumns(conn.unwrap(classOf[SQLiteConnection]))
       val bounded = deadline.fold(conn)(DeadlineConnection(conn, _, isPostgres = engine == Const.DbEngineName.POSTGRES))
       explainer.fold(bounded)(ExplainingConnection(bounded, _))
@@ -286,11 +289,17 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * The transaction's own settings, before its first statement; `SET LOCAL` ends with the transaction. A limit of 0 is none,
    * whatever `db.postgres.options` or the server's own default says.
    */
-  private def beginPostgresRead(conn: Connection, timeLimitSeconds: Option[Int]): Unit =
-    val timeLimit = timeLimitSeconds.map(seconds => s"; SET LOCAL statement_timeout = ${seconds * 1000L}")
+  private def beginPostgresRead(conn: Connection, timeLimitSeconds: Int): Unit =
     val statement = conn.createStatement()
-    try statement.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY" + timeLimit.getOrElse(""))
+    try
+      statement.execute(
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY; " +
+          s"SET LOCAL statement_timeout = ${timeLimitSeconds * 1000L}")
     finally statement.close()
+
+  /** Lifts the time limit of a PostgreSQL write's statements until its transaction ends */
+  private def liftTimeLimit(conn: Connection): Unit =
+    Using.resource(conn.createStatement())(_.execute("SET LOCAL statement_timeout = 0")): Unit
 
   def withTransaction[A](f: => A): A =
     if isInTransaction then f else transaction(readOnly = false)(f)
@@ -531,7 +540,7 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       conn =>
         if engine == Const.DbEngineName.POSTGRES then
           conn.setAutoCommit(false)
-          beginPostgresRead(conn, timeLimitSeconds = Some(0))
+          beginPostgresRead(conn, timeLimitSeconds = 0)
         snapshots.synchronized(snapshots += conn)
         try f(conn)
         finally snapshots.synchronized(snapshots -= conn): Unit
@@ -561,8 +570,7 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     Using.resource(openOutsidePools(readOnly = false)) {
       conn =>
         conn.setAutoCommit(false)
-        if engine == Const.DbEngineName.POSTGRES then
-          Using.resource(conn.createStatement())(_.execute("SET LOCAL statement_timeout = 0")): Unit
+        if engine == Const.DbEngineName.POSTGRES then liftTimeLimit(conn)
         try
           val result = f(conn)
           conn.commit()

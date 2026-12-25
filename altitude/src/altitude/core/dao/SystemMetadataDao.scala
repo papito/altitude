@@ -18,10 +18,10 @@ object SystemMetadataDao:
 
 trait SystemMetadataDao extends BaseDao[SystemMetadata]:
   /**
-   * Stamps the schema version on the system row, which ends a Migration that leads to it; `IllegalStateException` when there is
-   * no row to stamp
+   * Stamps the schema version on the system row, which ends a Migration that leads to it, unless the row has that version or a
+   * later one; whether this call stamped it
    */
-  def updateVersion(toVersion: Int): Unit
+  def updateVersion(toVersion: Int): Boolean
 
   /** Records that a Migration to the schema version is under way, until [[updateVersion]] stamps that version */
   def setUpgradingTo(version: Int): Unit

@@ -143,7 +143,9 @@ class MigrationService(
     txManager.withTransaction {
       requireEmpty()
       executeCommand(schema)
-      systemMetadataDao.updateVersion(toVersion = currentVersion)
+      // A schema with no row stamped would read as a fresh database at the next start, and get the schema script run over it
+      if !systemMetadataDao.updateVersion(toVersion = currentVersion) then
+        throw IllegalStateException(s"No system row was stamped with schema version $currentVersion")
     }
 
   /** The versions that lead from the stored one to this build's, or an `IllegalStateException` if one between them is missing */
@@ -265,7 +267,9 @@ class MigrationService(
       version = None,
       Migrations.SNAPSHOT,
       if isUnderWay then StepState.Finished else StepState.Waiting)
-    val snapshot = if isCopied && isUnderWay then DatabaseSnapshot.latest(config) else None
+    // The steps of the Migration's first version tell where it began, also once that version is stamped
+    val beganAt = begun.keys.map(_._1 - 1).minOption.getOrElse(system.version)
+    val snapshot = if isCopied && isUnderWay then DatabaseSnapshot.latest(config, beganAt) else None
 
     MigrationStatus(MigrationState.Waiting, snapshot.map(_.getFileName.toString), if isCopied then copy :: steps else steps)
 
@@ -302,10 +306,12 @@ class MigrationService(
                   case data: DataStep => runBatches(number, data, begun.get(number -> data.key), context, counts)
             }
           catch
-            case NonFatal(ex) =>
+            // `NonFatal` leaves out a class or a native library that does not load. That would end the process, and each restart
+            // would resume the step and end the same way.
+            case ex @ (NonFatal(_) | _: LinkageError) =>
               throw IllegalStateException(s"Step ${step.key} of version $number failed: ${ex.getMessage}", ex)
       }
-      txManager.withTransaction(systemMetadataDao.updateVersion(toVersion = number))
+      txManager.withTransaction(requireOurs(systemMetadataDao.updateVersion(toVersion = number)))
       logger.info(s"The database is at schema version $number")
 
   private def runScript(version: Int, key: String, script: String): Unit =
@@ -362,7 +368,7 @@ class MigrationService(
 
   private def itemsOf(step: StepProgress): String = s"${step.done} of ${step.total.getOrElse(0)} items done"
 
-  /** Fails the transaction, which undoes its work, if another server has changed the step since this one read it */
+  /** Fails the transaction, which undoes its work, if another server has changed the step or the version since this one read it */
   private def requireOurs(isSaved: Boolean): Unit =
     if !isSaved then throw IllegalStateException("Another server is migrating the same database")
 

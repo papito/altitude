@@ -320,7 +320,7 @@ import altitude.core.util.Sha256
      */
     val current = testApp.schemaVersion
     val older = current - 1
-    def stamp(version: Int): Unit = testApp.txManager.withTransaction(testApp.DAO.systemMetadata.updateVersion(version))
+    def stamp(version: Int): Unit = testApp.txManager.withTransaction(update("UPDATE system SET version = ?", version))
 
     try {
       stamp(older)
