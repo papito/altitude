@@ -727,6 +727,8 @@ import altitude.core.util.Util
         }
       }))(scan(archive, _, service)) shouldBe ScanResult.Scanned(1)
       settle(archive)
+      // Of what the test's own service hands over, the app's knows nothing, so `settle` does not wait for it
+      if (meanwhile == "off") eventually(assetAt(archive, "new.png"))
 
       liveAssets.contains(asset.persistedId) shouldBe (meanwhile != "nothing")
       if (meanwhile == "back" || meanwhile == "moved") {
