@@ -111,6 +111,9 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live triaged assets among the IDs */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]
 
+  /** Every triaged asset, live or in the Trash */
+  def getTriaged(): List[Asset]
+
   /** The live assets among the IDs that have a capture date */
   def getAssetsToShift(assetIds: Set[String]): List[Asset]
 
@@ -312,6 +315,18 @@ trait AssetDao extends BaseDao[Asset]:
    * never holds one.
    */
   def markAsCompleted(asset: Asset): Int
+
+  /**
+   * The live assets in which nobody has looked for faces since their files are as they are now, in Date Imported order, so that
+   * the first photos of a person come first, as in an import
+   */
+  def getNotFaceScanned: List[String]
+
+  /**
+   * Records that faces were looked for in the asset's file, with the Image quality that the asset is given, which depends on
+   * them, unless that is recorded already; how many rows changed
+   */
+  def setFaceScanned(asset: Asset): Int
 
   /**
    * Writes everything of the asset that an import reads off its file: the checksum, size and type, the dimensions and duration,

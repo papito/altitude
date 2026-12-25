@@ -61,12 +61,13 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Writer | Takes |
 |---|---|
 | Import: the insert (`LibraryService.persistAndIndex`) | share of the importer, the new asset |
-| Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
+| Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder, the root folder with Triage off), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
 | Import: the discard (`discardImport`) | the unfinished asset, people; once committed and its files are gone, as a purge's delete |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
+| Scan for missed faces (`FaceScanService.store`) | the asset, people |
 | Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
 | Move, restore | `lockTree`, assets, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships, the folder names of a restore; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
-| Sort | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
+| Sort; Triage turned off (`endTriage`), whose assets are those in the Trash too | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
@@ -80,7 +81,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Login; logout | its account, then its sessions; a logout its session alone |
 | Account write | active Admins, its target, its sessions where it ends them, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
-| New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
+| New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all. The rows of the new Library are nobody else's yet |
 | The Backup page's save (`BackupService.save`) | `lockPaths`, the row of `backup` |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |
 | External folder: add, edit | `lockPaths`, `lockTree`, the name, share of the editor, its row, its top folder, its files |

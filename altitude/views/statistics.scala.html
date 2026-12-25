@@ -1,3 +1,5 @@
+@import altitude.core.App
+@import altitude.core.models.Feature
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.Stats
@@ -28,7 +30,9 @@
     <main id="statistics">
       <dl>
         @tile("sorted", "Sorted", stats.getSortedAssetCount, stats.getSortedBytes)
+        @if(App.altitude.settings.library.has(Feature.Triage)) {
         @tile("triage", "Triage", stats.getTriageAssetCount, stats.getTriageBytes)
+        }
         @tile("trash", "Trash", stats.getRecycledAssetCount, stats.getRecycledBytes)
         @tile("total", "Total", stats.getTotalAssetCount, stats.getTotalBytes)
       </dl>

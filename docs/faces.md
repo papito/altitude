@@ -297,6 +297,22 @@ new are written before it, and those of the former deleted after its commit.
 - The people of the former Faces and those of the new ones are locked at once. Where a correction has changed a former
   Face since, every detection is searched again.
 
+### The scan for missed faces
+
+`asset.is_face_scanned` says that faces were looked for in the asset's file as it is now, whatever was found. With People
+off (**Features**, `docs/runtime.md`) an import or a refresh looks for none and leaves it false. A refreshed asset keeps
+its former Faces, hidden, even where its picture is another one.
+
+`FaceScanService` finds those faces later, one scan of a Library at a time. It starts as People is turned on, at the
+start, daily, as the Library's files can be reached again, and as an import completes that began while People was off. It
+detects on the import's threads and puts each asset's Faces in place with `replaceFaces`, in the transaction that sets
+the mark. The Image quality is measured again with them, so it is what an import with People on would have given.
+
+- **The mark is the only memory of a scan.** One that stops, as People is turned off again, leaves the rest to the next.
+- An original that cannot be read stays unmarked for the next scan, as does an External one that reads as other bytes than
+  the asset's. One whose content fails the detection is marked with a WARN, or every scan would try it again.
+- Assets in the Trash are passed over, and found by a later scan once they are restored.
+
 ### Corrections
 
 The Detail panel's People section corrects the selected Face. Each correction is one `PersonService` transaction:

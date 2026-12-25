@@ -7,10 +7,15 @@ import assert from "node:assert/strict"
 // The one module of the page imported here: neither it nor what it imports touches the browser as it loads
 import { http as httpClient } from "../../altitude/static/js/http/client.js"
 
+/** The `dataset` of the body of a page whose Library has every Feature on */
+export const everyFeatureOn = () => ({
+    appFeatures: "triage folders albums locations people",
+})
+
 /**
  * Puts them in place. Called before the first `import()` of a module of the page, whose static imports would
  * otherwise load first. `page` is what the suite's modules find in the document, over a document and a body
- * that hold nothing and take and dispatch events; `http` is what the server answers the HTTP client, by
+ * that hold nothing and take and dispatch events, of a Library with every Feature on; `http` is what the server answers the HTTP client, by
  * method
  */
 export function standInForBrowser({ page = {}, http = {} } = {}) {
@@ -32,7 +37,9 @@ export function standInForBrowser({ page = {}, http = {} } = {}) {
     }
     Object.assign(httpClient, http)
     globalThis.document = Object.assign(new EventTarget(), {
-        body: Object.assign(new EventTarget(), { dataset: {} }),
+        body: Object.assign(new EventTarget(), {
+            dataset: everyFeatureOn(),
+        }),
         createElement: () => ({}),
         getElementById: () => null,
         querySelector: () => null,

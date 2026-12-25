@@ -2,13 +2,17 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
+import play.twirl.api.Html
 
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.Urls
 import altitude.core.models.CountedAssets
+import altitude.core.models.Feature
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
+import altitude.core.routes.decorators.featuresOff
+import altitude.core.routes.decorators.refusedFeature
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 
@@ -30,12 +34,12 @@ class SearchPanelController extends BaseController:
       view: String = Const.Search.View.DEFAULT,
       triaged: Option[Boolean] = None,
       picksDestination: Boolean = false)(using request: Request): Response[String] =
-    scopeOf(view, triaged) match
-      case Left(refusal) => refusal
-      case Right(counted) =>
+    optionsOf(Feature.Folders, view, triaged) {
+      counted =>
         val search = App.altitude.service.search
         val options = if picksDestination then search.destinationOptions(q) else search.folderOptions(q, counted)
-        htmlResponse(htmx.html.search_options_folders(options))
+        htmx.html.search_options_folders(options)
+    }
 
   /**
    * Each Person counts the assets a search of them would find in the panel's `view` and `triaged` scope, so a Person with nothing
@@ -45,20 +49,18 @@ class SearchPanelController extends BaseController:
   @cask.get(Urls.Search.peopleOptions.path)
   def peopleOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
       using request: Request): Response[String] =
-    scopeOf(view, triaged) match
-      case Left(refusal) => refusal
-      case Right(counted) => htmlResponse(htmx.html.search_options_people(App.altitude.service.search.peopleOptions(q, counted)))
+    optionsOf(Feature.People, view, triaged) {
+      counted => htmx.html.search_options_people(App.altitude.service.search.peopleOptions(q, counted))
+    }
 
   /** A Category is no option, and a Location is one where a search of it in the scope finds something, as a folder is */
   @requireLogin()
   @cask.get(Urls.Search.locationOptions.path)
   def locationOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
       using request: Request): Response[String] =
-    scopeOf(view, triaged) match
-      case Left(refusal) => refusal
-      case Right(counted) =>
-        val options = App.altitude.service.search.locationOptions(q, counted)
-        htmlResponse(htmx.html.search_options_locations(options))
+    optionsOf(Feature.Locations, view, triaged) {
+      counted => htmx.html.search_options_locations(App.altitude.service.search.locationOptions(q, counted))
+    }
 
   /**
    * The panel's form filled in from a search's parameters, parsed as a search of that view parses them, so what a search refuses
@@ -84,6 +86,13 @@ class SearchPanelController extends BaseController:
         showTriaged = scope.request.triaged.contains(true)
       ))
 
+  /** The options of a Feature's field, which has none while the Library has the Feature off */
+  private def optionsOf(feature: Feature, view: String, triaged: Option[Boolean])(options: CountedAssets => Html)(using
+      Request): Response[String] =
+    featuresOff(List(feature)) match
+      case Some(off) => refusedFeature(off, json = false)
+      case None => scopeOf(view, triaged).fold(identity, counted => htmlResponse(options(counted)))
+
   /**
    * The assets an options request's `view` and `triaged` put in scope: the triaged alone in the Triage view, every asset with
    * `triaged=true`, and the sorted alone otherwise, which is what a request naming neither gets, as a Guest's panel asks. The
@@ -92,7 +101,10 @@ class SearchPanelController extends BaseController:
    */
   private def scopeOf(view: String, triaged: Option[Boolean])(using request: Request): Either[Response[String], CountedAssets] =
     val searched = viewOf(view)
-    refusedView(searched, triaged)
+    val off = featuresOff(SearchRequestParser.featuresOf(SearchRequestParser.Params(view = searched)))
+    off
+      .map(refusedFeature(_, json = false))
+      .orElse(refusedView(searched, triaged))
       .orElse(
         SearchRequestParser
           .parse(SearchRequestParser.Params(view = searched, triaged = triaged))

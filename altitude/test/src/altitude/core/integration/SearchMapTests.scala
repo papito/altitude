@@ -12,6 +12,7 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.MapBounds
@@ -121,6 +122,46 @@ import altitude.core.util.SearchQuery
     londonCell.assetId shouldBe pointAndPin.persistedId
 
     locationSummary(result.locations) shouldEqual List(("Rome", Some("Italy"), 3), ("Sydney", None, 1))
+  }
+
+  test("With Locations off, the map and a Map area hold the assets with positions of their own alone") {
+
+    /**
+     * Setup:
+     *
+     * An asset at its own point in Paris, and one without a point in the Location Rome.
+     *
+     * Assertions:
+     *
+     * With Locations off the map plots the Paris asset alone and lists no Location, and its bounds are of that one point. The map
+     * area around Rome holds nothing, and the one around Paris its asset, as many as a Crowded pin there counts. With Locations
+     * on again both are back.
+     */
+    val rome = addLocation("Rome", (41.9028, 12.4964))
+    val atParis = persistAt(paris._1, paris._2).persistedId
+    val pinned = testContext.persistAsset().persistedId
+    testApp.service.location.addAssets(rome.persistedId, Set(pinned))
+
+    def around(latitude: Double, longitude: Double): Set[String] =
+      testApp.service.library
+        .search(
+          searchQuery().copy(
+            rpp = 10,
+            bbox = Some(BoundingBox(south = latitude - 1, west = longitude - 1, north = latitude + 1, east = longitude + 1))))
+        .records
+        .map(_.persistedId)
+        .toSet
+
+    withoutFeature(Feature.Locations) {
+      summary(cellsOf().cells) shouldBe List((1, atParis))
+      cellsOf().locations shouldBe empty
+      bounds().value.count shouldBe 1
+      around(41.9028, 12.4964) shouldBe empty
+      around(paris._1, paris._2) shouldBe Set(atParis)
+    }
+
+    cellsOf().cells.map(_.assetId).toSet shouldBe Set(atParis, pinned)
+    around(41.9028, 12.4964) shouldBe Set(pinned)
   }
 
   test("A cell shows the newest asset, with ties broken by lowest ID") {

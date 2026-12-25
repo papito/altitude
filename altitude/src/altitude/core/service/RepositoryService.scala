@@ -21,6 +21,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.dao.jdbc.BaseDao.newDuplicateExceptionOrRethrow
 import altitude.core.models.AccountType
 import altitude.core.models.AuditEventType
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
@@ -62,10 +63,14 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
   /**
    * Adds a Library with its root folder, stats and new-Library grants ([[grantNewLibrary]]). A Library has no owner: an Admin
    * reaches it by type, anyone else by a grant. `repository_01` decides a name-key clash, so of two adds racing on one name, one
-   * fails with a `DuplicateException`.
+   * fails with a `DuplicateException`. `features` are those chosen for it; it follows the Defaults in the others.
    */
-  def addRepository(name: String, storage: Storage, creatorId: Option[String] = None): Repository =
-    preparing(name, storage)(addPrepared(_, creatorId))
+  def addRepository(
+      name: String,
+      storage: Storage,
+      creatorId: Option[String] = None,
+      features: Map[Feature, Boolean] = Map.empty): Repository =
+    preparing(name, storage)(addPrepared(_, creatorId, features))
 
   /**
    * Makes the Library, has its Object store checked and marked, and runs `add`, which stores it by [[addPrepared]] in a
@@ -98,17 +103,23 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
         throw refusal
 
   /** Stores the Library that [[preparing]] made: see [[addRepository]] */
-  def addPrepared(repoToSave: Repository, creatorId: Option[String] = None): Repository =
+  def addPrepared(
+      repoToSave: Repository,
+      creatorId: Option[String] = None,
+      features: Map[Feature, Boolean] = Map.empty): Repository =
     // The add switches the request's Library to the new one; a refusal puts the caller's back, so the error response still names
     // the Library it came from
     val previousContext = RequestContext.repository.value
-    try addRepositoryInContext(repoToSave, creatorId)
+    try addRepositoryInContext(repoToSave, creatorId, features)
     catch
       case e: Throwable =>
         RequestContext.repository.value = previousContext
         throw e
 
-  private def addRepositoryInContext(repoToSave: Repository, creatorId: Option[String]): Repository =
+  private def addRepositoryInContext(
+      repoToSave: Repository,
+      creatorId: Option[String],
+      features: Map[Feature, Boolean]): Repository =
     txManager.withTransaction {
       val repo: Repository =
         try dao.add(repoToSave)
@@ -140,6 +151,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
       app.service.stats.createStat(Stats.RECYCLED_ASSETS)
       app.service.stats.createStat(Stats.RECYCLED_BYTES)
+      app.settings.chooseFeatures(features)
       logger.debug(s"Created repository [$repo]")
 
       grantNewLibrary(repo, creatorId)

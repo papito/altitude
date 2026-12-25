@@ -34,9 +34,12 @@ import altitude.core.util.Sha256
   private val ofTriage: (String, ujson.Value) = fields.VIEW -> Const.Search.View.TRIAGE
   private val ofTrash: (String, ujson.Value) = fields.VIEW -> Const.Search.View.TRASHBIN
 
+  /** The whole search of a form in a Library that has every Feature */
+  private def read(form: ujson.Obj, op: BatchOp): WholeSearch = BatchOpForm.wholeSearch(form, op, refuseOff = _ => ())
+
   /** A form's fields as sent to a Batch op on a whole search, one that acts in the view the form names */
   private def whole(form: (String, ujson.Value)*): WholeSearch =
-    BatchOpForm.wholeSearch(ujson.Obj.from(form), if (form.contains(ofTrash)) BatchOp.Restore else BatchOp.Move)
+    read(ujson.Obj.from(form), if (form.contains(ofTrash)) BatchOp.Restore else BatchOp.Move)
 
   /** That a form is refused, its message or its field's error holding `why` */
   private def refused(form: (String, ujson.Value)*)(why: String): Assertion = {
@@ -144,7 +147,7 @@ import altitude.core.util.Sha256
     val unknown = List("", " ", "Triage", "trash", "repository ")
       .map(view => ujson.Obj(fields.VIEW -> view, fields.FOLDER_ID -> "trips"))
     for (op <- BatchOp.values; form <- ujson.Obj() :: inTrips :: unknown) withClue(s"$op, $form: ") {
-      intercept[ValidationException](BatchOpForm.wholeSearch(form, op)).message should startWith(s"${fields.VIEW} must be one of")
+      intercept[ValidationException](read(form, op)).message should startWith(s"${fields.VIEW} must be one of")
     }
   }
 
@@ -169,13 +172,12 @@ import altitude.core.util.Sha256
     for (op <- BatchOp.values) withClue(s"$op: ") {
       val view = List(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN).find(op.actsIn).value
       def form = ujson.Obj(fields.VIEW -> view, fields.FOLDER_ID -> "trips")
-      BatchOpForm.wholeSearch(form, op).query.folderIds shouldBe Set("trips")
+      read(form, op).query.folderIds shouldBe Set("trips")
 
       for (ids <- List[ujson.Value](picked, "", ujson.Arr(picked), ujson.Null); search <- List(form, ujson.Obj()))
         withClue(s"$ids beside $search: ") {
           search(Api.Field.ASSET_IDS) = ids
-          intercept[ValidationException](BatchOpForm.wholeSearch(search, op)).message should startWith(
-            s"${Api.Field.ASSET_IDS} and a search")
+          intercept[ValidationException](read(search, op)).message should startWith(s"${Api.Field.ASSET_IDS} and a search")
         }
     }
   }
@@ -243,7 +245,7 @@ import altitude.core.util.Sha256
       BatchOpForm.namesPickedAssets(search, op) shouldBe false
       for (neither <- List(ujson.Obj(), ujson.Obj.from(own.map(_ -> ujson.Str(picked))))) withClue(s"$neither: ") {
         BatchOpForm.namesPickedAssets(neither, op) shouldBe false
-        intercept[ValidationException](BatchOpForm.wholeSearch(neither, op)).message should startWith(fields.VIEW)
+        intercept[ValidationException](read(neither, op)).message should startWith(fields.VIEW)
       }
     }
 
@@ -281,10 +283,10 @@ import altitude.core.util.Sha256
     taken.keySet shouldBe BatchOp.values.toSet
 
     for (op <- BatchOp.values; view <- List(DEFAULT, TRIAGE, TRASHBIN)) withClue(s"$op, $view: ") {
-      def read = BatchOpForm.wholeSearch(ujson.Obj(fields.VIEW -> view), op)
-      if (taken(op).contains(view)) read.scope shouldBe parse(view).value
+      def search = read(ujson.Obj(fields.VIEW -> view), op)
+      if (taken(op).contains(view)) search.scope shouldBe parse(view).value
       else {
-        val why = intercept[ValidationException](read).message
+        val why = intercept[ValidationException](search).message
         why should include(op.apiValue)
         why should include(view)
       }

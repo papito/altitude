@@ -152,6 +152,7 @@ shows the text of a plain 403, 409 or 503 alone; any other failure reads as its 
 | `ForbiddenException` | 403 | 403 |
 | `NotFoundException` | 404 | 404 |
 | `IllegalOperationException` | 409, which the client shows as a warning | 400 |
+| `FeatureOffException`, a request for something of a Feature that the Library has off (**Features**, `docs/runtime.md`) | 409 | 409 |
 | `LibraryBusyException`, a bounded write that gave up (**Write timeouts**, `docs/concurrency.md`) | 409 | 409 |
 | `ObjectStoreException`, as the Library's files cannot be reached | 503, in words that name no Object store | 503 |
 | `QueryTimeoutException`, a read past its time limit | 503 | left to the route |

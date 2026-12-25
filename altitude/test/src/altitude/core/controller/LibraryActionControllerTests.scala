@@ -20,8 +20,10 @@ import altitude.core.App
 import altitude.core.Const as C
 import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.AccountType
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
+import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.service.filestore.StorageState
 import altitude.core.util.Util
@@ -39,11 +41,13 @@ import altitude.core.util.Util
       repoId: String,
       name: String,
       headers: Map[String, String] = Map.empty,
-      storage: Option[String] = Some(Storage.ThisServer.name)): requests.Response =
+      storage: Option[String] = Some(Storage.ThisServer.name),
+      features: Map[String, ujson.Value] = Map.empty): requests.Response =
     requests.post(
       s"$host/htmx/library/r/$repoId/new",
       headers = Map("Content-Type" -> "application/json") ++ headers,
-      data = ujson.write(Map(Api.Field.Library.NAME -> name) ++ storage.map(Api.Field.STORAGE -> _)),
+      data = ujson.write(ujson.Obj.from(
+        Map[String, ujson.Value](Api.Field.Library.NAME -> name) ++ storage.map(Api.Field.STORAGE -> ujson.Str(_)) ++ features)),
       cookies = testContext.cookies,
       maxRedirects = 0,
       check = false
@@ -181,6 +185,50 @@ import altitude.core.util.Util
           .get(s"$host/pipeline/r/${created.persistedId}", cookies = testContext.cookies, check = false)
           .statusCode shouldBe 200
         lastActiveRepoIdOf(admin) shouldBe Some(created.persistedId)
+    }
+  }
+
+  test("The New library dialog asks which Features the Library has, and opens on the Defaults") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library, on a server whose Defaults have People off. The dialog is opened, and its form submitted
+     * with People and Albums checked and the two others unchecked: first with a name that is refused, then with a valid one.
+     *
+     * Assertions:
+     *
+     * The dialog has every Feature but People checked. The refused form keeps the choices. The new Library has People and Albums
+     * alone, and the Library that the Admin came from follows the Defaults as before.
+     *
+     * Edge cases:
+     *
+     * A request that does not say that it showed the Features gets a Library that follows the Defaults.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val library = testContext.repository
+
+    withServer(App) {
+      host =>
+        def created(name: String): Repository = testApp.service.repository.getAll.find(_.name == name).get
+        val names = List("Client Smith", "Client Jones").map(name => s"$name ${Util.randomStr(8)}")
+
+        App.altitude.settings.save(Map(Feature.People.setting -> "false"))
+        try {
+          featuresAsked(requests.get(dialogUrl(host, repoId), cookies = testContext.cookies).text()) shouldBe
+            Feature.values.map(feature => feature -> (feature != Feature.People)).toMap
+
+          val chosen = featureFields(Feature.People, Feature.Albums)
+          val expected = Feature.values.map(feature => feature -> Set(Feature.People, Feature.Albums)(feature)).toMap
+          featuresAsked(create(host, repoId, "C", features = chosen).text()) shouldBe expected
+
+          create(host, repoId, names.head, features = chosen).headers.contains("hx-redirect") shouldBe true
+          featuresOn(created(names.head)) shouldBe Set(Feature.People, Feature.Albums)
+          featuresOn(library) shouldBe Feature.values.toSet - Feature.People
+
+          create(host, repoId, names.last).headers.contains("hx-redirect") shouldBe true
+          featuresOn(created(names.last)) shouldBe Feature.values.toSet - Feature.People
+        } finally App.altitude.settings.save(Map(Feature.People.setting -> "true"))
     }
   }
 

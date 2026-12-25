@@ -65,9 +65,11 @@ let _countsOnShow = 0
 
 /**
  * Rebuild only if the structure changed or the old rows are gone. A superseded refresh settles with
- * its replacement so callers can act on the current tree.
+ * its replacement so callers can act on the current tree. Nothing is asked with Folders off.
  */
 export async function refreshFolderCounts(repoId, { isUnasked = false } = {}) {
+    if (!context.hasFeature(Const.features.folders)) return
+
     if (isUnasked && _askedReads > 0) {
         _follower.retry()
         return

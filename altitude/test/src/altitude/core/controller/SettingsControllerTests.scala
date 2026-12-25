@@ -1,15 +1,18 @@
 package altitude.core.controller
 
 import altitude.test.{ TestContext, TestObjectStore }
-import altitude.test.Markup.{ divIn, errorsIn, plain }
+import altitude.test.Markup.{ divIn, errorsIn, hiddenFieldsOf, plain }
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, contain, empty, include, not, should, shouldBe }
 
 import scala.util.matching.Regex
 
+import altitude.core.Api
 import altitude.core.App
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
+import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Settings
@@ -283,7 +286,12 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The answer is the form itself, not retargeted, carrying the success event and the saved values, which the rows hold. A
-     * Setting not submitted keeps its value; an unchecked flag is saved as false.
+     * Setting not submitted keeps its value; a flag that the form showed unchecked is saved as false.
+     *
+     * Edge cases:
+     *
+     * A request that leaves out a flag which it does not say that it showed as on changes no flag: not one that names none, and
+     * not one of a page that was opened while the flag was off. Turning Triage off so could not be undone.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -307,9 +315,104 @@ import altitude.core.models.Storage
         storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "true"
         storedValue(Settings.FACE_DETECTION_MIN_FACE_SIZE) shouldBe "50"
 
-        // A form with the flag unchecked submits no value for it
         save(host, repoId, ujson.Obj(Settings.FACE_YUNET_CONFIDENCE_THRESHOLD -> "0.9")).statusCode shouldBe 200
+        storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "true"
+        storedValue(Feature.Albums.setting) shouldBe "true"
+
+        // A form with the flag unchecked submits no value for it, and says that it showed it as on
+        val shownAsOn = hiddenFieldsOf(response.text()).toMap.apply(Api.Field.FLAGS_SHOWN)
+        shownAsOn.split(",").toSet shouldBe Feature.values.map(_.setting).toSet + Settings.MAP_GEOCODER_ENABLED
+        val unchecked = Feature.values.map(_.setting -> ujson.Str("true")) :+ (Api.Field.FLAGS_SHOWN -> ujson.Str(shownAsOn))
+        save(host, repoId, ujson.Obj.from(unchecked)).statusCode shouldBe 200
         storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "false"
+        storedValue(Feature.Albums.setting) shouldBe "true"
+
+        // A page from when Albums was off, saved once it is on again by somebody else
+        val stale = Feature.values.filter(_ != Feature.Albums)
+        save(
+          host,
+          repoId,
+          ujson.Obj.from(stale.map(_.setting -> ujson.Str("true")).toList :+ flagsShown(stale*))).statusCode shouldBe 200
+        storedValue(Feature.Albums.setting) shouldBe "true"
+    }
+  }
+
+  test("The Triage switch says how many assets a save would sort, and the save sorts as many") {
+
+    /**
+     * Setup:
+     *
+     * A Library with two assets in Triage and one recycled from it, and one with an asset in Triage and an override that keeps
+     * Triage on. An Admin opens Library overrides in the first, then Defaults, before and after that one asset comes to follow
+     * them too.
+     *
+     * Assertions:
+     *
+     * Library overrides says that two would leave Triage, and the save that turns it off sorts these two. The form it answers
+     * with says nothing more of it. Defaults counts the Libraries that follow them alone, so its number falls by two with the
+     * first Library's override and rises by one as the other loses its own.
+     *
+     * Edge cases:
+     *
+     * Where the sort of a save failed, the form still says what is in Triage, and the next save sorts it, whatever it changes.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val library = testContext.repository
+    val other = testContext.persistRepository()
+    def inTriage(of: Repository, count: Int): List[Asset] =
+      RequestContext.repository.withValue(Some(of)) {
+        List.fill(count)(testContext.insertAsset(testContext.makeAsset(repository = Some(of), isTriaged = true)))
+      }
+    val mine = inTriage(library, 3)
+    RequestContext.repository.withValue(Some(library)) {
+      testApp.service.library.recycleAssets(Set(mine.last.persistedId)): Unit
+    }
+    inTriage(other, 1): Unit
+
+    withServer(App) {
+      host =>
+        def overriding(of: Repository, value: Option[String]): Unit = {
+          testApp.txManager.withTransaction {
+            RequestContext.repository.withValue(Some(of)) {
+              value match {
+                case Some(set) => testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> set))
+                case None => testApp.DAO.settingOverride.deleteByNames(Set(Feature.Triage.setting))
+              }
+            }
+          }
+          App.altitude.settings.load()
+        }
+        def counted(url: String): Option[Int] =
+          """data-app-leaves-triage="(\d+)"""".r
+            .findFirstMatchIn(requests.get(url, cookies = testContext.cookies).text())
+            .map(_.group(1).toInt)
+
+        overriding(other, Some("true"))
+        counted(overridesUrl(host, repoId)) shouldBe Some(2)
+        val following = counted(pageUrl(host, repoId)).get
+
+        val saved = saveOverrides(host, repoId, ujson.Obj(Feature.Triage.setting -> "false"))
+        saved.statusCode shouldBe 200
+        (saved.text() should not).include("data-app-leaves-triage")
+        RequestContext.repository.withValue(Some(library)) {
+          mine.map(asset => (testApp.service.asset.getById(asset.persistedId): Asset).isTriaged) shouldBe List.fill(3)(false)
+          testApp.service.stats.getStats.getSortedAssetCount shouldBe 2
+        }
+
+        counted(pageUrl(host, repoId)).getOrElse(0) shouldBe following - 2
+        overriding(other, None)
+        counted(pageUrl(host, repoId)) shouldBe Some(following - 1)
+
+        // As where the sort of a save had failed: Triage is off and holds an asset, which the next save sorts
+        overriding(library, None)
+        val left = inTriage(library, 1).head
+        overriding(library, Some("false"))
+        counted(overridesUrl(host, repoId)) shouldBe Some(1)
+        val again = saveOverrides(host, repoId, ujson.Obj(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "60"))
+        (again.text() should not).include("data-app-leaves-triage")
+        RequestContext.repository.withValue(Some(library)) {
+          (testApp.service.asset.getById(left.persistedId): Asset).isTriaged shouldBe false
+        }
     }
   }
 

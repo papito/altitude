@@ -128,6 +128,8 @@ for in six Search sources (`SearchSource`). Five are names, resolved to IDs in m
 
 - **A name and a document match by one rule, spelled three times**: `SearchTerm.isIn` for a name, and `textMatch` in
   each `SearchDialect` for a document. Change them together.
+- **A source of a Feature that is off is not read** (`SearchSource.feature`), so no name of a folder, an album, a Location or
+  a Person gives away what the page hides.
 - **A source is true or false for an asset, never NULL.** The text negates its sources, and a negated NULL would drop
   the asset from an exclusion. `inFolders` guards the folder, which a triaged asset may not have.
 - **A metadata filter reads `metadata_parameter`, where only `KEYWORD`, `NUMBER` and `BOOL` fields have rows.** A `TEXT`

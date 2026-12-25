@@ -1,0 +1,5 @@
+@import altitude.core.Api
+
+@* The flags whose absence from the form's body means off (Api.Field.FLAGS_SHOWN) *@
+@(names: Seq[String])
+<input type="hidden" name="@Api.Field.FLAGS_SHOWN" value="@names.mkString(",")">

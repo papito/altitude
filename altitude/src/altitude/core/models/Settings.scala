@@ -8,6 +8,7 @@ import altitude.core.Const
 import altitude.core.util.ImageMeasurement
 
 enum SettingGroup(val label: String):
+  case Features extends SettingGroup("Features")
   case FaceDetection extends SettingGroup("Face detection")
   case FaceRecognition extends SettingGroup("Face recognition and quality")
   case Video extends SettingGroup("Video")
@@ -220,6 +221,11 @@ final class ServerSettings(values: Map[String, String]) extends ScopedSettings(S
 final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(SettingScope.Library, values):
   import Settings.*
 
+  /** The Features the Library has turned on */
+  val features: Set[Feature] = Feature.values.filter(feature => text(feature.setting) == "true").toSet
+
+  def has(feature: Feature): Boolean = features.contains(feature)
+
   val faceYunetConfidenceThreshold: Double = number(FACE_YUNET_CONFIDENCE_THRESHOLD)
   val faceYunetNmsThreshold: Double = number(FACE_YUNET_NMS_THRESHOLD)
   val faceDetectionBoundingBoxSize: Int = number(FACE_DETECTION_BOUNDING_BOX_SIZE).toInt
@@ -315,7 +321,10 @@ object Settings:
   // The four absolute exposure Settings say the same thing about a problem no Pick can fix
   private val everyFrameNotice = "If every frame has the issue, one notice is shown for the whole set."
 
-  val all: List[SettingDef] = List(
+  private val features: List[SettingDef] =
+    Feature.values.toList.map(feature => SettingDef(feature.setting, Features, feature.label, feature.help, Flag))
+
+  val all: List[SettingDef] = features ++ List(
     SettingDef(
       FACE_YUNET_CONFIDENCE_THRESHOLD,
       FaceDetection,

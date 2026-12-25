@@ -28,6 +28,15 @@ export const context = {
         return anyOf.some((permission) => held.includes(permission))
     },
 
+    /**
+     * Whether the Library has the Feature (`Const.features`) turned on, as the body's
+     * `data-app-features` lists them; a page without the list has none
+     */
+    hasFeature: function (feature) {
+        const on = (document.body.dataset.appFeatures ?? "").split(" ")
+        return on.includes(feature)
+    },
+
     /** Whether the account is an Admin, as the body's `data-app-admin` says: some actions are theirs whatever they hold */
     isAdmin: function () {
         return document.body.hasAttribute("data-app-admin")
@@ -42,7 +51,7 @@ export const context = {
     },
 
     /**
-     * Whether the account sees triaged items (a member), as the nav's search panel says. A Guest is
+     * Whether the account sees triaged items (a member, while the Library has Triage), as the nav's search panel says. A Guest is
      * refused the triage filter, so nothing asks for it on their behalf.
      */
     seesTriaged: function () {

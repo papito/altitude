@@ -23,11 +23,13 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetEdit
 import altitude.core.models.EditRecipe
+import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.routes.ArchiveFormat
 import altitude.core.routes.decorators.SMALL_BODY_BYTES
@@ -229,6 +231,43 @@ import altitude.core.util.ExportLayout
           (page should not).include("<input")
           (page should not).include("<button")
         }
+    }
+  }
+
+  test("With Folders off, an export has no tree") {
+
+    /**
+     * Setup:
+     *
+     * An asset in the folder Travel, in a Library with Folders turned off.
+     *
+     * Assertions:
+     *
+     * The dialog of the asset offers the files alone, and its form is answered a zip of them.
+     *
+     * Edge cases:
+     *
+     * A tree, as a dialog from before asks for it, is refused with a 409.
+     */
+    testContext.persistRepository()
+    login()
+    val asset = testContext.persistAsset(folder = Some(testApp.service.folder.add("Travel")))
+
+    withServer(App) {
+      host =>
+        App.altitude.settings.load()
+        RequestContext.repository.withValue(Some(testContext.repository)) {
+          App.altitude.settings.saveOverrides(Map(Feature.Folders.setting -> Some("false")))
+        }
+        val dialog = dialogOf(host, picking(asset))
+        radiosIn(dialog.text()) should contain(files)
+        (radiosIn(dialog.text()) should not).contain(tree)
+
+        val archive = archiveOf(host, scopeIn(dialog))
+        archive.statusCode shouldBe 200
+        unpacked(ArchiveFormat.Zip, archive.bytes).map(_._1) shouldBe List(asset.fileName)
+        refused(archiveOf(host, scopeIn(dialog), tree), 409) shouldBe
+          Const.Msg.Err.FEATURE_OFF.format(Feature.Folders.label)
     }
   }
 

@@ -225,6 +225,22 @@ Two rules for a caller:
 - Hold the tree's turn for folders, and the assets' rows before you read whether they are sorted or which Locations hold
   them. `location` rows come last, the Locations before the Categories (**Lock order**, `docs/concurrency.md`).
 
+### Triage turned off
+
+Where a Library has Triage off (**Features**, `docs/runtime.md`), nothing in it is triaged. So no other code asks for the
+switch before it reads a triage flag.
+
+- `LibraryService.endTriage` sorts all of Triage in one transaction as the switch is saved, those in no folder into the
+  root folder, and takes every Triaged folder and Location into Browse. The assets in the Trash stay there. They leave
+  Triage and their Sequences too, or a restore would bring them back into a Triage that is not there.
+- An import with no destination is sorted into the root folder. One that read the switch as on and commits after the sort
+  looks again after its commit, and so does an add of a Triaged folder or Location
+  (`LibraryService.endTriageIfOffAfterCommit`). So one of the two always sees the other. Call it from anything new that
+  writes a triage flag.
+- An add from a page that is still open in Triage is taken as one in Browse (`BaseController.openedInTriage`).
+- What a stopped server or a failure left is sorted by the next save of the Settings, daily and at the next start
+  (`endTriageWhereOff`).
+
 ## Locations
 
 A row of `location` is a Location (a pin, with or without a Category) or a Category (a name that Locations go under, one
@@ -248,6 +264,8 @@ map too.
   area by it. Change both, or a Crowded pin opens on other assets than it counted.
 - **So is the size of a cell**: `SearchService.cellDegrees`, and `cellDegreesAt` in `static/js/map/map-view.js`, from
   which the client works out the Map area of a Crowded pin.
+- **With Locations off, both leave out the pins** (`SearchQuery.plotsLocations`), so only the assets with a position of
+  their own are on the map.
 - **`viewport` and `bbox` are two things.** `viewport` clips what is drawn and is no filter: a Location in it counts
   every matching member, one with a position elsewhere included. `bbox` is the Map area of a Crowded pin's panel, which
   the map's routes ignore, so that the map behind the panel keeps showing the whole search.

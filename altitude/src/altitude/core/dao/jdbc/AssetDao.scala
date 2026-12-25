@@ -279,6 +279,29 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
 
+  override def getNotFaceScanned: List[String] =
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Asset.IS_FACE_SCANNED} = FALSE
+         AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
+         AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
+         AND ${FieldConst.Asset.IS_PURGED} = FALSE
+    ORDER BY ${FieldConst.CREATED_AT}, ${FieldConst.ID}
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(_(FieldConst.ID).toString.trim)
+
+  override def setFaceScanned(asset: Asset): Int =
+    val quality = qualityOf(asset)
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.IS_FACE_SCANNED} = TRUE,
+             ${quality.map(_._1 + " = ?").mkString(", ")}
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${FieldConst.Asset.IS_FACE_SCANNED} = FALSE
+    """
+    updateByBySql(sql, quality.map(_._2) ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
+
   override def setOfFile(asset: Asset): Int =
     val (measurements, measured) = measurementsOf(asset)
     val sql = s"""
@@ -323,7 +346,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   // In 64 bits: an image over 2^31 pixels (46,341 × 46,341) overflows an Int
   private def areaOf(asset: Asset): Long = asset.width.toLong * asset.height
 
-  /** The assignments of what the pipeline measured of the asset's file, each absent one as NULL, and their values */
+  /**
+   * The assignments of what the pipeline measured of the asset's file, each absent one as NULL, and their values. Whether faces
+   * were looked for in it is among them, where the pipeline says so.
+   */
   private def measurementsOf(asset: Asset): (String, List[Any]) =
     SceneModel.values.foreach {
       model =>
@@ -335,19 +361,24 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         }
     }
 
-    val quality = asset.imageQuality
-    val columns = List[(String, Any)](
-      FieldConst.Asset.SHARPNESS -> quality.map(q => Double.box(q.sharpness)).orNull,
-      FieldConst.Asset.LUMINANCE -> quality.map(q => Double.box(q.luminance)).orNull,
-      FieldConst.Asset.CLIPPED_HIGHLIGHTS -> quality.map(q => Double.box(q.clippedHighlights)).orNull,
-      FieldConst.Asset.CRUSHED_SHADOWS -> quality.map(q => Double.box(q.crushedShadows)).orNull,
-      FieldConst.Asset.IMAGE_QUALITY -> quality.map(q => Int.box(q.score)).orNull,
+    val columns = qualityOf(asset) ::: List[(String, Any)](
       FieldConst.Asset.PERCEPTUAL_HASH -> asset.perceptualHash.map(h => Long.box(h.bits)).orNull,
       FieldConst.Asset.HISTOGRAM -> asset.histogram.map(_.toBytes).orNull
     )
     val embeddings = SceneModel.values.toList.map(model => model.column -> vectorBind(asset.sceneEmbeddings.of(model)))
-    val assignments = columns.map(_._1 + " = ?") ::: embeddings.map(_._1 + s" = $vectorPlaceholder")
-    (assignments.mkString(", "), (columns ::: embeddings).map(_._2))
+    val scanned = asset.isFaceScanned.toList.map(FieldConst.Asset.IS_FACE_SCANNED -> _)
+    val assignments = (columns ::: scanned).map(_._1 + " = ?") ::: embeddings.map(_._1 + s" = $vectorPlaceholder")
+    (assignments.mkString(", "), (columns ::: scanned ::: embeddings).map(_._2))
+
+  private def qualityOf(asset: Asset): List[(String, Any)] =
+    val quality = asset.imageQuality
+    List(
+      FieldConst.Asset.SHARPNESS -> quality.map(q => Double.box(q.sharpness)).orNull,
+      FieldConst.Asset.LUMINANCE -> quality.map(q => Double.box(q.luminance)).orNull,
+      FieldConst.Asset.CLIPPED_HIGHLIGHTS -> quality.map(q => Double.box(q.clippedHighlights)).orNull,
+      FieldConst.Asset.CRUSHED_SHADOWS -> quality.map(q => Double.box(q.crushedShadows)).orNull,
+      FieldConst.Asset.IMAGE_QUALITY -> quality.map(q => Int.box(q.score)).orNull
+    )
 
   override def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int =
     if assetIds.isEmpty then return 0
@@ -490,6 +521,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def getAssetsToSort(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(false), triagedOnly = true)
+
+  override def getTriaged(): List[Asset] = lockAssets(assetIds = None, isRecycled = None, triagedOnly = true)
 
   override def getAssetsToShift(assetIds: Set[String]): List[Asset] =
     if assetIds.isEmpty then return List.empty[Asset]
