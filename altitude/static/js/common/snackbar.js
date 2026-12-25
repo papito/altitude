@@ -460,8 +460,9 @@ export function showInfoSnackBar(message) {
     _showSnackbar({ type: "info", message })
 }
 
-export function showWarningSnackBar(message) {
-    _showSnackbar({ type: "warning", message: message })
+/** Optional `action`, as for a success */
+export function showWarningSnackBar(message, action) {
+    _showSnackbar({ type: "warning", message, action })
 }
 
 export function showErrorSnackBar(message) {

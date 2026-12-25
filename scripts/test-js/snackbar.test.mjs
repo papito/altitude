@@ -49,17 +49,22 @@ function mockClock(t) {
     }
 }
 
-test("A message's action runs once and dismisses it", () => {
-    let runs = 0
-    showSuccessSnackBar("Kept as different", { label: "Undo", run: () => runs++ })
-    const [{ id }] = snackbar.items
+for (const [type, show] of [
+    ["success", showSuccessSnackBar],
+    ["warning", showWarningSnackBar],
+]) {
+    test(`The action of a ${type} runs once and dismisses it`, () => {
+        let runs = 0
+        show("Kept as different", { label: "Undo", run: () => runs++ })
+        const [{ id }] = snackbar.items
 
-    snackbar.act(id)
-    snackbar.act(id)
+        snackbar.act(id)
+        snackbar.act(id)
 
-    assert.equal(runs, 1)
-    assert.deepEqual(kept(), [])
-})
+        assert.equal(runs, 1)
+        assert.deepEqual(kept(), [])
+    })
+}
 
 test("The second click of a double click leaves the next message's action alone", (t) => {
     const clock = mockClock(t)
