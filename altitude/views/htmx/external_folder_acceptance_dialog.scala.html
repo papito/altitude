@@ -7,7 +7,8 @@
 @import altitude.core.util.Util
 
 @* Refreshing an asset detects its Faces again, so the dialog counts the named people it has now. Duplicates
-   leave their assets alone and contribute nobody to that count. With People off nothing is detected. *@
+   leave their assets alone and contribute nobody to that count. With People off nothing is detected
+   until it is on again, and then the corrections go (FaceScanService). *@
 @(overview: ExternalFolderOverview, detail: HoldInDetail)
 
 @hold = @{ detail.hold }
@@ -47,6 +48,8 @@
             Manual face corrections will be lost.
             }
         </p>
+        } else {
+        <p>Manual face corrections will be lost once People is turned on again.</p>
         }
         }
         @if(hold.copies == 1) {<p>Skipping 1 file that matches an existing asset.</p>}

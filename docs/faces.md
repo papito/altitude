@@ -309,8 +309,8 @@ detects on the import's threads and puts each asset's Faces in place with `repla
 the mark. The Image quality is measured again with them, so it is what an import with People on would have given.
 
 - **The mark is the only memory of a scan.** One that stops, as People is turned off again, leaves the rest to the next.
-- An original that cannot be read stays unmarked for the next scan. One that cannot be decoded is marked with a WARN, or
-  every scan would try it again.
+- An original that cannot be read stays unmarked for the next scan, as does an External one that reads as other bytes than
+  the asset's. One whose content fails the detection is marked with a WARN, or every scan would try it again.
 - Assets in the Trash are passed over, and found by a later scan once they are restored.
 
 ### Corrections

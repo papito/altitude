@@ -7,8 +7,10 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
+import altitude.core.util.BatchOp
 
 class AssetController extends BaseController:
   private val prefix = "api/asset"
@@ -41,6 +43,7 @@ class AssetController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/sort")
   def sortAssets(repoId: String)(using request: Request): Response[String] =
     answeringJson {
+      requireFeatures(BatchOp.Sort.feature)
       val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
       logger.trace(s"Sorting assets ${assetIdSet.mkString(", ")} out of Triage")
 

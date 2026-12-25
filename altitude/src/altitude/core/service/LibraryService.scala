@@ -172,6 +172,7 @@ class LibraryService(val app: Altitude):
       val placed = destination match
         case Some((folder, folderPath)) => sortInto(completed, folder, folderPath, external.map(_.externalFolderId))
         case None if completed.isTriaged && !hasTriage =>
+          app.service.folder.lockTree()
           val rootFolder: Folder = app.service.folder.getById(RequestContext.getRepository.rootFolderId)
           sortInto(completed, rootFolder, folderPath = Nil, externalFolderId = None)
         case None => app.service.sequence.assign(completed)
@@ -180,9 +181,7 @@ class LibraryService(val app: Altitude):
       origin.foreach(o => app.service.imports.settle(o.importFileId, ImportOutcome.Imported, assetId = asset.id))
       logger.trace(s"Import of asset [${asset.persistedId}] complete")
       txManager.afterCommit(app.service.faceScan.startFor(asset))
-      // Where Triage was turned off since this read the switch, what was in it may have been sorted before this commit
-      // ([[endTriage]])
-      if placed.isTriaged then txManager.afterCommit(if !hasTriage then sortAssets(Set(placed.persistedId)): Unit)
+      if placed.isTriaged then endTriageIfOffAfterCommit()
       placed
     }
 
@@ -707,13 +706,12 @@ class LibraryService(val app: Altitude):
   /** How many assets are in Triage, which is how many [[endTriage]] would sort */
   def triagedCount(): Int = count(new SearchQuery(params = SearchQuery.TRIAGE_VIEW))
 
-  /** [[triagedCount]] over the Libraries that turning Triage off on Defaults would take it from */
+  /** [[triagedCount]] over the Libraries that follow the Default */
   def triagedCountByDefault(): Int =
     app.service.repository.getAll.map {
       repository =>
         RequestContext.repository.withValue(Some(repository)) {
-          val follows = hasTriage && !app.settings.overrides.contains(Feature.Triage.setting)
-          if follows then triagedCount() else 0
+          if app.settings.overrides.contains(Feature.Triage.setting) then 0 else triagedCount()
         }
     }.sum
 
@@ -723,9 +721,10 @@ class LibraryService(val app: Altitude):
    * Sequences too, so that they come back as sorted ones, those in no folder in the root folder. Every Triaged folder, Location
    * and Category enters Browse, the empty ones as well.
    *
-   * It runs as the switch is saved. The settings the readers see have changed by then, so an import that completes after its
-   * reads finds the switch off, and one that had read it as on looks again once it has committed ([[completeImport]]). What a
-   * stopped server left is sorted at the next start and by the daily tasks ([[endTriageWhereOff]]).
+   * It runs as the switch is saved. The settings the readers see have changed by then, so whatever is written into Triage after
+   * its reads finds the switch off, or had read it as on and looks again once it has committed ([[endTriageIfOffAfterCommit]]).
+   * What a stopped server or a failure left is sorted by the next save, by the daily tasks and at the next start
+   * ([[endTriageWhereOff]]).
    */
   def endTriage(): Int =
     txManager.withTransactionRetryingDeadlocks("The sort of all of Triage", LibraryService.COMPLETION_ATTEMPTS) {
@@ -745,7 +744,13 @@ class LibraryService(val app: Altitude):
         live.size
     }
 
-  /** [[endTriage]] in every Library with Triage off, for startup and the daily schedule; a failure is logged */
+  /** For a transaction that has written something triaged: [[endTriage]] once it commits, where Triage is off by then */
+  def endTriageIfOffAfterCommit(): Unit = txManager.afterCommit(if !hasTriage then endTriage(): Unit)
+
+  /**
+   * [[endTriage]] in every Library with Triage off, for startup, the daily schedule and a save of the Settings; a failure is
+   * logged
+   */
   def endTriageWhereOff(): Unit =
     forEachRepositoryOrLog("Sorting what is left in Triage")(_ => if !hasTriage then endTriage(): Unit)
 

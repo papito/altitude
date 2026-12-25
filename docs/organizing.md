@@ -234,9 +234,12 @@ switch before it reads a triage flag.
   root folder, and takes every Triaged folder and Location into Browse. The assets in the Trash stay there. They leave
   Triage and their Sequences too, or a restore would bring them back into a Triage that is not there.
 - An import with no destination is sorted into the root folder. One that read the switch as on and commits after the sort
-  looks again after its commit (`completeImport`) and sorts its asset itself. So one of the two always sees the other.
+  looks again after its commit, and so does an add of a Triaged folder or Location
+  (`LibraryService.endTriageIfOffAfterCommit`). So one of the two always sees the other. Call it from anything new that
+  writes a triage flag.
 - An add from a page that is still open in Triage is taken as one in Browse (`BaseController.openedInTriage`).
-- What a stopped server left is sorted at its next start and daily (`endTriageWhereOff`).
+- What a stopped server or a failure left is sorted by the next save of the Settings, daily and at the next start
+  (`endTriageWhereOff`).
 
 ## Locations
 

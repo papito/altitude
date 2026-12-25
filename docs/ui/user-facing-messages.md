@@ -1525,6 +1525,7 @@ An Admin opens it with Accept … changed files… in the External folder dialog
 > Face detection will run again. This asset tags 1 named person, and manual face corrections will be lost.
 
 With multiple named people, use "{x} named people". With no named people, the second paragraph reads "Face detection will run again. Manual face corrections will be lost."
+With People off, it reads "Manual face corrections will be lost once People is turned on again."
 
 #### Every changed file is a copy
 

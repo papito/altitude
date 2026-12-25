@@ -144,6 +144,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   private def carriedOut(addings: List[Adding], parent: Folder, fromTriage: Boolean): List[Added[Folder]] =
     // Whatever an add in Browse does with a name puts a folder of Browse there
     if !fromTriage && addings.nonEmpty then inBrowse(parent): Unit
+    if fromTriage then app.service.library.endTriageIfOffAfterCommit()
 
     addings.map {
       case Adding.New(wanted, aside) =>

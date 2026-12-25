@@ -290,8 +290,8 @@ import altitude.core.models.Storage
      *
      * Edge cases:
      *
-     * A request that does not say that it showed the flags, and leaves one out, changes no flag: it turns off neither the
-     * place-name search nor a Feature, which could not be undone.
+     * A request that leaves out a flag which it does not say that it showed as on changes no flag: not one that names none, and
+     * not one of a page that was opened while the flag was off. Turning Triage off so could not be undone.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -319,11 +319,20 @@ import altitude.core.models.Storage
         storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "true"
         storedValue(Feature.Albums.setting) shouldBe "true"
 
-        // A form with the flag unchecked submits no value for it, and says that it showed it
-        hiddenFieldsOf(response.text()) should contain(Api.Field.SHOWS_FLAGS -> "true")
-        val unchecked = Feature.values.map(_.setting -> ujson.Str("true")) :+ (Api.Field.SHOWS_FLAGS -> ujson.Str("true"))
+        // A form with the flag unchecked submits no value for it, and says that it showed it as on
+        val shownAsOn = hiddenFieldsOf(response.text()).toMap.apply(Api.Field.FLAGS_SHOWN)
+        shownAsOn.split(",").toSet shouldBe Feature.values.map(_.setting).toSet + Settings.MAP_GEOCODER_ENABLED
+        val unchecked = Feature.values.map(_.setting -> ujson.Str("true")) :+ (Api.Field.FLAGS_SHOWN -> ujson.Str(shownAsOn))
         save(host, repoId, ujson.Obj.from(unchecked)).statusCode shouldBe 200
         storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "false"
+        storedValue(Feature.Albums.setting) shouldBe "true"
+
+        // A page from when Albums was off, saved once it is on again by somebody else
+        val stale = Feature.values.filter(_ != Feature.Albums)
+        save(
+          host,
+          repoId,
+          ujson.Obj.from(stale.map(_.setting -> ujson.Str("true")).toList :+ flagsShown(stale*))).statusCode shouldBe 200
         storedValue(Feature.Albums.setting) shouldBe "true"
     }
   }
@@ -342,6 +351,10 @@ import altitude.core.models.Storage
      * Library overrides says that two would leave Triage, and the save that turns it off sorts these two. The form it answers
      * with says nothing more of it. Defaults counts the Libraries that follow them alone, so its number falls by two with the
      * first Library's override and rises by one as the other loses its own.
+     *
+     * Edge cases:
+     *
+     * Where the sort of a save failed, the form still says what is in Triage, and the next save sorts it, whatever it changes.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val library = testContext.repository
@@ -389,6 +402,17 @@ import altitude.core.models.Storage
         counted(pageUrl(host, repoId)).getOrElse(0) shouldBe following - 2
         overriding(other, None)
         counted(pageUrl(host, repoId)) shouldBe Some(following - 1)
+
+        // As where the sort of a save had failed: Triage is off and holds an asset, which the next save sorts
+        overriding(library, None)
+        val left = inTriage(library, 1).head
+        overriding(library, Some("false"))
+        counted(overridesUrl(host, repoId)) shouldBe Some(1)
+        val again = saveOverrides(host, repoId, ujson.Obj(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "60"))
+        (again.text() should not).include("data-app-leaves-triage")
+        RequestContext.repository.withValue(Some(library)) {
+          (testApp.service.asset.getById(left.persistedId): Asset).isTriaged shouldBe false
+        }
     }
   }
 

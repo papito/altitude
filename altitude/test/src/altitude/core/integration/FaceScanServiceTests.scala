@@ -137,17 +137,20 @@ import altitude.core.service.PersonService.FaceTarget
     /**
      * Setup:
      *
-     * Three photos imported with People off. The original of one then cannot be read, that of another holds no image, and People
-     * is turned on.
+     * Four photos imported with People off. The original of one then cannot be read, that of another holds no image, the scan
+     * runs out of memory over the third, and People is turned on.
      *
      * Assertions:
      *
-     * The third photo has its Face. The one with no image has the mark and no Face, so no scan reads it again. The unreadable one
-     * has neither, and has both once its original is back and the daily tasks have run.
+     * The fourth photo has its Face, so the scan goes on past each of the others. The one with no image has the mark and no Face,
+     * so no scan reads it again. The unreadable one and the third have neither, and have both once the original is back, there is
+     * memory again and the daily tasks have run.
      */
     turnPeopleOff()
-    val List(unreadable, broken, sound) =
-      List("keanu1.jpg", "smiling-man.jpg", "woman-at-desk.jpg").map(imported): @unchecked
+    val List(unreadable, broken, failing, sound) =
+      List("keanu1.jpg", "smiling-man.jpg", "woman-in-park.jpg", "woman-at-desk.jpg").map(imported): @unchecked
+    // An `Error`, which a `Future` would not end with
+    scans.beforeStore = id => if (id == failing.persistedId) throw new OutOfMemoryError("Of the test")
     val original = testContext.storedFile(unreadable.persistedId)
     val bytes = Files.readAllBytes(original)
     testContext.makeUnreadable(original)
@@ -156,14 +159,15 @@ import altitude.core.service.PersonService.FaceTarget
     turnPeopleOn()
     eventually(isScanned(sound) shouldBe true)
     scansEnded()
-    List(unreadable, broken).map(isScanned) shouldBe List(false, true)
-    List(unreadable, broken, sound).map(facesOf(_).size) shouldBe List(0, 0, 1)
+    List(unreadable, broken, failing).map(isScanned) shouldBe List(false, true, false)
+    List(unreadable, broken, failing, sound).map(facesOf(_).size) shouldBe List(0, 0, 0, 1)
 
     Files.delete(original)
     Files.write(original, bytes)
+    scans.beforeStore = _ => ()
     testApp.runDailyTasks()
-    eventually(isScanned(unreadable) shouldBe true)
-    facesOf(unreadable) should have size 1
+    eventually(List(unreadable, failing).map(isScanned) shouldBe List(true, true))
+    List(unreadable, failing).map(facesOf(_).size) shouldBe List(1, 1)
   }
 
   test("The scan passes over an asset recycled meanwhile, and its Background task ends at its total") {
@@ -231,7 +235,7 @@ import altitude.core.service.PersonService.FaceTarget
       val former = facesOf(asset).head
       people.updateName(people.getById(former.personId.get), "Neo"): Unit
       testApp.txManager.withTransaction(update("UPDATE asset SET is_face_scanned = FALSE WHERE id = ?", asset.persistedId))
-      val found = scans.findFaces(asset)
+      val found = scans.findFaces(asset, testContext.storedFile(asset.persistedId))
       var isCorrected = false
 
       def correct(): Unit =

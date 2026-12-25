@@ -31,7 +31,6 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
 import altitude.core.models.SettingDef
-import altitude.core.models.SettingType
 import altitude.core.models.User
 import altitude.core.routes.SearchRequestParser.Params
 import altitude.core.routes.SearchRequestParser.Scope
@@ -96,19 +95,16 @@ abstract class BaseController extends cask.Routes:
   def fieldText(json: ujson.Obj, field: String): String = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
 
   /**
-   * The flags of `shown` that the body lacks, as off: a browser sends nothing for an unchecked checkbox. None where the body does
-   * not say that a form showed them, so that a request which leaves a flag out never turns it off.
+   * The flags of `shown` that somebody has unchecked in the form, as off: those that it showed checked and that the body lacks.
+   * So neither a request that leaves a flag out nor a page opened while the flag was off ever turns it off.
    */
   def uncheckedFlags(json: ujson.Obj, shown: List[SettingDef]): Map[String, String] =
-    if fieldText(json, Api.Field.SHOWS_FLAGS).isEmpty then Map.empty
-    else
-      shown.collect {
-        case flag if flag.valueType == SettingType.Flag && !json.obj.contains(flag.name) => flag.name -> "false"
-      }.toMap
+    val wereChecked = fieldText(json, Api.Field.FLAGS_SHOWN).split(',').toSet
+    shown.map(_.name).filter(name => wereChecked(name) && !json.obj.contains(name)).map(_ -> "false").toMap
 
   /** The Features that a form which makes a Library was submitted with, none where the body does not say that it asked */
   def chosenFeatures(json: ujson.Obj): Map[Feature, Boolean] =
-    if fieldText(json, Api.Field.SHOWS_FLAGS).isEmpty then Map.empty
+    if fieldText(json, Api.Field.FLAGS_SHOWN).isEmpty then Map.empty
     else Feature.values.map(feature => feature -> (fieldText(json, feature.setting) == true.toString)).toMap
 
   def jsonResponse(value: ujson.Value, status: Int = 200): Response[String] =

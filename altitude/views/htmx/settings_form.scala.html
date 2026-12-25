@@ -36,7 +36,10 @@
       hx-post="@{ if (onOverridesPage) Urls.Settings.saveOverrides() else Urls.Settings.save() }"
       hx-trigger="submit"
       hx-json-enc>
-  @if(!onOverridesPage) { @includes.html.shows_flags() }
+  @* As they are saved, also in a form that comes back with an error, where one just unchecked is still to be turned off *@
+  @if(!onOverridesPage) {
+  @includes.html.shows_flags(settings.map(_.name).filter(name => App.altitude.settings.defaults.value(name) == "true"))
+  }
 
   @for(own <- overrides) {
     <header>

@@ -51,7 +51,8 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
   val setting: String = s"feature.$apiValue.enabled"
 
 object Feature:
-  private val OWN_ROUTE: Regex = "/(?:htmx|api)/([^/]+)/r/.*".r
+  // Cask routes a path with an empty segment as one without
+  private val OWN_ROUTE: Regex = "/+(?:htmx|api)/+([^/]+)/+r/.*".r
 
   /** The Feature that owns the route of a request's path, if any */
   def ofPath(path: String): Option[Feature] = path match

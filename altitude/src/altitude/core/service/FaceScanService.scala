@@ -1,5 +1,6 @@
 package altitude.core.service
 
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.stream.scaladsl.Sink
@@ -10,17 +11,19 @@ import org.slf4j.LoggerFactory
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
-import scala.concurrent.TimeoutException
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
-import scala.jdk.CollectionConverters.*
+import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.AltitudeActorSystem
+import altitude.core.DuplicateException
 import altitude.core.FileChangedException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.StorageException
+import altitude.core.UnreadableFileException
 import altitude.core.dao.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
@@ -30,10 +33,10 @@ import altitude.core.models.Repository
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
-import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils.withContext
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.Sha256
 
 object FaceScanService:
   private enum Outcome:
@@ -134,31 +137,41 @@ class FaceScanService(app: Altitude):
             }
             .runWith(Sink.seq)
           val counts = Await.result(scanned, Duration.Inf).groupMapReduce(identity)(_ => 1)(_ + _).withDefaultValue(0)
-          logger.info(
+          val summary =
             s"Looked for faces in ${counts(Outcome.Scanned)} assets, passed over ${counts(Outcome.PassedOver)} and left " +
-              s"${counts(Outcome.Left)} for a later scan. Repo: ${library.name}")
+              s"${counts(Outcome.Left)} for a later scan. Repo: ${library.name}"
+          if counts(Outcome.Left) > 0 && goesOn(library) then logger.warn(summary) else logger.info(summary)
       }
 
+  // Each of the two answers whatever is thrown, an `Error` too: a `Future` never ends with one, and the scan would wait for good
   private def found(library: Repository, assetId: String): Either[Outcome, AssetWithData] =
     if !goesOn(library) then Left(Outcome.Left)
     else
       try
         val asset: Asset = app.service.asset.getById(assetId)
-        try Right(findFaces(asset))
-        catch case NonFatal(e) => Left(givenUp(asset, e))
+        withOriginal(asset) {
+          staged =>
+            try Right(findFaces(asset, staged))
+            catch
+              case e: (UnreadableFileException | StorageException) => throw e
+              case NonFatal(e) => Left(givenUp(asset, e))
+        }
       catch
         case _: NotFoundException => Left(Outcome.PassedOver)
-        case NonFatal(e) => Left(left(assetId, e))
+        case e: Throwable => Left(left(assetId, e))
 
-  /** The asset with the faces in its original as that is now, and the Image quality that it has with them */
-  private[core] def findFaces(asset: Asset): AssetWithData =
+  private def withOriginal[A](asset: Asset)(work: Path => A): A =
     val staged = app.service.asset.readOriginal(asset)(app.service.staging.stage)
     try
-      // Asked once it has been read. One that was rewritten has its Faces found by the refresh to come
-      if !app.service.asset.isOfItsOriginal(asset) then throw FileChangedException()
-      val dataAsset = AssetWithData(asset, staged)
-      app.service.asset.measureFaces(dataAsset.copy(detectedFaces = Some(app.service.faceRecognition.detect(dataAsset))))
+      // One that was rewritten has its Faces found by the refresh to come, and a share may give wrong bytes for a moment
+      if asset.isExternal && Sha256.hex(staged) != asset.checksum then throw FileChangedException()
+      work(staged)
     finally app.service.staging.discard(staged)
+
+  /** The asset with the faces in its file, and the Image quality that it has with them */
+  private[core] def findFaces(asset: Asset, file: Path): AssetWithData =
+    val dataAsset = AssetWithData(asset, file)
+    app.service.asset.measureFaces(dataAsset.copy(detectedFaces = Some(app.service.faceRecognition.detect(dataAsset))))
 
   private def stored(library: Repository, dataAsset: AssetWithData): Outcome =
     val asset = dataAsset.asset
@@ -169,9 +182,10 @@ class FaceScanService(app: Altitude):
         val isStored = app.service.faceRecognition.withImages(asset.persistedId, dataAsset.detectedFaces.get)(store(asset, _))
         if isStored then Outcome.Scanned else Outcome.PassedOver
       catch
-        case NonFatal(e) =>
+        case e: Throwable =>
           app.service.faceRecognition.discardDetected(dataAsset)
-          givenUp(asset, e)
+          // The same face twice, which an import fails on too
+          if e.isInstanceOf[DuplicateException] then givenUp(asset, e) else left(asset.persistedId, e)
 
   /** Has the asset's Faces be these and marks it, unless it is not as it was read any more; whether it did */
   private[core] def store(asset: Asset, faces: List[Face]): Boolean =
@@ -195,13 +209,13 @@ class FaceScanService(app: Altitude):
 
   /** What fails on the content of the file would fail on every scan, so the asset is marked and keeps the Faces it has, if any */
   private def givenUp(asset: Asset, failure: Throwable): Outcome =
-    DropCause.of(failure).kind match
-      case DropCause.Kind.Undecodable | DropCause.Kind.Duplicate =>
-        logger.warn(s"No faces can be found in $asset, which is not scanned again: ${failure.getMessage}")
-        try if marking(asset)(()) then Outcome.Scanned else Outcome.PassedOver
-        catch case NonFatal(e) => left(asset.persistedId, e)
-      case _ => left(asset.persistedId, failure)
+    logger.warn(s"No faces can be found in $asset, which is not scanned again", failure)
+    try if marking(asset)(()) then Outcome.Scanned else Outcome.PassedOver
+    catch case NonFatal(e) => left(asset.persistedId, e)
 
+  // One line a scan is at WARN, as all the assets of a drive may be away
   private def left(assetId: String, failure: Throwable): Outcome =
-    logger.warn(s"The faces of asset [$assetId] are looked for by a later scan: $failure")
+    if failure.isInstanceOf[InterruptedException] then Thread.currentThread.interrupt()
+    if NonFatal(failure) then logger.debug(s"The faces of asset [$assetId] are looked for by a later scan: $failure")
+    else logger.error(s"The face scan of asset [$assetId] failed", failure)
     Outcome.Left

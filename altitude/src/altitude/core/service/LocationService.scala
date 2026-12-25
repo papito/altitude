@@ -81,6 +81,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
    * lock, so of two adds of one name at once the index `location_01` still refuses the second.
    */
   private def addOrAdopt(wanted: Location): Added[Location] =
+    if wanted.isTriaged then app.service.library.endTriageIfOffAfterCommit()
     holderOf(wanted.nameKey) match
       case Some(holder) if holder.isTriaged && !wanted.isTriaged && holder.kind == wanted.kind =>
         logger.info(s"Adopting Triaged Location [${holder.persistedId}] \"${holder.name}\": its name was added in Browse")

@@ -245,6 +245,10 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Every one of them is sorted, in the root folder, and the stats count them all as sorted and none in Triage.
+     *
+     * Edge cases:
+     *
+     * A folder and a Category added in Triage by the transaction that commits last are of Browse too.
      */
     val library = testApp.service.library
     val (late, open) = (persisted(), persisted())
@@ -265,6 +269,8 @@ import altitude.core.util.Util
     testApp.settings.saveOverrides(Map(Feature.Triage.setting -> None))
     testApp.txManager.withTransaction {
       library.completeImport(open).isTriaged shouldBe true
+      testApp.service.folder.add("Late", fromTriage = true).isTriaged shouldBe true
+      testApp.service.location.addCategory("Late", fromTriage = true).isTriaged shouldBe true
       // As another connection would have saved it: the listeners, which sort what they find, have had their turn
       testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> "false"))
       testApp.settings.load()
@@ -272,6 +278,8 @@ import altitude.core.util.Util
 
     List(late, open).map(nowAsset(_).isTriaged) shouldBe List(false, false)
     nowAsset(open).folderId shouldBe testContext.repository.rootFolderId
+    testApp.service.folder.getAll.filter(_.isTriaged) shouldBe Nil
+    testApp.service.location.getAll.filter(_.isTriaged) shouldBe Nil
     val stats = testApp.service.stats.getStats
     (stats.getTriageAssetCount, stats.getSortedAssetCount) shouldBe (0, 14)
   }

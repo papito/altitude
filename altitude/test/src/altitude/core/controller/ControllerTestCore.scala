@@ -144,9 +144,12 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     repository.persistedId
   }
 
+  /** The body field of a form that says which flags it showed as on, so that one of them left out is turned off */
+  def flagsShown(on: Feature*): (String, ujson.Value) = Api.Field.FLAGS_SHOWN -> ujson.Str(on.map(_.setting).mkString(","))
+
   /** The body fields of a form that shows a checkbox for each Feature, as a browser sends it with those of `on` checked */
   def featureFields(on: Feature*): Map[String, ujson.Value] =
-    ((Api.Field.SHOWS_FLAGS -> ujson.Str("true")) :: on.toList.map(_.setting -> ujson.Str("true"))).toMap
+    (flagsShown(Feature.values*) :: on.toList.map(_.setting -> ujson.Str("true"))).toMap
 
   /** The Features whose checkbox the form has, each with whether it is checked */
   def featuresAsked(html: String): Map[Feature, Boolean] =

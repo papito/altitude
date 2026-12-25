@@ -56,7 +56,10 @@ export function searchPanel() {
 
         setMatch(matchesAll) {
             this.matchesAll = matchesAll
-            formEl.elements.peopleMatch.value = matchesAll ? all : any
+            // Absent with People off
+            if (formEl.elements.peopleMatch) {
+                formEl.elements.peopleMatch.value = matchesAll ? all : any
+            }
         },
 
         /** Enter in the Describe textarea searches; Shift+Enter breaks the line, and an IME composition keeps its Enter */

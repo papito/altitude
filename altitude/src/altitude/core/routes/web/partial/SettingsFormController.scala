@@ -14,7 +14,6 @@ import altitude.core.models.SettingType
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
-import altitude.core.service.LibraryService
 
 object SettingsFormController:
 
@@ -27,7 +26,7 @@ object SettingsFormController:
       saved.default,
       submitted,
       errors,
-      library.triagedCountByDefault(),
+      App.altitude.service.library.triagedCountByDefault(),
       overrides = None)
 
   /**
@@ -45,10 +44,8 @@ object SettingsFormController:
       saved.value,
       entered,
       errors,
-      library.triagedCount(),
+      App.altitude.service.library.triagedCount(),
       Some(own))
-
-  private def library: LibraryService = App.altitude.service.library
 
   private def render(
       shown: List[SettingDef],
@@ -121,6 +118,8 @@ class SettingsFormController extends BaseController:
         typeErrors.errors ++= mistyped.map((name, _) => name -> C.Msg.Err.INCORRECT_VALUE_TYPE)
         typeErrors.trigger()
         save(submitted)
+        // Where the sort of an earlier save has failed, this is the next try, as the notice under the switch says
+        App.altitude.service.library.endTriageWhereOff()
         htmlResponse(render(Map.empty, Map.empty))
       }
     }

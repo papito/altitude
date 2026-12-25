@@ -6,14 +6,14 @@
    or in a refused form (`formJson`) as it was submitted *@
 @(formJson: ujson.Obj)
 
-@asked = @{ formJson.obj.contains(Api.Field.SHOWS_FLAGS) }
+@asked = @{ formJson.obj.contains(Api.Field.FLAGS_SHOWN) }
 @isOn(feature: Feature) = @{
   if (asked) formJson.obj.contains(feature.setting) else App.altitude.settings.defaults.value(feature.setting) == "true"
 }
 
 <fieldset class="feature-fields">
     <legend>Features</legend>
-    @includes.html.shows_flags()
+    @includes.html.shows_flags(Feature.values.toSeq.map(_.setting))
     @for(feature <- Feature.values) {
     <div>
         <label><input type="checkbox" name="@feature.setting" value="true" aria-describedby="help-@feature.setting"@if(isOn(feature)) { checked}> @feature.label</label>

@@ -34,7 +34,9 @@ import altitude.core.util.TriageSubset
       Traces(
         searches = Seq(Api.Field.Search.ALBUM_ID -> randomId),
         batchOps = Seq(BatchOp.AddToAlbum, BatchOp.RemoveFromAlbum),
-        shown = Seq("""id="albumsTab"""", "batchAddToAlbumRequested", "batchAssetsRemovedFromAlbum", "<dt>Albums</dt>")
+        shown = Seq("""id="albumsTab"""", "batchAddToAlbumRequested", "batchAssetsRemovedFromAlbum", "<dt>Albums</dt>"),
+        // Cask routes a path with an empty segment as one without
+        otherRoutes = Seq("get" -> "/htmx//album/r/:repoId/tab")
       )
     case Feature.Locations =>
       Traces(
@@ -58,7 +60,7 @@ import altitude.core.util.TriageSubset
         searches = Seq(Api.Field.Search.PERSON_ID -> randomId, Api.Field.Search.SUBSET -> TriageSubset.UnknownPeople.apiValue),
         batchOps = Nil,
         shown = Seq("""id="peopleTab"""", "<h3>People</h3>", """name="personId"""", "data-app-face-highlights-toggle"),
-        otherRoutes = ("get" -> Urls.Search.peopleOptions.path) :: List(
+        otherRoutes = ("get" -> Urls.Search.peopleOptions.path) :: ("get" -> "/content/r/:repoId/face/:faceId") :: List(
           "put" -> "person",
           "put" -> "person/name",
           "put" -> "person/merge",
@@ -79,7 +81,8 @@ import altitude.core.util.TriageSubset
           "Skip Triage",
           "will appear in Triage",
           "<dt>Triage</dt>"
-        )
+        ),
+        otherRoutes = Seq("put" -> "/api/asset/r/:repoId/sort")
       )
   }
 

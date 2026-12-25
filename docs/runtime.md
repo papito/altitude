@@ -197,8 +197,9 @@ as one immutable state, replaced whole by a load or a save.
   Sequences their members.
 - A Setting is stored and shown as the text that was saved. So write a number as a plain decimal everywhere, `0.00009`
   and never `9.0E-5`, and compare two values by `SettingType.same`.
-- A browser sends nothing for an unchecked box. So a form that shows Flags says so with the hidden field `showsFlags`
-  (`includes/shows_flags`), and only then does a Flag that the body leaves out count as `false`.
+- A browser sends nothing for an unchecked box. So a form that shows Flags names those it showed checked in the hidden
+  field `flagsShown` (`includes/shows_flags`), and only those count as `false` where the body leaves them out. A page
+  opened while a Flag was off so never turns it off again.
 - **A rule between two Settings** (`CrossRule`) is judged on every Library's values as they would be saved: the
   Defaults, with its overrides over them. It is reported on its `field`, or on its `other` where only that one's value
   changes and the rule has words for it. The changed ones are those whose value differs, as Defaults sends every field
