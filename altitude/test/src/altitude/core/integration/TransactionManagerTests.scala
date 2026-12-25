@@ -29,6 +29,7 @@ import scalasql.core.SqlStr.SqlStringSyntax
 
 import scala.concurrent.duration.DurationLong
 import scala.io.Source
+import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -38,6 +39,7 @@ import altitude.core.RequestContext
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.dialects.AltitudePostgresDialect
 import altitude.core.models.Settings
+import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
 
 /**
@@ -49,6 +51,18 @@ import altitude.core.transactions.TransactionManager
   private val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
 
   private def countAssets: Int = query("SELECT count(*) AS n FROM asset").head("n").toString.toInt
+
+  /** How many rows the scans of the vector columns find. There are none, but a scan fails on a column that is not registered. */
+  private def vectorSearchCount: Int = {
+    def noVector(dimensions: Int): String = "[" + List.fill(dimensions)("0.0").mkString(",") + "]"
+    List(("face", "features", 512), ("asset", "siglip2_embedding", 768)).map {
+      case (table, column, dimensions) =>
+        query(s"SELECT count(*) AS n FROM vector_full_scan('$table', '$column', vector_as_f32(?))", noVector(dimensions))
+          .head("n")
+          .toString
+          .toInt
+    }.sum
+  }
 
   test("A read transaction reads one snapshot, whatever another transaction commits meanwhile") {
 
@@ -472,51 +486,127 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.withTransaction(query("PRAGMA query_only").head("query_only").toString) shouldBe "0"
   }
 
-  test("A SQLite connection opened before the schema existed searches the vectors once the schema is created") {
+  test("A SQLite connection opened before the vector columns existed searches them once a script has created them") {
 
     /**
      * Setup:
      *
-     * A transaction manager of its own over a new, empty database file, its read and write connections opened before any table
-     * exists, as a fresh install's are. The schema is then created on the write connection; the connections stay in their pools.
+     * A transaction manager of its own over a new database file. Its read and write connections are opened while the file has no
+     * tables, as on a fresh install, or has an older version's `face` and `asset`, without the vector columns. The schema is then
+     * created on the write connection; the connections stay in their pools.
      *
      * Assertions:
      *
      * Plain read and write transactions search the face vectors and the SigLIP 2 Scene embeddings: the connections opened before
-     * the `face` and `asset` tables existed register both columns at their first transaction once the tables exist, so no
-     * connection, however it raced the schema's creation, is left unable to scan them.
+     * the two columns existed register them at their first transaction afterwards, so no connection, however it raced the script,
+     * is left unable to scan them.
      */
     assume(isSqlite)
     val dbFile = new File(testApp.config.getString(Const.Conf.TEST_DIR), "fresh.sqlite.db")
     dbFile.getParentFile.mkdirs()
-    List("", "-wal", "-shm").foreach(suffix => new File(dbFile.getPath + suffix).delete())
-    val config =
-      testApp.config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(s"jdbc:sqlite:${dbFile.getPath}"))
-    val manager = new TransactionManager(config, None, () => None)
+    val url = s"jdbc:sqlite:${dbFile.getPath}"
+    val config = testApp.config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(url))
 
-    // Nothing to search yet, but each scan has to find its column registered
-    def noVector(dimensions: Int): String = "[" + List.fill(dimensions)("0.0").mkString(",") + "]"
-    def searchCount: Int =
-      List(("face", "features", 512), ("asset", "siglip2_embedding", 768)).map {
-        case (table, column, dimensions) =>
-          query(s"SELECT count(*) AS n FROM vector_full_scan('$table', '$column', vector_as_f32(?))", noVector(dimensions))
-            .head("n")
-            .toString
-            .toInt
-      }.sum
+    def execute(conn: Connection, script: String): Unit =
+      Using.resource(conn.createStatement())(_.executeUpdate(script)): Unit
+
+    for (older <- List("", "CREATE TABLE face (id INT); CREATE TABLE asset (id INT);")) withClue(s"[$older] ") {
+      List("", "-wal", "-shm").foreach(suffix => new File(dbFile.getPath + suffix).delete())
+      Using.resource(DriverManager.getConnection(url))(execute(_, older))
+      val manager = new TransactionManager(config, None, () => None)
+
+      try {
+        manager.asReadOnly(())
+        manager.withTransaction {
+          val schema = Source.fromURL(getClass.getResource("/migrations/sqlite/all.sql")).mkString
+          execute(RequestContext.getConn, "DROP TABLE IF EXISTS face; DROP TABLE IF EXISTS asset;" + schema)
+        }
+
+        manager.asReadOnly(vectorSearchCount) shouldBe 0
+        manager.withTransaction(vectorSearchCount) shouldBe 0
+      } finally manager.shutdown()
+    }
+  }
+
+  test("A SQLite connection opened on a wiped test database searches the vector columns once the database is reset") {
+
+    /**
+     * Setup:
+     *
+     * The test database wiped of its tables, and a transaction manager of its own over it. Its read and write connections open
+     * while there is no vector column to register. The database is then reset: wiped once more, and its schema created.
+     *
+     * Assertions:
+     *
+     * The manager's read and write transactions search the face vectors and the SigLIP 2 Scene embeddings: the wipe leaves
+     * sqlite-vector's own table, without which a connection can register no column.
+     */
+    assume(isSqlite)
+    TestDatabase.wipe(testApp)
+    val manager = new TransactionManager(testApp.config, None, () => None)
 
     try {
-      manager.asReadOnly(())
-      manager.withTransaction {
-        val schema = Source.fromURL(getClass.getResource("/migrations/sqlite/all.sql")).mkString
-        val statement = RequestContext.getConn.createStatement()
-        try statement.executeUpdate(schema)
-        finally statement.close()
+      try {
+        manager.asReadOnly(())
+        manager.withTransaction(())
+      } finally TestDatabase.reset(testApp)
+
+      manager.asReadOnly(vectorSearchCount) shouldBe 0
+      manager.withTransaction(vectorSearchCount) shouldBe 0
+    } finally manager.shutdown()
+  }
+
+  test("A SQLite table rebuild keeps the rows that refer to the table, and is undone if it breaks a reference") {
+
+    /**
+     * Setup:
+     *
+     * A parent table with two rows, and a child table with a row for each (`ON DELETE CASCADE`). The parent is rebuilt and gets a
+     * third row. A second rebuild leaves a row out.
+     *
+     * Assertions:
+     *
+     * The first rebuild is kept, with both children. The second fails with an error that names the child table, and nothing is
+     * kept of it. After each, a write enforces foreign keys again.
+     */
+    assume(isSqlite)
+    val txManager = testApp.txManager
+
+    def rebuild(firstId: Int): Unit = List(
+      "CREATE TABLE new_parent (id INT PRIMARY KEY)",
+      s"INSERT INTO new_parent SELECT id FROM parent WHERE id >= $firstId",
+      "DROP TABLE parent",
+      "ALTER TABLE new_parent RENAME TO parent"
+    ).foreach(update(_))
+
+    def stored: Map[String, Any] = txManager.withTransaction {
+      query("""SELECT (SELECT count(*) FROM parent) AS parents, (SELECT count(*) FROM child) AS children, foreign_keys
+                 FROM pragma_foreign_keys""").head
+    }
+    val rebuilt = Map("parents" -> 3, "children" -> 2, "foreign_keys" -> 1)
+
+    try {
+      txManager.withTransaction {
+        update("CREATE TABLE parent (id INT PRIMARY KEY)")
+        update("CREATE TABLE child (parent_id INT REFERENCES parent (id) ON DELETE CASCADE)")
+        update("INSERT INTO parent VALUES (1), (2)")
+        update("INSERT INTO child VALUES (1), (2)")
       }
 
-      manager.asReadOnly(searchCount) shouldBe 0
-      manager.withTransaction(searchCount) shouldBe 0
-    } finally manager.shutdown()
+      txManager.withTableRebuilds {
+        rebuild(firstId = 1)
+        update("INSERT INTO parent VALUES (3)")
+      }
+      stored shouldBe rebuilt
+
+      val broken = intercept[IllegalStateException](txManager.withTableRebuilds(rebuild(firstId = 2)))
+      broken.getMessage should include("child")
+      stored shouldBe rebuilt
+    } finally
+      txManager.withTransaction {
+        update("DROP TABLE IF EXISTS child")
+        update("DROP TABLE IF EXISTS parent")
+      }
   }
 
   test("A SQLite read connection opens while another connection holds the write lock, and writes no statistics") {
@@ -700,6 +790,41 @@ import altitude.core.transactions.TransactionManager
     withSetting(Settings.DB_POSTGRES_READ_STATEMENT_TIMEOUT, "2147483") {
       testApp.txManager.asReadOnly(query("SHOW statement_timeout").head("statement_timeout")) shouldBe "2147483s"
     }
+  }
+
+  test("PostgreSQL's own statement timeout ends no statement of a transaction manager without Settings") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL alone, two transaction managers whose connections start with a `statement_timeout` of 100 ms. One has the
+     * Settings. The other has none, as in a Migration. Both run statements that take 300 ms.
+     *
+     * Assertions:
+     *
+     * Without Settings the statement finishes in a script's transaction, in a write and in a read.
+     *
+     * Edge cases:
+     *
+     * With Settings the timeout ends a write, so it does apply to these connections.
+     */
+    assume(!isSqlite)
+    val config = testApp.config
+      .withValue(
+        Const.Conf.POSTGRES_OPTIONS,
+        ConfigValueFactory.fromAnyRef(s"${testApp.config.getString(Const.Conf.POSTGRES_OPTIONS)} -c statement_timeout=100"))
+      .withValue(Const.Conf.POSTGRES_POOL_SIZE, ConfigValueFactory.fromAnyRef(1))
+    val limited = new TransactionManager(config, None, () => Some(testApp.settings.server))
+    val unlimited = new TransactionManager(config, None, () => None)
+    def sleep: Int = query("SELECT 1 AS n FROM pg_sleep(0.3)").size
+
+    try {
+      intercept[SQLException](limited.withTransaction(sleep)).getSQLState shouldBe "57014"
+
+      unlimited.withTableRebuilds(sleep) shouldBe 1
+      unlimited.withTransaction(sleep) shouldBe 1
+      unlimited.asReadOnly(sleep) shouldBe 1
+    } finally List(limited, unlimited).foreach(_.shutdown())
   }
 
   test("A PostgreSQL vector search scans until it meets its candidate limit, up to pgvector's cap") {

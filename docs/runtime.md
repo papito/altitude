@@ -43,13 +43,13 @@ start, which ignores `application-dev.conf` and keeps its data under `out/`, bes
   since the main one is ahead of it on the classpath.
 - **A config key and a Setting never share a path**, such as `a.b` and `a.b.max`. HOCON holds a value or an object at a
   path, so a number left in a config file for the Setting hides the key. `import.parallelism.max`, the one key that caps
-  a Setting (for a machine no Admin tunes), has this trap, and is read through `ImportParallelism.configuredCap` alone.
+  a Setting (for a machine no Admin tunes), has this trap, and is read by `ImportParallelism` alone.
 - `make clear-db` reads `application-dev.conf` and no variable. It does not clear a dev server that was started with
   `ALTITUDE_DATA_DIR` or an `ALTITUDE_DB_` variable, nor what a Library has in a bucket.
 - **Read an Object store from `app.objectStores`, never from `app.config`.** The operator names each one, so its keys
   have no line in `environment.conf`: the config file takes them from variables of the operator's own, as
-  `${ALTITUDE_…}`. `ObjectStore.allOf` checks them all, and the instance then drops the section from its config, which
-  the actor system also gets and can be set to log.
+  `${ALTITUDE_…}`. `ObjectStore.allOf` checks them all, and `Altitude.prepareConfig` then drops the section from the
+  config, which the actor system also gets and can be set to log.
 - **An Object store's name is its identity.** Libraries record it, people see it and forms send it, so no Object store
   may be called "This server".
 - **Never put a refused value of an Object store, or the config library's own parse error, into a message or a log
@@ -72,7 +72,7 @@ start, which ignores `application-dev.conf` and keeps its data under `out/`, bes
    the jar are sent to this file.
 2. `Const.Conf`: the constant that the code reads it by.
 3. A check, where a bad or empty value would pass for a good one: a function in the `Altitude` companion beside
-   `serverPortOf`, called in the constructor ahead of `txManager`.
+   `serverPortOf`, called in `prepareConfig`.
 4. A key that gives the server a directory to empty or write into: `OwnDirectories.of`, so that no Watch folder or
    External folder can be that directory. In the image only `/data`, `/models` and `/tmp` can be written.
 
@@ -274,8 +274,12 @@ input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormContr
 
 ## Startup
 
-`App.start` builds the instance and runs the startup tasks, and only then does `App.main` start the HTTP server, so no
-request arrives before they are done.
+`App.start` prepares the database, builds the instance and runs the startup tasks, and only then does `App.serve` serve
+the app, so no request reaches its routes before they are done. The HTTP server starts listening then too, unless the
+start needs the migration page. In that case it listens from step 4 below, and `MigrationApp` answers
+(**Route Layout**, [requests-and-access.md](requests-and-access.md)) until `App.serve` replaces it with the app. The
+server and its port stay the same, so no connection is refused in between, and a request under way at the switch is
+finished by `MigrationApp`.
 
 **With `--restore <path>`**, and `--skip-damaged` if wanted, `App.main` runs a Server restore in place of the server, and ends
 the process with status 0 or 1 (**The command**, [backup.md](backup.md)). It takes no other arguments, so a misspelled one never
@@ -286,12 +290,32 @@ What decides where a new step goes:
 
 1. `TempFolder` prepares its folder before any library spools a file. The logging variables are checked next, so that a
    bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.
-   Then OpenCV and all of FFmpeg load, so a missing system library fails the start and not the first Video.
-2. The constructor checks the config before it opens a database or starts a download.
-3. The Settings load after the migration, so whatever reads one is built after that.
-4. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.
-5. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
-6. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
+2. `ObjectStore.allOf` and `Altitude.prepareConfig` check the whole config before a database is opened or a download
+   starts. A check that came later would report a mistake only after the Migration, which can take hours.
+3. OpenCV and all of FFmpeg load, so a missing system library fails the start before a database is created or migrated, and
+   not at the first Video. A data step can use both.
+4. `App.prepareDatabase` brings the database to this build's schema version (see the table below). It has connections
+   and an actor system of its own. When the Migration is done, it closes the sockets of the migration feed
+   (`MigrationFeed.close`), then the connections and the actor system, before the instance opens its own. What only
+   the instance needs comes after this step.
+5. The Settings load once the schema exists at this build's version, so whatever reads one is built after that.
+6. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.
+7. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
+8. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
+
+What step 4 does depends on the state of the database (`MigrationService.state`). How the Migration itself runs is in
+[migrations.md](migrations.md).
+
+| The database | The start |
+|---|---|
+| Missing or empty | Leaves it to the instance, which creates the schema |
+| At this build's schema version | Goes on |
+| Behind | Serves the migration page and waits for an Admin to start the Migration |
+| Behind, with a Migration that was cut off | Serves the page and resumes the Migration at once |
+| Behind and not set up yet | Migrates at once without the page, as there is no Admin. If the Migration fails, so does the start |
+| Newer, or partly upgraded by a newer build | Fails, and changes nothing |
+
+If a Migration fails while the page is served, `MigrationApp.run` waits for an Admin to try again.
 
 Ahead of the startup tasks, `FileStores.start` has the Libraries on Object stores checked in the background. A task that
 uses the files of one waits for its check (**Object stores**).
@@ -327,14 +351,16 @@ The startup tasks, in order:
   `deleteSpentFolders`, `requeuePurgePending`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task
   on the actor system's scheduler, which never runs again once it has thrown.
 
-Once the server listens, `App.serve` starts the backup schedule (`BackupService.startSchedule`). Its first check comes a minute
+Once the app is served, `App.serve` starts the backup schedule (`BackupService.startSchedule`). Its first check comes a minute
 later, so a backup that was missed does not compete with the start (**The schedule**, [backup.md](backup.md)).
 
 ## Shutdown
 
 A SIGTERM, a Ctrl-C and a container's stop all run Pekko's coordinated shutdown. `ServerShutdown` gives it three tasks:
 new requests are answered with a 503; those under way get 10 seconds; then `Altitude.cleanup` runs, and after it the
-HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what brings work in to what the work needs:
+HTTP server stops, whatever the cleanup failed with. The first two are registered just before the app is served. A stop
+during the startup tasks therefore runs only the last, which also stops the server if it still shows the migration page.
+`cleanup` goes from what brings work in to what the work needs:
 
 1. The checks of the Libraries on Object stores, after which no upload is tried again, so that no drain waits for one to
    be Reachable.
@@ -350,9 +376,23 @@ What a limit cuts off is put right by the next start's tasks, or by its first sc
 
 - **A new queue, thread or timer is stopped in `cleanup`**, after what feeds it and before what it uses.
 - **The time a stop may take is written in several places, which change together.** Each of the three drains gets the
-  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 among them: 120 seconds by default. The
-  places are the Setting's help, `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the
-  jar** in `README-NATIVE.md`, and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
+  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 among them: 120 seconds by default. A
+  Migration gets what the three drains get by default. The places are `MIGRATION_GRACE`, the Setting's help,
+  `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in `README-NATIVE.md`,
+  and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
+
+**A stop during a Migration** is a coordinated shutdown too, but of the Migration's own actor system. Its one task runs
+`MigrationService.stop`, closes the connections and stops the HTTP server, which serves the migration page until then.
+
+- The batch or script under way gets 90 seconds (`ServerShutdown.MIGRATION_GRACE`), and no other begins. The next start
+  goes on from there without an Admin. A batch or script that takes longer is cut off as the process ends, and none of
+  its work is saved.
+- The copy of a SQLite database is cut off and deleted. Nothing has been changed by then, so the next start waits for an
+  Admin again.
+- While the server waits for an Admin, or after the Migration but before there is an instance, there is nothing to
+  finish, so the process ends at once.
+- **End that actor system with `ServerShutdown.endWithoutStop`**, never with `terminate`, which would run the stop's task
+  and close the port. It fails once a stop has begun, so the start goes no further.
 
 After a change to the stop, run `make smoke-docker` or `make smoke-jar`: the one stops the image in the middle of an
 import, the other a platform jar through its launcher.

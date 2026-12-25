@@ -1,0 +1,1950 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database upgrade playground</title>
+<style>
+/* ---------- playground chrome ---------- */
+:root {
+  color-scheme: dark;
+  --bg: #111318; --bg2: #181b22; --bg3: #20242d; --line: #2a2f3a; --fg: #e6e8ee; --fg2: #9aa1b1; --acc: #3bcfce;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+button, input, textarea { font: inherit; }
+.top { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); flex-wrap: wrap; }
+.top h1 { font-size: 14px; margin: 0; font-weight: 600; }
+.presets { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--fg2); font-size: 12px; }
+.pbtn { background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.pbtn:hover { border-color: var(--fg2); }
+.pbtn.on { border-color: var(--acc); color: var(--acc); }
+.shell { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 0; }
+.controls { overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 6px 12px 30px; }
+.controls section { border-bottom: 1px solid var(--line); padding: 8px 0 10px; }
+.controls h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg2); }
+.ctl { margin: 9px 0; }
+.ctl .lbl { display: block; font-size: 12px; color: var(--fg2); margin-bottom: 3px; }
+.ctl .hint { font-size: 11px; color: var(--fg2); margin-top: 3px; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { flex: 1 1 auto; background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; font-size: 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--acc); color: #06201f; border-color: var(--acc); font-weight: 600; }
+.range { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; }
+.range input, #scrub { accent-color: var(--acc); width: 100%; }
+.range output { font: 12px var(--mono); color: var(--fg2); text-align: right; }
+textarea { width: 100%; min-height: 58px; resize: vertical; background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 6px; }
+.right { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.stagebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.stagebar .seg button { flex: none; }
+.playback { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; }
+.playback .pbtn { min-width: 62px; }
+.promptbox { border-top: 1px solid var(--line); background: var(--bg2); padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; height: 118px; overflow: auto; }
+.promptbox pre { margin: 0; white-space: pre-wrap; font: 12px/1.5 var(--mono); }
+.copybtn { background: var(--acc); color: #06201f; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer; position: sticky; top: 0; }
+
+/* ---------- the browser window around the mock ---------- */
+.pane { min-height: 0; padding: 14px; display: grid; justify-items: center; }
+.browser { width: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg3); }
+.browser[data-screen="tablet"] { max-width: 768px; }
+.browser[data-screen="phone"] { max-width: 390px; }
+.tabstrip { display: flex; align-items: end; gap: 10px; padding: 6px 10px 0; min-width: 0; color: var(--fg2); font-size: 12px; }
+.tab { display: flex; align-items: center; gap: 7px; width: 230px; padding: 6px 12px; border-radius: 8px 8px 0 0; background: #323743; color: var(--fg); white-space: nowrap; overflow: hidden; }
+.tab .glyph { color: var(--acc); }
+.address { padding-bottom: 6px; font-family: var(--mono); }
+.viewport { position: relative; min-height: 0; overflow: hidden; container-type: size; }
+#flight { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ---------- the mock: Altitude's tokens and rules, after static/css/core.css and pages/login.css ---------- */
+#site {
+  --theme-primary: light-dark(#4159d4, #005bff); --theme-primary-text: light-dark(#4057c2, #a4bbfe);
+  --theme-secondary: light-dark(#dfe1e6, #484b52); --theme-accent: light-dark(#1e7777, #3bcfce); --theme-on-accent: light-dark(#f5f9f8, #0a1919);
+  --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa); --theme-neutral-2: light-dark(#f4f5f7, #353639);
+  --theme-neutral-3: light-dark(#565b66, #babdc5); --theme-neutral-4: light-dark(#12161f, #f7f8fa);
+  --success-color: light-dark(#297612, #87d575); --warning-color: light-dark(#976212, #ebb16b); --error-color: light-dark(#be2229, #f88a81);
+  --warning-background-color: light-dark(hsl(from var(--warning-color) h calc(s * .7) 90%), hsl(from var(--warning-color) h calc(s * .6) 35%));
+  --error-background-color: light-dark(hsl(from var(--error-color) h calc(s * .7) 90%), hsl(from var(--error-color) h calc(s * .6) 35%));
+  --popover-border-color: hsl(from var(--theme-neutral-3) h s l / .3);
+  --popover-background-color: hsl(from var(--theme-neutral-2) h s l / .84);
+  --field-background-color: rgb(0 0 0 / .23);
+  --track-color: hsl(from var(--theme-neutral-3) h s l / .25);
+  --sheen-shadow: inset 0 1px 0 hsl(from var(--theme-neutral-1) h s l / .08); --soft-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 2px 6px rgb(0 0 0 / .15);
+  --lift-shadow: 0 4px 12px rgb(0 0 0 / .3); --float-shadow: 0 12px 32px rgb(0 0 0 / .45);
+  --radius: .3125rem; --radius-small: .1875rem; --radius-large: .5rem; --radius-pill: 999rem;
+  --space-1: .125rem; --space-2: .25rem; --space-3: .375rem; --space-4: .5rem; --space-5: .625rem; --space-6: 1rem; --space-7: 1.25rem; --space-8: 1.5rem; --space-9: 2.25rem;
+  --font-size-xs: .625rem; --font-size-small: .75rem; --font-size-base: .875rem; --font-size-medium: 1rem; --font-size-large: 1.3rem; --font-size-xl: 1.5rem; --font-size-display: 1.75rem;
+  --marker: 1.5rem;
+  position: relative; height: 100%; overflow: auto;
+  color: var(--theme-neutral-4); background: var(--theme-neutral-2); font: var(--font-size-base)/1.4 var(--sans); font-variant-numeric: tabular-nums;
+}
+#site[data-backdrop="flight"] { background: none; }
+#site :focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 2px; }
+#site :is(h1, h2, p, ol) { margin: 0; padding: 0; }
+.glyph { width: 1em; height: 1em; fill: currentColor; flex: none; }
+.muted { color: var(--theme-neutral-3); }
+.small { font-size: var(--font-size-small); }
+
+main { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; row-gap: var(--space-7); padding: var(--space-8) var(--space-5); }
+.brand { display: flex; align-items: center; gap: var(--space-3); font: 700 var(--font-size-display)/1.4 var(--mono); letter-spacing: .05em; }
+.brand .glyph { color: var(--theme-accent); }
+.brand span { background: linear-gradient(90deg, var(--theme-primary), var(--theme-accent)); background-clip: text; color: transparent; }
+
+.sheet { display: grid; gap: var(--space-7); width: calc(var(--width) * 1rem); max-width: 100%; }
+.sheet, #loginForm { padding: var(--space-8); border: 1px solid var(--popover-border-color); border-radius: var(--radius-large); background: var(--popover-background-color); box-shadow: var(--sheen-shadow), var(--float-shadow); }
+#site[data-backdrop="flight"] :is(.sheet, #loginForm) { backdrop-filter: blur(10px) saturate(200%); }
+.sheet > * { min-width: 0; }
+.sheet > :empty { display: none; }
+.lead, .now, .act { display: grid; gap: var(--space-4); align-content: start; }
+.act { gap: var(--space-6); }
+.sheet h1 { font-size: var(--font-size-large); line-height: 1.2; text-wrap: balance; }
+.sheet h2 { font-size: var(--font-size-medium); }
+
+#site[data-layout="split"] .sheet { width: calc(var(--width) * 1.6rem); grid-template: "lead plan" auto "now plan" auto "act plan" 1fr / minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-9); }
+#site[data-layout="split"] .lead { grid-area: lead; }
+#site[data-layout="split"] .now { grid-area: now; }
+#site[data-layout="split"] .act { grid-area: act; }
+#site[data-layout="split"] .plan { grid-area: plan; padding-left: var(--space-9); border-left: 1px solid var(--popover-border-color); }
+
+#site[data-layout="page"] main:has(.sheet) { align-content: start; padding-top: var(--space-9); }
+#site[data-layout="page"] main:has(.sheet) > .brand { width: calc(var(--width) * 1rem); max-width: 100%; }
+#site[data-layout="page"] .sheet h1 { font-size: var(--font-size-display); }
+#site[data-layout="page"][data-backdrop="plain"] .sheet { padding: 0; border: 0; background: none; box-shadow: none; }
+
+@container (width < 44rem) {
+  #site[data-layout="split"] .sheet { width: calc(var(--width) * 1rem); grid-template: none; }
+  #site[data-layout="split"] .sheet > * { grid-area: auto; }
+  #site[data-layout="split"] .plan { padding-left: 0; border-left: 0; }
+  .sheet { padding: var(--space-6); }
+}
+
+/* The steps */
+.steps { list-style: none; display: grid; }
+#site .version { font-size: var(--font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--theme-neutral-3); margin-bottom: var(--space-2); }
+#site * + .version { margin-top: var(--space-5); }
+.step, .folded > summary { position: relative; display: grid; grid-template-columns: var(--marker) minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); align-items: center; padding: var(--space-3) 0; }
+.marker { display: grid; place-items: center; width: var(--marker); height: var(--marker); color: var(--theme-neutral-3); font-size: var(--font-size-base); }
+.step .meta { color: var(--theme-neutral-3); font-size: var(--font-size-small); white-space: nowrap; }
+.step .detail { grid-column: 2 / -1; display: grid; gap: var(--space-2); }
+.step.todo > .title { color: var(--theme-neutral-3); }
+.waiting .step.todo > .title { color: inherit; }
+.step.current > .title { font-weight: 600; }
+.step.current > .marker { color: var(--theme-accent); }
+.step.done > .marker, .folded .marker { color: var(--success-color); }
+.step.failed > .marker, .step.failed .meta { color: var(--error-color); }
+.step.offline > .marker { color: var(--warning-color); }
+.folded > summary { cursor: pointer; list-style: none; }
+.folded > summary::-webkit-details-marker { display: none; }
+.folded .more::before { content: "Show"; }
+.folded[open] .more::before { content: "Hide"; }
+.folded .more { color: var(--theme-primary-text); text-decoration: underline; text-underline-offset: var(--space-1); }
+
+#site[data-current="panel"] .step:is(.current, .failed) { margin: var(--space-2) calc(-1 * var(--space-5)); padding: var(--space-5); border-radius: var(--radius); background: hsl(from var(--step-color, var(--theme-accent)) h s l / .12); box-shadow: inset 0 0 0 1px hsl(from var(--step-color, var(--theme-accent)) h s l / .45); }
+.step.failed { --step-color: var(--error-color); }
+.step.offline { --step-color: var(--warning-color); }
+
+#site[data-steps="timeline"] .marker { border-radius: 50%; border: 2px solid var(--track-color); font-size: var(--font-size-small); }
+#site[data-steps="timeline"] .step.done > .marker, #site[data-steps="timeline"] .folded .marker { background: var(--theme-accent); border-color: var(--theme-accent); color: var(--theme-on-accent); }
+#site[data-steps="timeline"] .step.current > .marker { border-color: currentColor; }
+#site[data-steps="timeline"] .step.failed > .marker { border-color: var(--error-color); }
+#site[data-steps="timeline"] .step { padding-bottom: var(--space-6); align-items: start; }
+#site[data-steps="timeline"] .step > :is(.title, .meta) { line-height: var(--marker); }
+#site[data-steps="timeline"] .step:not(.last)::before { content: ""; position: absolute; left: calc(var(--marker) / 2 - 1px); top: calc(var(--space-3) + var(--marker)); bottom: calc(-1 * var(--space-3)); border-left: 2px solid var(--track-color); }
+#site[data-steps="timeline"] .step.done:not(.last)::before { border-color: var(--theme-accent); }
+#site[data-steps="timeline"][data-current="panel"] .step:is(.current, .failed)::before { display: none; }
+
+/* Progress */
+.bar { height: calc(var(--bar) * 1px); border-radius: var(--radius-pill); background: var(--track-color); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: inherit; background: var(--theme-accent); }
+.failed .bar > span { background: var(--error-color); }
+.offline .bar > span { background: var(--warning-color); }
+.spread { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-5); font-size: var(--font-size-small); color: var(--theme-neutral-3); }
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-2); }
+.segments .unmeasured > span { width: 30%; }
+.climb { display: block; width: 100%; height: auto; overflow: visible; }
+.climb .ahead { fill: none; stroke: var(--theme-neutral-3); stroke-width: 1.5; stroke-dasharray: 3 4; opacity: .6; }
+.climb .flown { fill: none; stroke: var(--theme-accent); stroke-width: 2.5; stroke-linejoin: round; }
+.climb .ground { fill: hsl(from var(--theme-neutral-3) h s l / .1); }
+.climb .ground.flown-over { fill: hsl(from var(--theme-accent) h s l / .22); }
+.climb circle { fill: var(--theme-neutral-2); stroke: var(--theme-neutral-3); stroke-width: 1.5; }
+.climb circle.done { fill: var(--theme-accent); stroke: var(--theme-accent); }
+.climb .craft { fill: var(--craft-color, var(--theme-accent)); }
+.climb.failed { --craft-color: var(--error-color); }
+.climb.offline { --craft-color: var(--warning-color); }
+.hero { display: grid; gap: var(--space-4); padding-top: var(--space-4); }
+.hero .title { font-size: var(--font-size-medium); font-weight: 600; }
+.hero .percent { font: 700 3rem/1 var(--sans); letter-spacing: -.03em; }
+
+/* Notices, fields and buttons */
+.notice { --notice-color: var(--warning-color); display: grid; grid-template-columns: max-content 1fr; gap: var(--space-4); padding: var(--space-3) var(--space-5); background: var(--warning-background-color); border: 1px solid hsl(from var(--notice-color) h s l / .6); border-radius: var(--radius); }
+.notice .glyph { color: var(--notice-color); margin-top: .2em; }
+.notice.error { --notice-color: var(--error-color); background: var(--error-background-color); }
+.command { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5); border-radius: var(--radius); background: var(--field-background-color); }
+.command code { font-family: var(--mono); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.notes, .backup, .way { display: grid; gap: var(--space-4); }
+.filename { font-family: var(--mono); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+#site form { display: grid; gap: var(--space-6); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-6); }
+.fields label { display: block; margin-bottom: var(--space-2); font-size: var(--font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: hsl(from currentColor h s l / .7); }
+.fields input { width: 100%; padding: var(--space-4) var(--space-5); border: 1px solid hsl(from var(--theme-neutral-3) h s l / .25); border-radius: var(--radius-small); color: inherit; background: var(--field-background-color); font-size: var(--font-size-medium); caret-color: var(--theme-accent); }
+#site .fields input:focus-visible { outline: none; border-color: var(--theme-accent); box-shadow: 0 0 0 2px hsl(from var(--theme-accent) h s l / .15); }
+.tick { display: flex; gap: var(--space-4); align-items: baseline; cursor: pointer; }
+.tick input { accent-color: var(--theme-accent); margin: 0; }
+.refusal { color: var(--error-color); font-size: var(--font-size-small); }
+.action-button { justify-self: end; padding: var(--space-4) var(--space-6); font-size: var(--font-size-base); font-weight: 600; color: var(--theme-neutral-4); background: var(--theme-secondary); border: 1px solid hsl(from var(--theme-neutral-3) h s l / .45); border-radius: var(--radius-large); box-shadow: var(--sheen-shadow), var(--soft-shadow); cursor: pointer; }
+.action-button.primary { background: var(--theme-accent); border-color: var(--theme-accent); color: var(--theme-on-accent); }
+.action-button.tiny { padding: var(--space-2) var(--space-5); font-size: var(--font-size-small); background: var(--theme-neutral-2); }
+.action-button:hover { box-shadow: var(--sheen-shadow), var(--lift-shadow); }
+#loginForm { width: 20rem; max-width: 100%; padding: var(--space-6); }
+#loginForm .fields { grid-template-columns: 1fr; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .spin { animation: spin 1.2s linear infinite; }
+  .bar > span { transition: width .15s linear; }
+  .segments .running .unmeasured > span { animation: sweep 1.6s ease-in-out infinite alternate; }
+}
+@keyframes spin { to { rotate: 1turn; } }
+@keyframes sweep { to { translate: calc(70% / .3); } }
+</style>
+</head>
+<body>
+<svg hidden><symbol id="i-chevron-up" viewBox="0 0 448 512"><path transform="translate(0 448) scale(1 -1)" d="M240.971 317.476l194.344 -194.343c9.37207 -9.37305 9.37207 -24.5684 0 -33.9404l-22.667 -22.667c-9.35742 -9.35742 -24.5225 -9.375 -33.9014 -0.0400391l-154.746 154.02l-154.745 -154.021c-9.37891 -9.33496 -24.5439 -9.31738 -33.9014 0.0400391 l-22.667 22.667c-9.37207 9.37305 -9.37207 24.5684 0 33.9404l194.344 194.343c9.37207 9.37305 24.5674 9.37305 33.9404 0.000976562z"/></symbol><symbol id="i-check" viewBox="0 0 512 512"><path transform="translate(0 448) scale(1 -1)" d="M173.898 8.5957l-166.4 166.4c-9.99707 9.99707 -9.99707 26.2061 0 36.2041l36.2031 36.2041c9.99707 9.99805 26.207 9.99805 36.2041 0l112.095 -112.095l240.095 240.095c9.99707 9.99707 26.207 9.99707 36.2041 0l36.2031 -36.2041 c9.99707 -9.99707 9.99707 -26.2061 0 -36.2041l-294.4 -294.401c-9.99805 -9.99707 -26.207 -9.99707 -36.2031 0.000976562z"/></symbol><symbol id="i-exclamation-circle" viewBox="0 0 512 512"><path transform="translate(0 448) scale(1 -1)" d="M504 192c0 -136.997 -111.043 -248 -248 -248s-248 111.003 -248 248c0 136.917 111.043 248 248 248s248 -111.083 248 -248zM256 142c-25.4053 0 -46 -20.5947 -46 -46s20.5947 -46 46 -46s46 20.5947 46 46s-20.5947 46 -46 46zM212.327 307.346l7.41797 -136 c0.34668 -6.36328 5.6084 -11.3457 11.9814 -11.3457h48.5469c6.37305 0 11.6348 4.98242 11.9814 11.3457l7.41797 136c0.375 6.87402 -5.09766 12.6543 -11.9814 12.6543h-63.3838c-6.88379 0 -12.3555 -5.78027 -11.9805 -12.6543z"/></symbol><symbol id="i-exclamation-triangle" viewBox="0 0 576 512"><path transform="translate(0 448) scale(1 -1)" d="M569.517 7.9873c18.458 -31.9941 -4.71094 -71.9873 -41.5762 -71.9873h-479.887c-36.9365 0 -59.999 40.0547 -41.5771 71.9873l239.946 416.027c18.4668 32.0098 64.7197 31.9512 83.1543 0zM288 94c-25.4053 0 -46 -20.5947 -46 -46s20.5947 -46 46 -46 s46 20.5947 46 46s-20.5947 46 -46 46zM244.327 259.346l7.41797 -136c0.34668 -6.36328 5.6084 -11.3457 11.9814 -11.3457h48.5469c6.37305 0 11.6348 4.98242 11.9814 11.3457l7.41797 136c0.375 6.87402 -5.09766 12.6543 -11.9814 12.6543h-63.3838 c-6.88379 0 -12.3555 -5.78027 -11.9805 -12.6543z"/></symbol><symbol id="i-times-circle" viewBox="0 0 512 512"><path transform="translate(0 448) scale(1 -1)" d="M256 440c137 0 248 -111 248 -248s-111 -248 -248 -248s-248 111 -248 248s111 248 248 248zM377.6 126.9l-65.5996 65.0996l65.7002 65c4.7002 4.7002 4.7002 12.2998 0 17l-39.6006 39.5996c-4.69922 4.7002 -12.2998 4.7002 -17 0l-65.0996 -65.5996l-65 65.7002 c-4.7002 4.7002 -12.2998 4.7002 -17 0l-39.5996 -39.6006c-4.7002 -4.69922 -4.7002 -12.2998 0 -17l65.5996 -65.0996l-65.5996 -65c-4.7002 -4.7002 -4.7002 -12.2998 0 -17l39.5 -39.5996c4.69922 -4.7002 12.2998 -4.7002 17 0l65.0996 65.5996l65 -65.5996 c4.7002 -4.7002 12.2998 -4.7002 17 0l39.5996 39.5c4.7002 4.69922 4.7002 12.2998 0 17z"/></symbol><symbol id="i-circle-notch" viewBox="0 0 512 512"><path transform="translate(0 448) scale(1 -1)" d="M288 408.944c0 15.5996 14.6777 27.167 29.7891 23.292c107.071 -27.457 186.211 -124.604 186.211 -240.236c0 -136.788 -110.745 -247.711 -247.466 -247.999c-137.054 -0.289062 -247.812 109.615 -248.531 246.667c-0.609375 116.126 78.5996 213.85 185.951 241.502 c15.2119 3.91895 30.0459 -7.52539 30.0459 -23.2344v-16.6475c0 -10.8047 -7.28125 -20.1621 -17.6885 -23.0693c-77.5254 -21.6543 -134.312 -92.749 -134.312 -177.219c0 -101.705 82.3105 -184 184 -184c101.705 0 184 82.3105 184 184 c0 84.4824 -56.7959 155.566 -134.314 177.219c-10.4043 2.90723 -17.6855 12.2627 -17.6855 23.0664v16.6592z"/></symbol><symbol id="i-plug" viewBox="0 0 384 512"><path transform="translate(0 448) scale(1 -1)" d="M320 416v-96h-64v96c0 17.6641 14.3359 32 32 32s32 -14.3359 32 -32zM368 288c8.83203 0 16 -7.16797 16 -16v-32c0 -8.83203 -7.16797 -16 -16 -16h-16v-32c-0.0107422 -72.1074 -57.3555 -142.354 -128 -156.8v-99.2002h-64v99.2002 c-70.6445 14.4463 -127.989 84.6924 -128 156.8v32h-16c-8.83203 0 -16 7.16797 -16 16v32c0 8.83203 7.16797 16 16 16h352zM128 416v-96h-64v96c0 17.6641 14.3359 32 32 32s32 -14.3359 32 -32z"/></symbol></svg>
+
+<header class="top">
+  <h1>Database upgrade: look and feel</h1>
+  <div class="presets" id="presets"><span>Directions</span></div>
+</header>
+
+<div class="shell">
+  <aside class="controls" id="controls"></aside>
+  <div class="right">
+    <div class="stagebar">
+      <div class="seg" id="moments"></div>
+      <div class="playback">
+        <button type="button" class="pbtn" id="play">Play</button>
+        <input type="range" id="scrub" min="0" max="1" step="0.0005" aria-label="Position in the upgrade">
+      </div>
+    </div>
+    <div class="pane">
+      <div class="browser" id="browser">
+        <div class="tabstrip">
+          <div class="tab"><svg class="glyph"><use href="#i-chevron-up"/></svg><span id="tabTitle"></span></div>
+          <span class="address">localhost:8080</span>
+        </div>
+        <div class="viewport">
+          <canvas id="flight" hidden></canvas>
+          <div id="site"></div>
+        </div>
+      </div>
+    </div>
+    <div class="promptbox">
+      <pre id="prompt"></pre>
+      <button type="button" class="copybtn" id="copy">Copy prompt</button>
+    </div>
+  </div>
+</div>
+
+<script type="text/plain" id="flightWorker">
+const { buildFieldTextures } = (() => {
+/**
+ * The textures of the farmland's fields in the setup page's background scene: ten ways a field is worked, painted
+ * over a cell's color in translucent dark and light ink. Most are tiles repeated by a pattern anchored to the cell's
+ * corner, so a texture scrolls with its cell; the strip crops' headland and the centre pivot are drawn to the cell,
+ * since they are edged or centred on it.
+ */
+
+const TAU = 2 * Math.PI
+// A tile's side in CSS px: every period below divides it, so a tile repeats without a seam
+const TILE = 128
+
+/** A tile `draw`n at CSS px, as a repeating pattern of `ctx` */
+function tilePattern(ctx, draw) {
+    const tile = new OffscreenCanvas(TILE, TILE)
+    draw(tile.getContext("2d"))
+    return ctx.createPattern(tile, "repeat")
+}
+
+/** Fills the cell of w × h px at the origin with `pattern`; the origin is the cell's corner, so the tile starts there */
+function fillCell(c, pattern, w, h) {
+    c.fillStyle = pattern
+    c.fillRect(0, 0, w, h)
+}
+
+/** Straight lines over a tile every `step` px from `offset`: across it, or down it when `down` */
+function rules(c, step, offset, color, width, down = false) {
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.beginPath()
+    for (let at = offset + 0.5; at < TILE; at += step) {
+        if (down) {
+            c.moveTo(at, 0)
+            c.lineTo(at, TILE)
+        } else {
+            c.moveTo(0, at)
+            c.lineTo(TILE, at)
+        }
+    }
+    c.stroke()
+}
+
+/** Lines at 45° over a tile, `step` px apart along x: the lines x − y = k · step, so the tile repeats */
+function diagonals(c, step, color, width) {
+    c.strokeStyle = color
+    c.lineWidth = width
+    c.beginPath()
+    for (let k = -TILE; k < TILE; k += step) {
+        c.moveTo(k, 0)
+        c.lineTo(k + TILE, TILE)
+    }
+    c.stroke()
+}
+
+function dot(c, x, y, radius, color) {
+    c.fillStyle = color
+    c.beginPath()
+    c.arc(x, y, radius, 0, TAU)
+    c.fill()
+}
+
+/** Strip crops: bands of two crops 16 px wide across the field, inside a lighter headland 6 px wide round its edge */
+function stripCrops(ctx, ink) {
+    const bands = tilePattern(ctx, (c) => {
+        c.fillStyle = ink.dark(0.1)
+        for (let y = 0; y < TILE; y += 32) {
+            c.fillRect(0, y, TILE, 16)
+        }
+    })
+    const headland = ink.light(0.1)
+    return {
+        name: "strip crops",
+        paint(c, w, h) {
+            fillCell(c, bands, w, h)
+            c.strokeStyle = headland
+            c.lineWidth = 6
+            c.strokeRect(3, 3, w - 6, h - 6)
+        },
+    }
+}
+
+/**
+ * A centre pivot: the circle its arm sweeps, inscribed in the cell and lighter than the dry corners, ringed by the
+ * wheel tracks every 8 px, the arm pointing where the cell's `seed` says
+ */
+function centrePivot(ink) {
+    const corners = ink.dark(0.12)
+    const circle = ink.light(0.05)
+    const rings = ink.dark(0.1)
+    const arm = ink.dark(0.3)
+    return {
+        name: "centre pivot",
+        paint(c, w, h, seed) {
+            const cx = w / 2
+            const cy = h / 2
+            const radius = Math.min(w, h) * 0.47
+            // The corners the arm never reaches: the cell less the circle, by the even-odd rule
+            c.fillStyle = corners
+            c.beginPath()
+            c.rect(0, 0, w, h)
+            c.moveTo(cx + radius, cy)
+            c.arc(cx, cy, radius, 0, TAU)
+            c.fill("evenodd")
+            c.fillStyle = circle
+            c.beginPath()
+            c.arc(cx, cy, radius, 0, TAU)
+            c.fill()
+            c.strokeStyle = rings
+            c.lineWidth = 1
+            c.beginPath()
+            for (let r = 8; r < radius; r += 8) {
+                c.moveTo(cx + r, cy)
+                c.arc(cx, cy, r, 0, TAU)
+            }
+            c.stroke()
+            const angle = seed % TAU
+            c.strokeStyle = arm
+            c.lineWidth = 2
+            c.beginPath()
+            c.moveTo(cx, cy)
+            c.lineTo(
+                cx + radius * Math.cos(angle),
+                cy + radius * Math.sin(angle),
+            )
+            c.stroke()
+        },
+    }
+}
+
+/**
+ * The ten textures, each a `name` and a `paint(c, w, h, seed)` that paints a cell of w × h px at the origin of `c`,
+ * `seed` constant for the cell. `ink.dark(alpha)` and `ink.light(alpha)` are the scene's shadow and cloud colors.
+ */
+function buildFieldTextures(ctx, ink) {
+    const tiled = (name, draw) => {
+        const pattern = tilePattern(ctx, draw)
+        return { name, paint: (c, w, h) => fillCell(c, pattern, w, h) }
+    }
+    return [
+        // 1: furrows running across the field, a dark furrow and a lighter ridge every 8 px
+        tiled("furrows across", (c) => {
+            rules(c, 8, 0, ink.dark(0.16), 1)
+            rules(c, 8, 4, ink.light(0.08), 1)
+        }),
+        // 2: the same furrows running down the field
+        tiled("furrows down", (c) => {
+            rules(c, 8, 0, ink.dark(0.16), 1, true)
+            rules(c, 8, 4, ink.light(0.08), 1, true)
+        }),
+        // 3: furrows on the diagonal
+        tiled("furrows diagonal", (c) => diagonals(c, 8, ink.dark(0.14), 1)),
+        // 4: crop rows, a plant every 4 px in rows 8 px apart
+        tiled("crop rows", (c) => {
+            for (let y = 4; y < TILE; y += 8) {
+                for (let x = 2; x < TILE; x += 4) {
+                    dot(c, x, y, 1, ink.dark(0.2))
+                }
+            }
+        }),
+        // 5: tramlines, fine drill rows down the field and the sprayer's twin tracks every 64 px
+        tiled("tramlines", (c) => {
+            rules(c, 4, 0, ink.dark(0.06), 1, true)
+            rules(c, 64, 20, ink.dark(0.22), 1, true)
+            rules(c, 64, 23, ink.dark(0.22), 1, true)
+        }),
+        // 6: strip crops inside a headland
+        stripCrops(ctx, ink),
+        // 7: an orchard, trees 16 px apart in rows, each with its shadow to the lower left
+        tiled("orchard", (c) => {
+            for (let y = 8; y < TILE; y += 16) {
+                for (let x = 8; x < TILE; x += 16) {
+                    dot(c, x - 2, y + 2, 3, ink.dark(0.15))
+                    dot(c, x, y, 3, ink.dark(0.3))
+                }
+            }
+        }),
+        // 8: pasture, soft blotches of wetter and drier grass; each blotch is drawn at the nine offsets of a tile
+        // round itself, so one crossing the tile's edge continues on the other side when the tile repeats
+        tiled("pasture", (c) => {
+            for (let i = 0; i < 24; i++) {
+                const x = Math.random() * TILE
+                const y = Math.random() * TILE
+                const rx = 10 + Math.random() * 18
+                const ry = 10 + Math.random() * 18
+                c.fillStyle = i % 2 ? ink.dark(0.07) : ink.light(0.07)
+                for (const dx of [-TILE, 0, TILE]) {
+                    for (const dy of [-TILE, 0, TILE]) {
+                        c.beginPath()
+                        c.ellipse(x + dx, y + dy, rx, ry, 0, 0, TAU)
+                        c.fill()
+                    }
+                }
+            }
+        }),
+        // 9: contour strips, rows following the lie of the land: waves 64 px long, 16 px apart
+        tiled("contours", (c) => {
+            c.strokeStyle = ink.dark(0.14)
+            c.lineWidth = 1.5
+            c.beginPath()
+            for (let y = 0; y < TILE; y += 16) {
+                c.moveTo(0, y)
+                for (let x = 1; x <= TILE; x++) {
+                    c.lineTo(x, y + 3 * Math.sin((TAU * x) / 64))
+                }
+            }
+            c.stroke()
+        }),
+        // 10: a centre pivot
+        centrePivot(ink),
+    ]
+}
+
+return { buildFieldTextures }
+})()
+/**
+ * The setup page's background scene, drawn by this module Worker on the transferred canvas: a top-down view of a jet over
+ * clouds and farmland that scroll down the screen. Sizes are CSS px; the context is scaled by the pixel ratio, capped at 2,
+ * so a 3× phone does not triple the fill rate. The scene is random and never repeats: what scrolls off the bottom is
+ * dropped, and new ground and clouds are generated above the top edge.
+ *
+ * Drawing builds no gradient: a cloud's are made with the cloud and the jet's with the jet, at the origin or in units
+ * of its length, and are drawn under a translate or a scale. Nor does it use `ctx.filter`, which is slow in Safari.
+ */
+
+const TAU = 2 * Math.PI
+
+const MAX_DPR = 2
+// In ms: a resumed tab or a stalled frame moves the scene one short step
+const MAX_STEP = 100
+
+// The ground's speed in px/s. EDGE is the line of field-edge color between cells and bands and along each side of a road
+const GROUND_SPEED = 50
+const BAND_HEIGHT = { min: 60, max: 220 }
+const CELL_WIDTH = { min: 60, max: 320 }
+const EDGE = 3
+const ROAD = 10
+
+// A block of ground, from one road across to the next, is BLOCK_BANDS bands tall; the roads down it stand SPAN_FIELDS
+// fields apart
+const BLOCK_BANDS = { min: 2, max: 5 }
+const SPAN_FIELDS = { min: 2, max: 5 }
+
+// Speeds in px/s over the ground. VEHICLE_CHANCE is that of a road down starting with a vehicle, TURN_CHANCE that of
+// turning at a junction passed. A vehicle's road is ACROSS, the block's road across, or the index of a road down it
+const VEHICLE = { length: 5, width: 3 }
+const VEHICLE_SPEED = { min: 15, max: 35 }
+const VEHICLES_ACROSS = { min: 0, max: 2 }
+const VEHICLE_CHANCE = 0.5
+const TURN_CHANCE = 0.35
+const ACROSS = -1
+
+// The clouds move at 1.6 × the ground's speed, so they read as nearer. CLOUD_SPREAD is the half-axes of the ellipse a
+// cloud's circle centres fall in; each cloud is drawn at one of CLOUD_SCALES. A new cloud's top spawns up to CLOUD_GAP
+// above the top edge
+const CLOUD_SPEED = 80
+const CLOUD_COUNT = { min: 4, max: 8 }
+const CLOUD_CIRCLES = { min: 4, max: 8 }
+const CLOUD_RADIUS = { min: 30, max: 90 }
+const CLOUD_SPREAD = { x: 110, y: 60 }
+const CLOUD_SCALES = [1, 2]
+const CLOUD_ALPHA = 0.6
+const CLOUD_GAP = 400
+const CLOUD_SHADOW = { x: -40, y: 40, alpha: 0.28 }
+
+// The jet's length in px and its anchor's x as a fraction of the width, smaller under NARROW_VIEWPORT. It holds still,
+// the scenery moving under it. The bottom edge cuts it TAIL_CUT of its length behind its centre, so the nose, the wings
+// and the engines show and the tailplane and the fin stay below
+const JET_WIDE = { length: 420, x: 0.18 }
+const JET_NARROW = { length: 270, x: 0.14 }
+const NARROW_VIEWPORT = 600
+const TAIL_CUT = 0.28
+const OUTLINE = 1
+
+// In seconds: the navigation lights are on for `on` of every `period`; the strobe flashes twice every `period`, the
+// second `gap` after the first. LIGHT_RADIUS is a fraction of the jet's length; the glow reaches HALO times it
+const NAV_LIGHT = { period: 1, on: 0.5 }
+const STROBE = { period: 1.2, flash: 0.06, gap: 0.12 }
+const LIGHT_RADIUS = 0.014
+const HALO = 3
+
+let canvas = null
+let ctx = null
+let width = 0
+let height = 0
+let dpr = 1
+let reduced = false
+let hidden = false
+let palette = null
+let colors = null
+
+// `frame` is the pending frame's handle (0 when none); `last` is null after a clock reset, so the next frame measures no
+// gap; `t` is the scene's time in seconds, which the lights read
+let frame = 0
+let last = null
+let t = 0
+
+// The ground's blocks, topmost first
+let blocks = []
+let clouds = []
+let jet = null
+let textures = []
+
+/** A random number from `min` up to `max`: the scene's one call of Math.random */
+function between(min, max) {
+    return min + Math.random() * (max - min)
+}
+
+/** A random integer from `min` to `max`, both included */
+function integer(min, max) {
+    return Math.floor(between(min, max + 1))
+}
+
+function chance(probability) {
+    return between(0, 1) < probability
+}
+
+/** In the comma form every browser parses */
+function rgba([r, g, b], alpha) {
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+/** The channels halfway between two colors: an unlit lamp, its color toward the ink */
+function halfway(a, b) {
+    return a.map((channel, i) => Math.round((channel + b[i]) / 2))
+}
+
+function dark(alpha) {
+    return rgba(palette.cloudShadow, alpha)
+}
+
+function light(alpha) {
+    return rgba(palette.cloud, alpha)
+}
+
+function placed(x, y, paint) {
+    ctx.save()
+    ctx.translate(x, y)
+    paint()
+    ctx.restore()
+}
+
+/** Sizing the bitmap clears it and resets the context's state, so the scale and the joins are set after */
+function sizeBitmap() {
+    const scale = Math.min(dpr, MAX_DPR)
+    canvas.width = Math.round(width * scale)
+    canvas.height = Math.round(height * scale)
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    // The jet's wingtips are sharp: a mitre there would spike
+    ctx.lineJoin = "round"
+}
+
+/** The index of a field color other than `previous` (null for a band's first cell) */
+function pickField(previous) {
+    const count = colors.fields.length
+    if (previous === null) {
+        return integer(0, count - 1)
+    }
+    // A pick among one fewer, stepping over the previous color
+    const pick = integer(0, count - 2)
+    return pick < previous ? pick : pick + 1
+}
+
+/**
+ * Every span between a block's roads cut into 2–5 cells within CELL_WIDTH, each the min plus a random share of the slack.
+ * A cell's width includes the edge to its right, so a span's last cell ends an edge short of the road.
+ */
+function cutCells(spans) {
+    const cells = []
+    let previous = null
+    for (const [from, to] of spans) {
+        const span = to - from
+        const count = Math.min(
+            Math.max(
+                integer(SPAN_FIELDS.min, SPAN_FIELDS.max),
+                Math.ceil(span / CELL_WIDTH.max),
+            ),
+            Math.floor(span / CELL_WIDTH.min),
+        )
+        const weights = Array.from({ length: count }, () => between(1, 2))
+        const total = weights.reduce((sum, weight) => sum + weight, 0)
+        const slack = span - count * CELL_WIDTH.min
+        let x = from
+        for (const weight of weights) {
+            const cellWidth = CELL_WIDTH.min + (slack * weight) / total
+            const field = pickField(previous)
+            cells.push({
+                x,
+                width: cellWidth,
+                field,
+                texture: integer(0, textures.length - 1),
+                seed: between(0, TAU),
+            })
+            x += cellWidth
+            previous = field
+        }
+    }
+    return cells
+}
+
+/**
+ * A block of ground: the road across its top, then bands of cells cut between the roads down it, for the current width.
+ * The first span starts up to a field's width left of the edge, so a road can fall anywhere across the viewport; the last
+ * runs past the right edge, where no road is kept. The caller sets its top.
+ */
+function makeBlock() {
+    const roads = []
+    const spans = []
+    let x = -between(0, CELL_WIDTH.max)
+    while (x < width) {
+        let end = x
+        const fields = integer(SPAN_FIELDS.min, SPAN_FIELDS.max)
+        for (let i = 0; i < fields; i++) {
+            end += between(CELL_WIDTH.min, CELL_WIDTH.max)
+        }
+        spans.push([x, end])
+        if (end < width) {
+            roads.push(end)
+        }
+        x = end + ROAD + EDGE
+    }
+
+    const bands = []
+    const count = integer(BLOCK_BANDS.min, BLOCK_BANDS.max)
+    // The first band starts below the road across and its verge
+    let top = ROAD + EDGE
+    for (let i = 0; i < count; i++) {
+        const bottom = top + between(BAND_HEIGHT.min, BAND_HEIGHT.max)
+        bands.push({ top, bottom, cells: cutCells(spans) })
+        top = bottom
+    }
+
+    const block = { top: 0, height: top, bands, roads, vehicles: [] }
+    const across = integer(VEHICLES_ACROSS.min, VEHICLES_ACROSS.max)
+    for (let i = 0; i < across; i++) {
+        block.vehicles.push(makeVehicle(ACROSS, between(0, width)))
+    }
+    roads.forEach((_, road) => {
+        if (chance(VEHICLE_CHANCE)) {
+            const at = between(ROAD / 2, block.height + ROAD / 2)
+            block.vehicles.push(makeVehicle(road, at))
+        }
+    })
+    return block
+}
+
+function bottomOf(block) {
+    return block.top + block.height
+}
+
+/**
+ * Drops the blocks past the bottom edge and keeps the ground covered: above the topmost (from the bottom edge up when the
+ * ground is empty, at init and after the width grows), and below the lowest when a taller viewport uncovers ground.
+ */
+function recycleBlocks() {
+    while (blocks.length > 0 && blocks[blocks.length - 1].top >= height) {
+        blocks.pop()
+    }
+    while (blocks.length === 0 || blocks[0].top > 0) {
+        const block = makeBlock()
+        const bottom = blocks.length === 0 ? height : blocks[0].top
+        block.top = bottom - block.height
+        blocks.unshift(block)
+    }
+    while (bottomOf(blocks[blocks.length - 1]) < height) {
+        const block = makeBlock()
+        block.top = bottomOf(blocks[blocks.length - 1])
+        blocks.push(block)
+    }
+}
+
+/** The field-edge color under everything, then each block in its own frame */
+function drawGround() {
+    ctx.fillStyle = colors.fieldEdge
+    ctx.fillRect(0, 0, width, height)
+    for (const block of blocks) {
+        placed(0, block.top, () => {
+            drawCells(block)
+            drawRoads(block)
+            drawVehicles(block)
+        })
+    }
+}
+
+/**
+ * Each cell leaves the edge to its right and below it. Bands and cells wholly outside the viewport are skipped: a block
+ * may stand mostly above it, and its last span runs past the right edge.
+ */
+function drawCells(block) {
+    for (const band of block.bands) {
+        if (block.top + band.bottom <= 0 || block.top + band.top >= height) {
+            continue
+        }
+        const cellHeight = band.bottom - band.top - EDGE
+        for (const cell of band.cells) {
+            if (cell.x >= width) {
+                break
+            }
+            if (cell.x + cell.width <= 0) {
+                continue
+            }
+            const cellWidth = cell.width - EDGE
+            ctx.fillStyle = colors.fields[cell.field]
+            ctx.fillRect(cell.x, band.top, cellWidth, cellHeight)
+            placed(cell.x, band.top, () => {
+                textures[cell.texture].paint(
+                    ctx,
+                    cellWidth,
+                    cellHeight,
+                    cell.seed,
+                )
+            })
+        }
+    }
+}
+
+/** The road across the top, and the roads down to the block's bottom, where each meets the next block's road across */
+function drawRoads(block) {
+    ctx.fillStyle = colors.road
+    ctx.fillRect(0, 0, width, ROAD)
+    for (const x of block.roads) {
+        ctx.fillRect(x, 0, ROAD, block.height)
+    }
+}
+
+/** `at` is an x on the road across, or an offset from the block's top on a road down */
+function makeVehicle(road, at) {
+    return {
+        road,
+        at,
+        dir: chance(0.5) ? 1 : -1,
+        speed: between(VEHICLE_SPEED.min, VEHICLE_SPEED.max),
+        light: chance(0.5),
+    }
+}
+
+/** Where a vehicle is in its block's frame, keeping to the right of its road */
+function vehiclePlace(block, { road, at, dir }) {
+    if (road === ACROSS) {
+        // Eastbound on the south side, westbound on the north
+        return [at, ROAD * (dir === 1 ? 0.75 : 0.25)]
+    }
+    // Southbound on the west side, northbound on the east
+    return [block.roads[road] + ROAD * (dir === 1 ? 0.25 : 0.75), at]
+}
+
+function drawVehicles(block) {
+    for (const vehicle of block.vehicles) {
+        const [x, y] = vehiclePlace(block, vehicle)
+        const [w, h] =
+            vehicle.road === ACROSS
+                ? [VEHICLE.length, VEHICLE.width]
+                : [VEHICLE.width, VEHICLE.length]
+        ctx.fillStyle = vehicle.light ? colors.vehicleLight : colors.vehicleDark
+        ctx.fillRect(x - w / 2, y - h / 2, w, h)
+    }
+}
+
+/** Whether a step from `from` to `to` along a road passes the junction at `centre` */
+function passes(from, to, centre) {
+    return from < centre ? to >= centre : from > centre && to <= centre
+}
+
+function turnAcross(vehicle, x) {
+    vehicle.road = ACROSS
+    vehicle.at = x
+    vehicle.dir = chance(0.5) ? 1 : -1
+}
+
+function turnDown(vehicle, road, at, dir) {
+    vehicle.road = road
+    vehicle.at = at
+    vehicle.dir = dir
+}
+
+/**
+ * After a step down block `i`, the block the vehicle is in: at either end it turns onto the road across there, the block
+ * below's at the bottom. Null when it has left the scene (no block below: that junction is past the bottom edge).
+ */
+function driveDown(i, vehicle) {
+    const block = blocks[i]
+    const x = block.roads[vehicle.road] + ROAD / 2
+    if (vehicle.at < ROAD / 2) {
+        turnAcross(vehicle, x)
+        return block
+    }
+    if (vehicle.at > block.height + ROAD / 2) {
+        if (i === blocks.length - 1) {
+            return null
+        }
+        turnAcross(vehicle, x)
+        return blocks[i + 1]
+    }
+    return block
+}
+
+/**
+ * After a step across block `i`, the block the vehicle is in: at a junction passed it turns, by TURN_CHANCE, down this
+ * block's road or up the block above's; past either side of the viewport it comes round the other.
+ */
+function driveAcross(i, vehicle, from) {
+    const block = blocks[i]
+    const junction = (roads) =>
+        roads.findIndex((x) => passes(from, vehicle.at, x + ROAD / 2))
+    const down = junction(block.roads)
+    if (down !== -1 && chance(TURN_CHANCE)) {
+        turnDown(vehicle, down, ROAD / 2, 1)
+        return block
+    }
+    const above = i > 0 ? blocks[i - 1] : null
+    const up = above === null ? -1 : junction(above.roads)
+    if (up !== -1 && chance(TURN_CHANCE)) {
+        turnDown(vehicle, up, above.height + ROAD / 2, -1)
+        return above
+    }
+    if (vehicle.at > width + VEHICLE.length) {
+        vehicle.at = -VEHICLE.length
+    } else if (vehicle.at < -VEHICLE.length) {
+        vehicle.at = width + VEHICLE.length
+    }
+    return block
+}
+
+/** A vehicle that turned into another block joins its list once every block has been stepped, so none steps twice */
+function advanceVehicles(dt) {
+    const arrivals = []
+    blocks.forEach((block, i) => {
+        block.vehicles = block.vehicles.filter((vehicle) => {
+            const from = vehicle.at
+            vehicle.at += vehicle.dir * vehicle.speed * dt
+            const now =
+                vehicle.road === ACROSS
+                    ? driveAcross(i, vehicle, from)
+                    : driveDown(i, vehicle)
+            if (now !== block && now !== null) {
+                arrivals.push([now, vehicle])
+            }
+            return now === block
+        })
+    })
+    for (const [block, vehicle] of arrivals) {
+        block.vehicles.push(vehicle)
+    }
+}
+
+/** Fading from CLOUD_ALPHA at the centre to nothing at the rim */
+function cloudGradient(radius) {
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius)
+    gradient.addColorStop(0, colors.cloudCore)
+    gradient.addColorStop(1, colors.cloudRim)
+    return gradient
+}
+
+/**
+ * Each circle's gradient is built here, so no frame builds one. `outline` is the circles as one path, for the shadow;
+ * `up` is the reach from the centre to the cloud's top.
+ */
+function makeCloud(x, y) {
+    const circles = []
+    const outline = new Path2D()
+    let up = 0
+    const scale = CLOUD_SCALES[integer(0, CLOUD_SCALES.length - 1)]
+    const count = integer(CLOUD_CIRCLES.min, CLOUD_CIRCLES.max)
+    for (let i = 0; i < count; i++) {
+        // A uniform angle and a square-rooted distance spread the centres evenly over the ellipse's area
+        const angle = between(0, TAU)
+        const distance = Math.sqrt(between(0, 1))
+        const dx = Math.cos(angle) * CLOUD_SPREAD.x * distance * scale
+        const dy = Math.sin(angle) * CLOUD_SPREAD.y * distance * scale
+        const radius = between(CLOUD_RADIUS.min, CLOUD_RADIUS.max) * scale
+        circles.push({ dx, dy, radius, gradient: cloudGradient(radius) })
+        // moveTo first, so the path joins the circles with no line between them
+        outline.moveTo(dx + radius, dy)
+        outline.arc(dx, dy, radius, 0, TAU)
+        up = Math.max(up, radius - dy)
+    }
+    return { x, y, circles, outline, up }
+}
+
+/** A cloud whose top is up to CLOUD_GAP above the viewport */
+function spawnCloud() {
+    const cloud = makeCloud(between(0, width), 0)
+    cloud.y = -between(0, CLOUD_GAP) - cloud.up
+    return cloud
+}
+
+/** Replaces each cloud whose top has passed the bottom edge */
+function recycleClouds() {
+    for (let i = 0; i < clouds.length; i++) {
+        if (clouds[i].y - clouds[i].up >= height) {
+            clouds[i] = spawnCloud()
+        }
+    }
+}
+
+function drawClouds() {
+    for (const cloud of clouds) {
+        for (const { dx, dy, radius, gradient } of cloud.circles) {
+            placed(cloud.x + dx, cloud.y + dy, () => {
+                ctx.fillStyle = gradient
+                ctx.fillRect(-radius, -radius, 2 * radius, 2 * radius)
+            })
+        }
+    }
+}
+
+function drawCloudShadows() {
+    ctx.fillStyle = colors.cloudShadow
+    for (const cloud of clouds) {
+        placed(cloud.x + CLOUD_SHADOW.x, cloud.y + CLOUD_SHADOW.y, () => {
+            ctx.fill(cloud.outline)
+        })
+    }
+}
+
+function polygon(points) {
+    const path = new Path2D()
+    const [[x0, y0], ...rest] = points
+    path.moveTo(x0, y0)
+    for (const [x, y] of rest) {
+        path.lineTo(x, y)
+    }
+    path.closePath()
+    return path
+}
+
+/** The right side's `points` and their mirror on the left, as one path */
+function mirrored(points) {
+    const path = polygon(points)
+    path.addPath(polygon(points.map(([x, y]) => [-x, y])))
+    return path
+}
+
+function roundedRect(path, x, y, w, h, r) {
+    path.moveTo(x + r, y)
+    path.arcTo(x + w, y, x + w, y + h, r)
+    path.arcTo(x + w, y + h, x, y + h, r)
+    path.arcTo(x, y + h, x, y, r)
+    path.arcTo(x, y, x + w, y, r)
+    path.closePath()
+}
+
+/** Shading that makes a tube from x0 to x1 read as round: dark along both sides, light along the crown */
+function tubeShade(x0, x1, strength) {
+    const gradient = ctx.createLinearGradient(x0, 0, x1, 0)
+    gradient.addColorStop(0, dark(strength))
+    gradient.addColorStop(0.25, dark(0))
+    gradient.addColorStop(0.5, light(strength))
+    gradient.addColorStop(0.75, light(0))
+    gradient.addColorStop(1, dark(strength))
+    return gradient
+}
+
+/** The solid dot out to the lamp's radius, then a glow fading to nothing at HALO times it */
+function haloGradient(color) {
+    const reach = LIGHT_RADIUS * HALO
+    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, reach)
+    gradient.addColorStop(0, rgba(color, 1))
+    gradient.addColorStop(1 / HALO, rgba(color, 1))
+    gradient.addColorStop(1 / HALO + 0.01, rgba(color, 0.5))
+    gradient.addColorStop(1, rgba(color, 0))
+    return gradient
+}
+
+/**
+ * The jet's paths and shading in units of its length (nose at y = -0.5, tail at 0.5), drawn under a scale of the length,
+ * so they are built once for both sizes. A twin-engine wide-body from above: a tube a tenth of the length wide, wings
+ * spanning the length and swept 32°, their trailing edge kinked inboard.
+ */
+function buildJet() {
+    // The right wing's edges as functions of x
+    const ROOT = 0.05
+    const TIP = 0.5
+    const KINK = 0.18
+    const leadingEdge = (x) => -0.13 + ((x - ROOT) / (TIP - ROOT)) * 0.285
+    const trailingEdge = (x) =>
+        x <= KINK
+            ? 0.075 + ((x - ROOT) / (KINK - ROOT)) * 0.025
+            : 0.1 + ((x - KINK) / (TIP - KINK)) * 0.085
+
+    const wings = polygon([
+        [-TIP, 0.155],
+        [-ROOT, -0.13],
+        [ROOT, -0.13],
+        [TIP, 0.155],
+        [TIP, 0.185],
+        [KINK, 0.1],
+        [ROOT, 0.075],
+        [-ROOT, 0.075],
+        [-KINK, 0.1],
+        [-TIP, 0.185],
+    ])
+    // The slats along the leading edge, the flaps along the trailing edge inboard and outboard of the kink
+    const slats = mirrored([
+        [ROOT, -0.13],
+        [TIP, 0.155],
+        [0.49, 0.168],
+        [ROOT, -0.108],
+    ])
+    const flaps = mirrored([
+        [ROOT, 0.075],
+        [KINK, 0.1],
+        [KINK, 0.072],
+        [ROOT, 0.047],
+    ])
+    flaps.addPath(
+        mirrored([
+            [KINK, 0.1],
+            [TIP, 0.185],
+            [TIP, 0.165],
+            [KINK, 0.082],
+        ]),
+    )
+    // The rear spar's panel line, root to tip, and the flap track fairings hanging off the trailing edge
+    const spars = new Path2D()
+    const fairings = new Path2D()
+    for (const side of [-1, 1]) {
+        spars.moveTo(side * ROOT, -0.02)
+        spars.lineTo(side * TIP, 0.168)
+        for (const x of [0.11, 0.17, 0.27, 0.37]) {
+            const y = trailingEdge(x) + 0.002
+            fairings.moveTo(side * x + 0.005, y)
+            fairings.ellipse(side * x, y, 0.005, 0.022, 0, 0, TAU)
+        }
+    }
+
+    // The pods well ahead of the leading edge, each shaded as a tube; the pylons from inside a pod's tail back over the
+    // wing; the intake lip, the mouth and the exhaust as bands across every pod
+    const POD = { x: 0.115, y: -0.175, w: 0.08, h: 0.095, r: 0.022 }
+    const pods = [-1, 1].map((side) => {
+        const x = side === 1 ? POD.x : -POD.x - POD.w
+        const path = new Path2D()
+        roundedRect(path, x, POD.y, POD.w, POD.h, POD.r)
+        return { path, shade: tubeShade(x, x + POD.w, 0.4), x }
+    })
+    const lips = new Path2D()
+    const mouths = new Path2D()
+    const exhausts = new Path2D()
+    const pylons = new Path2D()
+    for (const { x } of pods) {
+        lips.rect(x, POD.y, POD.w, 0.01)
+        mouths.rect(x, POD.y + 0.01, POD.w, 0.012)
+        exhausts.rect(x, POD.y + POD.h - 0.008, POD.w, 0.008)
+        const centre = x + POD.w / 2
+        const top = POD.y + POD.h - 0.012
+        const bottom = leadingEdge(Math.abs(centre)) + 0.09
+        pylons.addPath(
+            polygon([
+                [centre - 0.009, top],
+                [centre + 0.009, top],
+                [centre + 0.016, bottom],
+                [centre - 0.016, bottom],
+            ]),
+        )
+    }
+
+    // The fuselage, the cockpit glazing, and along each side the doors and a line of windows that gives way at them
+    const fuselage = new Path2D()
+    fuselage.moveTo(0, -0.5)
+    fuselage.bezierCurveTo(0.035, -0.5, 0.05, -0.46, 0.05, -0.4)
+    fuselage.lineTo(0.05, 0.3)
+    fuselage.bezierCurveTo(0.05, 0.4, 0.02, 0.47, 0.012, 0.5)
+    fuselage.lineTo(-0.012, 0.5)
+    fuselage.bezierCurveTo(-0.02, 0.47, -0.05, 0.4, -0.05, 0.3)
+    fuselage.lineTo(-0.05, -0.4)
+    fuselage.bezierCurveTo(-0.05, -0.46, -0.035, -0.5, 0, -0.5)
+    fuselage.closePath()
+    const cockpit = polygon([
+        [-0.028, -0.447],
+        [-0.016, -0.468],
+        [0.016, -0.468],
+        [0.028, -0.447],
+        [0.02, -0.44],
+        [-0.02, -0.44],
+    ])
+    const DOORS = [-0.37, -0.14, 0.08, 0.27]
+    const windows = new Path2D()
+    const doors = new Path2D()
+    for (const side of [-1, 1]) {
+        const x = side * 0.042
+        for (const y of DOORS) {
+            doors.rect(x - 0.006, y - 0.011, 0.012, 0.022)
+        }
+        for (let y = -0.4; y <= 0.3; y += 0.014) {
+            if (DOORS.every((door) => Math.abs(y - door) > 0.016)) {
+                windows.moveTo(x + 0.0025, y)
+                windows.arc(x, y, 0.0025, 0, TAU)
+            }
+        }
+    }
+
+    // The fin seen from above is a thin strip on the centreline
+    const tailplane = mirrored([
+        [0.03, 0.34],
+        [0.17, 0.44],
+        [0.17, 0.46],
+        [0.03, 0.455],
+    ])
+    const fin = new Path2D()
+    fin.rect(-0.008, 0.3, 0.016, 0.18)
+
+    return {
+        wings,
+        wingShade: tubeShade(-TIP, TIP, 0.12),
+        slats,
+        flaps,
+        spars,
+        fairings,
+        pylons,
+        pods,
+        lips,
+        mouths,
+        exhausts,
+        fuselage,
+        fuselageShade: tubeShade(-0.05, 0.05, 0.35),
+        cockpit,
+        windows,
+        doors,
+        tailplane,
+        fin,
+        // The wingtips, where the lamps sit
+        left: [-TIP, 0.17],
+        right: [TIP, 0.17],
+        halos: {
+            left: haloGradient(palette.lightLeft),
+            right: haloGradient(palette.lightRight),
+            strobe: haloGradient(palette.strobe),
+        },
+    }
+}
+
+function placeJet() {
+    const size = width < NARROW_VIEWPORT ? JET_NARROW : JET_WIDE
+    jet.length = size.length
+    jet.x = width * size.x
+    jet.y = height - TAIL_CUT * size.length
+}
+
+/** Runs `paint` in the jet's frame, (dx, dy) px from its anchor and scaled to its length */
+function inJetFrame(dx, dy, paint) {
+    placed(jet.x + dx, jet.y + dy, () => {
+        ctx.scale(jet.length, jet.length)
+        paint()
+    })
+}
+
+function skin(path, shade = null) {
+    ctx.fillStyle = colors.jet
+    ctx.fill(path)
+    if (shade) {
+        ctx.fillStyle = shade
+        ctx.fill(path)
+    }
+    ctx.stroke(path)
+}
+
+function marking(path, color) {
+    ctx.fillStyle = color
+    ctx.fill(path)
+}
+
+function line(path, color) {
+    ctx.save()
+    ctx.strokeStyle = color
+    ctx.stroke(path)
+    ctx.restore()
+}
+
+/** Part over part, so each covers what is under it; the pods' bands are clipped to their rounded corners */
+function drawJet() {
+    inJetFrame(0, 0, () => {
+        // The frame is scaled to the length, so the outline is divided by it to stay about a pixel
+        ctx.lineWidth = OUTLINE / jet.length
+        ctx.strokeStyle = colors.jetOutlineSoft
+        skin(jet.wings, jet.wingShade)
+        marking(jet.slats, colors.slats)
+        marking(jet.flaps, colors.flaps)
+        line(jet.spars, colors.spars)
+        skin(jet.fairings)
+        skin(jet.pylons)
+        marking(jet.pylons, colors.pylons)
+        for (const pod of jet.pods) {
+            skin(pod.path, pod.shade)
+            ctx.save()
+            ctx.clip(pod.path)
+            marking(jet.lips, colors.lips)
+            marking(jet.mouths, colors.mouths)
+            marking(jet.exhausts, colors.exhausts)
+            ctx.restore()
+        }
+        skin(jet.tailplane)
+        skin(jet.fuselage, jet.fuselageShade)
+        marking(jet.cockpit, colors.glass)
+        marking(jet.windows, colors.glass)
+        line(jet.doors, colors.doors)
+        skin(jet.fin)
+        drawLights()
+    })
+}
+
+function litLights() {
+    const nav = t % NAV_LIGHT.period < NAV_LIGHT.on
+    const phase = t % STROBE.period
+    const flash = (start) => phase >= start && phase < start + STROBE.flash
+    return { nav, strobe: flash(0) || flash(STROBE.gap) }
+}
+
+/** Each tip keeps a dimmed lamp between blinks, so the tips keep their shape; a lit lamp glows over it */
+function drawLights() {
+    const { nav, strobe } = litLights()
+    drawLamp(jet.left, colors.lampLeft)
+    drawLamp(jet.right, colors.lampRight)
+    if (nav) {
+        drawGlow(jet.left, jet.halos.left)
+        drawGlow(jet.right, jet.halos.right)
+    }
+    if (strobe) {
+        drawGlow(jet.left, jet.halos.strobe)
+        drawGlow(jet.right, jet.halos.strobe)
+    }
+}
+
+function drawLamp([x, y], color) {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(x, y, LIGHT_RADIUS, 0, TAU)
+    ctx.fill()
+    ctx.stroke()
+}
+
+function drawGlow([x, y], halo) {
+    const reach = LIGHT_RADIUS * HALO
+    placed(x, y, () => {
+        ctx.fillStyle = halo
+        ctx.fillRect(-reach, -reach, 2 * reach, 2 * reach)
+    })
+}
+
+/** The scene from scratch for the current size, the clouds spread over the viewport */
+function generateScene() {
+    blocks = []
+    recycleBlocks()
+    clouds = []
+    const count = integer(CLOUD_COUNT.min, CLOUD_COUNT.max)
+    for (let i = 0; i < count; i++) {
+        clouds.push(makeCloud(between(0, width), between(0, height)))
+    }
+    jet = buildJet()
+    placeJet()
+}
+
+function advance(dt) {
+    t += dt
+    for (const block of blocks) {
+        block.top += GROUND_SPEED * dt
+    }
+    for (const cloud of clouds) {
+        cloud.y += CLOUD_SPEED * dt
+    }
+    recycleBlocks()
+    recycleClouds()
+    advanceVehicles(dt)
+}
+
+function draw() {
+    drawGround()
+    drawCloudShadows()
+    drawClouds()
+    drawJet()
+}
+
+/** A reduced-motion user gets a still, a hidden tab no frames */
+function animating() {
+    return !reduced && !hidden
+}
+
+/**
+ * Runs only while the loop is on (a stop cancels the pending frame, and no message runs while a frame does), so it
+ * always continues the loop.
+ */
+function onFrame(timestamp) {
+    const dt = last === null ? 0 : Math.min(timestamp - last, MAX_STEP)
+    last = timestamp
+    advance(dt / 1000)
+    draw()
+    frame = requestAnimationFrame(onFrame)
+}
+
+/** A fresh clock, so the first frame measures no gap; nothing when a frame is already pending */
+function startLoop() {
+    if (frame !== 0) {
+        return
+    }
+    last = null
+    frame = requestAnimationFrame(onFrame)
+}
+
+/** The frame drawn last stays as the still */
+function stopLoop() {
+    if (frame !== 0) {
+        cancelAnimationFrame(frame)
+        frame = 0
+    }
+}
+
+function syncLoop() {
+    if (animating()) {
+        startLoop()
+    } else {
+        stopLoop()
+    }
+}
+
+/**
+ * Draws the first frame at once rather than in a frame callback: the page fades the canvas in on `ready`, and a hidden
+ * document gets no frame callbacks.
+ */
+function onInit(message) {
+    canvas = message.canvas
+    // Opaque: the field-edge fill covers the bitmap every frame, so the browser composites it without blending
+    ctx = canvas.getContext("2d", { alpha: false })
+    width = message.width
+    height = message.height
+    dpr = message.dpr
+    reduced = message.reduced
+    hidden = message.hidden
+    palette = message.palette
+    colors = {
+        fieldEdge: rgba(palette.fieldEdge, 1),
+        road: rgba(palette.road, 1),
+        vehicleLight: light(0.9),
+        vehicleDark: dark(0.7),
+        fields: palette.fields.map((field) => rgba(field, 1)),
+        cloudCore: rgba(palette.cloud, CLOUD_ALPHA),
+        cloudRim: rgba(palette.cloud, 0),
+        cloudShadow: rgba(palette.cloudShadow, CLOUD_SHADOW.alpha),
+        jet: rgba(palette.jet, 1),
+        jetOutline: rgba(palette.jetOutline, 1),
+        lampLeft: rgba(halfway(palette.lightLeft, palette.jetOutline), 1),
+        lampRight: rgba(halfway(palette.lightRight, palette.jetOutline), 1),
+        jetOutlineSoft: rgba(palette.jetOutline, 0.6),
+        glass: rgba(palette.jetOutline, 0.85),
+        doors: rgba(palette.jetOutline, 0.5),
+        slats: light(0.25),
+        flaps: dark(0.1),
+        spars: dark(0.18),
+        pylons: dark(0.12),
+        lips: light(0.5),
+        mouths: dark(0.3),
+        exhausts: dark(0.3),
+    }
+    sizeBitmap()
+    textures = buildFieldTextures(ctx, { dark, light })
+    generateScene()
+    draw()
+    self.postMessage({ type: "ready" })
+    syncLoop()
+}
+
+/**
+ * The observer's first notification repeats init's size: a no-op. The ground is regenerated when the width grows, as its
+ * roads and cells are cut for the width. A frame is drawn at once: sizing the bitmap clears it, which would flash blank
+ * before the next frame, or stay blank in a still.
+ */
+function onResize(message) {
+    const sameSize = message.width === width && message.height === height
+    if (sameSize && message.dpr === dpr) {
+        return
+    }
+    const wider = message.width > width
+    width = message.width
+    height = message.height
+    dpr = message.dpr
+    sizeBitmap()
+    if (!sameSize) {
+        if (wider) {
+            blocks = []
+        }
+        recycleBlocks()
+        recycleClouds()
+        placeJet()
+    }
+    draw()
+}
+
+/** Shown again, the loop resumes with a fresh clock, so nothing jumps */
+function onVisible(message) {
+    hidden = message.hidden
+    syncLoop()
+}
+
+function onMotion(message) {
+    reduced = message.reduced
+    syncLoop()
+}
+
+const handlers = {
+    init: onInit,
+    resize: onResize,
+    visible: onVisible,
+    motion: onMotion,
+}
+
+self.addEventListener("message", ({ data }) => {
+    handlers[data.type]?.(data)
+})
+</script>
+<script>
+"use strict"
+
+/* ---------- the design under discussion, and what it is tried with ---------- */
+const DESIGN = {
+  layout: "card", width: 36, backdrop: "plain",
+  steps: "checklist", grouped: false, finished: "all",
+  overall: "words", current: "row", bar: 8, percent: false,
+  undo: "line", tab: "progress", notes: "",
+}
+const TRY = { moment: "waiting", at: 0, playing: false, speed: "fast", db: "sqlite", behind: 2, assets: 96214, theme: "dark", screen: "desktop" }
+const state = { ...DESIGN, ...TRY }
+
+const PRESETS = {
+  "As sketched": {},
+  "Timeline": { steps: "timeline", overall: "segments", current: "panel" },
+  "The climb": { overall: "climb", current: "hero", percent: true, width: 38 },
+  "Side by side": { layout: "split", steps: "timeline", current: "hero", overall: "segments", undo: "notice", width: 34 },
+  "The flight": { backdrop: "flight", current: "panel", overall: "segments", width: 34 },
+}
+
+const MOMENTS = {
+  waiting: "Waiting", refused: "Start refused", running: "Running", offline: "Connection lost",
+  failed: "Failed", starting: "Starting", login: "Login page",
+}
+
+const CONTROLS = [
+  ["Try it with", [
+    { key: "db", label: "Database", options: { sqlite: "SQLite", postgres: "PostgreSQL" } },
+    { key: "behind", label: "Versions behind", options: { 1: "1", 2: "2", 5: "5" } },
+    { key: "assets", label: "Assets", options: { 1200: "1,200", 96214: "96,214", 1200000: "1,200,000" } },
+    { key: "speed", label: "Playback speed", options: { fast: "6 s per step", real: "Real speed" }, hint: "The Start form works too. Any password starts the upgrade except “wrong”, which is refused." },
+    { key: "screen", label: "Window", options: { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } },
+    { key: "theme", label: "Theme", options: { dark: "Dark", light: "Light" } },
+  ]],
+  ["Page", [
+    { key: "layout", label: "Layout", options: { card: "Card, like Login", split: "Side by side", page: "No card" } },
+    { key: "backdrop", label: "Background", options: { plain: "Plain, like Login", flight: "Flight scene, like Setup" } },
+    { key: "width", label: "Width (rem)", min: 28, max: 48 },
+  ]],
+  ["Steps", [
+    { key: "steps", label: "List", options: { checklist: "Checklist", timeline: "Timeline" } },
+    { key: "finished", label: "Finished steps", options: { all: "Show all", folded: "Fold into one line" }, hint: "Easier to judge at 5 versions behind." },
+    { key: "grouped", label: "Database versions", options: { false: "Not shown", true: "As headings" } },
+  ]],
+  ["Progress", [
+    { key: "overall", label: "Whole upgrade", options: { words: "Text only", segments: "One segment per step", climb: "The climb" } },
+    { key: "current", label: "Current step", options: { row: "In its row", panel: "Tinted row", hero: "Large, above the list" } },
+    { key: "percent", label: "Percentage", options: { false: "Hide", true: "Show" } },
+    { key: "bar", label: "Bar height (px)", min: 4, max: 16 },
+  ]],
+  ["Details", [
+    { key: "undo", label: "“Cannot be undone”", options: { line: "Plain text", notice: "Warning notice" } },
+    { key: "tab", label: "Browser tab", options: { progress: "Shows progress", plain: "Fixed title" } },
+  ]],
+]
+
+/* ---------- the made-up upgrade ---------- */
+const OLD_VERSION = 2
+const BATCH = 200
+const script = (title, secondsFor = () => 2) => ({ kind: "script", title, secondsFor })
+const data = (title, perSecond, itemsFor = (assets) => assets) => ({ kind: "data", title, perSecond, itemsFor })
+const COPY = script("Save a copy of the database", (assets) => assets / 2350)
+const VERSIONS = [
+  [script("Add storage for captions"), data("Move captions to their new place", 76)],
+  [script("Add ratings"), script("Build the ratings index", (assets) => assets / 2750)],
+  [script("Add storage for lens details"), data("Read lens details from photos", 24), script("Build the lens index", (assets) => assets / 3100)],
+  [data("Update the sort order of names", 310, (assets) => assets / 20), script("Remove the old sort order")],
+  [data("Move video previews to their own folder", 45, (assets) => assets / 18)],
+]
+
+function plannedSteps() {
+  const versioned = VERSIONS.slice(0, state.behind).flatMap((steps, i) => steps.map((step) => ({ ...step, version: OLD_VERSION + 1 + i })))
+  return [...(state.db === "sqlite" ? [COPY] : []), ...versioned].map((step) => {
+    const items = step.kind === "data" ? Math.ceil(step.itemsFor(state.assets)) : 0
+    return { ...step, items, seconds: Math.max(1, step.kind === "data" ? items / step.perSecond : step.secondsFor(state.assets)) }
+  })
+}
+
+/** Everything the page shows follows from where in the upgrade it is: `at` is the finished steps plus the share of the current one */
+function progress() {
+  const steps = plannedSteps()
+  const isOver = state.moment === "starting"
+  const index = isOver ? steps.length : Math.min(Math.floor(state.at), steps.length - 1)
+  const step = steps[index]
+  if (!step) return { steps, index }
+  const share = Math.min(1, state.at - index)
+  const elapsed = share * step.seconds
+  const done = Math.min(step.items, Math.floor((share * step.items) / BATCH) * BATCH)
+  return { steps, index, step, elapsed, done, share: step.items ? done / step.items : null }
+}
+
+const number = (n) => n.toLocaleString("en-US")
+const counted = (n, one) => `${number(n)} ${n === 1 ? one : `${one}s`}`
+function duration(seconds) {
+  const s = Math.max(1, Math.round(seconds))
+  if (s < 60) return `${s} s`
+  if (s < 3600) return `${Math.floor(s / 60)} min${s < 600 && s % 60 ? ` ${s % 60} s` : ""}`
+  return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
+}
+function timeLeft({ step, done, elapsed }) {
+  if (elapsed < 10 || !done) return ""
+  const seconds = (step.items - done) / (done / elapsed)
+  if (seconds < 60) return "Less than a minute left in this step"
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `About ${counted(minutes, "minute")} left in this step`
+  const tens = Math.round(minutes / 10) * 10
+  return `About ${counted(Math.floor(tens / 60), "hour")}${tens % 60 ? ` ${tens % 60} minutes` : ""} left in this step`
+}
+
+/* ---------- the pieces of the page ---------- */
+const isWaiting = () => ["waiting", "refused"].includes(state.moment)
+const glyph = (name, cls = "") => `<svg class="glyph ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`
+const notice = (html, kind = "") => `<div class="notice ${kind}"${kind ? ' role="alert"' : ""}>${glyph(kind ? "times-circle" : "exclamation-triangle")}<div>${html}</div></div>`
+const live = (key) => `<span data-live="${key}"></span>`
+const bar = () => `<div class="bar" aria-hidden="true"><span data-share></span></div>`
+const brand = () => `<div class="brand">${glyph("chevron-up")}<span>altitude</span></div>`
+
+const currentDetail = (step) => step.items ? `${bar()}<div class="spread"><span>${live("count")}</span><span>${live("left")}</span></div>` : ""
+const currentMeta = (step) => step.items ? (state.percent ? live("percent") : "") : live("elapsed")
+
+function stepRow(step, i, { index, steps }) {
+  const last = i === steps.length - 1 ? " last" : ""
+  if (isWaiting() || i > index) {
+    return `<li class="step todo${last}"><span class="marker">${i + 1}</span><span class="title">${step.title}</span></li>`
+  }
+  if (i < index) {
+    return `<li class="step done${last}"><span class="marker">${glyph("check")}</span><span class="title">${step.title}</span><span class="meta">${duration(step.seconds)}</span></li>`
+  }
+  const failed = state.moment === "failed"
+  const mark = failed ? glyph("exclamation-circle") : state.moment === "offline" ? glyph("plug") : glyph("circle-notch", "spin")
+  const isHero = state.current === "hero"
+  return `<li class="step ${failed ? "failed" : "current"} ${state.moment}${last}" aria-current="step"><span class="marker">${mark}</span><span class="title">${step.title}</span>
+    <span class="meta">${failed ? "Failed" : isHero ? "" : currentMeta(step)}</span>${isHero || !step.items ? "" : `<div class="detail">${currentDetail(step)}</div>`}</li>`
+}
+
+function stepList(now) {
+  const { steps, index } = now
+  const isFolded = state.finished === "folded" && !isWaiting() && index > 1
+  const from = isFolded ? index : 0
+  const rows = steps.map((step, i) => ({ step, html: stepRow(step, i, now) })).slice(from)
+  const finished = steps.slice(0, index)
+  const fold = isFolded
+    ? `<details class="folded"><summary><span class="marker">${glyph("check")}</span><span>${counted(index, "finished step")} <span class="more small"></span></span><span class="muted small">${duration(finished.reduce((sum, step) => sum + step.seconds, 0))}</span></summary>
+       <ol class="steps">${finished.map((step, i) => stepRow(step, i, now)).join("")}</ol></details>` : ""
+  if (!state.grouped) return `${fold}<ol class="steps">${rows.map((row) => row.html).join("")}</ol>`
+  const groups = Map.groupBy(rows, (row) => row.step.version)
+  return fold + [...groups].map(([version, own]) =>
+    `<h2 class="version">${version ? `Database version ${version}` : "Preparation"}</h2><ol class="steps">${own.map((row) => row.html).join("")}</ol>`).join("")
+}
+
+/** One leg a step, all as wide; a step that counts its items climbs more than a script */
+function climbPoints(steps) {
+  const rises = steps.map((step) => (step.items ? 2.4 : 1))
+  const total = rises.reduce((a, b) => a + b, 0)
+  let risen = 0
+  return [0, ...rises].map((rise, i) => { risen += rise; return [10 + (i * 460) / steps.length, 104 - (risen / total) * 88] })
+}
+function climb({ steps, index }) {
+  const points = climbPoints(steps)
+  const line = points.map((point) => point.join()).join(" ")
+  const ground = `${line} 470,116 10,116`
+  return `<svg class="climb ${state.moment}" viewBox="0 0 480 118" aria-hidden="true">
+    <clipPath id="flownClip"><rect data-flown x="0" y="0" height="118"/></clipPath>
+    <polygon class="ground" points="${ground}"/><polyline class="ahead" points="${line}"/>
+    <g clip-path="url(#flownClip)"><polygon class="ground flown-over" points="${ground}"/><polyline class="flown" points="${line}"/></g>
+    ${points.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.5" class="${!isWaiting() && i <= index ? "done" : ""}"/>`).join("")}
+    <path class="craft" data-craft d="M0 -9 L8 7 L0 3 L-8 7 Z"/></svg>`
+}
+
+function overall(now) {
+  const { steps, index } = now
+  const words = isWaiting() ? `${counted(state.assets, "asset")} · ${counted(steps.length, "step")}`
+    : state.moment === "starting" ? `${counted(steps.length, "step")} finished` : `Step ${index + 1} of ${steps.length}`
+  const segment = (step, i) => {
+    if (isWaiting() || i > index) return `<div class="bar"></div>`
+    if (i < index) return `<div class="bar"><span></span></div>`
+    return `<div class="${state.moment}">${step.items ? bar() : `<div class="bar unmeasured"><span></span></div>`}</div>`
+  }
+  const drawn = { words: "", segments: `<div class="segments" aria-hidden="true">${steps.map(segment).join("")}</div>`, climb: climb(now) }[state.overall]
+  return `${drawn}<p class="muted">${words}</p>`
+}
+
+function hero({ step }) {
+  if (state.current !== "hero" || !step || isWaiting()) return ""
+  return `<div class="hero ${state.moment}">${step.items && state.percent ? `<div class="percent">${live("percent")}</div>` : ""}
+    <div class="title">${step.title}</div>${step.items ? currentDetail(step) : `<p class="muted small">${live("elapsed")}</p>`}</div>`
+}
+
+const SNAPSHOT = `<span class="filename">altitude-v${OLD_VERSION}-2026-12-24-1402.db</span>`
+const PG_DUMP = "pg_dump --format=custom --file=altitude.dump altitude"
+
+function signInForm(button, extra = "") {
+  return `<form data-start>${extra}
+    ${state.moment === "refused" ? `<p class="refusal" role="alert">The upgrade did not start. Check your email or username and your password. Only an Admin can start it.</p>` : ""}
+    <div class="fields"><div><label for="login">Email or username</label><input id="login" autocomplete="off" spellcheck="false"></div>
+    <div><label for="password">Password</label><input id="password" type="password" autocomplete="off"></div></div>
+    <button type="submit" class="action-button primary">${button}</button></form>`
+}
+
+function waitingAct() {
+  const isSqlite = state.db === "sqlite"
+  const undo = `The upgrade can only be undone by restoring a backup. ${isSqlite
+    ? "Step 1 saves a copy of the database. Your photos are not included in it."
+    : "It does not back up a PostgreSQL database, so make a backup before you start."}`
+  const backup = `<div class="backup"><p>For example, with this command:</p>
+    <div class="command"><code>${PG_DUMP}</code><button type="button" class="action-button tiny" data-copy-command>Copy</button></div>
+    <label class="tick"><input type="checkbox" id="backedUp" required> I have a backup of the database</label></div>`
+  return `<div class="notes"><p>Some steps show the time left while they run. Upgrading large Libraries can take hours.</p>
+    ${state.undo === "notice" ? notice(undo) : `<p>${undo}</p>`}</div>${signInForm("Start upgrade", isSqlite ? "" : backup)}`
+}
+
+function failedAct({ index }) {
+  const isCopy = state.db === "sqlite" && index === 0
+  const wayBack = isCopy ? "Nothing was changed. You can start the previous version of Altitude without restoring anything."
+    : `Restore ${state.db === "sqlite" ? `the copy of the database saved in step 1, ${SNAPSHOT},` : "your backup of the database,"} then start the previous version of Altitude.`
+  return `<div class="way"><h2>Try again</h2><p class="muted">${isCopy ? "The upgrade will start again from the first step." : "The upgrade will continue from where it stopped."}</p>${signInForm("Try again")}</div>
+    <div class="way"><h2>Or go back</h2><p class="muted">${wayBack}</p></div>`
+}
+
+const VIEWS = {
+  waiting: () => ({ title: "Altitude needs to upgrade its database", text: "Altitude is unavailable until the upgrade is done. An Admin can start the upgrade here.", act: waitingAct() }),
+  running: () => ({ title: "Upgrading the database", text: "You can close this page. The upgrade continues on the server.", act: `<p class="muted small">Started at 14:02</p>` }),
+  offline: () => ({ title: "Upgrading the database", notice: notice("Connection lost. Reconnecting… The progress below may be out of date."), act: `<p class="muted small">Started at 14:02</p>` }),
+  failed: (now) => ({ title: "The upgrade stopped", notice: notice(`Step ${now.index + 1}, “${now.step.title}”, failed. ${now.index ? "Finished work is saved. " : ""}See the server log for the reason.`, "error"), act: failedAct(now) }),
+  starting: ({ steps }) => ({ title: "Starting Altitude", text: "The upgrade is done. The login page will open automatically.", act: `<p class="muted small">Started at 14:02 · Took ${duration(steps.reduce((sum, step) => sum + step.seconds, 0))}</p>` }),
+}
+VIEWS.refused = VIEWS.waiting
+
+function loginPage() {
+  return `<main>${brand()}<form id="loginForm"><div class="fields"><div><label for="login">Email or username</label><input id="login" autocomplete="off"></div>
+    <div><label for="password">Password</label><input id="password" type="password" autocomplete="off"></div></div><button type="submit" class="action-button primary">Log in</button></form></main>`
+}
+
+function upgradePage(now) {
+  const view = VIEWS[state.moment](now)
+  const isOnScene = state.backdrop === "flight"
+  return `<main class="${isWaiting() ? "waiting" : ""}">${isOnScene ? "" : brand()}<div class="sheet">
+    <div class="lead">${isOnScene ? brand() : ""}<h1>${view.title}</h1>${view.text ? `<p>${view.text}</p>` : ""}${view.notice ?? ""}</div>
+    <div class="now">${overall(now)}${hero(now)}</div>
+    <div class="plan">${stepList(now)}</div>
+    <div class="act">${view.act}</div></div></main>`
+}
+
+/* ---------- rendering: the page is built again only when more than the counts change ---------- */
+let drawnFor = ""
+
+function renderSite() {
+  const now = progress()
+  const site = document.getElementById("site")
+  const { at, playing, speed, notes, tab, ...shape } = state
+  const wanted = JSON.stringify([shape, now.index])
+  if (wanted !== drawnFor) {
+    const kept = ["login", "password"].map((id) => [id, document.getElementById(id)?.value ?? ""])
+    drawnFor = wanted
+    for (const key of ["layout", "backdrop", "steps", "current"]) site.dataset[key] = state[key]
+    site.style.colorScheme = state.theme
+    site.style.setProperty("--width", state.width)
+    site.style.setProperty("--bar", state.bar)
+    site.innerHTML = state.moment === "login" ? loginPage() : upgradePage(now)
+    if (isWaiting() || state.moment === "failed") kept.forEach(([id, value]) => { document.getElementById(id).value = value })
+    document.getElementById("browser").dataset.screen = state.screen
+    showFlight(state.backdrop === "flight" && state.moment !== "login")
+  }
+  renderCounts(now, site)
+  document.getElementById("tabTitle").textContent = tabTitle(now)
+}
+
+function renderCounts(now, site) {
+  const { step, steps, index, elapsed, done, share } = now
+  if (step && !isWaiting()) {
+    const values = {
+      count: () => `${number(done)} of ${number(step.items)}`, percent: () => `${Math.floor(share * 100)}%`,
+      elapsed: () => duration(elapsed), left: () => (state.moment === "running" ? timeLeft(now) : ""),
+    }
+    site.querySelectorAll("[data-live]").forEach((el) => { el.textContent = values[el.dataset.live]() })
+    site.querySelectorAll("[data-share]").forEach((el) => { el.style.width = `${share * 100}%` })
+  }
+  const craft = site.querySelector("[data-craft]")
+  if (craft) {
+    const points = climbPoints(steps)
+    const [from, to] = [points[isWaiting() ? 0 : index], points[index + 1]]
+    const along = isWaiting() || !to ? 0 : share ?? 0
+    const [dx, dy] = to ? [to[0] - from[0], to[1] - from[1]] : [1, 0]
+    const [x, y] = [from[0] + dx * along, from[1] + dy * along]
+    const heading = 90 + (Math.atan2(dy, dx) * 180) / Math.PI
+    craft.setAttribute("transform", `translate(${x} ${y}) rotate(${heading})`)
+    site.querySelector("[data-flown]").setAttribute("width", x)
+  }
+}
+
+function tabTitle({ step, steps, index, share }) {
+  if (state.moment === "login") return "Log in · Altitude"
+  if (state.tab === "plain") return "Database upgrade · Altitude"
+  const stepOf = () => `${share === null ? "" : `${Math.floor(share * 100)}% · `}Step ${index + 1} of ${steps.length} · Altitude`
+  return { running: stepOf, failed: () => "Upgrade stopped · Altitude", offline: () => "Reconnecting · Altitude", starting: () => "Starting · Altitude" }[state.moment]?.() ?? "Upgrade needed · Altitude"
+}
+
+/* ---------- the scene of the Setup page, drawn by its own Worker ---------- */
+let flight = null
+function showFlight(isShown) {
+  const canvas = document.getElementById("flight")
+  canvas.hidden = !isShown
+  if (!isShown && !flight) return
+  if (!flight) {
+    const rgb = (hex) => hex.match(/\w\w/g).map((part) => parseInt(part, 16))
+    const palette = {
+      fields: ["3f5a3a", "5a6b3c", "7a6a3c", "8a7a4a", "5c4a3a", "4a5a4a"].map(rgb), fieldEdge: rgb("161616"), road: rgb("767474"),
+      cloud: rgb("ffffff"), cloudShadow: rgb("000000"), jet: rgb("efeeee"), jetOutline: rgb("363636"),
+      lightLeft: rgb("f88a81"), lightRight: rgb("87d575"), strobe: rgb("f7f8fa"),
+    }
+    const { width, height } = canvas.getBoundingClientRect()
+    const offscreen = canvas.transferControlToOffscreen()
+    flight = new Worker(URL.createObjectURL(new Blob([document.getElementById("flightWorker").textContent], { type: "text/javascript" })))
+    flight.postMessage({ type: "init", canvas: offscreen, width, height, dpr: devicePixelRatio, palette, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches, hidden: false }, [offscreen])
+    new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width) flight.postMessage({ type: "resize", width, height, dpr: devicePixelRatio })
+    }).observe(canvas)
+  }
+  flight.postMessage({ type: "visible", hidden: !isShown })
+}
+
+/* ---------- playing the upgrade ---------- */
+let lastFrame = 0
+let opening = 0
+
+function go(moment, changes = {}) {
+  clearTimeout(opening)
+  Object.assign(state, { moment, playing: false }, changes)
+  render()
+}
+function play() {
+  const isResumable = ["running", "failed", "offline"].includes(state.moment) && state.at < plannedSteps().length
+  go("running", { playing: true, at: isResumable ? state.at : 0 })
+  lastFrame = performance.now()
+  requestAnimationFrame(tick)
+}
+function tick(time) {
+  if (!state.playing) return
+  const { step, steps } = progress()
+  state.at += (time - lastFrame) / 1000 / (state.speed === "fast" ? 6 : step.seconds)
+  lastFrame = time
+  if (state.at >= steps.length) {
+    go("starting", { at: steps.length })
+    opening = setTimeout(() => go("login"), 3000)
+    return
+  }
+  renderSite()
+  syncPlayback()
+  requestAnimationFrame(tick)
+}
+
+document.getElementById("site").addEventListener("submit", (event) => {
+  event.preventDefault()
+  if (!event.target.matches("[data-start]")) return
+  const password = document.getElementById("password")
+  if (password.value !== "wrong" || !isWaiting()) { play(); return }
+  password.value = ""
+  go("refused")
+  document.getElementById("password").focus()
+})
+document.getElementById("site").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-copy-command]")
+  if (btn) copyText(btn, PG_DUMP, document.querySelector(".command code"))
+})
+
+/* ---------- controls ---------- */
+const typed = (text) => ({ true: true, false: false })[text] ?? (/^\d+$/.test(text) ? Number(text) : text)
+
+function buildControls() {
+  document.getElementById("controls").innerHTML = CONTROLS.map(([title, items]) => `<section><h2>${title}</h2>${items.map((item) => {
+    const hint = item.hint ? `<div class="hint">${item.hint}</div>` : ""
+    if (item.options) {
+      const buttons = Object.entries(item.options).map(([value, label]) => `<button type="button" data-set="${item.key}" data-value="${value}">${label}</button>`)
+      return `<div class="ctl"><span class="lbl">${item.label}</span><div class="seg">${buttons.join("")}</div>${hint}</div>`
+    }
+    return `<div class="ctl"><label class="lbl" for="r-${item.key}">${item.label}</label><div class="range"><input type="range" id="r-${item.key}" data-range="${item.key}" min="${item.min}" max="${item.max}"><output id="o-${item.key}"></output></div>${hint}</div>`
+  }).join("")}</section>`).join("") +
+    `<section><h2>Anything else</h2><textarea id="notes" aria-label="Anything else" placeholder="Describe any change the controls do not cover"></textarea></section>`
+
+  document.querySelectorAll("[data-set]").forEach((el) => { el.onclick = () => change(el.dataset.set, typed(el.dataset.value)) })
+  document.querySelectorAll("[data-range]").forEach((el) => { el.oninput = () => change(el.dataset.range, Number(el.value)) })
+  document.getElementById("notes").oninput = (event) => { state.notes = event.target.value; renderPrompt() }
+
+  document.getElementById("moments").innerHTML = Object.entries(MOMENTS).map(([value, label]) => `<button type="button" data-moment="${value}">${label}</button>`).join("")
+  document.querySelectorAll("[data-moment]").forEach((el) => {
+    el.onclick = () => {
+      const moment = el.dataset.moment
+      const count = plannedSteps().length
+      const isUnderWay = ["running", "failed", "offline"].includes(moment)
+      const hasPlace = state.at > 0 && state.at < count
+      go(moment, isUnderWay && !hasPlace ? { at: count > 3 ? 2.43 : 1.43 } : {})
+    }
+  })
+  document.getElementById("play").onclick = () => (state.playing ? go("running") : play())
+  document.getElementById("scrub").oninput = (event) => {
+    const at = Math.min(Number(event.target.value) * plannedSteps().length, plannedSteps().length - 0.001)
+    go(["failed", "offline"].includes(state.moment) ? state.moment : "running", { at })
+  }
+
+  Object.entries(PRESETS).forEach(([name, values]) => {
+    const btn = document.createElement("button")
+    btn.type = "button"
+    btn.className = "pbtn"
+    btn.textContent = name
+    btn.dataset.preset = name
+    btn.onclick = () => { Object.assign(state, DESIGN, values, { notes: state.notes }); render() }
+    document.getElementById("presets").append(btn)
+  })
+}
+
+function change(key, value) {
+  state[key] = value
+  // A shorter plan may end before the position shown
+  state.at = Math.min(state.at, plannedSteps().length - 0.001)
+  render()
+}
+
+function syncPlayback() {
+  document.getElementById("play").textContent = state.playing ? "Pause" : "Play"
+  const isDone = ["starting", "login"].includes(state.moment)
+  document.getElementById("scrub").value = isWaiting() ? 0 : isDone ? 1 : state.at / plannedSteps().length
+}
+
+function syncControls() {
+  document.querySelectorAll("[data-set]").forEach((el) => el.setAttribute("aria-pressed", String(state[el.dataset.set] === typed(el.dataset.value))))
+  document.querySelectorAll("[data-moment]").forEach((el) => el.setAttribute("aria-pressed", String(el.dataset.moment === state.moment)))
+  document.querySelectorAll("[data-range]").forEach((el) => {
+    el.value = state[el.dataset.range]
+    document.getElementById(`o-${el.dataset.range}`).textContent = state[el.dataset.range]
+  })
+  document.querySelectorAll("[data-preset]").forEach((el) => {
+    const wanted = { ...DESIGN, ...PRESETS[el.dataset.preset] }
+    el.classList.toggle("on", Object.keys(DESIGN).every((key) => key === "notes" || state[key] === wanted[key]))
+  })
+  syncPlayback()
+}
+
+/* ---------- prompt ---------- */
+const SAYS = {
+  layout: {
+    split: "lay the page out in two columns: the status and the form on the left, the steps on the right. Stack them in a narrow window",
+    page: () => state.backdrop === "flight" ? "start the card at the top of the page, with a larger title" : "drop the card: lay the page out as a column under the brand, from the top, with a larger title",
+  },
+  backdrop: { flight: "put the Setup page’s flight scene behind the card, with the card frosted and the brand inside it" },
+  steps: { timeline: "draw the steps as a timeline: each step’s circle is joined to the next by a line that fills as steps finish" },
+  finished: { folded: "once more than one step is finished, fold the finished ones into one line that opens to show them, with their total time" },
+  grouped: { true: "group the steps under a heading for each database version" },
+  overall: {
+    segments: "above “Step 3 of 5”, show one bar segment per step, all the same width, because a step’s length is not known before it runs",
+    climb: "above “Step 3 of 5”, draw the upgrade as a climb: a rising line with a point for each step. A small craft moves along the current step’s part of the line as its count rises, and the line behind it is filled. If a step has no count, the craft waits at the start of that part",
+  },
+  current: {
+    panel: "tint the current step’s row in the accent color, or in the error color once it fails",
+    hero: "show the current step large above the list, with its bar, count and time left, and only mark it in the list",
+  },
+  percent: { true: "show the current step’s percentage if the step counts items" },
+  undo: { notice: "show the text about undoing the upgrade in a warning notice" },
+  tab: { plain: "keep the browser tab title the same throughout, without the step or percentage" },
+}
+
+function renderPrompt() {
+  const changes = Object.entries(SAYS).map(([key, says]) => says[state[key]]).filter(Boolean).map((says) => (typeof says === "function" ? says() : says))
+  if (state.width !== DESIGN.width) changes.push(`make the ${state.layout === "split" ? "columns" : state.layout === "page" ? "column" : "card"} ${state.layout === "split" ? `${Math.round(state.width * 1.6)}rem wide together` : `${state.width}rem wide`}`)
+  if (state.bar !== DESIGN.bar) changes.push(`make the bars ${state.bar}px high`)
+  const asked = "Update the screen in plans/todo/database-migrations.md to match plans/todo/database-migrations-playground.html"
+  const look = changes.length ? `${asked}, starting from its “As sketched” look, with these changes:\n${changes.map((text) => `- ${text}`).join("\n")}` : `${asked}, in its “As sketched” look.`
+  document.getElementById("prompt").textContent = `${look}${state.notes.trim() ? `\nAlso: ${state.notes.trim()}` : ""}`
+}
+
+async function copyText(btn, text, source) {
+  const label = btn.textContent
+  try {
+    await navigator.clipboard.writeText(text)
+    btn.textContent = "Copied!"
+  } catch {
+    getSelection().selectAllChildren(source)
+    btn.textContent = "Selected: press ⌘C"
+  }
+  setTimeout(() => { btn.textContent = label }, 1400)
+}
+document.getElementById("copy").onclick = (event) => copyText(event.currentTarget, document.getElementById("prompt").textContent, document.getElementById("prompt"))
+
+function render() {
+  renderSite()
+  syncControls()
+  renderPrompt()
+}
+
+buildControls()
+render()
+</script>
+</body>
+</html>

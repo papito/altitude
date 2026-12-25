@@ -2232,6 +2232,132 @@ files cannot be reached, an error: "This Library’s files can’t be reached ri
 
 **Under the form, on a refused login:** "Wrong email, username or password"
 
+### Database upgrade
+
+While the server’s database is behind, and until the app is ready, every address shows this page.
+
+`{x}` is a step's number, `{title}` its title, and `{duration}` a length of time, such as "41 s", "1 min 20 s",
+"12 min" or "1 h 5 min".
+
+#### Waiting for an Admin
+
+**Title:** Altitude needs to upgrade its database
+
+> Altitude is unavailable until the upgrade is done. An Admin can start the upgrade here.
+>
+> {n} assets · {n} steps
+>
+> Some steps show the time left while they run. Upgrading large Libraries can take hours.
+
+For one, use "1 asset" or "1 step".
+
+**A warning notice:**
+- On SQLite: "The upgrade can only be undone by restoring a backup. Step 1 saves a copy of the database. Your photos are
+  not included in it."
+- On PostgreSQL: "The upgrade can only be undone by restoring a backup. The upgrade does not back up a PostgreSQL
+  database, so make a backup before you start."
+
+**In the form, on PostgreSQL only:**
+- "For example, with this command:", then `pg_dump --format=custom --file=altitude.dump altitude`
+- On the Copy button, for 2 seconds after a click: "Copied" or "Copy failed". Either way the command stays selected
+- The box to check: "I have a backup of the database"
+
+**In the form, on a refused start:**
+- The login is not an active Admin’s, or the password is wrong, also on Try again: "The upgrade did not start. Check your
+  email or username and your password. Only an Admin can start it."
+- On PostgreSQL, "I have a backup of the database" is not checked: "The upgrade did not start. Confirm that you have a
+  backup of the database."
+
+#### Upgrading
+
+**Title:** Upgrading the database
+
+> You can close this page. The upgrade continues on the server.
+>
+> Step {x} of {n}
+>
+> Started at {time}
+
+- For a moment after the last step, in place of its number: "{n} steps finished", or "1 step finished".
+- Where it started on an earlier day: "Started on {date and time}". Nothing is said of the start until a step has begun.
+
+#### The upgrade failed
+
+**Title:** The upgrade stopped
+
+**An error notice:**
+- A step failed: "Step {x}, “{title}”, failed. Finished work is saved. See the server log for the reason."
+- The first step failed, and had saved nothing: "Step 1, “{title}”, failed. See the server log for the reason." On SQLite
+  that step is the copy: "Step 1, “Save a copy of the database”, failed. See the server log for the reason."
+- It stopped between two steps or after the last: "Finished work is saved. See the server log for the reason."
+- It stopped before the first step, or the steps are not known: "See the server log for the reason."
+
+**Under it:** "Step {x} of {n}", the step that failed or was next. After the last step: "{n} steps finished", or "1 step
+finished".
+
+**Under Try again:** "The upgrade will continue from where it stopped."
+
+**Under Or go back:**
+- On SQLite: "Restore the copy of the database saved in step 1, {file name}, then start the previous version of Altitude."
+  Where the steps are not known, or the copy is no longer beside the database: "Restore the copy of the database, if step 1
+  saved one, then start the previous version of Altitude."
+- On PostgreSQL: "Restore your backup of the database, then start the previous version of Altitude."
+
+**On SQLite, where step 1 failed or never started**, so there is no copy of the database:
+- Under Try again: "The upgrade will start again from the first step."
+- Under Or go back: "Nothing was changed. You can start the previous version of Altitude without restoring anything."
+
+#### Starting the app
+
+**Title:** Starting Altitude
+
+> The upgrade is done. The login page will open automatically.
+>
+> {n} steps finished
+>
+> Started at {time} · Took {duration}
+
+- For one, use "1 step finished".
+- Where it started on an earlier day: "Started on {date and time} · Took {duration}".
+- " · Took {duration}" is left out where the page missed the end of the last step.
+
+#### The connection is lost
+
+In any state, a warning notice after 5 seconds without a connection: "Connection lost. Reconnecting… This page may be out
+of date." During the upgrade it replaces "You can close this page. The upgrade continues on the server."
+
+#### The steps
+
+- Over the copy of the database, on SQLite only: "Preparation". Over the steps of each version: "Database version {n}".
+- The copy: "Save a copy of the database". The other titles, and the line that some have under them, come from the
+  [registry of versions](../../altitude/src/altitude/core/service/migration/Migrations.scala).
+- Beside a title: "{duration}" for a finished step, or so far for a step under way that counts no items; "Failed".
+- Under a step that counts items, while it is under way or failed: "{done} of {total}".
+- Beside the count, while the step is under way and once its speed is known: "Less than a minute left in this step" ·
+  "About {n} minutes left in this step" · "About {n} hours left in this step" · "About {n} hours {m} minutes left in this
+  step". For one, use "1 minute" or "1 hour".
+
+#### The browser tab
+
+| When | Title |
+|---|---|
+| Until the page has loaded, and during the upgrade while the steps are not known | "Database upgrade · Altitude" |
+| Waiting for an Admin | "Upgrade needed · Altitude" |
+| Upgrading | "Step {x} of {n} · Altitude", or "{p}% · Step {x} of {n} · Altitude" for a step that counts items |
+| Upgrading, for a moment after the last step | "{n} steps finished · Altitude" or "1 step finished · Altitude" |
+| Failed | "Upgrade stopped · Altitude" |
+| Starting the app | "Starting · Altitude" |
+| Connection lost, in any state | "Reconnecting · Altitude" |
+
+#### What a screen reader is told of the upgrade
+
+- As a step starts: "Step {x} of {n}: {title}"
+- On a failure: "The upgrade stopped. ", then the text of the error notice
+- At the end: "The upgrade is done. Altitude is starting."
+- As the connection is lost: "Connection lost. Reconnecting…"
+- After Copy: "Command copied" · "Copy failed. Copy the selected command manually."
+- A step's icon is read aloud as "Finished", "In progress", "Failed" or "Connection lost".
+
 ### Setup
 
 **Above the form, when a submission fails:**

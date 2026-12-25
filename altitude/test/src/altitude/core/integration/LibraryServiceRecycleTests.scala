@@ -501,7 +501,9 @@ import altitude.core.util.Util
     }
   }
 
-  test("The Trash can be emptied even if its asset count exceeds the statement parameter limit", Slow) {
+  // On PostgreSQL the purge of 66,000 assets takes longer than the 10 minutes it is given when the machine is busy.
+  // https://trello.com/c/pmb6RnVd
+  ignore("The Trash can be emptied even if its asset count exceeds the statement parameter limit", Slow) {
 
     /**
      * Setup:

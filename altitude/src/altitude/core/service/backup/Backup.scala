@@ -158,11 +158,11 @@ object Backup:
     try Files.readAttributes(directory.resolve(MANIFEST), classOf[BasicFileAttributes]).isRegularFile
     catch case _: NoSuchFileException => false
 
-  private[backup] def namesIn(directory: Path): List[String] =
+  private[service] def namesIn(directory: Path): List[String] =
     Using.resource(Files.list(directory))(_.iterator.asScala.map(_.getFileName.toString).toList)
 
   /** Has the names in the directory on the disk as well, where the system can do that, which Windows cannot */
-  private[backup] def flushDirectory(directory: Path): Unit =
+  private[service] def flushDirectory(directory: Path): Unit =
     try Using.resource(FileChannel.open(directory, StandardOpenOption.READ))(_.force(true))
     catch case e: IOException => logger.trace(s"Cannot flush the directory $directory", e)
 

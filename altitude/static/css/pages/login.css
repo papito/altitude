@@ -1,25 +1,24 @@
 /* Scoped to the body's class at zero specificity, since the bundle applies on every page; body:where(), as in
-   setup.css, to replace core.css's body grid of nav, content and footer */
-body:where(.login) {
+   setup.css, to replace core.css's body grid of nav, content and footer. The migration page has the same frame, brand,
+   card and fields, whose rules are here */
+body:where(.login, .migration) {
   grid-template-rows: 1fr;
   place-items: center;
 }
 
-:where(body.login) main {
+:where(body:is(.login, .migration)) main {
   display: grid;
   justify-items: center;
   row-gap: var(--space-7);
+  padding-block: var(--space-8);
 }
 
 /* The nav's brand at the size of a page's title */
-:where(body.login) .brand a {
+:where(body:is(.login, .migration)) .brand a {
   font-size: var(--font-size-display);
 }
 
-#loginForm {
-  display: grid;
-  row-gap: var(--space-6);
-  width: var(--login-form-width);
+#loginForm, #upgrade {
   max-width: calc(100vw - 2 * var(--viewport-gap));
   padding: var(--modal-content-padding);
   border: var(--border-hairline) var(--popover-border-color);
@@ -28,10 +27,16 @@ body:where(.login) {
   box-shadow: var(--sheen-shadow), var(--float-shadow);
 }
 
-#loginForm input {
+#loginForm {
+  display: grid;
+  row-gap: var(--space-6);
+  width: var(--login-form-width);
+}
+
+#loginForm input, #startForm .fields input {
   width: 100%;
 }
 
-#loginForm button {
+:is(#loginForm, #startForm) > button {
   justify-self: end;
 }

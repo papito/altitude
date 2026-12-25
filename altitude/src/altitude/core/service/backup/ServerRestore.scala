@@ -36,7 +36,7 @@ import altitude.core.Altitude
 import altitude.core.BackupException
 import altitude.core.Const
 import altitude.core.models.BackupFormat
-import altitude.core.service.MigrationService
+import altitude.core.service.migration.MigrationService
 import altitude.core.transactions.TransactionManager
 import altitude.core.transactions.TransactionManager.rowsOf
 import altitude.core.util.RelPath

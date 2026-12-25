@@ -207,6 +207,12 @@ object Urls:
     val delete: InLibrary = InLibrary("/htmx/location/r/:repoId")
     val assets: InLibrary = InLibrary("/htmx/location/r/:repoId/assets")
 
+  /** What `MigrationApp` alone answers */
+  object Migration:
+    /** The Start form's submit */
+    val start: Fixed = Fixed("/migration/start")
+    val feed: Fixed = Fixed("/migration/feed")
+
   object Nav:
     val reload: InLibrary = InLibrary("/htmx/nav/r/:repoId")
 

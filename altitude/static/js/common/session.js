@@ -11,8 +11,16 @@ export function isUnauthorized(status) {
     return status === UNAUTHORIZED
 }
 
-/** Returns to this page's path and query, never a partial's */
+/**
+ * Returns to this page's path and query, never a partial's. The migration page can be open at the login's own address, which
+ * already says where to return.
+ */
 export function goToLogin() {
-    const here = window.location.pathname + window.location.search
-    window.location.assign(`/login?redirect=${encodeURIComponent(here)}`)
+    const { pathname, search } = window.location
+    const here = pathname + search
+    window.location.assign(
+        pathname === "/login"
+            ? here
+            : `/login?redirect=${encodeURIComponent(here)}`,
+    )
 }

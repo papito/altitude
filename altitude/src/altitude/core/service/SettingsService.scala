@@ -61,7 +61,7 @@ class SettingsService(app: Altitude):
 
   def atStartup: Settings = startup.get.getOrElse(throw IllegalStateException("The settings are not loaded"))
 
-  /** The Server settings, or nothing before the first load, which the migration of a fresh database runs ahead of */
+  /** The Server settings, or nothing before the first load, which comes after a fresh database gets its schema */
   def serverIfLoaded: Option[ServerSettings] = state.get.map(_.defaults.server)
 
   def server: ServerSettings = defaults.server
