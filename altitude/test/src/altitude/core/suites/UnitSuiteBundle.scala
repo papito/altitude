@@ -13,7 +13,7 @@ class UnitSuiteBundle extends AllUnitTestSuites with BeforeAndAfterAll {
     println("UNIT TESTS")
     println("@@@@@@@@@@\n")
 
-    // `App.altitude` starts the server at its first use, on the database that an earlier bundle may have left in this process
+    // `App.altitude` starts the server at its first use, with a database and the models, which no unit test may depend on
     App.newMigrationService = (_, _) => throw IllegalStateException("A unit test asked for App.altitude, which starts the server")
   }
 
