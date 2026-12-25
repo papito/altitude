@@ -2089,7 +2089,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **Footer:** "1 frame marked for Trash belongs to an album or Location." · "{n} frames marked for Trash belong to an album or Location."
 
-**After a Resolve:** "Kept {1 frame / n frames}, trashed {1 frame / n frames}"
+**After a Resolve:** "Kept {1 frame / n frames}, trashed {1 frame / n frames}". After a Stack: "Stacked {n} frames under {file name}"
 
 **Where a set cannot be read:** "Couldn’t load frames.", with Try again.
 
@@ -2097,7 +2097,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue: {error}" Among the
 `{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "Undo is no longer available." · "A frame
-marked Keep is no longer available."
+marked Keep is no longer available.", and those of a refused Stack (part 1)
 
 ## 8. Import
 
@@ -2429,6 +2429,6 @@ sentence as the label. For a customizable shortcut, Change shortcut shows the fu
   "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."
 - Crop tool: "Switches crop orientation"
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" ·
-  "Keeps selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" ·
+  "Keeps selected frames and recycles the rest" · "Stacks all frames under the focused one" · "Recycles the focused Bundle and preserves marked frames" ·
   "Zooms the Loupe in" · "Zooms the Loupe out" ·
   "Moves focus in the Sequence rail"

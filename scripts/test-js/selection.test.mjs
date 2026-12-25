@@ -811,8 +811,12 @@ test("The Triage button counts what it would move: picked assets, or all matches
     const button = sortOutOfTriage()
     assert.equal(button.countLabel, "1234")
 
+    const stack = cell("A")
+    stack.thumbnailEl.dataset.stackSize = "5"
+    show(stack)
     selection().select("A")
-    assert.equal(button.countLabel, "1")
+    assert.equal(button.countLabel, "1 +4")
+    assert.equal(sortOffered(), "Move 1 +4 selected out of Triage")
 
     selection().selectAll()
     selection().toggleExclusion("A")

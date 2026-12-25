@@ -32,6 +32,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new StackSearchTests(testApp),
     new StackOperationsTests(testApp),
     new StackExternalTests(testApp),
+    new StackCurationTests(testApp),
     new CurationServiceTests(testApp),
     new FolderServiceTests(testApp),
     new AlbumServiceTests(testApp),

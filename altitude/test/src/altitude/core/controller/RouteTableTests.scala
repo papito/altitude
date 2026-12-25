@@ -1025,6 +1025,19 @@ import altitude.core.util.Sha256
           )
         )
     }.needs(Permission.CurateOwn, Permission.CurateAll),
+    probed(POST, "/api/curation/r/:repoId/stack") {
+      fx =>
+        List(
+          Probe(
+            404,
+            body = json(
+              Api.Field.Stack.PRIMARY_ID -> fx.myAsset,
+              Api.Field.ASSET_IDS -> ids(fx.myAsset, fx.frames.head),
+              Api.Field.Curation.SEQUENCE_ID -> fx.sequence)
+          ),
+          Probe(404, body = json(Api.Field.Stack.PRIMARY_ID -> fx.frames.head, Api.Field.ASSET_IDS -> ids(fx.frames*)))
+        )
+    }.needs(Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/api/curation/r/:repoId/recycle") {
       fx =>
         List(

@@ -34,9 +34,19 @@ class CurationController extends BaseController:
   def resolve(repoId: String)(using request: Request): Response[String] =
     answeringJson {
       val jsonIn = unscrubbedJson.get
-      val sequenceId = Option.unless(jsonIn.value.get(fields.SEQUENCE_ID).forall(_.isNull))(uuidOf(jsonIn, fields.SEQUENCE_ID))
       val (keepIds, recycleIds) = (uuidsOf(jsonIn, fields.KEEP_IDS), uuidsOf(jsonIn, fields.RECYCLE_IDS))
-      outcomeResponse(App.altitude.service.curation.resolve(keepIds, recycleIds, sequenceId))
+      outcomeResponse(App.altitude.service.curation.resolve(keepIds, recycleIds, sequenceIn(jsonIn)))
+    }
+
+  /** Keeps every frame of the set and stacks them under the primary, one of them. Answers and names the set as [[resolve]] does */
+  @requireLogin()
+  @requirePermission(Permission.CurateOwn, Permission.CurateAll)
+  @cask.post(f"/$prefix/r/:repoId/stack")
+  def stackSet(repoId: String)(using request: Request): Response[String] =
+    answeringJson {
+      val jsonIn = unscrubbedJson.get
+      val (primaryId, assetIds) = (uuidOf(jsonIn, Api.Field.Stack.PRIMARY_ID), uuidsOf(jsonIn, Api.Field.ASSET_IDS))
+      outcomeResponse(App.altitude.service.curation.stack(primaryId, assetIds, sequenceIn(jsonIn)))
     }
 
   /**
@@ -52,8 +62,8 @@ class CurationController extends BaseController:
     }
 
   /**
-   * The Undo of a `resolve` or a `recycle`, the one it answered; a duplicate left in the trash is reported as a restore does. An
-   * Undo that is not one is refused as no longer valid, as an expired one is.
+   * The Undo of a `resolve`, a `stack` or a `recycle`, the one it answered; a duplicate left in the trash is reported as a
+   * restore does. An Undo that is not one is refused as no longer valid, as an expired one is.
    */
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
@@ -66,6 +76,10 @@ class CurationController extends BaseController:
         .getOrElse(throw ValidationException(s"Expected ${fields.UNDO}, the Undo an outcome answered"))
       restoreResponse(App.altitude.service.curation.reopen(undo))
     }
+
+  /** The Sequence a set was read as, none for a selection's */
+  private def sequenceIn(jsonIn: ujson.Obj): Option[String] =
+    Option.unless(jsonIn.value.get(fields.SEQUENCE_ID).forall(_.isNull))(uuidOf(jsonIn, fields.SEQUENCE_ID))
 
   private def outcomeResponse(outcome: CurationOutcome): Response[String] =
     jsonResponse(

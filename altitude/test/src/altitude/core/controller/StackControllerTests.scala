@@ -109,6 +109,61 @@ import altitude.core.util.BatchOp
     }
   }
 
+  test("A Curation set is stacked over the API, and the Undo it answers ends the Stack") {
+
+    /**
+     * Setup:
+     *
+     * Two triaged assets of no Sequence, compared as a selection, and a sorted asset.
+     *
+     * Assertions:
+     *
+     * The answer names no Sequence and nothing recycled, and the assets are stacked under the primary named. A reopen with the
+     * Undo leaves them apart.
+     *
+     * Edge cases:
+     *
+     * A primary that is no frame of the set is a JSON 400, and nothing is stacked.
+     */
+    testContext.persistRepository()
+    login()
+    val List(a, b) = insert(2, isTriaged = true)
+    val outside = insert(1).head
+
+    withServer(App) {
+      host =>
+        val curation = Api.Field.Curation
+        def curate(path: String, body: (String, ujson.Value)*): (Int, ujson.Value) = {
+          val answer = requests.post(
+            s"$host/api/curation/r/${testContext.repository.persistedId}/$path",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj.from(body)),
+            cookies = testContext.cookies,
+            check = false
+          )
+          (answer.statusCode, ujson.read(answer.text()))
+        }
+        def stackOf(asset: Asset): Option[List[String]] =
+          testApp.service.stack.stackOf(testApp.service.asset.getById(asset.persistedId)).map(_.assetIds)
+        def stackUnder(primary: Asset) =
+          curate(
+            "stack",
+            Name.PRIMARY_ID -> primary.persistedId,
+            Api.Field.ASSET_IDS -> ids(a, b),
+            curation.SEQUENCE_ID -> ujson.Null)
+
+        stackUnder(outside)._1 shouldBe 400
+        stackOf(a) shouldBe None
+
+        val (status, outcome) = stackUnder(b)
+        (status, outcome(curation.RECYCLED).arr.size, outcome(curation.SEQUENCE_OF).obj.size) shouldBe (200, 0, 0)
+        stackOf(a) shouldBe Some(List(b, a).map(_.persistedId))
+
+        curate("reopen", curation.UNDO -> outcome(curation.UNDO))._1 shouldBe 200
+        stackOf(a) shouldBe None
+    }
+  }
+
   test("Asset detail names the Stack of each of its assets, and offers its changes to whoever may make them") {
 
     /**

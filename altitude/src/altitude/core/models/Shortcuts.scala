@@ -79,6 +79,7 @@ object Shortcuts:
     val PIN = "pin"
     val RESOLVE = "resolve"
     val KEEP_ALL = "keep-all"
+    val STACK_SET = "stack-set"
     val RECYCLE_BUNDLE = "recycle-bundle"
     val HISTOGRAM = "histogram"
     val LOUPE = "loupe"
@@ -148,6 +149,7 @@ object Shortcuts:
     Shortcut(Id.PIN, Curation, "Pins the focused frame and moves to the next", "space"),
     Shortcut(Id.RESOLVE, Curation, "Keeps selected frames and recycles the rest", "enter"),
     Shortcut(Id.KEEP_ALL, Curation, "Keep all", "a"),
+    Shortcut(Id.STACK_SET, Curation, "Stacks all frames under the focused one", "s"),
     Shortcut(Id.RECYCLE_BUNDLE, Curation, "Recycles the focused Bundle and preserves marked frames", "r"),
     Shortcut(Id.HISTOGRAM, Curation, "Shows or hides the Histogram", "h"),
     Shortcut(Id.LOUPE, Curation, "Shows or hides the Loupe", "l"),
