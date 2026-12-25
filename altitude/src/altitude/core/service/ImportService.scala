@@ -52,6 +52,10 @@ object ImportService:
   // Where the asset a duplicate matches is, when it is in no folder below the root
   private val TRIAGE = "Triage"
   private val TOP_LEVEL = "Top level"
+
+  /** Where the files of an import with no destination land, as the Import page says it */
+  def placeOfNoDestination(hasTriage: Boolean): String = if hasTriage then TRIAGE else TOP_LEVEL
+
   // Why a file still pending when the server starts is failed, and one a stop cut off in the pipeline (`DropCause.of`)
   val INTERRUPTED = "Interrupted by a restart"
 

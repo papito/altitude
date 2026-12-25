@@ -2119,7 +2119,7 @@ the **Results**.
 
 **An Import:**
 - "{who} · {time} · into {destination}", `{who}` being "Watch folder", the account's name or "Deleted account", and
-  `{destination}` a folder's path or "Triage", or with Triage off "the root folder". " · interrupted by a restart" follows where a restart cut it short.
+  `{destination}` a folder's path or "Triage", or with Triage off "Top level". " · interrupted by a restart" follows where a restart cut it short.
 - An upload of files with no name of its own is titled "1 file" or "{n} files".
 - Its counts, each where it is not 0: "{n} imported" · "{n} already in the Library" · "{n} unsupported" · "{n} failed",
   and "{n} remaining" while it runs.

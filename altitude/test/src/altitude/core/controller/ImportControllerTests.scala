@@ -432,8 +432,8 @@ object ImportControllerTests {
      *
      * Assertions:
      *
-     * The asset is sorted, in the root folder, and no folder is made of its path. The Import history names the root folder as
-     * where it went, and not Triage.
+     * The asset is sorted, in the root folder, and no folder is made of its path. The Import history says that it went to the top
+     * level, and names no Triage.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
 
@@ -453,7 +453,7 @@ object ImportControllerTests {
         testApp.service.folder.getAll.map(_.persistedId) shouldBe List(testContext.repository.rootFolderId)
 
         val page = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
-        page should include("into the root folder")
+        page should include("into Top level")
         (page should not).include("Triage")
     }
   }

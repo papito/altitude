@@ -1,4 +1,4 @@
-/* The Features of a new Library, in the New library dialog and Setup: a box and its label, and what the Feature is under the
+/* The Features of a new Library, in the New library dialog and Setup: a box with its label, and what the Feature is under the
    label */
 .feature-fields {
   display: grid;
@@ -8,20 +8,29 @@
   border: 0;
 }
 
+.feature-fields legend {
+  margin-bottom: var(--space-4);
+  padding: 0;
+}
+
 .feature-fields > div:has(input) {
   display: grid;
   grid-template-columns: max-content 1fr;
   column-gap: var(--space-4);
+}
+
+#newLibrary .feature-fields label,
+#setupForm .feature-fields label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
+  margin: 0;
 }
 
 .feature-fields input[type="checkbox"] {
   margin: 0;
   accent-color: var(--theme-accent);
-}
-
-.feature-fields div > label {
-  margin: 0;
 }
 
 .feature-fields div > .help {

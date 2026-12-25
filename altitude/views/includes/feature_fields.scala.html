@@ -16,8 +16,7 @@
     @includes.html.shows_flags()
     @for(feature <- Feature.values) {
     <div>
-        <input type="checkbox" id="field-@feature.setting" name="@feature.setting" value="true" aria-describedby="help-@feature.setting"@if(isOn(feature)) { checked}>
-        <label for="field-@feature.setting">@feature.label</label>
+        <label><input type="checkbox" name="@feature.setting" value="true" aria-describedby="help-@feature.setting"@if(isOn(feature)) { checked}> @feature.label</label>
         <div class="help" id="help-@feature.setting">@feature.about</div>
     </div>
     }

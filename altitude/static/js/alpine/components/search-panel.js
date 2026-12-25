@@ -29,7 +29,7 @@ export function searchPanel() {
 
         init() {
             formEl = this.$el
-            this.matchesAll = formEl.elements.peopleMatch.value !== any
+            this.matchesAll = formEl.elements.peopleMatch?.value !== any
             this.view = formEl.elements.view?.value ?? null
             this.triaged = formEl.elements.triaged?.value ?? null
             this.countFilters()

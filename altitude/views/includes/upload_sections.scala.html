@@ -42,7 +42,7 @@
 
         @if(RequestContext.holds(Permission.Organize)) {
         <div class="toggle-group" role="group" aria-label="Where a @{kind} upload lands">
-            <button type="button" aria-pressed="true" :aria-pressed="!isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', false)">@if(hasTriage) {To Triage} else {To root folder}</button>
+            <button type="button" aria-pressed="true" :aria-pressed="!isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', false)">@if(hasTriage) {To Triage} else {To top level}</button>
             <button type="button" aria-pressed="false" :aria-pressed="isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', true)">@sorted</button>
         </div>
         <div class="search-panel destination" x-show="isSorting('@kind')" style="display: none" :inert="isBusy" x-on:change="onDestination($event, '@kind')">
