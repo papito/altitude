@@ -82,8 +82,9 @@ what the total counts.
 ### The triage filter
 
 `triaged` says whether Browse shows the triaged assets beside the sorted ones. The store drops it from any other view.
-The server leaves triaged assets out where a request says nothing, while the "Show triaged items" switch is on until it
-is turned off. So a member's store always holds `true` or `false` in Browse, and every request and the URL say which.
+In a Library with Triage off nobody has the filter, as a Guest has none. The server leaves triaged assets out where a
+request says nothing, while the "Show triaged items" switch is on until it is turned off. So a member's store always
+holds `true` or `false` in Browse, and every request and the URL say which.
 
 | The filter comes from | It lasts |
 |---|---|

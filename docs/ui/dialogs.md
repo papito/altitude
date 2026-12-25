@@ -234,6 +234,9 @@ flag. Its name field sets no `minlength` or `maxlength`: the name rule counts wi
 browser cannot, so every error is the server's. A created Library answers an `HX-Redirect` in place of a success event
 (**Libraries**, `docs/requests-and-access.md`).
 
+The dialog asks for the Library's Features too, by the fields that Setup has as well (`includes/feature_fields`). They open
+as the Defaults have them. An account that is no Admin cannot change them later.
+
 Where the server has an Object store, the dialog also asks for the Storage, by the field that Setup has too
 (`includes/storage_field`). Nothing is chosen for the user, as the choice is for good. A create on an Object store waits
 for the check of it (**Libraries**, `docs/requests-and-access.md`): about a second, or half a minute where nothing

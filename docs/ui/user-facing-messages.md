@@ -62,6 +62,7 @@ Dialogs below name these sets in bold.
   - Forbidden: the account is deactivated
   - Forbidden: Grant only the access you’re allowed to share.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
+- **A Feature that is off**, where a page was open before it was turned off, as a warning in the snackbar: "This Library has {Triage / Albums / Locations / People} turned off."
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
 - **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
@@ -1077,8 +1078,11 @@ Opens from "New library…", the last entry of the nav's Library menu.
 
 **Fields:**
 
-- A field with the placeholder "Library name", labeled "Library name" where there is a Storage field too
+- Library name, with the same words as its placeholder
 - Storage, only on a server with an Object store: a drop-down that opens on "Choose…", then "This server" and each Object store by its name. Under it: "You can’t change this later."
+- Features: a checkbox for each of Triage, Albums, Locations and People, with what it is under it, from
+  [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later in
+  Library overrides."
 
 **Buttons:** Cancel · Create
 
@@ -1115,6 +1119,8 @@ An Admin opens it from Add Watch folder on the Import page.
 - A switch: Keep folder structure
 
 > Imported assets will appear in Triage.
+
+In a Library with Triage off: "Imported assets will appear in the root folder."
 
 **After import**
 
@@ -1898,7 +1904,7 @@ all results (in new tab)" in Triage.
 
 | Where | Text |
 |---|---|
-| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets" or "Backing up the server" |
+| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets", "Finding faces in assets" or "Backing up the server" |
 | Upload with no name | "Importing files" |
 | Progress in the footer | "{n}%" with a total, "{n} found" for a scan, "Copying the database" for a backup or "{n} processed" for another task without a total |
 | Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |
@@ -2090,7 +2096,7 @@ reached right now. Nothing has been lost. To upload files, reload this page late
 the **Results**.
 
 **Under the section:**
-- "Choose a destination folder", an error, where Skip Triage or Keep folder structure is on and no folder is chosen.
+- "Choose a destination folder", an error, where Skip Triage (To a folder, with Triage off) or Keep folder structure is on and no folder is chosen.
 - "Keep this page open until the upload ends.", while it runs.
 - Progress: "Reading…" · "Cancelling…" · "{x} of {1 file / n files} · {sent} of {total} {unit}", then " · {f} failed"
   where files failed. `{unit}` is B, KB, MB, GB or TB.
@@ -2113,7 +2119,7 @@ the **Results**.
 
 **An Import:**
 - "{who} · {time} · into {destination}", `{who}` being "Watch folder", the account's name or "Deleted account", and
-  `{destination}` a folder's path or "Triage". " · interrupted by a restart" follows where a restart cut it short.
+  `{destination}` a folder's path or "Triage", or with Triage off "the root folder". " · interrupted by a restart" follows where a restart cut it short.
 - An upload of files with no name of its own is titled "1 file" or "{n} files".
 - Its counts, each where it is not 0: "{n} imported" · "{n} already in the Library" · "{n} unsupported" · "{n} failed",
   and "{n} remaining" while it runs.
@@ -2206,6 +2212,8 @@ right now."
 - Any other failure: "Setup failed. The server log says why."
 - No answer: "The server did not respond. Please try again."
 
+**The Features**: as in the **New library** dialog.
+
 **The Storage field**, only on a server with an Object store: as in the **New library** dialog, with the **Storage
 errors**.
 
@@ -2241,6 +2249,10 @@ The same on Defaults and on Library overrides, except where an entry names its p
 
 **Under a setting:**
 - Field labels and help are defined in the [Settings registry](../../altitude/src/altitude/core/models/Settings.scala).
+- Under Triage, while it is unchecked and there is something in Triage: "Saving moves {n} assets out of Triage. Those with
+  no folder go to the root folder. This cannot be undone." For one: "Saving moves 1 asset out of Triage. If it has no
+  folder, it goes to the root folder. This cannot be undone." On Defaults the first sentence ends with ", in every
+  Library that uses this Default."
 - Saved but not yet running: "{saved} after restart · {running} now"
 - Import parallelism, what runs: "Running {n} threads: {why}" ("1 thread" where it is one), `{why}` being "the Setting",
   "capped by import.parallelism.max", or "chosen automatically from half the CPU cores or half the memory, whichever
@@ -2266,7 +2278,8 @@ The same on Defaults and on Library overrides, except where an entry names its p
 A member's page, "Library: Statistics" in the nav's Settings menu.
 
 - While the breakdowns are counted: "Counting assets…"
-- In their place, when there is nothing to count: "No assets in Browse or Triage."
+- In their place, when there is nothing to count: "No assets in Browse or Triage." With Triage off:
+  "No assets in Browse."
 - Under the chart of Years taken, for assets with no capture date: "No Date Taken: {count} assets, {size}". The tooltip of
   a year's column: "{year}: {count} assets, {size}"
 
