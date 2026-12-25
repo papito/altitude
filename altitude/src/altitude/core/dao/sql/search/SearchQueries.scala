@@ -70,7 +70,10 @@ object SearchQueries:
     val matches = unfolded(engine, query, repositoryId)
     if !query.foldsStacks then matches
     else if !query.canSplitStacks then matches.filter(_.stackPrimaryId.isEmpty)
-    else matches.filter(asset => asset.stackPrimaryId.isEmpty || !findsPrimaryOf(engine, query.ofPrimaries, repositoryId, asset))
+    else
+      matches.filter {
+        asset => engine.standsForItself(asset.stackPrimaryId, findsPrimaryOf(engine, query.ofPrimaries, repositoryId, asset))
+      }
 
   /** Whether the search matches the primary that the asset names */
   private def findsPrimaryOf(

@@ -15,6 +15,7 @@ import scalasql.core.Queryable
 import scalasql.core.SqlStr
 
 import altitude.core.Const
+import altitude.core.FieldConst
 import altitude.core.SearchCursorException
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.search.PostgresSearchDialect
@@ -478,6 +479,29 @@ import altitude.core.util.TriageSubset
     withClue(albums) {
       albums.contains("FROM album_asset album_asset1") shouldBe true
       albums.contains("album_asset1.album_id = ANY(?)") shouldBe true
+    }
+  }
+
+  test("Leaving out what a Stack hides is an anti-join on PostgreSQL, and on SQLite a lookup for a hidden match alone") {
+
+    /**
+     * Setup:
+     *
+     * A search of an album in Browse, which can find a hidden asset without its primary, rendered for each engine.
+     *
+     * Assertions:
+     *
+     * Both look for a match with the ID of the primary. SQLite tests first whether the asset names one. PostgreSQL has no such
+     * test, whose OR would make a hashed SubPlan of the anti-join.
+     */
+    val query = new SearchQuery(params = Map(FieldConst.Asset.IS_RECYCLED -> false), albumIds = Set("a1"))
+
+    for ((name, engine) <- engines) {
+      val sql = matchingSql(engine, query)
+      withClue(s"$name: $sql") {
+        (sql should include).regex(raw"NOT \(?EXISTS \(SELECT .*asset1\.id = asset0\.stack_primary_id")
+        sql.contains("(asset0.stack_primary_id IS NULL)") shouldBe (engine == SqliteSearchDialect)
+      }
     }
   }
 

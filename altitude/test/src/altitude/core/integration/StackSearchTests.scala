@@ -242,12 +242,14 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * An asset with a Face, seeded into 5,000 copies over 500 folders, 500 of which a Stack hides, and a triaged asset.
+     * An asset with a Face, seeded into 5,000 copies over 500 folders, each with a Face of the same Person and 500 of them hidden
+     * by a Stack, and a triaged asset.
      *
      * Assertions:
      *
      * Browse's pages by either date, its count and the folder counts, and Triage's count, read their index alone, as without a
-     * Stack. A search of a Person looks a primary up by its key. The hidden assets of a whole search are read from `asset_stack`.
+     * Stack. A page of a Person looks the primary of a hidden asset up by its key, which nothing in the plan does with the hidden
+     * assets shown: it must not search the Person a second time. The hidden assets of a whole search are read from `asset_stack`.
      */
     val template = insertTaken(1)
     testContext.insertAsset(testContext.makeAsset(isTriaged = true))
@@ -255,13 +257,23 @@ import altitude.core.util.TriageSubset
     val face = testContext.addTestFace(person, template, TestContext.unitVector(1))
     val repositoryId = RequestContext.getRepository.persistedId
     val browse = new SearchQuery(params = BROWSE, rpp = 50, searchSort = sortBy(FieldConst.CREATED_AT))
+    val ofThePerson = browse.copy(personIds = Set(face.personId.value), countsTotal = false)
     def seed(): Unit = {
       seedCopies(template.persistedId, copies = 5000, folders = 500)
+      update(
+        """INSERT INTO face (id, repository_id, asset_id, person_id, x1, y1, width, height, detection_score, features, checksum,
+          |                  quality, is_enrolled)
+          |SELECT 'f' || substr(a.id, 2), a.repository_id, a.id, t.person_id, t.x1, t.y1, t.width, t.height, t.detection_score,
+          |       t.features, t.checksum, t.quality, FALSE
+          |  FROM asset a CROSS JOIN face t
+          | WHERE t.id = ? AND a.id NOT LIKE '%-%'""".stripMargin,
+        face.persistedId
+      )
       update(
         "UPDATE asset SET stack_primary_id = (SELECT MIN(id) FROM asset WHERE id LIKE '%0') WHERE id LIKE '%5' AND id NOT LIKE '%-%'")
     }
 
-    val (byImport, byDay, count, triage, ofPerson, hidden) = atScale(seed()) {
+    val (byImport, byDay, count, triage, ofPerson, unfolded, hidden) = atScale(seed()) {
       (
         indexOnlyPlanOf(SearchQueries.flat(searchDialect, browse, repositoryId), "asset"),
         indexOnlyPlanOf(
@@ -269,7 +281,8 @@ import altitude.core.util.TriageSubset
           "asset"),
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse, repositoryId), "asset"),
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse.copy(params = SearchQuery.TRIAGE_VIEW), repositoryId), "asset"),
-        planOf(SearchQueries.count(searchDialect, browse.copy(personIds = Set(face.personId.value)), repositoryId)),
+        planOf(SearchQueries.flat(searchDialect, ofThePerson, repositoryId)),
+        planOf(SearchQueries.flat(searchDialect, ofThePerson.copy(showsHidden = true), repositoryId)),
         planOf(SearchQueries.countHidden(searchDialect, browse, repositoryId, among = None, externalOnly = false))
       )
     }
@@ -285,10 +298,11 @@ import altitude.core.util.TriageSubset
     ) withClue(plan) {
       alone(if (index.endsWith("_")) s"$index\\w+" else index).r.findFirstIn(plan) should not be None
     }
-    val byKey =
-      if (isPostgres) "Index (Only )?Scan using \\w+ on asset asset\\d+\\n\\s*Index Cond: \\(+id = "
-      else "SEARCH asset\\d+ (EXISTS )?USING (COVERING )?INDEX \\w+ \\(id=\\?"
-    withClue(ofPerson)(byKey.r.findFirstIn(ofPerson) should not be None)
+    val primaryByKey =
+      if (isPostgres) "on asset asset\\d+ .*\\n\\s*Index Cond: \\(+id = asset\\d+\\.stack_primary_id"
+      else "CORRELATED SCALAR SUBQUERY \\d+\\n(.*\\n)*?SEARCH asset\\d+ (EXISTS )?USING (COVERING )?INDEX \\w+ \\(id=\\?"
+    withClue(ofPerson)(primaryByKey.r.findFirstIn(ofPerson) should not be None)
+    withClue(unfolded)(primaryByKey.r.findFirstIn(unfolded) shouldBe None)
     withClue(hidden)(hidden should include("asset_stack"))
   }
 }

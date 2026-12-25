@@ -76,6 +76,8 @@ total, group count, map point and folder count has the same rule:
 - **An operation takes the hidden assets with their primary**, so its number is `LibraryService.countTaken`: the
   matches, and those they hide (`SearchQueries.countHidden`). Read these from the assets that name a primary. Looking a
   hidden asset up for each match took 1.4 s instead of 45 ms in a Library of 500,000.
+- PostgreSQL plans the test of the primary as an anti-join (`SearchDialect.standsForItself`), by the primary's key for a
+  page and by a hash where it counts every match. Written with an `OR` it ran the whole search a second time for each page.
 - A count that is about what assets hold, and not about results, sets `showsHidden`, as a Person's number of Faces does.
 
 ### Pages and totals
