@@ -7,6 +7,7 @@ trait Daos:
   val user: UserDao
   val repository: RepositoryDao
   val repositoryGrant: RepositoryGrantDao
+  val accountSession: AccountSessionDao
   val auditEvent: AuditEventDao
   val asset: AssetDao
   val assetEdit: AssetEditDao

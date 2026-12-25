@@ -10,6 +10,7 @@ class PostgresDaos(config: Config) extends dao.Daos:
   val user: dao.UserDao = new dao.jdbc.UserDao(config) with PostgresOverrides
   val repository: dao.RepositoryDao = new RepositoryDao(config)
   val repositoryGrant: dao.RepositoryGrantDao = new dao.jdbc.RepositoryGrantDao(config) with PostgresOverrides
+  val accountSession: dao.AccountSessionDao = new dao.jdbc.AccountSessionDao(config) with PostgresOverrides
   val auditEvent: dao.AuditEventDao = new dao.jdbc.AuditEventDao(config) with PostgresOverrides
   val asset: dao.AssetDao = new AssetDao(config)
   val assetEdit: dao.AssetEditDao = new AssetEditDao(config)

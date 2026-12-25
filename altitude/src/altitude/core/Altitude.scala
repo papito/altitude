@@ -33,7 +33,7 @@ import altitude.core.dao.sqlite.SqliteDaos
 import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.models.Repository
-import altitude.core.service.AccountVersions
+import altitude.core.service.AccountChanges
 import altitude.core.service.AlbumService
 import altitude.core.service.AssetEditService
 import altitude.core.service.AssetService
@@ -54,7 +54,6 @@ import altitude.core.service.LibraryService
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
 import altitude.core.service.MigrationService
-import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
 import altitude.core.service.ProgressService
 import altitude.core.service.PurgePipelineService
@@ -259,8 +258,7 @@ class Altitude(
     private val signingKey = system.loadOrCreateSigningKey()
     val contentSigner: ContentSigner = ContentSigner(signingKey)
     val undoSigner: UndoSigner = UndoSigner(signingKey)
-    val paseto: PasetoService = PasetoService(app)
-    val accountVersions: AccountVersions = AccountVersions.processWide
+    val accountChanges: AccountChanges = AccountChanges.processWide
     val user: UserService = UserService(app)
     val shortcuts: ShortcutService = ShortcutService(app)
     val repository: RepositoryService = RepositoryService(app)
@@ -306,9 +304,9 @@ class Altitude(
   // before the first use of `service`, whose pipelines read it.
   val parallelism: Int = Runtime.getRuntime.availableProcessors()
 
-  // An account's import status and progress sockets close when its versions change, so its feeds end when it is deactivated,
-  // deleted or revoked
-  service.accountVersions.onChange {
+  // An account's import status and progress sockets close when it changes, so its feeds end when it is deactivated or deleted and
+  // when its sessions do
+  service.accountChanges.onChange {
     (accountId, change) =>
       actorSystem ! ImportStatusWsActor.CloseAllFor(accountId, change)
       actorSystem ! ProgressWsActor.CloseAllFor(accountId, change)

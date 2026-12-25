@@ -4,7 +4,7 @@ import org.slf4j.Logger
 
 import scala.util.control.NonFatal
 
-import altitude.core.service.AccountVersions
+import altitude.core.service.AccountChanges
 
 object FeedSockets:
   type Client = castor.Actor[cask.Ws.Event]
@@ -49,13 +49,13 @@ final class FeedSockets[V](log: => Logger):
         drop(socket.repositoryId, socket.client)
 
   /**
-   * Closes and forgets the account's sockets in every Library. After a bump (1013) the client reconnects, and the handshake
-   * checks login and Permission again; after a revocation (1008) it does not reconnect.
+   * Closes and forgets the account's sockets in every Library. After a change (1013) the client reconnects, and the handshake
+   * checks login and Permission again; once every session has ended (1008) it does not reconnect.
    */
-  def closeAllFor(userId: String, change: AccountVersions.Change): Unit =
+  def closeAllFor(userId: String, change: AccountChanges.Change): Unit =
     val (code, reason) = change match
-      case AccountVersions.Change.Bumped => (TRY_AGAIN_LATER, "Account changed")
-      case AccountVersions.Change.Revoked => (POLICY_VIOLATION, "Session revoked")
+      case AccountChanges.Change.Changed => (TRY_AGAIN_LATER, "Account changed")
+      case AccountChanges.Change.SignedOut => (POLICY_VIOLATION, "Signed out")
     for (repositoryId, ofRepository) <- byRepository.toList do
       val (closing, staying) = ofRepository.partition(_.userId == userId)
       closing.foreach {

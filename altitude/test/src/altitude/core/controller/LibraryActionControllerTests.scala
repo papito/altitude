@@ -25,7 +25,6 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Storage
-import altitude.core.service.RepositoryService
 import altitude.core.service.filestore.StorageState
 import altitude.core.util.Util
 
@@ -267,12 +266,11 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A User with the Create Libraries flag, logged in; its flag is then cleared in the database, which leaves its login token as
-     * it was, so the route's gate, which reads the token, still lets it through.
+     * A User with the Create Libraries flag, logged in; its flag is then cleared in the database.
      *
      * Assertions:
      *
-     * The create answers 403 naming the flag, as the creator's row reads under its lock, and adds no Library.
+     * The create answers 403 naming the flag, and adds no Library.
      */
     val account = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
     val repoId = testContext.persistRepository().persistedId
@@ -289,34 +287,6 @@ import altitude.core.util.Util
         val refused = create(host, repoId, s"Unflagged ${Util.randomStr(6)}")
         refused.statusCode shouldBe 403
         refused.text() should include(C.Msg.Err.FORBIDDEN_LIBRARY_CREATOR)
-        allLibraryNames shouldBe before
-    }
-  }
-
-  test("A creator at the Library grant limit sees the limit in the form and cannot create another Library") {
-
-    /**
-     * Setup:
-     *
-     * A User with the Create Libraries flag, logged in, holding grants in as many Libraries as an account may.
-     *
-     * Assertions:
-     *
-     * The create answers the form with `TOO_MANY_GRANTS` under the field and the typed name kept, still posting to the Library it
-     * was opened from; no Library is added.
-     */
-    val account = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
-    val repoId = testContext.persistRepository().persistedId
-    testContext.grant(account, testContext.repository)
-    for (_ <- 2 to RepositoryService.MAX_GRANTS_PER_ACCOUNT) testContext.grant(account, testContext.persistRepository())
-    login()
-    val before = allLibraryNames
-
-    withServer(App) {
-      host =>
-        val refused = create(host, repoId, "One Too Many")
-        assertRefused(refused, C.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT), "One Too Many")
-        refused.text() should include(s"""hx-post="/htmx/library/r/$repoId/new"""")
         allLibraryNames shouldBe before
     }
   }

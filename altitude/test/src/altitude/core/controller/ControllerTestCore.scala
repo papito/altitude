@@ -71,8 +71,8 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   override def beforeEach(): Unit = {
     testContext = new TestContext(testApp)
-    // The fixtures the test builds through the suite's instance act with every Permission; the server's requests read theirs
-    // from the login token
+    // The fixtures the test builds through the suite's instance act with every Permission; the server's requests have those of
+    // their login
     RequestContext.permissions.value = Permissions.all
 
     // The server's requests write to the shared database, so it is reset before each test; this also marks it initialized
@@ -449,11 +449,13 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
 
   /**
-   * Opens two sockets of the context account at `path` and raises the account's version, which must close both with 1013 (try
-   * again later). Then opens a third and revokes the account's tokens, which must close it with 1008 (policy violation).
+   * Opens two sockets of the context account at `path` and logs it out of another session, which must close both with 1013 (try
+   * again later). Then opens a third and sets the account's password, which must close it with 1008 (policy violation).
    */
   def assertSocketsCloseWithAccount(host: String, path: String): Unit = {
-    val accountId = testContext.user.persistedId
+    val account = testContext.user
+    val users = testApp.service.user
+    val (_, otherToken, _) = users.loginAndSetUser(account.username, TestContext.USER_PASSWORD).get
 
     def open(): OpenSocket = {
       val socket = openSocket(host, testContext.cookies, path).toOption.get
@@ -463,11 +465,11 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
 
     val sockets = List(open(), open())
-    testApp.service.accountVersions.bump(accountId)
+    users.logout(otherToken)
     for (socket <- sockets) socket.closedWith.get(10, TimeUnit.SECONDS) shouldBe 1013
 
     val third = open()
-    testApp.service.accountVersions.revoke(accountId)
+    users.setPassword(testContext.persistAdmin().persistedId, account.persistedId, "password 2")
     third.closedWith.get(10, TimeUnit.SECONDS) shouldBe 1008
   }
 

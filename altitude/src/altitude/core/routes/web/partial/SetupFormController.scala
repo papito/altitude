@@ -143,14 +143,13 @@ class SetupFormController extends BaseController:
           // An Object store that failed its check, the one thing not known before
           case ex: ValidationException if ex.errors.contains(Api.Field.STORAGE) => return refused(ex.errors.toMap)
 
-      val claims = App.altitude.service.user.claimsOf(RequestContext.getAccount.persistedId).get
-      val token = App.altitude.service.paseto.createToken(claims)
+      val (token, expiresAt) = App.altitude.service.user.startSession(RequestContext.getAccount.persistedId)
 
       cask.Response(
         data = "",
         statusCode = 200,
         headers = Seq("HX-Redirect" -> Urls.Page.library(repo.persistedId)),
-        cookies = Seq(SessionController.authCookie(token, claims.expiresAt))
+        cookies = Seq(SessionController.authCookie(token, expiresAt))
       )
 
   initialize()

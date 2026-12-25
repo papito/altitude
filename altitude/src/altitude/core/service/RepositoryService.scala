@@ -32,16 +32,6 @@ import altitude.core.transactions.TransactionManager
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
-object RepositoryService:
-
-  /**
-   * How many Libraries a User or a Guest may be granted: every grant rides in the login token in the session cookie, which a
-   * browser caps at 4096 bytes. A grant costs about 57 bytes; the longest account (80 four-byte name characters, each escaped to
-   * 12 bytes in JSON, and the longest email and username) costs about 1820 with none, so 37 fit with the cookie's name and
-   * attributes, and 35 keeps a margin (`LoginTokenTests` proves it fits).
-   */
-  val MAX_GRANTS_PER_ACCOUNT = 35
-
 class RepositoryService(val app: Altitude) extends BaseService[Repository]:
   protected val dao: RepositoryDao = app.DAO.repository
   private val grantDao: RepositoryGrantDao = app.DAO.repositoryGrant
@@ -73,8 +63,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
   /**
    * Adds a Library with its root folder, stats and new-Library grants ([[grantNewLibrary]]). A Library has no owner: an Admin
    * reaches it by type, anyone else by a grant. `repository_01` decides a name-key clash, so of two adds racing on one name, one
-   * fails with a `DuplicateException`. A non-Admin creator at its grant bound fails the whole add, so no Library is left that its
-   * creator cannot open. `features` are those chosen for it; it follows the Defaults in the others.
+   * fails with a `DuplicateException`. `features` are those chosen for it; it follows the Defaults in the others.
    */
   def addRepository(
       name: String,
@@ -171,12 +160,11 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
   /**
    * Grants a new Library: their new-Library Permissions to accounts whose switch is on, and every Permission to a non-Admin
-   * creator (by stored type). An account at its grant bound is skipped with a WARN, so another account's bound never fails the
-   * add; the creator's does. Each grant is audited as the creator's act (no actor at setup).
+   * creator (by stored type). Each grant is audited as the creator's act (no actor at setup).
    *
    * The creator is read as its lock finds it, as `UserService.create` reads its creator: one deactivated or deleted since the
-   * request's login token was made is refused (`FORBIDDEN_INACTIVE`), and so is one that is no Admin and has lost the Create
-   * Libraries flag (`FORBIDDEN_LIBRARY_CREATOR`), failing the add.
+   * request's login was read is refused (`FORBIDDEN_INACTIVE`), and so is one that is no Admin and has lost the Create Libraries
+   * flag (`FORBIDDEN_LIBRARY_CREATOR`), failing the add.
    */
   private def grantNewLibrary(repo: Repository, creatorId: Option[String]): Unit =
     // Rows are locked in the order of every account write, so none deadlocks with this: the active Admins first (an Admin's
@@ -206,13 +194,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     locked
       .filter(_.grantsNewLibraries)
       .filterNot(account => account.accountType == AccountType.Admin || creator.exists(_.id == account.id))
-      .foreach {
-        account =>
-          try grant(account, account.newLibraryPermissions)
-          catch
-            case e: IllegalOperationException =>
-              logger.warn(s"Account [${account.persistedId}] not granted the new library [${repo.persistedId}]: ${e.getMessage}")
-      }
+      .foreach(account => grant(account, account.newLibraryPermissions))
 
     creator.foreach(grant(_, Permissions.all))
 
@@ -229,22 +211,17 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
   /**
    * Gives the account `permissions` in the Library, replacing what it held there. The account's type is read under its row lock,
-   * not taken from a caller's model, and the lock makes the second of two grants racing past `MAX_GRANTS_PER_ACCOUNT` count the
-   * first. Once committed, the bumped account version makes its sessions pick the grant up at their next request.
+   * not taken from a caller's model. The account's sessions pick the grant up at their next request.
    */
   def setGrant(accountId: String, repositoryId: String, permissions: Permissions): Unit =
     txManager.withTransaction {
       val account = app.DAO.user.lockById(accountId)
       checkGrant(account, repositoryId, permissions)
-
-      val held = grantDao.getByAccount(accountId)
-      if !held.exists(_.repositoryId == repositoryId) && held.size >= RepositoryService.MAX_GRANTS_PER_ACCOUNT then throwTooMany()
-
       grantDao.setGrant(accountId, repositoryId, permissions)
 
       txManager.afterCommit {
         logger.info(s"Account [$accountId] granted $permissions in [$repositoryId]")
-        app.service.accountVersions.bump(accountId)
+        app.service.accountChanges.tell(accountId, AccountChanges.Change.Changed)
       }
     }
 
@@ -253,14 +230,13 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     txManager.withTransaction {
       val account = app.DAO.user.lockById(accountId)
       grants.foreach((repositoryId, permissions) => checkGrant(account, repositoryId, permissions))
-      if grants.size > RepositoryService.MAX_GRANTS_PER_ACCOUNT then throwTooMany()
 
       grantDao.deleteByAccount(accountId)
       grants.foreach((repositoryId, permissions) => grantDao.setGrant(accountId, repositoryId, permissions))
 
       txManager.afterCommit {
         logger.info(s"Account [$accountId] holds grants in [${grants.size}] libraries")
-        app.service.accountVersions.bump(accountId)
+        app.service.accountChanges.tell(accountId, AccountChanges.Change.Changed)
       }
     }
 
@@ -273,9 +249,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       case AccountType.Guest if !permissions.isEmpty => throw IllegalOperationException("A Guest holds no Permission")
       case _ =>
 
-  private def throwTooMany(): Nothing =
-    throw IllegalOperationException(C.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT))
-
   /** The account's grants, Library ID to its Permissions there: what it may pass on to an account it creates */
   def getGrants(account: User): Map[String, Permissions] =
     txManager.asReadOnly {
@@ -283,8 +256,8 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     }
 
   /**
-   * The Library login and `/` open: the last active one (from the database, as the login token does not carry it) while `user`
-   * can still see it, else the first they can see by name, recorded as the new last active one; None when they can see none
+   * The Library login and `/` open: the last active one while `user` can still see it, else the first they can see by name,
+   * recorded as the new last active one; None when they can see none
    */
   def landingRepositoryOf(user: User): Option[Repository] =
     val (lastActiveId, accessible) = txManager.asReadOnly {

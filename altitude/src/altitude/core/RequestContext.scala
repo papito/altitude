@@ -46,10 +46,10 @@ object RequestContext:
   val conn: ThreadVariable[Option[Connection]] = new ThreadVariable(None)
   val account: RequestVariable[Option[User]] = new RequestVariable(None)
   val repository: RequestVariable[Option[Repository]] = new RequestVariable(None)
-  // The account's Permissions in the path's repository, from its login token: every one for an Admin, its grant's for anyone
-  // else, and none when the path names no repository
+  // The account's Permissions in the path's repository, from its login: every one for an Admin, its grant's for anyone else,
+  // and none when the path names no repository
   val permissions: RequestVariable[Permissions] = new RequestVariable(Permissions.none)
-  // Library ID to the account's Permissions there, from its login token: empty for an Admin, who holds every one by type
+  // Library ID to the account's Permissions there, from its login: empty for an Admin, who holds every one by type
   val grants: RequestVariable[Map[String, Permissions]] = new RequestVariable(Map.empty)
   val sessionExpiresAt: RequestVariable[Option[Instant]] = new RequestVariable(None)
   // The account's keyboard shortcuts, once a template has read them (`ShortcutService.ofRequest`)
