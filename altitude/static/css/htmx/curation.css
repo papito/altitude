@@ -21,7 +21,7 @@
 }
 
 /* The header over both columns; below it the main column and the Sequence rail, which takes its own width and no column
-   when hidden. The stage's minimum height is a share of the shell's (`cqh`) */
+   when hidden. The stage's height starts from a share of the shell's (`cqh`) */
 #curation {
   container-type: size;
   display: grid;

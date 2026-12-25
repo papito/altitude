@@ -168,9 +168,9 @@ with no cell, and under Curate own alone. A new count that does not follow from 
 
 `#curation` is the size container, and `#curationCompare` a second one for the width of the stage.
 
-- **The face strip gives way before the photos.** The stage's row has a minimum height, a share of the shell's,
-  while the strip's row scrolls and can shrink to nothing. The footer sets its grid row explicitly, since a set with no
-  Person has no strip.
+- **The face strip gives way before the photos.** The stage's height starts from a share of the shell's, and the strip
+  shrinks to nothing, scrolling, before the stage does. The stage can still shrink, or a header tall with long shortcuts
+  would push the footer out of a low window.
 - **The two figures share their rows** (`subgrid`), so a caption that wraps under one photo does not make it lower than the
   other.
 - **The account's keys can be any width**, so the header measures whether the key hints fit beside its buttons

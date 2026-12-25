@@ -153,18 +153,18 @@
   border-color: var(--success-color);
 }
 
-/* The stage, the face strip and the footer. The strip shrinks, and scrolls, before the photos do */
+/* The stage, the face strip and the footer */
 #curationCompare {
   container: curation-compare / inline-size;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(min(20rem, 45cqh), 1fr) minmax(0, auto) auto;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
 }
 
 /* One pane or two, sharing the width, and the rows too, so that both photos keep one height: the pane, the Histogram strip and
    the caption. A hidden strip leaves its row empty, so the rows are set apart by margins, not by a gap */
 #curationStage {
+  flex: 1 1 min(28rem, 62cqh);
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
   grid-auto-flow: column;
@@ -371,8 +371,10 @@
   color: var(--success-color);
 }
 
-/* The face strip: one row per Person and one column per frame */
+/* The face strip: one row per Person and one column per frame. It shrinks, and scrolls, all the way before the stage gives any
+   of its height, or its photos would be left too short to compare */
 #curationFaces {
+  flex: 0 999 auto;
   max-height: var(--curation-strip-max-height);
   padding: 0 var(--panel-padding);
   overflow: auto;
@@ -429,10 +431,9 @@
   color: var(--theme-neutral-3);
 }
 
-/* The keep hint or Resolve, centered in the room beside the buttons, or in a row of its own where they do not fit. In the last
-   row of the grid, with or without a face strip */
+/* The keep hint or Resolve, centered in the room beside the buttons, or in a row of its own where they do not fit */
 #curationCompare footer {
-  grid-row: 3;
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
