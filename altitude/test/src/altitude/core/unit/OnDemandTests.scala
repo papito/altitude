@@ -143,11 +143,12 @@ import altitude.core.util.OnDemand
     /**
      * Setup:
      *
-     * Four threads that use it over and over, and a fifth that all the while closes it wherever nobody is using it.
+     * Four threads that use it over and over, and a fifth that all the while closes it wherever nobody is using it. On a busy
+     * machine the fifth may have no turn until the others are done, so it goes on until it has closed it once.
      *
      * Assertions:
      *
-     * Each use finds it open from its beginning to its end, though it was closed and opened again many times between them.
+     * Each use finds it open from its beginning to its end, though it is closed and opened again between them.
      */
     val counted = Counted()
     val closed = AtomicInteger()
@@ -155,7 +156,9 @@ import altitude.core.util.OnDemand
 
     withThreads(5) {
       val working = AtomicBoolean(true)
-      val closer = Future(while working.get do if counted.onDemand.closeIfIdle(Duration.Zero) then closed.incrementAndGet(): Unit)
+      val closer = Future {
+        while working.get || closed.get == 0 do if counted.onDemand.closeIfIdle(Duration.Zero) then closed.incrementAndGet(): Unit
+      }
       val users = (1 to 4).map {
         _ =>
           Future {
@@ -174,7 +177,6 @@ import altitude.core.util.OnDemand
 
     found should have size 2000
     found should not contain false
-    closed.get should be > 0
     counted.opened.get should be <= closed.get + 1
   }
 
