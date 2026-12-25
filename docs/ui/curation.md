@@ -32,7 +32,11 @@ JavaScript paths are relative to `altitude/static/`, and templates to `altitude/
 - **Restate no server constant in the client.** The opening frames, the frames' order, the Sequence's live count and the
   measurement's levels and box come on the fragment.
 - **Keep the panes' height still while frames are compared.** What comes and goes with a Pick or with focus holds its
-  room while empty, as the footer's album note and the focused pane's edge do.
+  room while empty, as the footer's album note, the focused pane's edge and Undo do (`.vacant`). A label that changes with
+  a Pick must not change how the footer wraps, so the footer holds the room of Resolve's longest one.
+- **Name a frame on a button by its side, Left or Right, never by its file.** `curation-stage.js` words these labels. A
+  Pick off the stage has no side, so it is counted.
+- **Cut a file name short with an ellipsis, and give it whole in a `title`.**
 - **Keep the tested modules free of the DOM**: `curation-input.js`, `curation-read-ahead.js`, `curation-stage.js`,
   `curation-writes.js` and `common/histogram.js`, with the exported arithmetic of `common/loupe.js`. They run under Node
   (`make test-js`). The modal has no automated test, so a rule that needs no DOM goes into such a module, and the rest
@@ -90,16 +94,22 @@ Two traps for any pane whose image changes:
 
 Resolving or keeping a set marks its queue row done even if Keep all changed nothing. A row also becomes
 done when its request returns no content because too few frames remain. A Sequence bigger than the comparison
-window can still be in the queue after its row is done. **Start again** rereads the queue and offers it again
-with newly imported Sequences. Undo reopens the affected row, reloading the queue if needed to find it.
+window can still be in the queue after its row is done, and Triage offers it again once Curation closes. Undo
+reopens the affected row.
 
 Leaving an open row remembers its Picks, pinned and focused frames, and zoom for this session. A completed
-row discards that view. A single Sequence or selection has no queue navigation. Keep all with no change
-closes it, while a saved outcome leaves a report with Undo.
+row discards that view. A single Sequence or selection has no queue navigation.
 
+- **A finished set leaves no screen of its own.** The next open set shows. With none left, Curation closes and
+  shows what it was opened over (`finish`). A single Sequence or a selection has no next set, so it closes after its
+  outcome, or once recycling leaves too few frames.
+- **The last outcome's Undo moves to a snackbar over the results** (`undoFromResults`), because the header's Undo goes
+  away with the shell. Exit shows no such snackbar.
+- **Only two states show no set**: a failed read, and too few frames with no outcome to undo, as when Curation opens on
+  them.
 - **The latest move wins.** N, P and a click on a row highlight their row at once, before the read answers. Each queue
   read takes a new token and aborts the one before (`nextMoveToken`), and an overtaken read shows and reports nothing.
-- **Only the move after an outcome wraps to the top**, and the end state shows only when every row is done. Any other
+- **Only the move after an outcome wraps to the top**, and Curation closes by itself only when every row is done. Any other
   move that finds no open row stays on the set on show. With no set on show it reads on as after an outcome, so the walk
   never stays unread on a done row.
 - **Each set is rendered once.** The next open row's set is read ahead and shown when the walk gets there, and a move
@@ -125,7 +135,7 @@ Follow the write lifecycle used by `endSet`, `recycleFrames` and `undo`.
 4. The undo entry set. There is one, the last mutation's, with the Sequence of its set.
 5. `readAhead.forget` for that Sequence.
 6. `announceChanged()`, which refreshes the counts. A move announces nothing.
-7. The set read again, the next one, or a state with no set.
+7. The set read again, the next one, or the close.
 
 **Which failure saved nothing.** An answer of the server's own, a refusal or the busy library's 409, saved nothing, so
 the set stays on show under a snackbar. With no answer, or a gateway's 502 or 504, the write may have been saved
@@ -145,7 +155,7 @@ for a write that is still out. `js/listeners/curation.js` outlives the shell and
 |---|---|---|
 | `curationChanged` | After each saved write | The counts are read again (**Nav refresh**, `docs/ui/pages.md`) |
 | `curationClosed` | At the close, with `recycledIds`, `clearedSequenceIds`, and `searchesAgain` where a write's outcome is unknown | The Selection is reset, or the next one would add to it. Recycled cells and cleared Sequences' Curate buttons leave the grid, or the grid searches again. Asset detail comes back if Curation opened over it |
-| `curationWriteSettled` | By the closed session, once a write that was out at the close settles, saved or not | The grid and the counts are read again: the search the close ran may have come before the commit |
+| `curationWriteSettled` | By the closed session, once a write that was out at the close settles, saved or not, and after the snackbar's Undo | The grid and the counts are read again: the search the close ran may have come before the commit |
 
 If Curation recycled the asset that opened Asset detail, resume on the next remaining grid cell, then
 the previous one if needed. Wait for a replacement grid before finding the resumed cell. Leave Asset
@@ -154,17 +164,34 @@ detail closed if another modal has taken over or no candidate remains.
 The grid searches again where its cells cannot tell the counts (`cellsCannotTell`): on the map, for a recycled frame
 with no cell, and under Curate own alone. A new count that does not follow from the cells joins that test.
 
+## Layout
+
+`#curation` is the size container, and `#curationCompare` a second one for the width of the stage.
+
+- **The face strip gives way before the photos.** The stage's height starts from a share of the shell's, and the strip
+  shrinks to nothing, scrolling, before the stage does. The stage can still shrink, or a header tall with long shortcuts
+  would push the footer out of a low window.
+- **The two figures share their rows** (`subgrid`), so a caption that wraps under one photo does not make it lower than the
+  other.
+- **The account's keys can be any width**, so the header measures whether the key hints fit beside its buttons
+  (`fitKeyHints`), and the captions and the footer wrap by what they hold. A breakpoint only forces a wrap earlier.
+- **`fitKeyHints` runs on a resize of what it does not resize itself**: the shell, and what is beside the hints. Observing
+  the header or the hints would make the observer loop.
+- **A shortcut of more than two keys is not written on its button** (`ShortcutHints.onButton`): the key hints list it. A new
+  button with a shortcut joins `offButtons` in the shell's template.
+
 ## Keys and focus
 
 - `handleKey` listens on `document` while Curation is the active host, so the keys work on when the focused control
   leaves with its fragment. A new key is a shortcut of the registry (`SHORTCUTS.md`), in `CURATION_SHORTCUTS` and its
   `once` map, which ignores repeats: only the arrows and the Loupe's steps repeat, or a held key would resolve set
-  after set. The hints write the account's keys (`ShortcutHints`, `shortcutText`).
+  after set. The hints write the account's keys (`ShortcutHints`).
 - Tell a press by `pressedShortcut`, never by `event.key` or `event.code` alone. It handles the other scripts, AZERTY's
   shifted digits and the symbols that Shift types.
 - Enter and Space belong to a focused button or link. So a pointer click hands focus back to `#curation`
   (`refocusAfterPointer`), or the next Enter would press the clicked button again rather than resolve.
-- Every change of the set calls `keepFocusInside`, since the focused control may have left with the old fragment.
+- Every change of the set calls `keepFocusInside`, since the focused control may have left with the old fragment or been
+  disabled.
 - The Sequence rail is one Tab stop with a roving `tabindex` (`paintRailTabStop`). ↑, ↓, Home and End move focus among
   its rows, and the walk moves only when a row is pressed. A done row is `aria-disabled`, not `disabled`, so it stays
   focusable.

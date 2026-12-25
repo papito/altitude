@@ -14,7 +14,7 @@ import {
 } from "../helpers.mjs"
 
 // The hash of the curate-sequence.md this was written from: the build fails once that file changes
-export const proseHash = "cce0ac97da6c"
+export const proseHash = "6918d3c936fa"
 
 export const view = "?view=triage"
 
@@ -58,7 +58,7 @@ export async function play(stage) {
     )
     expect(
         picks === "true,false",
-        "the click on Keep left does not mark only the left frame",
+        "the click on Keep Left does not mark only the left frame",
     )
     await stage.capture()
     stage.wait(1400)
@@ -80,7 +80,7 @@ export async function play(stage) {
     )
     expect(
         marked.every(({ isPick }) => isPick),
-        "the Keep left and Keep right shortcuts do not mark both frames, but the hint says they do",
+        "the Keep Left and Keep Right shortcuts do not mark both frames, but the hint says they do",
     )
     await closeCuration(page)
     const after = await eventually(

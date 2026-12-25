@@ -1,12 +1,17 @@
 /**
  * The frames Curation's stage shows when a set is read again (`altitude/static/js/alpine/components/curation-stage.js`):
  * what the view held where it remains, else the opening frames, never one frame left alone by a fallback; and the view
- * a recycling's Undo reads the set again in. Run by `make test-js`.
+ * a recycling's Undo reads the set again in. Then how the stage's buttons name its frames. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { stageOf, viewAfterUndo } from "../../altitude/static/js/alpine/components/curation-stage.js"
+import {
+    keepMarkOf,
+    resolveLabelOf,
+    stageOf,
+    viewAfterUndo,
+} from "../../altitude/static/js/alpine/components/curation-stage.js"
 
 /** A set re-read after recycling: the rail opens on C1 pinned beside C2, and `gone` are no longer in it */
 function reread(view, { gone = [], openingPinnedId = "C1", openingFocusedId = "C2" } = {}) {
@@ -91,4 +96,30 @@ test("Undoing a recycle restores the removed Picks and stage position while keep
 
     // A Bundle's recycling moved no stage frame; a Pick the Undo could not restore (a duplicate left in the trash) stays out
     assert.deepEqual(viewAfterUndo({ current, undoneView, stage: null, restored: [] }), current)
+})
+
+test("Resolve names the side of the one frame it keeps, and counts a frame that is on neither side", () => {
+    const pair = { leftId: "C1", rightId: "C2" }
+    assert.match(resolveLabelOf(["C1"], 4, pair), /\bLeft\b/)
+    assert.match(resolveLabelOf(["C2"], 4, pair), /\bRight\b/)
+
+    const sides = /\b(Left|Right)\b/
+    for (const [keepIds, stage, counts] of [
+        // Picked, then the focus moved on
+        [["B1"], pair, ["1", "3"]],
+        // Naming a side would suggest that only that frame is kept
+        [["C1", "B1"], pair, ["2", "2"]],
+        // Alone on the stage, it has no other side
+        [["C1"], { leftId: "C1", rightId: null }, null],
+    ]) {
+        const label = resolveLabelOf(keepIds, 4, stage)
+        assert.doesNotMatch(label, sides)
+        assert.deepEqual(label.match(/\d+/g), counts)
+    }
+})
+
+test("The Keep mark counts the other Picks, and shows no count for a single Pick", () => {
+    assert.doesNotMatch(keepMarkOf(1), /\d/)
+    assert.match(keepMarkOf(2), /\b1\b/)
+    assert.match(keepMarkOf(4), /\b3\b/)
 })

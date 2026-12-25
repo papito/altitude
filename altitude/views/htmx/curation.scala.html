@@ -1,17 +1,37 @@
 @import altitude.core.ShortcutHints
-@import altitude.core.models.Shortcuts
+@import altitude.core.models.Shortcuts.Id
 @* Curation's shell, loaded on every open, so each open starts with every row of the queue open and no undo entry. The
    Sequence rail sits outside the set's host, so it outlives each set's fragment. `tabindex` lets the root take focus, so the
    keys it binds never press a control by accident. After a first click on a write's control (`data-app-click-once`), the root
    drops the double click's later clicks before any control hears them (`dropRepeatedClick`). *@
 @()
 
-@undoAndExit(first: Html) = {
-  <div class="actions">
-    @first
-    <button type="button" class="action-button" x-show="undoEntry" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.html(Shortcuts.Id.CURATION_UNDO)</button>
-    <button type="button" class="action-button" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
-  </div>
+@* The buttons whose shortcuts are too long to show on them, with a label for each. The Sequence ones show only on the queue *@
+@offButtons = @{
+  List(
+    Id.KEEP_LEFT -> "Keep Left",
+    Id.KEEP_RIGHT -> "Keep Right",
+    Id.RECYCLE_LEFT -> "Trash Left",
+    Id.RECYCLE_RIGHT -> "Trash Right",
+    Id.PIN -> "Pin",
+    Id.RESOLVE -> "Trash others",
+    Id.KEEP_ALL -> "Keep all",
+    Id.STACK_SET -> "Stack",
+    Id.CURATION_UNDO -> "Undo",
+    Id.NEXT_SEQUENCE -> "Next Sequence",
+    Id.PREVIOUS_SEQUENCE -> "Previous Sequence",
+    Id.SEQUENCE_RAIL -> "Sequences").filter((id, _) => ShortcutHints.isLong(id))
+}
+@queueOnly = @{ Set(Id.NEXT_SEQUENCE, Id.PREVIOUS_SEQUENCE, Id.SEQUENCE_RAIL) }
+@withoutSet = @{ queueOnly + Id.CURATION_UNDO }
+
+@isKeyList = @{
+  offButtons.nonEmpty ||
+    List(Id.HISTOGRAM, Id.LOUPE, Id.LOUPE_UP, Id.LOUPE_DOWN, Id.RECYCLE_BUNDLE).exists(ShortcutHints.isLong)
+}
+
+@hint(label: String, onQueue: Boolean = false, needsSet: Boolean = true)(keys: Html) = {
+  <span class="hint" @if(onQueue) {x-show="isQueue"} @if(needsSet) {:class="{ vacant: !showsSet }"}><span class="keys">@keys</span> <span>@label</span></span>
 }
 
 <div id="curation"
@@ -22,45 +42,56 @@
      x-on:click.capture="dropRepeatedClick($event)"
      x-on:click="refocusAfterPointer($event)">
   <header>
-    <h2 id="curationTitle">Curation</h2>
-    @* A write that has been out a second; the shell's `aria-busy` says so to assistive technology *@
-    <i class="fas fa-spinner fa-spin busy" x-show="showsBusySpinner" style="display: none" aria-hidden="true"></i>
-    <span class="count" x-text="$store.sequencesToCurate.remaining"></span>
-    <button type="button" class="action-button small" x-show="isQueue" :aria-pressed="showsSequenceRail" x-on:click="toggleSequenceRail()">Sequences @ShortcutHints.html(Shortcuts.Id.SEQUENCE_RAIL)</button>
-    <button type="button" class="action-button small" x-show="showsHeaderUndo" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.html(Shortcuts.Id.CURATION_UNDO)</button>
-    <button type="button" class="action-button small" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
+    <div class="status">
+      <h2 id="curationTitle">Curation</h2>
+      <span class="count" x-text="$store.sequencesToCurate.remaining"></span>
+      @* A write that has been out a second; the shell's `aria-busy` says so to assistive technology *@
+      <i class="fas fa-spinner fa-spin busy vacant" :class="{ vacant: !showsBusySpinner }" aria-hidden="true"></i>
+    </div>
+    @* The keys with no button of their own, in a second row when they do not fit in the first (`fitKeyHints`). As a `list`,
+       once any shortcut is too long for a button, they always take the second row *@
+    <div id="curationKeyHints" @if(isKeyList) {class="list"}>
+      <div class="group">
+        @hint("Move") {<kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd><kbd>&darr;</kbd>}
+      </div>
+      <div class="group">
+        @hint("Histogram") {@ShortcutHints.html(Id.HISTOGRAM)}
+        @hint("Loupe and zoom") {@ShortcutHints.html(Id.LOUPE)@ShortcutHints.html(Id.LOUPE_UP)@ShortcutHints.html(Id.LOUPE_DOWN)}
+      </div>
+      <div class="group">
+        @hint("Recycle Bundle") {@ShortcutHints.html(Id.RECYCLE_BUNDLE)}
+      </div>
+      @if(offButtons.nonEmpty) {
+        <div class="group">
+          @for((id, label) <- offButtons) {
+            @hint(label, onQueue = queueOnly(id), needsSet = !withoutSet(id)) {@ShortcutHints.html(id)}
+          }
+        </div>
+      }
+    </div>
+    <div class="actions">
+      <button type="button" class="action-button small" :class="{ vacant: !showsHeaderUndo }" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.onButton(Id.CURATION_UNDO)</button>
+      <button type="button" class="action-button small" x-show="isQueue" :aria-pressed="showsSequenceRail" x-on:click="toggleSequenceRail()">Sequences @ShortcutHints.onButton(Id.SEQUENCE_RAIL)</button>
+      <button type="button" class="action-button small" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
+    </div>
   </header>
 
   <div id="curationMain">
     <div id="curationSet" x-show="showsSet"></div>
 
-    @* Too few frames left. A Sequence opened alone answers with no content, so the selection's wording is here for both; after
-       a Bundle's recycling, Undo brings the set back *@
+    @* Too few frames to compare, with no outcome to undo. A Sequence answers with no content, so the selection's wording is here for both *@
     <div class="curation-no-set" x-show="showsTooFew" style="display: none">
       @htmx.html.curation_set(None)
-      @undoAndExit(Html(""))
-    </div>
-
-    @* A selection or a Sequence opened alone has no next set, so a Resolve or a Keep all that changed something reports here *@
-    <div class="curation-no-set" x-show="showsReport" style="display: none">
-      <p x-text="reportText"></p>
-      @undoAndExit(Html(""))
+      <button type="button" class="action-button" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
     </div>
 
     @* A read failed; Try again runs that read again *@
     <div class="curation-no-set" x-show="showsUnread" style="display: none">
       <p>Couldn’t load frames.</p>
-      @undoAndExit {
-        <button type="button" class="action-button primary" x-on:click="tryAgain()">Try again</button>
-      }
-    </div>
-
-    <div class="curation-no-set" x-show="showsEnd" style="display: none">
-      <p x-show="isAllDone">All done</p>
-      <p x-show="!isAllDone" x-text="$store.sequencesToCurate.remaining"></p>
       <div class="actions">
-        <button type="button" class="action-button primary" x-show="!isAllDone" x-on:click="startQueue()">Start again</button>
-        <button type="button" class="action-button" x-on:click="exit()">Exit</button>
+        <button type="button" class="action-button primary" x-on:click="tryAgain()">Try again</button>
+        <button type="button" class="action-button" x-show="undoEntry" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.onButton(Id.CURATION_UNDO)</button>
+        <button type="button" class="action-button" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
       </div>
     </div>
   </div>
@@ -70,6 +101,11 @@
     <header>
       <h3>Sequences</h3>
       <span class="position" x-text="railPosition"></span>
+      @* Each moves to the nearest open row on its side *@
+      <div class="walk">
+        <button type="button" class="action-button small" aria-label="Previous Sequence" title="Previous Sequence" :disabled="!hasPreviousSequence" x-on:click="movePrevious()"><i class="fas fa-arrow-left" aria-hidden="true"></i> @ShortcutHints.onButton(Id.PREVIOUS_SEQUENCE)</button>
+        <button type="button" class="action-button small" aria-label="Next Sequence" title="Next Sequence" :disabled="!hasNextSequence" x-on:click="moveNext()">@ShortcutHints.onButton(Id.NEXT_SEQUENCE) <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+      </div>
     </header>
     <div id="curationQueueHost"></div>
   </aside>

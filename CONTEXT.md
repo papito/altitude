@@ -929,8 +929,8 @@ have none.
 _Avoid_: Sequence panel, Queue panel, Sidebar.
 
 **Pick**:
-A frame the user keeps. A set can have several. Its button and its mark read
-"Keep".
+A frame the user keeps. A set can have several. Its button reads "Keep" with
+the frame's side, and its mark "Keep" with how many others there are.
 _Avoid_: Winner, Best.
 
 **Pinned frame**:

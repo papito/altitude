@@ -173,10 +173,12 @@ keep the good ones and move the rest to Trash.
    **Too dark** or **Too bright**.
 3. Use the arrow keys to move through the frames. Press **1** to toggle a Pick on the left photo or **2** for the right.
 4. With your Picks marked, press **Enter** to keep them, move the other frames to Trash and open the next Sequence.
+   After the last one, Curation closes and you are back in Triage.
 
 Good to know:
 
-- Want them all? Press **A** for **Keep all**. Changed your mind? Press **Z** to undo.
+- Want them all? Press **A** for **Keep all**. Changed your mind? Press **Z** to undo. If Curation has already
+  closed, press **Undo** in the message that appears.
 - Want them all, but only one in your way? Focus the best shot and press **S** for **Stack**. Your Library then shows that
   shot alone, with the number of shots behind it. Open it and press **S** to step through the others.
 - Click a face in the strip under the photos to zoom both photos to that person. Press **L** for a magnified look at

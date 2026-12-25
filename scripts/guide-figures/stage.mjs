@@ -512,7 +512,7 @@ class Stage {
 
     // A system font's glyphs would otherwise end up in the figure unnoticed, from one control with a font of its own
     async #requireOwnFonts() {
-        // Only what the figure shows: under its stage Curation writes arrows, which the figures' fonts do not have
+        // Only what the figure shows: over its stage Curation writes arrows, which the figures' fonts do not have
         const SHOWN = "data-figure-shows"
         await this.page.evaluate(
             ([shown, mark]) => {

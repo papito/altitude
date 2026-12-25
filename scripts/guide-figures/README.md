@@ -72,8 +72,8 @@ matters in the figure clear of its bottom 80 pixels. `preview.html` draws it too
 stylesheet; the pictures beside it do not. A hint that names no shortcut of the app's ends the build.
 
 A figure shows no key that its reader may have changed. The stage hides the keys that the app writes beside a button or in a
-list of keys (`.account-keys`). It does not hide keys within sentences, such as Curation's "Press 1 or 2 to keep a frame":
-keep those out of the figure.
+list of keys (`.account-keys`). Keep sentences that contain such keys, such as Curation's "Press 1
+or 2 to keep a frame", out of the figure: they would show with a gap.
 
 What `play` has to work with:
 

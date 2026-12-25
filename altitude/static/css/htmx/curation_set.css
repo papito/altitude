@@ -153,16 +153,20 @@
   border-color: var(--success-color);
 }
 
+/* The stage, the face strip and the footer */
 #curationCompare {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
-  min-width: 0;
+  container: curation-compare / inline-size;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
 }
 
-/* One pane or two, sharing the width */
+/* One pane or two, sharing the width, and the rows too, so that both photos keep one height: the pane, the Histogram strip and
+   the caption. A hidden strip leaves its row empty, so the rows are set apart by margins, not by a gap */
 #curationStage {
+  flex: 1 1 min(28rem, 62cqh);
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   column-gap: var(--space-4);
@@ -170,15 +174,16 @@
   padding: var(--panel-padding);
 }
 
-/* The pane, the Histogram strip while it shows, then the caption. Only the pane's row is declared, so a hidden strip leaves no
-   empty implicit row, and no gap, behind */
 #curationStage figure {
+  grid-row: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  row-gap: var(--space-3);
-  min-height: 0;
+  grid-template-rows: subgrid;
   margin: 0;
+}
+
+#curationStage .histogram {
+  margin-top: var(--space-3);
 }
 
 #curationStage .pane {
@@ -311,18 +316,22 @@
   cursor: none;
 }
 
-/* The side columns share what the center leaves, so the pinned label sits at the pane's true center, under the image */
+/* The buttons wrap under the file name when it would get less than its flex basis. The length of the name does not matter, so the
+   layout stays the same from frame to frame */
 #curationStage figcaption {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  grid-row: 3;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: start;
   gap: var(--space-4);
+  margin-top: var(--space-3);
   font-size: var(--font-size-small);
   padding-left: var(--space-8);
 }
 
 #curationStage .file-name {
-  grid-column: 1;
+  flex: 1 1 var(--curation-file-name-width);
   min-width: 0;
   overflow: hidden;
   font-size: var(--font-size-medium);
@@ -331,7 +340,6 @@
 }
 
 #curationStage .pinned-label {
-  grid-column: 2;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -339,14 +347,19 @@
 }
 
 #curationStage .caption-actions {
-  grid-column: 3;
   display: flex;
-  justify-self: end;
+  flex-wrap: wrap;
   gap: var(--space-4);
 }
 
-/* A small action button's span is the label after its icon; here it is the label alone */
-#curationStage .action-button.small span {
+@container curation-compare (width < 48rem) {
+  #curationStage .caption-actions {
+    flex-basis: 100%;
+  }
+}
+
+/* A small action button's span is the label after its icon; here it is the label alone, or the keys */
+#curationStage .action-button.small > span {
   margin-left: 0;
 }
 
@@ -358,8 +371,10 @@
   color: var(--success-color);
 }
 
-/* The face strip: one row per Person and one column per frame */
+/* The face strip: one row per Person and one column per frame. It shrinks, and scrolls, all the way before the stage gives any
+   of its height, or its photos would be left too short to compare */
 #curationFaces {
+  flex: 0 999 auto;
   max-height: var(--curation-strip-max-height);
   padding: 0 var(--panel-padding);
   overflow: auto;
@@ -416,71 +431,50 @@
   color: var(--theme-neutral-3);
 }
 
-/* The side columns share what the center leaves, keeping the keep hint or Resolve at the footer's true center while the right
-   column fits its share. That column is never smaller than its buttons, so in a narrow window the center moves left */
+/* The keep hint or Resolve, centered in the room beside the buttons, or in a row of its own where they do not fit */
 #curationCompare footer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4) var(--space-6);
   padding: var(--panel-padding);
   border-top: var(--border-hairline) var(--panel-border-color);
 }
 
-/* Holds its line while empty, so a Pick does not shrink the panes mid-comparison. Its text must not size the columns it spans, or
-   it would widen the right one and move the center */
+/* Holds its line while empty, so a Pick does not shrink the panes mid-comparison */
 #curationCompare .note {
-  grid-column: 1 / -1;
-  contain: inline-size;
+  flex-basis: 100%;
   min-height: 1lh;
   margin: 0;
   color: var(--warning-color);
   font-size: var(--font-size-small);
 }
 
-/* The keys with no button of their own, larger than the footer's other text to be read at a glance. One clipped line, so it
-   takes no more height from the images */
-#curationCompare .keys {
-  overflow: hidden;
-  color: var(--theme-neutral-3);
-  font-size: var(--font-size-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* One cell, in which the keep hint and Resolve both hold their room */
+#curationCompare .resolve {
+  flex: auto;
+  display: grid;
+  place-items: center;
 }
 
-/* Key caps larger than the shell's, their padding with them */
-#curationCompare .keys kbd {
-  padding: 0 var(--space-4);
-  font-size: var(--font-size-small);
+#curationCompare .resolve > * {
+  grid-area: 1 / 1;
 }
 
 #curationCompare .actions {
   display: flex;
-  justify-self: end;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-4);
 }
 
-#curationCompare footer button {
-  white-space: nowrap;
+@container curation-compare (width < 48rem) {
+  #curationCompare footer > * {
+    flex-basis: 100%;
+  }
 }
 
 #curationCompare .keep-hint {
   color: var(--theme-neutral-3);
-}
-
-/* What Resolve keeps, cut short so what it recycles stays readable. The center column takes its full width before the keys get
-   any, so capping the name by the window (Curation fills it, so vw measures it) leaves them room. Clipping moves an inline
-   block's baseline to its bottom edge, so it aligns by that edge to stay level with the label */
-#curationCompare .kept {
-  display: inline-block;
-  max-width: min(var(--curation-kept-name-max-width), 20vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: bottom;
-}
-
-/* The Stack button's, which names a frame too, leaves the keys more of the row */
-#curationCompare .actions .kept {
-  max-width: 13rem;
 }
