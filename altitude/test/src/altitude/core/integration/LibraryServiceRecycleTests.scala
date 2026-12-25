@@ -4,8 +4,8 @@ import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
 import org.scalatest.concurrent.Eventually
-import org.scalatest.matchers.should.Matchers.shouldBe
-import org.scalatest.time.Minutes
+import org.scalatest.matchers.should.Matchers._
+import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
@@ -500,42 +500,59 @@ import altitude.core.util.Util
     }
   }
 
-  // On PostgreSQL the purge of 66,000 assets takes longer than the 10 minutes it is given when the machine is busy.
-  // https://trello.com/c/pmb6RnVd
-  ignore("The Trash can be emptied even if its asset count exceeds the statement parameter limit", SkipCi) {
+  test("Purging a selection with more IDs than the statement parameter limit deletes only the assets in it", SkipCi) {
 
     /**
      * Setup:
      *
-     * A recycled asset and 66,000 recycled copies of it, more than a PostgreSQL statement takes as parameters, with the stats
-     * reconciled to count them. The Trash is emptied. The copies are committed, since the purge queue reads them on its own
-     * threads, and whatever is left of them is deleted at the end.
+     * Two recycled assets. The first is purged in a selection that also holds 70,000 unknown IDs, more than a PostgreSQL
+     * statement takes as parameters.
      *
      * Assertions:
      *
-     * Emptying the Trash marks every asset for purging and takes them all out of the recycled stats; the purge queue then deletes
-     * every one.
+     * One asset is marked for purging, and the purge queue deletes it.
+     *
+     * Edge cases:
+     *
+     * The second asset stays in the Trash, and the recycled stats count it alone.
      */
-    val template = testContext.insertAsset()
-    testApp.service.library.recycleAssets(Set(template.persistedId))
+    val purged = testContext.insertAsset()
+    val kept = testContext.insertAsset()
+    testApp.service.library.recycleAssets(Set(purged.persistedId, kept.persistedId))
 
-    try {
-      testApp.txManager.withTransaction(seedCopies(template.persistedId, copies = 66000, folders = 1))
-      testApp.service.stats.reconcile(): Unit
-      testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 66001
+    testApp.service.purge.purgeSelectedAssets(amongManyUnknownIds(Set(purged.persistedId))) shouldBe 1
 
-      testApp.service.purge.purgeRecycleBin()
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis))) {
+      testContext.storedAsset(purged.persistedId) shouldBe None
+    }
+    testApp.service.asset.getById(kept.persistedId).isRecycled shouldBe true
+    testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
+  }
 
-      val stats = testApp.service.stats.getStats
-      stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-      stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
-      testApp.txManager.asReadOnly(countAssets("is_purged = FALSE")) shouldBe 0
+  test("Locking an asset to purge uses its ID and Stack indexes when SQLite has no statistics") {
 
-      // Waited out, so no purge of this test's runs into the next ones
-      Eventually.eventually(Eventually.timeout(Span(10, Minutes)), Eventually.interval(Span(1, Seconds))) {
-        testApp.txManager.asReadOnly(countAssets("TRUE")) shouldBe 0
-      }
-    } finally removeCopies()
+    /**
+     * Setup:
+     *
+     * SQLite with no statistics, as in a new database, and the statement that locks an asset to purge with the assets that still
+     * name it as their Stack's primary.
+     *
+     * Assertions:
+     *
+     * The plan finds the asset by its ID and the others through `asset_stack`. It never searches by the Library alone, which
+     * would read every asset of the Library for each one purged.
+     */
+    assume(!isPostgres, "The test is about SQLite's statistics")
+    val (sql, values) =
+      testApp.DAO.asset.asInstanceOf[altitude.core.dao.jdbc.AssetDao].lockPurgedStatement(testContext.insertAsset().persistedId)
+
+    val plan = withoutStatistics(lookupPlanOf(sql, values))
+    withClue(plan) {
+      plan should include("(id=?")
+      plan should include("asset_stack (repository_id=? AND stack_primary_id=?)")
+      (plan should not).include("(repository_id=?)")
+      (plan should not).include("SCAN asset")
+    }
   }
 
   test("Moving recycled and live assets together into a folder restores the recycled ones' face counts") {
