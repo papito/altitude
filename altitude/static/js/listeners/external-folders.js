@@ -5,17 +5,26 @@ import {
     externalFolderIds,
     refreshFolderCounts,
 } from "../common/folder-tree.js"
-import { showSuccessSnackBar, showWarningSnackBar } from "../common/snackbar.js"
+import {
+    showInfoSnackBar,
+    showSuccessSnackBar,
+    showWarningSnackBar,
+} from "../common/snackbar.js"
 import { runSearch } from "../search-results/search.js"
 
 export function registerExternalFolderListeners(app) {
     document.body.addEventListener(
         Const.events.externalFoldersChanged,
         async ({ detail }) => {
-            const { message, assetsLeft, assetsCame, kept } = detail
+            const { message, assetsLeft, assetsCame, kept, pending } = detail
             if (message) {
-                const show = kept ? showWarningSnackBar : showSuccessSnackBar
-                show(message)
+                if (kept) {
+                    showWarningSnackBar(message)
+                } else if (pending) {
+                    showInfoSnackBar(message)
+                } else {
+                    showSuccessSnackBar(message)
+                }
             }
 
             const listed = externalFolderIds()

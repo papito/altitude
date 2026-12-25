@@ -1281,7 +1281,7 @@ Under the title is the External folder's name, with a status chip: **Available**
 
 **Buttons:** Scan now · Pause · Retry reading · History · Edit… *(Retry reading only where files failed or are unsupported)*
 
-**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying {n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry {n} files in {name} when scanning resumes." On Scan now while the Library’s files cannot be reached, an error: "This Library’s files can’t be reached right now."
+**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying {n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry {n} files in {name} when scanning resumes." All show as information except "{name} paused" and "{name} resumed", which are successes. On Scan now while the Library’s files cannot be reached, an error: "This Library’s files can’t be reached right now."
 
 It can open with a warning notice in place of what was asked for:
 
@@ -1920,6 +1920,12 @@ all results (in new tab)" in Triage.
 **Selection count**: "{n} selected", and with Stacks picked "{n} selected, {x} more in stacks", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
 "{n}+" where the count is capped.
 
+### List of snackbar messages
+
+The snackbar's More button opens a list titled "Messages". Where {n} other messages wait, the button reads "+{n}", and for
+screen readers "Show all {total} messages", `{total}` being {n} + 1. Where only the text is cut, it reads "More", and for
+screen readers "Show the whole message".
+
 ### Background tasks
 
 | Where | Text |
@@ -2219,9 +2225,9 @@ To others:
   kept until the External folder purges finish.
 
 **Snackbars:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "{name} will retry failed files on its next scan."
-On Scan now from a card shown before a change, a warning: "The Watch folder is paused" · "The destination
-folder is in the Trash". While the Library’s files cannot be reached, an error: "This Library’s files can’t be reached
-right now."
+All show as information except "{name} paused" and "{name} resumed", which are successes. On Scan now from a card shown
+before a change, a warning: "The Watch folder is paused" · "The destination folder is in the Trash". While the Library’s
+files cannot be reached, an error: "This Library’s files can’t be reached right now."
 
 ## 9. Sign-in, accounts and settings
 
@@ -2443,7 +2449,7 @@ An Admin's page, opened from the nav's Settings menu.
 - The last backup failed
 - Last backup found missing originals
 
-**Snackbar:** "Settings saved" · "Backup started" · "Command copied" · "Copy failed. Copy the selected command manually." (warning)
+**Snackbar:** "Settings saved" · "Backup started" (information) · "Command copied" · "Copy failed. Copy the selected command manually." (warning)
 
 **Status**, before the page is saved for the first time, a notice:
 

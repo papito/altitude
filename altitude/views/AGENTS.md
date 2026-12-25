@@ -40,7 +40,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
   `docs/ui/wiring.md`). It reaches a store by `Const.state.*` and `Const.context.*`, never by the key's string.
 - Feature logic lives in the module folder of its concern, never in `frontend-app.js` (**JS Directory ↔ Template
   Mapping**, `docs/ui/wiring.md`).
-- The snackbar is written through `showSuccessSnackBar`, `showWarningSnackBar` and `showErrorSnackBar` alone.
+- The snackbar is written through `showSuccessSnackBar`, `showInfoSnackBar`, `showWarningSnackBar` and
+  `showErrorSnackBar` alone.
 - This is **htmx 4**, whose events, attributes and defaults differ from earlier versions: read **HTMX 4 conventions**
   (`docs/ui/wiring.md`) before you write an `hx-` attribute or an htmx listener.
 
