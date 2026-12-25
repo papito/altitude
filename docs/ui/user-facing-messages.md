@@ -74,13 +74,17 @@ Dialogs below name these sets in bold.
 It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
 
 The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Move to Trash only, what they leave
-beside it, where they leave any. No other op mentions the Exclusions.
+beside it, where they leave any, and last how many of the assets are hidden in stacks, where any are. No other op mentions the
+Exclusions.
 
 - **Skipped assets** (Move and Move to Trash): "Altitude will skip {x} excluded assets and {y} assets in External folders."
   For a single reason, use "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one, use "1 excluded asset" or "1 asset in an External folder".
+- **Assets hidden in stacks**, in every dialog of an op that states a number: "This includes {x} assets hidden in stacks." For
+  one, use "1 asset hidden in stacks". Shift created date and Export say it for picked assets too. In the Trash nothing is hidden.
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
-**Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "Assets", "{n} assets" or "No assets":
+**Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "{n} assets" or "No assets", with those
+hidden in the stacks taken:
 
 - Move: "{assets} moved to folder "{name}"" · "{assets} moved to the root folder"
 - Move to Trash: "{assets} moved to Trash"
@@ -90,6 +94,8 @@ beside it, where they leave any. No other op mentions the Exclusions.
 - Remove from location: "{assets} removed from Location "{name}""
 - Shift Created Date: "{assets} shifted by {change}"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
+- Stack: "{n} assets in the stack"
+- Unstack: "1 asset no longer hidden in a stack" · "{n} assets no longer hidden in a stack" · "No assets are in a stack", a warning
 
 What an op left follows after "; ", or stands alone where it did nothing:
 
@@ -97,7 +103,16 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}"
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}"
+
+**Refused, as the `{error}` of a Stack or an Unstack:**
+
+- Select at least two assets to stack.
+- A stack holds up to 500 assets.
+- Assets in different folders can’t be stacked. Move them to one folder first.
+- Assets in different folders can’t be stacked, and this Library has Folders turned off. *(with Folders off)*
+- Assets in Triage can’t be stacked with assets outside it.
+- "You can’t stack {n} selected assets.", and "1 selected asset" for one
 
 **Refused, in the snackbar:**
 
@@ -311,7 +326,7 @@ No sentence, only the fields.
 
 > Shifts all **{n} assets** by the same amount. Altitude will skip {x} assets with no created date.
 
-For one, use "1 asset with no created date". With one dated asset, only the second sentence.
+For one, use "1 asset with no created date". With one dated asset, only the second sentence. The assets hidden in stacks come last, as in the confirmation.
 
 #### No asset with a date
 
@@ -345,6 +360,8 @@ Opens from Tools › Export in the toolbar of the selection, and from Export in 
 The count and the size leave out the assets that cannot be read.
 
 > **{n} assets**, {size}
+
+> This includes {h} assets hidden in stacks.
 
 > {x} edited photos will include their edits.
 
@@ -1264,7 +1281,7 @@ Under the title is the External folder's name, with a status chip: **Available**
 
 **Buttons:** Scan now · Pause · Retry reading · History · Edit… *(Retry reading only where files failed or are unsupported)*
 
-**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying {n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry {n} files in {name} when scanning resumes." On Scan now while the Library’s files cannot be reached, an error: "This Library’s files can’t be reached right now."
+**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying {n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry {n} files in {name} when scanning resumes." All show as information except "{name} paused" and "{name} resumed", which are successes. On Scan now while the Library’s files cannot be reached, an error: "This Library’s files can’t be reached right now."
 
 It can open with a warning notice in place of what was asked for:
 
@@ -1897,8 +1914,14 @@ all results (in new tab)" in Triage.
 - "Locations took too long to load.", where the cells' Location rows pass it.
 - "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
 
-**Selection count**, after Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
+**Selection count**: "{n} selected", and with Stacks picked "{n} selected, {x} more in stacks", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
 "{n}+" where the count is capped.
+
+### List of snackbar messages
+
+The snackbar's More button opens a list titled "Messages". Where {n} other messages wait, the button reads "+{n}", and for
+screen readers "Show all {total} messages", `{total}` being {n} + 1. Where only the text is cut, it reads "More", and for
+screen readers "Show the whole message".
 
 ### Background tasks
 
@@ -1970,13 +1993,17 @@ reads "Asset not found".
 **Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
 video"
 
+**The toolbar**, for an asset in a Stack: "{n} of {total}", with the tooltip "Show stack members ({keys})" or "Hide stack
+members ({keys})".
+
 ### Detail panel
 
 **People:** "No one in this image" or "No one in this video" where nobody was found.
 
-**Details:** "No date" under Date Taken where the asset has none.
+**Details:** "No date" under Date Taken where the asset has none. Under Stack "{n} of {total}", the place of the asset.
 
-**Snackbar:** "Could not load the asset's details"
+**Snackbars:** "Could not load the asset's details". Of the Stack row's actions: "Made the primary of the stack" · "Removed from
+the stack" · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack." comes too.
 
 ### Face corrections
 
@@ -2075,7 +2102,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **Footer:** "1 frame marked for Trash belongs to an album or Location." · "{n} frames marked for Trash belong to an album or Location."
 
-**After a Resolve:** "Kept {1 frame / n frames}, trashed {1 frame / n frames}"
+**After a Resolve:** "Kept {1 frame / n frames}, trashed {1 frame / n frames}". After a Stack: "Stacked {n} frames under {file name}"
 
 **Where a set cannot be read:** "Couldn’t load frames.", with Try again.
 
@@ -2083,7 +2110,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue: {error}" Among the
 `{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "Undo is no longer available." · "A frame
-marked Keep is no longer available."
+marked Keep is no longer available.", and those of a refused Stack (part 1)
 
 ## 8. Import
 
@@ -2195,9 +2222,9 @@ To others:
   kept until the External folder purges finish.
 
 **Snackbars:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "{name} will retry failed files on its next scan."
-On Scan now from a card shown before a change, a warning: "The Watch folder is paused" · "The destination
-folder is in the Trash". While the Library’s files cannot be reached, an error: "This Library’s files can’t be reached
-right now."
+All show as information except "{name} paused" and "{name} resumed", which are successes. On Scan now from a card shown
+before a change, a warning: "The Watch folder is paused" · "The destination folder is in the Trash". While the Library’s
+files cannot be reached, an error: "This Library’s files can’t be reached right now."
 
 ## 9. Sign-in, accounts and settings
 
@@ -2419,7 +2446,7 @@ An Admin's page, opened from the nav's Settings menu.
 - The last backup failed
 - Last backup found missing originals
 
-**Snackbar:** "Settings saved" · "Backup started" · "Command copied" · "Copy failed. Copy the selected command manually." (warning)
+**Snackbar:** "Settings saved" · "Backup started" (information) · "Command copied" · "Copy failed. Copy the selected command manually." (warning)
 
 **Status**, before the page is saved for the first time, a notice:
 
@@ -2541,12 +2568,12 @@ sentence as the label. For a customizable shortcut, Change shortcut shows the fu
 - Results grid: "Select all. Press again to include excluded assets." · "Toggles asset selection" · "Includes or excludes
   an asset after Select all" · "Selects assets inside the box" · "Excludes boxed assets from Select all" ·
   "Cancels box selection"
-- Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
+- Asset detail: "Shows or hides the members of a stack" · "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
   "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" ·
   "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."
 - Crop tool: "Switches crop orientation"
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" ·
-  "Keeps selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" ·
+  "Keeps selected frames and recycles the rest" · "Stacks all frames under the focused one" · "Recycles the focused Bundle and preserves marked frames" ·
   "Zooms the Loupe in" · "Zooms the Loupe out" ·
   "Moves focus in the Sequence rail"

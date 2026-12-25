@@ -56,6 +56,11 @@ object PostgresSearchDialect extends SearchDialect:
     val cte = SqlStr.raw(relation)
     Expr[Boolean](implicit ctx => sql"(NOT EXISTS (SELECT 1 FROM $cte WHERE $cte.asset_id = $assetId))")
 
+  // No ID equals the NULL of an asset that names none, so this holds for it too. Alone, NOT EXISTS is planned as an anti-join,
+  // which looks a page's primaries up by their key. In an OR with a test for that NULL it is a SubPlan, which PostgreSQL hashes:
+  // every page would then run the whole search a second time
+  override def standsForItself(primaryId: Expr[Option[String]], isFound: Expr[Boolean]): Expr[Boolean] = !isFound
+
   override def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows =
     if ranking.throughIndex then rankedByIndex(matching, ranking) else rankedExactly(matching, ranking)
 

@@ -356,7 +356,9 @@ in the panel that a click on the line opens. `js/stores/background-tasks.js` wor
   ends, the next one replaces it at once, even while the turns wait.
 - **The panel** lists every task that the feed lists except finished scans and checks, as the work they find is a task
   of its own. The browser alone keeps whether it is open (`popover="auto"`). Escape closes it in its turn
-  (`js/global.js`) and returns the focus to the line (`js/common/background-tasks-panel.js`).
+  (`js/global.js`) and returns the focus to the line (`js/common/footer-panels.js`).
+- **A snackbar message covers the line** while it shows (**Snackbar**, `docs/ui/dialogs.md`), so an error hides the
+  progress until dismissed. The line can still take the focus, and shows while the keyboard has it there.
 - **The outcome** takes the task's place on the line once nothing is under way, until a new task starts:
   - Finished work shows for 5 seconds, and only on a page that saw the task under way. A task that leaves the list
     unfinished has no outcome.

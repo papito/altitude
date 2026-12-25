@@ -407,6 +407,9 @@ CREATE TABLE asset (
   -- The Sequence the image is in while in triage: the id its members share. A Sequence has no table; it exists while some
   -- asset carries its id. NULL for a sorted asset, a Video or an animated image.
   sequence_id CHAR(36) COLLATE "C",
+  -- The primary of the Stack that hides the asset; NULL for a primary and for an asset in no Stack. A Stack has no table: it is
+  -- a primary and the live assets that name it. An asset in the trash keeps it, for a restore to put the Stack back together
+  stack_primary_id CHAR(36) COLLATE "C",
   -- The revision of the edited Preview and Display image, carried in their URLs as a cache key; 0 when there are none, so the
   -- original's are shown
   edit_rev INT NOT NULL DEFAULT 0,
@@ -422,15 +425,18 @@ CREATE TABLE asset (
     is_recoverable = FALSE
     OR (external_folder_id IS NOT NULL AND is_recycled = TRUE AND is_purged = TRUE AND recycled_at IS NOT NULL)
   ),
+  CHECK (stack_primary_id <> id),
   UNIQUE (id, repository_id),
   -- No delete action: a deleted folder is recycled, and its row goes only once no asset is in it (FolderDao.getSpent)
-  FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id)
+  FOREIGN KEY (repository_id, folder_id) REFERENCES folder (repository_id, id),
+  -- No delete action: the purge of a primary first takes it off the assets that still name it (AssetDao.lockPurged)
+  FOREIGN KEY (repository_id, stack_primary_id) REFERENCES asset (repository_id, id)
 ) INHERITS (_core) WITH (toast_tuple_target = 128);
 
 -- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
 -- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
 -- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
--- left out: an account's change would otherwise stamp everything it imported at once.
+-- left out: an account's change would otherwise stamp everything it imported at once. So is the Stack, as an album is.
 CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
   filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
   ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
@@ -439,24 +445,25 @@ CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
 CREATE UNIQUE INDEX asset_01 ON asset (repository_id, checksum) WHERE NOT is_recycled;
 -- Capture-day grouping: the camera date, then the raw timestamp, so a day range or day-count probe seeks directly and a
 -- grouped, date-sorted page reads in index order. It carries the ID and the folder (a pass testing text membership, a folder or
--- a day reads the index, not the table), the triage flag (the repository view leaves triaged assets out) and the import time
--- (a Date Taken page within a Date Imported range tests the range on the index).
+-- a day reads the index, not the table), the triage flag (the repository view leaves triaged assets out), the import time (a
+-- Date Taken page within a Date Imported range tests the range on the index) and the Stack's primary, as every index below that
+-- a search reads alone does: every page and count leaves out the assets that a Stack hides.
 CREATE INDEX asset_search_date_taken ON asset (
   repository_id, is_recycled, is_pipeline_processed, (original_created_at::date), original_created_at
-) INCLUDE (id, folder_id, is_triaged, created_at);
--- The default flat sort, Date Imported, read from the index alone: it carries the ID, the triage flag and the capture time, so
--- a page within a Date Taken range tests the range on the index
+) INCLUDE (id, folder_id, is_triaged, created_at, stack_primary_id);
+-- The default flat sort, Date Imported, read from the index alone: it carries the ID, the triage flag, the capture time, so a
+-- page within a Date Taken range tests the range on the index, and the Stack's primary
 CREATE INDEX asset_search_created ON asset (repository_id, is_recycled, is_pipeline_processed, created_at)
-  INCLUDE (id, is_triaged, original_created_at);
+  INCLUDE (id, is_triaged, original_created_at, stack_primary_id);
 -- The triage view: only triaged assets, by Date Imported and by capture day, so a small triage set in a large library is read
 -- without passing over the library. Neither carries the other date: only the triage view reads them, where a date range tests
 -- a triage set, not the library. The capture-day one also carries the folder, so the Triage summary reads it alone, not the
 -- table: the ID the Location and people to-dos test, the folder No folder tests and the capture time No Date Taken tests.
-CREATE INDEX asset_triage_created ON asset (repository_id, is_recycled, is_pipeline_processed, created_at) INCLUDE (id)
-  WHERE is_triaged;
+CREATE INDEX asset_triage_created ON asset (repository_id, is_recycled, is_pipeline_processed, created_at)
+  INCLUDE (id, stack_primary_id) WHERE is_triaged;
 CREATE INDEX asset_triage_date_taken ON asset (
   repository_id, is_recycled, is_pipeline_processed, (original_created_at::date), original_created_at
-) INCLUDE (id, folder_id) WHERE is_triaged;
+) INCLUDE (id, folder_id, stack_primary_id) WHERE is_triaged;
 -- The undated Sequence candidates: triaged assets with no capture time, by owner and size in Date Imported order, so an undated
 -- import walks its owner's frames of its size backwards from the newest and stops at its cap, whatever else triage holds
 CREATE INDEX asset_triage_undated ON asset (repository_id, owner_user_id, width, height, created_at, id)
@@ -466,13 +473,18 @@ CREATE INDEX asset_folder ON asset (folder_id);
 -- The assets of an External folder: whether any is left, and the key's check when it is deleted
 CREATE INDEX asset_external ON asset (external_folder_id) WHERE external_folder_id IS NOT NULL;
 -- Map viewport queries: a bounding-box range over the located assets of a repository only. It carries the ID and the capture
--- time a map cell is ranked by, and the triage flag, so a viewport's own points are read from the index alone.
+-- time a map cell is ranked by, the triage flag and the Stack's primary, so a viewport's own points are read from the index
+-- alone.
 CREATE INDEX asset_geo ON asset (repository_id, is_recycled, is_pipeline_processed, latitude, longitude)
-  INCLUDE (id, original_created_at, is_triaged) WHERE latitude IS NOT NULL;
+  INCLUDE (id, original_created_at, is_triaged, stack_primary_id) WHERE latitude IS NOT NULL;
 -- A Library's Sequences and their members: the Curation queue and its count, a Sequence's frames and their count, their
 -- repointing when Sequences merge, and the pages grouped by Sequence. Led by the Library, so none of these reads another
 -- Library's Sequences.
 CREATE INDEX asset_sequence ON asset (repository_id, sequence_id) WHERE sequence_id IS NOT NULL;
+-- The assets that name a Stack's primary, whose number is the Library's hidden assets and not its size: the sizes and members
+-- of the Stacks on a page, the members an operation locks with their primary, the hidden assets under a whole search, those an
+-- album's or a Location's count leaves out, and the key's check as a primary is purged
+CREATE INDEX asset_stack ON asset (repository_id, stack_primary_id, is_recycled, id) WHERE stack_primary_id IS NOT NULL;
 -- The assets in which nobody has looked for faces, oldest first (FaceScanService)
 CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 -- An account's assets in every Library, for the account key's check on delete

@@ -8,16 +8,18 @@
    so `copy`, "toolbar" or "footer", ends the IDs of its two menus. Each button follows the Permission its action needs
    in the page's `view`, the server checking each asset: Organize for the Move to menu, which all three of its items take,
    and for the two removals; Edit metadata for the Tools menu's Shift Created Date; a Curate Permission for Curate Selected,
-   which is Triage's alone; Purge for Purge; Recycle by the view (`RequestContext.recyclesIn`); Restore by
+   which is Triage's alone, and there for the Tools menu's Stack and Unstack, which otherwise need Organize; Purge for Purge; Recycle by the view (`RequestContext.recyclesIn`); Restore by
    `RequestContext.restores`. Export needs none, so every account has the Tools menu. The two removals show by the album or
    Location of the results on show, what the Selection was made over, whatever is being searched for since. *@
 @(view: String, copy: String)
 
 @organizes = @{ RequestContext.holds(Permission.Organize) }
+@curates = @{ view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) }
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
-    @* "12 selected", or after Select all "All 1234 selected" and "All 1234 selected except 3" *@
-    <span class="selected-count" :title="$store.selectedAssets.label"><span class="label" x-text="$store.selectedAssets.label"></span><span class="short" aria-hidden="true" x-text="$store.selectedAssets.countLabel"></span></span>
+    @* "12 selected", or after Select all "All 1234 selected" and "All 1234 selected except 3". With Stacks picked it has
+       what they hide too, "12 selected, 5 more in stacks" and in short "12 +5" *@
+    <span class="selected-count" :title="$store.selectedAssets.label"><span class="label" x-text="$store.selectedAssets.label"></span><span class="short" aria-hidden="true" x-text="$store.selectedAssets.shortLabel"></span></span>
     <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
@@ -41,6 +43,11 @@
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchShiftDateRequested)">Shift Created Date</button>
                 }
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchExportRequested)">Export</button>
+                @if(organizes || curates) {
+                @* Neither shows after Select all, where none is picked: a Stack is of assets named by their IDs *@
+                <button type="button" x-show="$store.selectedAssets.size > 1" @@click="handleActionClick($event); $dispatch(window.Const.events.batchStackRequested)">Stack</button>
+                <button type="button" x-show="$store.selectedAssets.hiddenCount > 0" @@click="handleActionClick($event); $dispatch(window.Const.events.batchUnstackRequested)">Unstack</button>
+                }
             }
             @if(RequestContext.recyclesIn(view)) {
             <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRecycled)" title="Trash"><i class="fas fa-trash" aria-hidden="true"></i><span class="label">Trash</span></button>
@@ -57,7 +64,7 @@
                 <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromLocation)" title="Remove from location"><i class="fas fa-minus-circle" aria-hidden="true"></i><span class="label">Remove from location</span></button>
             </template>
             }
-            @if(view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
+            @if(curates) {
             @* For two picked assets or more. After Select all none is picked, so `size` is 0 and it is hidden: Curation takes its
                assets by their IDs *@
             <button type="button" class="action-button forward" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)" title="Curate Selected"><i class="fas fa-check-double" aria-hidden="true"></i><span class="label">Curate Selected</span></button>

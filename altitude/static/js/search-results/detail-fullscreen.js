@@ -3,11 +3,11 @@
  * detail container in fullscreen, image or Video, so the Detail panel, the Face highlights and the
  * player's bar come along. It is never remembered and survives stepping; Escape, the browser's, leaves
  * it before a second Escape closes Asset detail. The toggles are removed where fullscreen is not
- * allowed. Entering raises the snackbar's stacks, popovers outside the container that would otherwise
+ * allowed. Entering raises the snackbar, a popover outside the container that would otherwise
  * sit under the fullscreen element in the top layer.
  */
 import { Const } from "../constants.js"
-import { raiseSnackbarStacks } from "../common/snackbar.js"
+import { raiseSnackbar } from "../common/snackbar.js"
 
 const CONTAINER_ID = "imageDetailModalContainer"
 
@@ -38,7 +38,7 @@ export function createDetailFullscreen() {
         document.addEventListener("fullscreenchange", () => {
             syncToggleButtons()
             if (isFullscreen()) {
-                raiseSnackbarStacks()
+                raiseSnackbar()
             }
         })
     }

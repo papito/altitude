@@ -54,8 +54,10 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [user-f
 
 The bar (`includes/batch_ops`) shows while anything is selected, each button by the Permission its op needs in the
 page's view (**Controls follow Permissions**, `docs/ui/pages.md`). The footer's copy starts at the left edge of
-the toolbar's, unless it has to move right of the Background tasks' line (**On the page**, `docs/progress.md`) or left
-to stay inside the window. What a press or a drop leads to depends on the Selection's form:
+the toolbar's, unless it has to move right of the Background tasks' line (**On the page**, `docs/progress.md`) or of the
+room always kept for a message (**Snackbar**, `docs/ui/dialogs.md`), or left to stay inside the window. A window under
+40rem keeps no such room, and a message covers the Batch ops. What a press or a drop leads to depends on the Selection's
+form:
 
 | Op | Picked assets | After Select all |
 |---|---|---|
@@ -69,9 +71,16 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 | Export, by the Tools menu | **Export dialog** | The same dialog over the search |
 | Sort (Triage's own button, not in the bar) | Runs at once | **Batch op confirmation**, with nothing selected too (**Sort dialog**) |
 | Curate Selected, in Triage, for two assets or more | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered: Curation takes IDs |
+| Stack, by the Tools menu, for two assets or more | Runs at once. The asset picked first is the primary, unless a Stack's primary is among them | Not offered: a Stack is of named assets |
+| Unstack, by the Tools menu, with a Stack picked | Runs at once | Not offered |
 
 - A move and a recycle leave External assets. Where the page can tell that the Selection holds no others, `startBatchOp`
   says so and asks for nothing. Anywhere else the dialog says how many stay, or the answer does.
+- **An op on a Stack's cell takes every asset of the Stack**, and the server adds them (**Stacks**,
+  `docs/library-operations.md`): the page sends the primary's ID alone. The bar says how many more they are
+  (`hiddenCount` of the Selection), a dialog says how many of its number are hidden (`includes/batch_assets`), and each
+  message has the server's number.
+- After a Stack nothing it took is picked, the primary neither: a Stack made next would take it in.
 - "Move to" is the menu's name alone. Its Location and Album items move nothing, so their dialogs and messages say
   "add".
 - No move is offered in the Trash, where a restore is the way out. The server refuses an op in a view that does not

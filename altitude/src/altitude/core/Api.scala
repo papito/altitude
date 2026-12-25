@@ -148,6 +148,14 @@ object Api:
       // In the asset detail of an External asset whose original cannot be read now, and of no other
       val ORIGINAL_UNAVAILABLE = "originalUnavailable"
 
+    // A Stack in an answer: its primary's ID, and those of all its assets, the primary's first
+    object Stack:
+      val STACK = "stack"
+      val PRIMARY_ID = "primaryId"
+      val IDS = "ids"
+      // How many assets no Stack hides any more
+      val SHOWN = "shown"
+
     // Shared Batch op success fields. The counts distinguish assets taken, duplicates left in the Trash, and External assets left
     // in place.
     object Batch:
@@ -318,6 +326,8 @@ object Api:
       val KEEPS_STRUCTURE = "keepsStructure"
       val DEST_FOLDER_ID = "destFolderId"
       val DELETES_IMPORTED = "deletesImported"
+      // In the success detail of a write, as `ExternalFolder.PENDING`
+      val PENDING = "pending"
 
     object ExternalFolder:
       val EXTERNAL_FOLDER_ID = "externalFolderId"
@@ -330,6 +340,9 @@ object Api:
       // There too: assets have come back to the Library, as a Restore brings them, so the page reads them again as well
       val ASSETS_CAME = "assetsCame"
       val KEPT = "kept"
+      // There too: the scan or read that the message is about is still to come, so it shows as information, not as a
+      // success
+      val PENDING = "pending"
       val ENTRY_ID = "entryId"
       // "true" where Purge now is of the deleted External folder that an entry of its deletion stands for
       // (`PurgeNowTarget.Deleted`)

@@ -44,18 +44,21 @@ abstract class AlbumDao(override val config: Config) extends BaseDao[Album] with
     album.copy(id = Some(id))
 
   override def getAll: List[Album] =
+    val stacks = hiddenMembers("s", membershipTable, FieldConst.Album.ALBUM_ID, FieldConst.Album.ASSET_ID)
     val sql = s"""
       SELECT a.*, (
         SELECT COUNT(*)
           FROM $membershipTable aa
          WHERE aa.${FieldConst.Album.ALBUM_ID} = a.${FieldConst.ID}
-      ) AS ${FieldConst.Album.NUM_OF_ASSETS}
+      ) - COALESCE(s.hidden, 0) AS ${FieldConst.Album.NUM_OF_ASSETS}
         FROM $tableName a
+             LEFT JOIN $stacks ON s.${FieldConst.Album.ALBUM_ID} = a.${FieldConst.ID}
        WHERE a.${FieldConst.REPO_ID} = ?
        ORDER BY a.${FieldConst.Album.NAME_SORT}, a.${FieldConst.ID}
     """
 
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(makeModel)
+    val repositoryId = RequestContext.getRepository.persistedId
+    manyBySqlQuery(sql, List(repositoryId, repositoryId)).map(makeModel)
 
   override def addAssets(albumId: String, assetIds: Set[String]): Int =
     // Selected from `asset` to drop unknown, foreign and recycled IDs. A member is skipped by the unique index rather than by a

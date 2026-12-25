@@ -32,7 +32,7 @@ standInForBrowser({
         getElementById: (id) => elements[id] ?? null,
         querySelector(selector) {
             const [, left] =
-                selector.match(/^:popover-open:not\(\.([\w-]+)\)$/) ?? []
+                selector.match(/^:popover-open:not\(#([\w-]+)\)$/) ?? []
             return popovers.find((name) => left && name !== left) ?? null
         },
         // The page's polite announcer, the one live region these tests reach
@@ -163,7 +163,7 @@ for (const [what, open] of [
     ["a menu or a panel", () => (popovers = ["context-menu"])],
     [
         "a menu under a message",
-        () => (popovers = ["snackbar-stack", "context-menu"]),
+        () => (popovers = ["snackbar", "context-menu"]),
     ],
     [
         "the map's crowded-pin panel",
@@ -179,7 +179,7 @@ for (const [what, open] of [
 }
 
 test("A message or the map with its panel closed lets the page handle Select all", () => {
-    popovers = ["snackbar-stack"]
+    popovers = ["snackbar"]
     elements.mapPanel = { hidden: true }
 
     assert.equal(press({ ctrlKey: true }), true)

@@ -268,7 +268,12 @@ import altitude.core.models.Permissions
         for (page <- List("main", "triage")) withClue(s"The Batch ops of [$page], holding Organize alone: ") {
           organizing(page) should include(moveToMenuTrigger)
           batchEventsIn(organizing(page)) shouldBe
-            moveToMenu ++ List("batchExportRequested", "batchAssetsRemovedFromAlbum", "batchAssetsRemovedFromLocation")
+            moveToMenu ++ List(
+              "batchExportRequested",
+              "batchStackRequested",
+              "batchUnstackRequested",
+              "batchAssetsRemovedFromAlbum",
+              "batchAssetsRemovedFromLocation")
         }
         for ((page, markers) <- controls; marker <- markers.diff(organizes))
           withClue(s"[$page] holding Organize alone: ")((organizing(page) should not).include(marker))

@@ -74,6 +74,8 @@ case class SearchQuery(
     // The assets left out of what the other filters match: the Exclusions of an operation on a whole search
     // (`LibraryService.onMatching`), and of the count its confirmation states
     exceptIds: Set[String] = Set(),
+    // Whether it finds the assets that a Stack hides too, for a count of what the assets hold, such as a Person's Faces
+    showsHidden: Boolean = false,
     rpp: Int = 0,
     searchSort: List[SearchSort] = List(),
     grouping: Option[SearchGrouping] = None,
@@ -125,6 +127,32 @@ case class SearchQuery(
   /** Whether the search is of the Triage view: it carries the view's flags, whatever else narrows it */
   def isTriageView: Boolean = SearchQuery.TRIAGE_VIEW.forall((flag, value) => params.get(flag).contains(value))
 
+  /**
+   * Whether the search leaves out the assets that a Stack hides where it finds their primary: any search of live assets. The
+   * Trash shows each asset by itself, so that a purge never takes one that nobody saw.
+   */
+  def foldsStacks: Boolean = !showsHidden && isRecycled.contains(false)
+
+  /**
+   * Whether the search can find an asset that a Stack hides and not its primary, or the other way round. A view and a folder
+   * cannot, as a Stack is in one of each (`StackRule`). Any other filter is taken for one that can, a new one too, so that none
+   * loses a hidden asset for not being named here.
+   */
+  def canSplitStacks: Boolean =
+    !params.keySet.subsetOf(SearchQuery.VIEW_FLAGS) ||
+      productElementNames.zip(productIterator).zip(SearchQuery.UNFILTERED.productIterator).exists {
+        case ((name, value), none) => !SearchQuery.ALIKE_FOR_A_STACK(name) && value != none
+      }
+
+  /**
+   * The search by which a primary is looked for before one of its Stack is left out. Without the Exclusions, or an excluded
+   * primary would leave the assets it hides to the operation. Without the map area and the Triage subset, so that a pin's count
+   * and a to-do's, taken over the whole search, are those of the results they open. Without the description, as a ranking is of
+   * matches that are folded already.
+   */
+  def ofPrimaries: SearchQuery =
+    copy(exceptIds = Set.empty, bbox = None, subset = None, described = None)
+
   /** Whether the search is of assets in the Trash or of assets out of it, as its flag says; none when it has no such flag */
   def isRecycled: Option[Boolean] = params.get(FieldConst.Asset.IS_RECYCLED).collect { case flag: Boolean => flag }
 
@@ -137,7 +165,7 @@ case class SearchQuery(
 
   // Hand-written: a derived text would log a new field by default, and a description must never be logged
   override def toString: String =
-    s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, metadataFilters=$metadataFilters, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, exceptIds=${exceptIds.size}, bbox=$bbox, rpp=$rpp)"
+    s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, metadataFilters=$metadataFilters, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, exceptIds=${exceptIds.size}, showsHidden=$showsHidden, bbox=$bbox, rpp=$rpp)"
 
   def withFolderIds(ids: Set[String]): SearchQuery =
     copy(folderIds = ids)
@@ -193,6 +221,18 @@ object SearchQuery:
     "countsTotal",
     "textProbeLimit",
     "describeExactLimit")
+
+  /** The flags that tell the views apart */
+  private val VIEW_FLAGS: Set[String] = Set(FieldConst.Asset.IS_TRIAGED, FieldConst.Asset.IS_RECYCLED)
+
+  /**
+   * The fields that match a Stack's assets alike, or filter nothing, or that a primary is looked for without
+   * ([[SearchQuery.ofPrimaries]])
+   */
+  private val ALIKE_FOR_A_STACK: Set[String] =
+    BESIDE ++ Set("params", "folderIds", "bbox", "subset", "showsHidden", "searchSort", "grouping")
+
+  private lazy val UNFILTERED: SearchQuery = new SearchQuery()
 
   /** The Triage view's flags: the triaged assets outside the trash, since an asset recycled from triage keeps its triage flag */
   val TRIAGE_VIEW: Map[String, Any] = Map(FieldConst.Asset.IS_TRIAGED -> true, FieldConst.Asset.IS_RECYCLED -> false)

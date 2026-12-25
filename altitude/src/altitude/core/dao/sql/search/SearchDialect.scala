@@ -63,6 +63,12 @@ trait SearchDialect:
   def excludes(assetId: Expr[String], relation: String): Expr[Boolean]
 
   /**
+   * Whether an asset that a search matches stands for itself: it names no primary, or the search does not find the one it names,
+   * as `isFound` tells, which looks for a row whose ID is `primaryId`
+   */
+  def standsForItself(primaryId: Expr[Option[String]], isFound: Expr[Boolean]): Expr[Boolean]
+
+  /**
    * The assets of `matching` whose Scene embedding is within the ranking's cosine `maxDistance` of its `embedding`, with that
    * distance, the nearest `limit` at most. Ranked exactly, which every engine can, every matching embedding is compared (by
    * distance, then ID), at the cost of the matching assets. An engine with a vector index reads a ranking marked

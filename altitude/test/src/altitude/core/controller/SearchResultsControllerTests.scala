@@ -2299,8 +2299,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Curate Selected, which takes picked assets alone, offers it to nobody. With a description nobody is offered it, in Browse
-     * or Triage, though they are for the same day's results without one.
+     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. With a description nobody is
+     * offered it, in Browse or Triage, though they are for the same day's results without one.
      */
     testContext.persistRepository()
     val library = testContext.repository
@@ -2315,6 +2315,7 @@ import altitude.core.util.Util
       "batchAssetsRemovedFromAlbum",
       "batchAssetsRemovedFromLocation"
     )
+    val ofPickedAlone = Set("batchCurateRequested", "batchStackRequested", "batchUnstackRequested")
     val (recycles, restores) = (List("batchAssetsRecycled"), List("batchAssetsRestored"))
     val shifts = Permission.EditMetadata -> List("batchShiftDateRequested")
     // Per view, the Permissions that bring an op on everything there, and the events the bar announces those ops by
@@ -2350,7 +2351,7 @@ import altitude.core.util.Util
         def opsOnEverything(page: String, view: String): List[String] = {
           val Array(elsewhere, inTrash) =
             page.split(java.util.regex.Pattern.quote("""x-if="$store.currentView.isTrashBinView()"""")): @unchecked
-          batchEventsIn(if (view == trash) inTrash else elsewhere).filterNot(_ == "batchCurateRequested")
+          batchEventsIn(if (view == trash) inTrash else elsewhere).filterNot(ofPickedAlone.contains)
         }
 
         def offers(cookies: Map[String, java.net.HttpCookie], view: String, byPermission: List[String]) = {

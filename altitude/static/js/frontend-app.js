@@ -15,6 +15,7 @@ import { removeAssetsFromGrid } from "./search-results/cell-removal.js"
 import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
 import { createDetailPanel } from "./search-results/detail-panel.js"
 import { createSearchDetailCoordinator } from "./search-results/detail-navigator.js"
+import { createDetailStack } from "./search-results/detail-stack.js"
 import { createDetailUrl } from "./search-results/detail-url.js"
 import { reloadLocationRows } from "./search-results/location-rows.js"
 import { bindSearchInput } from "./search-results/search-input.js"
@@ -56,6 +57,11 @@ export class FrontendApp {
             context,
             detailUrl: this.detailUrl,
         })
+        this.detailStack = createDetailStack({
+            context,
+            detailPanel: this.detailPanel,
+            afterChange,
+        })
         this.editStage = createEditStage({
             context,
             detailPanel: this.detailPanel,
@@ -68,6 +74,7 @@ export class FrontendApp {
         this.searchDetailCoordinator = createSearchDetailCoordinator({
             context,
             detailPanel: this.detailPanel,
+            detailStack: this.detailStack,
             editStage: this.editStage,
             editPanel: this.editPanel,
         })
@@ -84,6 +91,7 @@ export class FrontendApp {
         registerAppEventListeners(this)
         this.detailUrl.start()
         this.detailPanel.start()
+        this.detailStack.start()
         this.detailFullscreen.start()
         this.editStage.start()
         this.editPanel.start()

@@ -301,11 +301,20 @@ class BatchController extends BaseController:
     val target = targetOf(op, form, search)
 
     val over = search.counted(op)
-    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.external} External ones left")
+    logger.debug(
+      s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.hidden} of them hidden in Stacks, " +
+        s"${over.external} External ones left")
     op match
       case BatchOp.Move if target.isEmpty => moveForm(over)
       case op: BatchOp.Confirmed =>
-        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target, external = over.external)
+        htmx.html.batch_confirm_dialog(
+          op,
+          over.count,
+          search.filters,
+          search.exceptIds,
+          target,
+          external = over.external,
+          hidden = over.hidden)
       // An add's form offers every target and shows the one the request names as chosen
       case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
       case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)

@@ -94,6 +94,17 @@ export function registerAssetListeners(app) {
         })
     }
 
+    // Neither is offered after Select all, where there are no IDs to send
+    document.body.addEventListener(Const.events.batchStackRequested, () => {
+        app.assetActions.stackAssets({ assetIds: selectedAssets().toArray() })
+    })
+
+    document.body.addEventListener(Const.events.batchUnstackRequested, () => {
+        app.assetActions.unstackAssets({
+            assetIds: selectedAssets().toArray(),
+        })
+    })
+
     /**
      * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`), or a date shift, is done. The dialogs a folder, an
      * album or a Location is chosen in announce events of their own. The numbers reported are the server's, which can differ from
