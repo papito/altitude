@@ -7,7 +7,7 @@
     grid-row-gap: var(--section-vertical-space);
 }
 
-#setupForm :is(label, legend) {
+#setupForm label {
     display: block;
     margin-bottom: var(--space-3);
     color: var(--setup-form-label-color);
@@ -15,7 +15,7 @@
     font-weight: var(--font-weight-medium);
 }
 
-#setupForm :is(input:not([type="checkbox"]), select) {
+#setupForm :is(input, select) {
     width: 100%;
     padding: var(--space-5) var(--space-6);
     background-color: var(--setup-form-field-color);
@@ -31,11 +31,11 @@
 }
 
 /* Before the focus rule, so a focused field under the pointer keeps its accent edge */
-#setupForm :is(input:not([type="checkbox"]), select):hover {
+#setupForm :is(input, select):hover {
     border-color: var(--setup-form-field-hover-border-color);
 }
 
-#setupForm :is(input:not([type="checkbox"]), select):focus {
+#setupForm :is(input, select):focus {
     border-color: var(--setup-form-accent);
     box-shadow: var(--setup-form-focus-shadow);
 }
@@ -51,12 +51,12 @@
 }
 
 /* The database type is information, not a field */
-#dbEngine, #setupForm :is(#storageHint, .help) {
+#dbEngine, #setupForm #storageHint {
     color: var(--setup-form-placeholder-color);
 }
 
 /* After the focus rule, so a field in error keeps its error edge while focused (equal specificity) */
-#setupForm :is(input:not([type="checkbox"]), select).error, #setupForm :is(input:not([type="checkbox"]), select).error:focus {
+#setupForm :is(input, select).error, #setupForm :is(input, select).error:focus {
     border-color: var(--error-color);
     box-shadow: none;
 }

@@ -184,13 +184,12 @@ nobody sees it.
 ## Setup page
 
 A field error comes back as the form, redrawn with the error under its field, all that was typed but the passwords, and
-the focus on the first refused field. The form asks for the first Library's Features as the New library dialog does.
-Where the server has an Object store, the form asks for the first Library's Storage (**New library dialog**,
-`docs/ui/dialogs.md`). While a submission is out, `setup-page.js` keeps the form `aria-busy`, which shows the spinner
-on its button after a second. A failed submission is told above the form, in `#serverError` (`setup-page.js`), and the
-next submission hides it. Only a plain-text 400 is the route's own refusal, written for people, and its text is shown;
-any other failure shows a fixed text that sends the reader to the server log, and a submission with no answer says the
-server did not respond.
+the focus on the first refused field. Where the server has an Object store, the form asks for the first Library's
+Storage (**New library dialog**, `docs/ui/dialogs.md`). While a submission is out, `setup-page.js` keeps the form
+`aria-busy`, which shows the spinner on its button after a second. A failed submission is told above the form, in
+`#serverError` (`setup-page.js`), and the next submission hides it. Only a plain-text 400 is the route's own refusal,
+written for people, and its text is shown; any other failure shows a fixed text that sends the reader to the server log,
+and a submission with no answer says the server did not respond.
 
 ## Settings screen
 

@@ -10,8 +10,6 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.ObjectStoreException.Reason
-import altitude.core.RequestContext
-import altitude.core.models.Feature
 import altitude.core.models.Storage
 import altitude.core.routes.decorators
 import altitude.core.routes.web.SessionController
@@ -38,12 +36,11 @@ import altitude.core.util.Query
       libraryName: String,
       username: String = "admin",
       name: String = "Administrator",
-      storage: String = Storage.ThisServer.name,
-      features: Map[String, ujson.Value] = Map.empty): requests.Response = requests.post(
+      storage: String = Storage.ThisServer.name): requests.Response = requests.post(
     s"$host/htmx/setup",
     headers = Map("Content-Type" -> "application/json"),
     data = ujson.write(
-      ujson.Obj.from(Map[String, ujson.Value](
+      ujson.Obj(
         Api.Field.Setup.REPOSITORY_NAME -> libraryName,
         Api.Field.STORAGE -> storage,
         Api.Field.Setup.ADMIN_NAME -> name,
@@ -51,7 +48,7 @@ import altitude.core.util.Query
         Api.Field.Setup.ADMIN_EMAIL -> "admin@example.com",
         Api.Field.Setup.PASSWORD -> "password123",
         Api.Field.Setup.PASSWORD2 -> "password123"
-      ) ++ features)),
+      )),
     maxRedirects = 0,
     check = false
   )
@@ -207,41 +204,6 @@ import altitude.core.util.Query
         response.headers.get("hx-redirect").map(_.head) shouldBe Some(s"/r/${testApp.service.repository.getAll.head.persistedId}")
 
         testApp.service.repository.getAll.map(_.name) shouldBe List("My Library")
-    }
-  }
-
-  test("Setup asks which Features the first Library has, and it has those from its first request") {
-
-    /**
-     * Setup:
-     *
-     * A new installation. Its Setup page is opened, and its form is submitted with Triage and Albums checked and the two others
-     * unchecked: first with a Library name that is refused, then with a valid one.
-     *
-     * Assertions:
-     *
-     * The page has every Feature checked. The refused form comes back with the choices as they were made. The Library that is
-     * created has Triage and Albums on alone, and its page says so.
-     *
-     * Edge cases:
-     *
-     * Only what differs from the Defaults is stored, so the Library follows them in the rest.
-     */
-    onNewInstallation {
-      host =>
-        featuresAsked(requests.get(s"$host/setup").text()) shouldBe Feature.values.map(_ -> true).toMap
-
-        val chosen = featureFields(Feature.Triage, Feature.Albums)
-        val expected = Feature.values.map(feature => feature -> Set(Feature.Triage, Feature.Albums)(feature)).toMap
-        featuresAsked(postSetup(host, "M", features = chosen).text()) shouldBe expected
-
-        val created = postSetup(host, "My Library", features = chosen)
-        val library = testApp.service.repository.getAll.head
-        featuresOn(library) shouldBe Set(Feature.Triage, Feature.Albums)
-        RequestContext.repository.withValue(Some(library))(App.altitude.settings.overrides) shouldBe
-          Map(Feature.Locations.setting -> "false", Feature.People.setting -> "false")
-        requests.get(s"$host/r/${library.persistedId}", cookies = created.cookies).text() should
-          include("""data-app-features="triage albums"""")
     }
   }
 

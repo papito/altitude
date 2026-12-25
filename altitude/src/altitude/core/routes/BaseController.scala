@@ -102,11 +102,6 @@ abstract class BaseController extends cask.Routes:
     val wereChecked = fieldText(json, Api.Field.FLAGS_SHOWN).split(',').toSet
     shown.map(_.name).filter(name => wereChecked(name) && !json.obj.contains(name)).map(_ -> "false").toMap
 
-  /** The Features that a form which makes a Library was submitted with, none where the body does not say that it asked */
-  def chosenFeatures(json: ujson.Obj): Map[Feature, Boolean] =
-    if fieldText(json, Api.Field.FLAGS_SHOWN).isEmpty then Map.empty
-    else Feature.values.map(feature => feature -> (fieldText(json, feature.setting) == true.toString)).toMap
-
   def jsonResponse(value: ujson.Value, status: Int = 200): Response[String] =
     cask.Response(value.toString, status, Seq(("Content-Type", "application/json")))
 

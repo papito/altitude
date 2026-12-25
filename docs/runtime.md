@@ -214,9 +214,10 @@ The page is **Settings screen** (`docs/ui/pages.md`).
 ### Features
 
 A **Feature** (`models/Feature.scala`) is a part of the app that a Library can be without: Triage, Albums, Locations or
-People. Its switch is a Library setting of the group Features, which the registry makes from the enum. Whoever creates a
-Library chooses its Features in the form (`includes/feature_fields`), and the choices that differ from the Defaults are
-stored as Library overrides with the Library (`SettingsService.chooseFeatures`).
+People. Its switch is a Library setting of the group Features, which the registry makes from the enum. The New
+library dialog asks which Features the Library has (`includes/feature_fields`), and the choices that differ from the
+Defaults are stored as Library overrides with the Library (`SettingsService.chooseFeatures`). Setup does not ask: the
+first Library follows the Defaults.
 
 - **Ask `app.settings.library.has(Feature.X)`** on the server and in a template, and `context.hasFeature` in a script of
   the main page. The body lists the Features that are on (`data-app-features`).

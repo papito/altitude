@@ -11,7 +11,6 @@ import altitude.core.RequestContext
 import altitude.core.dao.SystemMetadataDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AuditEventType
-import altitude.core.models.Feature
 import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.models.SystemMetadata
@@ -74,8 +73,7 @@ class SystemService(val app: Altitude):
       storage: Storage,
       adminModel: User,
       password: String,
-      clientIp: Option[String] = None,
-      features: Map[Feature, Boolean] = Map.empty): (User, Repository) =
+      clientIp: Option[String] = None): (User, Repository) =
     app.service.repository.preparing(repositoryName, storage) {
       library =>
         txManager.withTransaction {
@@ -92,7 +90,7 @@ class SystemService(val app: Altitude):
             clientIp = clientIp
           )
 
-          val repo: Repository = app.service.repository.addPrepared(library, features = features)
+          val repo: Repository = app.service.repository.addPrepared(library)
 
           RequestContext.repository.value = Some(repo)
 

@@ -45,7 +45,7 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       paths = Set("people")
     )
 
-  /** What Settings says under the switch; a form that makes a Library says `about` alone */
+  /** What Settings says under the switch; the New library dialog says `about` alone */
   val help: String = s"$about $whenOff"
 
   val setting: String = s"feature.$apiValue.enabled"

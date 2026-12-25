@@ -134,8 +134,7 @@ class SetupFormController extends BaseController:
             storage = storage.get,
             adminModel = userModel,
             password = password,
-            clientIp = BaseController.clientIpOf(request),
-            features = chosenFeatures(jsonIn)
+            clientIp = BaseController.clientIpOf(request)
           )
         catch
           case _: AlreadyInitializedException =>

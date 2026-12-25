@@ -2213,8 +2213,6 @@ right now."
 - Any other failure: "Setup failed. The server log says why."
 - No answer: "The server did not respond. Please try again."
 
-**The Features**: as in the **New library** dialog.
-
 **The Storage field**, only on a server with an Object store: as in the **New library** dialog, with the **Storage
 errors**.
 
