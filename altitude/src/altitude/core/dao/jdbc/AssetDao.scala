@@ -885,17 +885,29 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty
 
   override def lockPurged(assetId: String): Boolean =
+    val (sql, values) = lockPurgedStatement(assetId)
+    manyBySqlQuery(sql, values).exists(_(FieldConst.ID).toString == assetId)
+
+  /**
+   * Public so the query-plan test can explain it. The `IN` finds the rows through their indexes: with the `OR` alone, SQLite
+   * reads every asset of the Library when it has no statistics. PostgreSQL tests the `OR` again on a row that it waited for.
+   */
+  def lockPurgedStatement(assetId: String): (String, List[Any]) =
+    val primary = FieldConst.Asset.STACK_PRIMARY_ID
     val sql = s"""
       SELECT id
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
-         AND ((id = ? AND ${FieldConst.Asset.IS_PURGED} = TRUE AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE)
-              OR ${FieldConst.Asset.STACK_PRIMARY_ID} = ?)
+         AND id IN (
+               SELECT id FROM asset WHERE ${FieldConst.REPO_ID} = ? AND id = ?
+               UNION ALL
+               SELECT id FROM asset WHERE ${FieldConst.REPO_ID} = ? AND $primary = ?)
+         AND ((id = ? AND ${FieldConst.Asset.IS_PURGED} = TRUE AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE) OR $primary = ?)
     ORDER BY id
       $forUpdate
       """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId, assetId))
-      .exists(_(FieldConst.ID).toString == assetId)
+    val repositoryId = RequestContext.getRepository.persistedId
+    (sql, List(repositoryId, repositoryId, assetId, repositoryId, assetId, assetId, assetId))
 
   override def leaveStackOf(primaryId: String): Int =
     val primary = FieldConst.Asset.STACK_PRIMARY_ID

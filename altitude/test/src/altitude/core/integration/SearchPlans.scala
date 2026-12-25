@@ -60,14 +60,21 @@ trait SearchPlans { self: IntegrationTestCore =>
       }
     finally if (isPostgres) testApp.txManager.withTransaction(update("ANALYZE"))
 
-  /**
-   * Runs `read` on SQLite with statistics as they are gathered while the table has one row, in a transaction that is rolled back.
-   * The connection keeps those statistics in memory past a rollback, so it reads the stored ones again.
-   */
+  /** Runs `read` on SQLite with statistics as they are gathered while the table has one row ([[withStatistics]]) */
   protected def withStatisticsOfOneRow[T](table: String)(read: => T): T =
+    withStatistics(update("UPDATE sqlite_stat1 SET stat = '1 1' WHERE tbl = ?", table))(read)
+
+  /** Runs `read` on SQLite with no statistics, as in a new database ([[withStatistics]]) */
+  protected def withoutStatistics[T](read: => T): T = withStatistics(update("DELETE FROM sqlite_stat1"))(read)
+
+  /**
+   * Runs `read` on SQLite with its statistics gathered and then changed by `change`, in a transaction that is rolled back. The
+   * connection keeps those statistics in memory past a rollback, so it reads the stored ones again.
+   */
+  private def withStatistics[T](change: => Any)(read: => T): T =
     testApp.txManager.withTransaction {
       update("ANALYZE")
-      update("UPDATE sqlite_stat1 SET stat = '1 1' WHERE tbl = ?", table)
+      change
       // Has the connection read them
       update("ANALYZE sqlite_schema")
       try read
@@ -156,19 +163,6 @@ trait SearchPlans { self: IntegrationTestCore =>
       templateFaceId,
       s"$prefix%"
     )
-  }
-
-  /**
-   * Deletes the context repository's rows [[seedCopies]] added under any prefix (the copies, whose IDs have no dash, then the
-   * folders), for a test that commits its seed: the copies' and folders' IDs are the same in every test, so a row left behind
-   * fails a later seed. The people [[seedFaces]] adds stay, so only [[atScale]], which rolls back, seeds Faces.
-   */
-  protected def removeCopies(): Unit = {
-    val repositoryId = RequestContext.getRepository.persistedId
-    testApp.txManager.withTransaction {
-      update("DELETE FROM asset WHERE repository_id = ? AND id NOT LIKE '%-%'", repositoryId)
-      update("DELETE FROM folder WHERE repository_id = ? AND id LIKE 'seeded-%'", repositoryId)
-    }
   }
 
   /**
