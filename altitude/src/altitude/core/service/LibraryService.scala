@@ -39,9 +39,10 @@ class LibraryService(
   /**
    * Deletes a folder (never the root, nor one of an External folder: `FolderService.requireManaged`) and its descendants,
    * recycling their assets, so a folder holding any takes Recycle. It takes its turn with imports sorting into the tree
-   * (`FolderService.lockTree`), so no import leaves anything live under it.
+   * (`FolderService.lockTree`), so no import leaves anything live under it. Answers the change for [[undoFolderDelete]], without
+   * the folders that were already in the Trash.
    */
-  def deleteFolderById(id: String): Unit =
+  def deleteFolderById(id: String): LibraryChange.DeleteFolder =
     if folderService.isRootFolder(id) then throw IllegalOperationException("Cannot delete the root folder")
 
     txManager.withTransaction {
@@ -50,13 +51,28 @@ class LibraryService(
       val folder: Folder = folderService.requireManaged(folderService.getById(id))
       logger.debug(s"Deleting folder $folder")
 
-      val children = folderService.getChildrenRecursive(id)
-      val allFoldersToDeleteIds = (children.map(_.persistedId) :+ folder.persistedId).toSet
+      val folders = folder :: folderService.getChildrenRecursive(id)
+      val folderIds = folders.map(_.persistedId).toSet
 
-      folderService.updateByQuery(Query.withIds(allFoldersToDeleteIds), Map(FieldConst.Folder.IS_RECYCLED -> true))
+      folderService.updateByQuery(Query.withIds(folderIds), Map(FieldConst.Folder.IS_RECYCLED -> true))
 
       // IDs alone: recycling reads and locks the rows it changes
-      recycleAssets(assetService.getIdsInFolders(allFoldersToDeleteIds))
+      val recycle = recycleAssets(assetService.getIdsInFolders(folderIds)).change
+      LibraryChange.DeleteFolder(folders.filterNot(_.isRecycled).map(_.persistedId).toSet, recycle)
+    }
+
+  /**
+   * Undoes the delete of a folder, in one transaction: brings back the folders that it put in the Trash and that are still there,
+   * the empty ones too, with every folder above them (`FolderService.restorePaths`), and then the assets that it recycled
+   * ([[undoRecycle]]), which takes what recycling them would. A folder that is live again stays as it is, wherever it is by now.
+   * One that was restored and deleted again since comes back too, as a folder has no stamp that tells one delete from another.
+   * Answers which assets are back, and whether any folder is.
+   */
+  def undoFolderDelete(delete: LibraryChange.DeleteFolder): (Set[String], Boolean) =
+    txManager.withTransaction {
+      folderService.lockTree()
+      val isFolderBack = folderService.restorePaths(delete.folderIds.toList)
+      (undoRecycle(delete.recycle.assetIds, delete.recycle.recycledAt).restored, isFolderBack)
     }
 
   /**
@@ -114,23 +130,12 @@ class LibraryService(
     if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
 
   /**
-   * Brings the folder of each restored asset out of the Trash, with every folder above it. Each folder is read and restored once,
-   * however many of the assets are in it, in the order of the first of them, which can decide the names of two folders that come
-   * back under one name (`FolderService.restoreRecycled`). A folder of an External folder refuses the restore whole
-   * (`FolderService.requireManaged`), as anything else put into one.
+   * Brings the folder of each restored asset out of the Trash, with every folder above it, in the order of the first asset in
+   * each (`FolderService.restorePaths`)
    */
   private def restoreFoldersOf(assets: List[Asset]): Unit =
     // An asset recycled from Triage may have no folder; a triaged one moved into a folder has one, restored as a sorted one's is
-    assets.map(_.folderId).filter(_.nonEmpty).distinct.foreach {
-      folderId =>
-        val folder = folderService.requireManaged(folderService.getById(folderId))
-
-        // Its ancestors top-down (from the top-level folder to the parent), then the folder, so the tree stays consistent
-        val ancestors: List[Folder] = folderService.getAncestors(folderId)
-        ancestors.foreach(ancestor => folderService.restoreRecycled(ancestor): Unit)
-
-        folderService.restoreRecycled(folder): Unit
-    }
+    folderService.restorePaths(assets.map(_.folderId).filter(_.nonEmpty).distinct): Unit
 
   /**
    * Moves assets into a folder, taking them out of the Trash. A triaged asset stays in Triage and in its Sequence: only

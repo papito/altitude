@@ -11,7 +11,7 @@ case class RecycleResult(recycled: Set[String], recycledAt: Option[LocalDateTime
   def counts: BatchCounts = BatchCounts(taken = recycled.size, external = external.size)
 
   /** The recycle as its Undo needs it (`UndoService.remember`) */
-  def change: LibraryChange = LibraryChange.Recycle(recycled, recycledAt)
+  def change: LibraryChange.Recycle = LibraryChange.Recycle(recycled, recycledAt)
 
 /**
  * What the Undo of a Curation outcome puts back, as the resolve or the recycling that made it answered: the frames it recycled,

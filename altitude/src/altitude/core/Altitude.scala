@@ -302,7 +302,7 @@ class Altitude(
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
     val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
-    val undo: UndoService = UndoService(library, album, location)
+    val undo: UndoService = UndoService(library, folder, album, location)
     val triage: TriageService =
       TriageService(txManager, settings, search, librarySearch, asset, folder, location, stats, repository)
     val purge: PurgeService = PurgeService(

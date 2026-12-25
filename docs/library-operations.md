@@ -313,7 +313,8 @@ made to a Library. Curation has an Undo of its own, sealed by `UndoSigner` and g
 (**The Undo of an outcome**, `docs/sequences.md`). An Undo goes through these steps:
 
 1. The result of the operation has a `change`, a case of `LibraryChange`: what the operation did, as its Undo needs it. The
-   adds to and removals from albums and Locations, and the deletes of these and of Categories, answer the change itself.
+   adds to and removals from albums and Locations, the deletes of these and of Categories, and a folder's move and delete
+   answer the change itself.
 2. Once the operation has committed, its route has `UndoService.remember` keep the change, and adds the ID that this gives
    to its answer, as `undo` (`BaseController.withUndo`). A change of nothing has none.
 3. The request for the Undo names that ID. Its route (`UndoController`) reads the change (`changeOf`) and checks the
@@ -343,6 +344,8 @@ What holds for all of them:
 | `RemoveFromAlbum`, `RemoveFromLocation` | An asset live and not in the album or the Location. One added again since stays in it | `MembershipService.undoRemoval`, which adds it back |
 | `DeleteAlbum`, `DeleteLocation` | An asset that is live, in the Trash or a Recoverable asset, whatever it was at the delete | `MembershipService.undoDelete`, which brings the album or the Location back with it |
 | `DeleteCategory` | A Location at the top level. The change has no assets | `LocationService.undoCategoryDelete`, which brings the Category back with it |
+| `MoveFolder` | A folder that is live and under the parent that the move gave it, renamed or not. The change has no assets | `FolderService.undoMove`, which puts it back under its former parent |
+| `DeleteFolder` | A folder in the Trash, and an asset as for `Recycle`. A folder that was in the Trash before the delete is not part of the change | `LibraryService.undoFolderDelete`, which brings back the folders, then the assets as `undoRecycle` does |
 
 **The Undo of a move** has rules of its own:
 
@@ -352,6 +355,18 @@ What holds for all of them:
   the asset is left. So is one that was in no folder and has been sorted since.
 - The folder that the move added, or brought back from the Trash, goes to the Trash if it is as the move left it and
   nothing uses it (`FolderService.undoAdd`). A move that only added its folder has an Undo for that.
+
+**The Undo of a folder's move** brings a former parent back from the Trash, with the folders above it. Where a live folder
+there already has its current name, the folder that goes back is numbered, as in a restore. It stays where it is if the
+former parent has been deleted for good, or is now below it.
+
+**The Undo of a folder's delete** brings back the folders below it too, the empty ones among them, which no restore of an
+asset would. A folder above them that is in the Trash by now comes back as well.
+
+- A folder that is live again stays as it is, under the name and the parent that it has. One that the sweep has deleted for
+  good is left out (**Spent folders**).
+- A folder has no stamp, unlike an asset. So one that was restored and deleted again since comes back too, without the assets
+  of the later delete.
 
 **The Undo of an add or a removal**, of an album or a Location:
 
@@ -392,9 +407,10 @@ What holds for all of them:
 ## Spent folders
 
 A folder's delete, and the Undo of a change that added the folder, only mark it recycled, so that restoring one of its
-assets brings it back. A spent folder (the code's word: no page shows one) is a recycled folder that nothing needs any
-more: no asset is in it, a purge-pending one included, no Watch folder, Import in progress or External folder refers to
-it, and every folder below it is spent too. `FolderService.deleteSpent` deletes them for good, at startup and once a day.
+assets, or the Undo of the delete, brings it back. A spent folder (the code's word: no page shows one) is a recycled folder
+that nothing needs any more: no asset is in it, a purge-pending one included, no Watch folder, Import in progress or
+External folder refers to it, and every folder below it is spent too. `FolderService.deleteSpent` deletes them for good, at
+startup and once a day.
 
 - Keep it a sweep, not the last step of a purge. Each purged asset would need a second transaction, under the tree's
   turn, and a folder that was empty when it was deleted, or that a Watch folder let go of later, would still be missed.

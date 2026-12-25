@@ -68,6 +68,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
 | Move, restore, the Undo of a recycle (`undoRecycle`) | `lockTree`, assets, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships, the folder names of a restore; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
 | The Undo of a move (`undoMove`) | `lockTree`, its assets, those they hide, and the primaries of those that the move took out of a Stack; then, for the assets that go back to the Trash, what a recycle takes; then folder names and folders |
+| The Undo of a folder's move (`FolderService.undoMove`) | `lockTree`, folder names, folders |
+| The Undo of a folder's delete (`undoFolderDelete`) | `lockTree`, folder names, folders, then as the Undo of a recycle |
 | Sort; Triage turned off (`endTriage`), whose assets are those in the Trash too | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | A Stack: made, changed, ended (`StackService`) | `lockTree`, its assets, in the Trash and Recoverable ones too (`lockStacks`) |
 | Folder delete | `lockTree`, then as a recycle |

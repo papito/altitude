@@ -73,12 +73,22 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
   case DeleteCategory(category: Location, locationIds: Set[String])
     extends LibraryChange("deleteCategory", Seq(Permission.Organize), Some(Feature.Locations), numOfAssets = 0)
 
+  /** The move of a folder into the folder `destinationId`: the folder as it was before, under its former parent */
+  case MoveFolder(folder: Folder, destinationId: String)
+    extends LibraryChange("moveFolder", Seq(Permission.Organize), Some(Feature.Folders), numOfAssets = 0)
+
+  /** The delete of a folder: the folders that it put in the Trash, that one and any below it, and the recycle of their assets */
+  case DeleteFolder(folderIds: Set[String], recycle: LibraryChange.Recycle)
+    extends LibraryChange("deleteFolder", Seq(Permission.Organize), Some(Feature.Folders), recycle.numOfAssets)
+
   def isNothing: Boolean = numOfAssets == 0 && !changesMore
 
   /** Whether the change did something with or without assets */
   private def changesMore: Boolean = this match
     case move: Move => move.added.isDefined
     case add: AddToAlbum => add.isNew
+    case move: MoveFolder => move.folder.parentId != move.destinationId
+    case delete: DeleteFolder => delete.folderIds.nonEmpty
     case _: (DeleteAlbum | DeleteLocation | DeleteCategory) => true
     case _ => false
 

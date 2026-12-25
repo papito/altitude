@@ -107,7 +107,9 @@ What an op left follows after "; ", or stands alone where it did nothing:
 to album**, **Add to location**), also where some assets were left, but not where nothing changed. A Move that only added
 its folder has one after "No assets moved to folder "{name}"", and an add that only created its album has one after "No
 assets added to album "{name}"". The messages of **Delete album** and **Delete location and Delete category** always have
-one. Screen readers are told ". Undo is available" after the message.
+one. The message of **Delete folder** has one, unless the folder was already in the Trash. The message of a folder dropped on
+another (**Explorer: folders, albums and Locations**) has one if the folder moved. Screen readers are told ". Undo is
+available" after the message.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 
@@ -663,7 +665,7 @@ Opens from Delete in a folder's ⋯ menu.
 
 Join the last two Watch folder names with "and".
 
-**Snackbar:** "Folder "{name}" deleted"
+**Snackbar:** "Folder "{name}" deleted", with Undo
 
 ### Add album
 
@@ -1980,7 +1982,10 @@ for a chip.
 **A tab, for an account without Organize**, a warning notice at its top: "Creating {folders / albums / Locations} requires Organize."
 
 **A folder dropped on another folder:**
-- "Folder "{name}" moved into "{parent}""
+- "Folder "{name}" moved from "{former parent}" into "{parent}"", with Undo. The root folder, at either end, is "the root
+  folder", with no quotes.
+- "Folder "{name}" is already in "{parent}"" · "Folder "{name}" is already in the root folder", a warning, where it was
+  dropped on the folder it is in
 - Refused, a warning: "Choose a destination outside this folder." · "Cannot move a folder into a folder in the Trash" ·
   "Cannot move a folder in the Trash"
 - Error: "Error moving folder "{name}": {error}"

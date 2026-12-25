@@ -575,7 +575,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * The Undo of a move of each tree's assets to another folder also runs the same number of statements for both.
+     * The Undo of a move of each tree's assets to another folder also runs the same number of statements for both, and so does
+     * the Undo of the delete of each tree.
      */
     val library = testApp.service.library
 
@@ -612,11 +613,18 @@ import altitude.core.util.SearchQuery
     (stats.getStatValue(Stats.RECYCLED_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (0, 15)
 
     val elsewhere = testApp.service.folder.add("elsewhere").persistedId
-    def statementsOfUndoing(assetIds: Set[String]): Int = {
+    def statementsOfUndoing(assetIds: Set[String])(undo: => (Set[String], Boolean)): Int =
+      testApp.txManager.withTransaction(StatementCall.during(undo._1 shouldBe assetIds).count(_.isRun))
+    def statementsOfUndoingMove(assetIds: Set[String]): Int = {
       val move = library.moveAssetsToFolder(assetIds, elsewhere).change
-      testApp.txManager.withTransaction(StatementCall.during(library.undoMove(move)._1 shouldBe assetIds).count(_.isRun))
+      statementsOfUndoing(assetIds)(library.undoMove(move))
     }
-    statementsOfUndoing(many) shouldBe statementsOfUndoing(few)
+    def statementsOfUndoingDelete(folders: List[Folder], assetIds: Set[String]): Int = {
+      val deletion = library.deleteFolderById(folders.head.persistedId)
+      statementsOfUndoing(assetIds)(library.undoFolderDelete(deletion))
+    }
+    statementsOfUndoingMove(many) shouldBe statementsOfUndoingMove(few)
+    statementsOfUndoingDelete(manyFolders, many) shouldBe statementsOfUndoingDelete(fewFolders, few)
   }
 
 }

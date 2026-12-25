@@ -68,8 +68,8 @@ in place, so expansion, focus and an open menu stay. An answer that a later read
 
 What a delete leaves of the search differs by kind. A folder's leaves the results on show, without the highlight. An
 album's, where the search is of it, starts over from the whole Library. A Location's takes its ID out of the search and
-runs it again with the other filters (`replaceId`). The Undo of an album's or a Location's delete brings the row back, and
-leaves the search as the delete left it.
+runs it again with the other filters (`replaceId`). The Undo of any of these brings the row back, and leaves the search as
+the delete left it.
 
 ### Markers on a row
 
@@ -93,7 +93,10 @@ root is always open, and a leaf has nothing to open even when it holds assets. A
 
 - **The reset invariant**: a closed branch has no open one below it, so opened again it shows one level. `collapse()`
   closes every descendant, and a rebuild opens a branch again only under an open parent: a folder moved under a closed
-  one comes back closed.
+  one is closed there.
+- **A rebuild remembers what was open and cannot be now** (`_heldExpandedIds`): a folder that is a leaf by now, gone, or
+  under a closed one, and a Category likewise. It is open again once it can be, as when an Undo brings it back. A branch
+  that the user closed, or has seen closed, stays closed.
 - What hides rows first closes an open menu among them, and moves focus from them to the control that hid them, as
   `Folder.collapse()` and a Category's collapse do.
 

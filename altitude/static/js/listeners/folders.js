@@ -10,23 +10,19 @@ import { allowHttpStatuses, getHttpErrorMessage, http } from "../http/client.js"
 
 export function registerFolderListeners(app) {
     document.body.addEventListener(Const.events.folderMoved, async (event) => {
-        const movedFolderId = event.detail.movedFolderId
-        const newParentId = event.detail.newParentId
+        const { movedFolderId, newParentId } = event.detail
+        const folder = Folder.find(movedFolderId)
+        const newParent = Folder.find(newParentId)
 
-        if (newParentId === movedFolderId) {
+        // A rebuild of the tree during the drag can have taken a row away
+        if (!folder || !newParent || movedFolderId === newParentId) {
             return
         }
 
         // Capture the names before the tree is rebuilt
-        const movedFolderNameEl = document.getElementById(
-            `folderName-${movedFolderId}`,
-        )
-        const movedFolderName = movedFolderNameEl?.innerText ?? movedFolderId
-
-        const newParentNameEl = document.getElementById(
-            `folderName-${newParentId}`,
-        )
-        const newParentName = newParentNameEl?.innerText ?? newParentId
+        const name = folder.name()
+        const from = nameInMessage(folder.parent())
+        const into = nameInMessage(newParent)
 
         try {
             const response = await http.put(
@@ -43,12 +39,19 @@ export function registerFolderListeners(app) {
                 return
             }
             await reloadFolderTree(app.context.getRepoId())
-            showSuccessSnackBar(
-                `Folder "${movedFolderName}" moved into "${newParentName}"`,
-            )
+
+            const { undo } = response.data
+            if (undo) {
+                showSuccessSnackBar(
+                    `Folder "${name}" moved from ${from} into ${into}`,
+                    app.undoAction(undo),
+                )
+            } else {
+                showWarningSnackBar(`Folder "${name}" is already in ${into}`)
+            }
         } catch (error) {
             showErrorSnackBar(
-                `Error moving folder "${movedFolderName}": ${getHttpErrorMessage(error)}`,
+                `Error moving folder "${name}": ${getHttpErrorMessage(error)}`,
             )
         }
     })
@@ -71,22 +74,29 @@ export function registerFolderListeners(app) {
     document.body.addEventListener(
         Const.events.folderDeleted,
         async (event) => {
-            // Capture name before the tree is rebuilt
-            const id = event.detail.id
-            const nameEl = document.getElementById(`folderName-${id}`)
-            const name = nameEl?.innerText ?? id
+            const { id, undo } = event.detail
+            // Capture the name before the tree is rebuilt
+            const name = Folder.find(id)?.name() ?? id
 
             // Which assets the delete recycled is not known here. Called before the tree's reload, for which
             // the folder counts' read stands down
             app.afterChange()
             await reloadFolderTree(app.context.getRepoId())
-            showSuccessSnackBar(`Folder "${name}" deleted`)
+            showSuccessSnackBar(
+                `Folder "${name}" deleted`,
+                app.undoAction(undo),
+            )
         },
     )
 
     document.body.addEventListener(Const.events.folderRenamed, async () => {
         await reloadFolderTree(app.context.getRepoId())
     })
+}
+
+/** The root folder's row says "/", and the name it is stored under is shown nowhere */
+function nameInMessage(folder) {
+    return folder.isRoot ? "the root folder" : `"${folder.name()}"`
 }
 
 // British English has no comma before the last "and": “Trips”, “Work” and “Inbox”

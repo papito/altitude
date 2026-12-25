@@ -40,6 +40,7 @@ import altitude.core.util.SearchQuery
 
   private def moveTo(folder: Folder, assets: Asset*): LibraryChange =
     library.moveAssetsToFolder(ids(assets*), folder.persistedId).change
+  private def moveInto(parent: Folder, folder: Folder): LibraryChange = folders.move(folder.persistedId, parent.persistedId)
   private def delete(folder: Folder): Unit = library.deleteFolderById(folder.persistedId)
   private def rename(folder: Folder, name: String): Unit = folders.rename(folder.persistedId, name): Unit
   private def pathOf(asset: Asset): List[String] = folders.getPath(now(asset).folderId).map(_.name)
@@ -185,6 +186,27 @@ import altitude.core.util.SearchQuery
     def fillTriaged(assets: List[Asset]): Unit =
       locations.addAssets(porto.persistedId, ids(assets.filter(_.isTriaged)*)): Unit
 
+    val moved = folders.add(s"Moved ${UUID.randomUUID}", further.id)
+    var (planted, gone) = (further, further)
+    def plant(assets: List[Asset]): Unit = {
+      planted = folders.add(s"Trips ${UUID.randomUUID}", further.id)
+      val drafts = folders.add("Drafts", planted.id, fromTriage = true)
+      folders.add("Empty", drafts.id, fromTriage = true)
+      gone = folders.add("Gone", planted.id)
+      testContext.insertAssetIn(gone)
+      delete(gone)
+      val (triaged, sorted) = assets.partition(_.isTriaged)
+      moveTo(drafts, triaged*)
+      moveTo(planted, sorted*): Unit
+    }
+
+    val ofTrash = List(
+      Since("restored", restore),
+      Since("restored and recycled again", asset => { restore(asset); recycle(asset) }),
+      Since("moved out of the Trash", moveTo(elsewhere, _): Unit),
+      Since("purged", purge)
+    )
+
     ofMembers ++ List(
       Operation("delete of a Triaged Location", _ => locations.delete(porto.persistedId), prepare = fillTriaged),
       Operation(
@@ -195,16 +217,7 @@ import altitude.core.util.SearchQuery
       Operation(
         "add of a whole search to a new album",
         assetIds => albums.addMatchingToNewAlbum(s"New ${UUID.randomUUID}", matching(assetIds), None)),
-      Operation(
-        "recycle",
-        library.recycleAssets(_).change,
-        List(
-          Since("restored", restore),
-          Since("restored and recycled again", asset => { restore(asset); recycle(asset) }),
-          Since("moved out of the Trash", moveTo(elsewhere, _): Unit),
-          Since("purged", purge)
-        )
-      ),
+      Operation("recycle", library.recycleAssets(_).change, ofTrash),
       Operation("recycle of a whole search", assetIds => library.recycleMatching(matching(assetIds), None).change),
       Operation(
         "move",
@@ -223,7 +236,16 @@ import altitude.core.util.SearchQuery
         library
           .moveAssetsToNewFolder(_, s"New ${UUID.randomUUID}", elsewhere.persistedId, fromTriage = false, isRecycled = None)
           ._2
-          .change)
+          .change),
+      Operation(
+        "move of a folder (with no asset: to the folder it is already in)",
+        assetIds => moveInto(if (assetIds.isEmpty) further else elsewhere, moved)),
+      Operation(
+        "delete of a folder (with no asset: one already in the Trash)",
+        assetIds => library.deleteFolderById((if (assetIds.isEmpty) gone else planted).persistedId),
+        ofTrash,
+        prepare = plant
+      )
     )
   }
 
@@ -253,8 +275,11 @@ import altitude.core.util.SearchQuery
      * For each operation, in a Library with one more of each kind of asset (`Fixture`): it takes all seven assets, the Stack by
      * its primary alone, then the last asset of a Stack by itself, and then none. Each time it is undone, and the sweep of spent
      * folders runs. Some of the seven are in the Trash before two of the moves, once with their folder, and before one of the
-     * deletes, and two are in the album or at the Location before one of the adds. A delete always takes an album, a Location or
-     * a Category that holds all seven, or a Triaged Location that holds the triaged ones, whichever assets the round is for.
+     * deletes, and two are in the album or at the Location before one of the adds. A delete always takes an album, a Location, a
+     * Category or a folder that holds all seven, or a Triaged Location that holds the triaged ones, whichever assets the round is
+     * for. That folder has the triaged ones in a Triaged subfolder, which also holds an empty folder. Another subfolder, with an
+     * asset of its own, was deleted before. The move of a folder takes none of the seven. In the round with no assets, the folder
+     * is moved to the parent it already has, and the folder deleted is the one that was deleted before.
      *
      * Assertions:
      *
@@ -296,7 +321,8 @@ import altitude.core.util.SearchQuery
      * table has, once before the Undo begins, and once by a writer that has not committed yet as the Undo comes to that asset.
      * Then an asset, or none, is moved to a new folder, once of a free name and once of the name of a deleted folder, which is
      * brought back, and an asset is added to a new album. Before each Undo but that of one move, something changes the new folder
-     * or the new album from what the operation left.
+     * or the new album from what the operation left. Last, a folder is moved, and then it is moved on or deleted, or its former
+     * parent is moved into it.
      *
      * Assertions:
      *
@@ -304,7 +330,8 @@ import altitude.core.util.SearchQuery
      * and those that name the changed one are as the later change left them. The folder that a move added goes to the Trash, the
      * one brought back under its former spelling, only if nothing has happened to it. The album that an add made goes only if it
      * has its name and no asset, one that would come back from the Trash included. An asset that is still there goes back all the
-     * same. The Undo says that it undid nothing where neither the asset nor the folder or the album went.
+     * same. The Undo says that it undid nothing where neither the asset nor the folder or the album went. The Undo of each move
+     * of a folder says so too, and changes no row.
      *
      * Edge cases:
      *
@@ -375,7 +402,7 @@ import altitude.core.util.SearchQuery
         "an asset in it" -> (moveTo(_, testContext.insertAsset()): Unit),
         "a folder in it" -> (folder => folders.add("Below", folder.id): Unit),
         "renamed" -> (folder => rename(folder, s"${folder.name} again")),
-        "moved" -> (folder => folders.move(folder.persistedId, elsewhere.persistedId): Unit),
+        "moved" -> (moveInto(elsewhere, _): Unit),
         "a Watch folder" -> watchFor,
         "an Import in progress" -> (folder => testApp.service.imports.open(ImportSource.Upload, destFolderId = folder.id): Unit)
       );
@@ -411,6 +438,22 @@ import altitude.core.util.SearchQuery
       undoes(add, back, left = 1 - back, isUndone = back == 1 || what == "its asset taken out")
       albums.getAll.exists(_.id == add.album.id) shouldBe isThere
     }
+
+    for (
+      (what, since) <- List[(String, (Folder, Folder) => Unit)](
+        "moved on" -> ((folder, _) => moveInto(drafts, folder): Unit),
+        "deleted" -> ((folder, _) => delete(folder)),
+        "its former parent moved into it" -> ((folder, parent) => moveInto(folder, parent): Unit)
+      )
+    ) withClue(s"a moved folder, $what: ") {
+      val parent = folders.add(s"From, $what")
+      val folder = folders.add(what, parent.id)
+      val move = moveInto(elsewhere, folder)
+      since(folder, parent)
+      val after = rows
+      undoes(move, back = 0, isUndone = false)
+      rows shouldBe after
+    }
   }
 
   test("Undo brings back what was deleted since, renamed, at the top level or in Browse where it has to be") {
@@ -418,25 +461,32 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * An asset is moved out of a subfolder that also holds a second asset. Before the Undo the subfolder is deleted with the
-     * folder above it, or is deleted and its name taken, or is deleted for good once the second asset has left it. Two assets are
-     * removed one by one from an album and from a Location that keep a third. The album or the Location is then deleted, and its
-     * name is taken, once with "(2)" too. A triaged Category with four Triaged Locations is deleted after one of them. Since then
-     * one was moved into another Category, one was deleted, and the Category's name was taken. The last is at the top level
-     * still, once as a Triaged Location and once in Browse. The delete of the first is undone too, before or after the
-     * Category's. A Triaged Location in a triaged Category loses a triaged asset and is deleted, or is deleted with it, and the
-     * asset is sorted since or not. Last, a triaged Category and its Triaged Location are deleted, and Triage is turned off
-     * before both are undone.
+     * An asset, or a folder with an asset in it, is moved out of a subfolder that also holds a second asset. Before the Undo the
+     * subfolder is deleted with the folder above it, or is deleted and its name taken, or is deleted for good once the second
+     * asset has left it. Two assets are removed one by one from an album and from a Location that keep a third. The album or the
+     * Location is then deleted, and its name is taken, once with "(2)" too. A triaged Category with four Triaged Locations is
+     * deleted after one of them. Since then one was moved into another Category, one was deleted, and the Category's name was
+     * taken. The last is at the top level still, once as a Triaged Location and once in Browse. The delete of the first is undone
+     * too, before or after the Category's. A Triaged Location in a triaged Category loses a triaged asset and is deleted, or is
+     * deleted with it, and the asset is sorted since or not. A Triaged folder is moved out of another, and is then renamed, or
+     * has its name taken there by a folder that is live or in the Trash, or gets a sorted asset. A folder is deleted that holds a
+     * subfolder with two assets, an empty one, and one that was already deleted. Since then the folder above it was deleted, its
+     * name was taken, an asset was restored and its folder renamed and moved, or the empty one was deleted for good. Last, a
+     * triaged Category and its Triaged Location are deleted, and Triage is turned off before both are undone.
      *
      * Assertions:
      *
      * The folder comes back, with the one above it and as "2024 (2)" where its name is taken, but not the second asset, which was
-     * deleted with it. An asset whose folder is gone for good stays where it was moved. The Undo of the first removal brings the
-     * album or the Location back with its ID and its creation date, as "(2)" or "(3)" where its name is taken, and with the asset
-     * of that removal alone. The Undos of the second and of the delete add their own assets to it. The Category is back with its
-     * ID, as "Portugal (2)", with the last Location alone under it, and is of Browse exactly where that Location is. The Location
-     * deleted before its Category is back in it, or at the top level where its own Undo comes first. A Triaged Location enters
-     * Browse with its Category for a sorted asset, one that would come back to it from the Trash included.
+     * deleted with it. What was moved out of a folder that is gone for good stays where it was moved. The Undo of the first
+     * removal brings the album or the Location back with its ID and its creation date, as "(2)" or "(3)" where its name is taken,
+     * and with the asset of that removal alone. The Undos of the second and of the delete add their own assets to it. The
+     * Category is back with its ID, as "Portugal (2)", with the last Location alone under it, and is of Browse exactly where that
+     * Location is. The Location deleted before its Category is back in it, or at the top level where its own Undo comes first. A
+     * Triaged Location enters Browse with its Category for a sorted asset, one that would come back to it from the Trash
+     * included. A moved folder is back in its former parent under the name that it has by now, numbered only where a live folder
+     * has that name, and takes the parent into Browse only with the sorted asset. A deleted folder is back with the folder above
+     * it and those below it, numbered where its name is taken, but without the one deleted before it and the one deleted for
+     * good. The one that was restored stays where it was moved, under its new name.
      *
      * Edge cases:
      *
@@ -445,30 +495,27 @@ import altitude.core.util.SearchQuery
      */
     val elsewhere = folders.add("Elsewhere")
     for (
-      (what, top, since, path) <- List[(String, String, (Folder, Folder, Asset) => Unit, List[String])](
-        ("deleted", "Trips", (top, _, _) => delete(top), List("Trips", "2024")),
-        (
-          "its name taken",
-          "Tours",
-          (top, folder, _) => { delete(folder); rename(folders.add("2025", top.id), "2024") },
-          List("Tours", "2024 (2)")),
+      (what, since, nameAfter) <- List[(String, (Folder, Folder, Asset) => Unit, Option[String])](
+        ("deleted", (top, _, _) => delete(top), Some("2024")),
+        ("its name taken", (top, folder, _) => { delete(folder); rename(folders.add("2025", top.id), "2024") }, Some("2024 (2)")),
         (
           "deleted for good",
-          "Travels",
           (_, folder, second) => { moveTo(elsewhere, second); delete(folder); folders.deleteSpent() shouldBe 1 },
-          List("Elsewhere"))
-      )
-    ) withClue(s"a folder, $what: ") {
-      val topFolder = folders.add(top)
-      val folder = folders.add("2024", topFolder.id)
-      val List(moved, second) = List.fill(2)(testContext.insertAssetIn(folder))
-      val change = moveTo(elsewhere, moved)
-      since(topFolder, folder, second)
+          None)
+      );
+      isFolderMoved <- List(false, true)
+    ) withClue(s"a folder, $what, after the move of a folder out of it: $isFolderMoved: ") {
+      val top = folders.add(s"Trips, $what $isFolderMoved")
+      val folder = folders.add("2024", top.id)
+      val rome = Option.when(isFolderMoved)(folders.add("Rome", folder.id))
+      val List(moved, second) = List(rome.getOrElse(folder), folder).map(testContext.insertAssetIn(_)): @unchecked
+      val change = rome.fold(moveTo(elsewhere, moved))(moveInto(elsewhere, _))
+      since(top, folder, second)
       val secondBefore = rowsNaming(second)
 
-      val back = if (path == List("Elsewhere")) 0 else 1
-      undoes(change, back, left = 1 - back, isUndone = back == 1)
-      pathOf(moved) shouldBe path
+      val back = if (nameAfter.isDefined) change.numOfAssets else 0
+      undoes(change, back, left = change.numOfAssets - back, isUndone = nameAfter.isDefined)
+      pathOf(moved) shouldBe nameAfter.fold(List("Elsewhere"))(List(top.name, _)) ++ rome.map(_.name)
       folders.getPath(now(moved).folderId).filter(_.isRecycled) shouldBe Nil
       rowsNaming(second) shouldBe secondBefore
     }
@@ -559,6 +606,58 @@ import altitude.core.util.SearchQuery
       List(greece, athens).map(stored) shouldBe List(greece, athens).map(_.copy(isTriaged = isTriaged))
     }
 
+    for (
+      (what, since, nameAfter, isTriaged) <- List[(String, (Folder, Folder) => Unit, String, Boolean)](
+        ("renamed", (milan, _) => rename(milan, "Milano"), "Milano", true),
+        ("its name taken", (_, from) => folders.add("MILAN", from.id, fromTriage = true): Unit, "Milan (2)", true),
+        ("its name taken in the Trash", (_, from) => delete(folders.add("MILAN", from.id, fromTriage = true)), "Milan", true),
+        ("a sorted asset in it", (milan, _) => sort(testContext.insertAssetIn(milan, isTriaged = true)), "Milan", false)
+      )
+    ) withClue(s"a moved folder, $what: ") {
+      val from = folders.add(s"Italy, $what", fromTriage = true)
+      val milan = folders.add("Milan", from.id, fromTriage = true)
+      val move = moveInto(elsewhere, milan)
+      since(milan, from)
+      undoes(move, back = 0)
+      folders.getPath(milan.persistedId).map(folder => (folder.name, folder.isTriaged)) shouldBe
+        List(from.name -> isTriaged, nameAfter -> isTriaged)
+    }
+
+    for (
+      (what, since, tree, back) <- List[(String, (Folder, Folder, Asset) => Unit, List[String], Int)](
+        ("the folder above it deleted", (top, _, _) => delete(top), List("2024", "2024/Empty", "2024/May"), 2),
+        (
+          "its name taken",
+          (top, _, _) => rename(folders.add("2025", top.id), "2024"),
+          List("2024", "2024 (2)", "2024 (2)/Empty", "2024 (2)/May"),
+          2),
+        (
+          "one below it renamed and moved, with an asset restored",
+          (top, may, asset) => {
+            library.restoreRecycledAssets(ids(asset))
+            rename(may, "June")
+            moveInto(top, may): Unit
+          },
+          List("2024", "2024/Empty", "June"),
+          1),
+        ("the empty one below it deleted for good", (_, _, _) => folders.deleteSpent(): Unit, List("2024", "2024/May"), 2)
+      )
+    ) withClue(s"a deleted folder, $what: ") {
+      val top = folders.add(s"Years, $what")
+      val folder = folders.add("2024", top.id)
+      val List(may, _, gone) = List("May", "Empty", "Gone").map(folders.add(_, folder.id)): @unchecked
+      val asset = List.fill(2)(testContext.insertAssetIn(may)).head
+      delete(gone)
+      val deletion = library.deleteFolderById(folder.persistedId)
+      since(top, may, asset)
+
+      undoes(deletion, back, left = 2 - back)
+      def below(folder: Folder): List[String] =
+        folder.children.flatMap(child => child.name :: below(child).map(name => s"${child.name}/$name"))
+      folders.getTree().children.filter(_.id == top.id).flatMap(below) shouldBe tree
+      undoes(deletion, back = 0, left = 2, isUndone = false)
+    }
+
     val france = category("France")
     val paris = within(france, "Paris")
     val deletions = List(paris, france).map(row => locations.delete(row.persistedId))
@@ -592,7 +691,7 @@ import altitude.core.util.SearchQuery
      * works. On PostgreSQL, a second press is refused while the first still waits to begin.
      */
     var passed = Duration.ZERO
-    val service = new UndoService(library, albums, locations) {
+    val service = new UndoService(library, folders, albums, locations) {
       override protected def now(): Instant = Instant.now.plus(passed)
     }
     val (owner, home) = (testContext.user, testContext.repository)

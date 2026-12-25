@@ -1,9 +1,9 @@
 /**
  * The Undo on the message of a change to the Library (`altitude/static/js/assets/undo.js`): the request it sends, what the user is
- * told, and what the page updates after it; that the messages of the deletes offer it (`altitude/static/js/listeners/albums.js`,
- * `locations.js`); and the shortcut that presses it (`altitude/static/js/global.js`). The snackbar, the stores, the search and the
- * album list are the page's, on stand-ins for the results pane, for htmx, which notes each search, and for the server. Run by
- * `make test-js`.
+ * told, and what the page updates after it; that the messages of the deletes and of a folder's move offer it
+ * (`altitude/static/js/listeners/albums.js`, `folders.js`, `locations.js`); and the shortcut that presses it
+ * (`altitude/static/js/global.js`). The snackbar, the stores, the search and the album list are the page's, on stand-ins for the
+ * results pane, for htmx, which notes each search, and for the server. Run by `make test-js`.
  */
 import { afterEach, beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -21,6 +21,8 @@ let out = null
 /** The searches sent, and the reloads asked for */
 let searches = []
 let done = []
+/** What the server answers to a folder's move */
+let moveAnswer = {}
 /** The albums the server lists, and the page's elements by ID. The account's keys have to be there as the modules load */
 let albums = []
 let elements = { shortcutKeys: { textContent: '{"undo-change":["mod z"]}' } }
@@ -37,11 +39,17 @@ standInForBrowser({
             return out.promise
         },
         get: async () => ({ data: albums }),
+        async put() {
+            // The rows of the explorer go, as the tree is built again
+            elements = {}
+            return { status: 200, data: moveAnswer }
+        },
     },
 })
 globalThis.matchMedia = () => ({ matches: true })
 globalThis.htmx = {
     process() {},
+    find: (selector) => elements[selector.slice(1)] ?? null,
     ajax(_method, url) {
         searches.push(url)
         return Promise.resolve()
@@ -64,6 +72,7 @@ const { createSelectedAssetsStore } = await import(
 )
 const { createSearchParamsStore } = await import(`${js}stores/search-params.js`)
 const { registerAlbumListeners } = await import(`${js}listeners/albums.js`)
+const { registerFolderListeners } = await import(`${js}listeners/folders.js`)
 const { registerLocationListeners } = await import(
     `${js}listeners/locations.js`
 )
@@ -88,6 +97,7 @@ const undoAction = createUndoAction({ context, afterChange })
 
 const app = { context, afterChange, undoAction }
 registerAlbumListeners(app)
+registerFolderListeners(app)
 registerLocationListeners(app)
 
 const snackbar = () => Alpine.store(Const.state.snackbar)
@@ -237,6 +247,7 @@ test("An Undo that took an album away takes its row off the explorer", async () 
 
 for (const [what, event] of [
     ["an album", Const.events.albumDeleted],
+    ["a folder", Const.events.folderDeleted],
     ["a Location or a Category", Const.events.locationDeleted],
 ]) {
     test(`The message that ${what} was deleted offers the Undo from the server's answer`, async () => {
@@ -250,6 +261,70 @@ for (const [what, event] of [
         assert.deepEqual(undosSent(), ["change-1"])
     })
 }
+
+/** Drops a folder of the explorer on another, and answers the message that shows */
+async function dropFolder(movedFolderId, newParentId) {
+    elements = {}
+    for (const [folderId, innerText, parentFolderId] of [
+        ["root", "/"],
+        ["trips", "Trips", "root"],
+        ["work", "Work", "root"],
+        ["beach", "Beach", "trips"],
+    ]) {
+        const isRoot = String(!parentFolderId)
+        elements[`folder-${folderId}`] = {
+            dataset: { folderId, parentFolderId, isRoot },
+        }
+        elements[`folderName-${folderId}`] = { innerText }
+    }
+
+    const detail = { movedFolderId, newParentId }
+    document.body.dispatchEvent(
+        new CustomEvent(Const.events.folderMoved, { detail }),
+    )
+    await turn()
+    return snackbar().shown[0]
+}
+
+/** The folders a message names, in order */
+const foldersIn = ({ message }) => message.match(/"[^"]+"|the root folder/g)
+
+for (const [what, dropped, names] of [
+    [
+        "from one folder into another",
+        ["beach", "work"],
+        ['"Beach"', '"Trips"', '"Work"'],
+    ],
+    [
+        "into the root folder",
+        ["beach", "root"],
+        ['"Beach"', '"Trips"', "the root folder"],
+    ],
+    [
+        "out of the root folder",
+        ["work", "trips"],
+        ['"Work"', "the root folder", '"Trips"'],
+    ],
+]) {
+    test(`The message of a folder's move says where the folder was and is, and offers the Undo: ${what}`, async () => {
+        moveAnswer = { undo: "change-1" }
+        const message = await dropFolder(...dropped)
+        assert.deepEqual(foldersIn(message), names)
+
+        snackbar().act(message.id)
+        await answer({ isUndone: true, back: 0, left: 0 })
+        assert.deepEqual(undosSent(), ["change-1"])
+    })
+}
+
+test("A folder dropped on the folder it is already in gives a warning, with no Undo", async () => {
+    moveAnswer = {}
+    const message = await dropFolder("beach", "trips")
+
+    assert.equal(message.type, "warning")
+    assert.deepEqual(foldersIn(message), ['"Beach"', '"Trips"'])
+    assert.equal(message.action, null)
+})
 
 test("The shortcut presses the Undo on show, which alone names its keys, once however long it is held", (t) => {
     // No Undo is answered here, and each would say later that it is under way

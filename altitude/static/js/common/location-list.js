@@ -129,6 +129,8 @@ function _fetchList(repoId) {
 
 // What the rendered list was rendered from, counts aside (`shapeOf`)
 let _renderedShape = null
+// Categories that were expanded when a change left them no Locations or took them away. An Undo can bring them back
+let _heldExpandedIds = []
 
 function _render(locations, repoId) {
     const container = document.getElementById("locationList")
@@ -138,7 +140,10 @@ function _render(locations, repoId) {
 
     // Snapshot only now: expansion or focus may have changed while the fetch was in flight (a
     // dialog returns focus to a menu or an add control as its operation completes)
-    const expandedIds = _getExpandedCategoryIds(container)
+    const expandedIds = [
+        ..._heldExpandedIds,
+        ..._getExpandedCategoryIds(container),
+    ]
     const refocus = keepFocusWithin(container, [
         document.getElementById("locationActions"),
         document.getElementById("noLocations"),
@@ -158,6 +163,8 @@ function _render(locations, repoId) {
     bindSearchTriggers(container)
 
     expandedIds.forEach(expandLocationCategory)
+    const nowExpandedIds = _getExpandedCategoryIds(container)
+    _heldExpandedIds = expandedIds.filter((id) => !nowExpandedIds.includes(id))
 
     _applyViewedLocation()
 

@@ -17,6 +17,7 @@ import altitude.core.dao.FolderDao
 import altitude.core.models.CountedAssets
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Folder
+import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryChange.AddedFolder
 import altitude.core.util.NameKey
 import altitude.core.util.NumberedNames
@@ -192,9 +193,9 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    *
    * It is called wherever a Triaged folder would otherwise come to hold a sorted asset or a folder of Browse: a sort and a move
    * of a sorted asset (`TriageService.sortAssets`, `sortMatching`, `LibraryService.moveAssetsToFolder`, `undoMove`), an import
-   * sorted on arrival ([[ensurePath]]), [[move]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn ([[lockTree]]),
-   * as every writer of a folder does, so the folders are written by one transaction at a time. It is one statement, which writes
-   * and locks no row when no folder among them or above them is triaged.
+   * sorted on arrival ([[ensurePath]]), [[move]], [[undoMove]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn
+   * ([[lockTree]]), as every writer of a folder does, so the folders are written by one transaction at a time. It is one
+   * statement, which writes and locks no row when no folder among them or above them is triaged.
    */
   def enterBrowse(folderIds: Set[String]): Int =
     if folderIds.isEmpty then return 0
@@ -436,12 +437,10 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     restored
 
   /**
-   * Brings a recycled folder out of the Trash alone, as restoring an asset does for its folder and each folder above it; a live
-   * folder is left as it is. A folder a rename or a move moved aside ([[takeName]]) gets its name back when no live sibling holds
-   * it, moving a recycled holder aside in turn, and under a live one it comes back as the first free "name (2)", "name (3)" and
-   * so on. It waits its turn on each name it reads, as an add does, and reads the folder again once it has the name's turn, so a
-   * restore that committed meanwhile is what it sees. The caller takes the tree's turn first ([[lockTree]]), which orders
-   * restores among themselves and with deletes, so their name locks never wait on each other in a cycle.
+   * Brings a recycled folder out of the Trash alone, under its own name or a numbered one ([[nameAmongSiblings]]); a live folder
+   * is left as it is. It waits its turn on each name it reads, as an add does, and reads the folder again once it has the name's
+   * turn, so a restore that committed meanwhile is what it sees. The caller takes the tree's turn first ([[lockTree]]), which
+   * orders restores among themselves and with deletes, so their name locks never wait on each other in a cycle.
    */
   def restoreRecycled(folder: Folder): Folder =
     if !folder.isRecycled then return folder
@@ -452,15 +451,38 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       val current = getById(folder.persistedId)
       if !current.isRecycled then current
       else
-        val name = dao.getChild(current.parentId, current.nameKey) match
-          case Some(holder) if holder.persistedId != current.persistedId && !holder.isRecycled =>
-            freeNumberedName(current)
-          case _ =>
-            takeName(current.parentId, current.nameKey, current.persistedId)
-            current.name
+        val name = nameAmongSiblings(current)
         logger.debug(s"Restoring recycled folder [${current.persistedId}] as [$name]")
         restore(current, name)
     }
+
+  /**
+   * Brings the folders out of the Trash, each after every folder above it ([[restoreRecycled]]), for a restore of their assets
+   * and for the Undo of their delete. An ID of no folder is left out, as a spent folder may have been deleted for good since.
+   * They come back in the order given, which can decide which of two with the same name is numbered. If any is a folder of an
+   * External folder, none comes back ([[requireManaged]]). Answers whether any folder came back. The caller holds the tree's turn
+   * ([[lockTree]]).
+   */
+  def restorePaths(folderIds: List[String]): Boolean =
+    txManager.withTransaction {
+      val paths = dao.getPaths(folderIds.toSet)
+      val recycled =
+        folderIds.flatMap(paths.getOrElse(_, Nil)).distinctBy(_.persistedId).map(requireManaged).filter(_.isRecycled)
+      recycled.foreach(restoreRecycled(_): Unit)
+      recycled.nonEmpty
+    }
+
+  /**
+   * The name that a folder gets when it goes back under its `parentId`: its own, which a recycled sibling gives up
+   * ([[takeName]]), or, where a live sibling has it, the first free "name (2)", "name (3)" and so on. The caller holds the name's
+   * lock.
+   */
+  private def nameAmongSiblings(folder: Folder): String =
+    dao.getChild(folder.parentId, folder.nameKey) match
+      case Some(holder) if holder.persistedId != folder.persistedId && !holder.isRecycled => freeNumberedName(folder)
+      case _ =>
+        takeName(folder.parentId, folder.nameKey, folder.persistedId)
+        folder.name
 
   /**
    * Frees the name key under `parentId` for the folder `takerId` when a recycled sibling holds it ([[moveAside]]). The caller
@@ -695,9 +717,9 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * name in the destination is a duplicate, which says so when that folder is a Triaged folder or an External folder
    * ([[nameTaken]]). A folder of Browse moved under a Triaged folder takes it, and every folder above it, into Browse
    * ([[enterBrowse]]); a Triaged folder, which holds nothing of Browse, stays triaged wherever it is moved and leaves the
-   * destination as it is.
+   * destination as it is. Answers the change for [[undoMove]].
    */
-  def move(folderBeingMovedId: String, destFolderId: String): (Folder, Folder) =
+  def move(folderBeingMovedId: String, destFolderId: String): LibraryChange.MoveFolder =
     if isRootFolder(folderBeingMovedId) then throw IllegalOperationException("Cannot move the root folder")
 
     logger.debug(s"Moving folder $folderBeingMovedId to $destFolderId")
@@ -721,13 +743,44 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
       claimName(destFolderId, folderBeingMoved.nameKey, folderBeingMovedId)
 
-      val data = Map(
-        FieldConst.Folder.PARENT_ID -> destFolderId,
-        FieldConst.Folder.NAME -> folderBeingMoved.name
-      )
-      updateById(folderBeingMovedId, data)
+      putInto(folderBeingMoved, destFolder)
+      LibraryChange.MoveFolder(folderBeingMoved, destFolderId)
+    }
 
-      Tuple2(folderBeingMoved, if folderBeingMoved.isTriaged then destFolder else inBrowse(destFolder))
+  /** Writes a folder under `parent` by its name, which is free there, and takes `parent` into Browse as [[move]] says */
+  private def putInto(folder: Folder, parent: Folder): Unit =
+    val data = Map(
+      FieldConst.Folder.PARENT_ID -> parent.persistedId,
+      FieldConst.Folder.NAME -> folder.name,
+      FieldConst.Folder.NAME_KEY -> folder.nameKey)
+    updateById(folder.persistedId, data): Unit
+    if !folder.isTriaged then inBrowse(parent): Unit
+
+  /**
+   * Undoes a move of a folder, if the folder is still live under the parent that the move gave it: puts it back under its former
+   * parent, with the name that it has by now, or numbered where a live folder has that name there ([[nameAmongSiblings]]). A
+   * former parent that is in the Trash by now comes back, with the folders above it ([[restoreRecycled]]). The folder stays where
+   * it is if that parent was deleted for good, or is below the folder by now. Answers whether it went back.
+   */
+  def undoMove(move: LibraryChange.MoveFolder): Boolean =
+    txManager.withTransaction {
+      dao.lockTree()
+      val folderId = move.folder.persistedId
+      val pathBack = dao.getPath(move.folder.parentId)
+      val hasWayBack = pathBack.nonEmpty && !pathBack.exists(_.persistedId == folderId)
+      val goingBack = dao
+        .getByIds(Set(folderId))
+        .find(folder => hasWayBack && !folder.isRecycled && folder.parentId == move.destinationId)
+
+      goingBack.foreach {
+        folder =>
+          val parent = pathBack.map(restoreRecycled).last
+          val back = folder.copy(parentId = parent.persistedId)
+          dao.lockName(back.parentId, back.nameKey)
+          putInto(back.copy(name = nameAmongSiblings(back)), parent)
+      }
+      logger.debug(s"Undo of a folder move: folder [$folderId] ${if goingBack.isEmpty then "left where it is" else "put back"}")
+      goingBack.isDefined
     }
 
   /**

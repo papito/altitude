@@ -207,7 +207,7 @@ needs it:
 | The Undo of a move of assets | The folders they go back to | One of the assets is sorted, one that goes back to the Trash included |
 | An import sorted on arrival, an External asset put where its file is (`ensurePath`) | The folder the file is in | Always, whatever the asset is |
 | Assets added to a Location, or put back into it by the Undo of a removal or of its delete | The Location | One of them is sorted, one in the Trash that would come back to it included |
-| A folder moved | The destination | The folder is one of Browse |
+| A folder moved, or moved back by the Undo | The folder it goes into | The folder is one of Browse |
 | A Location moved into a Category, or put back under it by the Undo of the Category's delete | The Category | The Location is one of Browse |
 | An add in Browse of a folder, a Location or a Category | The parent or the Category it goes into, a folder it restores, a row it adopts | Always, where its flag is set |
 
@@ -217,7 +217,8 @@ These need no call:
 
 - What brings an asset back from the Trash to where it was: a restore and the Undo of a recycle, to its folder and
   Locations, and a move out of the Trash, to its Locations. Nothing changes a recycled asset's triage flag, folder or
-  Locations in the Trash, so what it goes back to was in Browse already if the asset is sorted.
+  Locations in the Trash, so what it goes back to was in Browse already if the asset is sorted. The same goes for a folder
+  that comes back, by a restore or the Undo of its delete, and for the folder above it.
 - A recycle, a delete and a rename, which put nothing anywhere. A Category's delete moves its Locations to the top
   level.
 - A new asset, which is triaged and in no folder.

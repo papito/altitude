@@ -45,23 +45,26 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * A logged-in User holding every Permission, whose Library has two sorted assets, the empty folder "Trip", and an album and a
-     * Location that hold both and one of each that hold none. Both assets are moved to Trip, recycled, added to the empty album
-     * and Location and to a new album, and removed from the full ones, as picked assets and as all of Browse, by the JSON API and
-     * by the submits of the dialogs. The full ones are deleted too.
+     * A logged-in User holding every Permission, whose Library has two sorted assets in the folder "Full", the empty folder
+     * "Trip", and an album and a Location that hold both and one of each that hold none. Both assets are moved to Trip, recycled,
+     * added to the empty album and Location and to a new album, and removed from the full ones, as picked assets and as all of
+     * Browse, by the JSON API and by the submits of the dialogs. The full ones and Full are deleted too, and Trip is moved into
+     * another folder.
      *
      * Assertions:
      *
-     * Each changes where the assets are, and names an Undo: the API in its JSON, and a submit in its success detail. The Undo of
-     * that ID answers the kind of change and that both assets are back, and they are where they were.
+     * Each changes where the assets are, or where Trip is, and names an Undo: the API and the move of Trip in their JSON, and a
+     * submit in its success detail. The Undo of that ID answers the kind of change and that both assets are back, or none for the
+     * move of Trip, and everything is where it was.
      *
      * Edge cases:
      *
      * The Undo of a recycle whose assets have both been restored since answers that nothing was undone and both were left.
      */
     val repoId = loginAs(AccountType.User, Permissions.all)
-    val assetIds = List.fill(2)(testContext.insertAsset().persistedId)
-    val trip = testApp.service.folder.add("Trip").persistedId
+    val full = testApp.service.folder.add("Full")
+    val assetIds = List.fill(2)(testContext.insertAssetIn(full).persistedId)
+    val List(trip, travels) = List("Trip", "Travels").map(testApp.service.folder.add(_).persistedId)
     val (albums, locations) = (testApp.service.album, testApp.service.location)
     val List(best, fullAlbum) = List("Best", "Holiday").map(albums.add(_).persistedId)
     val List(lisbon, fullLocation) = List("Lisbon", "Porto").map(locations.addLocation(_, 38.7, -9.1).persistedId)
@@ -70,7 +73,8 @@ import altitude.core.util.BatchOp
     def places = (
       assetIds.map(id => testApp.service.asset.getById(id)).map(asset => (asset.folderId, asset.isRecycled)),
       albums.getMemberships(assetIds.toSet),
-      locations.getMemberships(assetIds.toSet))
+      locations.getMemberships(assetIds.toSet),
+      testApp.service.folder.getPath(trip).map(_.persistedId))
     val before = places
 
     def picked(more: (String, ujson.Value)*) = ujson.Obj.from((Api.Field.ASSET_IDS -> ujson.Arr.from(assetIds)) +: more)
@@ -105,7 +109,9 @@ import altitude.core.util.BatchOp
             ("addToLocation", "PUT", BatchOp.AddToLocation.submitUrl(repoId), all(to(lisbon)), inDetail),
             ("removeFromLocation", "POST", BatchOp.RemoveFromLocation.submitUrl(repoId), all(ofLocation(fullLocation)), inDetail),
             ("deleteAlbum", "DELETE", s"${Urls.Album.delete(repoId)}?id=$fullAlbum", ujson.Obj(), inDetail),
-            ("deleteLocation", "DELETE", s"${Urls.Location.delete(repoId)}?id=$fullLocation", ujson.Obj(), inDetail)
+            ("deleteLocation", "DELETE", s"${Urls.Location.delete(repoId)}?id=$fullLocation", ujson.Obj(), inDetail),
+            ("moveFolder", "PUT", s"/htmx/folder/r/$repoId/move?movedFolderId=$trip&newParentId=$travels", ujson.Obj(), inBody),
+            ("deleteFolder", "DELETE", s"${Urls.Folder.delete(repoId)}?id=${full.persistedId}", ujson.Obj(), inDetail)
           )
         ) withClue(s"$method $url $body: ") {
           val answer = send(method, host + url, ujson.write(body))
@@ -113,7 +119,8 @@ import altitude.core.util.BatchOp
           places should not be before
 
           val undo = detailOf(answer)(Name.UNDO)
-          post(host, repoId, naming(undo)) shouldBe undone(kind, isUndone = true, back = 2, left = 0)
+          post(host, repoId, naming(undo)) shouldBe
+            undone(kind, isUndone = true, back = if (kind == "moveFolder") 0 else 2, left = 0)
           places shouldBe before
         }
 
