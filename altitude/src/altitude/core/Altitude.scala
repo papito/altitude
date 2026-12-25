@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory
 
 import scala.concurrent.ExecutionContextExecutor
 import scala.concurrent.duration.DurationInt
+import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
@@ -84,6 +85,7 @@ import altitude.core.transactions.TransactionManager
 import altitude.core.util.DescribeEmbedder
 import altitude.core.util.ImportParallelism
 import altitude.core.util.ModelFiles
+import altitude.core.util.NativeMemory
 import altitude.core.util.OnnxDescribeEmbedder
 import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
@@ -250,8 +252,9 @@ class Altitude(
   }
 
   final val sceneEmbedder: SceneEmbedder = newSceneEmbedder(models)
-  // Before the services, so that a Scene model that does not open fails the start and never an import
-  sceneEmbedder.open()
+  // Before the services, so that a Scene model that does not open fails the start and never an import. Where no Library imports,
+  // the first photo after Import is turned on opens them
+  if settings.isOnAnywhere(Feature.Import) then sceneEmbedder.open()
 
   /** The first description opens the text tower, so an import never loads it */
   final val describeEmbedder: DescribeEmbedder = newDescribeEmbedder(models)
@@ -372,6 +375,30 @@ class Altitude(
     service.library.endTriageWhereOff()
     service.faceScan.startAll()
 
+  private val modelClosing: Cancellable =
+    actorSystem.scheduler.scheduleWithFixedDelay(1.minute, 1.minute)(() => closeIdleModels(): Unit)(actorSystem.executionContext)
+
+  /**
+   * Where no Library has Import on, closes the models that nobody has used for a while and gives their memory back; whether it
+   * closed any. The files that were taken before Import was turned off go on using them until they are imported, and a later
+   * photo or description opens its model again. A failure is logged, as one thrown would end the schedule.
+   */
+  private[core] def closeIdleModels(idle: FiniteDuration = Altitude.MODELS_IDLE): Boolean =
+    try
+      val closed =
+        if settings.isOnAnywhere(Feature.Import) then Nil
+        else
+          List("Scene models" -> sceneEmbedder.closeIfIdle(idle), "Describe model" -> describeEmbedder.closeIfIdle(idle))
+            .collect { case (model, true) => model }
+      if closed.nonEmpty then
+        logger.info(s"No Library has Import on: closed the idle ${closed.mkString(" and ")}")
+        NativeMemory.trim(): Unit
+      closed.nonEmpty
+    catch
+      case NonFatal(e) =>
+        logger.error("Closing the idle models failed", e)
+        false
+
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
     // First, so that no drain waits for an Object store to come back, and none that does fills a queue again
@@ -395,6 +422,7 @@ class Altitude(
 
     sqliteOptimizing.foreach(_.cancel())
     nativeLibrariesTouching.foreach(_.cancel())
+    modelClosing.cancel(): Unit
     dailyTasks.cancel(): Unit
     txManager.optimize()
     txManager.shutdown()
@@ -414,6 +442,9 @@ class Altitude(
 
 object Altitude:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
+
+  /** Longer than somebody takes to look through the results of a description and write another, which would open its model anew */
+  private val MODELS_IDLE = 5.minutes
 
   /** The version of the schema that `all.sql` creates */
   val SCHEMA_VERSION = 2

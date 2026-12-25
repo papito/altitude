@@ -13,7 +13,9 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       "import",
       "Import",
       about = "Brings in photos and videos, by upload and from folders on the server.",
-      whenOff = "Turning this off hides the Import page and stops scanning Watch folders and External folders.",
+      whenOff =
+        "Turning this off hides the Import page and stops scanning Watch folders and External folders. If every Library has it " +
+          "off, the server uses about 1 GB less memory.",
       paths = Set("import", "watch-folders")
     )
   case Triage

@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.SwitchableDescribeEmbedder
+import altitude.test.SwitchableSceneEmbedder
 import altitude.test.TestAltitudeApp
 import altitude.test.TestFocus
 import com.typesafe.config.ConfigValueFactory
@@ -18,11 +19,13 @@ import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
 import scala.concurrent.Await
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.QueryTimeoutException
+import altitude.core.models.Feature
 import altitude.core.models.SceneModel
 import altitude.core.models.Settings
 import altitude.core.models.WatchFileState
@@ -43,7 +46,7 @@ import altitude.core.util.Sha256
 @DoNotDiscover class StartupTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
 
   override def afterEach(): Unit = {
-    testApp.settings.save(Map(Settings.IMPORT_PARALLELISM -> "0"))
+    testApp.settings.save(Map(Settings.IMPORT_PARALLELISM -> "0", Feature.Import.setting -> "true"))
     super.afterEach()
   }
 
@@ -76,6 +79,63 @@ import altitude.core.util.Sha256
 
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a man in a suit")
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a cactus")
+  }
+
+  test("A start opens the Scene models only if some Library has Import on") {
+
+    /**
+     * Setup:
+     *
+     * A server whose Defaults have Import off, which every Library follows, and then one Library that has it on. An instance is
+     * started each time.
+     *
+     * Assertions:
+     *
+     * The first start leaves the Scene models closed, and the second opens them, so a model file that is broken fails it.
+     */
+    def opensModels: Boolean = withFreshInstance(_.sceneEmbedder.asInstanceOf[SwitchableSceneEmbedder].isOpenedByStart)
+
+    testApp.settings.save(Map(Feature.Import.setting -> "false"))
+    opensModels shouldBe false
+
+    testApp.settings.saveOverrides(Map(Feature.Import.setting -> Some("true")))
+    try opensModels shouldBe true
+    finally testApp.settings.saveOverrides(Map(Feature.Import.setting -> None))
+  }
+
+  test("Models that nobody has used for a while are closed only where no Library has Import on, and open again when needed") {
+
+    /**
+     * Setup:
+     *
+     * An instance with the real Scene models open, which has embedded a description too. Libraries have Import on, and then an
+     * Admin turns it off for all of them.
+     *
+     * Assertions:
+     *
+     * While Import is on, nothing is closed however long the models were idle. Once it is off, they stay for as long as they were
+     * just used, and are then closed. Another description is embedded all the same, and its model is then there to be closed.
+     *
+     * Edge cases:
+     *
+     * With nothing open there is nothing to close.
+     */
+    withFreshInstance {
+      other =>
+        val describe = other.describeEmbedder.asInstanceOf[SwitchableDescribeEmbedder]
+        other.sceneEmbedder.asInstanceOf[SwitchableSceneEmbedder].turnOn()
+        describe.turnOn()
+        describe.embed("a cactus") should not be empty
+        other.closeIdleModels(idle = Duration.Zero) shouldBe false
+
+        other.settings.save(Map(Feature.Import.setting -> "false"))
+        other.closeIdleModels() shouldBe false
+        other.closeIdleModels(idle = Duration.Zero) shouldBe true
+        other.closeIdleModels(idle = Duration.Zero) shouldBe false
+
+        describe.embed("a man in a suit") should not be empty
+        other.closeIdleModels(idle = Duration.Zero) shouldBe true
+    }
   }
 
   test("An instance that has shut down starts no Watch or External folder scans and no backup") {

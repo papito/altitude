@@ -38,8 +38,10 @@ class SwitchableSceneEmbedder(models: ModelFiles) extends SceneEmbedder with Mod
 
   override def on: Boolean = switchedOn
 
-  /** Nothing: a start opens no real model before a suite turns them on */
-  override def open(): Unit = ()
+  /** Whether the start has opened the models. It opens none here, as a suite turns the real ones on. */
+  @volatile var isOpenedByStart = false
+
+  override def open(): Unit = isOpenedByStart = true
 
   /** Opens the real models on first use, then switches them on; a model that fails to open throws here */
   override def turnOn(): Unit = synchronized {

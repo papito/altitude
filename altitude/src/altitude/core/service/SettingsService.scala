@@ -70,6 +70,10 @@ class SettingsService(app: Altitude):
   /** The values of the context Library: the Defaults, with its overrides over them */
   def library: LibrarySettings = loaded.library(RequestContext.getRepository.persistedId)
 
+  /** Whether any Library of the server has the Feature on; before Setup there is none */
+  def isOnAnywhere(feature: Feature): Boolean =
+    txManager.asReadOnly(repositoryDao.getAll).exists(library => loaded.library(library.persistedId).has(feature))
+
   /** Refuses work of a Feature that the context Library has turned off, with a `FeatureOffException` */
   def requireFeature(feature: Feature): Unit = if !library.has(feature) then throw FeatureOffException(feature)
 
