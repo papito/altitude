@@ -14,7 +14,7 @@ import scala.jdk.CollectionConverters._
 object altitude extends ScalaModule with ScalafixModule with PublishModule with mill.twirllib.TwirlModule {
   def scalaVersion = "3.6.3"
 
-  private val _twirlVersion = "1.6.8"
+  private val _twirlVersion = "2.0.9"
   def twirlVersion: T[String] = _twirlVersion
 
   private val caskVersion = "0.9.7"
@@ -55,8 +55,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     "-Wunused:imports",
     "-encoding", "UTF-8",
     "-unchecked",
-    "-rewrite",
-    "-source", "3.4-migration",
     "-Wconf:msg=.*E198.*&src=.*/out/altitude/compileTwirl.dest/.*:s",
     // A match that misses a case fails the build (E029): whatever maps a `DropCause.Kind` to a state names every kind. Not in
     // the tests, where a match may name only the shape that it expects
@@ -97,19 +95,13 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     mvn"ch.qos.logback:logback-classic:$logbackVersion",
 
     mvn"com.typesafe:config:1.4.3",
-    mvn"com.typesafe.play::twirl-api:${_twirlVersion}",
+    mvn"org.playframework.twirl::twirl-api:${_twirlVersion}",
 
     mvn"commons-io:commons-io:2.18.0",
     mvn"commons-codec:commons-codec:1.17.1",
-    mvn"commons-dbutils:commons-dbutils:1.8.1",
     mvn"commons-logging:commons-logging:1.3.4",
-    mvn"commons-fileupload:commons-fileupload:1.5",
     mvn"org.apache.commons:commons-compress:1.26.2",
-    mvn"org.mindrot:jbcrypt:0.4",
-    mvn"dev.paseto:jpaseto-api:0.7.0",
-    mvn"dev.paseto:jpaseto-impl:0.7.0",
-    mvn"dev.paseto:jpaseto-jackson:0.7.0",
-    mvn"dev.paseto:jpaseto-bouncy-castle:0.7.0",
+    mvn"org.bouncycastle:bcprov-jdk18on:1.87",
 
     mvn"org.postgresql:postgresql:42.7.4",
     mvn"org.xerial:sqlite-jdbc:3.51.2.0",
@@ -724,6 +716,7 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       mvn"com.lihaoyi::requests::0.9.0",
       mvn"org.scalatest::scalatest:3.2.19",
       mvn"org.mockito:mockito-core:5.25.0",
+      mvn"commons-dbutils:commons-dbutils:1.8.1",
       // For the architecture tests
       mvn"org.scalameta::scalameta:4.17.4"
     )

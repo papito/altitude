@@ -38,8 +38,6 @@ import altitude.core.util.DescribedPart
 import altitude.core.util.DescribeRanking
 import altitude.core.util.NameKey
 import altitude.core.util.PeopleMatch
-import altitude.core.util.Query
-import altitude.core.util.Query.QueryParam
 import altitude.core.util.ResolvedSearchGroup
 import altitude.core.util.ResolvedSearchTerm
 import altitude.core.util.ResolvedSearchText
@@ -1428,19 +1426,13 @@ object SearchQueries:
       engine: SearchDialect,
       parameter: MetadataParameterRow[Expr],
       fieldId: String,
-      value: Any): Expr[Boolean] =
+      value: SearchQuery.MetadataValue): Expr[Boolean] =
     import engine.dialect.*
 
-    val plain = value match
-      case param: QueryParam if param.paramType == Query.ParamType.EQ => param.values.head
-      case param: QueryParam => throw IllegalArgumentException(s"This type of parameter is not supported: ${param.paramType}")
-      case other => other
-
-    val (column, compared) = plain match
+    val (column, compared) = value match
       case keyword: String => (parameter.fieldValueKw, NameKey.of(keyword))
-      case _: Boolean => (parameter.fieldValueBool, plain)
-      case _: Number => (parameter.fieldValueNum, plain)
-      case other => throw IllegalArgumentException(s"This type of parameter is not supported: $other")
+      case flag: Boolean => (parameter.fieldValueBool, flag)
+      case number: (Int | Long | Double) => (parameter.fieldValueNum, number)
 
     (parameter.fieldId `=` fieldId) && Columns.equalTo(column, compared, engine.dialect)
 

@@ -762,6 +762,41 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
+  test("PostgreSQL's own statement timeout ends no statement of a transaction manager without Settings") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL alone, two transaction managers whose connections start with a `statement_timeout` of 100 ms. One has the
+     * Settings. The other has none, as in a Migration. Both run statements that take 300 ms.
+     *
+     * Assertions:
+     *
+     * Without Settings the statement finishes in a script's transaction, in a write and in a read.
+     *
+     * Edge cases:
+     *
+     * With Settings the timeout ends a write, so it does apply to these connections.
+     */
+    assume(!isSqlite)
+    val config = testApp.config
+      .withValue(
+        Const.Conf.POSTGRES_OPTIONS,
+        ConfigValueFactory.fromAnyRef(s"${testApp.config.getString(Const.Conf.POSTGRES_OPTIONS)} -c statement_timeout=100"))
+      .withValue(Const.Conf.POSTGRES_POOL_SIZE, ConfigValueFactory.fromAnyRef(1))
+    val limited = new TransactionManager(config, None, () => Some(testApp.settings.server))
+    val unlimited = new TransactionManager(config, None, () => None)
+    def sleep: Int = query("SELECT 1 AS n FROM pg_sleep(0.3)").size
+
+    try {
+      intercept[SQLException](limited.withTransaction(sleep)).getSQLState shouldBe "57014"
+
+      unlimited.withTableRebuilds(sleep) shouldBe 1
+      unlimited.withTransaction(sleep) shouldBe 1
+      unlimited.asReadOnly(sleep) shouldBe 1
+    } finally List(limited, unlimited).foreach(_.shutdown())
+  }
+
   test("A PostgreSQL vector search scans until it meets its candidate limit, up to pgvector's cap") {
 
     /**

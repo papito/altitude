@@ -208,10 +208,9 @@ test("A timed-out read lets queued refresh requests continue", async () => {
     await settled()
     assert.equal(reads.length, 1, "the ask waits for the read that is out")
 
-    // axios's error for a request past its `timeout`: no response
-    reads[0].reject(Object.assign(new Error("timeout of 60000ms exceeded"), { code: "ECONNABORTED" }))
+    reads[0].reject(new Error("No answer within 60000 ms"))
     await settled()
-    assert.deepEqual(failures, ["timeout of 60000ms exceeded"])
+    assert.deepEqual(failures, ["No answer within 60000 ms"])
     assert.deepEqual(reads.map((read) => read.assetIds), [["a"], ["b"]])
 })
 

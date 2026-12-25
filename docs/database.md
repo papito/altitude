@@ -29,8 +29,8 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 - **Turn 0 changed rows into a `NotFoundException`.** `BaseService`'s writes by ID do. A service that calls a DAO write
   itself passes the count to `BaseService.requireFound`, so a write to a row that is gone is no silent success.
 - **Check in code what the database would refuse.** A constraint failure other than a unique one is a 500.
-- **In a DAO, run SQL through `BaseDao`'s helpers or `Db`**, never commons-dbutils' `QueryRunner`, and never put a bound
-  value into a log line or an exception: it can be a password hash or an email address.
+- **In a DAO, run SQL through `BaseDao`'s helpers or `Db`**, and never put a bound value into a log line or an
+  exception: it can be a password hash or an email address.
 - **Tell a unique violation by its index** (`BaseDao.violates`), never by searching the message (**Raw statements**).
 - **Write and delete stored files outside a transaction**, a read's included: the store refuses it inside one
   (`FileStoreService`). Write a file before the transaction that stores its row, under a name of its own. However the
@@ -98,9 +98,10 @@ an email address may hold any index's name.
 ### Repository scoping
 
 Every DAO is scoped to the context repository by default (`BaseDao.repositoryScoped`), so to its generic reads and
-writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Eight opt
-out: `RepositoryDao`, `UserDao`, `SettingDao`, `SystemMetadataDao`, `MigrationStepDao` and `BackupDao`, whose tables
-have no `repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
+writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Nine opt
+out: `RepositoryDao`, `UserDao`, `AccountSessionDao`, `SettingDao`, `SystemMetadataDao`, `MigrationStepDao` and
+`BackupDao`, whose tables have no `repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no
+Library in the context.
 
 Exactly eight statements reach a Library's table without its Library, and no other may:
 
@@ -224,9 +225,9 @@ Both files change together. A new table needs:
 1. `created_at` and `updated_at`. On PostgreSQL `INHERITS (_core)` gives both; a table without `created_at` declares
    `updated_at` itself. No statement of the app writes `updated_at`.
 2. The trigger `<table>_updated_at`, right after the `CREATE TABLE`, on both engines: PostgreSQL does not inherit one.
-   An append-only table, whose rows are written once and never again (the External folder history's), declares
-   `created_at` alone and has `<table>_append_only` instead, which refuses any update of a row (`refuse_update()` on
-   PostgreSQL). A test writes such a row as of the time it needs, as it cannot age it.
+   An append-only table, whose rows are written once and never again (the External folder history's,
+   `account_session`), declares `created_at` alone and has `<table>_append_only` instead, which refuses any update of a
+   row (`refuse_update()` on PostgreSQL). A test writes such a row as of the time it needs, as it cannot age it.
 3. A row class in `dao/sql/tables/`, in the list that `RowColumnTests` renders. Its fields are named as the columns, and
    are an `Option` where the column is nullable, and for `created_at`.
 4. For a Library's table, the guards above, each new reference in the test of `RepositoryIsolationTests` that has the

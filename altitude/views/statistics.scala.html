@@ -1,0 +1,49 @@
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.Stats
+@import altitude.core.util.Util
+
+@* Library statistics, a member's page: the kept numbers, then the breakdowns, which are read after the page, as every asset
+   is counted for them *@
+@(stats: Stats)
+
+@tile(kind: String, name: String, assets: Long, bytes: Long) = {
+        <div class="@kind"><dt>@name</dt><dd class="count">@Util.count(assets)</dd><dd>@Util.humanReadableByteCount(bytes)</dd></div>}
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some("Library: Statistics"))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body class="settings">
+    <nav>
+      @includes.html.nav(stats = stats, current = Const.NavEntry.STATISTICS)
+    </nav>
+
+    <main id="statistics">
+      <dl>
+        @tile("sorted", "Sorted", stats.getSortedAssetCount, stats.getSortedBytes)
+        @tile("triage", "Triage", stats.getTriageAssetCount, stats.getTriageBytes)
+        @tile("trash", "Trash", stats.getRecycledAssetCount, stats.getRecycledBytes)
+        @tile("total", "Total", stats.getTotalAssetCount, stats.getTotalBytes)
+      </dl>
+
+      <div id="statsBreakdown"
+           hx-get="@Urls.Statistics.breakdown()"
+           hx-trigger="load"
+           hx-target="this"
+           hx-swap="innerHTML"><p class="empty">Counting assets…</p></div>
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/statistics-page.js"></script>
+  </body>
+</html>

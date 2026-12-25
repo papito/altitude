@@ -248,7 +248,7 @@ input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormContr
 
 `App.start` prepares the database, builds the instance and runs the startup tasks, and only then does `App.serve` serve
 the app, so no request reaches its routes before they are done. The HTTP server starts listening then too, unless the
-start needs the migration page. In that case it listens from step 3 below, and `MigrationApp` answers
+start needs the migration page. In that case it listens from step 4 below, and `MigrationApp` answers
 (**Route Layout**, [requests-and-access.md](requests-and-access.md)) until `App.serve` replaces it with the app. The
 server and its port stay the same, so no connection is refused in between, and a request under way at the switch is
 finished by `MigrationApp`.
@@ -264,22 +264,23 @@ What decides where a new step goes:
    bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.
 2. `ObjectStore.allOf` and `Altitude.prepareConfig` check the whole config before a database is opened or a download
    starts. A check that came later would report a mistake only after the Migration, which can take hours.
-3. `App.prepareDatabase` brings the database to this build's schema version (see the table below). It has connections
+3. OpenCV and all of FFmpeg load, so a missing system library fails the start before a database is created or migrated, and
+   not at the first Video. A data step can use both.
+4. `App.prepareDatabase` brings the database to this build's schema version (see the table below). It has connections
    and an actor system of its own. When the Migration is done, it closes the sockets of the migration feed
    (`MigrationFeed.close`), then the connections and the actor system, before the instance opens its own. What only
    the instance needs comes after this step.
-4. OpenCV and all of FFmpeg load, so a missing system library fails the start and not the first Video.
 5. The Settings load once the schema exists at this build's version, so whatever reads one is built after that.
 6. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.
 7. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
 8. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
 
-What step 3 does depends on the state of the database (`MigrationService.state`). How the Migration itself runs is in
+What step 4 does depends on the state of the database (`MigrationService.state`). How the Migration itself runs is in
 [migrations.md](migrations.md).
 
 | The database | The start |
 |---|---|
-| Missing or empty | Leaves it to the instance, which creates the schema. So a start that fails earlier creates no database |
+| Missing or empty | Leaves it to the instance, which creates the schema |
 | At this build's schema version | Goes on |
 | Behind | Serves the migration page and waits for an Admin to start the Migration |
 | Behind, with a Migration that was cut off | Serves the page and resumes the Migration at once |

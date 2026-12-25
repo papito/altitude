@@ -882,10 +882,6 @@ Where the creator may give no Library at all, in place of the table:
 
 > You cannot grant access to any Libraries.
 
-Once the account has as many Libraries as it may hold:
-
-> Each account can access up to 35 Libraries.
-
 **Buttons:** Cancel · Add User
 
 **Errors** (under the field they concern):
@@ -896,7 +892,7 @@ Once the account has as many Libraries as it may hold:
 - Password: Use 8 to 50 characters
 - Confirm password: Passwords do not match
 - Account type: Choose an account type
-- Libraries: Choose at least one Library · Each account can access up to 35 Libraries
+- Libraries: Choose at least one Library
 
 **Snackbar:** "{name} added"
 
@@ -2389,6 +2385,15 @@ The same on Defaults and on Library overrides, except where an entry names its p
   - On Library overrides, under Match count, where the system-wide Vector index search width is under four times it:
     Vector index search width is {width} for every Library. Use {max} or lower. `{max}` is the width divided by 4,
     rounded down.
+
+### Library statistics
+
+A member's page, "Library: Statistics" in the nav's Settings menu.
+
+- While the breakdowns are counted: "Counting assets…"
+- In their place, when there is nothing to count: "No assets in Browse or Triage."
+- Under the chart of Years taken, for assets with no capture date: "No Date Taken: {count} assets, {size}". The tooltip of
+  a year's column: "{year}: {count} assets, {size}"
 
 ### Backup
 

@@ -13,9 +13,9 @@ globalThis.window = globalThis
 const { Const } = await import("../../altitude/static/js/constants.js")
 
 test("A timeout or gateway error leaves a write's outcome uncertain, while a server rejection confirms no save", () => {
-    // axios: a timeout, a dropped or reset connection
-    assert.equal(isOutcomeUnknown({ code: "ECONNABORTED", message: "timeout of 60000ms exceeded" }), true)
-    assert.equal(isOutcomeUnknown({ code: "ERR_NETWORK", message: "Network Error" }), true)
+    // A timeout, a dropped or reset connection
+    assert.equal(isOutcomeUnknown({ isTimeout: true }), true)
+    assert.equal(isOutcomeUnknown({ isTimeout: false }), true)
     assert.equal(isOutcomeUnknown({ response: { status: 502 } }), true)
     assert.equal(isOutcomeUnknown({ response: { status: 504 } }), true)
 

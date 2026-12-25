@@ -1,43 +1,41 @@
 package altitude.core.service
 
 import com.typesafe.config.Config
+import java.nio.charset.StandardCharsets
+import java.security.SecureRandom
 import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicReference
 import org.slf4j.MDC
 
+import scala.util.control.NonFatal
+
 import altitude.core._
+import altitude.core.dao.AccountSessionDao
 import altitude.core.dao.RepositoryGrantDao
 import altitude.core.dao.UserDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.dao.jdbc.BaseDao.newDuplicateExceptionOrRethrow
+import altitude.core.models.AccountSession
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
 import altitude.core.models.AuditEventType
+import altitude.core.models.Login
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RepositoryGrant
-import altitude.core.models.TokenClaims
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.NameKey
+import altitude.core.util.PasswordHash
+import altitude.core.util.Sha256
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
 object UserService:
-
-  /** What a login token is worth on a request (`UserService.checkToken`) */
-  enum TokenCheck:
-    // Minted at the account's current version: its claims hold as they are
-    case Current(claims: TokenClaims)
-    // Minted before a change to the account: its claims rebuilt from the database, and the token that replaces it
-    case Renewed(claims: TokenClaims, token: String)
-    // Not minted here, expired, revoked, stale where it cannot be replaced, or of a deactivated or deleted account.
-    // `clearsCookie` when the token will never be good again; one refused only as revoked or stale leaves the cookie, as the
-    // browser may hold a newer token by now (a request in flight while its account changed its own password)
-    case Refused(clearsCookie: Boolean)
 
   /** An account as an Admin's edit form opens it, with its grants and their fingerprint, which the form carries back on save */
   final case class EditForm(account: User, grants: Map[String, Permissions], state: String)
@@ -60,32 +58,45 @@ object UserService:
       account.newLibraryPermissions.mask.toString
     ) ++ grants.toList.sortBy(_._1).map((repositoryId, permissions) => s"$repositoryId:${permissions.mask}")
     // A NUL separates the fields, as none of them holds one
-    altitude.core.util.Sha256.hex(fields.mkString("\u0000").getBytes(java.nio.charset.StandardCharsets.UTF_8))
-
-  // A bcrypt hash of no password anyone has, checked for a login that names no account, so that answer takes as long as a wrong
-  // password's and does not tell whether the account exists
-  private val DUMMY_HASH = "$2a$10$b58qVLgVVVxh9C4.bF9JjuIB5nbMgw7MrQ69ysrJAXSJG.cdAjbSa"
+    Sha256.hex(fields.mkString("\u0000").getBytes(StandardCharsets.UTF_8))
 
   /**
    * The account that `find` returns for `login`, with its password hash, and whether `password` is right. `find` gets the login
    * folded to the form of the key columns, and whether to compare it to `email_key` (it holds an "@", which no username does) or
    * to `username_key`. A login with a control character is not looked up, as none holds one and PostgreSQL refuses a NUL in a
-   * text parameter. A login that names no account takes as long as a wrong password.
+   * text parameter. A login that names no account takes as long as a wrong password, so the answer does not tell whether the
+   * account exists.
+   *
+   * `find` opens its own transaction: the password check may wait for its turn (`PasswordHash`), and would hold a connection
+   * meanwhile.
    */
   def checkLogin[A](login: String, password: String)(
       find: (String, Boolean) => Option[(A, String)]): (Option[(A, String)], Boolean) =
     val key = NameKey.of(login)
     val found = if login.exists(_.isControl) then None else find(key, key.contains('@'))
-    (found, Util.checkPassword(password, found.fold(DUMMY_HASH)(_._2)))
+    (found, PasswordHash.matches(password, found.fold(PasswordHash.OF_NOBODY)(_._2)))
 
   /** A login as typed, for a log line or an audit event: escaped, and cut to a length that still tells which account was tried */
   def printableLogin(login: String): String = Util.printable(login, maxLength = 64)
 
-  // How long a failed dev login is not retried, so a page of thumbnails does not cost a bcrypt check and an audit event each
+  // How long a failed dev login is not retried, so a page of thumbnails does not cost a password check and an audit event each
   private val DEV_LOGIN_RETRY_AFTER = Duration.ofSeconds(30)
 
-  /** When a token minted at `now` expires: 7 days later, to the second, as the token keeps it */
-  def tokenExpiry(now: Instant = Instant.now): Instant =
+  // Enough that no token can be guessed, so the hash needs no salt and no slow function, as a password's does
+  private val TOKEN_BYTES = 32
+
+  private val random = SecureRandom()
+
+  private def newToken(): String =
+    val bytes = new Array[Byte](TOKEN_BYTES)
+    random.nextBytes(bytes)
+    Base64.getUrlEncoder.withoutPadding.encodeToString(bytes)
+
+  /** What the database keeps of a session's token */
+  private def hashOf(token: String): String = Sha256.hex(token.getBytes(StandardCharsets.UTF_8))
+
+  /** When a session begun at `now` expires: 7 days later, to the second, as its cookie's Max-Age counts */
+  def sessionExpiry(now: Instant = Instant.now): Instant =
     now.plus(Duration.ofDays(Const.Security.MEMBER_ME_COOKIE_EXPIRATION_DAYS)).truncatedTo(ChronoUnit.SECONDS)
 
   /**
@@ -103,7 +114,10 @@ class UserService(val app: Altitude) extends BaseService[User]:
 
   override protected val txManager: TransactionManager = app.txManager
 
-  private def versions: AccountVersions = app.service.accountVersions
+  private val sessionDao: AccountSessionDao = app.DAO.accountSession
+
+  private def tellChange(accountId: String, change: AccountChanges.Change): Unit =
+    txManager.afterCommit(app.service.accountChanges.tell(accountId, change))
 
   /**
    * Makes `user` the account of the thread's request, and its ID the user of the lines the thread logs from here on (the MDC's
@@ -116,16 +130,14 @@ class UserService(val app: Altitude) extends BaseService[User]:
     MDC.put(Const.LogContext.USER, user.persistedId)
 
   /**
-   * Logs an account in by username or email address ([[UserService.checkLogin]]). Returns the account, a session token and its
-   * expiry; None alike for an unknown login, a wrong password or a deactivated account, so they cannot be told apart.
+   * Logs an account in by username or email address ([[UserService.checkLogin]]). Returns the account, its new session's token
+   * and expiry; None alike for an unknown login, a wrong password or a deactivated account, so they cannot be told apart.
    *
-   * The lookup and the slow password check only read, so on SQLite they hold no write connection, which imports queue for. The
-   * last login time and the audit event are written after, in a short transaction of their own.
+   * The last login time, the audit event and the session are written after the check, in a short transaction of their own.
    */
   def loginAndSetUser(login: String, password: String, clientIp: Option[String] = None): Option[(User, String, Instant)] =
-    val (found, passwordMatches) = txManager.asReadOnly {
-      UserService.checkLogin(login, password)(dao.getWithPasswordHash)
-    }
+    val (found, passwordMatches) =
+      UserService.checkLogin(login, password)((key, byEmail) => txManager.asReadOnly(dao.getWithPasswordHash(key, byEmail)))
 
     def failed(): None.type =
       txManager.withTransaction {
@@ -143,110 +155,91 @@ class UserService(val app: Altitude) extends BaseService[User]:
       case None => failed()
       case Some((account, checkedHash)) =>
         val id = account.persistedId
-        // Read before the transaction that reads the account again: a password change committed before this read is seen there,
-        // and a revocation after it leaves the token below the revoked version
-        val version = versions.current(id)
-        val expiresAt = UserService.tokenExpiry()
-
-        val claims = txManager.withTransaction {
+        val session = txManager.withTransaction {
           // Locked, so a write of the account in flight is waited for. A password changed since the check, or an account
           // deactivated or deleted since, fails the login as any refusal does.
-          val claims = dao
-            .lockWithPasswordHash(id)
-            .filter((_, hash) => hash == checkedHash)
-            .flatMap((locked, _) => claimsFor(locked, version, expiresAt))
-          if claims.isDefined then
+          val isAsChecked = dao.lockWithPasswordHash(id).exists {
+            (locked, hash) =>
+              // The same password under another hash is one that a login at the same time rehashed
+              locked.isActive && (hash == checkedHash || PasswordHash.matches(password, hash))
+          }
+          Option.when(isAsChecked) {
             dao.recordLogin(id)
             app.service.audit.record(AuditEventType.LoginSucceeded, actor = Some(account), clientIp = clientIp)
-          claims
+            startSession(id)
+          }
         }
 
-        claims match
+        session match
           case None => failed()
-          case Some(claims) =>
-            switchContextToUser(claims.account)
-            Some((account, app.service.paseto.createToken(claims), claims.expiresAt))
+          case Some((token, expiresAt)) =>
+            if PasswordHash.isOutdated(checkedHash) then rehash(id, password, checkedHash)
+            switchContextToUser(account)
+            Some((account, token, expiresAt))
 
   /**
-   * What a login token is worth on a request; unless refused, its account is made the request's. A token at the account's current
-   * version (`AccountVersions`) holds with no database query. A stale one is rebuilt from the database, keeping its expiry, when
-   * `renewable` (a cookie, which the answer replaces) and the account is still active; otherwise it is refused, as is one minted
-   * before a revocation. Judging and rebuilding use one snapshot of the versions, so a revocation landing meanwhile leaves the
-   * rebuilt token below it. A revoked cookie token's account is read to tell whether the cookie should go, as a deactivation
-   * revokes too.
+   * Replaces the outdated hash that `password` was just checked against. A hash stored since is left, as it may be of a new
+   * password. The password has not changed, so the account's sessions go on. A failure leaves the old hash to the next login.
    */
-  def checkToken(token: String, renewable: Boolean): UserService.TokenCheck =
-    app.service.paseto.readToken(token) match
-      case None => UserService.TokenCheck.Refused(clearsCookie = true)
-      case Some(claims) =>
-        val id = claims.account.persistedId
-        val snapshot = versions.snapshot(id)
-        snapshot.standing(claims.version) match
-          case AccountVersions.Standing.Current =>
-            switchContextToUser(claims.account)
-            UserService.TokenCheck.Current(claims)
-          case AccountVersions.Standing.Revoked =>
-            logger.info(s"Refused a revoked token of account [$id]")
-            UserService.TokenCheck.Refused(clearsCookie = renewable && !isActive(id))
-          case AccountVersions.Standing.Stale if !renewable =>
-            logger.info(s"Refused a stale token of account [$id] that cannot be replaced")
-            UserService.TokenCheck.Refused(clearsCookie = false)
-          case AccountVersions.Standing.Stale =>
-            renew(claims, snapshot) match
-              case None =>
-                logger.info(s"Refused a stale token of account [$id], which is deactivated or gone")
-                UserService.TokenCheck.Refused(clearsCookie = true)
-              case Some((fresh, renewed)) =>
-                logger.debug(s"Rebuilt the token of account [$id] at version [${snapshot.current}]")
-                switchContextToUser(fresh.account)
-                UserService.TokenCheck.Renewed(fresh, renewed)
+  private[core] def rehash(accountId: String, password: String, checkedHash: String): Unit =
+    try
+      val hash = PasswordHash.of(password)
+      txManager.withTransaction {
+        if dao.replacePasswordHash(accountId, checkedHash, hash) > 0 then
+          txManager.afterCommit(logger.info(s"Replaced the outdated password hash of account [$accountId]"))
+      }
+    catch case NonFatal(e) => logger.warn(s"Could not replace the outdated password hash of account [$accountId]", e)
 
-  // Whether the account exists and is active, as stored
-  private def isActive(accountId: String): Boolean =
+  /**
+   * Begins a session of the account: its token, which only the answer to the client holds, and when it expires. The account's
+   * expired sessions are deleted with it, so they do not pile up. A caller whose account may be written meanwhile holds its row's
+   * lock, or a password change could miss the session.
+   */
+  def startSession(accountId: String): (String, Instant) =
+    val token = UserService.newToken()
+    val expiresAt = UserService.sessionExpiry()
+    txManager.withTransaction {
+      sessionDao.deleteExpired(accountId, Util.utcNow)
+      sessionDao.add(AccountSession(UserService.hashOf(token), accountId, Util.utcClockOf(expiresAt)))
+    }
+    (token, expiresAt)
+
+  /**
+   * The login a token stands for, its account made the request's; None for the token of no session, of an expired one, or of an
+   * account deactivated. All of it is read from the database, so a logout and a change to the account hold from the next request
+   * on, whatever server process made them.
+   */
+  def checkToken(token: String): Option[Login] =
+    val login = txManager.asReadOnly {
+      sessionDao
+        .getByTokenHash(UserService.hashOf(token))
+        .map(session => (session.accountId, Util.instantOf(session.expiresAt)))
+        .filter((_, expiresAt) => expiresAt.isAfter(Instant.now))
+        .flatMap(loginOf)
+    }
+    login.foreach(found => switchContextToUser(found.account))
+    login
+
+  /** The account's login as the database has it now, until `expiresAt`; None when it is deactivated or does not exist */
+  def loginOf(accountId: String, expiresAt: Instant): Option[Login] =
     txManager.asReadOnly {
-      try dao.getById(accountId).isActive
-      catch case _: NotFoundException => false
+      val account =
+        try Some(dao.getById(accountId))
+        catch case _: NotFoundException => None
+      account.filter(_.isActive).map(Login(_, grantsOf(accountId), expiresAt))
     }
 
-  /**
-   * A stale token's claims rebuilt from the database at the current version of `at`, the snapshot its standing was read from,
-   * with the token carrying them; None when the account is deactivated or gone
-   */
-  private[core] def renew(claims: TokenClaims, at: AccountVersions.Snapshot): Option[(TokenClaims, String)] =
-    txManager
-      .asReadOnly(claimsAt(claims.account.persistedId, at.current, claims.expiresAt))
-      .map(fresh => (fresh, app.service.paseto.createToken(fresh)))
-
-  /**
-   * The claims of the account as the database has them now, at its current version, for a token that expires as one minted now
-   * does; None when the account is deactivated or does not exist
-   */
-  def claimsOf(accountId: String): Option[TokenClaims] =
-    val version = versions.current(accountId)
-    txManager.asReadOnly {
-      claimsAt(accountId, version, UserService.tokenExpiry())
-    }
-
-  // The account and its grants, read in the caller's transaction, which began after `version` was read
-  private def claimsAt(accountId: String, version: Long, expiresAt: Instant): Option[TokenClaims] =
-    val account =
-      try Some(dao.getById(accountId))
-      catch case _: NotFoundException => None
-    account.flatMap(claimsFor(_, version, expiresAt))
-
-  // The claims of `account` with its grants, read in the caller's transaction; None when it is deactivated
-  private def claimsFor(account: User, version: Long, expiresAt: Instant): Option[TokenClaims] =
-    Option.when(account.isActive) {
-      val grants = grantDao.getByAccount(account.persistedId).map(grant => grant.repositoryId -> grant.permissions).toMap
-      TokenClaims.of(account, grants, version, expiresAt)
-    }
-
-  /**
-   * Nothing is kept server-side: ending a session only clears its cookie, so a copy of the token stays valid until it expires or
-   * its account's tokens are revoked
-   */
+  /** Ends the token's session. Its open sockets close with the account's others, which reconnect where their session goes on. */
   def logout(token: String): Unit =
-    logger.debug("Logging out user (stateless - clearing client cookie only)")
+    txManager.withTransaction {
+      val tokenHash = UserService.hashOf(token)
+      sessionDao.getByTokenHash(tokenHash).foreach {
+        session =>
+          sessionDao.deleteByTokenHash(tokenHash)
+          txManager.afterCommit(logger.info(s"Account [${session.accountId}] logged out"))
+          tellChange(session.accountId, AccountChanges.Change.Changed)
+      }
+    }
 
   override def add(objIn: User): User =
     throw NotImplementedError("Use the alternate add() method with password")
@@ -256,7 +249,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
     val account = User.valid(objIn)
 
     txManager.withTransaction {
-      val passwordHash = Util.hashPassword(password)
+      val passwordHash = PasswordHash.of(password)
       // An email address and a username each name one account under their name keys (`account_01`, `account_02`)
       val added =
         try dao.addUser(account, passwordHash)
@@ -266,9 +259,9 @@ class UserService(val app: Altitude) extends BaseService[User]:
     }
 
   /*
-   * Account management. Each write runs in one transaction with its audit event and makes the account's tokens stale once it
-   * commits (a password change revokes them), so its sessions see the change at their next request. The acting account is read
-   * in the write's transaction, never taken from the token.
+   * Account management. Each write runs in one transaction with its audit event, and the account's sessions see it at their next
+   * request; a password change and a deactivation end them in the same transaction. The acting account is read in the write's
+   * transaction, never taken from the request's login.
    */
 
   /**
@@ -283,7 +276,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
       grants: Map[String, Permissions],
       clientIp: Option[String] = None): User =
     val (account, accountGrants) = valid(model, grants, Some(password))
-    val passwordHash = Util.hashPassword(password)
+    val passwordHash = PasswordHash.of(password)
 
     txManager.withTransaction {
       // The creator's row is locked, so a deactivation or a change of its type in flight is waited for and read
@@ -334,7 +327,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
         throw fieldError(FieldConst.User.ACCOUNT_TYPE, Const.Msg.Err.OWN_ACCOUNT)
 
       whileKeysFree(dao.update(account))
-      // Bumps the account's version once committed, so the update needs no bump of its own
+      // Tells of the change once committed, so the update need not
       app.service.repository.replaceGrants(stored.persistedId, accountGrants)
 
       val snapshot = AccountSnapshot.of(account)
@@ -392,10 +385,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
   private def grantsOf(accountId: String): Map[String, Permissions] =
     grantDao.getByAccount(accountId).map(grant => grant.repositoryId -> grant.permissions).toMap
 
-  /**
-   * An Admin deactivates an account: its tokens are refused for good, so once reactivated it logs in again. Refused as [[delete]]
-   * is.
-   */
+  /** An Admin deactivates an account and ends its sessions, so once reactivated it logs in again. Refused as [[delete]] is. */
   def deactivate(actorId: String, accountId: String, clientIp: Option[String] = None): Unit =
     changeActive(actorId, accountId, active = false, clientIp)
 
@@ -412,16 +402,20 @@ class UserService(val app: Altitude) extends BaseService[User]:
 
       if target.isActive != active then
         dao.setActive(accountId, active)
-        if !active then pauseScannedFor(target, Const.ScannedDirectory.OWNER_DEACTIVATED, actor)
+        if !active then
+          endSessions(accountId)
+          pauseScannedFor(target, Const.ScannedDirectory.OWNER_DEACTIVATED, actor)
         app.service.audit.record(
           if active then AuditEventType.AccountReactivated else AuditEventType.AccountDeactivated,
           actor = Some(actor),
           target = Some(target),
           clientIp = clientIp)
-        // A deactivation refuses the account's tokens for good, so a reactivated account logs in again; a reactivation only
-        // makes them stale, there being none left to rebuild
-        txManager.afterCommit(if active then versions.bump(accountId) else versions.revoke(accountId))
     }
+
+  // Ends every session of the account. The caller has the account's row locked, so no login begins one meanwhile
+  private def endSessions(accountId: String): Unit =
+    sessionDao.deleteByAccount(accountId)
+    tellChange(accountId, AccountChanges.Change.SignedOut)
 
   /**
    * Pauses the Watch folders and the External folders of an account that can own none any more, in every Library, until an Admin
@@ -435,8 +429,8 @@ class UserService(val app: Altitude) extends BaseService[User]:
 
   /**
    * An Admin deletes an account for good: every asset, Watch folder and External folder it owns, in every Library, becomes the
-   * Admin's, and the row's delete takes its grants and clears the creator of the accounts it created. Importer records stay as
-   * they are. Refused for the actor's own account ([[refuseRemoval]]). Returns how many assets moved.
+   * Admin's, and the row's delete takes its grants and sessions and clears the creator of the accounts it created. Importer
+   * records stay as they are. Refused for the actor's own account ([[refuseRemoval]]). Returns how many assets moved.
    */
   def delete(actorId: String, accountId: String, clientIp: Option[String] = None): Int =
     txManager.withTransaction {
@@ -458,7 +452,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
         target = Some(target),
         detail = ujson.Obj("assetsMoved" -> moved),
         clientIp = clientIp)
-      txManager.afterCommit(versions.bump(accountId))
+      tellChange(accountId, AccountChanges.Change.Changed)
       moved
     }
 
@@ -504,10 +498,17 @@ class UserService(val app: Altitude) extends BaseService[User]:
       app.DAO.asset.countOwnedBy(accountId)
     }
 
-  /** An Admin sets an account's password: every session of the account is refused from then on, the Admin's own included */
-  def setPassword(actorId: String, accountId: String, password: String, clientIp: Option[String] = None): Unit =
+  /**
+   * An Admin sets an account's password, which ends every session of the account. When it is the Admin's own, returns a new one
+   * ([[startSession]]) for the Admin to go on in.
+   */
+  def setPassword(
+      actorId: String,
+      accountId: String,
+      password: String,
+      clientIp: Option[String] = None): Option[(String, Instant)] =
     validPassword(FieldConst.User.PASSWORD, password).foreach(e => throw e)
-    val passwordHash = Util.hashPassword(password)
+    val passwordHash = PasswordHash.of(password)
 
     txManager.withTransaction {
       // The active Admins first, in ID order, as every Admin's write locks them, so two Admins setting each other's passwords
@@ -515,15 +516,21 @@ class UserService(val app: Altitude) extends BaseService[User]:
       val actor = activeAdmin(actorId, dao.lockActiveAdmins())
       val target = dao.lockById(accountId)
       writePassword(actor, target, passwordHash, clientIp)
+      Option.when(actorId == accountId)(startSession(accountId))
     }
 
   /**
    * An account changes its own password, giving its current one; a wrong one is logged at WARN and audited. The current one is
-   * checked in a read-only transaction, as a login's is, and the write refuses it too if the password changed meanwhile. Every
-   * session of the account is refused from then on, the one making the change included. A refused new password is keyed
-   * `FieldConst.User.PASSWORD`, as in [[setPassword]], and a wrong current password `FieldConst.User.CURRENT_PASSWORD`.
+   * checked in a read-only transaction, as a login's is, and the write refuses it too if the password changed meanwhile. It ends
+   * every session of the account, the one making the change included, and returns a new one ([[startSession]]) to go on in: a
+   * copied token must not outlive the change. A refused new password is keyed `FieldConst.User.PASSWORD`, as in [[setPassword]],
+   * and a wrong current password `FieldConst.User.CURRENT_PASSWORD`.
    */
-  def changeOwnPassword(accountId: String, currentPassword: String, newPassword: String, clientIp: Option[String] = None): Unit =
+  def changeOwnPassword(
+      accountId: String,
+      currentPassword: String,
+      newPassword: String,
+      clientIp: Option[String] = None): (String, Instant) =
     validPassword(FieldConst.User.PASSWORD, newPassword).foreach(e => throw e)
 
     val checkedHash = txManager.asReadOnly {
@@ -531,7 +538,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
       dao.getWithPasswordHash(account.usernameKey, byEmail = false).map(_._2)
     }
     val wrong = fieldError(FieldConst.User.CURRENT_PASSWORD, Const.Msg.Err.WRONG_PASSWORD)
-    if !checkedHash.exists(hash => Util.checkPassword(currentPassword, hash)) then
+    if !checkedHash.exists(hash => PasswordHash.matches(currentPassword, hash)) then
       logger.warn(s"Account [$accountId] gave a wrong current password from [${clientIp.getOrElse("unknown")}]")
       txManager.withTransaction {
         val account = dao.getById(accountId)
@@ -539,19 +546,20 @@ class UserService(val app: Altitude) extends BaseService[User]:
           .record(AuditEventType.PasswordChangeFailed, actor = Some(account), target = Some(account), clientIp = clientIp)
       }
       throw wrong
-    val passwordHash = Util.hashPassword(newPassword)
+    val passwordHash = PasswordHash.of(newPassword)
 
     txManager.withTransaction {
       val (account, hash) = dao.lockWithPasswordHash(accountId).getOrElse(throw NotFoundException(s"No account [$accountId]"))
       if !checkedHash.contains(hash) || !account.isActive then throw wrong
       writePassword(account, account, passwordHash, clientIp)
+      startSession(accountId)
     }
 
-  // The password hash written, its event recorded, and the account's sessions refused once that commits
+  // The password hash written, its event recorded and the account's sessions ended
   private def writePassword(actor: User, target: User, passwordHash: String, clientIp: Option[String]): Unit =
     dao.setPasswordHash(target.persistedId, passwordHash)
     app.service.audit.record(AuditEventType.PasswordSet, actor = Some(actor), target = Some(target), clientIp = clientIp)
-    txManager.afterCommit(versions.revoke(target.persistedId))
+    endSessions(target.persistedId)
 
   /**
    * The accounts `viewer` sees, in natural name order, with their grants: all of them for an Admin; for anyone else, the
@@ -608,10 +616,8 @@ class UserService(val app: Altitude) extends BaseService[User]:
           shaped
 
     password.flatMap(validPassword(FieldConst.User.PASSWORD, _)).foreach(errors ++= _.errors)
-    if account.accountType != AccountType.Admin then
-      if shapedGrants.isEmpty then errors += FieldConst.User.GRANTS -> Const.Msg.Err.LIBRARY_REQUIRED
-      else if shapedGrants.size > RepositoryService.MAX_GRANTS_PER_ACCOUNT then
-        errors += FieldConst.User.GRANTS -> Const.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT)
+    if account.accountType != AccountType.Admin && shapedGrants.isEmpty then
+      errors += FieldConst.User.GRANTS -> Const.Msg.Err.LIBRARY_REQUIRED
     (account, shapedGrants, errors)
 
   /**
@@ -715,36 +721,36 @@ class UserService(val app: Altitude) extends BaseService[User]:
   private val devCredentials: Option[(String, String)] = UserService.devCredentials(app.config)
 
   // The dev user's ID once its password has checked out, with the credentials it is for: every request asks for the dev user, a
-  // page of thumbnails included, and a password check is a deliberately slow bcrypt
+  // page of thumbnails included, and a password check is deliberately slow
   private val verifiedDevUser = AtomicReference[Option[((String, String), String)]](None)
 
   // When a dev login last failed, with the credentials it is for, so it is not tried again on every request
   private val failedDevLogin = AtomicReference[Option[((String, String), Instant)]](None)
 
-  /** The dev user's claims, when the dev credentials are set and the environment is dev */
-  def getDevUser: Option[TokenClaims] = devCredentials.flatMap(devUser)
+  /** The dev user's login, when the dev credentials are set and the environment is dev */
+  def getDevUser: Option[Login] = devCredentials.flatMap(devUser)
 
   /**
-   * The claims of the account `credentials` log in, made the request's, or None. The password is checked until it first succeeds;
-   * after that the claims are rebuilt from the database each request, so account changes show at once, and an account gone or
+   * The login of the account `credentials` log in, made the request's, or None. The password is checked until it first succeeds;
+   * after that the account is read from the database each request, so account changes show at once, and an account gone or
    * deactivated is logged in again.
    */
-  private[core] def devUser(credentials: (String, String)): Option[TokenClaims] =
+  private[core] def devUser(credentials: (String, String)): Option[Login] =
     val now = Instant.now
     def failedRecently =
       failedDevLogin.get.exists((failed, at) => failed == credentials && at.plus(UserService.DEV_LOGIN_RETRY_AFTER).isAfter(now))
 
-    verifiedDevUser.get.filter(_._1 == credentials).flatMap((_, id) => claimsOf(id)) match
-      case Some(claims) =>
-        switchContextToUser(claims.account)
-        Some(claims)
+    verifiedDevUser.get.filter(_._1 == credentials).flatMap((_, id) => loginOf(id, UserService.sessionExpiry())) match
+      case Some(found) =>
+        switchContextToUser(found.account)
+        Some(found)
       case None if failedRecently => None
       case None =>
         val (login, password) = credentials
         loginAndSetUser(login, password).map(_._1) match
           case Some(account) =>
             verifiedDevUser.set(Some((credentials, account.persistedId)))
-            claimsOf(account.persistedId)
+            loginOf(account.persistedId, UserService.sessionExpiry())
           case None =>
             logger.warn(s"The dev user [${UserService.printableLogin(login)}] does not log in")
             verifiedDevUser.set(None)

@@ -38,23 +38,6 @@
   font-size: var(--font-size-xs);
 }
 
-#shortcuts table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-#shortcuts :is(th, td) {
-  padding: var(--space-3) var(--panel-padding);
-  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
-  text-align: left;
-  vertical-align: top;
-}
-
-#shortcuts th {
-  color: var(--theme-neutral-3);
-  font-weight: var(--font-weight-semibold);
-}
-
 /* Sized as the Detail panel's list of keys */
 #shortcuts kbd {
   font-size: var(--font-size-small);

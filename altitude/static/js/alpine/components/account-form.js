@@ -13,7 +13,6 @@ export function accountForm() {
         grantsNewLibraries: false,
         newLibraryPermissions: [],
         ceiling: {},
-        maxLibraries: 0,
         preset: [],
 
         init() {
@@ -25,7 +24,6 @@ export function accountForm() {
             this.grantsNewLibraries = state.grantsNewLibraries
             this.newLibraryPermissions = state.newLibraryPermissions
             this.ceiling = state.ceiling
-            this.maxLibraries = state.maxLibraries
             this.preset = state.preset
         },
 
@@ -93,20 +91,8 @@ export function accountForm() {
             return this.access.includes(libraryId)
         },
 
-        /** Whether as many Libraries are checked as an account may hold */
-        atBound() {
-            return (
-                this.access.filter(
-                    (id) => this.ceiling[id] && this.rowShown(id),
-                ).length >= this.maxLibraries
-            )
-        },
-
         accessBlocked(libraryId) {
-            return (
-                !this.rowShown(libraryId) ||
-                (!this.hasAccess(libraryId) && this.atBound())
-            )
+            return !this.rowShown(libraryId)
         },
 
         /** Unchecking clears the Library's Permissions; checking it for a User with none starts at the preset */

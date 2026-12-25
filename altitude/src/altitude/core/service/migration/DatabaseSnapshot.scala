@@ -28,7 +28,7 @@ object DatabaseSnapshot:
 
   // UTC, as in the names of Backups, so that they sort by time
   private val TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd-HHmm").withZone(ZoneOffset.UTC)
-  private val NAME = """altitude-v\d+-(\d{4}-\d{2}-\d{2}-\d{4})\.db""".r
+  private val NAME = """altitude-v(\d+)-\d{4}-\d{2}-\d{2}-\d{4}\.db""".r
 
   private[core] def nameAt(version: Int, time: Instant): String = s"altitude-v$version-${TIME.format(time)}.db"
 
@@ -66,7 +66,8 @@ object DatabaseSnapshot:
             logger.warn(s"Cannot delete the unfinished copy $partial. The next Migration will try again", left)
         throw SnapshotException(s"The database could not be copied, so nothing was changed. ${e.getMessage}", e)
 
-  /** The latest copy beside the database of `config` */
-  def latest(config: Config): Option[Path] =
+  /** The latest copy that was made of the database of `config` at schema version `version` */
+  def latest(config: Config, version: Int): Option[Path] =
     val directory = Altitude.sqliteFileOf(config).getParent
-    Backup.namesIn(directory).collect { case name @ NAME(time) => time -> directory.resolve(name) }.maxByOption(_._1).map(_._2)
+    val copies = Backup.namesIn(directory).collect { case name @ NAME(of) if of == version.toString => name }
+    copies.maxOption.map(directory.resolve(_))

@@ -88,7 +88,7 @@ that a later version adds, as an older database does not have it yet.
 | `MigrationStepDao`: `getAll` (for `statusOf`), `deleteUpTo`, `begin`, `saveBatch`, `end` | `migration_step`: `version`, `key`, `position`, `done`, `total`, `started_at`, `ended_at` |
 | `MigrationService.adminOf` | `account`: `id`, `username_key`, `email_key`, `password_hash`, `account_type`, `is_active` |
 | `MigrationService.assetCount` | `asset`: the number of its rows |
-| `ServerRestore.adapt` | `system`: `version`, `server_id`<br>`import_watch_folder`: `is_paused`, `status_reason`<br>`backup`: `schedule_kind`, `is_restored`, `last_started_at`, `last_ended_at`, `last_outcome`, `last_error`, `last_missing_files`<br>`asset_edit`: `rendered_version`<br>`repository`: `name`, `file_store_type` |
+| `ServerRestore.adapt` | `system`: `version`, `server_id`<br>`import_watch_folder`: `is_paused`, `status_reason`<br>`backup`: `schedule_kind`, `is_restored`, `last_started_at`, `last_ended_at`, `last_outcome`, `last_error`, `last_missing_files`<br>`asset_edit`: `rendered_version`<br>`account_session`: the table, which it empties<br>`repository`: `name`, `file_store_type` |
 | `ServerRestore.markWithoutPreview` | `asset`: `id`, `repository_id`, `is_pipeline_processed`, `is_purged`, `needs_preview` |
 | `ServerRestore.NAMES_OF_ORIGINAL` | `asset`: `id`, `repository_id`, `filename`, `is_pipeline_processed`, `is_purged`<br>`repository`: `id`, `name` |
 
@@ -117,9 +117,11 @@ kind of database, and how one HTTP server goes from `MigrationApp` to the app wi
    position and count, so the step goes on after the last batch saved. Try again after a failure does the same.
 5. It stamps `system.version` after the last step of each version.
 
-- **No lock keeps two servers on one database apart.** The first to begin a step, save a batch or end a step wins. The
-  other one's transaction fails, which undoes its work in the database, and its page shows a failure. Once the first
-  server is done, Try again on the other finds nothing left to do, and its app starts.
+- **No lock keeps two servers on one database apart.** The first to begin a step, save a batch, end a step or stamp a
+  version wins. The other one's transaction fails, which undoes its work in the database, and its page shows a failure.
+  Once the first server is done, Try again on the other finds nothing left to do, and its app starts.
+- **No statement has a time limit on PostgreSQL**, whatever the server or the role sets, as a script can take hours. The
+  Migration's `TransactionManager` has no Settings, which lifts it.
 - **A stop** ends `migrate` with `MigrationStopped`. It is no failure, so catch failures with `NonFatal`, which lets it
   through. What the stop waits for is in **Shutdown** ([runtime.md](runtime.md)).
 
@@ -130,7 +132,8 @@ anything is changed.
 
 - **It is no Backup.** It holds no stored files, so going back to it does not undo what a step did to them.
 - **If it cannot be made, nothing is changed** (`SnapshotException`).
-- **Altitude never deletes one.**
+- **Altitude never deletes one**, so those of earlier upgrades are there too. The migration page names the latest one of
+  the version that the Migration began at.
 - **PostgreSQL has none.** The Admin confirms a backup on the page instead.
 
 ## The migration feed

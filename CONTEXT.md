@@ -636,6 +636,13 @@ overrides page, second in the Settings menu. Saving the Default's value
 removes it.
 _Avoid_: Library setting (a Setting of that scope), Custom value.
 
+**Library statistics**:
+The settings page, "Library: Statistics" in the app, that shows every account but
+a Guest how many assets the current Library holds and how large their originals
+are: by where they are (sorted, in Triage or in the Trash), then by images and
+videos, file type, year taken and where the originals are kept.
+_Avoid_: Repo stats, Dashboard, Analytics.
+
 **User Preferences**:
 The settings page that every account has of its own. It lists the keyboard
 shortcuts, and each account changes the keys of most of them for itself.

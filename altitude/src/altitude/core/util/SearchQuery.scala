@@ -58,7 +58,7 @@ case class Described(ranking: DescribeRanking, part: DescribedPart)
 case class SearchQuery(
     text: Option[String] = None,
     override val params: Map[String, Any] = Map(),
-    metadataFilters: Map[String, Any] = Map(),
+    metadataFilters: Map[String, SearchQuery.MetadataValue] = Map(),
     folderIds: Set[String] = Set(),
     personIds: Set[String] = Set(),
     // Whether the assets hold every one of `personIds` or any of them; it tells nothing apart with fewer than two people
@@ -136,9 +136,6 @@ case class SearchQuery(
   override def toString: String =
     s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, metadataFilters=$metadataFilters, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, exceptIds=${exceptIds.size}, bbox=$bbox, rpp=$rpp)"
 
-  def add_metadata_filter(_filters: (String, Any)*): SearchQuery =
-    copy(metadataFilters = metadataFilters ++ _filters)
-
   def withFolderIds(ids: Set[String]): SearchQuery =
     copy(folderIds = ids)
 
@@ -168,6 +165,9 @@ case class SearchQuery(
     copy(params = params ++ _params)
 
 object SearchQuery:
+  /** What a metadata filter compares a field with: its type picks the column */
+  type MetadataValue = String | Boolean | Int | Long | Double
+
   /**
    * The fields that are no part of what a search asks, so two queries that differ in them alone are one search to a cursor
    * (`SearchCursor.scopeFingerprint`). A field not named here is in the fingerprint.

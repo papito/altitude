@@ -8,6 +8,7 @@
 @import "pages/settings.css";
 @import "pages/preferences.css";
 @import "pages/backup.css";
+@import "pages/statistics.css";
 @import "pages/login.css";
 @import "pages/migration.css";
 @import "includes/background_tasks.css";

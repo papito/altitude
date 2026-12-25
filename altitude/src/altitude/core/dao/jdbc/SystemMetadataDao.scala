@@ -29,14 +29,12 @@ abstract class SystemMetadataDao(override val config: Config)
     upgradingTo = Option(rec(FieldConst.SystemMetadata.UPGRADING_TO)).map(getIntField)
   )
 
-  def updateVersion(toVersion: Int): Unit =
+  def updateVersion(toVersion: Int): Boolean =
+    val version = FieldConst.SystemMetadata.VERSION
     val upgradingTo = FieldConst.SystemMetadata.UPGRADING_TO
-    val sql =
-      s"UPDATE system SET ${FieldConst.SystemMetadata.VERSION} = ?, $upgradingTo = NULLIF($upgradingTo, ?) WHERE id = ?"
+    val sql = s"UPDATE system SET $version = ?, $upgradingTo = NULLIF($upgradingTo, ?) WHERE id = ? AND $version < ?"
     logger.trace(s"Setting the schema version to $toVersion")
-    val stamped = updateByBySql(sql, List(toVersion, toVersion, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID))
-    // A schema with no row stamped would read as a fresh database at the next start, and get the schema script run over it
-    if stamped != 1 then throw IllegalStateException(s"No system row was stamped with schema version $toVersion")
+    updateByBySql(sql, List(toVersion, toVersion, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID, toVersion)) == 1
 
   def setUpgradingTo(version: Int): Unit =
     val sql = s"UPDATE system SET ${FieldConst.SystemMetadata.UPGRADING_TO} = ? WHERE id = ?"

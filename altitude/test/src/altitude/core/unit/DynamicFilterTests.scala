@@ -14,12 +14,11 @@ import altitude.core.dao.sql.dialects.AltitudePostgresDialect
 import altitude.core.dao.sql.dialects.AltitudeSqliteDialect
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.util.Query
-import altitude.core.util.Query.QueryParam
 
 /**
  * The string-keyed `Query` turned into a typed predicate. The assertions are structural rather than exact SQL: values are bound,
- * a set of strings as one placeholder and any other value one per value, and a parameter the layer cannot honor is an error
- * rather than a quietly different query.
+ * a set of strings as one placeholder and any other value one per value, and a column or a value the layer cannot take is an
+ * error rather than a quietly different query.
  */
 @DoNotDiscover class DynamicFilterTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -132,37 +131,6 @@ import altitude.core.util.Query.QueryParam
      */
     val thrown = intercept[IllegalArgumentException](render(new Query(params = Map("not_a_column" -> "x"))))
     thrown.getMessage.contains("not_a_column") shouldBe true
-  }
-
-  test("Filter binding rejects negated parameters") {
-
-    /**
-     * Setup:
-     *
-     * Queries using negated equality and membership.
-     *
-     * Assertions:
-     *
-     * Both queries fail to render so callers cannot accidentally run the corresponding positive query.
-     */
-    intercept[IllegalArgumentException](render(new Query(params = Map("folder_id" -> Query.NOT_EQUALS("f1")))))
-    intercept[IllegalArgumentException](render(new Query(params = Map("id" -> Query.NOT_IN(Set[Any]("a", "b"))))))
-  }
-
-  test("An unsupported parameter type is an error") {
-
-    /**
-     * Setup:
-     *
-     * Two queries with parameter types the filter does not support: a greater-than and a range.
-     *
-     * Assertions:
-     *
-     * Both fail to render, since only equality and IN are supported.
-     */
-    intercept[IllegalArgumentException](render(new Query(params = Map("width" -> Query.GT(10)))))
-    intercept[IllegalArgumentException](
-      render(new Query(params = Map("width" -> QueryParam(Set[Any](1, 2), Query.ParamType.RANGE)))))
   }
 
   test("An unsupported value type is an error") {

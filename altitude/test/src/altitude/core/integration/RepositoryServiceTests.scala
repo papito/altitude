@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.core
 import java.nio.file.Path
 import java.sql.SQLException
+import java.time.Instant
 import java.util.Locale
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.be
@@ -26,7 +27,6 @@ import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.models.User
-import altitude.core.service.RepositoryService
 import altitude.core.util.NameKey
 import altitude.core.util.SortKey
 import altitude.core.util.Util
@@ -47,9 +47,9 @@ import altitude.core.util.Util
   private def librariesKeyed(nameKey: String): List[Repository] =
     testApp.service.repository.getAll.filter(_.nameKey == nameKey)
 
-  /** Whether the account's login token opens the Library, as the claims built for it from the database say */
+  /** Whether a login of the account opens the Library */
   private def canSee(account: User, library: Repository): Boolean =
-    testApp.service.user.claimsOf(account.persistedId).exists(_.permissionsIn(library.persistedId).isDefined)
+    testApp.service.user.loginOf(account.persistedId, Instant.now).exists(_.permissionsIn(library.persistedId).isDefined)
 
   test("Library names are stored in NFC with trimmed, collapsed whitespace, along with their name keys") {
 
@@ -565,8 +565,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * In the first Library the creator holds every Permission, the User with the switch on Import and Curate own, and the Guest
-     * access alone; the User with the switch off and the Admin hold no grant. The versions of the accounts granted were bumped.
-     * In the Admin's Library the two accounts with the switch on hold their grants, and the Admin, who sees it by type, none.
+     * access alone; the User with the switch off and the Admin hold no grant. A change is told of for each account granted. In
+     * the Admin's Library the two accounts with the switch on hold their grants, and the Admin, who sees it by type, none.
      */
     val creator = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
     val user = grantingNewLibraries(AccountType.User, Permissions.of(Permission.Import, Permission.CurateOwn))
@@ -574,13 +574,15 @@ import altitude.core.util.Util
     val switchedOff = testContext.persistUser()
     val admin = testContext.persistUser(
       Some(testContext.makeAdminUser().copy(grantsNewLibraries = true, newLibraryPermissions = Permissions.all)))
-    def versionOf(account: User) = testApp.service.accountVersions.current(account.persistedId)
-    val versionsBefore = List(creator, user, guest).map(versionOf)
 
-    val library = testApp.service.repository.addRepository(
-      s"Created ${Util.randomStr()}",
-      Storage.ThisServer,
-      creatorId = Some(creator.persistedId))
+    var library = testContext.repository
+    val told = accountChangesDuring {
+      library = testApp.service.repository.addRepository(
+        s"Created ${Util.randomStr()}",
+        Storage.ThisServer,
+        creatorId = Some(creator.persistedId))
+    }
+    (told.map(_._1) should contain).allOf(creator.persistedId, user.persistedId, guest.persistedId)
 
     def grantIn(library: Repository, account: User) = testContext.grantOf(account, library.persistedId)
     grantIn(library, creator) shouldBe Some(Permissions.all)
@@ -588,7 +590,6 @@ import altitude.core.util.Util
     grantIn(library, guest) shouldBe Some(Permissions.none)
     grantIn(library, switchedOff) shouldBe None
     grantIn(library, admin) shouldBe None
-    List(creator, user, guest).map(versionOf).zip(versionsBefore).foreach((after, before) => after should be > before)
 
     val adminsLibrary = testApp.service.repository.addRepository(
       s"Created ${Util.randomStr()}",
@@ -597,39 +598,6 @@ import altitude.core.util.Util
     grantIn(adminsLibrary, user) shouldBe Some(Permissions.of(Permission.Import, Permission.CurateOwn))
     grantIn(adminsLibrary, guest) shouldBe Some(Permissions.none)
     grantIn(adminsLibrary, admin) shouldBe None
-  }
-
-  test("A new Library skips accounts at the grant limit, and a creator at the limit cannot create it") {
-
-    /**
-     * Setup:
-     *
-     * A User whose new-Library switch is on and a User with the Create Libraries flag, each holding grants in as many Libraries
-     * as the bound allows. Another account creates a Library, then the User with the flag tries to.
-     *
-     * Assertions:
-     *
-     * The first Library is created, and the User at its bound is not granted it. The creator at its bound is refused with
-     * `IllegalOperationException` (`TOO_MANY_GRANTS`), no Library of the name it gave exists, and the request's Library is still
-     * the one it was before the refused add.
-     */
-    val full = grantingNewLibraries(AccountType.User, Permissions.of(Permission.Import))
-    val creator = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
-    for (_ <- 1 to RepositoryService.MAX_GRANTS_PER_ACCOUNT) {
-      val library = addLibrary(s"Bound ${Util.randomStr()}")
-      testContext.grant(full, library)
-      testContext.grant(creator, library)
-    }
-
-    val library = addLibrary(s"Past the bound ${Util.randomStr()}")
-    testContext.grantOf(full, library.persistedId) shouldBe None
-
-    val name = s"Refused ${Util.randomStr()}"
-    intercept[IllegalOperationException] {
-      testApp.service.repository.addRepository(name, Storage.ThisServer, creatorId = Some(creator.persistedId))
-    }.getMessage shouldBe C.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT)
-    librariesKeyed(NameKey.of(name)) shouldBe empty
-    RequestContext.getRepository.persistedId shouldBe library.persistedId
   }
 
   test("Deactivated accounts and accounts that lost permission to create Libraries cannot create them") {

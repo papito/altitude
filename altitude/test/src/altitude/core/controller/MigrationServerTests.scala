@@ -26,7 +26,7 @@ import scala.util.Using
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Urls
-import altitude.core.dao.SystemMetadataDao
+import altitude.core.dao.Daos
 import altitude.core.dao.jdbc
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.AccountType
@@ -34,6 +34,7 @@ import altitude.core.models.User
 import altitude.core.service.migration.MigrationService
 import altitude.core.service.migration.MigrationService.DatabaseState
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.PasswordHash
 import altitude.core.util.Util
 
 /**
@@ -66,7 +67,7 @@ import altitude.core.util.Util
 
     /** Marks the installation set up, and answers its Admin */
     def setUp(): User = {
-      withManager(_.withTransaction(SystemMetadataDao(config).setInitialized()): Unit)
+      withManager(_.withTransaction(Daos(config).systemMetadata.setInitialized()): Unit)
       addAccount(AccountType.Admin)
     }
 
@@ -81,7 +82,7 @@ import altitude.core.util.Util
           accountType = accountType,
           isActive = isActive)
       val users = new jdbc.UserDao(config) with SqliteOverrides
-      withManager(_.withTransaction(users.addUser(account, Util.hashPassword(PASSWORD))))
+      withManager(_.withTransaction(users.addUser(account, PasswordHash.of(PASSWORD))))
     }
 
     /** The state of the database, for the later build */
@@ -94,9 +95,9 @@ import altitude.core.util.Util
       }
     }
 
-    /** Runs the later build, with a data step that fails, until it ends, and answers its exit code and output */
-    def runFailingAt(step: String): (Int, String) =
-      ChildJvm.run(LATER_APP, Seq(step), ChildJvm.prodOver(data), jvmOptions = Seq(ChildJvm.PROD_LOGGING))
+    /** Runs the later build, with the arguments of [[LaterApp]], until it ends, and answers its exit code and output */
+    def runToEnd(arguments: Seq[String], jvmOptions: Seq[String] = Seq.empty): (Int, String) =
+      ChildJvm.run(LATER_APP, arguments, ChildJvm.prodOver(data), jvmOptions = ChildJvm.PROD_LOGGING +: jvmOptions)
 
     /** Runs `f` with the later build, started with the arguments of [[LaterApp]], once it listens */
     def whileServed[T](arguments: String*)(f: ChildJvm.Started => T): T =
@@ -141,18 +142,26 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A database at the app's own schema version that was never set up, and a build with two versions more. At its first start a
-     * step of the second version fails. Then it is started again.
+     * A database at the app's own schema version that was never set up, and a build with two versions more. At its first start
+     * OpenCV does not load, as on a system that lacks a library it needs. At the next one a step of the second version fails.
+     * Then it is started again.
      *
      * Assertions:
      *
-     * The first process ends by itself with status 1. Its log says why the start failed, and has the failure's stack trace once.
-     * The second process goes on with the Migration, and then serves the app, which leads to Setup. The database is at the later
-     * build's version.
+     * The first process ends by itself with status 1 and has not begun the Migration. So does the second, but in the middle of
+     * the Migration. Its log says why the start failed, and has the failure's stack trace once. The third process goes on with
+     * the Migration, and then serves the app, which leads to Setup. The database is at the later build's version.
      */
     withInstallation {
       installation =>
-        val (exitCode, output) = installation.runFailingAt("write-files")
+        // OpenCV has no build for such a platform
+        val (withoutLibraries, log) = installation.runToEnd(Seq.empty, Seq("-Dorg.bytedeco.javacpp.platform=none"))
+        withClue(log) {
+          withoutLibraries shouldBe 1
+          installation.state should matchPattern { case DatabaseState.Behind(_, false) => }
+        }
+
+        val (exitCode, output) = installation.runToEnd(Seq("write-files"))
         withClue(output) {
           exitCode shouldBe 1
           output should include("Altitude could not start: ")

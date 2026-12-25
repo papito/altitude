@@ -343,6 +343,7 @@ The original server may still run, on this computer or another, and its director
 | The backup schedule is off, `is_restored` is set, and there is no last run | The destination is the original server's (**The marker**). The Backup was made during a run, which would look cut off |
 | No Edit counts as rendered (`asset_edit.rendered_version`) | An edited image may be newer than the database, or gone since. The start renders each again |
 | The assets marked as waiting for a Preview (`asset.needs_preview`) are those with an original and no unedited Preview among the restored files | The start makes these Previews (`PreviewService`). The files decide, not `left_out_previews`, so a damaged Preview is made again too. An original that `--skip-damaged` left out counts as restored, as an Admin may copy it back |
+| It has no sessions (`account_session`), so everyone logs in again | A logout on the original server would not end the session on this one |
 | It has no server ID (`system.server_id`), so its start makes a new one | The marker of a Library on an Object store names the original server, which may still use the files. So the Library is Unreachable until an Admin has the restored server take it over (**Which server uses a Library's files**, [runtime.md](runtime.md)) |
 
 The rest is as it was:
@@ -352,6 +353,5 @@ The rest is as it was:
 - **Assets marked for purging** are purged by the start, and Imports that were under way are closed, as after any stop. The
   files that such an Import has on an Object store stay there (`LibraryService.pruneDanglingAssets`), unless the server had
   taken the Library over by then, as the original server may have completed it since, and they may be the only copy.
-- **Logins**: the accounts and their passwords are the same. A login token is worth nothing on the restored server, as its key
-  is made anew by each process and never stored (`PasetoService`). The key of signed content URLs is stored, so a link that the
+- **Logins**: the accounts and their passwords are the same. The key of signed content URLs is stored, so a link that the
   original server signed opens on both until it expires.

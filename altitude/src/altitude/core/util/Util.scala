@@ -9,7 +9,6 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import org.mindrot.jbcrypt.BCrypt
 
 import altitude.core.Const
 
@@ -174,9 +173,3 @@ object Util:
   def printable(failure: Throwable): String = printable(failure.toString, Const.ScannedDirectory.MAX_PATH_BYTES)
 
   def randomStr(size: Int = 10): String = scala.util.Random.alphanumeric.take(size).mkString
-
-  def hashPassword(password: String): String =
-    BCrypt.hashpw(password, BCrypt.gensalt())
-
-  def checkPassword(password: String, hashedPassword: String): Boolean =
-    BCrypt.checkpw(password, hashedPassword)

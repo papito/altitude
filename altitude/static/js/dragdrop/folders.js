@@ -23,7 +23,7 @@ export function bindFolderDragDrop({ dispatch }) {
 
     interact("#rootFolderList .dropzone").dropzone({
         accept: "#rootFolderList .drag-drop, #assets .drag-drop",
-        overlap: 0.2,
+        overlap: "pointer",
 
         ...dropzoneListeners((event) => {
             const draggableElement = event.relatedTarget

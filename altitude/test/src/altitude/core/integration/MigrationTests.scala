@@ -7,13 +7,13 @@ import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.SnapshotException
-import altitude.core.dao.MigrationStepDao
 import altitude.core.models.MigrationStatus
 import altitude.core.models.StepMessage
 import altitude.core.models.StepState
@@ -49,6 +49,10 @@ import altitude.core.transactions.TransactionManager
     val system = testApp.service.system.readMetadata
     (system.version, system.upgradingTo)
   }
+
+  /** Sets the stored versions, whatever they are, in the current transaction */
+  private def store(version: Int, upgradingTo: Option[Int]): Unit =
+    update("UPDATE system SET version = ?, upgrading_to = ?", version, upgradingTo.orNull)
 
   /** What a start of the build would tell the migration page: the plan, with what the database knows of it */
   private def statusFor(build: MigrationService): MigrationStatus = build.state match {
@@ -141,9 +145,9 @@ import altitude.core.transactions.TransactionManager
     /**
      * Setup:
      *
-     * A Migration of two versions that fails once, in the second batch of the second version's data step: the step throws,
-     * another server saves a batch of the step first, or the batch ends at the position where it began. Then it is run again. An
-     * earlier Migration of one step brought the database to its version.
+     * A Migration of two versions that fails once, in the second batch of the second version's data step: the step throws, a
+     * native library that it needs does not load, another server saves a batch of the step first, or the batch ends at the
+     * position where it began. Then it is run again. An earlier Migration of one step brought the database to its version.
      *
      * Assertions:
      *
@@ -159,9 +163,10 @@ import altitude.core.transactions.TransactionManager
      * The step of the earlier Migration is not among them.
      */
     val earlier = MigrationVersion(2, List(ScriptStep("earlier", StepMessage("Of an earlier Migration"))))
-    val steps = MigrationStepDao(testApp.config)
+    val steps = testApp.DAO.migrationStep
     val failures = List[(String, Batch => Batch)](
       "The step throws" -> (_ => throw new RuntimeException("No space left")),
+      "A library does not load" -> (_ => throw new UnsatisfiedLinkError("No such library")),
       "Another server is first" -> {
         batch =>
           update("UPDATE migration_step SET position = '5' WHERE key = 'write-files'")
@@ -211,25 +216,24 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A database that is newer, or half migrated by a newer version, is refused and left unchanged") {
+  test("A database that a newer version or another server has taken further is refused and left unchanged") {
 
     /**
      * Setup:
      *
      * A build at version 4, and a database at version 3 or 4 with a Migration to version 5 under way, then one at version 5. Each
-     * time the check that a start runs, and a Migration.
+     * time the check that a start runs, and a Migration. Then a Migration from version 2, during whose last batch of version 3
+     * another server finishes the Migration to version 4.
      *
      * Assertions:
      *
-     * Both refuse the database, naming version 5 and the build's, and the stored versions stay as they are.
+     * Both refuse the newer database, naming version 5 and the build's, and the stored versions stay as they are. The Migration
+     * that was overtaken fails, naming the other server as the reason, and does not put version 3 back.
      */
     val build = buildWith(TestMigrations.versions())
 
     for ((version, upgradingTo) <- List(3 -> Some(5), 4 -> Some(5), 5 -> None)) withClue(s"$version, $upgradingTo: ") {
-      testApp.txManager.withTransaction {
-        testApp.DAO.systemMetadata.updateVersion(version)
-        upgradingTo.foreach(testApp.DAO.systemMetadata.setUpgradingTo)
-      }
+      testApp.txManager.withTransaction(store(version, upgradingTo))
 
       for (attempt <- List(() => build.ensureSchema(), () => build.migrate(Map.empty))) {
         val refusal = intercept[IllegalStateException](attempt()).getMessage
@@ -237,6 +241,16 @@ import altitude.core.transactions.TransactionManager
       }
       storedVersions shouldBe (version, upgradingTo)
     }
+
+    TestDatabase.reset(testApp)
+    val overtaken = buildWith(TestMigrations.versions(beforeSave = {
+      case ("log-items", batch @ Batch("5", _)) =>
+        store(4, upgradingTo = None)
+        batch
+      case (_, batch) => batch
+    }))
+    intercept[IllegalStateException](overtaken.migrate(Map.empty)).getMessage should include("Another server")
+    storedVersions shouldBe (4, None)
   }
 
   test("On SQLite a Migration first copies the database, and changes nothing if it cannot") {
@@ -244,26 +258,29 @@ import altitude.core.transactions.TransactionManager
     /**
      * Setup:
      *
-     * On SQLite alone. First a Migration that cannot give its copy of the database a name, as a directory already has it. Then
-     * one that can, although a crash left an unfinished copy. It stops during the second batch of its first data step, and is
-     * resumed.
+     * On SQLite alone, with copies of earlier upgrades beside the database: one of version 1, whose name has a later time, as the
+     * clock has since been set back, and an older one of version 2. First a Migration that cannot give its copy of the database a
+     * name, as a directory already has it. Then one that can, although a crash left an unfinished copy. It stops during the
+     * second batch of its first data step, and is resumed.
      *
      * Assertions:
      *
      * The first Migration fails with an error that tells a failed copy from a failed step. It changes nothing and leaves no
-     * unfinished copy. The second one's copy is the only file added beside the database. Its name has the old version, it holds
-     * the rows of the database, and a build of the old version can use it as it is.
+     * unfinished copy. The second one's copy is the only file added beside the database, and the one that the migration page
+     * names. Its name has the old version, it holds the rows of the database, and a build of the old version can use it as it is.
      *
      * Edge cases:
      *
      * The resumed Migration makes no new copy, which would hold the steps done before the stop.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.SQLITE)
+    val now = Instant.now
+    for ((version, days) <- List(1 -> 1, 2 -> -1))
+      Files.createFile(database.resolveSibling(DatabaseSnapshot.nameAt(version, now.plus(days, ChronoUnit.DAYS))))
     val before = filesBesideDatabase
     val build = buildWith(TestMigrations.versions())
 
     // Two names, as the next minute may begin before the copy is made
-    val now = Instant.now
     val inTheWay = List(now, now.plusSeconds(60)).map(time => database.resolveSibling(DatabaseSnapshot.nameAt(2, time)))
     inTheWay.foreach(Files.createDirectory(_))
     try {

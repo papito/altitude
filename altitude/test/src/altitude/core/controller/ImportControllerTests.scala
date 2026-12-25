@@ -55,7 +55,7 @@ object ImportControllerTests {
      *
      * Edge cases:
      *
-     * A cookie that is not a token is a 401 that clears the session cookie.
+     * A cookie whose token no session has is a 401 that sets no cookie either.
      */
     val path = statusPath(loginAs(AccountType.User, Permissions.of(Permission.Import)))
 
@@ -67,12 +67,10 @@ object ImportControllerTests {
         anonymous.statusCode() shouldBe 401
         setSessionCookie(anonymous) shouldBe None
 
-        val forged = testContext.cookies.map((name, cookie) => name -> HttpCookie(cookie.getName, "v2.local.forged"))
+        val forged = testContext.cookies.map((name, cookie) => name -> HttpCookie(cookie.getName, "forged"))
         val refused = openSocket(host, forged, path).left.toOption.get
         refused.statusCode() shouldBe 401
-        // Undertow writes an empty value quoted
-        setSessionCookie(refused).map(cookie => (cookie.getValue.stripPrefix("\"").stripSuffix("\""), cookie.getMaxAge)) shouldBe
-          Some(("", 0L))
+        setSessionCookie(refused) shouldBe None
     }
   }
 
@@ -193,18 +191,18 @@ object ImportControllerTests {
     }
   }
 
-  test("An account's open import status WebSockets close when the account changes or its tokens are revoked") {
+  test("An account's open import status WebSockets close when one of its sessions logs out or all of them end") {
 
     /**
      * Setup:
      *
-     * A User logged in with Import in a Library, with two import status WebSockets open. The account's version is raised, then
-     * the User opens a third and its tokens are revoked.
+     * A User logged in with Import in a Library, with two import status WebSockets open. Another session of the User logs out,
+     * then the User opens a third WebSocket and an Admin sets its password.
      *
      * Assertions:
      *
-     * The raise closes both sockets with 1013 (try again later), which the client reconnects on, re-checking the login. The
-     * revocation closes the third with 1008 (policy violation), which it does not reconnect on.
+     * The logout closes both sockets with 1013 (try again later), which the client reconnects on, re-checking the login. The
+     * password closes the third with 1008 (policy violation), which it does not reconnect on.
      */
     val path = statusPath(loginAs(AccountType.User, Permissions.of(Permission.Import)))
 

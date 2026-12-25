@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.core
 import altitude.test.LoggedLine
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
 import java.sql.SQLException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -34,6 +35,7 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.User
 import altitude.core.util.NameKey
+import altitude.core.util.PasswordHash
 import altitude.core.util.Util
 
 @DoNotDiscover class UserServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -317,7 +319,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each fails validation under the name or the email field and adds no account. These limits bound the login token's length.
+     * Each fails validation under the name or the email field and adds no account.
      */
     val refused = List(
       testContext.makeUser().copy(name = "J") -> FieldConst.User.NAME,
@@ -474,18 +476,18 @@ import altitude.core.util.Util
       .str shouldBe s"${user.username}\\u0000"
   }
 
-  test("Dev login reads claims from the database on every request and delays retrying a failed login") {
+  test("Dev login reads the account from the database on every request and delays retrying a failed login") {
 
     /**
      * Setup:
      *
-     * A User logged in as the dev user, then granted a Library, then deactivated by hand-written SQL, neither raising its
-     * version; and dev credentials that name no account.
+     * A User logged in as the dev user, then granted a Library, then deactivated, both by hand-written SQL; and dev credentials
+     * that name no account.
      *
      * Assertions:
      *
-     * The dev user's claims carry the grant once it is written, and none once the account is deactivated. The unknown credentials
-     * fail twice with one failed login recorded: the failure is remembered rather than retried on every request.
+     * The dev user's login has the grant once it is written, and there is none once the account is deactivated. The unknown
+     * credentials fail twice with one failed login recorded: the failure is remembered rather than retried on every request.
      */
     val user = testContext.persistUser()
     val credentials = (user.username, TestContext.USER_PASSWORD)
@@ -595,11 +597,125 @@ import altitude.core.util.Util
      */
     val user = testContext.persistUser()
     val result = loginWhileHeld(user, TestContext.USER_PASSWORD) {
-      update("UPDATE account SET password_hash = ? WHERE id = ?", Util.hashPassword("AnotherPassword456"), user.persistedId)
+      update("UPDATE account SET password_hash = ? WHERE id = ?", PasswordHash.of("AnotherPassword456"), user.persistedId)
     }
 
     result shouldBe None
     testApp.service.user.getById(user.persistedId).lastLoginAt shouldBe None
+  }
+
+  private def storedHashOf(account: User): String =
+    testApp.txManager.asReadOnly {
+      query("SELECT password_hash FROM account WHERE id = ?", account.persistedId).head("password_hash").toString
+    }
+
+  private def storeHash(account: User, hash: String): Unit =
+    testApp.txManager.withTransaction(update("UPDATE account SET password_hash = ? WHERE id = ?", hash, account.persistedId))
+
+  test("The first successful login of an account with a bcrypt hash replaces it with an Argon2id hash") {
+
+    /**
+     * Setup:
+     *
+     * A User whose stored hash is bcrypt's.
+     *
+     * Assertions:
+     *
+     * A login with a wrong password is refused and leaves the hash. One with the right password succeeds and stores an Argon2id
+     * hash of it, with which the password still logs in and a wrong one does not.
+     *
+     * Edge cases:
+     *
+     * A login on an Argon2id hash leaves it as it is.
+     */
+    val user = testContext.persistUser()
+    storeHash(user, TestContext.USER_PASSWORD_BCRYPT)
+
+    testApp.service.user.loginAndSetUser(user.username, "wrong-password") shouldBe None
+    storedHashOf(user) shouldBe TestContext.USER_PASSWORD_BCRYPT
+
+    testApp.service.user.loginAndSetUser(user.username, TestContext.USER_PASSWORD) should not be None
+    val rehashed = storedHashOf(user)
+    rehashed.startsWith("$argon2id$") shouldBe true
+
+    testApp.service.user.loginAndSetUser(user.username, "wrong-password") shouldBe None
+    testApp.service.user.loginAndSetUser(user.username, TestContext.USER_PASSWORD) should not be None
+    storedHashOf(user) shouldBe rehashed
+  }
+
+  test("A login succeeds even if its new password hash cannot be stored") {
+
+    /**
+     * Setup:
+     *
+     * A User whose stored hash is bcrypt's, and a database that refuses to write that account's hash.
+     *
+     * Assertions:
+     *
+     * The login succeeds, logs a WARN that names the account and neither hash nor password, and leaves the bcrypt hash. Once the
+     * database takes the write, the next login stores an Argon2id hash.
+     */
+    val user = testContext.persistUser()
+    storeHash(user, TestContext.USER_PASSWORD_BCRYPT)
+
+    val allow = refuse("UPDATE OF password_hash", "account", user.persistedId)
+    try {
+      val lines = LoggedLine.during {
+        testApp.service.user.loginAndSetUser(user.username, TestContext.USER_PASSWORD) should not be None
+      }
+      val warning = lines.filter(_.level == Level.WARN).loneElement.message
+      warning should include(user.persistedId)
+      (warning should not).include("$")
+      (warning should not).include(TestContext.USER_PASSWORD)
+    } finally allow()
+    storedHashOf(user) shouldBe TestContext.USER_PASSWORD_BCRYPT
+
+    testApp.service.user.loginAndSetUser(user.username, TestContext.USER_PASSWORD) should not be None
+    storedHashOf(user).startsWith("$argon2id$") shouldBe true
+  }
+
+  test("A login succeeds if another login replaces the bcrypt hash while it waits") {
+
+    /**
+     * Setup:
+     *
+     * A User whose stored hash is bcrypt's, and another transaction holding the account with that hash replaced by an Argon2id
+     * hash of the same password, until the login waits for it.
+     *
+     * Assertions:
+     *
+     * Once released, the login succeeds, and the hash is still the one that the other login stored.
+     */
+    val user = testContext.persistUser()
+    storeHash(user, TestContext.USER_PASSWORD_BCRYPT)
+    val rehashed = PasswordHash.of(TestContext.USER_PASSWORD)
+
+    val result = loginWhileHeld(user, TestContext.USER_PASSWORD) {
+      update("UPDATE account SET password_hash = ? WHERE id = ?", rehashed, user.persistedId)
+    }
+
+    result should not be None
+    storedHashOf(user) shouldBe rehashed
+  }
+
+  test("A password changed after a login checked it keeps its hash") {
+
+    /**
+     * Setup:
+     *
+     * A User whose password was changed since a login checked the bcrypt hash of the one before.
+     *
+     * Assertions:
+     *
+     * That login's rehash leaves the new password's hash.
+     */
+    val user = testContext.persistUser()
+    val changed = PasswordHash.of("AnotherPassword456")
+    storeHash(user, changed)
+
+    testApp.service.user.rehash(user.persistedId, TestContext.USER_PASSWORD, TestContext.USER_PASSWORD_BCRYPT)
+
+    storedHashOf(user) shouldBe changed
   }
 
   /** The audit events of `event` whose actor or target is the account, oldest first */

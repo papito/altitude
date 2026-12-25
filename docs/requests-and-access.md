@@ -1,7 +1,7 @@
 # Requests, accounts and access
 
 What happens to a request between its thread and its answer, how routes are laid out and refuse, and who may do what:
-accounts, Libraries, Permissions, the login token and the audit log. Read it before you add or change a route, a
+accounts, Libraries, Permissions, the login and the audit log. Read it before you add or change a route, a
 decorator, an account write, or anything that decides access. This is the security boundary of the app.
 
 The words used here (Admin, Guest, Library, Permission, Browse, Triage) are in [CONTEXT.md](../CONTEXT.md). In the code
@@ -28,17 +28,15 @@ Who may do what:
 - **A Guest sees Browse alone.** A route that takes the view or `triaged` as a parameter asks `refusedView` first, which
   `searchNamedIn` does for a route that reads a search; one that takes an asset's ID passes the asset it read through
   `visibleOnly`.
-- **A gate reads the login token alone; an account write reads the database.** No gate makes a query. A write that
+- **A gate judges by the login that `requireLogin` read; an account write reads the database again.** A write that
   changes an account, gives access or makes its actor an owner reads the actor under a lock in its own transaction, and
-  refuses one that was deactivated, demoted or stripped of the right since its token was made. It never trusts the
+  refuses one that was deactivated, demoted or stripped of the right since the request began. It never trusts the
   account in `RequestContext` for that.
-- **A write that changes an account or its grants makes its tokens stale**: `bump` its version in
-  `TransactionManager.afterCommit`, or `revoke` it where its sessions must end (**Account versions**).
-- **Never reuse or renumber a Permission's bit.** The bitmask is stored and carried in tokens; a new one takes the next
-  bit.
-- **Keep the login token within its cookie.** A new claim, a longer limit in `User.valid` or a higher
-  `MAX_GRANTS_PER_ACCOUNT` must leave `LoginTokenTests` green: it fails once the longest account with the most grants
-  makes a cookie over the 4096 bytes a browser keeps.
+- **A write that changes an account or its grants calls `AccountChanges.tell`** in `TransactionManager.afterCommit`, so
+  that the account's open sockets close. A write after which the account must log in again deletes its sessions in the
+  same transaction (**Login and sessions**).
+- **Never store or log a session's token**, and send it only in its cookie. The database keeps only its hash.
+- **Never reuse or renumber a Permission's bit.** The bitmask is stored; a new one takes the next bit.
 - **Never let an unknown login, a wrong password and a deactivated account be told apart**, by the answer, its status or
   the time it takes.
 - **Every way to sign in ends in `UserService.switchContextToUser`**, the one place a request gets its account and its
@@ -85,11 +83,9 @@ alone, so its routes take the request as a plain parameter: `repoContext` is wha
   before and after every request. A value kept on the thread anywhere else reaches the next request on it.
 - `repoContext` sets `RequestContext.repository` from the path's `/r/:repoId/`, so a route scoped to a Library has that
   in its path. An unknown ID, or one that is no UUID, sets none.
-- `requireLogin` sets the account, its Permissions in that Library, its grants and the session's expiry, all from the
-  token. It answers a path whose Library was not found, or is not the account's to see, with the same 404.
-- The account in the context is only what a token carries. Its last active Library, its creator and its new-Library
-  grant read as unset, and `isActive` as true, whatever is stored: where one of them matters, read the account from the
-  database.
+- `requireLogin` sets the account, its Permissions in that Library, its grants and the session's expiry, all read from
+  the database once for the request. It answers a path whose Library was not found, or is not the account's to see, with
+  the same 404.
 - Work handed to another thread binds what it reads of it: **Thread handoffs** (`docs/concurrency.md`). The log context
   stays behind, so what runs there logs no request ID and no user.
 
@@ -120,10 +116,9 @@ A request with no login is answered by its kind:
 | An API request: a path under `/api/`, or one that accepts JSON | a JSON 401 |
 | An htmx request | 401 with `HX-Redirect`, since htmx's fetch would follow a 302 and swap the login page in as the partial (**Requests and a refused session**, `docs/ui/wiring.md`) |
 
-**The session cookie on an answer.** A rebuilt token (**Account versions**) becomes the answer's cookie, unless the
-answer sets a session cookie itself, whose token is newer. A refused token's cookie is cleared only when the token can
-never be good again: unreadable, expired, or of an account deactivated or gone. One only revoked stays, since the
-browser may hold a newer cookie by now.
+**The session cookie on an answer.** A login, Setup and a change of one's own password set it, and a logout clears it.
+No refusal does: the browser may hold a newer cookie by now, as when its account changed its own password while the
+refused request was on its way.
 
 **A signed URL** opens the content route without a login (`@requireLoginOrSignature()`; **Signed URLs**,
 `docs/import.md`). A request with both `exp` and `sig` is judged by its signature alone: a 403 when it is bad or
@@ -135,7 +130,7 @@ expired, never the login. It has no account, so nothing that route calls may nee
 site could open the socket with the visitor's session. `ImportController.pipelineStatus` takes Import.
 `ProgressController.feed` takes none, and sends each socket what its account's Permissions let it see (**Who sees
 what**, `docs/progress.md`). Both read the account's access once, as the socket opens. So an account's sockets close
-when its versions change (`FeedSockets.closeAllFor`). Otherwise a socket would outlive the access that opened it.
+when it changes (`FeedSockets.closeAllFor`). Otherwise a socket would outlive the access that opened it.
 
 The migration feed (`MigrationController.feed`) is open to anyone, as its page is, and checks the Origin alone. So its
 sockets are `MigrationSocket`s, which limit what a page can cost the server.
@@ -220,8 +215,7 @@ alone, until the server links to it.
 
 An Admin reaches every Library by its type and holds every Permission, with no grant. A User or a Guest reaches the
 Libraries it holds a `repository_grant` in: a User's carries its Permissions there, a Guest's carries none. Grants are
-written only through `RepositoryService.setGrant` and `replaceGrants`, which hold those rules and the bound on their
-number.
+written only through `RepositoryService.setGrant` and `replaceGrants`, which hold those rules.
 
 An account's email address and its username are each unique by name key (`account_01`, `account_02`; **Names**,
 `docs/organizing.md`), the column a login compares.
@@ -238,7 +232,7 @@ that transaction (**Libraries**).
 | none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`, `/migration/feed`; `/` checks the login itself, and `/migration/start` an Admin's password |
 | `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
 | `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav, an Export; one's own account and password |
-| `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op; the progress WebSocket checks the same itself |
+| `@requireMember()` | No Guest | Library statistics, the Triage summary, the TODO and Location rows, the dialog that confirms a Batch op; the progress WebSocket checks the same itself |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, merge suggestions, cover, hide, show and delete |
 | `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face; a date shift |
@@ -295,30 +289,26 @@ With Curate own alone, Curation shows the account its own frames and no others. 
 A template offers an action only where the account may take it, by the same values: **Controls follow Permissions**
 (`docs/ui/pages.md`).
 
-### Login and the token
+### Login and sessions
 
-The session is a PASETO token in a cookie, encrypted under a key that each process makes anew, so a restart logs
-everyone out. Its claims (`TokenClaims`) are the account, its grants, its version and its expiry, 7 days on, and
-`PasetoService.readToken` is the one place they are read. The server keeps nothing, so a logout only clears the cookie:
-a copy of the token stays good until it expires or the account's tokens are revoked.
+A session is a row of `account_session`: its account, its expiry, 7 days on, and the SHA-256 of its token. The token is
+32 random bytes, which only the client holds: a browser in its cookie, any other client to send as a Bearer header.
+`UserService.startSession` begins a session, and `checkToken` is the one place a token is read.
 
-### Account versions
+- **Each request reads its session, account and grants from the database**, three lookups by key in one transaction, with
+  no cache. So a logout, a change of the account and a change of its grants hold from the next request on, and a restart
+  logs nobody out.
+- A logout deletes the token's row alone. A password change and a deactivation delete every row of the account, so a
+  copied token does not outlive them and a reactivated account logs in again.
+- A login stores its session under the account's row lock, which the writes that end sessions take too. So no session
+  begins on a password that has just changed.
+- An account's expired sessions are deleted as its next one begins. Until then they are refused by their expiry.
+- `AccountChanges` tells the open sockets of the account, which outlive the request that read its login:
 
-`AccountVersions` holds a current version and a revoked-below version per account, in memory, as the token key is. It is
-what lets a gate trust a token with no query:
-
-| A token's version | Answer |
+| Change | The account's sockets |
 |---|---|
-| Current | Holds as it is |
-| Below current, in a cookie | Rebuilt from the database with its old expiry, and replaced by the answer. Refused when the account is deactivated or gone |
-| Below current, in a Bearer header | Refused, since the answer cannot replace it |
-| Below revoked-below | Refused |
-
-- `revoke` is for a password change and a deactivation, so that a reactivated account logs in again. Every other account
-  write bumps.
-- Whoever makes a token reads the version before the account. A change committed in between then leaves the token stale,
-  never wrong.
-- An answer to a write that revokes the caller's own session carries a new one (`OwnPasswordController.renewedSession`).
+| `Changed`: an account write, a grant, the logout of one session | Close with 1013. The client connects again, and the handshake checks the login |
+| `SignedOut`: a password change, a deactivation | Close with 1008, and the client does not connect again |
 
 ### Account management
 
@@ -326,12 +316,12 @@ what lets a gate trust a token with no query:
 The owner of a Watch folder or an External folder must be an active Admin (**Status and owner**,
 `docs/watch-folders.md`), and the database refuses to delete an account that still owns an asset.
 
-| Write | Tokens | Assets and their importer records | Watch folders and External folders |
+| Write | Sessions | Assets and their importer records | Watch folders and External folders |
 |---|---|---|---|
-| Edit | Bumped | The records are rewritten in every Library when the name, username or email address changed | Paused by a demotion from Admin |
-| Password | Revoked | | |
-| Deactivation | Revoked | | Paused, and still so after a reactivation |
-| Delete | Bumped, then refused as gone | The assets go to the acting Admin; the records stay as they are | Go to the acting Admin |
+| Edit | Go on | The records are rewritten in every Library when the name, username or email address changed | Paused by a demotion from Admin |
+| Password | End. A change of one's own begins a new one | | |
+| Deactivation | End | | Paused, and still so after a reactivation |
+| Delete | Go with the row | The assets go to the acting Admin; the records stay as they are | Go to the acting Admin |
 
 - **One active Admin is always left.** Every write but a create and the change of one's own password or keyboard
   shortcuts is an Admin's. It
@@ -349,9 +339,7 @@ The owner of a Watch folder or an External folder must be an active Admin (**Sta
 ### New-Library grants
 
 `RepositoryService.addRepository` gives access to the Library it adds in the same transaction: to each non-Admin account
-whose new-Library switch is on, the Permissions it names, and to a creator who is no Admin, every Permission. An account
-at its bound of grants is skipped with a WARN, but the creator's refusal fails the whole add, so that no Library is left
-that its creator cannot open.
+whose new-Library switch is on, the Permissions it names, and to a creator who is no Admin, every Permission.
 
 ### Audit log
 

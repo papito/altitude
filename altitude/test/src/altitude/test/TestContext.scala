@@ -86,6 +86,9 @@ object TestContext {
   def nextRepositoryName(): String = s"Test Repository ${repositoryNumber.incrementAndGet()}"
   val USER_PASSWORD = "password123"
 
+  /** A hash of [[USER_PASSWORD]] that jBCrypt made, as accounts older than Argon2id hold */
+  val USER_PASSWORD_BCRYPT = "$2a$10$vnOnD7fBhvxonYSdi9bQt.pNVcIfe/67mRWfjeb/h1Jx0NvSSDCbi"
+
   /** A checksum of the stored form, 64 lowercase hex characters of random bytes, distinct for every call */
   def randomChecksum: String = HexFormat.of().formatHex(Random.nextBytes(32))
 

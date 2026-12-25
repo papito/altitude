@@ -27,11 +27,10 @@ import scala.util.control.NonFatal
 
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.actors.ProgressWsActor
-import altitude.core.dao.jdbc.PersonDao
-import altitude.core.dao.jdbc.SystemMetadataDao
+import altitude.core.dao.Daos
 import altitude.core.models.Report
 import altitude.core.models.Repository
-import altitude.core.service.AccountVersions
+import altitude.core.service.AccountChanges
 import altitude.core.service.AlbumService
 import altitude.core.service.AssetEditService
 import altitude.core.service.AssetService
@@ -50,7 +49,6 @@ import altitude.core.service.ImportService
 import altitude.core.service.LibraryService
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
-import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
 import altitude.core.service.PreviewService
 import altitude.core.service.ProgressService
@@ -153,153 +151,7 @@ class Altitude(
     Altitude.sqliteFileOf(config).getParent
   }
 
-  object DAO {
-    val systemMetadata: SystemMetadataDao = dao.SystemMetadataDao(app.config)
-
-    val backup: dao.BackupDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.BackupDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.BackupDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val user: dao.UserDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.UserDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.UserDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val repository: dao.RepositoryDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.postgres.RepositoryDao(app.config)
-      case Const.DbEngineName.SQLITE => new dao.jdbc.RepositoryDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val repositoryGrant: dao.RepositoryGrantDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.RepositoryGrantDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.RepositoryGrantDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val auditEvent: dao.AuditEventDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.AuditEventDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.AuditEventDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val asset: dao.AssetDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.postgres.AssetDao(app.config)
-      case Const.DbEngineName.SQLITE => new dao.jdbc.AssetDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val assetEdit: dao.AssetEditDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.postgres.AssetEditDao(app.config)
-      case Const.DbEngineName.SQLITE => new dao.sqlite.AssetEditDao(app.config)
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val folder: dao.FolderDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.FolderDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.FolderDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val album: dao.AlbumDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.AlbumDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.AlbumDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val location: dao.LocationDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.LocationDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.LocationDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val metadataField: dao.UserMetadataFieldDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.MetadataFieldDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.MetadataFieldDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val search: dao.SearchDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.postgres.SearchDao(app.config)
-      case Const.DbEngineName.SQLITE => new dao.sqlite.SearchDao(app.config)
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val person: dao.PersonDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new PersonDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new PersonDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val face: dao.FaceDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.postgres.FaceDao(app.config)
-      case Const.DbEngineName.SQLITE => new dao.sqlite.FaceDao(app.config)
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val stats: dao.StatDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.StatDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.StatDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val imports: dao.ImportDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.ImportDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.ImportDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val importFile: dao.ImportFileDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.ImportFileDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.ImportFileDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val watchFolder: dao.WatchFolderDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.WatchFolderDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.WatchFolderDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val watchFolderFile: dao.WatchFolderFileDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.WatchFolderFileDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.WatchFolderFileDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val externalFolder: dao.ExternalFolderDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFolderDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFolderDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val externalFile: dao.ExternalFileDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFileDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFileDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val externalHistory: dao.ExternalHistoryDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalHistoryDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalHistoryDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val setting: dao.SettingDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.SettingDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-
-    val settingOverride: dao.SettingOverrideDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingOverrideDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.SettingOverrideDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
-  }
+  final val DAO: Daos = Daos(config)
 
   final val migrationService: MigrationService = newMigrationService(app.config, app.txManager)
 
@@ -381,8 +233,7 @@ class Altitude(
     private val signingKey = system.loadOrCreateSigningKey()
     val contentSigner: ContentSigner = ContentSigner(signingKey)
     val undoSigner: UndoSigner = UndoSigner(signingKey)
-    val paseto: PasetoService = PasetoService(app)
-    val accountVersions: AccountVersions = AccountVersions.processWide
+    val accountChanges: AccountChanges = AccountChanges.processWide
     val user: UserService = UserService(app)
     val shortcuts: ShortcutService = ShortcutService(app)
     val repository: RepositoryService = RepositoryService(app)
@@ -428,9 +279,9 @@ class Altitude(
   // before the first use of `service`, whose pipelines read it.
   val parallelism: Int = Runtime.getRuntime.availableProcessors()
 
-  // An account's import status and progress sockets close when its versions change, so its feeds end when it is deactivated,
-  // deleted or revoked
-  service.accountVersions.onChange {
+  // An account's import status and progress sockets close when it changes, so its feeds end when it is deactivated or deleted and
+  // when its sessions do
+  service.accountChanges.onChange {
     (accountId, change) =>
       actorSystem ! ImportStatusWsActor.CloseAllFor(accountId, change)
       actorSystem ! ProgressWsActor.CloseAllFor(accountId, change)

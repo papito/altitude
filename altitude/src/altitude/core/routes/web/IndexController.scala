@@ -15,7 +15,6 @@ import altitude.core.models.User
 import altitude.core.routes.decorators.authenticate
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.rememberRepository
-import altitude.core.routes.decorators.renewedCookies
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.visibleOnly
 
@@ -29,11 +28,10 @@ class IndexController extends cask.Routes:
       return Response("", 302, Seq("Location" -> Urls.Page.setup()), Nil)
 
     authenticate(request) match
-      case Right(login) =>
-        logger.debug(s"User authenticated: ${login.claims.account.persistedId}")
-        val answer = landing(login.claims.account)
-        answer.copy(cookies = answer.cookies ++ renewedCookies(login))
-      case Left(noLogin) => Response("", 302, Seq("Location" -> Urls.Session.login()), noLogin.cookies)
+      case Some(login) =>
+        logger.debug(s"User authenticated: ${login.account.persistedId}")
+        landing(login.account)
+      case None => Response("", 302, Seq("Location" -> Urls.Session.login()), Nil)
 
   /** Redirects to the Library `user` lands in; a user who can see none gets a plain-text 404, as for a foreign Library */
   private def landing(user: User): cask.Response[String] =

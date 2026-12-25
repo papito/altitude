@@ -1,7 +1,7 @@
 /**
  * A search that named a folder which is no longer in the Library (`js/search-results/not-found.js`): the server answers it with a
  * 404 that names the parameter (`App-Not-Found`), and the page says why, searches on without the folder and reads the tree again.
- * Any other failure is not that. The modules are the page's own, with Alpine's own stores; htmx notes the searches, the axios
+ * Any other failure is not that. The modules are the page's own, with Alpine's own stores; htmx notes the searches, the HTTP
  * client the reads of the tree. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
