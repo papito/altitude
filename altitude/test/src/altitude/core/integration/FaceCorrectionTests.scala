@@ -56,19 +56,6 @@ import altitude.core.service.PersonService.FaceTarget
 
   private def personExists(personId: String): Boolean = Try(getPerson(personId)).isSuccess
 
-  /** Whether the Face's four images are in the file store; a Face with only some of them fails the test */
-  private def hasFiles(faceId: String): Boolean = {
-    val store = testApp.service.fileStore
-    val present = List(
-      Try(store.getDisplayFaceById(faceId)),
-      Try(store.getDetectedFaceById(faceId)),
-      Try(store.getAlignedFaceById(faceId)),
-      Try(store.getAlignedGreyscaleFaceById(faceId))
-    ).count(_.isSuccess)
-    withClue(s"face [$faceId] has $present of 4 files")(present should (be(0).or(be(4))))
-    present == 4
-  }
-
   test("Removing a Face decreases the Person's asset count only if it was their last Face on the asset") {
 
     /**
@@ -102,16 +89,16 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.getAssetFaces(a2.persistedId).map(_.persistedId) shouldBe List(f3.persistedId)
   }
 
-  test("Removing a cover Face deletes its files and selects the new cover by detection score") {
+  test("Removing a cover Face deletes its image and selects the new cover by detection score") {
 
     /**
      * Setup:
      *
-     * A Person with three Faces with their files, scored 0.9 (the cover), 0.5 and 0.7.
+     * A Person with three Faces with their images, scored 0.9 (the cover), 0.5 and 0.7.
      *
      * Assertions:
      *
-     * Removing the cover makes the 0.7 Face the cover and deletes only the removed Face's files.
+     * Removing the cover makes the 0.7 Face the cover and deletes only the removed Face's image.
      */
     val p = person()
     val cover = face(p, testContext.persistAsset(), detectionScore = 0.9, withFiles = true)
@@ -123,9 +110,9 @@ import altitude.core.service.PersonService.FaceTarget
 
     removal.person.coverFaceId shouldBe Some(higher.persistedId)
     getPerson(p.persistedId).coverFaceId shouldBe Some(higher.persistedId)
-    hasFiles(cover.persistedId) shouldBe false
-    hasFiles(lower.persistedId) shouldBe true
-    hasFiles(higher.persistedId) shouldBe true
+    testContext.hasFaceImage(cover.persistedId) shouldBe false
+    testContext.hasFaceImage(lower.persistedId) shouldBe true
+    testContext.hasFaceImage(higher.persistedId) shouldBe true
   }
 
   test("Removing a cover Face excludes assets in Trash from cover selection") {
@@ -151,16 +138,16 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(p.persistedId).coverFaceId shouldBe Some(left.persistedId)
   }
 
-  test("Removing the last Face deletes the Person and their cover files, regardless of whether they are named") {
+  test("Removing the last Face deletes the Person and their cover image, regardless of whether they are named") {
 
     /**
      * Setup:
      *
-     * A Person named "Alice" and an unnamed Person, each with one Face with its files.
+     * A Person named "Alice" and an unnamed Person, each with one Face with its image.
      *
      * Assertions:
      *
-     * Removing either Face deletes it, its files and the Person, who is reported deleted with the name they had.
+     * Removing either Face deletes it, its image and the Person, who is reported deleted with the name they had.
      */
     val named = person(Some("Alice"))
     val unnamed = person()
@@ -172,12 +159,12 @@ import altitude.core.service.PersonService.FaceTarget
     namedRemoval.person.name shouldBe Some("Alice")
     personExists(named.persistedId) shouldBe false
     faceExists(namedFace.persistedId) shouldBe false
-    hasFiles(namedFace.persistedId) shouldBe false
+    testContext.hasFaceImage(namedFace.persistedId) shouldBe false
 
     val unnamedRemoval = testApp.service.person.removeFace(unnamedFace.persistedId)
     unnamedRemoval.personDeleted shouldBe true
     personExists(unnamed.persistedId) shouldBe false
-    hasFiles(unnamedFace.persistedId) shouldBe false
+    testContext.hasFaceImage(unnamedFace.persistedId) shouldBe false
   }
 
   test("A Face in Trash keeps its Person alive after their last live Face is removed and becomes their cover when restored") {
@@ -205,7 +192,7 @@ import altitude.core.service.PersonService.FaceTarget
     removal.personDeleted shouldBe false
     val kept = getPerson(p.persistedId)
     (kept.numOfFaces, kept.coverFaceId) shouldBe (0, None)
-    hasFiles(live.persistedId) shouldBe false
+    testContext.hasFaceImage(live.persistedId) shouldBe false
 
     testApp.service.library.restoreRecycledAssets(Set(trashed.persistedId))
     val restored = getPerson(p.persistedId)
@@ -221,7 +208,7 @@ import altitude.core.service.PersonService.FaceTarget
      *
      * Assertions:
      *
-     * Removing or moving the Face is an illegal operation; the Face, its files and the counts are unchanged.
+     * Removing or moving the Face is an illegal operation; the Face, its image and the counts are unchanged.
      */
     val p = person()
     val other = person()
@@ -235,7 +222,7 @@ import altitude.core.service.PersonService.FaceTarget
       testApp.service.person.moveFace(f.persistedId, FaceTarget.ExistingPerson(other.persistedId)))
 
     testApp.service.person.getFaceById(f.persistedId).personId shouldBe Some(p.persistedId)
-    hasFiles(f.persistedId) shouldBe true
+    testContext.hasFaceImage(f.persistedId) shouldBe true
     getPerson(p.persistedId).numOfFaces shouldBe 0
     getPerson(other.persistedId).numOfFaces shouldBe 1
   }
@@ -299,16 +286,16 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.getAssetFaces(shared.persistedId).map(_.personId.get).toSet shouldBe Set(target.persistedId)
   }
 
-  test("Moving a Person's last Face deletes the Person and preserves the Face's files") {
+  test("Moving a Person's last Face deletes the Person and preserves the Face's image") {
 
     /**
      * Setup:
      *
-     * A source Person with one Face, with its files, and a target Person with one Face.
+     * A source Person with one Face, with its image, and a target Person with one Face.
      *
      * Assertions:
      *
-     * The move reports the source deleted, and the Face is the target's with its files; the target counts two assets.
+     * The move reports the source deleted, and the Face is the target's with its image; the target counts two assets.
      */
     val source = person(Some("Alice"))
     val target = person()
@@ -321,7 +308,7 @@ import altitude.core.service.PersonService.FaceTarget
     move.source.name shouldBe Some("Alice")
     personExists(source.persistedId) shouldBe false
     testApp.service.person.getFaceById(f.persistedId).personId shouldBe Some(target.persistedId)
-    hasFiles(f.persistedId) shouldBe true
+    testContext.hasFaceImage(f.persistedId) shouldBe true
     getPerson(target.persistedId).numOfFaces shouldBe 2
   }
 
@@ -389,12 +376,12 @@ import altitude.core.service.PersonService.FaceTarget
      * Setup:
      *
      * Two Videos with Faces of a target and a source: on the first the target's (quality 18, their cover) is worse than the
-     * source's (25), on the second better (22 against 15). The Faces have their files.
+     * source's (25), on the second better (22 against 15). The Faces have their images.
      *
      * Assertions:
      *
-     * First Video: the moved Face is kept, the target's own is deleted with its files, and the cover moves to the moved Face.
-     * Second Video: the moved Face is deleted with its files instead, and the source's count drops. Either way each Video holds
+     * First Video: the moved Face is kept, the target's own is deleted with its image, and the cover moves to the moved Face.
+     * Second Video: the moved Face is deleted with its image instead, and the source's count drops. Either way each Video holds
      * one Face of the target.
      */
     val source = person()
@@ -410,9 +397,9 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.moveFace(sourceBetter.persistedId, FaceTarget.ExistingPerson(target.persistedId))
 
     faceExists(targetWorse.persistedId) shouldBe false
-    hasFiles(targetWorse.persistedId) shouldBe false
+    testContext.hasFaceImage(targetWorse.persistedId) shouldBe false
     testApp.service.person.getFaceById(sourceBetter.persistedId).personId shouldBe Some(target.persistedId)
-    hasFiles(sourceBetter.persistedId) shouldBe true
+    testContext.hasFaceImage(sourceBetter.persistedId) shouldBe true
     getPerson(target.persistedId).coverFaceId shouldBe Some(sourceBetter.persistedId)
     getPerson(target.persistedId).numOfFaces shouldBe 1
     getPerson(source.persistedId).numOfFaces shouldBe 1
@@ -426,9 +413,9 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.moveFace(sourceWorse.persistedId, FaceTarget.ExistingPerson(target.persistedId))
 
     faceExists(sourceWorse.persistedId) shouldBe false
-    hasFiles(sourceWorse.persistedId) shouldBe false
+    testContext.hasFaceImage(sourceWorse.persistedId) shouldBe false
     testApp.service.person.getFaceById(targetBetter.persistedId).personId shouldBe Some(target.persistedId)
-    hasFiles(targetBetter.persistedId) shouldBe true
+    testContext.hasFaceImage(targetBetter.persistedId) shouldBe true
     getPerson(target.persistedId).coverFaceId shouldBe Some(sourceBetter.persistedId)
     getPerson(target.persistedId).numOfFaces shouldBe 2
     getPerson(source.persistedId).numOfFaces shouldBe 1
@@ -955,14 +942,14 @@ import altitude.core.service.PersonService.FaceTarget
     /**
      * Setup:
      *
-     * Andrei and a Person with no name, each with a Face, with its files, on three Videos and one image. On the first Video
+     * Andrei and a Person with no name, each with a Face, with its image, on three Videos and one image. On the first Video
      * Andrei's Face is his cover and the worse (quality 18 against 25), on the second the better (22 against 15), on the third
      * they tie (20).
      *
      * Assertions:
      *
      * After the merge each Video holds one Face of Andrei's: the source's on the first, his own on the others. The losing Faces
-     * are deleted with their files, his cover moves to the source's Face on the first Video, the image keeps both Faces, and he
+     * are deleted with their images, his cover moves to the source's Face on the first Video, the image keeps both Faces, and he
      * counts four assets.
      */
     val andrei = person(Some("Andrei"))
@@ -989,12 +976,12 @@ import altitude.core.service.PersonService.FaceTarget
     List(andreiWorse, sourceWorse, sourceTied).foreach {
       lost =>
         faceExists(lost.persistedId) shouldBe false
-        hasFiles(lost.persistedId) shouldBe false
+        testContext.hasFaceImage(lost.persistedId) shouldBe false
     }
     List(sourceBetter, andreiBetter, andreiTied, andreiOnImage, sourceOnImage).foreach {
       kept =>
         testApp.service.person.getFaceById(kept.persistedId).personId shouldBe Some(andrei.persistedId)
-        hasFiles(kept.persistedId) shouldBe true
+        testContext.hasFaceImage(kept.persistedId) shouldBe true
     }
     videos.map(video => testApp.service.person.getAssetFaces(video.persistedId).map(_.persistedId)) shouldBe List(
       List(sourceBetter.persistedId),

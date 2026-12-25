@@ -837,13 +837,12 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The second import is dropped with `StorageException`. The Person counts one Face, still their cover, whose files are the
-     * only face files left. It is their only Face once the store can say that it has no original of the second.
+     * The second import is dropped with `StorageException`. The Person counts one Face, still their cover, whose image is the
+     * only Face image left. It is their only Face once the store can say that it has no original of the second.
      */
     val first = imported(runPipeline(staged("people/keanu1.jpg")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(first.persistedId).head
     testApp.service.person.setVisibility(person, isHidden = true)
-    val filesOfFirstFace = testContext.faceFiles
 
     breakFileStore(testContext.repository)
     dropped(runPipeline(staged("people/keanu2.jpg"))).cause.failure shouldBe a[StorageException]
@@ -851,7 +850,7 @@ import altitude.core.util.Query
     val after: Person = testApp.service.person.getPersonById(person.persistedId)
     after.numOfFaces shouldBe 1
     after.coverFaceId shouldBe Some(face.persistedId)
-    testContext.faceFiles should contain theSameElementsAs filesOfFirstFace
+    testContext.faceFiles shouldBe List(testContext.storedFaceImage(face.persistedId))
 
     restoreFileStore(testContext.repository)
     purgeAllBut(assets = 1)

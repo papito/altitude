@@ -96,9 +96,9 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * After the renders the Object store has the original, the Preview, the edited images of the second revision and the four
-     * images of the Face, and the server's disk has no file. The original reads back as it was imported. After the purge the
-     * Object store has nothing of the Library.
+     * After the renders the Object store has the original, the Preview, the edited images of the second revision and the image of
+     * the Face, and the server's disk has no file. The original reads back as it was imported. After the purge the Object store
+     * has nothing of the Library.
      */
     val photo = IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg")
     val asset = testApp.service.library.addImportAsset(photo)
@@ -130,7 +130,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The images of the Face are gone as soon as it is removed, and all files of the photo while the queue is still held.
+     * The image of the Face is gone as soon as it is removed, and all files of the photo while the queue is still held.
      */
     val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
     val List(face) = testApp.service.person.getAllAssetFaces(asset.persistedId): @unchecked
@@ -200,7 +200,7 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A photo with a Face, whose import has stored the images of the Face when the Object store goes out. A minute passes.
+     * A photo with a Face, whose import has stored the image of the Face when the Object store goes out. A minute passes.
      *
      * Assertions:
      *
@@ -209,8 +209,8 @@ import altitude.core.util.Query
      *
      * Edge cases:
      *
-     * The images of the Face could not be deleted while the Object store was out. They are deleted once it is back, with the row
-     * of the asset, with nobody asking for it.
+     * The image of the Face could not be deleted while the Object store was out. It is deleted once that is back, with the row of
+     * the asset, with nobody asking for it.
      */
     val first = photo()
     val dropped = fileStores.whileOutFrom("/preview/") {
@@ -249,16 +249,15 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * The same photo with a Face, imported into a Library for each kind of file that an import stores: the images of the Face,
-     * the Preview and the original. The Object store goes out as the first of that kind is uploaded, and is back within the
-     * minute.
+     * The same photo with a Face, imported into a Library for each kind of file that an import stores: the image of the Face, the
+     * Preview and the original. The Object store goes out as the first of that kind is uploaded, and is back within the minute.
      *
      * Assertions:
      *
      * The import waits, and goes on once the Object store is back. The photo is imported, and the Object store has each of its
      * files once: nothing is left of an upload that was tried again.
      */
-    for (part <- List("-aligned.png", "/preview/", "/files/")) withClue(s"$part: ") {
+    for (part <- List("/faces/", "/preview/", "/files/")) withClue(s"$part: ") {
       val library = addOnObjectStore()
       switchContextRepo(library)
       val imported = fileStores.whileOutFrom(part) {
@@ -307,18 +306,18 @@ import altitude.core.util.Query
     }
   }
 
-  test("The images of a Face are deleted only once their import has given up") {
+  test("The image of a Face is deleted only once its import has given up") {
 
     /**
      * Setup:
      *
-     * An Object store that answers, and refuses one image of the Face of an import: in one Library because it has too many
+     * An Object store that answers, and refuses the image of the Face of an import: in one Library because it has too many
      * requests, which has passed by the second try, and in another because of the keys.
      *
      * Assertions:
      *
-     * The first import succeeds, and no image of the Face was deleted between its tries: the delete could have been carried out
-     * after the second one. The second import fails, and leaves nothing in the bucket.
+     * The first import succeeds, and the image was not deleted between its tries: the delete could have been carried out after
+     * the second one. The second import fails, deletes the image and leaves nothing in the bucket.
      */
     for ((status, code, mayPass) <- List((503, "SlowDown", true), (403, "AccessDenied", false))) withClue(s"$code: ") {
       val library = addOnObjectStore()
@@ -327,7 +326,7 @@ import altitude.core.util.Query
       val asked = fileStores.requests.size
       val result = fileStores.answering {
         request =>
-          val isRefused = request.method == SdkHttpMethod.PUT && request.encodedPath.endsWith("-aligned.png") &&
+          val isRefused = request.method == SdkHttpMethod.PUT && request.encodedPath.contains("/faces/") &&
             !(mayPass && refused.get == 3)
           Option.when(isRefused) {
             refused.incrementAndGet()
@@ -336,10 +335,9 @@ import altitude.core.util.Query
       }(Await.result(startImport(photo()), 30.seconds))
 
       result.isLeft shouldBe mayPass
-      if (mayPass)
-        fileStores.requests
-          .drop(asked)
-          .filter(request => request.method == SdkHttpMethod.DELETE && request.encodedPath.contains("/faces/")) shouldBe empty
+      fileStores.requests
+        .drop(asked)
+        .exists(request => request.method == SdkHttpMethod.DELETE && request.encodedPath.contains("/faces/")) shouldBe !mayPass
       objectsOf(library).toSet shouldBe result.fold(filesOf, _ => Set.empty)
     }
   }
@@ -475,10 +473,10 @@ import altitude.core.util.Query
   private def filesOf(asset: Asset): Set[String] = {
     val faces = testApp.service.person.getAllAssetFaces(asset.persistedId)
     faces should have size 1
-    val ofFaces =
-      for (face <- faces; image <- List("display", "detected", "aligned", "aligned-gs"))
-        yield testContext.storedName("faces", face.persistedId, s"-$image.png")
-    ofFaces.toSet + testContext.storedName("files", asset.persistedId) +
+    Set(
+      testContext.storedName("faces", faces.head.persistedId, "-display.png"),
+      testContext.storedName("files", asset.persistedId),
       testContext.storedName("preview", asset.persistedId, ".webp")
+    )
   }
 }

@@ -147,7 +147,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Person stays with the completed asset's Face as cover. The cut-off Face is gone, row and images.
+     * The Person stays with the completed asset's Face as cover. The cut-off Face is gone, row and image.
      *
      * Edge cases:
      *
@@ -179,8 +179,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A cut-off import with an original, a Preview, its own Face and two more, each with its images. The original and one image
-     * of each of the two cannot be deleted. Then the import is discarded.
+     * A cut-off import with an original, a Preview, its own Face and two more, each with its image. The original and the images
+     * of the two cannot be deleted. Then the import is discarded.
      *
      * Assertions:
      *

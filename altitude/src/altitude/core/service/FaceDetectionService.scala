@@ -26,7 +26,6 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Environment
 import altitude.core.models.Face
-import altitude.core.models.FaceImages
 import altitude.core.models.LibrarySettings
 import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.determineImageScale
@@ -125,12 +124,12 @@ object FaceDetectionService:
   /**
    * Writes face detection debug images into the existing `debugDir`: `{baseName}-annotated.jpg`, the image with every detection's
    * box, landmarks, quality and score, and per face `{baseName}-{N}-q{quality}-aligned.png`, the exact ArcFace input, so a
-   * quality can be read against its crop when calibrating the quality thresholds. `faceData` holds (Face, detection row, raw
-   * crop, aligned crop) per face.
+   * quality can be read against its crop when calibrating the quality thresholds. `faceData` holds (Face, detection row, aligned
+   * crop) per face.
    */
   def dumpDebugArtifacts(
       imageMat: Mat,
-      faceData: List[(Face, Mat, Mat, Mat)],
+      faceData: List[(Face, Mat, Mat)],
       baseName: String,
       debugDir: String
   ): Unit =
@@ -138,7 +137,7 @@ object FaceDetectionService:
 
     val annotated = imageMat.clone()
     faceData.zipWithIndex.foreach {
-      case ((face, detectionRow, _, alignedColor), idx) =>
+      case ((face, detectionRow, alignedColor), idx) =>
         val rect = new Rect(face.x1, face.y1, face.width, face.height)
         Imgproc.rectangle(annotated, rect, green, 2)
         extractLandmarksFromDetection(detectionRow).foreach(pt => Imgproc.circle(annotated, pt, 3, green, -1))
@@ -265,14 +264,17 @@ class FaceDetectionService(app: Altitude):
     detectionResults.release()
     ret.flatten
 
-  /** Extracts faces from encoded image bytes; with a `fileName` and face debug on, debug images go to `debug/` under the root */
-  def extractFaces(data: Array[Byte], fileName: Option[String] = None): List[(Face, FaceImages)] =
+  /**
+   * Extracts faces, each with its display crop, from encoded image bytes; with a `fileName` and face debug on, debug images go to
+   * `debug/` under the root
+   */
+  def extractFaces(data: Array[Byte], fileName: Option[String] = None): List[(Face, Array[Byte])] =
     val imageMat: Mat = matFromBytes(data)
     try extractFaces(imageMat, fileName)
     finally imageMat.release()
 
   /** Extract faces from a decoded BGR image, such as a Sampled frame of a Video. The caller keeps ownership of the image. */
-  def extractFaces(imageMat: Mat, fileName: Option[String]): List[(Face, FaceImages)] =
+  def extractFaces(imageMat: Mat, fileName: Option[String]): List[(Face, Array[Byte])] =
     // One snapshot per extraction: the detection and the two quality tiers (on the embedding norm: at least enroll to start a
     // Person, at least keep to be stored at all) read the same Settings
     val settings = app.settings.library
@@ -282,24 +284,19 @@ class FaceDetectionService(app: Altitude):
     val keepThreshold = settings.faceQualityKeepThreshold
 
     // Accumulate both the public result and the intermediate Mats needed for debug output in one pass
-    case class FaceEntry(face: Face, faceImages: FaceImages, detectionRow: Mat, rawCrop: Mat, alignedColor: Mat)
+    case class FaceEntry(face: Face, displayCrop: Array[Byte], detectionRow: Mat, alignedColor: Mat)
 
     val entries: List[FaceEntry] = results.map {
       res =>
         val alignedFaceImage = alignCropFaceFromDetection(imageMat, res)
-        val alignedFaceImageGs = getHistEqualizedGrayScImage(alignedFaceImage)
         val embedding = getArcFaceEmbedding(alignedFaceImage)
 
         val rect = FaceDetectionService.faceDetectToRect(res, imageMat.cols(), imageMat.rows())
         val faceImage: Mat = imageMat.submat(rect)
-
-        // The thumbnail, the checksum and the stored file share one copy, so the checksum is over the exact bytes stored. The gray
-        // crop is needed for its encoding alone, so it is released whichever encode fails
-        val (crop, alignedImageBytes, alignedImageGsBytes) =
-          try
-            (ImageUtil.encodePng(faceImage), ImageUtil.encodePng(alignedFaceImage), ImageUtil.encodePng(alignedFaceImageGs))
-          finally alignedFaceImageGs.release()
-        val displayImage = makeImageThumbnail(crop, FaceDetectionService.faceDetectionBoxPx)
+        val crop =
+          try ImageUtil.encodePng(faceImage)
+          finally faceImage.release()
+        val displayCrop = makeImageThumbnail(crop, FaceDetectionService.faceDetectionBoxPx)
 
         val face = Face(
           x1 = rect.x,
@@ -314,31 +311,23 @@ class FaceDetectionService(app: Altitude):
         )
         logger.trace(s"$face in ${fileName.getOrElse("image")}")
 
-        val faceImages = FaceImages(
-          image = crop,
-          displayImage = displayImage,
-          alignedImage = alignedImageBytes,
-          alignedImageGs = alignedImageGsBytes
-        )
-
-        FaceEntry(face, faceImages, res, faceImage, alignedFaceImage)
+        FaceEntry(face, displayCrop, res, alignedFaceImage)
     }
 
     for dir <- debugDir; name <- fileName do
-      val debugData = entries.map(e => (e.face, e.detectionRow, e.rawCrop, e.alignedColor))
+      val debugData = entries.map(e => (e.face, e.detectionRow, e.alignedColor))
       FaceDetectionService.dumpDebugArtifacts(imageMat, debugData, FilenameUtils.getBaseName(name), dir.toString)
 
     entries.foreach {
       e =>
         e.alignedColor.release()
         e.detectionRow.release()
-      // e.rawCrop is a submat view of imageMat, whose data is the caller's to free
     }
 
     // Dropped after the debug dump, so a face below the floor can still be looked at when calibrating the thresholds
     val (kept, dropped) = entries.partition(_.face.quality >= keepThreshold)
     dropped.foreach(e => logger.trace(s"Dropped below the quality floor $keepThreshold: ${e.face}"))
-    kept.map(e => (e.face, e.faceImages))
+    kept.map(e => (e.face, e.displayCrop))
 
   /** The face warped by its 5 landmarks onto the ArcFace 112x112 reference template, the crop the embedding model expects */
   def alignCropFaceFromDetection(image: Mat, detection: Mat): Mat =
@@ -393,9 +382,3 @@ class FaceDetectionService(app: Altitude):
       }
 
     FaceDetectionService.Embedding(embedding, norm)
-
-  def getHistEqualizedGrayScImage(cropAlignedFace: Mat): Mat =
-    val grayAlignedImage = new Mat()
-    Imgproc.cvtColor(cropAlignedFace, grayAlignedImage, Imgproc.COLOR_BGR2GRAY)
-    Imgproc.equalizeHist(grayAlignedImage, grayAlignedImage)
-    grayAlignedImage

@@ -18,7 +18,7 @@ object DeletePersonFilesFlow:
    * (`LibraryService.deletePurgedAsset`), would come after its Preview, edited images and face images were gone. A removal makes
    * recoverable only assets that are not marked for purging yet, so one that passes here is not made recoverable before its row
    * goes. An asset whose covers cannot be moved stops here too: deleting its row would drop a cover through its key without a
-   * repick and lose the cover Face's files.
+   * repick and lose the cover Face's image.
    */
   def apply(app: Altitude, settled: TAssetWithContext => Unit): Flow[TAssetWithContext, TAssetWithContext, NotUsed] =
     PurgeStage(settled) {

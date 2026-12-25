@@ -185,7 +185,7 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with a Preview and a Face with its images, in a store that cannot delete them, and then in one that can.
+     * An asset with a Preview and a Face with its image, in a store that cannot delete them, and then in one that can.
      *
      * Assertions:
      *
@@ -198,10 +198,10 @@ trait FileStoreCases extends IntegrationTestCore {
      */
     val id = BaseDao.genId
     val preview = AssetImage.Preview(None)
-    val (detected, images) = TestContext.detection(TestContext.unitVector(1))
+    val (detected, image) = TestContext.detection(TestContext.unitVector(1))
     val face = detected.copy(id = Some(BaseDao.genId))
     store.addImage(id, preview, Array[Byte](1))
-    store.addFaces(List((face, images)))
+    store.addFaces(List((face, image)))
     val deletes = List[(String, FileStoreService => Unit)](
       "deleteImage" -> (_.deleteImage(id, preview)),
       "purgeAssetById" -> (_.purgeAssetById(id)),
@@ -214,7 +214,7 @@ trait FileStoreCases extends IntegrationTestCore {
 
     for (_ <- 1 to 2; (_, delete) <- deletes) delete(store)
     store.namesOf(id, preview.kind) shouldBe empty
-    intercept[NotFoundException](store.getDetectedFaceById(face.persistedId))
+    intercept[NotFoundException](store.getDisplayFaceById(face.persistedId))
   }
 
   test("A write or a delete is refused while a transaction is open, and runs once it has committed") {
@@ -222,8 +222,8 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original and a Preview, and a Face with its images. For another asset and Face, a staged file, a Preview
-     * and images to add.
+     * An asset with an original and a Preview, and a Face with its image. For another asset and Face, a staged file, a Preview
+     * and an image to add.
      *
      * Assertions:
      *
@@ -236,24 +236,24 @@ trait FileStoreCases extends IntegrationTestCore {
      * runs, once.
      */
     val List(old, added) = List.fill(2)(testContext.makeAsset().copy(id = Some(BaseDao.genId))): @unchecked
-    val (face, images) = TestContext.detection(TestContext.unitVector(1))
+    val (face, image) = TestContext.detection(TestContext.unitVector(1))
     val List(oldFace, addedFace) = List.fill(2)(face.copy(id = Some(BaseDao.genId))): @unchecked
     val preview = AssetImage.Preview(None)
     val staged = testApp.service.staging.stage(Array[Byte](4))
     store.addAsset(AssetWithData(old, testApp.service.staging.stage(Array[Byte](1))))
     store.addImage(old.persistedId, preview, Array[Byte](2))
-    store.addFaces(List((oldFace, images)))
+    store.addFaces(List((oldFace, image)))
     def has(asset: Asset, face: Face): List[Boolean] =
       List(
         () => store.openOriginal(asset.persistedId).close(),
         () => store.getImage(asset.persistedId, preview): Unit,
-        () => store.getDetectedFaceById(face.persistedId): Unit
+        () => store.getDisplayFaceById(face.persistedId): Unit
       ).map(read => Try(read()).isSuccess)
 
     val changes = List[(String, () => Unit)](
       "addAsset" -> (() => store.addAsset(AssetWithData(added, staged))),
       "addImage" -> (() => store.addImage(added.persistedId, preview, Array[Byte](5))),
-      "addFaces" -> (() => store.addFaces(List((addedFace, images)))),
+      "addFaces" -> (() => store.addFaces(List((addedFace, image)))),
       "deleteImage" -> (() => store.deleteImage(old.persistedId, preview)),
       "purgeAssetById" -> (() => store.purgeAssetById(old.persistedId)),
       "purgeFaceById" -> (() => store.purgeFaceById(oldFace.persistedId))
@@ -298,8 +298,8 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original, a Preview that cannot be deleted and the edited images of a revision, and a Face with an image
-     * that cannot be deleted.
+     * An asset with an original, a Preview that cannot be deleted and the edited images of a revision, and a Face whose image
+     * cannot be deleted.
      *
      * Assertions:
      *
@@ -310,11 +310,11 @@ trait FileStoreCases extends IntegrationTestCore {
      * Where the directory of the originals cannot be listed, the purge fails too, and the Preview is deleted.
      */
     val id = BaseDao.genId
-    val (detected, images) = TestContext.detection(TestContext.unitVector(1))
+    val (detected, image) = TestContext.detection(TestContext.unitVector(1))
     val face = detected.copy(id = Some(BaseDao.genId))
     store.addAsset(AssetWithData(testContext.makeAsset().copy(id = Some(id)), testApp.service.staging.stage(Array[Byte](1))))
     for (image <- AssetImage.Preview(None) :: AssetImage.editedAt(1)) store.addImage(id, image, Array[Byte](2))
-    store.addFaces(List((face, images)))
+    store.addFaces(List((face, image)))
     val preview = testContext.storedImage(id, AssetImage.Preview(None))
     val faceImage = testContext.storedFaceImage(face.persistedId)
 

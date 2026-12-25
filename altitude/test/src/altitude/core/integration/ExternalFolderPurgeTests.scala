@@ -506,7 +506,7 @@ import altitude.core.util.Sha256
 
       afterThePurgeQueue()
       taken.filterNot(isPurged) shouldBe empty
-      missingFiles(first.persistedId, faceIds) should have size (3 + 4 * faceIds.size)
+      missingFiles(first.persistedId, faceIds) should have size (3 + faceIds.size)
       rowsMadeOf(first.persistedId) shouldBe List(0, 0, 0)
       if (!taken.contains(second)) keptOf(second.persistedId).isRecoverable shouldBe true
       if (name == "a deleted External folder") eventually(exists(archive) shouldBe false)

@@ -402,7 +402,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def purgeFaceFiles(faces: List[Face]): Unit =
     FileStoreService.deleteEach(faces) {
       face =>
-        logger.trace(s"Removing the files of face [${face.persistedId}]")
+        logger.trace(s"Removing the image of face [${face.persistedId}]")
         app.service.fileStore.purgeFaceById(face.persistedId)
     }
 
@@ -639,7 +639,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
   /**
    * Removes a Face of an asset outside the trash and settles its Person ([[settleAfterFaceLeft]]). Under the Person's lock, so a
-   * concurrent correction of the same Face waits and then finds it gone. The Face's files go once committed.
+   * concurrent correction of the same Face waits and then finds it gone. The Face's image goes once committed.
    */
   def removeFace(faceId: String): FaceRemoval =
     txManager.withTransaction {

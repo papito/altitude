@@ -69,7 +69,7 @@ object ObjectStoreService:
   /** S3's limit for one upload */
   private val MAX_PARTS = 10000
 
-  /** How many Face images are written at once: a group photo has hundreds, and recognition waits for them */
+  /** How many Face images are written at once: a group photo has dozens, and recognition waits for them */
   val FACE_IMAGE_WRITERS = 8
 
   private val FILE_NAME = "file-name"

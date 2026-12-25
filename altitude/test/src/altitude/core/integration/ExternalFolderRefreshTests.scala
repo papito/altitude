@@ -169,7 +169,6 @@ import altitude.core.util.Sha256
 
   private def personOf(face: Face): Person = people.getById(face.personId.get)
   private def exists(person: Person): Boolean = Try(people.getById(person.persistedId)).isSuccess
-  private def hasFiles(face: Face): Boolean = Try(testApp.service.fileStore.getDetectedFaceById(face.persistedId)).isSuccess
   private def preview(asset: Asset): String = Sha256.hex(assets.getPreview(asset.persistedId).data)
 
   /** The Preview of the content with this checksum, as `TestContext.storedImages` names it */
@@ -264,7 +263,7 @@ import altitude.core.util.Sha256
       .toSet shouldBe
       facesBefore
     facesBefore should contain(detected.persistedId -> named.persistedId)
-    hasFiles(detected) shouldBe true
+    testContext.hasFaceImage(detected.persistedId) shouldBe true
     preview(after) shouldBe shown
     storedStats(Stats.SORTED_BYTES) shouldBe
       bytes + (dated.length - undated.length) + (Files.size(dir.resolve("place.jpg")) - place.sizeBytes)
@@ -304,7 +303,7 @@ import altitude.core.util.Sha256
      * Every column that is read from a file is the same as in another Library that imports the same file: the checksum, the type,
      * the dimensions, the metadata, the Image quality, the hash, the Histogram and the embeddings. So is the Preview. The asset
      * has one Face, of somebody else. The person who was in it keeps the Faces on the other pictures, a cover among them, and
-     * their count is one less; the files of the Face are gone.
+     * their count is one less; the image of the Face is gone.
      *
      * Edge cases:
      *
@@ -347,8 +346,8 @@ import altitude.core.util.Sha256
       aliceNow.numOfFaces shouldBe 2
       aliceNow.coverFaceId.exists(_ != gone.persistedId) shouldBe true
       Try(people.getFaceById(gone.persistedId)).isFailure shouldBe true
-      hasFiles(gone) shouldBe false
-      hasFiles(faceOf(asset)) shouldBe true
+      testContext.hasFaceImage(gone.persistedId) shouldBe false
+      testContext.hasFaceImage(faceOf(asset).persistedId) shouldBe true
 
       written(dir, "portrait.png", fixture("images/3.png"))
       written(dir, "nameless.png", fixture("images/cactus.jpg"))
@@ -373,7 +372,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Each asset has a new Face of the same person as before, who keeps their name and one asset, with the new Face as cover. The
-     * files of the former Faces are gone.
+     * images of the former Faces are gone.
      */
     val (dir, archive) = archiveOf("one.png" -> womanOnGrass, "two.png" -> smilingMan)
     val (one, two) = (assetAt(archive, "one.png"), assetAt(archive, "two.png"))
@@ -391,7 +390,7 @@ import altitude.core.util.Sha256
       val after = people.getById(face.personId.get)
       (after.persistedId, after.name, after.numOfFaces, after.coverFaceId) shouldBe
         (person.persistedId, person.name, 1, face.id)
-      (hasFiles(former), hasFiles(face)) shouldBe (false, true)
+      (testContext.hasFaceImage(former.persistedId), testContext.hasFaceImage(face.persistedId)) shouldBe (false, true)
     }
   }
 
@@ -749,14 +748,13 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The asset is as it was, with its Preview, its Face, its Person and the files of both, and there is no other Person. The
-     * store has the files of no other Face, and the Preview of no other content. Once the database takes the write, the next scan
-     * refreshes the asset, and leaves only the new Preview and the new Face's files.
+     * The asset is as it was, with its Preview, its Face, the Face's image and its Person, and there is no other Person. The
+     * store has the image of no other Face, and the Preview of no other content. Once the database takes the write, the next scan
+     * refreshes the asset, and leaves only the new Preview and the new Face's image.
      */
     val (dir, archive) = archiveOf("portrait.png" -> womanOnGrass)
     val asset = assetAt(archive, "portrait.png")
-    val (before, face, files) = ((ofFile(asset), preview(asset)), faceOf(asset), testContext.faceFiles)
-    files should not be empty
+    val (before, face) = ((ofFile(asset), preview(asset)), faceOf(asset))
     written(dir, "portrait.png", smilingMan)
     readOnly(archive)
 
@@ -767,17 +765,14 @@ import altitude.core.util.Sha256
       memory(archive)("portrait.png") shouldBe (State.Changed, 1)
     } finally allow()
     (ofFile(now(asset)), preview(asset)) shouldBe before
-    (faceOf(asset).persistedId, hasFiles(face), people.getAll.map(_.id)) shouldBe (face.persistedId, true, List(face.personId))
-    testContext.faceFiles shouldBe files
+    (faceOf(asset).persistedId, people.getAll.map(_.id)) shouldBe (face.persistedId, List(face.personId))
+    testContext.faceFiles shouldBe List(testContext.storedFaceImage(face.persistedId))
     testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(asset.checksum))
 
     refreshed(dir, archive)
     now(asset).checksum shouldBe Sha256.hex(smilingMan)
     testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(Sha256.hex(smilingMan)))
-    eventually {
-      testContext.faceFiles should have size files.size
-      testContext.faceFiles.foreach(_.getFileName.toString should startWith(faceOf(asset).persistedId))
-    }
+    eventually(testContext.faceFiles shouldBe List(testContext.storedFaceImage(faceOf(asset).persistedId)))
   }
 
   test("Discarding the images of a failed write keeps those that are current") {

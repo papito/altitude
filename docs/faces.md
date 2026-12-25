@@ -30,10 +30,10 @@ or any path that stores, moves or deletes a Face or its asset. The terms are the
 - **Recognize one asset of a Library at a time, in upload order** (`RecognizeFacesFlow`), so a face can join the Person
   that an earlier photo of the same upload started.
 - **Store new Faces inside `FaceRecognitionService.withImages`**, which writes their images before the transaction, and
-  have whoever gives up after a failure call `discardDetected` (**Storage**). Delete the files of a deleted Face after
-  the commit (`txManager.afterCommit`): through `purgeLostFaceFiles` if its asset stays, so that they wait while the
+  have whoever gives up after a failure call `discardDetected` (**Storage**). Delete the image of a deleted Face after
+  the commit (`txManager.afterCommit`): through `purgeLostFaceFiles` if its asset stays, so that it waits while the
   purge queue is held (**The hold**, `docs/library-operations.md`), else through `purgeFaceFiles`. So a stored Face
-  always has its files.
+  always has its image.
 - **Give a new crop a new Face ID.** A Face's image is served as immutable, so its URL must never name another image.
 - **Give a Person a new name only through `PersonService.validName`, under the name's lock** (`PersonDao.lockName`),
   taken before the people's locks (**The name of a Person**).
@@ -100,7 +100,7 @@ template that ArcFace was trained on, and embeds it with ArcFace.
 
 ## Recognition
 
-`FaceRecognitionService.recognizeAndStore` handles one asset. It writes the images of every detection, and then in one
+`FaceRecognitionService.recognizeAndStore` handles one asset. It writes the image of every detection, and then in one
 transaction:
 
 1. It searches the candidates of every detection: the `face.recognition.match_count` nearest within
@@ -148,7 +148,7 @@ more Faces than the few of a match, run under `withVectorSearch` (**Vector searc
 
 **One Face per Person per Video.** A change of pose can split a person into two clusters. An import drops the later one,
 which has the lower quality. After the import the rule holds as well: a move and a merge keep the better of two Faces on
-a Video (that of the Person who receives, on a tie), delete the other with its files, and move a cover that was on it to
+a Video (that of the Person who receives, on a tie), delete the other with its image, and move a cover that was on it to
 the one that stays.
 
 ## Storage
@@ -158,12 +158,13 @@ the one that stays.
 - A crop's checksum is unique within its asset (`face_01`), not within the Library: two assets can hold the same frame
   byte for byte, as a Video and its trimmed copy do. The same crop twice in one asset fails its import, as a
   `SamePersonDetectedTwiceException`.
-- The four PNGs of a Face are in the file store under the Face's ID (`FileStoreService.addFaces`). An Object store takes
-  those of all of an asset's Faces several at once, as recognition holds up every later asset. Only a purge and the
+- The file store has one image of a Face, its display crop, under the Face's ID (`FileStoreService.addFaces`). Neither
+  the full-size crop, whose checksum the Face has, nor the aligned one that ArcFace reads is kept. An Object store takes
+  the images of an asset's Faces several at once, as recognition holds up every later asset. Only a purge and the
   discard of an import delete them before the row: the asset is out of every library operation by then, for good.
-- Each face has its Face ID as it is detected. So `withImages` can write its images before anything is stored, a
-  transaction that runs again after a deadlock finds them, and an upload that is tried again writes them under the same
-  names. Once the Faces are stored, `withImages` deletes the images of the detections that are nobody's. After a failure
+- Each face has its Face ID as it is detected. So `withImages` can write its image before anything is stored, a
+  transaction that runs again after a deadlock finds it, and an upload that is tried again writes it under the same
+  name. Once the Faces are stored, `withImages` deletes the images of the detections that are nobody's. After a failure
   it leaves them all for the next try, and the stage deletes them once it gives up (`discardDetected`). Each first reads
   which of the Faces the asset has, waiting for a commit still under way, and keeps the images of those. A crash in
   between leaves images that no row names, and nothing finds them. So does a delete that fails, but the ERROR line names
@@ -301,7 +302,7 @@ new are written before it, and those of the former deleted after its commit.
 
 The Detail panel's People section corrects the selected Face. Each correction is one `PersonService` transaction:
 
-| Correction | Method | Acts on | Deletes the files of |
+| Correction | Method | Acts on | Deletes the image of |
 |---|---|---|---|
 | Remove | `removeFace` | the Face | that Face |
 | Change, to a Person or a name | `moveFace` | the Face, whose vector goes along, so later imports match the new Person | the worse Face, where both had one on a Video |

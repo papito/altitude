@@ -1,7 +1,6 @@
 package altitude.test
 
 import altitude.test.IntegrationTestUtil.generateRandomImagBytesBgr
-import altitude.test.IntegrationTestUtil.generateRandomImagBytesGray
 import java.lang.Thread.sleep
 import java.net.HttpCookie
 import java.nio.file.Files
@@ -41,7 +40,6 @@ import altitude.core.models.CaptureDateSource
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
-import altitude.core.models.FaceImages
 import altitude.core.models.Folder
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
@@ -125,16 +123,9 @@ object TestContext {
       quality = 20.0,
       isEnrolled = isEnrolled)
 
-  /** A detection with the given embedding and random crops, as detection hands it to recognition */
-  def detection(features: Array[Float], isEnrolled: Boolean = true): (Face, FaceImages) =
-    (
-      detectedFace(features, isEnrolled).copy(id = Some(BaseDao.genId)),
-      FaceImages(
-        image = generateRandomImagBytesBgr(),
-        displayImage = generateRandomImagBytesBgr(),
-        alignedImage = generateRandomImagBytesBgr(),
-        alignedImageGs = generateRandomImagBytesGray()
-      ))
+  /** A detection with the given embedding and a random display crop, as detection hands it to recognition */
+  def detection(features: Array[Float], isEnrolled: Boolean = true): (Face, Array[Byte]) =
+    (detectedFace(features, isEnrolled).copy(id = Some(BaseDao.genId)), generateRandomImagBytesBgr())
 
   /** A Scene embedding at `cosine` to the unit vector `embedding`, the rest along a random orthogonal direction by `seed` */
   def atCosine(embedding: SceneEmbedding, cosine: Double, seed: Int): SceneEmbedding = {
@@ -476,8 +467,10 @@ class TestContext(val testApp: Altitude) {
   /** [[storedFile]] of a version of the asset's images */
   def storedImage(assetId: String, image: AssetImage): Path = onDisk(storedName(image.kind, assetId, image.suffix))
 
-  /** [[storedFile]] of one of the four images of a Face */
-  def storedFaceImage(faceId: String): Path = onDisk(storedName(C.DataStore.FACES, faceId, "-detected.png"))
+  /** [[storedFile]] of the image of a Face */
+  def storedFaceImage(faceId: String): Path = onDisk(storedName(C.DataStore.FACES, faceId, "-display.png"))
+
+  def hasFaceImage(faceId: String): Boolean = Files.exists(storedFaceImage(faceId))
 
   /** What a file of the context repository is called in every kind of store */
   def storedName(kind: String, id: String, suffix: String = ""): String =
@@ -764,8 +757,8 @@ class TestContext(val testApp: Altitude) {
   }
 
   /**
-   * A Face of the person in the asset with a known embedding, for recognition tests; `withFiles` also writes its four images to
-   * the file store, as an import would
+   * A Face of the person in the asset with a known embedding, for recognition tests; `withFiles` also writes its image to the
+   * file store, as an import would
    */
   def addTestFace(
       person: Person,
@@ -795,24 +788,15 @@ class TestContext(val testApp: Altitude) {
       asset,
       person
     )
-    if (withFiles) testApp.service.fileStore.addFaces(List((face, randomFaceImages(generateRandomImagBytesGray()))))
+    if (withFiles) testApp.service.fileStore.addFaces(List((face, generateRandomImagBytesBgr())))
     face
   }
-
-  private def randomFaceImages(alignedImageGs: Array[Byte]): FaceImages = FaceImages(
-    image = generateRandomImagBytesBgr(),
-    alignedImageGs = alignedImageGs,
-    alignedImage = generateRandomImagBytesBgr(),
-    displayImage = generateRandomImagBytesBgr()
-  )
 
   def addTestFacesAndAssets(people: List[Person], assetCount: Int): Unit =
     addFacesOnNewAssets(people, assetCount, isTriaged = false)
 
   private def addFacesOnNewAssets(people: List[Person], assetCount: Int, isTriaged: Boolean): Unit = {
     require(people.count(_.id.isEmpty) == 0, "Person must have an ID for a mock face to be added")
-
-    val randomGrImage = generateRandomImagBytesGray()
 
     for (idx <- 1 to assetCount) {
       val asset: Asset = persistAsset(isTriaged = isTriaged)
@@ -835,7 +819,7 @@ class TestContext(val testApp: Altitude) {
           )
 
           val persistedFace = testApp.service.person.addFace(face, asset, person)
-          testApp.service.fileStore.addFaces(List((persistedFace, randomFaceImages(randomGrImage))))
+          testApp.service.fileStore.addFaces(List((persistedFace, generateRandomImagBytesBgr())))
       }
     }
   }

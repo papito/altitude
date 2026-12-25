@@ -11,8 +11,6 @@ import altitude.core.Validators
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.Face
-import altitude.core.models.FaceImage
-import altitude.core.models.FaceImages
 import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
 import altitude.core.service.filestore.FileStoreService.deleteEach
@@ -106,20 +104,13 @@ trait FileStoreService:
       }
     }
 
-  /** Stores the four images of each Face under its ID, some of them perhaps where that fails (`FaceRecognitionService.withImages`) */
-  final def addFaces(faces: List[(Face, FaceImages)]): Unit =
-    outsideTransaction {
-      storeFaceImages(
-        for (face, images) <- faces; kind <- FaceImage.values yield faceImageOf(face.persistedId, kind) -> images.of(kind))
-    }
+  /** Stores the image of each Face under its ID, some of them perhaps where that fails (`FaceRecognitionService.withImages`) */
+  final def addFaces(faces: List[(Face, Array[Byte])]): Unit =
+    outsideTransaction(storeFaceImages(faces.map((face, image) => faceImageOf(face.persistedId) -> image)))
 
-  final def getDisplayFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.Display)
-  final def getAlignedGreyscaleFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.AlignedGreyscale)
-  final def getDetectedFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.Detected)
-  final def getAlignedFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.Aligned)
+  final def getDisplayFaceById(faceId: String): MimedFaceData = MimedFaceData(read(faceImageOf(faceId)))
 
-  final def purgeFaceById(id: String): Unit =
-    outsideTransaction(deleteEach(FaceImage.values)(kind => delete(faceImageOf(id, kind))))
+  final def purgeFaceById(id: String): Unit = outsideTransaction(delete(faceImageOf(id)))
 
   protected def storeOriginal(name: String, assetWithData: AssetWithData): Unit
   protected def storeImage(name: String, data: Array[Byte]): Unit
@@ -133,9 +124,8 @@ trait FileStoreService:
   final protected def nameOf(kind: String, id: String, suffix: String = ""): String =
     s"${RequestContext.getRepository.persistedId}/$kind/${id.take(2)}/$id$suffix"
 
-  private def faceImageOf(faceId: String, kind: FaceImage): String = nameOf(C.DataStore.FACES, faceId, kind.suffix)
-
-  private def faceImage(faceId: String, kind: FaceImage): MimedFaceData = MimedFaceData(read(faceImageOf(faceId, kind)))
+  private def faceImageOf(faceId: String): String =
+    nameOf(C.DataStore.FACES, faceId, s"-display.${MimedFaceData.FILE_EXTENSION}")
 
   final protected def outsideTransaction(change: => Unit): Unit =
     if RequestContext.conn.value.isDefined then
