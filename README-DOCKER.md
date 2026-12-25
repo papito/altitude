@@ -370,7 +370,7 @@ the second:
 
 ```sh
 docker compose exec altitude ls -l /data/db
-docker compose exec altitude rm /data/db/altitude-v2-2026-12-24-1402.db
+docker compose exec altitude rm /data/db/altitude-v1-2026-12-24-1402.db
 ```
 
 ### If the upgrade stops
@@ -409,7 +409,7 @@ On SQLite:
    copy in the first command:
 
    ```sh
-   docker compose run --rm --entrypoint cp altitude /data/db/altitude-v2-2026-12-24-1402.db /data/db/altitude.db
+   docker compose run --rm --entrypoint cp altitude /data/db/altitude-v1-2026-12-24-1402.db /data/db/altitude.db
    docker compose run --rm --entrypoint rm altitude -f /data/db/altitude.db-wal /data/db/altitude.db-shm
    ```
 

@@ -26,7 +26,7 @@ object TestMigrations {
   private val BATCH_SIZE = 2
 
   /**
-   * Version 3 has a script, then a data step. Version 4 has a data step that writes a file for each item, then a script.
+   * Version 2 has a script, then a data step. Version 3 has a data step that writes a file for each item, then a script.
    *
    * @param items
    *   how many items each data step has. It does two in a batch, and its position is the number of the last one done.
@@ -35,14 +35,14 @@ object TestMigrations {
    *   step down or holds it there, or throw, as if the step failed or the server stopped at that batch.
    */
   def versions(items: Int = 5, beforeSave: (String, Batch) => Batch = (_, batch) => batch): List[MigrationVersion] = {
-    require(Altitude.SCHEMA_VERSION == 2, "The test's versions are the two after the app's: renumber them and their scripts")
+    require(Altitude.SCHEMA_VERSION == 1, "The test's versions are the two after the app's: renumber them and their scripts")
 
     def dataStep(key: String, message: StepMessage)(work: (StepContext, Int) => Unit): DataStep =
       DataStep(key, message, new ItemWork(key, items, beforeSave, work))
 
     List(
       MigrationVersion(
-        3,
+        2,
         List(
           ScriptStep("add-log", StepMessage("Add a change log")),
           dataStep("log-items", StepMessage("Add every photo to the change log", Some("This step reads every photo.")))(
@@ -50,7 +50,7 @@ object TestMigrations {
         )
       ),
       MigrationVersion(
-        4,
+        3,
         List(
           dataStep("write-files", StepMessage("Write a details file for every photo")) {
             (context, item) =>
@@ -64,7 +64,7 @@ object TestMigrations {
     )
   }
 
-  /** The file that version 4 writes for an item */
+  /** The file that version 3 writes for an item */
   def fileOf(filesDir: Path, item: Int): Path = filesDir.resolve("step-files").resolve(s"$item.txt")
 
   private class ItemWork(key: String, items: Int, beforeSave: (String, Batch) => Batch, work: (StepContext, Int) => Unit)

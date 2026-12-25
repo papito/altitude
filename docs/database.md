@@ -8,7 +8,7 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 
 - **Never add a migration or raise the schema version.** A schema change edits the original `CREATE` statements in both
   `altitude/resources/migrations/postgres/all.sql` and `sqlite/all.sql`. The registry of versions (`Migrations.VERSIONS`)
-  stays empty, which keeps `Altitude.schemaVersion` at 2, and a database is recreated from scratch (**Schema
+  stays empty, which keeps `Altitude.schemaVersion` at 1, and a database is recreated from scratch (**Schema
   migrations**).
 - **Put `repository_id = ?` in every hand-written statement on a Library's table**, in both arms of a recursive one and
   in the `SELECT` of one that picks the rows it writes. Without it the statement reaches every Library
