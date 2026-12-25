@@ -134,10 +134,10 @@ leaves the user on the page. [Requests and a refused session](wiring.md#requests
 
 **What follows an action** is one event, `EXTERNAL_FOLDERS_CHANGED_EVENT` (`js/listeners/external-folders.js`). A new
 action announces it with `message`, with `assetsLeft` where assets left the Library, with `assetsCame` where a Restore
-brought assets back, and with `kept` where the message is a warning. The listener reads the tree at once, and where
-assets left or came back it runs the search again. New results clear the Selection, so where assets only came back and
-some are selected, the results stay as they are and the counts alone are read. A folder that went too is first taken out
-of the search, which would fail with it.
+brought assets back, with `kept` where the message is a warning, and with `pending` where it shows as information. The
+listener reads the tree at once, and where assets left or came back it runs the search again. New results clear the
+Selection, so where assets only came back and some are selected, the results stay as they are and the counts alone are
+read. A folder that went too is first taken out of the search, which would fail with it.
 
 An Admin decides by the dialogs what leaves the Library for good, so they say only what is known:
 

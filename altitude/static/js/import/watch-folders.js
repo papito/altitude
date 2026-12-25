@@ -1,5 +1,5 @@
 import { Const } from "../constants.js"
-import { showSuccessSnackBar } from "../common/snackbar.js"
+import { showInfoSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
 import { readAgain } from "../import-status.js"
 
 const LIST_ID = "watchFolderList"
@@ -22,9 +22,12 @@ export function registerWatchFolders() {
 
     document.body.addEventListener(
         Const.events.watchFoldersChanged,
-        (event) => {
-            if (event.detail?.message) {
-                showSuccessSnackBar(event.detail.message)
+        ({ detail }) => {
+            if (detail?.message) {
+                const show = detail.pending
+                    ? showInfoSnackBar
+                    : showSuccessSnackBar
+                show(detail.message)
             }
             readCards()
         },

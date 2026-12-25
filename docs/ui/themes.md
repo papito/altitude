@@ -93,9 +93,9 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 **A color scoped to a component** is a custom property that its rule declares from the tokens: `--view-tint` and
 `--view-stripe`, `--failed-image-tint` (the grey tile of an image that did not load), `--account-type-color`,
 `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the two dialog hosts, from their main action),
-`--notice-color` (a notice's glyph and edge, by its kind), `--folder-color` (an External folder's in its history),
-`--tally-color` (a tile's or a row's of Library statistics, by what it counts),
-`--button-fill`, `--chip-fill`, `--edit-slider-track`.
+`--notice-color` (a notice's glyph and edge, by its kind), `--message-color` (the same for a snackbar message),
+`--folder-color` (an External folder's in its history), `--tally-color` (a tile's or a row's of Library statistics, by
+what it counts), `--button-fill`, `--chip-fill`, `--edit-slider-track`.
 
 **A new color** is the first of these that fits:
 
@@ -150,7 +150,7 @@ their rule.
 **The only literals** in a padding, margin, gap or inset:
 
 - 0, auto, and the percentages that center or place an element.
-- Beyond the scale, the 100 px above the popover dialog with no trigger, and the 50 px above the error snackbars.
+- Beyond the scale, the 100 px above the popover dialog with no trigger.
 - The em offsets and padding of a glyph laid over an icon: a Category's +/− badge and the eye of an External folder
   (`.external-icon`).
 

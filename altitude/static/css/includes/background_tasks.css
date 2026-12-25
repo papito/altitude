@@ -105,39 +105,19 @@
     color: var(--success-color);
 }
 
+/* A message (#snackbar) covers the line, but a short one would leave the line's end showing, so the line is hidden. Opacity
+   hides it, so that it can still take the focus, as when its panel closes, and it shows while the keyboard has it there */
+body:has(#snackbar > .snackbar:not(.leaving)) .background-tasks > button:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The rest of its look is the footer panels' (core.css) */
 #backgroundTasksPanel {
     position-anchor: --background-tasks;
     position-area: top span-right;
-    width: var(--background-tasks-panel-width);
     max-width: calc(100% - var(--viewport-gap));
-    max-height: 60vh;
     margin: 0 0 var(--space-5);
-    padding: 0;
-    border: var(--border-hairline) var(--popover-border-color);
-    border-radius: var(--radius-large);
-    color: inherit;
-    background: var(--popover-background-color);
-    backdrop-filter: var(--popover-backdrop-filter);
-    box-shadow: var(--sheen-shadow), var(--float-shadow);
-}
-
-#backgroundTasksPanel:popover-open {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-}
-
-/* Less their own padding, the title and the × line up with the rows */
-#backgroundTasksPanel > .modal-toolbar {
-    padding: var(--space-5) calc(var(--space-6) - var(--space-2)) var(--space-5) calc(var(--space-6) - var(--space-5));
-    background: none;
-}
-
-#backgroundTasksPanel > ul {
-    margin: 0;
-    padding: var(--space-3) 0;
-    overflow-y: auto;
-    outline-offset: -2px;
-    list-style: none;
 }
 
 #backgroundTasksPanel li {

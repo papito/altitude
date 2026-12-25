@@ -34,7 +34,7 @@ The Edit's format, math and renderers are in [image-edits.md](../image-edits.md)
 - **Push no history entry through htmx.** `js/search-results/detail-url.js` cancels every restore of htmx's, so Back would
   change the URL and nothing else.
 - **Put a popover of Asset detail inside `#imageDetailModalContainer`.** The top layer stacks in order of entry, so one
-  outside it that was open before fullscreen lies under the host until it is shown again, as `raiseSnackbarStacks` does.
+  outside it that was open before fullscreen lies under the host until it is shown again, as `raiseSnackbar` does.
 - **Add a key in `js/global.js`**, as an event that `js/listeners/search.js` or `js/listeners/edit.js` hands on, and in
   the panel's key legend. Escape is left out of the legend on purpose, since what it does depends on what is open. Every
   page loads `global.js`, so it reads the Edit panel's state only through `js/common/edit-keys.js`, never an edit

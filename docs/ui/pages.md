@@ -321,10 +321,10 @@ What happens to a file that does not go through:
 ### Watch folders on the page
 
 An Admin's actions on a card are direct `PUT`s that swap nothing and declare `WATCH_FOLDERS_CHANGED_EVENT` with their
-message. The dialogs declare it too. The status feed's `{"watchFolders": true}` dispatches the same event with no
-message, for a change made on another page or by a scan. One listener reads the cards again on either
-(`js/import/watch-folders.js`), so an action never swaps its own card. Scan now stays enabled while the Library's files
-cannot be reached, and the server's refusal says so.
+message, and with `pending` where it shows as information. The dialogs declare it too. The status feed's
+`{"watchFolders": true}` dispatches the same event with no message, for a change made on another page or by a scan. One
+listener reads the cards again on either (`js/import/watch-folders.js`), so an action never swaps its own card. Scan now
+stays enabled while the Library's files cannot be reached, and the server's refusal says so.
 
 A card whose deletions wait for a deleted External folder says until when (`WatchFolderCard.heldUpBy`, its `.held-up`
 line). An Admin's names the External folder, its Library where that is another, and that Purge now in its history ends
