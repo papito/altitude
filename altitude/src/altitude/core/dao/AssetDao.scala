@@ -94,27 +94,48 @@ trait AssetDao extends BaseDao[Asset]:
    * operation counts its stat changes from these rows and updates exactly them. A move and a recycle change no External asset,
    * whose file says where it is and whether it is there. The others need not ask: the schema has no External asset that is
    * triaged, or in the trash and not marked for purging.
+   *
+   * An operation on live assets takes every live asset that a Stack hides with the primary that hides it, so the first four read
+   * and lock these too, in the same pass. The Trash folds no Stack, so a restore and a purge take the assets named alone. But a
+   * restore and a move out of the Trash also lock the primaries that their assets name, which they do not answer: whether an
+   * asset may come back to its Stack is read once no recycle can take the primary away any more.
    */
 
-  /** The live assets among the IDs, but the External ones ([[getExternalIds]]) */
+  /** The live assets among the IDs with those they hide, but the External ones ([[getExternalIds]]) */
   def getAssetsToRecycle(assetIds: Set[String]): List[Asset]
 
-  /** The live and recycled assets among the IDs, or only those `isRecycled` says, but the External ones ([[getExternalIds]]) */
+  /**
+   * The live assets among the IDs with those they hide, and the recycled ones among the IDs, or only those `isRecycled` says, but
+   * the External ones ([[getExternalIds]])
+   */
   def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset]
 
+  /** The live assets among the IDs with those they hide, External ones too, for what follows the files of External folders */
+  def lockLiveStacks(assetIds: Set[String]): List[Asset]
+
   /**
-   * The live External assets among the IDs: those that [[getAssetsToMove]] and [[getAssetsToRecycle]] leave. Not locked, as an
-   * asset that is External stays so for as long as it is live
+   * The live assets that name one of these, whose rows the caller has locked, as their primary, and are not among these: they
+   * came to be so while the caller waited for the locks, and a lock cannot find a row that was no match as its statement began.
+   * None on SQLite, which has one writer at a time.
+   */
+  def getHiddenMeanwhile(locked: Set[String]): Set[String]
+
+  /** The assets among the IDs with the live ones they hide, by ID alone and not locked */
+  def getIdsWithStacks(assetIds: Set[String]): Set[String]
+
+  /**
+   * The live External assets among the IDs with those they hide: what [[getAssetsToMove]] and [[getAssetsToRecycle]] leave. Not
+   * locked, as an asset that is External stays so for as long as it is live
    */
   def getExternalIds(assetIds: Set[String]): Set[String]
 
-  /** The live triaged assets among the IDs */
+  /** The live triaged assets among the IDs with those they hide */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]
 
   /** Every triaged asset, live or in the Trash */
   def getTriaged(): List[Asset]
 
-  /** The live assets among the IDs that have a capture date */
+  /** The live assets among the IDs with those they hide that have a capture date */
   def getAssetsToShift(assetIds: Set[String]): List[Asset]
 
   /** The recycled assets among the IDs */
@@ -132,7 +153,10 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def getIdsInTrash(assetIds: Set[String]): Set[String]
 
-  /** How many live assets among the IDs have a capture date and how many have none, and the earliest date; locks no row */
+  /**
+   * How many live assets among the IDs with those they hide have a capture date and how many have none, and the earliest date;
+   * locks no row
+   */
   def countDates(assetIds: Set[String]): DatesToShift
 
   /** The IDs of the assets in any of the folders, recycled or not, not locked */
@@ -168,7 +192,10 @@ trait AssetDao extends BaseDao[Asset]:
   /** The size in bytes of each of the assets' contents, and nothing else of them, as they may be all that a Library has */
   def getSizes(assetIds: Set[String]): Map[String, Long]
 
-  /** The live assets among the IDs, the triaged ones only `withTriaged`, by file name in the natural order and then by ID */
+  /**
+   * The live assets among the IDs with those they hide, the triaged ones only `withTriaged`, by file name in the natural order
+   * and then by ID
+   */
   def getExportable(assetIds: Set[String], withTriaged: Boolean): List[AssetDao.Exportable]
 
   /** The live assets that hold these contents, one each, those still being imported included */
@@ -214,9 +241,13 @@ trait AssetDao extends BaseDao[Asset]:
    * Locks the asset's row while it is marked for purging and is no Recoverable asset (`FOR UPDATE` on PostgreSQL); whether it is
    * there so. The purge's delete takes it before the people of its Faces, as a library operation locks its assets before their
    * people: an account write may hold the row, rewriting the importer records or the owner of the account's assets, marked ones
-   * included.
+   * included. The assets that still name it as their Stack's primary, in the Trash or Recoverable, are locked in the same pass,
+   * for [[leaveStackOf]] to write before the delete.
    */
   def lockPurged(assetId: String): Boolean
+
+  /** Takes the assets that name this one as their Stack's primary out of the Stack; how many rows changed */
+  def leaveStackOf(primaryId: String): Int
 
   /**
    * Locks the asset's row while its import is unfinished and not discarded (`FOR UPDATE` on PostgreSQL); whether it is there so.
@@ -251,8 +282,10 @@ trait AssetDao extends BaseDao[Asset]:
    * Puts the assets in the trash, stamped with when the recycle ran (`recycled_at`), or with none takes them out and clears the
    * stamp; how many rows changed. Both columns in one statement, so the rows are written once. The stamp is not in
    * [[altitude.core.dao.sql.tables.AssetRow]], whose comment says which statements name it.
+   *
+   * In the same write, here and in the other ways back, those `leavingStack` name no Stack's primary any more (`StackRule`).
    */
-  def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int
+  def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime], leavingStack: Set[String] = Set.empty): Int
 
   /**
    * Moves each asset's capture date by `minutes`, marks it as shifted and stamps the Date Updated. All of the assets have a date.
@@ -273,7 +306,7 @@ trait AssetDao extends BaseDao[Asset]:
    * all in one statement, as the row is written once (**Lock order**). How many rows changed. On PostgreSQL it waits for an
    * import of the asset's content whose insert has not committed, and fails on `asset_01` once that has.
    */
-  def setReturned(assetId: String, folderId: String, fileName: String): Int
+  def setReturned(assetId: String, folderId: String, fileName: String, leavingStack: Set[String] = Set.empty): Int
 
   /**
    * Takes Recoverable assets, whose rows the caller has locked ([[lockRecoverableAmong]]), out of that state as the External
@@ -282,14 +315,14 @@ trait AssetDao extends BaseDao[Asset]:
    * changed. On PostgreSQL it waits for an import of the content of one whose insert has not committed, and fails on `asset_01`
    * once that has.
    */
-  def setRestored(assetIds: Set[String]): Int
+  def setRestored(assetIds: Set[String], leavingStack: Set[String] = Set.empty): Int
 
   /**
    * Moves the assets into the folder and out of the trash, clearing the recycle stamp, in one statement: each row is written
    * once, as a second write of it in the transaction would share-lock its owner, whom an account write holds (**Lock order**).
    * How many rows changed.
    */
-  def moveTo(assetIds: Set[String], folderId: String): Int
+  def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String] = Set.empty): Int
 
   /** The owner the asset's row holds now, which an account's delete may have changed since the asset was read; None for none */
   def getOwner(assetId: String): Option[String]
@@ -365,11 +398,14 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def lockSequenceFrames(assetIds: Set[String], sequenceIds: Set[String]): List[Asset]
 
-  /**
-   * The completed, not purge-pending assets among the IDs, in the trash or not, locked in ID order: a Curation reopen locks the
-   * Picks it stamps with the frames it restores, in one pass, as a move locks them
-   */
+  /** The completed, not purge-pending assets among the IDs, in the trash or not, locked in ID order */
   def lockCompleted(assetIds: Set[String]): List[Asset]
+
+  /**
+   * [[lockCompleted]] of these assets and of the primaries that they name, in one pass: what a restore locks, and with it a
+   * Curation reopen the Picks it stamps, as a move locks them
+   */
+  def lockWithPrimaries(assetIds: Set[String]): List[Asset]
 
   /** Each Sequence's member count and first capture time, for those with members */
   def countSequenceMembers(sequenceIds: Set[String]): List[SequenceMembers]
@@ -406,7 +442,8 @@ trait AssetDao extends BaseDao[Asset]:
 
   /**
    * The completed frames out of the trash of the Sequences and among `assetIds`, locked in one pass in ID order: a resolve's set,
-   * its Picks and the frames it recycles, with the members of its Picks' Sequences
+   * its Picks and the frames it recycles, with the members of its Picks' Sequences and the assets that a frame of the set hides,
+   * which its recycle locks too
    */
   def lockLiveFrames(sequenceIds: Set[String], assetIds: Set[String] = Set.empty): List[Asset]
 
@@ -417,6 +454,26 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** Moves every member of the Sequences, but one marked for purging, to the one; how many rows changed */
   def repointSequences(fromIds: Set[String], toId: String): Int
+
+  /**
+   * Locks the assets among the IDs with every asset that names one of them as its Stack's primary, in one pass in ID order, for a
+   * write of their Stacks: in the Trash or not and the Recoverable assets too, as a restore or a return reads what they name.
+   * Which assets those are changes under the tree's turn alone, which the caller holds.
+   */
+  def lockStacks(assetIds: Set[String]): List[Asset]
+
+  /**
+   * Has each asset name the primary given, or none, and those among `sequenceOf`, which are some of these, be in the Sequence
+   * given, or in none; how many rows changed. One statement however many they are, on rows that the caller has locked and writes
+   * nowhere else.
+   */
+  def setStackPrimaries(primaryOf: Map[String, Option[String]], sequenceOf: Map[String, Option[String]] = Map.empty): Int
+
+  /** The live assets of the primary's Stack in the order of `StackRule.order`, the primary first: itself alone with no Stack */
+  def getStack(primaryId: String): List[String]
+
+  /** How many live assets each of the primaries hides; no entry for one that hides none */
+  def countHiddenBy(primaryIds: Set[String]): Map[String, Int]
 
   /*
    * An account's assets in every Library: the only statements on `asset` with no `repository_id`, each in the

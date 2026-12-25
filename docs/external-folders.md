@@ -301,6 +301,8 @@ The checksum that the asset was made from tells its original, whatever the name 
 name and its Search document follow, and nothing is derived again. The class comment has the cases in their order. What
 they keep to:
 
+- **An asset that parts from its Stack's primary leaves the Stack**, and where the primary goes alone the next asset
+  takes its place (**Stacks**, `docs/library-operations.md`).
 - **A new file says by itself that it was moved. A copy that was there before does not**, so it takes the asset only
   once the original is surely gone: a program may delete a file and save it anew.
 - **A rewritten file stays its asset's, whatever copy there is of what it was**, as the path says so. The asset goes to

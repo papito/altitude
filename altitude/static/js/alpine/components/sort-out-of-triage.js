@@ -35,7 +35,8 @@ export function sortOutOfTriage() {
          */
         get label() {
             if (this.pickedCount > 0) {
-                return `Move ${this.pickedCount} selected out of Triage`
+                const { shortLabel } = Alpine.store(Const.state.selectedAssets)
+                return `Move ${shortLabel} selected out of Triage`
             }
 
             const { allLabel } = Alpine.store(Const.state.selectedAssets)
@@ -45,13 +46,13 @@ export function sortOutOfTriage() {
                 : `Move all ${allLabel} out of Triage`
         },
 
-        /** How many it offers to move, where a narrow pane leaves room for a number alone */
+        /** How many it offers to move, with what the picked Stacks hide ("1 +4"), where a narrow pane leaves room for a number alone */
         get countLabel() {
             const selectedAssets = Alpine.store(Const.state.selectedAssets)
 
             return selectedAssets.isEmpty
                 ? Alpine.store(Const.state.resultsTotal).label
-                : selectedAssets.countLabel
+                : selectedAssets.shortLabel
         },
 
         /**

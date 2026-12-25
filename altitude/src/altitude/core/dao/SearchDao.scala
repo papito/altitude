@@ -38,11 +38,17 @@ trait SearchDao:
    */
   def rankingFor(query: SearchQuery, ranking: DescribeRanking): DescribeRanking
 
-  /** Exact, without reading any asset */
+  /** Exact, without reading any asset, and without the assets that a Stack hides ([[countHidden]]) */
   def count(query: SearchQuery): Int
 
   /** How many of the matches [[count]] counts are External assets */
   def countExternal(query: SearchQuery): Int
+
+  /**
+   * How many live assets the matches hide in their Stacks, or how many External ones, or only how many that `among` finds: none
+   * of them is a match itself
+   */
+  def countHidden(query: SearchQuery, among: Option[SearchQuery] = None, externalOnly: Boolean = false): Int
 
   /** Up to the query's cap; one past the cap means more */
   def cappedCount(query: SearchQuery): Int

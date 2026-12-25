@@ -347,9 +347,9 @@ import altitude.core.models.WatchFolderSpec
     /**
      * Setup:
      *
-     * A Library with two assets in Triage and one recycled from it, and one with an asset in Triage and an override that keeps
-     * Triage on. An Admin opens Library overrides in the first, then Defaults, before and after that one asset comes to follow
-     * them too.
+     * A Library with two assets in Triage, one hidden by the other in a Stack, and one recycled from it, and one with an asset in
+     * Triage and an override that keeps Triage on. An Admin opens Library overrides in the first, then Defaults, before and after
+     * that one asset comes to follow them too.
      *
      * Assertions:
      *
@@ -371,6 +371,7 @@ import altitude.core.models.WatchFolderSpec
     val mine = inTriage(library, 3)
     RequestContext.repository.withValue(Some(library)) {
       testApp.service.library.recycleAssets(Set(mine.last.persistedId)): Unit
+      testApp.service.stack.stack(mine.take(2).map(_.persistedId)): Unit
     }
     inTriage(other, 1): Unit
 

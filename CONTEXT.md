@@ -406,7 +406,8 @@ _Avoid_: Header, Banner, Scope bar.
 **Selection**:
 The assets a Batch op acts on, in one of two forms: the assets picked in the
 grid, or, after Select all, everything the results hold, shown in the grid or
-not, but its Exclusions. A new search clears it.
+not, but its Exclusions. A new search clears it. A Batch op on a Stack's primary
+takes the assets that it hides too.
 _Avoid_: Batch as a noun for the assets (the op is a Batch op), Result set,
 Marked, Checked.
 
@@ -431,7 +432,8 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
 Add to location, Remove from location, Date shift and Export; in Triage, Sort and
-Curate Selected too; in the Trash, Purge and Restore. After Select all every Batch op is
+Curate Selected too; in the Trash, Purge and Restore. Stack and Unstack are Batch
+ops of picked assets alone. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
 own, are confirmed, though another may open a dialog to choose its target,
@@ -852,7 +854,23 @@ An image is in at most one Sequence, and a Sequence ends when its last image
 leaves triage or is purged. A kept frame leaves its Sequence when the
 Curation set resolved holds all of that Sequence's frames still out of the
 trash, and a Sequence also ends when its last frame leaves that way.
-_Avoid_: Batch (a Batch op is the Selection's), Burst, Stack, Group, Series.
+_Avoid_: Batch (a Batch op is the Selection's), Burst, Stack (which a person makes), Group, Series.
+
+**Stack**:
+Assets that a person put together so that the results show one of them, the
+**Primary**, for all. They are in one folder, and all in Triage or all out of it.
+An asset is in at most one Stack. A Batch op on the primary takes every asset of
+the Stack. The Trash shows each asset by itself, and a restore puts the Stack
+back together.
+_Avoid_: Set (a Curation set is the frames being compared), Group, Burst,
+Collection.
+
+**Primary**:
+The asset that stands for its Stack in the results. The others are **hidden** by
+it, but where a search finds one of them and not the primary: that one is then
+shown itself. All of them, the Primary too, are the Stack's **members**.
+_Avoid_: Cover (a Person's), Main, Top, Key photo; Child, Duplicate for a hidden
+asset.
 
 **Scene embedding**:
 A vector a vision model computes over a whole still image, describing its

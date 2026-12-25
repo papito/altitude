@@ -2,7 +2,8 @@ package altitude.core.models
 
 /**
  * What the Detail panel shows of an asset, read in one snapshot. `faces` leaves out bad matches; `folderPath` runs from the top
- * down to the asset's own folder (empty for the root or triage); `curationSetSize` is set when its Sequence has a Curation set.
+ * down to the asset's own folder (empty for the root or triage); `curationSetSize` is set when its Sequence has a Curation set,
+ * and `stack` when it is in a Stack.
  */
 case class DetailPanelData(
     asset: Asset,
@@ -10,4 +11,5 @@ case class DetailPanelData(
     folderPath: List[Folder],
     albums: List[Album],
     locations: List[Location],
-    curationSetSize: Option[Int])
+    curationSetSize: Option[Int],
+    stack: Option[Stack])

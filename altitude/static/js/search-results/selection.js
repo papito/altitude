@@ -7,6 +7,7 @@ import {
     thumbnailOf,
     thumbnailsOf,
 } from "./cells.js"
+import { hiddenBy } from "./stack-badges.js"
 
 /**
  * SELECTION
@@ -49,6 +50,9 @@ export function createSelectedAssetsStore() {
         // The Exclusions' asset IDs, none outside the all state
         exclusions: new Set(),
 
+        // How many assets each picked one hides in its Stack, noted as its cell is painted: the cell may be folded away later
+        hidden: new Map(),
+
         // Whether the Selection is being dragged as a batch, which dims its thumbnails
         dragging: false,
 
@@ -62,6 +66,14 @@ export function createSelectedAssetsStore() {
         /** How many assets are picked, as `toArray` holds them: 0 in the all state, which `isEmpty` tells from nothing */
         get size() {
             return this.ids.size
+        },
+
+        /** How many more assets the Stacks of the picked ones hold, which an op on these takes too: 0 in the all state */
+        get hiddenCount() {
+            return this.toArray().reduce(
+                (count, id) => count + (this.hidden.get(id) ?? 0),
+                0,
+            )
         },
 
         get excludedCount() {
@@ -94,7 +106,11 @@ export function createSelectedAssetsStore() {
 
         get label() {
             if (!this.isAll) {
-                return `${this.size} selected`
+                const more =
+                    this.hiddenCount > 0
+                        ? `, ${this.hiddenCount} more in stacks`
+                        : ""
+                return `${this.size} selected${more}`
             }
             const except =
                 this.excludedCount > 0 ? ` except ${this.excludedCount}` : ""
@@ -119,6 +135,13 @@ export function createSelectedAssetsStore() {
 
             const { count, isCapped } = resultsTotal()
             return totalLabel(count - this.excludedCount, isCapped)
+        },
+
+        /** `countLabel`, with what the picked Stacks hide where they do: "3 +12" */
+        get shortLabel() {
+            return this.hiddenCount > 0
+                ? `${this.countLabel} +${this.hiddenCount}`
+                : this.countLabel
         },
 
         contains(id) {
@@ -281,6 +304,9 @@ function paintGrid(store) {
 function paintThumbnail(store, thumbnailEl) {
     const { assetId } = thumbnailEl.dataset
     const selected = store.contains(assetId)
+    if (selected && !store.isAll) {
+        store.hidden.set(assetId, hiddenBy(thumbnailEl))
+    }
     thumbnailEl.classList.toggle(SELECTED_CLASS, selected)
     thumbnailEl.classList.toggle(EXCLUDED_CLASS, store.excludes(assetId))
     thumbnailEl.classList.toggle(DRAGGED_CLASS, selected && store.dragging)

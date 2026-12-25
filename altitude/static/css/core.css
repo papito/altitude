@@ -2101,6 +2101,12 @@ img[data-app-image-failed] {
     color: var(--theme-accent);
 }
 
+/* The place of the shown asset in its Stack */
+.toolbar-toggle .position {
+    margin-left: var(--space-3);
+    font-size: var(--font-size-base);
+}
+
 /* The Edit toggle on an asset no Edit may change: dimmed, and focusable (`aria-disabled`) so its title can say why */
 .toolbar-toggle:is(:disabled, [aria-disabled="true"]) {
     color: hsl(from var(--theme-neutral-3) h s l / 0.4);
