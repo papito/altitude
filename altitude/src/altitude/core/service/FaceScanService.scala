@@ -56,7 +56,7 @@ object FaceScanService:
  * import completes that began while People was off. It stops as People is turned off, and the next one goes on from there.
  *
  * It shares the import's threads, whose face detectors it uses, and like an import detects several assets at once and matches
- * their faces to people one asset at a time.
+ * their faces to people one asset at a time. A server with Import off looks for none, so that no detector is loaded.
  */
 class FaceScanService(app: Altitude):
   import FaceScanService.Outcome
@@ -101,7 +101,7 @@ class FaceScanService(app: Altitude):
     if !isIdle then
       logger.warn(s"Face scans still under way after $timeout are left as they are: ${underWay.keySet.asScala.mkString(", ")}")
 
-  private def isOn: Boolean = app.settings.library.has(Feature.People)
+  private def isOn: Boolean = app.isImportEnabled && app.settings.library.has(Feature.People)
 
   private def scanAsAsked(repositoryId: String): Unit =
     while

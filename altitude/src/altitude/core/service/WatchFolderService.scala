@@ -523,7 +523,7 @@ class WatchFolderService(val app: Altitude):
     DirectoryWalk.warnOfFileNameEncoding()
     rounds.start(schedule)
 
-  /** No scan starts from here on, and a scan that is running hands no more files to the pipeline: the server is stopping */
+  /** No scan starts from here on, and one that is running hands no more files over: the server is stopping, or has Import off */
   def stop(): Unit = rounds.stop()
 
   /** Scans every Watch folder of every Library that is not paused; the scans run on, each on its own */

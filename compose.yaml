@@ -30,6 +30,7 @@ services:
       # With no value, a variable is passed only when .env (or the shell) sets it, never empty
       ALTITUDE_LOG_FORMAT:
       ALTITUDE_LOG_LEVEL:
+      ALTITUDE_IMPORT_ENABLED:
       ALTITUDE_IMPORT_PARALLELISM_MAX:
     volumes:
       # The Data directory: the database, the files of every Library on This server, the uploads not yet imported. A

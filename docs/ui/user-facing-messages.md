@@ -1353,6 +1353,12 @@ Paused by an Admin, with no reason stored:
 
 > Scanning is paused.
 
+On a server with Import off (`import.enabled`), in place of all of these, where a Removal hold says nothing under its lists:
+
+> Import is turned off on this server, so this folder isn’t scanned.
+
+Its buttons are those of its own state, with Scan now disabled. The form that adds one says "Import is turned off on this server, so this folder won’t be scanned." in place of its first notice.
+
 Then the details. Scanned shows {time} alone, with no "then every …".
 
 **Buttons:** Scan now (disabled) · Resume · Retry reading · History · Edit…

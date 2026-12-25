@@ -83,6 +83,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new RecoverableAssetTests(testApp),
     new ExternalFolderReturnTests(testApp),
     new ExternalFolderPurgeTests(testApp),
+    new ImportOffTests(testApp),
     new ExternalFolderRestoreTests(testApp),
     new ExternalFolderHistoryTests(testApp),
     new ExternalFolderHistoryReadTests(testApp),

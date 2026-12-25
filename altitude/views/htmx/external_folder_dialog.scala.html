@@ -1,5 +1,6 @@
 @import java.time.LocalDateTime
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.ExternalFolderOverview
@@ -24,6 +25,7 @@
 
 @files = @{ overview.files }
 @isPaused = @{ overview.status == ExternalFolderStatus.Paused }
+@isImportOff = @{ !App.altitude.isImportEnabled }
 @named = @{ ujson.write(ujson.Obj(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> externalFolder.persistedId)) }
 @count(n: Int) = @{ Util.count(n) }
 
@@ -40,7 +42,7 @@
 
 @band = {
 @action(Urls.ExternalFolder.scan, "Scan now", isDisabled = isPaused || overview.status == ExternalFolderStatus.Scanning)
-@if(isPaused) {@action(Urls.ExternalFolder.resume, "Resume")} else {@action(Urls.ExternalFolder.pause, "Pause")}
+@if(externalFolder.isPaused) {@action(Urls.ExternalFolder.resume, "Resume")} else {@action(Urls.ExternalFolder.pause, "Pause")}
 @if(files.failed + files.unsupported > 0) {@action(Urls.ExternalFolder.retry, "Retry reading")}
 @opens(Urls.ExternalFolder.historyDialog, "History")
 @opens(Urls.ExternalFolder.editDialog, "Edit…")
@@ -130,7 +132,7 @@
     </div>
     @if(hold.firstGone.nonEmpty) {@fileList("Missing files", hold.firstGone, hold.assets + hold.otherFiles)}
     @if(hold.firstChanged.nonEmpty) {@fileList("Changed images", hold.firstChanged, hold.changed)}
-    @if(!canDecide) {<p>@if(isPaused) {Resume scanning to decide how to handle these changes.} else {You can decide how to handle these changes once the directory is accessible again.}</p>}
+    @if(!canDecide && !isImportOff) {<p>@if(isPaused) {Resume scanning to decide how to handle these changes.} else {You can decide how to handle these changes once the directory is accessible again.}</p>}
     <div class="actions">
         @if(hold.assets > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, "Remove assets…", color = "error", isDisabled = !canDecide)}
         @if(hold.assets == 0 && hold.otherFiles > 0) {@opens(Urls.ExternalFolder.removeGoneDialog, "Forget files…", color = "warning", isDisabled = !canDecide)}
@@ -199,6 +201,7 @@
         @for(removed <- outcome) {@outcomeOf(removed)}
 
         @{ overview.status match {
+          case _ if isImportOff => <p>Import is turned off on this server, so this folder isn’t scanned.</p>
           case ExternalFolderStatus.Paused => {
             <p>{externalFolder.statusReason.fold(
               "Scanning is paused.")(

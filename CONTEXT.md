@@ -127,7 +127,8 @@ found files, or one scan of an External folder that found new ones. Its files
 land in Triage, or skip it: sorted into one chosen folder, or, when the Import
 keeps their folder structure, into folders that mirror it, as an External
 folder's always are. In a Library with Triage off, those with no folder
-chosen land in the root folder.
+chosen land in the root folder. A server can have Import off in its config: then
+no Library takes any Imports, and External folders show as paused.
 _Avoid_: Batch (a Batch op is the Selection's), Job, Run, Upload when referring
 to the record.
 

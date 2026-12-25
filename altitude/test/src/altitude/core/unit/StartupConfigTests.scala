@@ -256,11 +256,11 @@ import altitude.core.util.ImportParallelism
     /**
      * Setup:
      *
-     * The ten variables that set a config key, each given a value unlike the key's default, with no config file.
+     * The eleven variables that set a config key, each given a value unlike the key's default, with no config file.
      *
      * Assertions:
      *
-     * Each key reads its variable's value, the port, the flag and the cap in their own types.
+     * Each key reads its variable's value, the port, the flags and the cap in their own types.
      *
      * Edge cases:
      *
@@ -276,6 +276,7 @@ import altitude.core.util.ImportParallelism
       "ALTITUDE_DB_POSTGRES_URL" -> "jdbc:postgresql://postgres/photos",
       "ALTITUDE_DB_POSTGRES_USER" -> "photos",
       "ALTITUDE_DB_POSTGRES_PASSWORD" -> "s3cret",
+      "ALTITUDE_IMPORT_ENABLED" -> "false",
       "ALTITUDE_IMPORT_PARALLELISM_MAX" -> "3",
       "ALTITUDE_MODELS_DIR" -> "/models",
       "ALTITUDE_ENV" -> "prod",
@@ -294,6 +295,7 @@ import altitude.core.util.ImportParallelism
         config.getString(Const.Conf.POSTGRES_URL) shouldBe "jdbc:postgresql://postgres/photos"
         config.getString(Const.Conf.POSTGRES_USER) shouldBe "photos"
         config.getString(Const.Conf.POSTGRES_PASSWORD) shouldBe "s3cret"
+        config.getBoolean(Const.Conf.IMPORT_ENABLED) shouldBe false
         config.getInt(Const.Conf.IMPORT_PARALLELISM_MAX) shouldBe 3
         ImportParallelism.configuredCap(config) shouldBe 3
         config.getString(Const.Conf.MODELS_DIR) shouldBe "/models"
@@ -311,6 +313,7 @@ import altitude.core.util.ImportParallelism
           Const.Conf.POSTGRES_URL,
           Const.Conf.POSTGRES_USER,
           Const.Conf.POSTGRES_PASSWORD,
+          Const.Conf.IMPORT_ENABLED,
           Const.Conf.IMPORT_PARALLELISM_MAX
         )
         config.entrySet.size shouldBe plain.entrySet.size

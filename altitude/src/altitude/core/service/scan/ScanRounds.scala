@@ -41,11 +41,12 @@ class ScanRounds(named: String, setting: String, interval: () => FiniteDuration,
 
   def isStopping: Boolean = stopping.get
 
-  /** Runs the first round immediately to catch up on changes while the server was down. */
+  /** Runs the first round immediately to catch up on changes while the server was down. Does nothing once stopped. */
   def start(schedule: ScanRounds.Schedule): Unit =
-    scheduled.set(Some(schedule))
-    logger.info(s"Scanning the ${named}s, now and then every ${Util.minutesText(interval().toMinutes.toInt)} ($setting)")
-    tick(schedule)
+    if !isStopping then
+      scheduled.set(Some(schedule))
+      logger.info(s"Scanning the ${named}s, now and then every ${Util.minutesText(interval().toMinutes.toInt)} ($setting)")
+      tick(schedule)
 
   private def tick(schedule: ScanRounds.Schedule): Unit =
     if !isStopping then

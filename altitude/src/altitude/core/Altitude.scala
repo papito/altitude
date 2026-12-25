@@ -91,6 +91,7 @@ import altitude.core.transactions.TransactionManager
 import altitude.core.util.DescribeEmbedder
 import altitude.core.util.ImportParallelism
 import altitude.core.util.ModelFiles
+import altitude.core.util.NoSceneEmbedder
 import altitude.core.util.OnnxDescribeEmbedder
 import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
@@ -140,6 +141,14 @@ class Altitude(
 
   /** Whether the session cookie is `Secure` (`server.secure_cookies`); off only for plain HTTP on a LAN or VPN address */
   final val secureCookies: Boolean = config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
+
+  /**
+   * Whether the server imports (`import.enabled`). With Import off nothing is uploaded, no directory is scanned, no faces are
+   * looked for, and no model for any of it is loaded. Only a test changes it once the server has started.
+   */
+  @volatile var isImportEnabled: Boolean = config.getBoolean(Const.Conf.IMPORT_ENABLED)
+  if !isImportEnabled then
+    logger.info(s"Import is off (${Const.Conf.IMPORT_ENABLED}): there are no uploads, and no folder on this server is scanned")
 
   private val sqlExplainer: Option[SqlExplainer] =
     Option.when(Environment.devSwitch(config, Const.Conf.DEV_SQL_EXPLAIN)) {
@@ -238,7 +247,7 @@ class Altitude(
         () => NativeLibraries.touchInUse())(actorSystem.executionContext)
   }
 
-  final val sceneEmbedder: SceneEmbedder = newSceneEmbedder(models)
+  final val sceneEmbedder: SceneEmbedder = if isImportEnabled then newSceneEmbedder(models) else NoSceneEmbedder
 
   /** Building it loads nothing: the first description opens the text tower, so an import never loads it. */
   final val describeEmbedder: DescribeEmbedder = newDescribeEmbedder(models)
@@ -384,6 +393,11 @@ class Altitude(
   }
 
   service.staging.clear()
+
+  // Stopped before their start, so that whatever asks for a scan gets none
+  if !isImportEnabled then
+    service.watchFolder.stop()
+    service.externalFolder.stop()
 
   def setIsInitializedState(): Unit =
     this.isInitialized = service.system.readMetadata.isInitialized
@@ -544,6 +558,7 @@ object Altitude:
     serverHostOf(config)
     serverPortOf(config)
     config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
+    config.getBoolean(Const.Conf.IMPORT_ENABLED)
     ImportParallelism.requireValidCap(config)
     if config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.SQLITE then ensureSqliteDir(sqliteFileOf(config).getParent)
     config

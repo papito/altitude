@@ -697,13 +697,13 @@ class ExternalFolderService(val app: Altitude):
       }
 
   /**
-   * The one place that says what status an External folder has. A pause comes first, since a status reason is the pause's while
-   * there is one, and otherwise why the last scan found the directory unavailable. A Removal hold waits for an Admin, or for the
-   * files, whether or not a scan is under way. A scan under way says nothing of the first two: it clears the reason once it has
-   * walked the directory, and only then does it read files.
+   * The one place that says what status an External folder has. All are paused with Import off. A pause comes first, since a
+   * status reason is the pause's while there is one, and otherwise why the last scan found the directory unavailable. A Removal
+   * hold waits for an Admin, or for the files, whether or not a scan is under way. A scan under way says nothing of the first
+   * two: it clears the reason once it has walked the directory, and only then does it read files.
    */
   private def statusOf(externalFolder: ExternalFolder): ExternalFolderStatus =
-    if externalFolder.isPaused then ExternalFolderStatus.Paused
+    if externalFolder.isPaused || !app.isImportEnabled then ExternalFolderStatus.Paused
     else if externalFolder.isUnavailable then ExternalFolderStatus.Unavailable
     else if externalFolder.heldUpTo.isDefined then ExternalFolderStatus.OnHold
     else if rounds.scanning.contains(externalFolder.persistedId) then ExternalFolderStatus.Scanning
@@ -829,7 +829,7 @@ class ExternalFolderService(val app: Altitude):
 
   /**
    * No directory is watched and no scan starts from here on, and a scan that is running hands no more files to the pipeline: the
-   * server is stopping
+   * server is stopping, or has Import off
    */
   def stop(): Unit =
     watchers.stop()
@@ -888,7 +888,7 @@ class ExternalFolderService(val app: Altitude):
    * before it has left something to find, where it would else wait for the next round.
    */
   def scanNow(id: String): Future[ScanResult] =
-    if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
+    if statusOf(getById(id)) == ExternalFolderStatus.Paused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
     app.service.fileStores.refuseUnreachable(RequestContext.getRepository)
     scanAndLookAgain(id, Upcoming(isAskedFor = true))
 

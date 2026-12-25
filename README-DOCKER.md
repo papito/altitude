@@ -90,6 +90,17 @@ machine, cap it in `.env` (2 is the least):
 ALTITUDE_IMPORT_PARALLELISM_MAX=2
 ```
 
+Most of the memory is for imports. If nothing new comes into your Libraries, turn Import off in `.env` and run
+`docker compose up -d`:
+
+```sh
+ALTITUDE_IMPORT_ENABLED=false
+```
+
+Altitude then starts at about 300 MB, instead of 1.4 GB. Editing and exporting photos takes it to about 800 MB, and a
+search by description to about 1 GB. There is no Import page, and Watch folders and External folders are not scanned.
+No scan removes anything from your Libraries, and what changed in the folders is found once Import is on again.
+
 ## Your data, and what to back up
 
 | Docker volume | In the container | What it holds |

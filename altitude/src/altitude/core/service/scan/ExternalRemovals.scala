@@ -451,7 +451,8 @@ class ExternalRemovals(
 
   // Does an Admin's work on an External folder that can be scanned, while no scan of it runs; refused otherwise
   private def inPlaceOfScan[A](id: String)(work: FolderRead => A): A =
-    if txManager.asReadOnly(dao.getById(id)).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
+    if txManager.asReadOnly(dao.getById(id)).isPaused || !app.isImportEnabled then
+      throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
     rounds
       .inPlaceOfScan(id)(work(runs.readOf(id).getOrElse(throw dao.notFound(id))))
       .getOrElse(throw IllegalOperationException(E.EXTERNAL_FOLDER_SCANNING))

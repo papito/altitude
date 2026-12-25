@@ -19,6 +19,7 @@ import altitude.core.ValidationException
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
+import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ExternalHistoryFiles
 import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
@@ -254,7 +255,7 @@ class ExternalFolderController extends BaseController:
       scanAtOnce(id)
       val files = s"${Util.counted(retried, "file")} in ${nameOf(id)}"
       done(
-        if externalFolders.getById(id).isPaused then s"Altitude will retry $files when scanning resumes." else s"Retrying $files",
+        if showsPaused(id) then s"Altitude will retry $files when scanning resumes." else s"Retrying $files",
         isPending = true
       )
     }
@@ -542,7 +543,7 @@ class ExternalFolderController extends BaseController:
       try
         val outcome = externalFolders.restore(id)
         val stored = externalFolders.getById(id)
-        val restored = Restored(nameOf(stored), outcome, stored.isPaused)
+        val restored = Restored(nameOf(stored), outcome, showsPaused(id))
         val again = historyDialog(state, restored = Some(restored), opened = Some(entryId))
         val detail = ujson.Obj("message" -> restored.message, F.ASSETS_LEFT -> false, F.ASSETS_CAME -> outcome.restored.nonEmpty)
         dialogOutcomeResponse(again, detail)
@@ -683,6 +684,9 @@ class ExternalFolderController extends BaseController:
     catch
       case notNow: (IllegalOperationException | ObjectStoreException) =>
         logger.debug(s"External folder [$id] is not scanned: ${notNow.getMessage}")
+
+  /** Whether nothing scans it: it is paused, or the server has Import off */
+  private def showsPaused(id: String): Boolean = externalFolders.statusIfAny(id).contains(ExternalFolderStatus.Paused)
 
   /** Runs a decision on a Removal hold, or answers the dialog again where the hold is not as the Admin was shown it */
   private def deciding(id: String)(decision: => Response[String]): Response[String] =

@@ -155,7 +155,8 @@ asset's ID, below the directory's path as that is now. So no request reaches the
 ## Status and who is told
 
 `ExternalFolderService.statusOf` is the one place that works out the status. The first that holds is the answer: paused,
-unavailable, on a Removal hold, scanning, available.
+unavailable, on a Removal hold, scanning, available. On a server with Import off each is paused (**Import off**,
+`docs/runtime.md`). Ask `externalFolder.isPaused` for whether a Resume would change anything.
 
 - An edit, a pause and the removal can be asked for in every status. A paused one refuses a scan (`scanNow`) and both
   decisions on a hold. A scan that runs refuses those two as well, and an unavailable directory refuses `removeGone`.

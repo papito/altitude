@@ -31,7 +31,8 @@ terminal, shows the progress. Then open http://localhost:8080 and run Setup.
 
 Altitude needs 6 GB of memory at least, and 8 GB or more is recommended. On a small machine, cap the import threads as
 [Memory](README-DOCKER.md#memory) in the Docker guide says, with `import.parallelism.max=2` in `application.conf` or
-`ALTITUDE_IMPORT_PARALLELISM_MAX=2` in the environment.
+`ALTITUDE_IMPORT_PARALLELISM_MAX=2` in the environment. A server that takes no new photos needs far less with
+`import.enabled=false` or `ALTITUDE_IMPORT_ENABLED=false`, as the same section says.
 
 ## Linux
 

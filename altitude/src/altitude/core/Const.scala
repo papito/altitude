@@ -24,6 +24,9 @@ object Const:
 
     val FACE_DEBUG_ENABLED = "face.debug.enabled"
 
+    // Off, nothing new comes into any Library (`Altitude.isImportEnabled`)
+    val IMPORT_ENABLED = "import.enabled"
+
     // Caps the `import.parallelism` Setting, for an operator who ships a config but never logs in (`util.ImportParallelism`)
     val IMPORT_PARALLELISM_MAX = "import.parallelism.max"
 

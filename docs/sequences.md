@@ -87,7 +87,7 @@ and **Failures** (`docs/import.md`). `ImageMeasurement` defines the metrics. Wha
 |---|---|---|
 | Are | DINOv2, and SigLIP 2's image tower | SigLIP 2's text tower |
 | Embed | Every still image, at its import | The description of a Describe search |
-| Open | At the start, before the services: an import without embeddings would fall back to the hash silently | At the first description, so an import, and a server never asked for one, pay nothing |
+| Open | At the start, before the services: an import without embeddings would fall back to the hash silently. Never with Import off (**Import off**, `docs/runtime.md`) | At the first description, so an import, and a server never asked for one, pay nothing |
 | A file that fails to load | Fails the start | Fails the description, and the next one tries again |
 | Memory | Budgeted by `ImportParallelism.SCENE_MODELS_COST` | About 570 MB, which `ImportParallelism` does not budget |
 | Once closed | `SceneEmbedderClosedException` | `IllegalStateException`, for a cached description too |
