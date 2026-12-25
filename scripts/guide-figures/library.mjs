@@ -140,7 +140,7 @@ export async function setUp(url) {
     return { url, libraryId, token: tokenOf(response) }
 }
 
-/** Signs the Admin in to an Altitude that has been set up: a start signs everyone out */
+/** Signs the Admin in to an Altitude that has been set up */
 export async function signIn(url) {
     const response = await fetch(`${url}/login`, {
         method: "POST",

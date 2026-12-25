@@ -10,6 +10,7 @@ class SqliteDaos(config: Config) extends dao.Daos:
   val user: dao.UserDao = new dao.jdbc.UserDao(config) with SqliteOverrides
   val repository: dao.RepositoryDao = new dao.jdbc.RepositoryDao(config) with SqliteOverrides
   val repositoryGrant: dao.RepositoryGrantDao = new dao.jdbc.RepositoryGrantDao(config) with SqliteOverrides
+  val accountSession: dao.AccountSessionDao = new dao.jdbc.AccountSessionDao(config) with SqliteOverrides
   val auditEvent: dao.AuditEventDao = new dao.jdbc.AuditEventDao(config) with SqliteOverrides
   val asset: dao.AssetDao = new dao.jdbc.AssetDao(config) with SqliteOverrides
   val assetEdit: dao.AssetEditDao = new AssetEditDao(config)

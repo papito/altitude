@@ -14,7 +14,7 @@ import altitude.core.AltitudeActorSystem
 import altitude.core.models.Progress
 import altitude.core.models.Report
 import altitude.core.models.TaskScope
-import altitude.core.service.AccountVersions
+import altitude.core.service.AccountChanges
 import altitude.core.service.filestore.StorageState
 
 /**
@@ -44,8 +44,8 @@ object ProgressWsActor:
 
   final case class Reported(report: Report) extends AltitudeActorSystem.Command with Command
 
-  /** Closes and forgets the account's sockets in every Library: its versions changed, so its viewers may be out of date */
-  final case class CloseAllFor(userId: String, change: AccountVersions.Change) extends AltitudeActorSystem.Command with Command
+  /** Closes and forgets the account's sockets in every Library: it changed, so its viewers may be out of date */
+  final case class CloseAllFor(userId: String, change: AccountChanges.Change) extends AltitudeActorSystem.Command with Command
 
   final private case class Show(taskId: String) extends Command
 

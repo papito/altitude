@@ -15,8 +15,8 @@ object Permissions:
   given JsonCodec.ReadWriter[Permissions] = JsonCodec.readwriter[Int].bimap(_.mask, Permissions(_))
 
 /**
- * A set of [[Permission]]s as the bitmask that is stored and carried in the token. A mask with an unknown bit is refused, so a
- * stored or forged value never passes for a Permission that does not exist.
+ * A set of [[Permission]]s as the bitmask that is stored. A mask with an unknown bit is refused, so a stored value never passes
+ * for a Permission that does not exist.
  */
 final case class Permissions(mask: Int):
   require((mask & ~Permissions.KNOWN_BITS) == 0, s"Unknown Permission bits in [$mask]")

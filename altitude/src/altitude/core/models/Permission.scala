@@ -2,8 +2,8 @@ package altitude.core.models
 
 /**
  * What an account may do in a Library beyond looking, held per account and Library in a [[Permissions]] bitmask. The mask is
- * stored and carried in the login token, so a bit is never reused or renumbered; a new Permission takes the next free one. The
- * cases are in the order the UI lists them.
+ * stored, so a bit is never reused or renumbered; a new Permission takes the next free one. The cases are in the order the UI
+ * lists them.
  */
 enum Permission(val bit: Int, val label: String):
   case Import extends Permission(0, "Import")

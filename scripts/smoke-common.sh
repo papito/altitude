@@ -71,7 +71,7 @@ request() {
 # send over plain HTTP
 token_of() { sed -n 's/^[Ss]et-[Cc]ookie: auth_token=\([^;]*\);.*/\1/p' "$1" | tr -d '\r' | head -n 1; }
 
-# Signs the Admin in again: sets $token. The session key is made anew at each start, so a restart signs everyone out.
+# Signs the Admin in again: sets $token
 sign_in() {
     local status
     status="$(request "$work/body" --dump-header "$work/headers" --data-urlencode 'login=smoke' \

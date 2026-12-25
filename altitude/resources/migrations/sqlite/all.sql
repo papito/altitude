@@ -218,6 +218,22 @@ END;
 -- A Library's grants, and the cascade from a deleted Library
 CREATE INDEX repository_grant_01 ON repository_grant (repository_id);
 
+-- The logins in force: a session's row is written at the login and deleted at the logout, and a session whose row is gone is over
+CREATE TABLE account_session (
+  -- SHA-256 of the session's token in hex. The token itself is kept nowhere, so a copy of the database logs nobody in
+  token_hash CHAR(64) PRIMARY KEY,
+  account_id CHAR(36) NOT NULL REFERENCES account (id) ON DELETE CASCADE,
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TRIGGER account_session_append_only BEFORE UPDATE ON account_session BEGIN
+  SELECT RAISE(ABORT, 'account_session is append-only');
+END;
+
+-- An account's sessions, which its password change and its deactivation end, and the cascade from a deleted account
+CREATE INDEX account_session_01 ON account_session (account_id);
+
 -- Append-only account events (AuditEventType). The actor and target are snapshots of the accounts (id, name, username, email),
 -- since accounts are deleted; the actor is NULL for a failed login.
 CREATE TABLE audit_event (

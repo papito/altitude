@@ -9,7 +9,7 @@
 @import altitude.core.service.UserService.AccountTimes
 
 @* The account info dialog of the nav's account trigger. Everything but the Libraries' names and the two stored times comes
-   from the login token; each time holds its UTC text until `localTime` shows it in the viewer's zone. *@
+   from the login; each time holds its UTC text until `localTime` shows it in the viewer's zone. *@
 @(account: User, libraries: List[(Repository, Permissions)], times: AccountTimes, expiresAt: Option[Instant])
 
 @here = @{ RequestContext.getRepository }
