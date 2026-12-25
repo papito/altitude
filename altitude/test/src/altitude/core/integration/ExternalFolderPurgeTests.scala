@@ -454,11 +454,11 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For each target, an External folder with five images, the first in an album and at a Location, with a metadata value, a
-     * rendered Edit and the Faces of a named and an unnamed Person. The files of the first two are deleted and two scans remove
-     * their assets, which are Recoverable assets now, and no time passes. Purge now is confirmed and requested for the first
-     * asset; for the first three, the third a live asset; or for the External folder once it is deleted, which keeps its live
-     * assets as Recoverable assets too, so that all five are purged.
+     * For each target, an External folder with five images, the first in an album and at a Location, with a rendered Edit and the
+     * Faces of a named and an unnamed Person. The files of the first two are deleted and two scans remove their assets, which are
+     * Recoverable assets now, and no time passes. Purge now is confirmed and requested for the first asset; for the first three,
+     * the third a live asset; or for the External folder once it is deleted, which keeps its live assets as Recoverable assets
+     * too, so that all five are purged.
      *
      * Assertions:
      *
@@ -506,7 +506,7 @@ import altitude.core.util.Sha256
       afterThePurgeQueue()
       taken.filterNot(isPurged) shouldBe empty
       missingFiles(first.persistedId, faceIds) should have size (3 + faceIds.size)
-      rowsMadeOf(first.persistedId) shouldBe List(0, 0, 0)
+      rowsMadeOf(first.persistedId) shouldBe List(0, 0)
       if (!taken.contains(second)) keptOf(second.persistedId).isRecoverable shouldBe true
       if (name == "a deleted External folder") eventually(exists(archive) shouldBe false)
       else assets.getById(live.persistedId).isRecycled shouldBe false
@@ -630,12 +630,11 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with five images, the first in an album and at a Location, with a metadata value, an Edit and the Faces
-     * of a named and an unnamed Person. Its file is deleted and two scans remove its asset; then the second's file is, and two
-     * scans remove its asset too. Purge now is confirmed for the two, and for the first alone. Purge now of the two is requested
-     * with the confirmation of the first alone. Then the second's file comes back and the next scans bring its asset back, and
-     * Purge now of the two is requested with the confirmation of both. Then it is confirmed again, and requested with that
-     * confirmation.
+     * An External folder with five images, the first in an album and at a Location, with an Edit and the Faces of a named and an
+     * unnamed Person. Its file is deleted and two scans remove its asset; then the second's file is, and two scans remove its
+     * asset too. Purge now is confirmed for the two, and for the first alone. Purge now of the two is requested with the
+     * confirmation of the first alone. Then the second's file comes back and the next scans bring its asset back, and Purge now
+     * of the two is requested with the confirmation of both. Then it is confirmed again, and requested with that confirmation.
      *
      * Assertions:
      *

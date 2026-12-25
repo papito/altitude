@@ -33,7 +33,6 @@ import altitude.core.models.QueuedSequence
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.SceneModel
 import altitude.core.models.SequenceMembers
-import altitude.core.models.UserMetadata
 import altitude.core.util.JsonCodec
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
@@ -73,7 +72,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       sizeBytes = row.sizeBytes,
       extractedMetadata = getJsonFromColumn(row.extractedMetadata.orNull): ExtractedMetadata,
       publicMetadata = getJsonFromColumn(row.publicMetadata.orNull): PublicMetadata,
-      userMetadata = getJsonFromColumn(row.userMetadata.orNull): UserMetadata,
       folderId = row.folderId.fold("")(_.trim),
       externalFolderId = row.externalFolderId,
       isRecycled = row.isRecycled,
@@ -111,10 +109,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       height = rec(FieldConst.Asset.HEIGHT).asInstanceOf[Int],
       durationMs = getLongField(rec(FieldConst.Asset.DURATION_MS)),
       sizeBytes = getLongField(rec(FieldConst.Asset.SIZE_BYTES)).get,
-      // The two bulky JSON columns a hand-written read may leave out of its select (`assetWithoutBulkyMetadata`) read as empty
+      // The bulky JSON column a hand-written read may leave out of its select (`assetWithoutBulkyMetadata`) reads as empty
       extractedMetadata = getJsonFromColumn(rec.get(FieldConst.Asset.EXTRACTED_METADATA).orNull): ExtractedMetadata,
       publicMetadata = getJsonFromColumn(rec(FieldConst.Asset.PUBLIC_METADATA)): PublicMetadata,
-      userMetadata = getJsonFromColumn(rec.get(FieldConst.Asset.USER_METADATA).orNull): UserMetadata,
       // NULL for a triaged asset (in no folder), empty in the model
       folderId = Option(rec(FieldConst.Asset.FOLDER_ID)).fold("")(_.toString.trim),
       externalFolderId = Option(rec(FieldConst.Asset.EXTERNAL_FOLDER_ID)).map(_.toString),
@@ -192,17 +189,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
           editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)))
     }
 
-  override def getUserMetadata(assetId: String): UserMetadata =
-    val sql = s"""
-      SELECT ${FieldConst.Asset.USER_METADATA}
-         FROM asset
-       WHERE ${FieldConst.ID} = ?
-         AND ${FieldConst.REPO_ID} = ?
-      """
-
-    val rec = executeAndGetOne(sql, List(assetId, RequestContext.getRepository.persistedId))
-    UserMetadata.fromJson(getJsonFromColumn(rec(FieldConst.Asset.USER_METADATA)))
-
   override def add(asset: Asset): Asset =
     val sql = s"""
         INSERT INTO asset (
@@ -214,8 +200,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
              ${FieldConst.Asset.LATITUDE}, ${FieldConst.Asset.LONGITUDE},
              ${FieldConst.CREATED_AT},
              ${FieldConst.Asset.WIDTH}, ${FieldConst.Asset.HEIGHT}, ${FieldConst.Asset.AREA_SIZE}, ${FieldConst.Asset.DURATION_MS},
-             ${FieldConst.Asset.USER_METADATA}, ${FieldConst.Asset.EXTRACTED_METADATA}, ${FieldConst.Asset.PUBLIC_METADATA})
-            VALUES(?, ?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $jsonFunc, $jsonFunc, $jsonFunc)
+             ${FieldConst.Asset.EXTRACTED_METADATA}, ${FieldConst.Asset.PUBLIC_METADATA})
+            VALUES(?, ?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $jsonFunc, $jsonFunc)
     """
 
     val id = asset.id match
@@ -255,25 +241,12 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       asset.height,
       areaOf(asset),
       durationMs,
-      UserMetadata.withIds(asset.userMetadata).toJson.toString,
       asset.extractedMetadata.toJson.toString,
       asset.publicMetadata.toJson.toString
     )
 
     addRecord(sql, sqlVals)
     asset.copy(id = Some(id))
-
-  override def setUserMetadata(assetId: String, userMetadata: UserMetadata): Int =
-    val metadataWithIds = UserMetadata.withIds(userMetadata)
-
-    // A Recoverable asset's row is no asset to write (`altitude.core.dao.AssetDao`)
-    val sql = s"""
-      UPDATE asset
-         SET ${FieldConst.Asset.USER_METADATA} = $jsonFunc
-       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
-      """
-
-    updateByBySql(sql, List(metadataWithIds.toJson.toString, RequestContext.getRepository.persistedId, assetId))
 
   /** The row's columns without the bulky metadata JSON; the Scene embeddings are not among them either */
   private val assetWithoutBulkyMetadata: String = AssetRow.columnList(BulkyMetadata.Omitted)
@@ -1514,12 +1487,3 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
    */
   private def inIdOrder(test: String): String =
     s"${FieldConst.ID} IN (SELECT ${FieldConst.ID} FROM asset WHERE $test ORDER BY ${FieldConst.ID} $forNoKeyUpdate)"
-
-  def updateMetadata(assetId: String, metadata: UserMetadata, deletedFields: Set[String]): Int =
-    val existingMetadata = getUserMetadata(assetId)
-    logger.trace(s"Updating $existingMetadata with $metadata")
-    val newData = (existingMetadata.data ++ metadata.data).filterNot(m => deletedFields.contains(m._1))
-    val newMetadata = new UserMetadata(newData)
-    logger.trace(s"New metadata -> $newMetadata")
-
-    setUserMetadata(assetId, newMetadata)

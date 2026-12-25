@@ -113,8 +113,8 @@ import altitude.core.util.Util
      * can be looked up by its ID. A folder of its name can be added.
      *
      * Each of its assets is a Recoverable asset, removed when the External folder was, with its file's place as the External
-     * folder remembers it; that memory is unchanged. The asset keeps a record of its album and Location, its Faces, its Edit, its
-     * metadata value and the files of the store, and the covers of the people on it have moved off it.
+     * folder remembers it; that memory is unchanged. The asset keeps a record of its album and Location, its Faces, its Edit and
+     * the files of the store, and the covers of the people on it have moved off it.
      *
      * Once it is purged now and the purge is done, no row of it is left. The Person stays with one Face. Its Imports stay in the
      * history under its name, with the path they went to. Every file and directory is as it was.

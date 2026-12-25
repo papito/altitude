@@ -117,7 +117,7 @@ refuses every such write, in one message (`EXTERNAL_FOLDER_READ_ONLY`).
 ## What a user does with its assets
 
 What the Library itself holds of an External asset is changed as any asset's is: albums, Locations, Faces and people,
-metadata values, the Edit, a shift of its Date Taken. What its file says is not: where it is, whether it is there, and
+the Edit, a shift of its Date Taken. What its file says is not: where it is, whether it is there, and
 what it is called.
 
 - **A move and a recycle leave the External assets** in their folder, albums and Locations, take the rest, and say how
@@ -267,7 +267,7 @@ asset is **refreshed**: what an import reads off a file is read off this one (**
 
 | Of the asset | A refresh |
 |---|---|
-| ID, file name, folder, owner, importer record, time of the import; albums, Locations, metadata values; Search document | Keeps it |
+| ID, file name, folder, owner, importer record, time of the import; albums, Locations; Search document | Keeps it |
 | What is read off the file, the Preview, the bytes in the stats | Replaces it, with nothing where the file says nothing |
 | A Date Taken that a user shifted (`CaptureDateSource.Shifted`) | Keeps it. Once the shift is undone, the next refresh replaces the date with the file's, unless an earlier shift still applies |
 | The Edit | Keeps its recipe and version, works out its size on the new picture and has it rendered again. The old images are shown until then |
@@ -426,6 +426,6 @@ So it is as old as the last scan. What the page does with it is under **External
   (`Losses.asRemembered`). That knows of no volume without a remembered file, so where it finds no reason it says
   `Unknown`. Say `Undecided`, that the scans would not ask any more, only where a walk has shown it.
 - `AssetWork` counts what goes with the assets: how many are in an album, at a Location or edited, and how many named
-  people are on them. Metadata values are not counted, since no page takes one yet. A page that does has to add them.
+  people are on them.
 - A removal that keeps some files answers the dialog with which and why, and announces its success all the same
   (`dialogOutcomeResponse`).

@@ -52,9 +52,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An imported asset with an album, a Location, a metadata value, a rendered Edit and Faces of two people, an External folder
-     * with an asset, and a Watch folder. The name of an account holds a tab, a line break and a backslash. A Backup of each
-     * format is restored into a new server.
+     * An imported asset with an album, a Location, a rendered Edit and Faces of two people, an External folder with an asset, and
+     * a Watch folder. The name of an account holds a tab, a line break and a backslash. A Backup of each format is restored into
+     * a new server.
      *
      * Assertions:
      *

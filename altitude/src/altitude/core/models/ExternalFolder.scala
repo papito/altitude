@@ -269,8 +269,7 @@ case class HoldInDetail(hold: RemovalHold, reasons: List[HoldReason], limit: Int
 /**
  * What people have made of some assets in the Library, which goes with them as they leave it and comes back only with them, as
  * nothing else brings it back. `assets` is how many assets they are. Of them `inAlbums` are in an album, `atLocations` at a
- * Location, and `edited` have an Edit. `people` is how many named people have a Face on one of them. Metadata values are not
- * counted: no page takes any yet.
+ * Location, and `edited` have an Edit. `people` is how many named people have a Face on one of them.
  */
 case class AssetWork(assets: Int, inAlbums: Int, atLocations: Int, edited: Int, people: Int):
   def isNone: Boolean = inAlbums + atLocations + edited + people == 0

@@ -55,7 +55,6 @@ import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.Storage
 import altitude.core.models.User
-import altitude.core.models.UserMetadata
 import altitude.core.models.WatchFolderFile
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
@@ -174,8 +173,6 @@ object TestContext {
     "person",
     "person_distinct",
     "face",
-    "metadata_field",
-    "metadata_parameter",
     "stats",
     "search_document",
     "import",
@@ -298,7 +295,6 @@ class TestContext(val testApp: Altitude) {
       filename: String = TestContext.randomFileName,
       user: Option[User] = None,
       folder: Option[Folder] = None,
-      userMetadata: UserMetadata = UserMetadata(),
       isTriaged: Boolean = false,
       isRecycled: Boolean = false,
       originalCreatedAt: Option[LocalDateTime] = None,
@@ -326,7 +322,6 @@ class TestContext(val testApp: Altitude) {
       assetType = new AssetType(mediaType = "image", mediaSubtype = "png", mime = "image/png"),
       fileName = filename,
       checksum = TestContext.randomChecksum,
-      userMetadata = userMetadata,
       sizeBytes = TestContext.ASSET_SIZE,
       isTriaged = isTriaged,
       isRecycled = isRecycled,
@@ -345,7 +340,6 @@ class TestContext(val testApp: Altitude) {
       repository: Option[Repository] = None,
       user: Option[User] = None,
       folder: Option[Folder] = None,
-      metadata: UserMetadata = UserMetadata(),
       isTriaged: Boolean = false,
       isRecycled: Boolean = false): Asset = {
 
@@ -360,7 +354,6 @@ class TestContext(val testApp: Altitude) {
       repository = Some(persistedRepository),
       user = user,
       folder = folder,
-      userMetadata = metadata,
       isTriaged = isTriaged,
       isRecycled = isRecycled
     )

@@ -57,7 +57,6 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new ExportServiceTests(testApp),
     new ExportStreamingTests(testApp),
     new AssetPermissionTests(testApp),
-    new UserMetadataServiceTests(testApp),
     new FaceDetectionTests(testApp),
     new FaceRecognitionServiceTests(testApp),
     new FaceScanServiceTests(testApp),

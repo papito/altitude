@@ -25,7 +25,6 @@ import altitude.core.dao.sql.tables.BulkyMetadata
 import altitude.core.dao.sql.tables.FaceRow
 import altitude.core.dao.sql.tables.LocationAssetRow
 import altitude.core.dao.sql.tables.LocationRow
-import altitude.core.dao.sql.tables.MetadataParameterRow
 import altitude.core.dao.sql.tables.PersonRow
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
@@ -36,7 +35,6 @@ import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.DescribedPart
 import altitude.core.util.DescribeRanking
-import altitude.core.util.NameKey
 import altitude.core.util.PeopleMatch
 import altitude.core.util.ResolvedSearchGroup
 import altitude.core.util.ResolvedSearchTerm
@@ -103,7 +101,6 @@ object SearchQueries:
         asset => importedFilter(engine, asset, query.importedRange.get, ZoneId.systemDefault))
       .filterIf(query.folderIds.nonEmpty)(asset => folderFilter(engine, asset, query.folderIds))
       .filterIf(query.isText)(asset => textFilter(engine, asset, query.requireResolvedText))
-      .filterIf(query.hasMetadataFilters)(asset => metadataFilter(engine, asset, query, repositoryId))
       .filterIf(query.personIds.nonEmpty)(asset => peopleFilter(engine, asset, query.personIds, query.peopleMatch))
       .filterIf(query.albumIds.nonEmpty)(asset => albumFilter(engine, asset, query.albumIds))
       .filterIf(query.locationIds.nonEmpty)(asset => locationFilter(engine, asset, query.locationIds))
@@ -1319,7 +1316,7 @@ object SearchQueries:
   /** The asset columns a page selects, in [[AssetRow]]'s order, so a row reads back positionally */
   private val assetColumns: SqlStr = SqlStr.raw(AssetRow.columnList())
 
-  /** [[assetColumns]] with the bulky metadata JSON read as NULL, for a page that shows neither (a Describe search's) */
+  /** [[assetColumns]] with the bulky metadata JSON read as NULL, for a page that does not show it (a Describe search's) */
   private val assetColumnsWithoutBulkyMetadata: SqlStr = SqlStr.raw(AssetRow.columnList(BulkyMetadata.AsNull))
 
   /**
@@ -1459,46 +1456,6 @@ object SearchQueries:
       }
 
     text.groups.zipWithIndex.flatMap(score).reduceOption(_ + _).getOrElse(Expr(0))
-
-  /**
-   * Assets carrying every requested metadata value. A `metadata_parameter` row holds one value, so the filters are OR-ed and an
-   * asset's surviving rows must number as many as the filters.
-   */
-  private def metadataFilter(
-      engine: SearchDialect,
-      asset: AssetRow[Expr],
-      query: SearchQuery,
-      repositoryId: String): Expr[Boolean] =
-    import engine.dialect.*
-
-    MetadataParameterRow.select
-      .filter {
-        parameter =>
-          val values = query.metadataFilters.toList.map((fieldId, value) => valueMatch(engine, parameter, fieldId, value))
-          (parameter.repositoryId `=` repositoryId) && values.reduce(_ || _)
-      }
-      .groupBy(_.assetId)(_.size)
-      .filter(_._2 >= query.metadataFilters.size)
-      .map(_._1)
-      .contains(asset.id)
-
-  /**
-   * One metadata filter, against the column of the value's type (a keyword field searched by number matches nothing). A keyword
-   * is compared under its name key, as `field_value_kw` holds it, so it matches in any case or Unicode form.
-   */
-  private def valueMatch(
-      engine: SearchDialect,
-      parameter: MetadataParameterRow[Expr],
-      fieldId: String,
-      value: SearchQuery.MetadataValue): Expr[Boolean] =
-    import engine.dialect.*
-
-    val (column, compared) = value match
-      case keyword: String => (parameter.fieldValueKw, NameKey.of(keyword))
-      case flag: Boolean => (parameter.fieldValueBool, flag)
-      case number: (Int | Long | Double) => (parameter.fieldValueNum, number)
-
-    (parameter.fieldId `=` fieldId) && Columns.equalTo(column, compared, engine.dialect)
 
   /** Assets in any of the given folders themselves; a subtree is the caller's to expand */
   private def folderFilter(engine: SearchDialect, asset: AssetRow[Expr], folderIds: Set[String]): Expr[Boolean] =

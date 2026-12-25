@@ -392,11 +392,10 @@ CREATE TABLE asset (
   -- the columns every read selects, ahead of the bulky ones
   filename_sort BLOB NOT NULL,
   -- The bulky columns come last, the most read first: a row past the page size (4 KB) spills into overflow pages, and reading
-  -- a column walks the overflow of every large value before it. So: the two metadata JSON columns every general read selects,
+  -- a column walks the overflow of every large value before it. So: the metadata JSON every general read selects,
   -- the Histogram (1 KB, read only for a Curation set), the Scene embeddings (about 6 KB, read by the Sequence candidates and a
   -- Describe scan), then the raw extracted metadata, the largest and least read.
   public_metadata TEXT,
-  user_metadata TEXT,
   -- The Histogram of a still image: luminance, red, green and blue, 64 bins each of the pixel fraction, as 1,024 bytes of
   -- little-endian float32; NULL as the five Image quality columns are.
   histogram BLOB,
@@ -429,12 +428,12 @@ CREATE TABLE asset (
   FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id)
 );
 
--- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
--- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
--- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
--- left out: an account's change would otherwise stamp everything it imported at once. So is the Stack, as an album is.
+-- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name
+-- and folder, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its import, so
+-- every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is left out: an
+-- account's change would otherwise stamp everything it imported at once. So is the Stack, as an album is.
 CREATE TRIGGER asset_updated_at AFTER UPDATE OF
-  filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, edit_rev, is_pipeline_processed
 ON asset BEGIN
   UPDATE asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
@@ -653,24 +652,6 @@ CREATE INDEX face_02 ON face (person_id, detection_score, asset_id);
 -- here a trailing column of face_01 would make the crop unique per person instead of per asset.
 CREATE INDEX face_04 ON face (asset_id, repository_id, person_id);
 
-CREATE TABLE metadata_field (
-  id CHAR(36) PRIMARY KEY,
-  repository_id CHAR(36) NOT NULL,
-  name VARCHAR(255) NOT NULL,
-  name_key TEXT NOT NULL,
-  field_type VARCHAR(255) NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-  updated_at DATETIME DEFAULT NULL,
-  UNIQUE (id, repository_id),
-  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
-);
-
-CREATE TRIGGER metadata_field_updated_at AFTER UPDATE ON metadata_field BEGIN
-  UPDATE metadata_field SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
-END;
-
-CREATE UNIQUE INDEX metadata_field_02 ON metadata_field (repository_id, name_key);
-
 CREATE TABLE folder (
   id CHAR(36) PRIMARY KEY,
   repository_id CHAR(36) NOT NULL,
@@ -796,29 +777,6 @@ END;
 CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
 -- An asset's Locations, read from the index alone: the purge cascade and the per-asset probes of Search text
 CREATE INDEX location_asset_02 ON location_asset (asset_id, location_id);
-
-CREATE TABLE metadata_parameter (
-  repository_id CHAR(36) NOT NULL,
-  asset_id CHAR(36) NOT NULL,
-  field_id CHAR(36) NOT NULL,
-  field_value_kw TEXT NULL,
-  field_value_num DECIMAL,
-  field_value_bool BOOLEAN,
-  field_value_dt DATETIME,
-  updated_at DATETIME DEFAULT NULL,
-  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
-  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (repository_id, field_id) REFERENCES metadata_field (repository_id, id) ON DELETE CASCADE
-);
-
-CREATE TRIGGER metadata_parameter_updated_at AFTER UPDATE ON metadata_parameter BEGIN
-  UPDATE metadata_parameter SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
-END;
-
--- The purge cascade and clearing an asset's parameters
-CREATE INDEX metadata_parameter_01 ON metadata_parameter (asset_id);
--- The cascade from a deleted metadata field
-CREATE INDEX metadata_parameter_02 ON metadata_parameter (field_id);
 
 -- id is the declared key the full-text index follows: an implicit rowid may be renumbered by VACUUM
 CREATE TABLE search_document (

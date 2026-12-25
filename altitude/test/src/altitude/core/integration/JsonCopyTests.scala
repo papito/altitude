@@ -80,7 +80,7 @@ import altitude.core.util.Util
 
     val asset = workedOn()
     testApp.service.triage.sortAssets(Set(asset.persistedId))
-    fillTables(asset)
+    fillTables()
     val List(early, extreme) = List.fill(2)(insertTriaged()): @unchecked
     setExtremes(early, extreme)
 
@@ -507,7 +507,7 @@ import altitude.core.util.Util
   }
 
   /** Rows in the tables that [[workedOn]] leaves empty */
-  private def fillTables(asset: Asset): Unit = {
+  private def fillTables(): Unit = {
     val archive = withImages(directory("photos"), Seq("beach.png", "dunes.png"))
     val watched = testApp.service.watchFolder.add(WatchFolderSpec("Phone", directory("phone").toString))
     testContext.grant(testContext.persistUser(), testContext.repository)
@@ -524,11 +524,6 @@ import altitude.core.util.Util
         """INSERT INTO migration_step (version, key, position, done, total, started_at)
              VALUES (1, 'faces', ?, 1, 2, TIMESTAMPTZ '2026-12-24 03:00:00Z')""",
         TEXT
-      )
-      update(
-        """INSERT INTO metadata_parameter (repository_id, asset_id, field_id, field_value_num, field_value_bool, field_value_dt)
-             SELECT repository_id, asset_id, field_id, 12345.6789, FALSE, now() FROM metadata_parameter WHERE asset_id = ?""",
-        asset.persistedId
       )
       update(
         """INSERT INTO person_distinct (repository_id, person_id, other_person_id)

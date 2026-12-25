@@ -75,7 +75,6 @@ import altitude.core.service.TriageService
 import altitude.core.service.UndoService
 import altitude.core.service.UndoSigner
 import altitude.core.service.UrlService
-import altitude.core.service.UserMetadataService
 import altitude.core.service.UserService
 import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
@@ -265,7 +264,6 @@ class Altitude(
     val audit: AuditService = AuditService(app)
     val metadataExtractor: MetadataExtractionService = MetadataExtractionService()
     val staging: StagingService = StagingService(app)
-    val metadata: UserMetadataService = UserMetadataService(app)
     val search: SearchService = SearchService(app)
     val asset: AssetService = AssetService(app)
     val assetEdit: AssetEditService = AssetEditService(app)

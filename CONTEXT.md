@@ -112,12 +112,12 @@ captured. Its calendar day is a day in the server's time zone.
 _Avoid_: Date Taken when referring to import time.
 
 **Date Updated**:
-The date and time an asset itself was last changed: renamed, given other
-metadata, moved to a folder, sorted out of Triage, put in the Trash or taken out
-of it, brought back from being a Recoverable asset, or its Edit rendered. An
-asset not changed since has the moment its import completed. Adding it to an
-album or a Location or naming a person in it is no change of the asset, nor is
-a change of its importer's account.
+The date and time an asset itself was last changed: renamed, moved to a folder,
+sorted out of Triage, put in the Trash or taken out of it, brought back from
+being a Recoverable asset, or its Edit rendered. An asset not changed since has
+the moment its import completed. Adding it to an album or a Location or naming a
+person in it is no change of the asset, nor is a change of its importer's
+account.
 _Avoid_: Date Modified, Last edited (an Edit is one change among these).
 
 **Import**:
@@ -160,7 +160,7 @@ folder, which takes its files into the Library and is no folder of it.
 **External asset**:
 An asset whose original is a file of an External folder's directory, where it
 stays. What the Library itself holds of it can change (its albums, Locations,
-people, metadata values and Edit); it is never moved, moved to Trash or renamed, and
+people and Edit); it is never moved, moved to Trash or renamed, and
 it leaves the Library when its file leaves the directory, though it can come
 back with the file until its Recovery window ends (Recoverable asset). It stays
 the asset it is when its file is rewritten there (Refresh). A file whose
@@ -210,7 +210,7 @@ An External asset removed from the Library, its file gone or its External
 folder deleted, that can still come back: in its Recovery window, or after
 that until it is purged. It is in no search, list or count meanwhile, the
 Trash's included, and comes back as it was, with its albums, Locations, Faces,
-metadata values, Edit and Preview, where its file is found again anywhere in
+Edit and Preview, where its file is found again anywhere in
 its External folder's directory, with the content it had or under the same
 name with the same picture. It stays as it is while another asset has that
 content, and none comes back where several have that name and picture. One
@@ -280,10 +280,9 @@ The folded form of a name under which two names are the same name: names that
 differ only in letter case, in any script ("Weiß" and "WEISS"), or in how their
 characters are encoded (a combining accent, a full-width letter, a ligature)
 share one, while names that differ in an accent ("Émile" and "Emile") do not.
-Libraries, folders among their siblings, albums, Locations and Categories,
-metadata fields and People are unique under their names' keys, an asset's
-metadata values are one value under one key, and a keyword filter matches under
-it. The key is never shown: a name is shown with its own case and letters.
+Libraries, folders among their siblings, albums, Locations and Categories, and
+People are unique under their names' keys. The key is never shown: a name is
+shown with its own case and letters.
 _Avoid_: Lowercase name, Case-insensitive name, Normalized name (the name as
 stored).
 
@@ -589,9 +588,8 @@ folder on the asset's folder path, an album, or the asset's Search document.
 _Avoid_: Field, Facet.
 
 **Search document**:
-The searchable words kept for one asset itself: those of its file name and of
-its user metadata values. Names of people, Locations, Categories, folders and
-albums are not part of it.
+The searchable words kept for one asset itself: those of its file name. Names of
+people, Locations, Categories, folders and albums are not part of it.
 _Avoid_: Index entry, Search index when referring to one asset's words.
 
 **Relevance**:

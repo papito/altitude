@@ -26,12 +26,8 @@ import altitude.core.util.*
   private def day(iso: String): Option[LocalDate] = Some(LocalDate.parse(iso))
 
   /** An asset taken at the given camera time and imported at noon UTC the same day, named so filename order is predictable */
-  private def persistDated(
-      taken: String,
-      filename: String,
-      folder: Option[Folder] = None,
-      metadata: UserMetadata = UserMetadata()): Asset = {
-    val asset = testContext.persistAsset(folder = folder, metadata = metadata)
+  private def persistDated(taken: String, filename: String, folder: Option[Folder] = None): Asset = {
+    val asset = testContext.persistAsset(folder = folder)
     testApp.service.asset.rename(asset.persistedId, filename)
     val takenAt = LocalDateTime.parse(taken)
     testContext.setAssetDates(
@@ -48,7 +44,6 @@ import altitude.core.util.*
       cursor: Option[SearchCursor] = None,
       text: Option[String] = None,
       params: Map[String, Any] = Map(FieldConst.Asset.IS_RECYCLED -> false),
-      metadataFilters: Map[String, SearchQuery.MetadataValue] = Map(),
       folderIds: Set[String] = Set(),
       personIds: Set[String] = Set(),
       albumIds: Set[String] = Set(),
@@ -59,7 +54,6 @@ import altitude.core.util.*
       new SearchQuery(
         text = text,
         params = params,
-        metadataFilters = metadataFilters,
         folderIds = folderIds,
         personIds = personIds,
         albumIds = albumIds,
@@ -139,8 +133,8 @@ import altitude.core.util.*
   private def nullDaysFirst(direction: SortDirection): Boolean =
     if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) direction == SortDirection.DESC else direction == SortDirection.ASC
 
-  private def persistUndated(filename: String, folder: Option[Folder] = None, metadata: UserMetadata = UserMetadata()): Asset = {
-    val asset = persistDated("2026-09-06T10:00:00", filename, folder, metadata)
+  private def persistUndated(filename: String, folder: Option[Folder] = None): Asset = {
+    val asset = persistDated("2026-09-06T10:00:00", filename, folder)
     testContext.setAssetDates(asset.persistedId, None, OffsetDateTime.parse("2026-09-06T12:00:00Z"))
     asset
   }
@@ -150,23 +144,21 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Two undated assets, one in a folder with the keywords "beach" and "sunset", and three assets taken over two days, searched
-     * in both group directions.
+     * Two undated assets with "sunset" in their file names, one of them in a folder, and three assets taken over two days,
+     * searched in both group directions.
      *
      * Assertions:
      *
-     * The No date group holds and counts both undated assets among all five. A folder scope, Search text and a metadata filter
-     * together narrow the group, its count and the total to the one asset matching all three.
+     * The No date group holds and counts both undated assets among all five. A folder scope and Search text together narrow the
+     * group, its count and the total to the one asset matching both.
      *
      * Edge cases:
      *
      * The No date group sits where the engine sorts nulls: first descending on PostgreSQL, first ascending on SQLite.
      */
     val folder = testApp.service.folder.add("undated")
-    val keyword = testApp.service.metadata.addField(UserMetadataField(name = "keywords", fieldType = FieldType.KEYWORD))
-    val metadata = UserMetadata(Map(keyword.persistedId -> Set("beach", "sunset")))
-    val unknown = persistUndated("a.jpg", Some(folder), metadata)
-    val other = persistUndated("b.jpg")
+    val unknown = persistUndated("a-sunset.jpg", Some(folder))
+    val other = persistUndated("b-sunset.jpg")
     val dated = List(
       persistDated("2026-09-05T10:00:00", "c.jpg"),
       persistDated("2026-09-06T10:00:00", "d.jpg"),
@@ -177,11 +169,7 @@ import altitude.core.util.*
       val nullGroup = (None, 2, List(unknown.persistedId, other.persistedId))
       (if (nullDaysFirst(direction)) summary(page).head else summary(page).last) shouldEqual nullGroup
       ids(page) should contain theSameElementsAs (unknown :: other :: dated).map(_.persistedId)
-      val filtered = grouped(
-        direction = direction,
-        folderIds = Set(folder.persistedId),
-        text = Some("sunset"),
-        metadataFilters = Map(keyword.persistedId -> "beach"))
+      val filtered = grouped(direction = direction, folderIds = Set(folder.persistedId), text = Some("sunset"))
       summary(filtered) shouldEqual List((None, 1, List(unknown.persistedId)))
       filtered.total shouldBe Some(1)
     }
@@ -285,43 +273,31 @@ import altitude.core.util.*
     }
   }
 
-  test("Text, metadata, folder, album and person filters limit results and group counts") {
+  test("Text, folder, album and person filters limit results and group counts") {
 
     /**
      * Setup:
      *
-     * A keyword field and a number field, a folder with a subfolder, three assets taken on 2026-09-06 (in the subfolder, in the
-     * folder, and outside both with only the "beach" keyword) and one on 2026-09-05. Later, an album of two of them and a person
-     * with a Face on a new asset dated 2026-09-04.
+     * A folder with a subfolder, three assets taken on 2026-09-06 (in the subfolder, in the folder, and outside both) and one on
+     * 2026-09-05. All but the one outside both on 2026-09-06 have "sunset" in their file names. Later, an album of two of them
+     * and a person with a Face on a new asset dated 2026-09-04.
      *
      * Assertions:
      *
-     * Metadata values, Search text, a folder, a subfolder with text, an album and a person each return only their matches, and
-     * the day groups' counts and the total count exactly those assets.
+     * Search text, a folder, a subfolder with text, an album and a person each return only their matches, and the day groups'
+     * counts and the total count exactly those assets.
      *
      * Edge cases:
      *
-     * An asset that matches two metadata filters is neither duplicated nor counted twice, and a folder scope includes its
-     * subfolder.
+     * A folder scope includes its subfolder.
      */
-    val keywords = testApp.service.metadata.addField(UserMetadataField(name = "keywords", fieldType = FieldType.KEYWORD))
-    val rating = testApp.service.metadata.addField(UserMetadataField(name = "rating", fieldType = FieldType.NUMBER))
-    val both = UserMetadata(Map(keywords.persistedId -> Set("beach", "sunset"), rating.persistedId -> Set("5")))
-    val keywordOnly = UserMetadata(Map(keywords.persistedId -> Set("beach")))
-
     val folder = testApp.service.folder.add("trip")
     val subFolder = testApp.service.folder.add("day 1", parentId = folder.id)
 
-    val inSub = persistDated("2026-09-06T10:00:00", "a1.jpg", folder = Some(subFolder), metadata = both)
-    val inFolder = persistDated("2026-09-06T11:00:00", "a2.jpg", folder = Some(folder), metadata = both)
-    val elsewhere = persistDated("2026-09-06T12:00:00", "a3.jpg", metadata = keywordOnly)
-    val older = persistDated("2026-09-05T12:00:00", "b1.jpg", metadata = both)
-
-    val byMetadata = grouped(metadataFilters = Map(keywords.persistedId -> "beach", rating.persistedId -> 5))
-    summary(byMetadata) shouldEqual List(
-      (day("2026-09-06"), 2, List(inSub.persistedId, inFolder.persistedId)),
-      (day("2026-09-05"), 1, List(older.persistedId)))
-    byMetadata.total shouldBe Some(3)
+    val inSub = persistDated("2026-09-06T10:00:00", "a1-sunset.jpg", folder = Some(subFolder))
+    val inFolder = persistDated("2026-09-06T11:00:00", "a2-sunset.jpg", folder = Some(folder))
+    val elsewhere = persistDated("2026-09-06T12:00:00", "a3.jpg")
+    val older = persistDated("2026-09-05T12:00:00", "b1-sunset.jpg")
 
     val byText = grouped(text = Some("sunset"))
     ids(byText) shouldEqual List(inSub.persistedId, inFolder.persistedId, older.persistedId)
@@ -330,7 +306,7 @@ import altitude.core.util.*
     val byFolder = grouped(folderIds = Set(folder.persistedId))
     summary(byFolder) shouldEqual List((day("2026-09-06"), 2, List(inSub.persistedId, inFolder.persistedId)))
 
-    val bySubFolder = grouped(folderIds = Set(subFolder.persistedId), text = Some("beach"))
+    val bySubFolder = grouped(folderIds = Set(subFolder.persistedId), text = Some("sunset"))
     summary(bySubFolder) shouldEqual List((day("2026-09-06"), 1, List(inSub.persistedId)))
 
     val album = testApp.service.album.add("album")

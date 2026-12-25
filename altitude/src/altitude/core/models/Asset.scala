@@ -58,7 +58,6 @@ case class Asset(
     height: Int = 0,
     // How long a Video or an animated GIF plays; None for a still image
     durationMs: Option[Long] = None,
-    userMetadata: UserMetadata = UserMetadata(),
     publicMetadata: PublicMetadata = PublicMetadata(),
     extractedMetadata: ExtractedMetadata = ExtractedMetadata(),
     isTriaged: Boolean = false,

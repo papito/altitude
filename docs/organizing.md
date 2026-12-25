@@ -54,10 +54,6 @@ A name can have two keys beside it, which do different things:
    and Locations do.
 4. A `name_sort` column if SQL orders or pages its list.
 
-Metadata values follow the same key. Two values of a field on one asset are one value when their keys are equal
-(`UserMetadataValue`), and a keyword's row in `metadata_parameter` holds its key, so whatever is compared with it is
-folded too (`SearchQueries.valueMatch`).
-
 `static/js/common/name-key.js` mirrors the fold for the browser, so a change to `NameKey.of` goes there too. The server
 decides.
 

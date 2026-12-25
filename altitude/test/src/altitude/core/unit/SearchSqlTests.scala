@@ -431,38 +431,6 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Metadata filters use one semi-join that counts matching values per asset") {
-
-    /**
-     * Setup:
-     *
-     * Three metadata filters (a keyword, a number and a boolean) rendered on PostgreSQL.
-     *
-     * Assertions:
-     *
-     * The filters are one subquery on the asset ID that matches each field and value, groups by asset and keeps the assets with
-     * as many matches as there are filters. The outer query neither joins nor groups, and every value is bound.
-     */
-    val query =
-      new SearchQuery(metadataFilters = Map("kw_field" -> "beach", "num_field" -> 12, "bool_field" -> false))
-    val sql = matchingSql(PostgresSearchDialect, query)
-
-    withClue(sql) {
-      sql.contains("asset0.id IN (SELECT") shouldBe true
-      sql.contains("FROM metadata_parameter metadata_parameter1") shouldBe true
-      sql.contains("metadata_parameter1.field_value_kw = ?") shouldBe true
-      sql.contains("metadata_parameter1.field_value_num = ?") shouldBe true
-      sql.contains("metadata_parameter1.field_value_bool = ?") shouldBe true
-      sql.contains("GROUP BY metadata_parameter1.asset_id") shouldBe true
-      sql.contains("HAVING (COUNT(1) >= ?)") shouldBe true
-
-      sql.contains("FROM asset asset0") shouldBe true
-      "GROUP BY".r.findAllIn(sql).size shouldBe 1
-      // repository, pipeline flag, the parameter repository, three field/value pairs and the count
-      placeholders(sql) shouldBe 10
-    }
-  }
-
   test("An album filter is a semi-join over the album memberships that binds its album IDs as one set") {
 
     /**
@@ -909,9 +877,9 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A 50-row page grouped by Date Taken with a recycled flag, a folder and a metadata filter, over every combination that
-     * changes its shape: engine, group direction, first page or continuation from a dated or undated anchor, and a sort by the
-     * grouping column or another.
+     * A 50-row page grouped by Date Taken with a recycled flag and a folder, over every combination that changes its shape:
+     * engine, group direction, first page or continuation from a dated or undated anchor, and a sort by the grouping column or
+     * another.
      *
      * Assertions:
      *
@@ -942,7 +910,6 @@ import altitude.core.util.TriageSubset
         params = Map("is_recycled" -> false),
         rpp = 50,
         folderIds = Set("folder"),
-        metadataFilters = Map("tag" -> "beach"),
         searchSort = List(SearchSort(field, SortDirection.ASC)),
         grouping = Some(SearchGrouping(GroupBy.DateTaken, direction)),
         cursor = cursor

@@ -140,7 +140,7 @@ assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
 | `persistAsset()` | An import of a random image through the whole pipeline. Much slower |
 
 `makeAsset` builds an asset without storing it, for `insertAsset` or a service call. It and `persistAsset` take the
-Library, the account, a folder, metadata, `isTriaged` and `isRecycled`; `makeAsset` also a `filename` and a capture
+Library, the account, a folder, `isTriaged` and `isRecycled`; `makeAsset` also a `filename` and a capture
 date. A fixture is sorted from the start unless `isTriaged` is set:
 
 ```scala

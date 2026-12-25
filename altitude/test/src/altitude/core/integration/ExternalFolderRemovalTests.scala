@@ -80,10 +80,9 @@ import altitude.core.util.Util
      * folder is not listed and its file is no longer remembered. It is a Recoverable asset: its row stays, in the Trash and
      * marked for purging, stamped with the time of its removal, beside where its file was (the External folder, the path, the
      * size and the volume) and the album and the Location it was in. None of it is handed to the purge queue: after a later purge
-     * has gone through the queue, its row, metadata value, Edit, Faces with their images and Preview are all there. The people no
-     * longer count it. The named one and the one with no other Face have no cover, the second has their other Face as cover, and
-     * each move is kept. The unnamed Person with no other Face stays. The removal is logged at INFO, with the count and the
-     * External folder.
+     * has gone through the queue, its row, Edit, Faces with their images and Preview are all there. The people no longer count
+     * it. The named one and the one with no other Face have no cover, the second has their other Face as cover, and each move is
+     * kept. The unnamed Person with no other Face stays. The removal is logged at INFO, with the count and the External folder.
      *
      * Edge cases:
      *

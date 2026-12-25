@@ -371,7 +371,6 @@ object Const:
     object Err:
       val VALUE_REQUIRED = "This field is required"
       val ASSET_SELECTION_REQUIRED = "Select at least one asset."
-      val VALUE_CANNOT_BE_EMPTY = "Cannot be empty"
       val VALUE_TOO_LONG = "Use no more than %s characters"
       val VALUE_TOO_SHORT = "Use at least %s characters"
       // A name within its length whose name key passes `NameKey.MAX_KEY_BYTES`: NFKC expands compatibility characters
@@ -381,7 +380,6 @@ object Const:
       val VALIDATION_ERROR = "Validation error"
       val VALIDATION_ERRORS = "There are validation errors in: %s"
       val EMPTY_REQUEST_BODY = "Empty request body"
-      val DUPLICATE = "Duplicate"
       // A choice that no form offers, or none where the field needs one
       val CHOICE_UNKNOWN = "Choose one of the options"
       val TIME_INVALID = "Enter a time, such as 03:00"

@@ -6,7 +6,6 @@ import altitude.core.models.MapBounds
 import altitude.core.models.MapCell
 import altitude.core.models.MapLocation
 import altitude.core.models.TriageSummary
-import altitude.core.models.UserMetadataField
 import altitude.core.util.BoundingBox
 import altitude.core.util.DescribeRanking
 import altitude.core.util.GroupedSearchPage
@@ -105,8 +104,5 @@ trait SearchDao:
    */
   def probeText(text: ResolvedSearchText, limit: Int): Map[Int, Seq[String]]
 
-  def indexAsset(asset: Asset, metadataFields: Map[String, UserMetadataField]): Unit
-
-  def reindexAsset(asset: Asset, metadataFields: Map[String, UserMetadataField]): Unit
-
-  def addMetadataValue(asset: Asset, field: UserMetadataField, value: String): Unit
+  /** Writes the asset's Search document, over the one it has if any */
+  def indexAsset(asset: Asset): Unit

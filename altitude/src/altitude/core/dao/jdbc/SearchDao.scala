@@ -25,7 +25,6 @@ import altitude.core.util.DescribeRanking
 import altitude.core.util.GroupBy
 import altitude.core.util.GroupedSearchPage
 import altitude.core.util.GroupedSearchRow
-import altitude.core.util.NameKey
 import altitude.core.util.ResolvedSearchText
 import altitude.core.util.SearchCursor
 import altitude.core.util.SearchGroupKey
@@ -40,19 +39,6 @@ import altitude.core.util.TriageSubset
 import altitude.core.util.WeakerMatches
 
 object SearchDao:
-  /** The field types with a value column in `metadata_parameter`; other types are searchable through the Search document only */
-  private val FACETED_FIELD_TYPES: Set[FieldType] = Set(FieldType.KEYWORD, FieldType.NUMBER, FieldType.BOOL)
-
-  private val VALUE_INSERT_SQL: String = s"""
-            INSERT INTO metadata_parameter (
-                        ${FieldConst.REPO_ID}, ${FieldConst.SearchToken.ASSET_ID},
-                        ${FieldConst.SearchToken.FIELD_ID},
-                        ${FieldConst.SearchToken.FIELD_VALUE_KW},
-                        ${FieldConst.SearchToken.FIELD_VALUE_NUM},
-                        ${FieldConst.SearchToken.FIELD_VALUE_BOOL})
-                 VALUES (?, ?, ?, ?, ?, ?)
-            """
-
   /**
    * One document per asset, by the table's unique index. An unchanged body is not rewritten, which on SQLite also spares the
    * full-text entry its update trigger.
@@ -400,70 +386,11 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     else Db.read(dialect)(_.runSql[Row](statement)).map(row => (row, None))
 
   /**
-   * The words of the file name and every user metadata value, each in all its readings ([[SearchWords.variants]]). The body is
-   * one string, so a phrase can also match across the end of one value, or one reading, and the start of the next.
+   * The words of the file name in all its readings ([[SearchWords.variants]]). The body is one string, so a phrase can also match
+   * across the end of one reading and the start of the next.
    */
-  protected def writeDocument(asset: Asset): Unit =
-    val metadataValues = asset.userMetadata.data.values.flatten.map(_.value)
-    val body = (asset.fileName +: metadataValues.toSeq).flatMap(SearchWords.variants).flatten.mkString(" ")
+  override def indexAsset(asset: Asset): Unit =
+    val body = SearchWords.variants(asset.fileName).flatten.mkString(" ")
     val written =
       updateByBySql(SearchDao.DOCUMENT_UPSERT_SQL, List(RequestContext.getRepository.persistedId, asset.persistedId, body))
     logger.trace(s"Search document of asset ${asset.persistedId} ${if written > 0 then "written" else "unchanged"}: [$body]")
-
-  override def indexAsset(asset: Asset, metadataFields: Map[String, UserMetadataField]): Unit =
-    logger.trace(s"Indexing asset ${asset.persistedId} for search")
-    indexMetadata(asset, metadataFields)
-    writeDocument(asset)
-
-  override def reindexAsset(asset: Asset, metadataFields: Map[String, UserMetadataField]): Unit =
-    clearMetadata(asset.persistedId)
-    indexMetadata(asset, metadataFields)
-    writeDocument(asset)
-
-  private def clearMetadata(assetId: String): Unit =
-    logger.trace(s"Clearing asset $assetId metadata")
-    val sql =
-      s"""
-         DELETE FROM metadata_parameter
-               WHERE ${FieldConst.REPO_ID} = ?
-                 AND ${FieldConst.SearchToken.ASSET_ID} = ?
-      """
-    updateByBySql(sql, List(RequestContext.getRepository.persistedId, assetId)): Unit
-
-  private def indexMetadata(asset: Asset, metadataFields: Map[String, UserMetadataField]): Unit =
-    logger.trace(s"Indexing metadata for asset ${asset.persistedId}")
-    asset.userMetadata.data.foreach {
-      m =>
-        val fieldId = m._1
-        if metadataFields.contains(fieldId) then
-          val field = metadataFields(fieldId)
-          val values = m._2
-          logger.trace(s"Processing field [${field.nameKey}] with values [$values]")
-          addParameters(asset = asset, field = field, values = values.map(_.value))
-        else logger.error(s"Asset $asset contains metadata field ID [$fieldId] that is not part of field configuration!")
-    }
-
-  override def addMetadataValue(asset: Asset, field: UserMetadataField, value: String): Unit =
-    addParameters(asset = asset, field = field, values = Set(value))
-    writeDocument(asset)
-
-  /** One `metadata_parameter` row per value of a faceted field type; nothing for any other type */
-  private def addParameters(asset: Asset, field: UserMetadataField, values: Set[String]): Unit =
-    if !SearchDao.FACETED_FIELD_TYPES.contains(field.fieldType) then
-      logger.trace(s"Field [${field.nameKey}] of type ${field.fieldType} has no metadata parameters")
-      return
-
-    val rows = values.toList.map {
-      valueStr =>
-        List(
-          RequestContext.getRepository.persistedId,
-          asset.persistedId,
-          field.persistedId,
-          // keyword, under its name key, which a keyword filter is folded to as well (`SearchQueries.valueMatch`)
-          if field.fieldType == FieldType.KEYWORD then NameKey.of(valueStr) else null,
-          if field.fieldType == FieldType.NUMBER then valueStr.toDouble else null,
-          // boolean, from any form the field accepts ("1", "TRUE")
-          if field.fieldType == FieldType.BOOL then UserMetadataValue.asBoolean(valueStr).get else null
-        )
-    }
-    batchBySql(SearchDao.VALUE_INSERT_SQL, rows): Unit

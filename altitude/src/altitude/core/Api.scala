@@ -27,8 +27,6 @@ object Api:
     val MAX_LOCATION_NAME_LENGTH = 250
     val MIN_LOCATION_NAME_LENGTH = 1
 
-    val MAX_METADATA_FIELD_NAME_LENGTH = 250
-
     // An Import's name is an uploaded folder's, which no file system lets pass 255
     val MAX_IMPORT_NAME_LENGTH = 255
     val MAX_WATCH_FOLDER_NAME_LENGTH = 80
@@ -133,9 +131,6 @@ object Api:
       val ASSET = "asset"
       val FOLDER_ID = "folderId"
       val ASSETS = "assets"
-      val METADATA = "metadata"
-      val METADATA_FIELD_ID = "metadataFieldId"
-      val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
       // How many assets a move, a recycle and a sort of a selection took, and which External ones the first two left
@@ -233,14 +228,6 @@ object Api:
       val MOVED_FOLDER_ID = "movedFolderId"
       val NEW_PARENT_ID = "newParentId"
       val ROOT_FOLDER = "rootFolder"
-
-    object Metadata:
-      val FIELDS = "fields"
-      val VALUE = "value"
-
-      object Field:
-        val NAME = "name"
-        val TYPE = "type"
 
     object Person:
       val PERSON = "person"

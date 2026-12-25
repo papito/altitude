@@ -353,7 +353,6 @@ CREATE TABLE asset (
   height INT NOT NULL DEFAULT 0,
   -- area size of the image in pixels (width * height), past 2^31 for an image over 46,341 × 46,341
   area_size BIGINT NOT NULL,
-  user_metadata jsonb,
   public_metadata jsonb,
   extracted_metadata jsonb,
   -- NULL for an asset in no folder: a triaged one
@@ -438,12 +437,12 @@ CREATE TABLE asset (
   FOREIGN KEY (repository_id, stack_primary_id) REFERENCES asset (repository_id, id)
 ) INHERITS (_core) WITH (toast_tuple_target = 128);
 
--- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
--- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
--- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
--- left out: an account's change would otherwise stamp everything it imported at once. So is the Stack, as an album is.
+-- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name
+-- and folder, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its import, so
+-- every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is left out: an
+-- account's change would otherwise stamp everything it imported at once. So is the Stack, as an album is.
 CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
-  filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, edit_rev, is_pipeline_processed
   ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- One live asset per content in a repository; the recycle bin may hold any number of copies of it
@@ -638,19 +637,6 @@ CREATE INDEX face_02 ON face (person_id, detection_score) INCLUDE (asset_id);
 -- index; the statements that read it (postgres.FaceDao) write the same cast.
 CREATE INDEX face_03 ON face USING hnsw ((features::halfvec(512)) halfvec_cosine_ops) WHERE is_enrolled;
 
-CREATE TABLE metadata_field (
-  id CHAR(36) COLLATE "C" PRIMARY KEY,
-  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
-  name VARCHAR(255) NOT NULL,
-  name_key TEXT COLLATE "C" NOT NULL,
-  field_type VARCHAR(255) NOT NULL,
-  UNIQUE (id, repository_id)
-) INHERITS (_core);
-
-CREATE TRIGGER metadata_field_updated_at BEFORE UPDATE ON metadata_field FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
-CREATE UNIQUE INDEX metadata_field_02 ON metadata_field (repository_id, name_key);
-
 CREATE TABLE album (
   id CHAR(36) COLLATE "C" PRIMARY KEY,
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
@@ -723,26 +709,6 @@ CREATE TRIGGER location_asset_updated_at BEFORE UPDATE ON location_asset FOR EAC
 CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
 -- An asset's Locations, read from the index alone: the purge cascade and the per-asset probes of Search text
 CREATE INDEX location_asset_02 ON location_asset (asset_id, location_id);
-
-CREATE TABLE metadata_parameter (
-  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
-  asset_id CHAR(36) COLLATE "C" NOT NULL,
-  field_id CHAR(36) COLLATE "C" NOT NULL,
-  field_value_kw TEXT COLLATE "C" NULL,
-  field_value_num DECIMAL,
-  field_value_bool BOOLEAN,
-  field_value_dt TIMESTAMP WITH TIME ZONE,
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
-  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (repository_id, field_id) REFERENCES metadata_field (repository_id, id) ON DELETE CASCADE
-);
-
-CREATE TRIGGER metadata_parameter_updated_at BEFORE UPDATE ON metadata_parameter FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- The purge cascade and clearing an asset's parameters
-CREATE INDEX metadata_parameter_01 ON metadata_parameter (asset_id);
--- The cascade from a deleted metadata field
-CREATE INDEX metadata_parameter_02 ON metadata_parameter (field_id);
 
 -- body holds words already split by the application, so the vector takes them as they are: no stemming, no stop words
 CREATE TABLE search_document (

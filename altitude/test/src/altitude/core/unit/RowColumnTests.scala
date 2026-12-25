@@ -51,8 +51,6 @@ import altitude.core.dao.sql.tables._
       ImportFileRow -> DbApi.renderSql(ImportFileRow.select, Db.config, dialect),
       LocationRow -> DbApi.renderSql(LocationRow.select, Db.config, dialect),
       LocationAssetRow -> DbApi.renderSql(LocationAssetRow.select, Db.config, dialect),
-      MetadataFieldRow -> DbApi.renderSql(MetadataFieldRow.select, Db.config, dialect),
-      MetadataParameterRow -> DbApi.renderSql(MetadataParameterRow.select, Db.config, dialect),
       MigrationStepRow -> DbApi.renderSql(MigrationStepRow.select, Db.config, dialect),
       PersonDistinctRow -> DbApi.renderSql(PersonDistinctRow.select, Db.config, dialect),
       PersonRow -> DbApi.renderSql(PersonRow.select, Db.config, dialect),
@@ -185,7 +183,6 @@ import altitude.core.dao.sql.tables._
       "size_bytes",
       "extracted_metadata",
       "public_metadata",
-      "user_metadata",
       "folder_id",
       "external_folder_id",
       "is_recycled",
@@ -211,32 +208,31 @@ import altitude.core.dao.sql.tables._
     modelColumns.diff(selected) shouldBe Set()
   }
 
-  test("Only the two bulky metadata columns can be omitted or replaced with NULL in the asset column list") {
+  test("Only the bulky metadata column can be omitted or replaced with NULL in the asset column list") {
 
     /**
      * Setup:
      *
-     * The asset row's column list for a hand-written select, with the two bulky metadata columns kept, left out, and read as
-     * NULL.
+     * The asset row's column list for a hand-written select, with the bulky metadata column kept, left out, and read as NULL.
      *
      * Assertions:
      *
-     * Kept, it is every label of the row in declared order as `asset.<column>`. Left out, it lacks the two. As NULL, it keeps
-     * every position with `NULL AS <column>` for the two, so a typed read still reads the row back by position.
+     * Kept, it is every label of the row in declared order as `asset.<column>`. Left out, it lacks that one. As NULL, it keeps
+     * every position with `NULL AS <column>` for that one, so a typed read still reads the row back by position.
      *
      * Edge cases:
      *
      * `public_metadata` is in all three, and no Scene embedding is in any, since the row declares none.
      */
     val labels = Table.labels(AssetRow).map(Db.config.columnNameMapper)
-    val bulky = Set("user_metadata", "extracted_metadata")
-    bulky.subsetOf(labels.toSet) shouldBe true
+    val bulky = "extracted_metadata"
+    labels.contains(bulky) shouldBe true
     def entries(list: String): List[String] = list.split(", ").toList
 
     entries(AssetRow.columnList()) shouldBe labels.map(name => s"asset.$name").toList
-    entries(AssetRow.columnList(BulkyMetadata.Omitted)) shouldBe labels.filterNot(bulky).map(name => s"asset.$name").toList
+    entries(AssetRow.columnList(BulkyMetadata.Omitted)) shouldBe labels.filterNot(_ == bulky).map(name => s"asset.$name").toList
     entries(AssetRow.columnList(BulkyMetadata.AsNull)) shouldBe
-      labels.map(name => if (bulky(name)) s"NULL AS $name" else s"asset.$name").toList
+      labels.map(name => if (name == bulky) s"NULL AS $name" else s"asset.$name").toList
 
     BulkyMetadata.values.foreach {
       form =>

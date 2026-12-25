@@ -26,7 +26,6 @@ trait Daos:
   val folder: FolderDao
   val album: AlbumDao
   val location: LocationDao
-  val metadataField: UserMetadataFieldDao
   val search: SearchDao
   val person: PersonDao
   val face: FaceDao

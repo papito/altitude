@@ -28,9 +28,7 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
   index can give the order.** Any other spelling loses the index, and the search reads the whole Library.
 - **Read the plan of a changed statement on both engines over a seeded Library** (`SearchPlans.atScale`, a test trait).
   Over a test's few rows every index costs the same, so a plan there proves nothing.
-- **Write the Search document in the transaction that changes a file name or a user metadata value**, with
-  `SearchService.reindexAsset`. `UserMetadataService.setMetadata` and `updateMetadata`, which write an asset's metadata
-  whole, do not.
+- **Write the Search document in the transaction that changes a file name**, with `SearchService.indexAsset`.
 - **Never copy the name of a Person, a Location, a Category, a folder or an album into a Search document.** Names are
   read as the search runs, so a rename, a merge or a move shows in the next search with nothing to reindex.
 - **Split text into words with `SearchWords` alone**: the documents, the names and the typed text have to agree on what
@@ -161,8 +159,6 @@ for in six Search sources (`SearchSource`). Five are names, resolved to IDs in m
   a Person gives away what the page hides.
 - **A source is true or false for an asset, never NULL.** The text negates its sources, and a negated NULL would drop
   the asset from an exclusion. `inFolders` guards the folder, which a triaged asset may not have.
-- **A metadata filter reads `metadata_parameter`, where only `KEYWORD`, `NUMBER` and `BOOL` fields have rows.** A `TEXT`
-  or `DATETIME` value is found by its words alone.
 
 **Two ways to match.** In the snapshot of the page, a probe (`SearchDao.probeText`) first reads the hits of each group
 that excludes nothing, up to `Const.Search.TEXT_PROBE_LIMIT`:

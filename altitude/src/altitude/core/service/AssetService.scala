@@ -118,7 +118,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       val renamed = asset.copy(fileName = newFilename, folderId = folderId.getOrElse(asset.folderId))
 
       // The Search document holds the words of the file name
-      app.service.search.reindexAsset(renamed)
+      app.service.search.indexAsset(renamed)
       renamed
     }
 

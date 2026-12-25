@@ -57,10 +57,10 @@ import altitude.core.util.Util
 
   /**
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
-   * holding the asset, a Person with a Face on it, marked as different from another, a metadata field with a value on it, an
-   * Import with a pending file, a Watch folder and an External folder that each remember a file, a Recoverable asset of that
-   * External folder ([[recoverableAsset]]), an entry of its history with a file ([[historyEntry]]), an imported image with a
-   * saved Edit, a stat of its own, and an override of a Setting. The context is the first repository again when it returns.
+   * holding the asset, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch
+   * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
+   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, a stat of its own, and an
+   * override of a Setting. The context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -75,8 +75,6 @@ import altitude.core.util.Util
     testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(1))
-    val field = testApp.service.metadata.addField(UserMetadataField(name = "theirs", fieldType = FieldType.KEYWORD))
-    testApp.service.metadata.setMetadata(asset.persistedId, UserMetadata(Map(field.persistedId -> Set("value"))))
     testApp.service.person.markAsDistinct(person.persistedId, testApp.service.person.addPerson(Person()).persistedId)
     val opened = testApp.service.imports.open(ImportSource.Upload)
     val importFile = testApp.service.imports.addFile(opened.persistedId, "theirs.jpg", sizeBytes = 1)
@@ -116,11 +114,6 @@ import altitude.core.util.Util
         FieldConst.Person.IS_HIDDEN -> true,
         Some(FieldConst.Person.NUM_OF_FACES)),
       ScopedRow("face", testApp.DAO.face, FieldConst.ID -> face.persistedId, FieldConst.Face.X1 -> 99, Some(FieldConst.Face.X1)),
-      ScopedRow(
-        "metadata_field",
-        testApp.DAO.metadataField,
-        FieldConst.ID -> field.persistedId,
-        FieldConst.MetadataField.NAME -> "changed"),
       ScopedRow(
         "import",
         testApp.DAO.imports,
@@ -966,39 +959,6 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual secondBefore
   }
 
-  test("Another repository's asset metadata and metadata field are neither read nor changed") {
-
-    /**
-     * Setup:
-     *
-     * Two repositories, the second holding an asset with a value of its own metadata field, and the first a metadata field of its
-     * own.
-     *
-     * Assertions:
-     *
-     * From the first repository, the second repository's asset's metadata is not found, read, updated or set (with a value of the
-     * first repository's field), and its field is not found by ID or deleted. Every row of the second repository is as it was:
-     * the asset's metadata and the field.
-     */
-    val repos = twoRepositories()
-    val assetId = idOf(repos, "asset")
-    val fieldId = idOf(repos, "metadata_field")
-    val myField = testApp.service.metadata.addField(UserMetadataField(name = "mine", fieldType = FieldType.KEYWORD))
-    val before = testContext.rowsOf(repos.second)
-
-    intercept[NotFoundException](testApp.service.metadata.getMetadata(assetId))
-    intercept[NotFoundException] {
-      testApp.service.metadata.updateMetadata(assetId, UserMetadata(Map(myField.persistedId -> Set("changed"))))
-    }
-    intercept[NotFoundException] {
-      testApp.service.metadata.setMetadata(assetId, UserMetadata(Map(myField.persistedId -> Set("changed"))))
-    }
-    intercept[NotFoundException](testApp.service.metadata.getFieldById(fieldId))
-    intercept[NotFoundException](testApp.service.metadata.deleteFieldById(fieldId))
-
-    testContext.rowsOf(repos.second) shouldEqual before
-  }
-
   test("Another Library's asset cannot be refreshed or queued for rendering and loses no Face") {
 
     /**
@@ -1045,10 +1005,9 @@ import altitude.core.util.Util
 
   /**
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
-   * holding it, a Person with a Face on it, marked as different from another, a metadata field with an indexed value on it, an
-   * Import with a pending file, a Watch folder and an External folder that each remember a file, a Recoverable asset of that
-   * External folder ([[recoverableAsset]]), an entry of its history with a file ([[historyEntry]]), a saved Edit of the asset,
-   * and an override of a Setting. Its IDs by table.
+   * holding it, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch folder and
+   * an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]), an entry of
+   * its history with a file ([[historyEntry]]), a saved Edit of the asset, and an override of a Setting. Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -1061,9 +1020,6 @@ import altitude.core.util.Util
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(3))
     testApp.service.person.markAsDistinct(person.persistedId, testApp.service.person.addPerson(Person()).persistedId)
-    val field = testApp.service.metadata.addField(UserMetadataField(name = "mine", fieldType = FieldType.KEYWORD))
-    // Indexed, unlike `setMetadata`'s value, so it has a `metadata_parameter` row
-    testApp.service.metadata.addMetadataValue(asset.persistedId, field.persistedId, "value")
     val opened = testApp.service.imports.open(ImportSource.Upload)
     val importFile = testApp.service.imports.addFile(opened.persistedId, "mine.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("mine")
@@ -1082,7 +1038,6 @@ import altitude.core.util.Util
       "location" -> location.persistedId,
       "person" -> person.persistedId,
       "face" -> face.persistedId,
-      "metadata_field" -> field.persistedId,
       "import" -> opened.persistedId,
       "import_file" -> importFile.persistedId,
       "import_watch_folder" -> watchFolder.persistedId,
@@ -1104,14 +1059,14 @@ import altitude.core.util.Util
      *
      * A hand-written update of a row of the first repository that points one of its references at the second repository's row is
      * refused by a foreign key violation, one per reference: a Face's asset and Person, an album membership's album and asset, a
-     * Location membership's Location and asset, a metadata value's asset and field, a Search document's asset, a Location's
-     * category, a folder's parent and External folder, an asset's folder, External folder and Stack's primary, an Import file's
-     * Import, an Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch
-     * folder's destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its
-     * step's asset, and what a Recoverable asset keeps: where its file was by its asset and its External folder, a membership's
-     * asset, album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A
-     * `person_distinct` pair across repositories is refused on insert, as is a file of the External folder history, whose rows
-     * are written once, into the second repository's entry. Every row of both repositories is as it was.
+     * Location membership's Location and asset, a Search document's asset, a Location's category, a folder's parent and External
+     * folder, an asset's folder, External folder and Stack's primary, an Import file's Import, an Import's destination folder, a
+     * remembered file's Watch folder, or its External folder and asset, a Watch folder's destination folder, an External folder's
+     * top folder (at the commit, as that key is deferred), an Edit's and its step's asset, and what a Recoverable asset keeps:
+     * where its file was by its asset and its External folder, a membership's asset, album and Location, and a moved cover's
+     * Person, the Face it was on and the Face given in its place. A `person_distinct` pair across repositories is refused on
+     * insert, as is a file of the External folder history, whose rows are written once, into the second repository's entry. Every
+     * row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -1130,8 +1085,6 @@ import altitude.core.util.Util
     foreignKey("UPDATE album_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
     foreignKey("UPDATE location_asset SET location_id = ? WHERE repository_id = ?", idOf(repos, "location"), first)
     foreignKey("UPDATE location_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
-    foreignKey("UPDATE metadata_parameter SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
-    foreignKey("UPDATE metadata_parameter SET field_id = ? WHERE repository_id = ?", idOf(repos, "metadata_field"), first)
     foreignKey("UPDATE search_document SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
     foreignKey("UPDATE location SET category_id = ? WHERE id = ?", theirCategory.persistedId, mine("location"))
     foreignKey("UPDATE folder SET parent_id = ? WHERE id = ?", idOf(repos, "folder"), mine("folder"))

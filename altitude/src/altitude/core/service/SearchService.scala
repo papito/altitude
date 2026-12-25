@@ -24,7 +24,6 @@ import altitude.core.models.SceneModel
 import altitude.core.models.SearchFilterNames
 import altitude.core.models.SettingType
 import altitude.core.models.TriageSummary
-import altitude.core.models.UserMetadataField
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
 import altitude.core.util.Described
@@ -71,21 +70,13 @@ class SearchService(val app: Altitude):
   private val searchDao: SearchDao = app.DAO.search
   protected val txManager: TransactionManager = app.txManager
 
+  /** Writes the asset's Search document, over the one it has if any */
   def indexAsset(asset: Asset): Unit =
     require(asset.id.isDefined, "Asset ID cannot be empty")
     logger.trace(s"Indexing asset $asset")
 
     txManager.withTransaction {
-      val metadataFields: Map[String, UserMetadataField] = app.service.metadata.getAllFields
-      searchDao.indexAsset(asset, metadataFields)
-    }
-
-  def reindexAsset(asset: Asset): Unit =
-    logger.trace(s"Reindexing asset $asset")
-
-    txManager.withTransaction {
-      val metadataFields: Map[String, UserMetadataField] = app.service.metadata.getAllFields
-      searchDao.reindexAsset(asset, metadataFields)
+      searchDao.indexAsset(asset)
     }
 
   /**
@@ -729,12 +720,3 @@ class SearchService(val app: Altitude):
         s", in ${System.currentTimeMillis - started}ms")
 
     result
-
-  /**
-   * Indexes a value just added to the asset: a metadata parameter when the field type is faceted, and the asset's Search document
-   * rewritten from the asset as given, which must already carry the value
-   */
-  def addMetadataValue(asset: Asset, field: UserMetadataField, value: String): Unit =
-    txManager.withTransaction {
-      searchDao.addMetadataValue(asset, field, value)
-    }

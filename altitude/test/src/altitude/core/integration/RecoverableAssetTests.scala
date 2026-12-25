@@ -19,14 +19,11 @@ import altitude.core.models.BatchCounts
 import altitude.core.models.CountedAssets
 import altitude.core.models.EditRecipe
 import altitude.core.models.Face
-import altitude.core.models.FieldType
 import altitude.core.models.Folder
 import altitude.core.models.Person
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
-import altitude.core.models.UserMetadata
-import altitude.core.models.UserMetadataField
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.service.EditRenderService
 import altitude.core.service.PersonService.FaceTarget
@@ -228,9 +225,9 @@ import altitude.core.util.SortDirection
      * Setup:
      *
      * An External folder with three images in directories of their own. Each asset is in an album and a Location of its own, has
-     * a metadata value, an Edit that is rendered and a Face of a named and of an unnamed Person who are on no other asset, and is
-     * on the map at a place of its own. Beside them an asset of the Library's own is in the Trash. Then the file of one is
-     * deleted and two scans remove its asset, which is a Recoverable asset.
+     * an Edit that is rendered and a Face of a named and of an unnamed Person who are on no other asset, and is on the map at a
+     * place of its own. Beside them an asset of the Library's own is in the Trash. Then the file of one is deleted and two scans
+     * remove its asset, which is a Recoverable asset.
      *
      * Assertions:
      *
@@ -389,19 +386,19 @@ import altitude.core.util.SortDirection
     /**
      * Setup:
      *
-     * An External folder with five assets. Two of them have a metadata value, a rendered Edit and the Faces of a named and an
-     * unnamed Person, whose only Faces and covers they are. The file of the first is deleted and two scans remove its asset: the
-     * covers move off its Faces, each move kept. Then the file of the second is deleted and two scans remove its asset while the
-     * database refuses to change the named Person's cover, as a failure leaves it: both covers stay on its Faces, and no move is
-     * kept. Both Recoverable assets are handed straight to the purge queue, as no caller does, and then an asset of the Library's
-     * own goes through the queue after them.
+     * An External folder with five assets. Two of them have a rendered Edit and the Faces of a named and an unnamed Person, whose
+     * only Faces and covers they are. The file of the first is deleted and two scans remove its asset: the covers move off its
+     * Faces, each move kept. Then the file of the second is deleted and two scans remove its asset while the database refuses to
+     * change the named Person's cover, as a failure leaves it: both covers stay on its Faces, and no move is kept. Both
+     * Recoverable assets are handed straight to the purge queue, as no caller does, and then an asset of the Library's own goes
+     * through the queue after them.
      *
      * Assertions:
      *
-     * The queue drops each before anything of it goes, with a line at WARN. Each is still a Recoverable asset with its Faces,
-     * Edit and metadata value, and the store still has its Preview, its edited Preview and Display image, and the image of each
-     * of its Faces. No cover moves: the people of the first asset still have none, with their moves kept, and those of the second
-     * still have their Faces on it, with no move kept.
+     * The queue drops each before anything of it goes, with a line at WARN. Each is still a Recoverable asset with its Faces and
+     * Edit, and the store still has its Preview, its edited Preview and Display image, and the image of each of its Faces. No
+     * cover moves: the people of the first asset still have none, with their moves kept, and those of the second still have their
+     * Faces on it, with no move kept.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))
@@ -490,15 +487,15 @@ import altitude.core.util.SortDirection
     /**
      * Setup:
      *
-     * An External folder with three assets. One has a metadata value, an Edit and the Faces of a named and an unnamed Person,
-     * whose only Faces they are; its file is deleted and two scans remove it, a Recoverable asset. Another stays in the Library.
-     * An asset of the Library's own has been purged, and its row is gone.
+     * An External folder with three assets. One has an Edit and the Faces of a named and an unnamed Person, whose only Faces they
+     * are; its file is deleted and two scans remove it, a Recoverable asset. Another stays in the Library. An asset of the
+     * Library's own has been purged, and its row is gone.
      *
      * Assertions:
      *
      * The purge's delete refuses each as no asset to purge (`NotFoundException`) and deletes nothing: the Recoverable asset is
-     * still one, with its Faces, Edit and metadata value, and both its people are there, the unnamed one too, though no Face
-     * counts for them; the live asset is still in the Library.
+     * still one, with its Faces and Edit, and both its people are there, the unnamed one too, though no Face counts for them; the
+     * live asset is still in the Library.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -527,21 +524,21 @@ import altitude.core.util.SortDirection
     /**
      * Setup:
      *
-     * An External folder with two images in directories of their own, each with an album, a Location, a metadata value, an Edit
-     * and the Faces of a named and of an unnamed Person who are on no other asset. The first one's Edit is rendered and then
-     * reverted to the original, which is not rendered yet. Its file is deleted and two scans remove its asset, which is a
-     * Recoverable asset. Beside it are a folder, an album, a Location and a metadata field of the Library's own.
+     * An External folder with two images in directories of their own, each with an album, a Location, an Edit and the Faces of a
+     * named and of an unnamed Person who are on no other asset. The first one's Edit is rendered and then reverted to the
+     * original, which is not rendered yet. Its file is deleted and two scans remove its asset, which is a Recoverable asset.
+     * Beside it are a folder, an album and a Location of the Library's own.
      *
      * Assertions:
      *
      * Each write that names the asset or one of its Faces refuses it as unknown (`NotFoundException`): a restore from the Trash,
-     * a rename, an Edit, a Curation resolve, a metadata value added or deleted and its metadata written; its Face moved to
-     * another Person, removed or made a cover, and the Person of its unnamed Face named or merged into a named one. Each write
-     * whose set could include it leaves it out, and returns what it does when there is nothing to write: a Move, out of the Trash
-     * too and into a new folder, a recycle, a sort, a purge, the Trash emptied, a restore and a purge of the Trash's search, an
-     * add to an album and to a Location and a removal from those it was in, a Curation recycling, a removal and a placement of
-     * its External folder's assets, and the render of its Edit, which finds no asset to store it for. After each, no row that
-     * names the asset, its Faces or their people has changed or been added, and the stats are unchanged.
+     * a rename, an Edit, a Curation resolve; its Face moved to another Person, removed or made a cover, and the Person of its
+     * unnamed Face named or merged into a named one. Each write whose set could include it leaves it out, and returns what it
+     * does when there is nothing to write: a Move, out of the Trash too and into a new folder, a recycle, a sort, a purge, the
+     * Trash emptied, a restore and a purge of the Trash's search, an add to an album and to a Location and a removal from those
+     * it was in, a Curation recycling, a removal and a placement of its External folder's assets, and the render of its Edit,
+     * which finds no asset to store it for. After each, no row that names the asset, its Faces or their people has changed or
+     * been added, and the stats are unchanged.
      */
     val renders = testApp.service.editRender
     // No render of the queue's writes between two reads of the rows: the test renders what it needs itself
@@ -561,19 +558,16 @@ import altitude.core.util.SortDirection
       val Some((_, other)) = people.getAssetFacesWithPeople(kept.persistedId).find(_._2.isNamed): @unchecked
       val album = testApp.service.album.getAlbumsOfAsset(id).head.persistedId
       val location = testApp.service.location.getLocationsOfAsset(id).head.persistedId
-      val value = testApp.service.metadata.getMetadata(id).data.values.flatten.head.persistedId
 
       Files.delete(dir.resolve("Ferries/ferry.png"))
       scanTwice(archive)
       recoverable shouldBe Set(id)
 
       val ids = Set(id)
-      val metadata = testApp.service.metadata
       val curation = testApp.service.curation
       val trips = testApp.service.folder.add("Trips")
       val ownAlbum = testApp.service.album.add("Trips")
       val ownLocation = testApp.service.location.addLocation("Lisbon", 38.72, -9.14)
-      val field = metadata.addField(UserMetadataField(name = "Mood", fieldType = FieldType.KEYWORD)).persistedId
       val none = BatchCounts(taken = 0)
       import Handles.*
       val writes = List(
@@ -581,9 +575,6 @@ import altitude.core.util.SortDirection
         Write("a rename", Refuses)(() => assets.rename(id, "renamed.png")),
         Write("an Edit", Refuses)(() => testApp.service.assetEdit.save(id, 2, EditRecipe.Identity.copy(exposure = 2), admin)),
         Write("a Curation resolve", Refuses)(() => curation.resolve(ids, Set.empty, None)),
-        Write("a metadata value added", Refuses)(() => metadata.addMetadataValue(id, field, "calm")),
-        Write("a metadata value deleted", Refuses)(() => metadata.deleteMetadataValue(id, value)),
-        Write("its metadata written", Refuses)(() => metadata.setMetadata(id, UserMetadata(Map(field -> Set("calm"))))),
         Write("its Face moved to another Person", Refuses) {
           () => people.moveFace(named.persistedId, FaceTarget.ExistingPerson(other.persistedId))
         },

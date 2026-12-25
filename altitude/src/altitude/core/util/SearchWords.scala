@@ -27,7 +27,7 @@ object SearchWords:
 
   /**
    * Least recently read first out: a search reads the readings of every name of the repository on every request, and an import
-   * those of every file name and metadata value it indexes
+   * those of every file name it indexes
    */
   private val MEMO_SIZE = 50000
 
