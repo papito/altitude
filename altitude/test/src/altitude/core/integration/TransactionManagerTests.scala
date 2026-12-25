@@ -39,6 +39,7 @@ import altitude.core.RequestContext
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.dialects.AltitudePostgresDialect
 import altitude.core.models.Settings
+import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
 
 /**
@@ -50,6 +51,18 @@ import altitude.core.transactions.TransactionManager
   private val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
 
   private def countAssets: Int = query("SELECT count(*) AS n FROM asset").head("n").toString.toInt
+
+  /** How many rows the scans of the vector columns find. There are none, but a scan fails on a column that is not registered. */
+  private def vectorSearchCount: Int = {
+    def noVector(dimensions: Int): String = "[" + List.fill(dimensions)("0.0").mkString(",") + "]"
+    List(("face", "features", 512), ("asset", "siglip2_embedding", 768)).map {
+      case (table, column, dimensions) =>
+        query(s"SELECT count(*) AS n FROM vector_full_scan('$table', '$column', vector_as_f32(?))", noVector(dimensions))
+          .head("n")
+          .toString
+          .toInt
+    }.sum
+  }
 
   test("A read transaction reads one snapshot, whatever another transaction commits meanwhile") {
 
@@ -494,17 +507,6 @@ import altitude.core.transactions.TransactionManager
     val url = s"jdbc:sqlite:${dbFile.getPath}"
     val config = testApp.config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(url))
 
-    // Nothing to search yet, but each scan has to find its column registered
-    def noVector(dimensions: Int): String = "[" + List.fill(dimensions)("0.0").mkString(",") + "]"
-    def searchCount: Int =
-      List(("face", "features", 512), ("asset", "siglip2_embedding", 768)).map {
-        case (table, column, dimensions) =>
-          query(s"SELECT count(*) AS n FROM vector_full_scan('$table', '$column', vector_as_f32(?))", noVector(dimensions))
-            .head("n")
-            .toString
-            .toInt
-      }.sum
-
     def execute(conn: Connection, script: String): Unit =
       Using.resource(conn.createStatement())(_.executeUpdate(script)): Unit
 
@@ -520,10 +522,38 @@ import altitude.core.transactions.TransactionManager
           execute(RequestContext.getConn, "DROP TABLE IF EXISTS face; DROP TABLE IF EXISTS asset;" + schema)
         }
 
-        manager.asReadOnly(searchCount) shouldBe 0
-        manager.withTransaction(searchCount) shouldBe 0
+        manager.asReadOnly(vectorSearchCount) shouldBe 0
+        manager.withTransaction(vectorSearchCount) shouldBe 0
       } finally manager.shutdown()
     }
+  }
+
+  test("A SQLite connection opened on a wiped test database searches the vector columns once the database is reset") {
+
+    /**
+     * Setup:
+     *
+     * The test database wiped of its tables, and a transaction manager of its own over it. Its read and write connections open
+     * while there is no vector column to register. The database is then reset: wiped once more, and its schema created.
+     *
+     * Assertions:
+     *
+     * The manager's read and write transactions search the face vectors and the SigLIP 2 Scene embeddings: the wipe leaves
+     * sqlite-vector's own table, without which a connection can register no column.
+     */
+    assume(isSqlite)
+    TestDatabase.wipe(testApp)
+    val manager = new TransactionManager(testApp.config, None, () => None)
+
+    try {
+      try {
+        manager.asReadOnly(())
+        manager.withTransaction(())
+      } finally TestDatabase.reset(testApp)
+
+      manager.asReadOnly(vectorSearchCount) shouldBe 0
+      manager.withTransaction(vectorSearchCount) shouldBe 0
+    } finally manager.shutdown()
   }
 
   test("A SQLite table rebuild keeps the rows that refer to the table, and is undone if it breaks a reference") {
