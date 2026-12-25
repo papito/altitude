@@ -317,7 +317,7 @@ made to a Library. Curation has an Undo of its own, sealed by `UndoSigner` and g
    to its answer, as `undo` (`BaseController.withUndo`). A change of nothing has none.
 3. The request for the Undo names that ID. Its route (`UndoController`) reads the change (`changeOf`) and checks the
    Permissions and the Feature that it names, as the operation's route does. Only then does it call `undo`, which uses the
-   ID up, and answers the kind of change and how many assets are `back` and `left`.
+   ID up, and answers the kind of change, whether anything was undone, and how many assets are `back` and `left`.
 
 What holds for all of them:
 
@@ -327,6 +327,9 @@ What holds for all of them:
 - **Only what is still as the change left it goes back**, by the rows as the Undo has locked them. The rest stays and is
   counted as `left`, for whatever reason: changed again, purged, a duplicate of a live asset, or its folder gone for good.
   So changes can be undone in any order, and an asset that is gone is never a 404.
+- **Anything put back counts as undone** (`isUndone`), also where it is no asset, such as the folder that a move added.
+  `back` and `left` count assets alone. The page's words follow from the three (`js/assets/undo.js`), so another kind of
+  change needs none of its own.
 - **An Undo is an operation too.** It keeps to every rule of this guide, with `AssetRules`, `LiveAssets` and `StackRule`.
 - **A refusal always has the same words**, whether the Undo is used, pushed out, expired, unknown, or of another account or
   Library. It takes nothing from the account that has the Undo.
@@ -351,8 +354,10 @@ What holds for all of them:
    and its Feature are those of the operation's `BatchOp`, where it is one. `isNothing` says when there is no Undo.
 2. A `change` of the operation's result, gathered in the operation's own transaction from the rows that it locked.
 3. The way back, beside the operation in its service, as one transaction: an Undo that fails is used up, so it must leave
-   nothing half done. `UndoService.undo` calls it.
-4. `withUndo` in each of its routes, around the JSON it answers or the success detail.
+   nothing half done. `UndoService.undo` calls it, and it answers the assets that are back and whether anything else was
+   undone.
+4. `withUndo` in each of its routes, around the JSON it answers or the success detail. On the page, the message of the
+   operation then gets the action that `undoAction` makes from that `undo` (`js/assets/undo.js`).
 5. A row in the table above, one in **What each writer takes** (`docs/concurrency.md`), and one in the table of operations
    of `UndoServiceTests`, with what may become of an asset since.
 

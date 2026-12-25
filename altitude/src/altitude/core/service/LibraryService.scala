@@ -206,16 +206,16 @@ class LibraryService(
   /**
    * Undoes a move, in one transaction: each of its assets that is still where the move left it, live and in the destination, goes
    * back to the folder it was in, or to none. One that was in the Trash goes back there, which takes what recycling it would,
-   * with the stamp it had, by which the Undo of its recycle still finds it ([[undoRecycle]]). Answers which are back. Assets
-   * whose folder has been deleted for good are left too, and so are those from no folder that were sorted since, as a sorted
-   * asset is always in one.
+   * with the stamp it had, by which the Undo of its recycle still finds it ([[undoRecycle]]). Answers which are back, and whether
+   * the folder that the move added is gone. Assets whose folder has been deleted for good are left too, and so are those from no
+   * folder that were sorted since, as a sorted asset is always in one.
    *
    * A folder that is in the Trash by now comes back for a live asset, as in [[restoreRecycledAssets]], and a Triaged folder that
    * is given a sorted asset enters Browse. An asset that the move took out of its Stack is hidden again if its primary is still
    * beside it (`StackRule.returning`). An asset that the move did not take, but that one of its assets hides by now, stays: the
    * next of these becomes the primary. The folder that the move added goes, if it can (`FolderService.undoAdd`).
    */
-  def undoMove(move: LibraryChange.Move): Set[String] =
+  def undoMove(move: LibraryChange.Move): (Set[String], Boolean) =
     txManager.withTransaction {
       folderService.lockTree()
       val originOf = move.from.flatMap((origin, assetIds) => assetIds.map(_ -> origin))
@@ -247,8 +247,8 @@ class LibraryService(
 
       restoreFoldersOf(back)
       folderService.enterBrowse(goingBack.filterNot(_.isTriaged).map(asItWas).map(_.folderId).toSet): Unit
-      move.added.foreach(folderService.undoAdd)
-      goingBack.map(_.persistedId).toSet
+      val isFolderGone = move.added.exists(folderService.undoAdd)
+      (goingBack.map(_.persistedId).toSet, isFolderGone)
     }
 
   /**

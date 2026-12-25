@@ -317,7 +317,7 @@ import altitude.core.util.Util
     val move = library.moveAssetsToFolder(Set(b), testApp.service.folder.add("Elsewhere").persistedId).change
     val two = testApp.service.purge.countPurge(trash(later))
     two.count shouldBe 2
-    library.undoMove(move) shouldBe Set(b)
+    library.undoMove(move)._1 shouldBe Set(b)
     refused(trash(later), two.bound)
 
     testApp.service.purge.purgeMatching(trash(later), None, testApp.service.purge.countPurge(trash(later)).bound) shouldBe 3

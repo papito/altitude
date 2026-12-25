@@ -27,7 +27,8 @@
 
 @hasTriage = @{ App.altitude.settings.library.has(Feature.Triage) }
 
-@* An entry's label is a `.label` of its own, apart from its count, so a narrow window can hide it and keep the count
+@* Each control has an ID, by which it keeps the focus through a nav reload (js/common/focus.js).
+   An entry's label is a `.label` of its own, apart from its count, so a narrow window can hide it and keep the count
    (core.css); the entry's title names it on hover then. *@
 
 @libraryMenuHostId = @{ "libraryMenuHost" }
@@ -42,7 +43,7 @@
 @attentionIcon(attention: Attention, reason: String) = {<i class="fas fa-exclamation-triangle attention" role="img" aria-label="@reason" title="@reason" data-app-attention="@attention"></i>}
 
 <div class="brand">
-    <a href="@Urls.Page.home()"><i class="fas fa-chevron-up"></i><span>Altitude</span></a>
+    <a id="navHome" href="@Urls.Page.home()"><i class="fas fa-chevron-up"></i><span>Altitude</span></a>
 </div>
 @* A nav reload renders the Library menu's host empty: htmx swaps the page's built host back in by its ID and
    `hx-preserve`, so a list would be read for nothing. On Library overrides and Library statistics, which are of the
@@ -70,9 +71,9 @@
 <div class="search">
   <form id="searchForm" role="search" method="get" action="@Urls.Page.library()" hx-preserve>
     <i class="fas fa-search"></i>
-    <input type="search" name="@{Api.Field.Search.QUERY_TEXT}" aria-label="Quick search" placeholder="@if(current == Const.NavEntry.TRIAGE) {search triage} else {quick search}" autocomplete="off">
-    <button type="button" class="clear" aria-label="Clear search"><i class="fas fa-times"></i></button>
-    <button type="button" class="filters" popovertarget="searchPanel" title="Advanced search" aria-label="Advanced search"><i class="fas fa-sliders-h" aria-hidden="true"></i><span aria-hidden="true" data-app-filter-count></span></button>
+    <input type="search" id="quickSearch" name="@{Api.Field.Search.QUERY_TEXT}" aria-label="Quick search" placeholder="@if(current == Const.NavEntry.TRIAGE) {search triage} else {quick search}" autocomplete="off">
+    <button type="button" id="clearQuickSearch" class="clear" aria-label="Clear search"><i class="fas fa-times"></i></button>
+    <button type="button" id="searchPanelBtn" class="filters" popovertarget="searchPanel" title="Advanced search" aria-label="Advanced search"><i class="fas fa-sliders-h" aria-hidden="true"></i><span aria-hidden="true" data-app-filter-count></span></button>
   </form>
   <dialog id="searchPanel" class="search-panel" popover="auto" aria-label="Advanced search" data-panel-url="@Urls.Search.panel()"@if(RequestContext.isMember && hasTriage) { data-app-sees-triaged} hx-preserve></dialog>
 </div>
@@ -80,7 +81,7 @@
 @if(RequestContext.isMember && hasTriage) {
 @if(stats.getTriageAssetCount > 0) {
     <div class="menu triage"@currentAttr(Const.NavEntry.TRIAGE)>
-        <a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)}" title="Triage"><i class="fas fa-inbox"></i>
+        <a id="navTriage" href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)}" title="Triage"><i class="fas fa-inbox"></i>
             <span><span class="label">Triage</span><span class="count">@{stats.getTriageAssetCount}</span></span>
         </a>
     </div>
@@ -93,13 +94,13 @@
 
 @if(RequestContext.holds(Permission.Import) && App.altitude.isImportEnabled) {
 <div class="menu import"@currentAttr(Const.NavEntry.IMPORT)>
-    <a href="@Urls.Page.imports()" title="Import"><i class="fas fa-plus-square"></i><span class="label">Import</span></a>
+    <a id="navImport" href="@Urls.Page.imports()" title="Import"><i class="fas fa-plus-square"></i><span class="label">Import</span></a>
 </div>
 }
 
 @if(RequestContext.createsAccounts) {
 <div class="menu users"@currentAttr(Const.NavEntry.USERS)>
-    <a href="@Urls.Page.users()" title="Users"><i class="fas fa-users"></i><span class="label">Users</span></a>
+    <a id="navUsers" href="@Urls.Page.users()" title="Users"><i class="fas fa-users"></i><span class="label">Users</span></a>
 </div>
 }
 
@@ -122,7 +123,7 @@
 @if(RequestContext.isMember) {
 @if(stats.getRecycledAssetCount > 0) {
     <div id="trash" class="menu trashbin"@currentAttr(Const.NavEntry.TRASH)>
-        <a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)}" title="Trash">
+        <a id="navTrash" href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN)}" title="Trash">
             <i class="fas fa-trash"></i><span><span class="label">Trash</span><span class="count">@{stats.getRecycledAssetCount}</span></span>
         </a>
     </div>
@@ -137,7 +138,7 @@
    script tags are enabled *@
 @if(Environment.isDev) {
     <div class="menu style-guide"@currentAttr(Const.NavEntry.STYLE_GUIDE)>
-        <a href="@Urls.Page.styleGuide()" title="Style Guide"><i class="fas fa-swatchbook"></i><span class="label">Style Guide</span></a>
+        <a id="navStyleGuide" href="@Urls.Page.styleGuide()" title="Style Guide"><i class="fas fa-swatchbook"></i><span class="label">Style Guide</span></a>
     </div>
 }
 
@@ -147,4 +148,4 @@
 }
 
 @* The theme switch, always the last cell; the stylesheet shows one of its two icons *@
-<button type="button" class="menu theme-switch" data-app-theme-switch title="Toggle light and dark theme" aria-label="Toggle light and dark theme"><i class="fas fa-sun" aria-hidden="true"></i><i class="fas fa-moon" aria-hidden="true"></i></button>
+<button type="button" id="themeSwitch" class="menu theme-switch" data-app-theme-switch title="Toggle light and dark theme" aria-label="Toggle light and dark theme"><i class="fas fa-sun" aria-hidden="true"></i><i class="fas fa-moon" aria-hidden="true"></i></button>

@@ -16,7 +16,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * - `left`: the assets left the displayed results, or may have
  * - `keptIds`: those of `assetIds` whose cells stay, though the others `left`
  * - `stayed`: how many of `assetIds` stayed where they were, where the answer does not say which
- * - `came`: assets came back to the Library, and the change does not say which
+ * - `came`: assets came back to the Library, or an Undo put them back as they were, and the change does not say which
  * - `only`: `ALBUMS` or `LOCATIONS`, where memberships alone changed
  *
  * | The change says                           | The Selection                      | The grid              | Rows read again              |
@@ -55,8 +55,9 @@ export const LOCATIONS = "locations"
 
 // Album and Location counts too: recycling drops an asset from its albums and Locations, and a restore puts it back.
 // A sort out of Triage moves an asset from Triage's counts to the sorted Library's, its Sequence cleared. A sort, a
-// move or an add to a Location can also take a Triaged folder or Location into Browse: the folder tree and the
-// Location list then render in full from the answer their count refresh fetched
+// move or an add to a Location can also take a Triaged folder or Location into Browse, and an Undo can bring a row of
+// the explorer back or take one away: the explorer's lists then render in full from the answer their count refresh
+// fetched
 const EVERY_COUNT = [
     "nav",
     "folders",

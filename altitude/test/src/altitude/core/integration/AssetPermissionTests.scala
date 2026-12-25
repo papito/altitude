@@ -129,7 +129,7 @@ import altitude.core.util.SearchQuery
     val move = testApp.service.library.moveAssetsToFolder(ids(sorted), testApp.service.folder.add("Trip").persistedId).change
     an[ForbiddenException] should be thrownBy as(Permission.Organize)(testApp.service.library.undoMove(move))
     recycledIds shouldBe empty
-    as(Permission.Organize, Permission.Recycle)(testApp.service.library.undoMove(move)) shouldBe ids(sorted)
+    as(Permission.Organize, Permission.Recycle)(testApp.service.library.undoMove(move))._1 shouldBe ids(sorted)
     recycledIds shouldBe ids(sorted)
   }
 

@@ -170,20 +170,22 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
   /**
    * For the Undo of a change that added a folder ([[addOrAdopt]]): puts the folder in the Trash as a delete does, under its
-   * former name there if the add brought it back. It stays if it was renamed or moved since, or if anything uses it
-   * (`FolderDao.isUnused`). The caller holds the tree's turn ([[lockTree]]) and has put back what the change moved into the
-   * folder.
+   * former name there if the add brought it back. Answers whether it went: it stays if it was renamed or moved since, or if
+   * anything uses it (`FolderDao.isUnused`). The caller holds the tree's turn ([[lockTree]]) and has put back what the change
+   * moved into the folder.
    */
-  def undoAdd(added: AddedFolder): Unit =
+  def undoAdd(added: AddedFolder): Boolean =
     txManager.withTransaction {
       val isAsAdded = dao.getByIds(Set(added.id)).exists {
         folder => !folder.isRecycled && folder.parentId == added.parentId && folder.name == added.name
       }
-      if isAsAdded && dao.isUnused(added.id) then
+      val isGone = isAsAdded && dao.isUnused(added.id)
+      if isGone then
         val name = added.nameInTrash.getOrElse(added.name)
         updateById(added.id, Map(FieldConst.Folder.IS_RECYCLED -> true, FieldConst.Folder.NAME -> name)): Unit
         logger.info(s"Folder [${added.id}] \"${added.name}\" is in the Trash: the change that added it was undone")
       else logger.debug(s"Folder [${added.id}] \"${added.name}\" stays, though the change that added it was undone")
+      isGone
     }
 
   /**

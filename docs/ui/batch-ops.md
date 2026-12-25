@@ -295,3 +295,6 @@ module's head comment has what follows each: the cells, the Selection, the searc
 - **A folder the move made** has no ID before the answer, so `folderPath` ends at its parent. The listener puts the ID
   at its end before anything reads it. It announces the folder by `folderAdded`, as the explorer's Add folder does, and
   last: the count refresh of the move stands down for that reload of the tree, which is then rendered once.
+- **The message has an Undo button** wherever the answer has `undo`, even on a warning. An Undo (`js/assets/undo.js`) says
+  how many assets came back or were left, and calls `afterChange` with `came`, as its answer names no asset. The view stays
+  the same, even in a folder that the Undo removed. The server's half is **Undo** (`docs/library-operations.md`).

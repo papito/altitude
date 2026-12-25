@@ -121,6 +121,8 @@ store. `afterChange` asks for it beside the other counts.
 **What a reload keeps.** Preserve the quick search form, the Library menu's host and `#searchPanel` by ID.
 htmx moves the live elements into the response's placeholders, keeping listeners and draft input. It uses
 `Element.moveBefore` where available to keep an open popover open. The `insertBefore` fallback closes it.
+The focus goes to the new control of the same ID, so give each control of the nav an ID (**Keyboard focus**,
+`docs/ui/themes.md`).
 
 **The counts.** Call `afterChange` after asset mutations, Curation and changes to External folders. Its
 module, `js/assets/after-change.js`, has the list of the counts, each asked for once, and what `only` narrows

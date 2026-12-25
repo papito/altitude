@@ -184,6 +184,7 @@ object Api:
       val UNDO = "undo"
       // What an Undo did (`Undone`)
       val KIND = "kind"
+      val IS_UNDONE = "isUndone"
       val BACK = "back"
       val LEFT = "left"
 

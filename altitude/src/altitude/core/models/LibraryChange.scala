@@ -46,8 +46,9 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
     case Move(_, from, _, added) => from.isEmpty && added.isEmpty
 
 /**
- * What the Undo of a change did: the [[LibraryChange.kind]] of the change, how many of its assets went `back` to how they were
- * before it, and how many it `left` as they are now: changed again since, purged, with a live asset of the same content, or with
- * their folder gone for good
+ * What the Undo of a change did: the [[LibraryChange.kind]] of the change, whether anything of it was undone, how many of its
+ * assets went `back` to how they were before it, and how many it `left` as they are now: changed again since, purged, with a live
+ * asset of the same content, or with their folder gone for good. The assets do not tell whether anything was undone, as a move
+ * can have added its folder alone.
  */
-case class Undone(kind: String, back: Int, left: Int)
+case class Undone(kind: String, isUndone: Boolean, back: Int, left: Int)

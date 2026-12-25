@@ -5,7 +5,7 @@
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { http } from "../http/client.js"
-import { buildAssetCountEl, setAssetCount } from "./asset-count.js"
+import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import {
     buildContextMenuCtrl,
     buildModalTriggerCtrl,
@@ -44,8 +44,9 @@ export async function reloadAlbumList(repoId) {
 let _countsSeq = 0
 
 /**
- * Patches the counts in place, so focus and open menus are untouched. Skipped under another explorer
- * tab, whose switch back renders fresh counts; stands down for a full reload started meanwhile.
+ * Patches the counts in place, so focus and open menus are untouched. A list that differs in more than its
+ * counts is rendered in full. Skipped under another explorer tab, whose switch back renders fresh counts;
+ * stands down for a full reload started meanwhile.
  */
 export async function refreshAlbumCounts(repoId) {
     if (!document.getElementById("albumList")) return
@@ -60,7 +61,10 @@ export async function refreshAlbumCounts(repoId) {
         const container = document.getElementById("albumList")
         if (!container) return
 
-        if (!_patchAssetCounts(response.data)) {
+        if (
+            shapeOf(response.data) !== _renderedShape ||
+            !_patchAssetCounts(response.data)
+        ) {
             _render(response.data, repoId)
         }
     } catch (error) {
@@ -100,9 +104,14 @@ export function focusAddAlbumControlIfFocusLost() {
 
 // ─── rendering ──────────────────────────────────────────────────────────────
 
+// What the rendered list was rendered from, counts aside (`shapeOf`)
+let _renderedShape = null
+
 function _render(albums, repoId) {
     const container = document.getElementById("albumList")
     if (!container) return
+
+    _renderedShape = shapeOf(albums)
 
     // Snapshot focus only now, immediately before the DOM is replaced: a dialog may have returned
     // it to a menu control while the fetch was in flight
@@ -169,10 +178,7 @@ function _showAddControl(isEmpty) {
     document.getElementById("noAlbums").hidden = !isEmpty
 }
 
-/**
- * False as soon as an album has no row, for a full render. Rows with no album in the JSON are left
- * alone, since album operations always reload the whole list.
- */
+/** False as soon as an album has no row, as when the reopened tab has not rendered yet */
 function _patchAssetCounts(albums) {
     return albums.every((album) => {
         const el = document.getElementById(`album-count-${album.id}`)

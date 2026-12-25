@@ -614,7 +614,7 @@ import altitude.core.util.SearchQuery
     val elsewhere = testApp.service.folder.add("elsewhere").persistedId
     def statementsOfUndoing(assetIds: Set[String]): Int = {
       val move = library.moveAssetsToFolder(assetIds, elsewhere).change
-      testApp.txManager.withTransaction(StatementCall.during(library.undoMove(move) shouldBe assetIds).count(_.isRun))
+      testApp.txManager.withTransaction(StatementCall.during(library.undoMove(move)._1 shouldBe assetIds).count(_.isRun))
     }
     statementsOfUndoing(many) shouldBe statementsOfUndoing(few)
   }

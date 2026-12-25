@@ -24,6 +24,7 @@
         data-app-snackbar-action
         :hidden="!item.action"
         x-text="$store.snackbar.actionLabelOf(item)"
+        :title="$store.snackbar.actionTitleOf(item)"
         x-on:click="$store.snackbar.act(item.id, $event)"></button>
 }
 

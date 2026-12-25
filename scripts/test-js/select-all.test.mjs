@@ -10,8 +10,8 @@ import { standInForBrowser } from "./stand-ins.mjs"
 
 /** The document's listeners of a key down, as the page's own order has them */
 const onKeyDown = []
-/** The page's elements by ID */
-let elements = {}
+/** The page's elements by ID. The account's keys, here Select all's default, have to be there as the modules load */
+let elements = { shortcutKeys: { textContent: '{"select-all":["mod a"]}' } }
 /** The popovers open, each by its one class */
 let popovers = []
 /** What a screen reader was told */
@@ -55,8 +55,6 @@ const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
 const { registerAssetListeners } =
     await import("../../altitude/static/js/listeners/assets.js")
-// The account's keys, read once as `global.js` loads: Select all's default
-elements = { shortcutKeys: { textContent: '{"select-all":["mod a"]}' } }
 await import("../../altitude/static/js/global.js")
 
 registerAssetListeners({})

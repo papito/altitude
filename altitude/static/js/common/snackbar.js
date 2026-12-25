@@ -19,6 +19,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { focusBack, isLastPressByPointer } from "./focus.js"
 import { getActiveTrapContainer, isInModalHost } from "./modal.js"
+import { Shortcut, shortcutText } from "./shortcuts.js"
 import { isStrayPress } from "./stray-press.js"
 
 // How long a message shows, in ms; an error stays until dismissed
@@ -38,7 +39,8 @@ const icons = {
     error: "fa-times-circle",
 }
 
-// Errors and other messages are counted apart
+// Errors and other messages are counted apart. The server keeps as many changes to undo: keep in sync with
+// `Const.Undo.MAX_CHANGES`
 const MAX_KEPT = 3
 
 const BOX_ID = "snackbar"
@@ -109,6 +111,7 @@ export function createSnackbarStore() {
                 : "Show the whole message"
         },
 
+        /** Answers the message's ID, for `dismiss` */
         add(type, message, action = null) {
             console.debug(`Snackbar ${type}: ${message}`)
             stopTimer()
@@ -158,6 +161,7 @@ export function createSnackbarStore() {
                 action ? `${message}. ${action.label} is available` : message,
                 count,
             )
+            return keepsPlace ? repeat.id : lastId
         },
 
         /**
@@ -263,6 +267,13 @@ export function createSnackbarStore() {
 
         actionLabelOf(item) {
             return item.action?.label
+        },
+
+        // The keys press only the Undo on show, so the waiting ones do not name them
+        actionTitleOf(item) {
+            return item.action?.isUndo && item.id === this.shown[0]?.id
+                ? `${item.action.label} (${shortcutText(Shortcut.undoChange)})`
+                : null
         },
 
         // The box's `x-effect`: a leaving message keeps it open
@@ -448,10 +459,22 @@ function _showSnackbar({ type = "success", message, action }) {
         console.warn(
             `No snackbar store on this page; dropped ${type}: ${message}`,
         )
-        return
+        return null
     }
 
-    store.add(type, message, action)
+    return store.add(type, message, action)
+}
+
+/** Presses the button of the message on show if it is an Undo, and answers whether it did */
+export function pressUndoOnShow() {
+    const store = Alpine.store(Const.state.snackbar)
+    const [item] = store?.shown ?? []
+    if (!item?.action?.isUndo || item.leaving) {
+        return false
+    }
+
+    store.act(item.id)
+    return true
 }
 
 /** For a message that shows no snackbar, such as what Select all selected */
@@ -459,14 +482,18 @@ export function announcePolitely(message) {
     announce("success", message, 1)
 }
 
-/** Optional `action`: its button's `label`, and `run()`, called at most once */
+/** Optional `action`: its button's `label`, `run()`, called at most once, and `isUndo` where it takes a change back */
 export function showSuccessSnackBar(message, action) {
     _showSnackbar({ message, action })
 }
 
-/** For an action that has only begun or is still to come; a success is for a completed one */
+/**
+ * For an action that has only begun or is still to come; a success is for a completed one. Answers a function that dismisses the
+ * message early.
+ */
 export function showInfoSnackBar(message) {
-    _showSnackbar({ type: "info", message })
+    const id = _showSnackbar({ type: "info", message })
+    return () => Alpine.store(Const.state.snackbar)?.dismiss(id)
 }
 
 /** Optional `action`, as for a success */

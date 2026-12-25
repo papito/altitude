@@ -969,6 +969,7 @@ function actionsIn(view, repoId = "library") {
     return createAssetActions({
         context: { getRepoId: () => repoId },
         afterChange,
+        undoAction() {},
     })
 }
 

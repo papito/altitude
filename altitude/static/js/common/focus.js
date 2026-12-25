@@ -79,15 +79,21 @@ document.addEventListener("htmx:before:swap", () => {
 })
 document.addEventListener("htmx:before:settle", () => {
     const el = document.activeElement
-    if (
-        focusedBeforeSwap &&
-        el !== focusedBeforeSwap.el &&
-        el?.id === focusedBeforeSwap.el.id
-    ) {
+    if (focusedBeforeSwap && el?.id === focusedBeforeSwap.el.id) {
         focusWithRing(el, focusedBeforeSwap.focusVisible, {
             preventScroll: true,
         })
     }
 })
-// Fired once all of a swap's targets have settled
-document.addEventListener("htmx:after:swap", () => (focusedBeforeSwap = null))
+// Fired once all of a swap's targets have settled. htmx does not find a control that a script builds after the swap, such as
+// the trigger of a choice menu
+document.addEventListener("htmx:after:swap", () => {
+    if (focusedBeforeSwap && document.activeElement === document.body) {
+        focusWithRing(
+            document.getElementById(focusedBeforeSwap.el.id),
+            focusedBeforeSwap.focusVisible,
+            { preventScroll: true },
+        )
+    }
+    focusedBeforeSwap = null
+})

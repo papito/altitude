@@ -66,14 +66,18 @@ class UndoService(libraryService: LibraryService):
    */
   def undo(id: String): Undone =
     val change = requireAvailable(remembered.getAndUpdate(_.filterNot(isAvailable(id))).find(isAvailable(id)))
-    val (assets, back) = change match
+    // How many assets the change was of, how many of them are back, and whether anything else of it was undone
+    val (assets, back, isOtherUndone) = change match
       case LibraryChange.Recycle(assetIds, recycledAt) =>
-        (assetIds.size, libraryService.undoRecycle(assetIds, recycledAt).restored.size)
+        (assetIds.size, libraryService.undoRecycle(assetIds, recycledAt).restored.size, false)
       case move: LibraryChange.Move =>
-        (move.from.values.map(_.size).sum, libraryService.undoMove(move).size)
+        val (backIds, isFolderGone) = libraryService.undoMove(move)
+        (move.from.values.map(_.size).sum, backIds.size, isFolderGone)
 
-    val undone = Undone(change.kind, back, left = assets - back)
-    logger.info(s"Undid a change (${undone.kind}): ${undone.back} assets are back, ${undone.left} left as they are now")
+    val undone = Undone(change.kind, isUndone = back > 0 || isOtherUndone, back, left = assets - back)
+    logger.info(
+      s"${if undone.isUndone then "Undid" else "Undid nothing of"} a change (${undone.kind}): " +
+        s"${undone.back} assets are back, ${undone.left} left as they are now")
     undone
 
   private def isAvailable(id: String)(one: Remembered): Boolean = one.id == id && isOwn(one) && !isExpired(one)

@@ -103,7 +103,20 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}"
+**With an Undo button**: the messages of Move and Move to Trash, also where some assets were left, but not where nothing
+changed. A Move that only added its folder has one after "No assets moved to folder "{name}"". Screen readers are told
+". Undo is available" after the message.
+
+**After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
+
+- "Undoing…", as information, once it takes longer than a second
+- "Change undone for {assets}", or "Change undone" where the change involved no assets, such as a Move that only added its
+  folder
+- "Change undone for {assets}; {x} skipped because of later changes", or "Change undone; {x} skipped because of later
+  changes" where no asset went back but something else was undone, a warning
+- "Nothing undone because of later changes", a warning
+
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}" · "Error undoing the change: {error}", where the {error} may be "Undo is no longer available."
 
 **Refused, as the `{error}` of a Stack or an Unstack:**
 
@@ -1932,6 +1945,8 @@ The snackbar's More button opens a list titled "Messages". Where {n} other messa
 screen readers "Show all {total} messages", `{total}` being {n} + 1. Where only the text is cut, it reads "More", and for
 screen readers "Show the whole message".
 
+**Undo tooltip**, on the button of the message on show alone: "Undo ({keys})"
+
 ### Background tasks
 
 | Where | Text |
@@ -2597,9 +2612,9 @@ and is left out where it says nothing.
 sentence as the label. For a customizable shortcut, Change shortcut shows the full description.
 
 - Everywhere: "Dismisses the active menu, dialog, or panel"
-- Results grid: "Select all. Press again to include excluded assets." · "Toggles asset selection" · "Includes or excludes
-  an asset after Select all" · "Selects assets inside the box" · "Excludes boxed assets from Select all" ·
-  "Cancels box selection"
+- Results grid: "Select all. Press again to include excluded assets." · "Undoes the last change while its message shows" ·
+  "Toggles asset selection" · "Includes or excludes an asset after Select all" · "Selects assets inside the box" ·
+  "Excludes boxed assets from Select all" · "Cancels box selection"
 - Asset detail: "Shows or hides the members of a stack" · "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
   "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" ·

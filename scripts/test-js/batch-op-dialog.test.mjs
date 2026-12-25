@@ -38,6 +38,9 @@ let done = []
 let todosRead = []
 /** What the user was told, each as its type and its text */
 let said = []
+/** The action of each message, and the Undos sent */
+let offered = []
+let undone = []
 /** The picked assets the server no longer finds in the Trash, which it leaves out of the dialog of a purge or a restore */
 let leftTrash = []
 /** Whether the server finds no asset for an op on everything the results hold */
@@ -140,8 +143,12 @@ standInForBrowser({
                 }
                 failTree.push(fail)
             }),
-        // The TODO rows, answered with none
-        post: async (_url, { assetIds }) => {
+        // An Undo, or the TODO rows, answered with none
+        post: async (url, { undo, assetIds }) => {
+            if (url.startsWith("/api/undo/")) {
+                undone.push(undo)
+                return { data: { isUndone: true, back: 1, left: 0 } }
+            }
             todosRead.push(assetIds)
             return { data: "" }
         },
@@ -220,6 +227,8 @@ const { createAfterChange } =
     await import("../../altitude/static/js/assets/after-change.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
+const { createUndoAction } =
+    await import("../../altitude/static/js/assets/undo.js")
 const { readRecentDestinations, recordRecentDestination } =
     await import("../../altitude/static/js/assets/recent-destinations.js")
 const { bindDialogOpeners } =
@@ -261,7 +270,11 @@ const app = {
         document.body.dispatchEvent(new CustomEvent(name, { detail })),
     afterChange,
     afterResultsReplaced,
-    assetActions: createAssetActions({ context, afterChange }),
+    assetActions: createAssetActions({
+        context,
+        afterChange,
+        undoAction: createUndoAction({ context, afterChange }),
+    }),
 }
 
 Alpine.store(Const.state.modal, createModalStore())
@@ -669,7 +682,10 @@ beforeEach(async () => {
         isTrashBinView: () => false,
     })
     Alpine.store(Const.state.snackbar, {
-        add: (type, message) => said.push([type, message]),
+        add(type, message, action) {
+            said.push([type, message])
+            offered.push(action)
+        },
     })
     Object.assign(searchParams(), createSearchParamsStore())
     at("view=repository")
@@ -1868,6 +1884,39 @@ test("Move dialogs record Recent destinations by Library, newest first, includin
         "trips",
         "summer",
     ])
+})
+
+test("The message of a move or a recycle confirmed in a dialog has the Undo of its answer, or none", async () => {
+    const openNewFolder = async () => {
+        await openMoveOfPicked()
+        newFolderIn("root", "trips").type("Lisbon")
+    }
+
+    for (const [open, header] of [
+        ...Object.values(movesByDialog).map((openMove) => [
+            () => openMove("root", "summer"),
+            toSummer(1).header,
+        ]),
+        // One that took nothing has still added its folder
+        [openNewFolder, toNewLisbon(false, 0).header],
+        [() => openWhole(batchOps.recycle), { taken: 1 }],
+        [() => openWhole(batchOps.recycle), { taken: 1, external: 1 }],
+    ]) {
+        for (const [undo, expected] of [
+            ["change-1", ["change-1"]],
+            [undefined, []],
+        ]) {
+            offered = []
+            undone = []
+            await open()
+            await answer(submit(), { header: { ...header, undo } })
+
+            assert.equal(offered.length, 1)
+            await offered[0]?.run()
+            assert.deepEqual(undone, expected)
+            failAll()
+        }
+    }
 })
 
 for (const [way, open] of Object.entries(movesByDialog)) {

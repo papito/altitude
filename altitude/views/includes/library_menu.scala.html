@@ -16,7 +16,7 @@
   href: Repository => String = library => Urls.Page.library(library.persistedId),
   emptyHost: Boolean = false)
 
-<a href="@browseHref"><i class="fas fa-database"></i><span>Browse</span></a>
+<a id="navBrowse" href="@browseHref"><i class="fas fa-database"></i><span>Browse</span></a>
 @if(emptyHost) {
 <div id="@hostId" hx-preserve></div>
 } else {

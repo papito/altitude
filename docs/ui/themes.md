@@ -198,7 +198,8 @@ field, so `js/common/focus.js` decides the ring:
   records whether a pointer or a key started it (`isLastPressByPointer`), and ends with `focusBack`: no ring after a
   pointer, and as the browser decides after a key.
 - What moves the focus on its own keeps the ring as it was: a list that builds its rows again (`keepFocusWithin`), and
-  htmx, which focuses the new element of the focused one's ID after a swap.
+  htmx, which focuses the new element of the focused one's ID after a swap. A control that a script builds after the swap,
+  such as a choice menu's trigger, gets the focus back from `js/common/focus.js` itself.
 
 Menus, the Crop tool and the Edit panel give the focus back to their control with a plain `focus()`.
 

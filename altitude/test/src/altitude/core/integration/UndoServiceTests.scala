@@ -190,7 +190,7 @@ import altitude.core.util.SearchQuery
         def press(): Unit = undone = Some(undos.undo(undo))
         if (isUnderWay) contend(first = changeOne(), second = press()) else { changeOne(); press() }
 
-        undone shouldBe Some(Undone(change.kind, back = 1, left = 1))
+        undone shouldBe Some(Undone(change.kind, isUndone = true, back = 1, left = 1))
         rowsNaming(kept) shouldBe before
         rowsNaming(changed) shouldBe after
       }
@@ -198,7 +198,7 @@ import altitude.core.util.SearchQuery
     val List(kept, copied) = inFolder(): @unchecked
     val undo = undos.remember(library.recycleAssets(ids(kept, copied)).change).get
     testContext.insertAsset(testContext.makeAsset().copy(checksum = copied.checksum))
-    undos.undo(undo) shouldBe Undone("recycle", back = 1, left = 1)
+    undos.undo(undo) shouldBe Undone("recycle", isUndone = true, back = 1, left = 1)
     List(kept, copied).map(now(_).isRecycled) shouldBe List(false, true)
   }
 
@@ -208,17 +208,17 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * An asset is moved out of a subfolder that also holds a second asset. Before the Undo the subfolder is deleted with the
-     * folder above it, or is deleted and its name taken, or is deleted for good once the second asset has left it. Then an asset
-     * is moved to a new folder, once of a free name and once of the name of a deleted folder, which is brought back. Before each
-     * Undo but one, something changes the new folder from what the move left: an asset or a folder in it, another name or place,
-     * a Watch folder or an Import in progress that sorts into it.
+     * folder above it, or is deleted and its name taken, or is deleted for good once the second asset has left it. Then an asset,
+     * or none, is moved to a new folder, once of a free name and once of the name of a deleted folder, which is brought back.
+     * Before each Undo but one, something changes the new folder from what the move left: an asset or a folder in it, another
+     * name or place, a Watch folder or an Import in progress that sorts into it.
      *
      * Assertions:
      *
      * The folder deleted since comes back, with the one above it and as "2024 (2)" where its name is taken, but not the second
      * asset, which was deleted with it. An asset whose folder is gone for good stays where it was moved. The folder that a move
      * added goes to the Trash, the one brought back under its former spelling, only if nothing has happened to it. The asset goes
-     * back all the same.
+     * back all the same. The Undo says that it undid nothing where neither the asset nor the folder went.
      *
      * Edge cases:
      *
@@ -266,7 +266,7 @@ import altitude.core.util.SearchQuery
       val secondBefore = rowsNaming(second)
 
       val back = if (path == List("Elsewhere")) 0 else 1
-      undone(change) shouldBe Undone("move", back, left = 1 - back)
+      undone(change) shouldBe Undone("move", isUndone = back == 1, back, left = 1 - back)
       pathOf(moved) shouldBe path
       folders.getPath(now(moved).folderId).filter(_.isRecycled) shouldBe Nil
       rowsNaming(second) shouldBe secondBefore
@@ -282,19 +282,21 @@ import altitude.core.util.SearchQuery
         "a Watch folder" -> watchFor,
         "an Import in progress" -> (folder => testApp.service.imports.open(ImportSource.Upload, destFolderId = folder.id): Unit)
       );
-      isBroughtBack <- List(false, true)
-    ) withClue(s"$what, brought back: $isBroughtBack: ") {
-      val name = s"$what $isBroughtBack"
+      isBroughtBack <- List(false, true);
+      assets <- List(List(testContext.insertAsset()), Nil)
+    ) withClue(s"$what, brought back: $isBroughtBack, ${assets.size} assets: ") {
+      val name = s"$what $isBroughtBack ${assets.size}"
       if (isBroughtBack) delete(folders.add(name))
-      val asset = testContext.insertAsset()
       val (added, move) = library
-        .moveAssetsToNewFolder(ids(asset), name.toUpperCase, elsewhere.parentId, fromTriage = false, isRecycled = None)
+        .moveAssetsToNewFolder(ids(assets*), name.toUpperCase, elsewhere.parentId, fromTriage = false, isRecycled = None)
       since(added.row)
 
-      undone(move.change) shouldBe Undone("move", back = 1, left = 0)
-      now(asset).folderId shouldBe asset.folderId
+      val isFolderGone = what == "nothing"
+      undone(move.change) shouldBe
+        Undone("move", isUndone = isFolderGone || assets.nonEmpty, back = assets.size, left = 0)
+      assets.map(now(_).folderId) shouldBe assets.map(_.folderId)
       val folder = folders.getById(added.row.persistedId)
-      folder.isRecycled shouldBe (what == "nothing")
+      folder.isRecycled shouldBe isFolderGone
       if (folder.isRecycled) folder.name shouldBe (if (isBroughtBack) name else name.toUpperCase)
     }
 
@@ -303,7 +305,7 @@ import altitude.core.util.SearchQuery
     val drafted = testContext.insertAssetIn(drafts, isTriaged = true)
     val moveOfTriaged = moveTo(elsewhere, loose, drafted)
     testApp.service.triage.sortAssets(ids(loose, drafted)) shouldBe 2
-    undone(moveOfTriaged) shouldBe Undone("move", back = 1, left = 1)
+    undone(moveOfTriaged) shouldBe Undone("move", isUndone = true, back = 1, left = 1)
     List(loose, drafted).map(pathOf) shouldBe List(List("Elsewhere"), List("Drafts"))
     (folders.getById(drafts.persistedId): Folder).isTriaged shouldBe false
 
@@ -311,7 +313,7 @@ import altitude.core.util.SearchQuery
     val deleted = testContext.insertAssetIn(gone)
     delete(gone)
     val before = rows
-    undone(moveTo(elsewhere, deleted)) shouldBe Undone("move", back = 1, left = 0)
+    undone(moveTo(elsewhere, deleted)) shouldBe Undone("move", isUndone = true, back = 1, left = 0)
     rows shouldBe before
   }
 
@@ -354,7 +356,7 @@ import altitude.core.util.SearchQuery
       switchContextRepo(home)
       passed = Duration.ZERO
     }
-    val works = Undone("recycle", back = 1, left = 0)
+    val works = Undone("recycle", isUndone = true, back = 1, left = 0)
     // The new Library took the context
     asOwner()
 

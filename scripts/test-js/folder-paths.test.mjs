@@ -102,6 +102,7 @@ const { afterChange } = createAfterChange({
 const actions = createAssetActions({
     context: { getRepoId: () => "library" },
     afterChange,
+    undoAction: nothing,
 })
 
 /** A folder of the tree as the server answers it, its ID its name in small letters, with those in it */

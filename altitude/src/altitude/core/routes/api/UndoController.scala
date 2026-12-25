@@ -31,7 +31,12 @@ class UndoController extends BaseController:
       requireFeatures(change.feature)
 
       val undone = undos.undo(undoId)
-      jsonResponse(ujson.Obj(fields.KIND -> undone.kind, fields.BACK -> undone.back, fields.LEFT -> undone.left))
+      jsonResponse(
+        ujson.Obj(
+          fields.KIND -> undone.kind,
+          fields.IS_UNDONE -> undone.isUndone,
+          fields.BACK -> undone.back,
+          fields.LEFT -> undone.left))
     }
 
   initialize()

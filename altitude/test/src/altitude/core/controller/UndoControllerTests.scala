@@ -34,6 +34,9 @@ import altitude.core.util.BatchOp
 
   private def naming(undo: ujson.Value): String = ujson.write(ujson.Obj(Name.UNDO -> undo))
 
+  private def undone(kind: String, isUndone: Boolean, back: Int, left: Int): (Int, ujson.Value) =
+    (200, ujson.Obj(Name.KIND -> kind, Name.IS_UNDONE -> isUndone, Name.BACK -> back, Name.LEFT -> left))
+
   private def isRecycled(asset: Asset): Boolean = testApp.service.asset.getById(asset.persistedId).isRecycled
 
   test("A move and a recycle answer the Undo that takes them back, for picked assets and after Select all") {
@@ -49,6 +52,10 @@ import altitude.core.util.BatchOp
      *
      * Each changes where the assets are, and names an Undo: the asset API in its JSON, and the submit in its success detail. The
      * Undo of that ID answers the kind of change and that both assets are back, and they are where they were.
+     *
+     * Edge cases:
+     *
+     * The Undo of a recycle whose assets have both been restored since answers that nothing was undone and both were left.
      */
     val repoId = loginAs(AccountType.User, Permissions.all)
     val assetIds = List.fill(2)(testContext.insertAsset().persistedId)
@@ -80,9 +87,13 @@ import altitude.core.util.BatchOp
           places should not be before
 
           val undo = detailOf(answer)(Name.UNDO)
-          post(host, repoId, naming(undo)) shouldBe (200, ujson.Obj(Name.KIND -> kind, Name.BACK -> 2, Name.LEFT -> 0))
+          post(host, repoId, naming(undo)) shouldBe undone(kind, isUndone = true, back = 2, left = 0)
           places shouldBe before
         }
+
+        val undo = inBody(send("DELETE", s"$host/api/asset/r/$repoId/move", ujson.write(picked)))(Name.UNDO)
+        testApp.service.library.restoreRecycledAssets(assetIds.toSet)
+        post(host, repoId, naming(undo)) shouldBe undone("recycle", isUndone = false, back = 0, left = 2)
     }
   }
 
@@ -117,7 +128,7 @@ import altitude.core.util.BatchOp
         isRecycled(asset) shouldBe true
 
         hold(Permission.Recycle)
-        post(host, repoId, naming(undo)) shouldBe (200, ujson.Obj(Name.KIND -> "recycle", Name.BACK -> 1, Name.LEFT -> 1))
+        post(host, repoId, naming(undo)) shouldBe undone("recycle", isUndone = true, back = 1, left = 1)
         isRecycled(asset) shouldBe false
     }
   }
@@ -152,7 +163,7 @@ import altitude.core.util.BatchOp
         folderOfAsset shouldBe folder
 
         turnFolders(isOn = true)
-        post(host, repoId, naming(undo)) shouldBe (200, ujson.Obj(Name.KIND -> "move", Name.BACK -> 1, Name.LEFT -> 0))
+        post(host, repoId, naming(undo)) shouldBe undone("move", isUndone = true, back = 1, left = 0)
         folderOfAsset shouldBe asset.folderId
     }
   }

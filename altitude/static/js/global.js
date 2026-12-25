@@ -17,6 +17,10 @@
  * account with no Batch op, a page with no grid) or no match. The page's listener tells, by cancelling the
  * event that asks for it (`listeners/assets.js`), so this module reads no store that a page may not have.
  *
+ * Undo presses the Undo of the message on show, never another action, and only once while held. The key is left
+ * to the browser in a text field, with a dialog, Asset detail or Curation open, and with no Undo on show, as on a
+ * page without the snackbar. It works beside an open menu or panel, where the message still shows.
+ *
  * In Asset detail, outside text fields and while the Edit panel's warning is closed: its shortcuts and
  * the Edit panel's, the Crop tool's while it is open. A focused control keeps the keys it takes itself:
  * those it cancels, and those `isTakenByFocus` names. Previous and next asset repeat while held, the
@@ -49,6 +53,7 @@ import {
 } from "./common/modal.js"
 import { keysOf } from "./common/shortcut-keys.js"
 import { pressedShortcut, Shortcut } from "./common/shortcuts.js"
+import { pressUndoOnShow } from "./common/snackbar.js"
 import { isTextEditingTarget } from "./common/text-editing.js"
 import { toggleTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
@@ -56,6 +61,9 @@ import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
 
 markFailedImages()
+
+// Whether the last press of the Undo shortcut found an Undo: its repeats are kept from the browser too
+let didPressUndo = false
 
 document.addEventListener("click", (event) => {
     if (event.target.closest?.("[data-app-theme-switch]")) {
@@ -110,6 +118,21 @@ document.addEventListener("keydown", (event) => {
         document.body.dispatchEvent(request)
 
         if (request.defaultPrevented) {
+            event.preventDefault()
+        }
+        return
+    }
+
+    if (
+        pressedShortcut(event, [Shortcut.undoChange]) &&
+        !isTextEditingTarget(event.target) &&
+        !isModalActiveOrOpening() &&
+        !event.defaultPrevented
+    ) {
+        if (!event.repeat) {
+            didPressUndo = pressUndoOnShow()
+        }
+        if (didPressUndo) {
             event.preventDefault()
         }
         return

@@ -55,10 +55,10 @@ in place, so expansion, focus and an open menu stay. An answer that a later read
 - `reloadFolderTree` and `refreshFolderCounts` settle, once superseded, with the read that took their place, so whoever
   awaits one can act on a row of the latest tree. `reloadAlbumList` and `reloadLocationList` do not: a superseded one
   ends while the older rows can still be on show.
-- A count refresh builds the folder tree or the Location list again where the answer differs in more than `numOfAssets`
-  (`shapeOf`, `js/common/asset-count.js`), as when a sort takes a Triaged folder into Browse. So no mutation reloads
-  them for that. A new field of either JSON joins the comparison: one that changes as often as a count has to be left
-  out of it and patched, or every refresh builds the rows again.
+- A count refresh builds the rows again where the answer differs in more than `numOfAssets` (`shapeOf`,
+  `js/common/asset-count.js`), as when a sort takes a Triaged folder into Browse, or an Undo brings a deleted folder
+  back. So no mutation of assets reloads a list for that. A new field of a list's JSON joins the comparison: one that
+  changes as often as a count has to be left out of it and patched, or every refresh builds the rows again.
 - A new cell of a row joins `grid-template-columns` of its `.controls` (`css/htmx/folders.css`, `albums.css`,
   `locations.css`), which name the cells in order. Hidden text is out of the flow and needs no column.
 - The folder tree and the Location list follow "Show triaged items" through `context.onTriagedValsChange`, and only the
