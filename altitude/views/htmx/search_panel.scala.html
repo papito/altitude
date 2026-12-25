@@ -101,8 +101,10 @@
             </div>
         </div>
 
+        @if(has(Feature.Folders)) {
         @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, Urls.Search.folderOptions, "folder", "any folder", names.folder.map(_.id).toList, optionsParams = scopeParams) {
             @for(folder <- names.folder) {@chosen("folder", folder.id, folder.label)}
+        }
         }
 
         @if(has(Feature.People)) {

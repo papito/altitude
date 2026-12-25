@@ -29,8 +29,8 @@
 @scanButton(card: WatchFolderCard) = @{ Html("class=\"action-button small\"" + (if (card.watchFolder.isPaused) " disabled" else "")) }
 
 @destination(card: WatchFolderCard) = {@card.destination match {
-    case Some(path) => {<i class="fas fa-folder" aria-hidden="true"></i> @path}
-    case None => {@ImportService.placeOfNoDestination(App.altitude.settings.library.has(Feature.Triage))}
+    case Some(path) if App.altitude.settings.library.has(Feature.Folders) => {<i class="fas fa-folder" aria-hidden="true"></i> @path}
+    case destination => {@ImportService.placeOf(destination, App.altitude.settings.library)}
 }}
 
 @lastScan(card: WatchFolderCard) = {@card.lastScanAt match {

@@ -9,6 +9,7 @@ export const Const = {
     features: {
         import: "import",
         triage: "triage",
+        folders: "folders",
         albums: "albums",
         locations: "locations",
         people: "people",

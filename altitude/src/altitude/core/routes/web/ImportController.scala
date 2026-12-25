@@ -37,8 +37,8 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
     htmlResponse(html.pipeline(stats = stats, history = history, watchFolders = WatchFolderController.list, files = files))
 
   /**
-   * Opens an upload's Import. A `destFolderId` (none is Triage) takes Organize as well as Import; `expectedFiles` lets the Import
-   * history count the files yet to come as remaining.
+   * Opens an upload's Import. A `destFolderId` (none is Triage) takes Folders, and Organize as well as Import; `expectedFiles`
+   * lets the Import history count the files yet to come as remaining.
    */
   @requireLogin()
   @requirePermission(Permission.Import)
@@ -49,9 +49,12 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
       val json = unscrubbedJson.get
       ApiRequestValidator(maxLengths = Map(Api.Field.Import.NAME -> Api.Constraints.MAX_IMPORT_NAME_LENGTH)).validate(json)
 
+      val destFolderId = text(json, Api.Field.Import.DEST_FOLDER_ID)
+      requireFeatures(destFolderId.map(_ => Feature.Folders))
+
       val opened = imports.openUpload(
         name = text(json, Api.Field.Import.NAME),
-        destFolderId = text(json, Api.Field.Import.DEST_FOLDER_ID),
+        destFolderId = destFolderId,
         expectedFiles = expectedFiles(json))
       jsonResponse(ujson.Obj(Api.Field.ID -> opened.persistedId))
     }

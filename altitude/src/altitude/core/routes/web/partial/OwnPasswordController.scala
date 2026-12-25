@@ -1,7 +1,6 @@
 package altitude.core.routes.web.partial
 
 import cask.Request
-import cask.model.Cookie
 import cask.model.Response
 
 import altitude.core.{ Const => C }
@@ -14,18 +13,6 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.SessionController
 
-object OwnPasswordController:
-
-  /**
-   * A fresh session cookie after a password change, which revoked every earlier token (`AccountVersions.revoke`), so the session
-   * that made the change carries on. Empty when the account is gone or deactivated meanwhile.
-   */
-  def renewedSession(accountId: String): Seq[Cookie] =
-    App.altitude.service.user
-      .claimsOf(accountId)
-      .map(claims => SessionController.authCookie(App.altitude.service.paseto.createToken(claims), claims.expiresAt))
-      .toSeq
-
 /** Changing one's own password. The routes name no Library, since a password is the account's. */
 class OwnPasswordController extends BaseController:
   @requireLogin()
@@ -33,7 +20,7 @@ class OwnPasswordController extends BaseController:
   def showDialog()(using request: Request): Response[String] =
     htmlResponse(htmx.html.own_password_dialog())
 
-  /** Every other session of the account is refused from then on; this one is given a new token */
+  /** Ends every session of the account; the browser that made the change goes on in a new one */
   @requireLogin()
   @cask.put(Urls.Account.password.path)
   def htmxChange()(using request: Request): Response[String] =
@@ -51,11 +38,11 @@ class OwnPasswordController extends BaseController:
           FieldConst.User.PASSWORD -> Api.Field.User.NEW_PASSWORD)
       ) {
         if chosen != repeated then throw invalid(Api.Field.User.NEW_PASSWORD2, C.Msg.Err.PASSWORDS_DO_NOT_MATCH)
-        App.altitude.service.user
+        val (token, expiresAt) = App.altitude.service.user
           .changeOwnPassword(account.persistedId, current, chosen, clientIp = BaseController.clientIpOf(request))
         logger.info(s"Account [${account.persistedId}] changed its password")
         dialogSuccessResponse(ujson.Obj("message" -> "Your password has been changed."))
-          .copy(cookies = OwnPasswordController.renewedSession(account.persistedId))
+          .copy(cookies = Seq(SessionController.authCookie(token, expiresAt)))
       }
     }
 

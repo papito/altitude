@@ -22,7 +22,7 @@ import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
 import altitude.core.models.TaskState
-import altitude.core.service.AccountVersions
+import altitude.core.service.AccountChanges
 import altitude.core.service.filestore.StorageState
 
 /**
@@ -457,7 +457,7 @@ import altitude.core.service.filestore.StorageState
     system ! ProgressWsActor.AddClient(LIBRARY, "second", new BrokenSocket, admin, StorageState.Reachable)
 
     system ! ProgressWsActor.RemoveClient(LIBRARY, "first", removed)
-    system ! ProgressWsActor.CloseAllFor("first", AccountVersions.Change.Bumped)
+    system ! ProgressWsActor.CloseAllFor("first", AccountChanges.Change.Changed)
     val task = Progress.Task(reported("task", done = 1, total = 10, seq = 1))
     reported("other", done = 1, total = 10, seq = 1, scope = TaskScope.Library(OTHER_LIBRARY))
     afterShown()

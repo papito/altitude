@@ -116,6 +116,7 @@ object SearchRequestParser:
   /** The Features that a search names something of. One that the Library has off is refused by each route, never widened */
   def featuresOf(request: Params): Set[Feature] =
     val named = List(
+      request.folderId -> Feature.Folders,
       request.personId -> Feature.People,
       request.albumId -> Feature.Albums,
       request.locationId -> Feature.Locations

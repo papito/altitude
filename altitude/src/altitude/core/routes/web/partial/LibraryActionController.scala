@@ -79,9 +79,7 @@ class LibraryActionController extends BaseController:
       submitting(
         errors => htmx.html.new_library_dialog(fieldErrors = errors, formJson = jsonIn),
         fieldOf = Map(FieldConst.Repository.NAME -> Api.Field.Library.NAME),
-        taken = Some(Api.Field.Library.NAME -> C.Msg.Err.LIBRARY_NAME_TAKEN.format(name)),
-        // A creator who is not an Admin already holds as many grants as an account may
-        refusedAt = Some(Api.Field.Library.NAME)
+        taken = Some(Api.Field.Library.NAME -> C.Msg.Err.LIBRARY_NAME_TAKEN.format(name))
       ) {
         val repositories = App.altitude.service.repository
         val storage = repositories.validStorage(fieldText(jsonIn, Api.Field.STORAGE), name)

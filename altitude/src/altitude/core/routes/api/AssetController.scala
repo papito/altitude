@@ -22,6 +22,7 @@ class AssetController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/move")
   def moveAssets(repoId: String)(using request: Request): Response[String] =
     answeringJson {
+      requireFeatures(BatchOp.Move.feature)
       val jsonIn: ujson.Obj = unscrubbedJson.get
       val folderId = uuidOf(jsonIn, Api.Field.FOLDER_ID)
       val assetIdSet = uuidsOf(jsonIn, Api.Field.ASSET_IDS)

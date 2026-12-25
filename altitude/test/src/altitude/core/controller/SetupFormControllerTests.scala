@@ -319,7 +319,7 @@ import altitude.core.util.Query
 
         response.get.headers.get("hx-redirect") should not be None
         val token = response.get.cookies(SessionController.AUTH_COOKIE_NAME).getValue
-        val admin = App.altitude.service.paseto.readToken(token).get.account.persistedId
+        val admin = App.altitude.service.user.checkToken(token).get.account.persistedId
 
         lines.head.message should include("Request START")
         lines.head.user shouldBe None

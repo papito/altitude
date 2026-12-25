@@ -24,6 +24,7 @@ import altitude.core.ValidationException
 import altitude.core.dao.ImportDao
 import altitude.core.dao.ImportFileDao
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Import
 import altitude.core.models.ImportEntry
@@ -33,6 +34,7 @@ import altitude.core.models.ImportHistory
 import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
+import altitude.core.models.LibrarySettings
 import altitude.core.models.NamedPath
 import altitude.core.models.Permission
 import altitude.core.pipeline.DropCause
@@ -52,9 +54,16 @@ object ImportService:
   // Where the asset a duplicate matches is, when it is in no folder below the root
   private val TRIAGE = "Triage"
   private val TOP_LEVEL = "Top level"
+  private val BROWSE = "Browse"
 
-  /** Where the files of an import with no destination land, as the Import page says it */
-  def placeOfNoDestination(hasTriage: Boolean): String = if hasTriage then TRIAGE else TOP_LEVEL
+  /**
+   * Where the files of an import into `destination`, a folder's path, or into none land, as the Import page says it. No folder is
+   * named in a Library with Folders off.
+   */
+  def placeOf(destination: Option[String], library: LibrarySettings): String =
+    if destination.isEmpty && library.has(Feature.Triage) then TRIAGE
+    else if library.has(Feature.Folders) then destination.getOrElse(TOP_LEVEL)
+    else BROWSE
 
   // Why a file still pending when the server starts is failed, and one a stop cut off in the pipeline (`DropCause.of`)
   val INTERRUPTED = "Interrupted by a restart"
@@ -414,9 +423,10 @@ class ImportService(val app: Altitude):
         logger.error(s"Settling Import file [$fileId] by its drop cause failed; failing it instead", e)
         settle(fileId, ImportOutcome.Failed, reason = Some(cause.reason))
 
-  /** Where an asset is, as a duplicate's reason: Triage, its folder's path, or the Library's top level */
+  /** Where an asset is, as a duplicate's reason: Triage, its folder's path, or the Library's top level; Browse with Folders off */
   private def placeOf(asset: Asset): String =
-    if asset.isTriaged then ImportService.TRIAGE else pathOf(asset.folderId)
+    if asset.isTriaged then ImportService.TRIAGE
+    else ImportService.placeOf(Some(pathOf(asset.folderId)), app.settings.library)
 
   /** A folder's path joined by `separator`, or the Library's top level for the root */
   def pathOf(folderId: String, separator: String = RelPath.SEPARATOR): String = pathsOf(Set(folderId), separator)(folderId)

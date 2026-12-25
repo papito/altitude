@@ -17,8 +17,7 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
   files under `altitude/test/resources/import/` are the Scala tests' fixtures: import them only for what the photos
   lack, such as GPS and orientation (`images/exif/`).
 - A browser check needs the login out of the way: every page redirects to `/login` unless `dev.user` and `dev.password`
-  are set in `application-dev.conf` (project root, gitignored). A form login is lost on each dev server restart (every
-  CSS or Scala change under `make watch`).
+  are set in `application-dev.conf` (project root, gitignored).
   - If the two lines are commented out, uncomment them for the check without asking, and comment them out after.
   - They are read once at startup and `make watch` does not watch the file, so the server must restart: make a real
     edit to a watched source (CSS or Scala; touching a timestamp does not count). The gate is gone once `/` redirects to

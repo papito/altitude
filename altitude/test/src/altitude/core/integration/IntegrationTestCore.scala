@@ -35,6 +35,7 @@ import scala.language.implicitConversions
 import altitude.core.*
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.*
+import altitude.core.service.AccountChanges
 import altitude.core.util.SortKey
 
 abstract class IntegrationTestCore
@@ -237,6 +238,14 @@ abstract class IntegrationTestCore
    * database's `lock_timeout` is 0, so a lock wait never ends by itself
    */
   val THREAD_WAIT_SECONDS = 60
+
+  /** The changes to accounts that are told of while `f` runs (`AccountChanges`), as account ID to change, in order */
+  def accountChangesDuring(f: => Any): List[(String, AccountChanges.Change)] = {
+    val told = new ConcurrentLinkedQueue[(String, AccountChanges.Change)]()
+    testApp.service.accountChanges.onChange((accountId, change) => told.add(accountId -> change): Unit)
+    val _ = f
+    told.asScala.toList
+  }
 
   /** Waits for the thread to end, failing the test when it still runs after [[THREAD_WAIT_SECONDS]] */
   def joined(thread: Thread): Unit = {

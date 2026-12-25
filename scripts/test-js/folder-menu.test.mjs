@@ -8,7 +8,12 @@
  */
 import { after, beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { StandInElement, standInForBrowser, turn } from "./stand-ins.mjs"
+import {
+    everyFeatureOn,
+    StandInElement,
+    standInForBrowser,
+    turn,
+} from "./stand-ins.mjs"
 
 const listEl = new StandInElement()
 listEl.id = "rootFolderList"
@@ -162,7 +167,7 @@ const countOf = (folderId) => elementOf(`folder-count-${folderId}`).textContent
 beforeEach(() => {
     listEl.children = []
     actionsHostEl.children = []
-    document.body.dataset = { appFeatures: "import triage albums" }
+    document.body.dataset = everyFeatureOn()
     document.body.hasAttribute = () => false
     asked = 0
     written.length = 0
@@ -564,12 +569,12 @@ test("Only Admins see Add External folder beside Add folder, and only with Impor
 
     const idsOf = () => actionsHostEl.children.map((el) => el.id)
     actionsHostEl.children = []
-    document.body.dataset.appFeatures = "triage albums"
+    document.body.dataset.appFeatures = "triage folders albums"
     await renderForAdmin({ trips: 2 })
     assert.deepEqual(idsOf(), ["addFolderBtn"])
 
     actionsHostEl.children = []
-    document.body.dataset.appFeatures = "import"
+    document.body.dataset.appFeatures = "import folders"
     document.body.hasAttribute = () => false
     await render({ trips: 2 }, organize, recycle)
     assert.deepEqual(idsOf(), ["addFolderBtn"])

@@ -213,11 +213,11 @@ The page is **Settings screen** (`docs/ui/pages.md`).
 
 ### Features
 
-A **Feature** (`models/Feature.scala`) is a part of the app that a Library can be without: Import, Triage, Albums,
-Locations or People. Its switch is a Library setting of the group Features, which the registry makes from the enum. The New
-library dialog asks which Features the Library has (`includes/feature_fields`), and the choices that differ from the
-Defaults are stored as Library overrides with the Library (`SettingsService.chooseFeatures`). Setup does not ask: the
-first Library follows the Defaults.
+A **Feature** (`models/Feature.scala`) is a part of the app that a Library can be without: Import, Triage, Folders,
+Albums, Locations or People. Its switch is a Library setting of the group Features, which the registry makes from the
+enum. The New library dialog asks which Features the Library has (`includes/feature_fields`), and the choices that
+differ from the Defaults are stored as Library overrides with the Library (`SettingsService.chooseFeatures`). Setup does
+not ask: the first Library follows the Defaults.
 
 - **Ask `app.settings.library.has(Feature.X)`** on the server and in a template, and `context.hasFeature` in a script of
   the main page. The body lists the Features that are on (`data-app-features`).
@@ -225,8 +225,11 @@ first Library follows the Defaults.
   search or a Batch op that names something of it (`SearchRequestParser.featuresOf`, `BatchOp.feature`). A route of a
   Feature under another path calls `requireFeatures`. The client drops from an old link what is off
   (`FEATURE_PARAMS`, `js/stores/search-params.js`): add a new parameter there too.
-- **Albums, Locations and People keep everything while they are off.** The operations on assets go on keeping their
-  memberships, Faces and counts right, so nothing has to be repaired when the Feature is back.
+- **Folders, Albums, Locations and People keep everything while they are off.** The operations on assets go on keeping
+  their folders, memberships, Faces and counts right, so nothing has to be repaired when the Feature is back.
+- **With Folders off, assets still have a folder, but nothing names one or asks for one.** An upload takes no
+  destination. A Watch folder keeps the one it has, also through an edit. The scans of External folders go on, while
+  their routes are refused as the folder tree's are. A page that says where files are asks `ImportService.placeOf`.
 - **Turning Triage off sorts everything in Triage, for good** (**Triage turned off**, `docs/organizing.md`). Turning
   People on starts a scan for the faces that were missed (**The scan for missed faces**, `docs/faces.md`).
 - **With Import off, nothing new comes into the Library.** There is no Import page and no upload, though one that was
@@ -239,7 +242,7 @@ first Library follows the Defaults.
   thread of the save, once for each Library whose Features have changed, by its own save or by one on Defaults.
 
 A new Feature is a case of the enum, its seed in both `all.sql` files and in `TestSettings`, its name in `Const.features`,
-and a row of traces in `FeatureControllerTests`, whose three tests then cover its routes, searches and pages.
+and a row of traces in `FeatureControllerTests`, whose tests then cover its routes, searches and pages.
 
 ### Reading a Setting
 

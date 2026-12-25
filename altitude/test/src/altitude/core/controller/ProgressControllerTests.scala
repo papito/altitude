@@ -182,18 +182,17 @@ import altitude.core.models.TaskState
     }
   }
 
-  test("An account's open progress WebSockets close when the account changes or its tokens are revoked") {
+  test("An account's open progress WebSockets close when one of its sessions logs out or all of them end") {
 
     /**
      * Setup:
      *
-     * A User logged in to a Library without any Permission in it, with two progress WebSockets open. The account's version is
-     * raised, then the User opens a third WebSocket and the account's tokens are revoked.
+     * A User logged in to a Library without any Permission in it, with two progress WebSockets open. Another session of the User
+     * logs out, then the User opens a third WebSocket and an Admin sets its password.
      *
      * Assertions:
      *
-     * Raising the version closes both sockets with 1013 (try again later), and revoking the tokens closes the third with 1008
-     * (policy violation).
+     * The logout closes both sockets with 1013 (try again later), and the password closes the third with 1008 (policy violation).
      */
     val path = feedPath(loginAs(AccountType.User, Permissions.none))
 

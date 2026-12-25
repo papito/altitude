@@ -36,7 +36,9 @@
     <div x-show="hasTodosOption()">@metadataSwitch("triageTodos", "Triage To-dos")</div>
     }
     @metadataSwitch("fileName", "File Name")
+    @if(has(Feature.Folders)) {
     @metadataSwitch("folderPath", "Folder Path")
+    }
     @if(has(Feature.Locations)) {
     @metadataSwitch("location", "Location")
     }

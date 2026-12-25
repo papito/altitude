@@ -13,9 +13,9 @@ unique on the server, whatever its case or spacing.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
 **Feature**:
-One of Import, Triage, Albums, Locations and People, which a Library can be
-without. The New library dialog asks which ones the Library has; the first
-Library, made in Setup, follows the Defaults. An Admin turns one off or on
+One of Import, Triage, Folders, Albums, Locations and People, which a Library
+can be without. The New library dialog asks which ones the Library has; the
+first Library, made in Setup, follows the Defaults. An Admin turns one off or on
 later, for one Library or by the Default. One that is off is nowhere in the app
 and keeps what it holds, but for Triage: turning it off sorts everything in it.
 With Import off nothing new comes into the Library, and all that is in it stays
