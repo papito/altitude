@@ -17,7 +17,7 @@ class TrashActionController extends BaseController:
   def purgeRecycleBin(repoId: String)(using request: Request): Response[String] =
     logger.debug("Purging the recycle bin")
 
-    App.altitude.service.library.purgeRecycleBin()
+    App.altitude.service.purge.purgeRecycleBin()
 
     // The purge queue deletes the files in the background, so the answer is a message rather than a reloaded trash
     htmlResponse(htmx.html.trashbin_purged())

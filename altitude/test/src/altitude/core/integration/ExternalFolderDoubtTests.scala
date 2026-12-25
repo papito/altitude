@@ -46,8 +46,7 @@ import altitude.core.util.Sha256
 
   private def ownAsset(bytes: Array[Byte]): Asset = {
     val file = Files.write(Files.createTempFile(tempRoot, "own", ".png"), bytes)
-    val library = testApp.service.library
-    library.addAsset(library.fileToAsset("own.png", testApp.service.staging.stageCopy(file)))
+    testContext.addAsset(testApp.service.intake.fileToAsset("own.png", testApp.service.staging.stageCopy(file)))
   }
 
   private def isLive(asset: Asset): Boolean = liveAssets.contains(asset.persistedId)

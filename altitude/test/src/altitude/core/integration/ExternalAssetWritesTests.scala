@@ -141,7 +141,7 @@ import altitude.core.util.SearchQuery
     (heldOf(worked), heldOf(plain)) shouldBe (heldBefore, before.last)
     albums.getAssetIds(album.persistedId) shouldBe ids(worked)
     counted shouldBe countedBefore
-    library.idsInTrash(ids(worked, plain, kept, recycled)) shouldBe ids(kept, recycled)
+    testApp.service.asset.getIdsInTrash(ids(worked, plain, kept, recycled)) shouldBe ids(kept, recycled)
 
     val settled = rows
     val nothing = library.recycleAssets(ids(worked, plain))
@@ -174,17 +174,17 @@ import altitude.core.util.SearchQuery
     val before = (external :+ excluded).map(stored)
     val trips = folders.add("Trips")
 
-    library.count(search) shouldBe 4
-    library.countManaged(search) shouldBe BatchCounts(taken = 2, external = 2)
+    testApp.service.librarySearch.count(search) shouldBe 4
+    testApp.service.librarySearch.countManaged(search) shouldBe BatchCounts(taken = 2, external = 2)
     library.moveMatching(search, None, trips.persistedId) shouldBe movedInto(trips, ids(first, second), ids(external.tail*))
-    library.countManaged(search) shouldBe BatchCounts(taken = 2, external = 2)
+    testApp.service.librarySearch.countManaged(search) shouldBe BatchCounts(taken = 2, external = 2)
     library.recycleMatching(search, None) shouldBe BatchCounts(taken = 2, external = 2)
-    library.countManaged(search) shouldBe BatchCounts(taken = 0, external = 2)
+    testApp.service.librarySearch.countManaged(search) shouldBe BatchCounts(taken = 0, external = 2)
     (external :+ excluded).map(stored) shouldBe before
 
     val archive = new SearchQuery(params = BROWSE, folderIds = Set(folders.getAncestors(external.head.folderId).head.persistedId))
     val settled = rows
-    library.countManaged(archive) shouldBe BatchCounts(taken = 0, external = 3)
+    testApp.service.librarySearch.countManaged(archive) shouldBe BatchCounts(taken = 0, external = 3)
     library.moveMatching(archive, None, trips.persistedId).counts shouldBe BatchCounts(taken = 0, external = 3)
     library.recycleMatching(archive, None) shouldBe BatchCounts(taken = 0, external = 3)
     rows shouldBe settled
@@ -385,10 +385,10 @@ import altitude.core.util.SearchQuery
       recycled.recycled shouldBe ids(second, third)
       curation.reopen(recycled.undo): Unit
 
-      library.triageTodos(all).keySet shouldBe ids(second, third)
-      library.sortAssets(ids(first, second, fourth)) shouldBe 1
-      library.sortMatching(new SearchQuery(params = SearchQuery.TRIAGE_VIEW), None) shouldBe 1
-      library.sortAssets(all) shouldBe 0
+      testApp.service.triage.triageTodos(all).keySet shouldBe ids(second, third)
+      testApp.service.triage.sortAssets(ids(first, second, fourth)) shouldBe 1
+      testApp.service.triage.sortMatching(new SearchQuery(params = SearchQuery.TRIAGE_VIEW), None) shouldBe 1
+      testApp.service.triage.sortAssets(all) shouldBe 0
       asImported()
     }
   }
@@ -421,21 +421,22 @@ import altitude.core.util.SearchQuery
     external.map(stored) shouldBe asImported
 
     val removed = external.head
-    library.removeExternalAssets(archive)(ids(removed))(_ => ()) shouldBe 1
+    testApp.service.externalAsset.removeExternalAssets(archive)(ids(removed))(_ => ()) shouldBe 1
     val asRemoved = stored(removed)
     (asRemoved.isRecycled, asRemoved.isTriaged, asRemoved.sequenceId) shouldBe (true, false, None)
     def marked = testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE is_purged = TRUE")).map(_("id").toString)
     marked should contain(removed.persistedId)
     keptOf(removed.persistedId).isRecoverable shouldBe true
 
-    library.idsInTrash(all) shouldBe ids(mine)
-    library.search(new SearchQuery(params = TRASH, rpp = 10)).records.map(_.persistedId) shouldBe List(mine.persistedId)
+    testApp.service.asset.getIdsInTrash(all) shouldBe ids(mine)
+    testApp.service.librarySearch.search(new SearchQuery(params = TRASH, rpp = 10)).records.map(_.persistedId) shouldBe List(
+      mine.persistedId)
     storedStats(Stats.RECYCLED_ASSETS) shouldBe 1
     a[NotFoundException] should be thrownBy library.restoreRecycledAssets(ids(removed))
     library.moveAssetsToFolder(ids(removed), root).counts shouldBe BatchCounts(taken = 0)
     library.recycleAssets(ids(removed)).counts shouldBe BatchCounts(taken = 0)
-    library.purgeSelectedAssets(ids(removed)) shouldBe 0
-    library.purgeRecycleBin()
+    testApp.service.purge.purgeSelectedAssets(ids(removed)) shouldBe 0
+    testApp.service.purge.purgeRecycleBin()
     eventually(isPurged(mine) shouldBe true)
     stored(removed) shouldBe asRemoved
     external.tail.map(stored) shouldBe asImported.tail

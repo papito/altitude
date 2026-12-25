@@ -24,6 +24,12 @@ import altitude.core.models.Folder
 import altitude.core.util.NameKey
 import altitude.core.util.Query
 import altitude.core.util.SortKey
+import altitude.core.util.Util
+
+object FolderService:
+  /** The names that folders have for directories of these names */
+  private[service] def mirroredNames(directories: Seq[String]): List[String] =
+    directories.map(Util.withControlCharactersReplaced).toList
 
 class FolderService(val app: Altitude) extends BaseService[Folder]:
 
@@ -144,7 +150,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   private def carriedOut(addings: List[Adding], parent: Folder, fromTriage: Boolean): List[Added[Folder]] =
     // Whatever an add in Browse does with a name puts a folder of Browse there
     if !fromTriage && addings.nonEmpty then inBrowse(parent): Unit
-    if fromTriage then app.service.library.endTriageIfOffAfterCommit()
+    if fromTriage then app.service.triage.endTriageIfOffAfterCommit()
 
     addings.map {
       case Adding.New(wanted, aside) =>
@@ -167,10 +173,10 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * Triaged folder.
    *
    * It is called wherever a Triaged folder would otherwise come to hold a sorted asset or a folder of Browse: a sort and a move
-   * of a sorted asset (`LibraryService.sortAssets`, `sortMatching`, `moveAssetsToFolder`), an import sorted on arrival
-   * ([[ensurePath]]), [[move]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn ([[lockTree]]), as every writer
-   * of a folder does, so the folders are written by one transaction at a time. It is one statement, which writes and locks no row
-   * when no folder among them or above them is triaged.
+   * of a sorted asset (`TriageService.sortAssets`, `sortMatching`, `LibraryService.moveAssetsToFolder`), an import sorted on
+   * arrival ([[ensurePath]]), [[move]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn ([[lockTree]]), as every
+   * writer of a folder does, so the folders are written by one transaction at a time. It is one statement, which writes and locks
+   * no row when no folder among them or above them is triaged.
    */
   def enterBrowse(folderIds: Set[String]): Int =
     if folderIds.isEmpty then return 0
@@ -364,12 +370,12 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * Takes the caller's turn, until its transaction ends, among imports sorting a file into the folder tree, folder deletes,
    * restores, folder adds, moves and renames, an External folder's add, edit and removal, moves of assets into folders, sorts out
    * of Triage, the sweep of spent folders ([[deleteSpent]]), whatever is given a folder as its destination (an Import as it is
-   * opened, a Watch folder added or edited) and every operation on a whole search (`LibraryService.onMatching`), a recycle, a
-   * purge or an album or Location membership change among them, which take no turn for a selection. Each takes it before reading,
-   * so the second sees what the first committed: a completion, an add, a move, an asset move, an Import or a Watch folder finds
-   * its destination in the Trash, a rename its folder there or under its new parent, a delete recycles what the first put there,
-   * a move sees another's new parent, a sweep leaves a folder a restore or an add brought back and one that was made a
-   * destination, and an operation on a whole search matches what a restore brought back.
+   * opened, a Watch folder added or edited) and every operation on a whole search (`LibrarySearchService.onMatching`), a recycle,
+   * a purge or an album or Location membership change among them, which take no turn for a selection. Each takes it before
+   * reading, so the second sees what the first committed: a completion, an add, a move, an asset move, an Import or a Watch
+   * folder finds its destination in the Trash, a rename its folder there or under its new parent, a delete recycles what the
+   * first put there, a move sees another's new parent, a sweep leaves a folder a restore or an add brought back and one that was
+   * made a destination, and an operation on a whole search matches what a restore brought back.
    */
   def lockTree(): Unit =
     txManager.withTransaction {
@@ -514,7 +520,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   /**
    * Whether an External folder has the name of a folder that an import would put under `parentId`. It takes no turn itself: asked
    * before a file is read, it only spares the work, and the completion decides by it under the tree's turn that it holds
-   * (`LibraryService.sortInto`). [[ensurePath]] refuses such a name too, as a backstop.
+   * (`IntakeService.sortInto`). [[ensurePath]] refuses such a name too, as a backstop.
    */
   def isNameOfExternal(parentId: String, name: String): Boolean =
     txManager.asReadOnly {
@@ -665,12 +671,19 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     else logger.debug(s"No spent folder to delete. Repo: ${contextRepo.name}")
     deleted
 
+  /**
+   * Deletes every repository's spent folders ([[deleteSpent]]), for startup and the daily schedule, which a failed sweep must not
+   * stop: a failure is logged, not thrown, and one repository's does not keep the next one's from running
+   */
+  def deleteSpentFolders(): Unit =
+    app.service.repository.forEachRepositoryOrLog("Deleting the spent folders")(_ => deleteSpent(): Unit)
+
   // Deletes folders that nothing needs any more, the closed Imports that went into one keeping its path; how many
   private def deleteForGood(folderIds: Set[String]): Int =
     if folderIds.isEmpty then 0
     else
       app.service.imports.releaseDestinations(folderIds)
-      dao.deleteByQuery(new Query().add(FieldConst.ID -> Query.IN(folderIds.toSet[Any])))
+      dao.deleteByQuery(Query.withIds(folderIds))
 
   /**
    * Moves the folder under `destFolderId`, refusing the root, a destination in the Trash, a move into the folder itself or below

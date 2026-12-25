@@ -50,7 +50,7 @@ import altitude.core.routes.decorators
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
-    val importedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val importedAsset: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
     login()
 
     val stranger = testContext.persistUser()
@@ -58,7 +58,7 @@ import altitude.core.routes.decorators
     testContext.grant(stranger, strangersRepo)
     testApp.service.repository.switchContextToRepository(strangersRepo)
     testApp.service.user.switchContextToUser(stranger)
-    val foreign: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val foreign: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
 
     withServer(App) {
       host =>
@@ -143,7 +143,7 @@ import altitude.core.routes.decorators
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
-    val gone: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val gone: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
     testApp.service.fileStore.purgeAssetById(gone.persistedId)
     login()
 
@@ -191,7 +191,7 @@ import altitude.core.routes.decorators
     val repoId = testContext.repository.persistedId
 
     val importedAsset: Asset =
-      testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg"))
+      testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg"))
     val face: Face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
 
     login()
@@ -237,7 +237,7 @@ import altitude.core.routes.decorators
 
     val fixture = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
     val importAsset = ImportAsset("""Crème brûlée "ben"\1.jpg""", fixture.path, UserMetadata())
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
     val face: Face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
 
     login()
@@ -282,7 +282,7 @@ import altitude.core.routes.decorators
     val repoId = testContext.repository.persistedId
 
     val importedAsset: Asset =
-      testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg"))
+      testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg"))
     val face: Face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
 
     login()
@@ -336,7 +336,7 @@ import altitude.core.routes.decorators
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
-    val importedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val importedAsset: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
 
     withServer(App) {
       host =>
@@ -377,8 +377,8 @@ import altitude.core.routes.decorators
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
-    val signedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
-    val otherAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val signedAsset: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val otherAsset: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
 
     withServer(App) {
       host =>
@@ -412,7 +412,7 @@ import altitude.core.routes.decorators
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
-    val importedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val importedAsset: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
 
     login()
 
@@ -469,7 +469,7 @@ import altitude.core.routes.decorators
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
-    val ownAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val ownAsset: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
     login()
 
     val stranger = testContext.persistUser()
@@ -477,7 +477,7 @@ import altitude.core.routes.decorators
     testContext.grant(stranger, strangersRepo)
     testApp.service.repository.switchContextToRepository(strangersRepo)
     testApp.service.user.switchContextToUser(stranger)
-    val foreign: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val foreign: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
 
     withServer(App) {
       host =>
@@ -542,7 +542,7 @@ import altitude.core.routes.decorators
     val repoId = testContext.repository.persistedId
 
     val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
 
     login()
 
@@ -610,7 +610,7 @@ import altitude.core.routes.decorators
     val repoId = testContext.repository.persistedId
 
     val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
 
     login()
 
@@ -647,7 +647,7 @@ import altitude.core.routes.decorators
     val repoId = testContext.repository.persistedId
 
     val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
     val size = importedAsset.sizeBytes
 
     login()
@@ -822,7 +822,7 @@ import altitude.core.routes.decorators
     val repoId = library.persistedId
     val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
     testContext.grant(guest, library, Permissions.none)
-    val own = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val own = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
     val archive = addExternalFolder("Archive")
     val file = Path.of(archive.path, "photo.png")
     val before = png(80)
@@ -914,7 +914,7 @@ import altitude.core.routes.decorators
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
-    val own = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val own = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
     val archive = addExternalFolder("Archive")
 
     try {
@@ -969,8 +969,8 @@ import altitude.core.routes.decorators
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
-    val own = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/exif/gps-south-west.jpg"))
-    testApp.service.library.sortAssets(Set(own.persistedId))
+    val own = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/exif/gps-south-west.jpg"))
+    testApp.service.triage.sortAssets(Set(own.persistedId))
     val archive = addExternalFolder("Archive")
     val file = Path.of(archive.path, "photo.jpg")
     Files.copy(IntegrationTestUtil.getImportAsset("images/exif/gps-north-east.jpg").path, file)
@@ -1037,7 +1037,7 @@ import altitude.core.routes.decorators
     val dir = java.nio.file.Path.of(archive.path)
     val shown = java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("beach.jpg"))
     val external = testContext.importExternal(archive, "beach.jpg").head.left.toOption.get
-    val kept = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val kept = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
     val files = List(shown, testContext.storedFile(kept.persistedId))
     def permit(permissions: String): Unit = files.foreach(
       java.nio.file.Files.setPosixFilePermissions(_, java.nio.file.attribute.PosixFilePermissions.fromString(permissions)))
@@ -1598,7 +1598,7 @@ import altitude.core.routes.decorators
     val repoId = testContext.repository.persistedId
 
     val importAsset = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
 
     val faces = testApp.service.person.getAssetFaces(importedAsset.persistedId)
     val face: Face = faces.head

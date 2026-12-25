@@ -35,7 +35,7 @@ import altitude.core.service.PersonService.FaceTarget
   }
 
   private def imported(photo: String): Asset =
-    testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(s"people/$photo"))
+    testContext.addImportAsset(IntegrationTestUtil.getImportAsset(s"people/$photo"))
 
   private def facesOf(asset: Asset): List[Face] = people.getAllAssetFaces(asset.persistedId)
   private def isScanned(asset: Asset): Boolean = testContext.isFaceScanned(asset.persistedId)
@@ -70,7 +70,7 @@ import altitude.core.service.PersonService.FaceTarget
 
     turnPeopleOff()
     val missed = List(imported("keanu2.jpg"), imported("smiling-man.jpg"), testContext.persistAsset())
-    val straggler = testApp.service.library.persistAndIndex(testContext.makeAsset())
+    val straggler = testApp.service.intake.persistAndIndex(testContext.makeAsset())
     turnPeopleOn()
 
     eventually(missed.map(isScanned) shouldBe List(true, true, true))
@@ -94,10 +94,10 @@ import altitude.core.service.PersonService.FaceTarget
     missed.flatMap(facesOf).map(_.persistedId) shouldBe found
 
     testApp.service.fileStore.addAsset(
-      testApp.service.library
+      testContext
         .convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg"))
         .copy(asset = straggler))
-    testApp.service.library.completeImport(straggler.copy(isFaceScanned = Some(false))): Unit
+    testApp.service.intake.completeImport(straggler.copy(isFaceScanned = Some(false))): Unit
     eventually(isScanned(straggler) shouldBe true)
     facesOf(straggler) should have size 1
   }

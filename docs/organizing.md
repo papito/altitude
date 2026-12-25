@@ -108,7 +108,7 @@ where the grid is empty, whether the same search in Browse with the triaged asse
 Browse ask that too while they hide the triaged assets. What each case shows is in **Results title**
 (`docs/ui/results.md`).
 
-**TODO rows.** `LibraryService.triageTodos` is the one source of the badges. A page of the grid reads its assets' to-dos
+**TODO rows.** `TriageService.triageTodos` is the one source of the badges. A page of the grid reads its assets' to-dos
 in one call after its rows, in the Triage view only, and a route reads them again for the cells that a change touched.
 
 - A new fragment with cells of Triage hands each its `todos`. The parameter defaults to none, so a forgotten one shows
@@ -230,12 +230,12 @@ Two rules for a caller:
 Where a Library has Triage off (**Features**, `docs/runtime.md`), nothing in it is triaged. So no other code asks for the
 switch before it reads a triage flag.
 
-- `LibraryService.endTriage` sorts all of Triage in one transaction as the switch is saved, those in no folder into the
+- `TriageService.endTriage` sorts all of Triage in one transaction as the switch is saved, those in no folder into the
   root folder, and takes every Triaged folder and Location into Browse. The assets in the Trash stay there. They leave
   Triage and their Sequences too, or a restore would bring them back into a Triage that is not there.
 - An import with no destination is sorted into the root folder. One that read the switch as on and commits after the sort
   looks again after its commit, and so does an add of a Triaged folder or Location
-  (`LibraryService.endTriageIfOffAfterCommit`). So one of the two always sees the other. Call it from anything new that
+  (`TriageService.endTriageIfOffAfterCommit`). So one of the two always sees the other. Call it from anything new that
   writes a triage flag.
 - An add from a page that is still open in Triage is taken as one in Browse (`BaseController.openedInTriage`).
 - What a stopped server or a failure left is sorted by the next save of the Settings, daily and at the next start

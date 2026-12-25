@@ -1,11 +1,11 @@
 # External folders: recovery and history
 
-What the Library keeps of an External asset that it removed, how that comes back, when it is purged, and the record
-of all of it: **Recoverable asset**, **Recovery window** and **External folder history** (`CONTEXT.md`). Read this
-before you change `ExternalReturns`, `ExternalPurges` or `ExternalHistory` in `service/scan/`, the deletion, Restore or
-Purge now of an External folder (`ExternalFolderService.remove`, `restore`, `purgeNow`, `finishRemovals`), the
-`LibraryService` methods named below, the tables `recoverable_*` and `external_history*`, or any read or write that
-could reach a Recoverable asset.
+What the Library keeps of an External asset that it removed, how that comes back, when it is purged, and the record of
+all of it: **Recoverable asset**, **Recovery window** and **External folder history** (`CONTEXT.md`). Read this before
+you change `ExternalReturns`, `ExternalPurges` or `ExternalHistory` in `service/scan/`, the deletion, Restore or Purge
+now of an External folder (`ExternalFolderService.remove`, `restore`, `purgeNow`, `finishRemovals`), the
+`ExternalAssetService` and `PurgeService` methods named below, the tables `recoverable_*` and `external_history*`, or
+any read or write that could reach a Recoverable asset.
 
 What a scan decides is gone, and why, is in [external-folders.md](external-folders.md); the dialogs of the history are
 under **External folders in the explorer** (`docs/ui/explorer.md`), and their words in `docs/ui/user-facing-messages.md`.
@@ -22,7 +22,7 @@ under **External folders in the explorer** (`docs/ui/explorer.md`), and their wo
   the flag again under the lock, and take it out of that state in one write of its row. So an asset either comes back or
   is purged, never both.
 - **Hand a Recoverable asset to the purge queue only once its flag is cleared and committed**
-  (`LibraryService.purgeRecoverable`). The queue drops one that still has it.
+  (`PurgeService.purgeRecoverable`). The queue drops one that still has it.
 - **Count a window by `RecoveryWindow` alone**, from the Setting as it is now.
 - **Hold up the purge, never the window, where the file may still be there unseen**: a new reason is a case of
   `WindowOpen`, asked in `ExternalPurges.whyOpen` or `Losses.whyOpen`, and it has to end by itself or by what an Admin
@@ -70,7 +70,7 @@ reading it asks `AssetService.requireNotMarkedForPurging`. The work that goes on
 
 | Writer | Does |
 |---|---|
-| A removal (`LibraryService.removeExternalAssets`) | Makes it one, with what is kept of it |
+| A removal (`ExternalAssetService.removeExternalAssets`) | Makes it one, with what is kept of it |
 | A return (`ExternalReturns`, `returnExternalAsset`) | Locks it while it is one (`lockRecoverable`) and brings it back |
 | A Restore (`restoreExternalAssets`) | Locks those that the deletion took (`lockRecoverableAmong`) and brings them back |
 | The end of the window and Purge now (`ExternalPurges`, `purgeRecoverable`) | Lock them so and clear the flag, for the purge queue (`endRecovery`) |
@@ -115,8 +115,8 @@ The return (`ExternalReturns.take`) is a transaction of its own, as a completion
 2. The tree's turn and the External folder open for files (`requireOpenFor`), then the asset, locked while it is a
    Recoverable asset. The scan's read of them is a snapshot, so this asks again.
 3. The contents that it would have must be free: the one it was made from, and for a return by picture the file's.
-4. `LibraryService.returnExternalAsset`: the folder that mirrors the file's directory, then `LiveAssets.rejoin`, which
-   asks again whether the content it was made from is free and brings the asset back among the live ones, its row
+4. `ExternalAssetService.returnExternalAsset`: the folder that mirrors the file's directory, then `LiveAssets.rejoin`,
+   which asks again whether the content it was made from is free and brings the asset back among the live ones, its row
    written once (`setReturned`).
 5. The file becomes its original (`ExternalOriginals.linkReturned`): `indexed` after a return by content; after one by
    picture `changed` with its own content and as the same picture, so the scans refresh the asset from it as from any

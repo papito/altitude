@@ -52,9 +52,14 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   by each engine for SQL that varies between SQLite and PostgreSQL (**DAO / Service Layer**, `docs/database.md`).
 - **Nothing writes to an External folder's directory.** Delete a file from a Watch folder only after it passes every
   required check (`docs/external-folders.md`, `docs/watch-folders.md`).
-- Never instantiate a service or a DAO: inject `app: Altitude` and use `app.service.*` and `app.DAO.*`.
-- Values an Admin can configure are Settings. Read them when needed from `app.settings.server` or, with a Library
-  bound, `app.settings.library`. Keep those reads out of constructors (**Settings**, `docs/runtime.md`).
+- **A new service, or a new part of one, names what it needs**: each service, each DAO and the `TransactionManager` is a
+  constructor parameter of its own, never `app: Altitude` (**Wiring a service**).
+- **Never build a service or a DAO yourself**: `Altitude.scala` does. Existing code that is given `app: Altitude`, the
+  pipeline flows and the controllers use `app.service.*` and `app.DAO.*`. Convert a class when you change what it
+  depends on, not in a sweep.
+- Values an Admin can configure are Settings. Read them when needed from `SettingsService.server` or, with a Library
+  bound, `SettingsService.library` (`app.settings`). Keep those reads out of constructors (**Settings**,
+  `docs/runtime.md`).
 
 ### Tests
 
@@ -114,6 +119,12 @@ versions.
 - In the code a Library is a `Repository` and an account a `User`.
 - Services and DAOs exchange models from `core/models/`. Each model's companion `JsonCodec` writes snake_case keys.
   Controllers build a `ujson.Obj` when an API requires a different shape.
+
+**Wiring a service.** A service that names what it needs is built in `object service` of `Altitude.scala`, below all that
+it names. A service named above its own line is still null there, which the compiler does not tell: `StartupTests` finds a
+null that a service holds, but not one that it only uses while it is built. The services that are given `app` are built
+first. They find the others through it as they run, and use none while they are built. Where two services would need each
+other, move what they share into one of them or into a third.
 
 | Under `altitude/` | What it holds |
 |---|---|

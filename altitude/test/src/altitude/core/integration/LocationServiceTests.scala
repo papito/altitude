@@ -501,11 +501,11 @@ import altitude.core.util.SearchQuery
     val (first, second) = (triagedAsset(), triagedAsset())
 
     contend(
-      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
+      first = testApp.service.triage.sortAssets(Set(first.persistedId)): Unit,
       second = locations.addAssets(rome.persistedId, Set(first.persistedId)): Unit)
     contend(
       first = locations.addAssets(oslo.persistedId, Set(second.persistedId)): Unit,
-      second = testApp.service.library.sortAssets(Set(second.persistedId)): Unit)
+      second = testApp.service.triage.sortAssets(Set(second.persistedId)): Unit)
 
     for (asset <- List(first, second)) testApp.service.asset.getById(asset.persistedId).isTriaged shouldBe false
     locations.getAssetIds(rome.persistedId) shouldBe Set(first.persistedId)

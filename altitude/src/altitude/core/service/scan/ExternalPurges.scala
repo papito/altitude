@@ -37,7 +37,7 @@ import altitude.core.util.Util
  * The assets of one External folder whose windows end are purged in one transaction, as many as they are: their rows are locked
  * as Recoverable assets in ID order (**Lock order**), and then the External folder's row is read again, which is to be as it was
  * read, or nothing ends until the next time. They are no Recoverable assets once that commits, and the purge queue takes them
- * then, as any asset marked for purging (`LibraryService.purgeRecoverable`). A return locks the asset only while it is a
+ * then, as any asset marked for purging (`PurgeService.purgeRecoverable`). A return locks the asset only while it is a
  * Recoverable asset, so an asset either comes back or is purged, never both: the one that comes second finds the other's done,
  * and a file that a scan read for an asset purged meanwhile is offered to the import.
  *
@@ -195,7 +195,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
         logger.debug(s"External folder [$id] changed as the Recovery windows of its Recoverable assets ended: none ends now")
         0
       else
-        val purged = app.service.library.purgeRecoverable(assets)
+        val purged = app.service.purge.purgeRecoverable(assets)
         if purged > 0 then
           val ids = assets.map(_.persistedId).toSet
           val listed = files.filter(file => ids.contains(file.assetId)).map(file => Listed(file.relPath, Some(file.assetId)))
@@ -226,7 +226,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
   /**
    * Purges at once the Recoverable assets of the target, as an Admin confirmed who was shown them ([[toPurgeNow]], whose `bound`
    * is `shown`), whatever holds up their purge and whatever the directory has: they are no Recoverable assets once that commits,
-   * and the purge queue takes them then, as at the end of their windows (`LibraryService.purgeRecoverable`). A deleted External
+   * and the purge queue takes them then, as at the end of their windows (`PurgeService.purgeRecoverable`). A deleted External
    * folder is marked as purged now in that transaction, so that its row goes once its assets are, and nothing keeps it until its
    * own window ends. Answers the IDs of the assets.
    *
@@ -263,7 +263,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
       if Sha256.ofSet(assetIds) != shown then throw IllegalOperationException(E.PURGE_NOW_CHANGED)
       // Read before the purge forgets them
       val places = app.DAO.externalFile.placesOf(assetIds)
-      app.service.library.purgeRecoverable(assets): Unit
+      app.service.purge.purgeRecoverable(assets): Unit
       if isDeleted then app.DAO.externalFolder.setPurged(id): Unit
       val listed = places.toList.map((assetId, relPath) => Listed(relPath, Some(assetId)))
       history.record(id, ExternalHistoryKind.PurgedNow, history.admin, Some(reasonOf(target, asked)), files = listed): Unit

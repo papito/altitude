@@ -81,7 +81,7 @@ import altitude.core.Altitude
     stacked(primary, second, third)
 
     val paths = Map(primary -> "Alone/1.png", second -> "trip/2.png", third -> "trip/3.png")
-    testApp.service.library.placeExternalAssets(
+    testApp.service.externalAsset.placeExternalAssets(
       archive,
       paths.map((asset, path) => asset.persistedId -> path),
       mirrored = Set(List("Alone"), List("trip")))

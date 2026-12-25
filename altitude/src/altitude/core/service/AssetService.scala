@@ -588,6 +588,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getLatestRecycle
     }
 
+  /**
+   * The assets among the IDs that are in the Trash now, without those marked for purging: what a purge of them would take
+   * (`PurgeService.purgeSelectedAssets`) and a restore would read (`LibraryService.restoreRecycledAssets`), which the
+   * confirmation of either is of
+   */
   def getIdsInTrash(assetIds: Set[String]): Set[String] =
     txManager.asReadOnly {
       dao.getIdsInTrash(assetIds)

@@ -67,7 +67,7 @@ and never by `new Altitude`, which opens the real models.
 | Trait | For a suite about |
 |---|---|
 | `ServerDirectories` | directories on the server. `WatchedDirectories` and `ExternalDirectories` add the scans of Watch folders and External folders |
-| `WholeSearches` | an operation on a whole search (`LibraryService.onMatching`): a `NarrowedSearch`, and its `run`, which checks what holds for any operation |
+| `WholeSearches` | an operation on a whole search (`LibrarySearchService.onMatching`): a `NarrowedSearch`, and its `run`, which checks what holds for any operation |
 | `SearchPlans` | the index that a statement reads |
 | `BurstFrames` | Sequences: frames that are alike |
 
@@ -325,7 +325,7 @@ order is in **Lock order** (`docs/concurrency.md`).
 
 ```scala
 whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedId): Unit)(
-  () => testApp.service.library.deletePurgedAsset(asset.persistedId),
+  () => testApp.service.purge.deletePurgedAsset(asset.persistedId),
   ends(testApp.service.person.merge(dest = d, source = s): Unit)
 )
 ```

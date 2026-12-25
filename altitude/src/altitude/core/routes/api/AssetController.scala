@@ -48,7 +48,7 @@ class AssetController extends BaseController:
       val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
       logger.trace(s"Sorting assets ${assetIdSet.mkString(", ")} out of Triage")
 
-      jsonResponse(ujson.Obj(Api.Field.Asset.SORTED -> App.altitude.service.library.sortAssets(assetIdSet)))
+      jsonResponse(ujson.Obj(Api.Field.Asset.SORTED -> App.altitude.service.triage.sortAssets(assetIdSet)))
     }
 
   @requireLogin()
@@ -86,7 +86,7 @@ class AssetController extends BaseController:
       val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
       logger.trace(s"Purging selected assets ${assetIdSet.mkString(", ")}")
 
-      App.altitude.service.library.purgeSelectedAssets(assetIdSet)
+      App.altitude.service.purge.purgeSelectedAssets(assetIdSet)
       jsonResponse(ujson.Obj())
     }
 

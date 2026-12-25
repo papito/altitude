@@ -31,7 +31,6 @@ import altitude.core.util.TriageSubset
 
 /** What a search shows of a Stack, what its counts say, and which indexes tell */
 @DoNotDiscover class StackSearchTests(override val testApp: Altitude) extends Stacks with SearchPlans with WholeSearches {
-  private def library = testApp.service.library
 
   /** An asset taken on the day of June 2024, imported on the same day of July */
   private def insertTaken(
@@ -54,8 +53,9 @@ import altitude.core.util.TriageSubset
     @tailrec def pages(cursor: Option[SearchCursor], read: List[String], total: Int): (List[String], Int) = {
       val page = query.paged(3, cursor)
       val (assets, counted, next) =
-        if (query.isGrouped) { val found = library.searchGrouped(page); (found.assets, found.total, found.nextCursor) }
-        else { val found = library.search(page); (found.records, found.total, found.nextCursor) }
+        if (query.isGrouped) {
+          val found = testApp.service.librarySearch.searchGrouped(page); (found.assets, found.total, found.nextCursor)
+        } else { val found = testApp.service.librarySearch.search(page); (found.records, found.total, found.nextCursor) }
       val (all, first) = (read ++ assets.map(_.persistedId), counted.getOrElse(total))
       if (next.isEmpty) (all, first) else pages(next, all, first)
     }
@@ -101,13 +101,13 @@ import altitude.core.util.TriageSubset
         total shouldBe shown.size
       }
 
-    val byDay = library.searchGrouped(
+    val byDay = testApp.service.librarySearch.searchGrouped(
       flat.copy(rpp = 50, searchSort = sortBy(FieldConst.CREATED_AT), grouping = Some(SearchGrouping(GroupBy.DateTaken))))
     byDay.groups.map(_.total) shouldBe List(2, 4)
 
     val counts = testApp.service.search.countByFolder(CountedAssets.Sorted)
     (counts(folder.persistedId), counts(below.persistedId)) shouldBe ((5, 1))
-    library.cappedCount(flat) shouldBe 6
+    testApp.service.librarySearch.cappedCount(flat) shouldBe 6
 
     testApp.service.stack.unstack(ids(primary))
     found(flat) shouldBe ids(inSubfolder :: assets*)
@@ -162,7 +162,7 @@ import altitude.core.util.TriageSubset
       )
     ) withClue(s"$query: ") {
       found(query) shouldBe ids(alone, primary)
-      library.cappedCount(query) shouldBe 2
+      testApp.service.librarySearch.cappedCount(query) shouldBe 2
     }
     found(browse) shouldBe ids(plain, primary)
     found(browse.copy(text = Some("-beach"))) shouldBe ids(plain)
@@ -200,14 +200,14 @@ import altitude.core.util.TriageSubset
     val query =
       new SearchQuery(params = BROWSE, personIds = Set(person.persistedId), exceptIds = Set(excluded.head.persistedId))
     testApp.service.search.matchingIds(query) shouldBe ids(primary, single)
-    library.countTaken(query) shouldBe BatchCounts(taken = 5, hidden = 3)
-    library.countManaged(query) shouldBe BatchCounts(taken = 5, hidden = 3)
-    library.count(query.copy(showsHidden = true, exceptIds = Set.empty)) shouldBe 6
+    testApp.service.librarySearch.countTaken(query) shouldBe BatchCounts(taken = 5, hidden = 3)
+    testApp.service.librarySearch.countManaged(query) shouldBe BatchCounts(taken = 5, hidden = 3)
+    testApp.service.librarySearch.count(query.copy(showsHidden = true, exceptIds = Set.empty)) shouldBe 6
 
     val trash = new SearchQuery(params = TRASH)
-    library.recycleAssets(ids(primary :: hidden :: others*))
+    testApp.service.library.recycleAssets(ids(primary :: hidden :: others*))
     found(trash) shouldBe ids(primary :: hidden :: others*)
-    library.countTaken(trash) shouldBe BatchCounts(taken = 4)
+    testApp.service.librarySearch.countTaken(trash) shouldBe BatchCounts(taken = 4)
   }
 
   test("The Triage to-dos are counted as their results show them, and a hidden asset keeps its own") {
@@ -228,13 +228,13 @@ import altitude.core.util.TriageSubset
     val List(primary, hidden, single) = List(1, 2, 3).map(insertTaken(_, isTriaged = true))
     stacked(primary, hidden)
 
-    val summary = library.triageSummary()
+    val summary = testApp.service.triage.triageSummary()
     val triage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
     summary.total shouldBe 2
     summary.counts(TriageSubset.NoLocation) shouldBe 2
     found(triage) shouldBe ids(primary, single)
     found(triage.copy(subset = Some(TriageSubset.NoLocation))) shouldBe ids(primary, single)
-    library.triageTodos(ids(hidden)).keySet shouldBe ids(hidden)
+    testApp.service.triage.triageTodos(ids(hidden)).keySet shouldBe ids(hidden)
   }
 
   test("A page, a count and the folder counts leave hidden assets out by the index they read alone", Slow) {

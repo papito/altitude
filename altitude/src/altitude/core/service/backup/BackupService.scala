@@ -313,7 +313,7 @@ class BackupService(
   /** Of the Libraries on This server alone, as a Backup has no file of the others */
   private def originalsByLibrary(): BackupWriter.Originals =
     val originals = mutable.Map[String, mutable.Map[String, Long]]()
-    app.service.library.forEachRepository {
+    app.service.repository.forEachRepository {
       library =>
         if library.storage.contains(Storage.ThisServer) then originals(library.persistedId) = app.service.asset.getOriginalSizes
     }

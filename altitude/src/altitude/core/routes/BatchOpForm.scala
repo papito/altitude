@@ -52,20 +52,20 @@ object BatchOpForm:
     def query: SearchQuery = scope.query.withExceptIds(exceptIds)
 
     /**
-     * Refuses a description in the words the operation does (`LibraryService.onMatching`). A count knows nothing of one, so a
-     * route that states how many assets the search matches calls this first.
+     * Refuses a description in the words the operation does (`LibrarySearchService.onMatching`). A count knows nothing of one, so
+     * a route that states how many assets the search matches calls this first.
      */
     def refuseDescription(): Unit =
       if scope.description.isDefined then throw IllegalOperationException(Const.Msg.Err.WHOLE_SEARCH_DESCRIBED)
 
     /** The search with how many assets `op` takes of it now: a form answered again may have stated another number */
     def counted(op: BatchOp): CountedSearch =
-      val library = App.altitude.service.library
+      val librarySearch = App.altitude.service.librarySearch
       if op.leavesExternal then
-        val counts = library.countManaged(query)
+        val counts = librarySearch.countManaged(query)
         CountedSearch(this, counts.taken, counts.external, counts.hidden)
       else
-        val counts = library.countTaken(
+        val counts = librarySearch.countTaken(
           query,
           among = op match
             case BatchOp.RemoveFromAlbum => Some(new SearchQuery(albumIds = query.albumIds))

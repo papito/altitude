@@ -571,7 +571,7 @@ import altitude.core.util.Util
       deletionNow(secondDeletion).map(_.isPurged) shouldBe Some(true)
     } finally allowDeleting()
     lastOf(archive, Kind.PurgedNow).reason shouldBe Some(ExternalHistoryReason("Deleted"))
-    testApp.service.library.requeuePurgePending()
+    testApp.service.purge.requeuePurgePending()
     eventually(deletionNow(secondDeletion) shouldBe None)
   }
 

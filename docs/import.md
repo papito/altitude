@@ -13,7 +13,7 @@ The file and the stages:
 
 - **Never move, write or delete a file by `AssetWithData.path`.** Ask `ownFile`, which has none for a file of an
   External folder: that one is the user's only original, read where it is (**Whose the file is**).
-- **Have `LibraryService.discardImport` undo whatever a stage writes** before the completion, rows and files alike. A
+- **Have `PurgeService.discardImport` undo whatever a stage writes** before the completion, rows and files alike. A
   dropped asset leaves nothing behind, so the same file can be sent again at once.
 - **Put nothing that can fail after `MarkAsCompleteFlow`.** The asset is in the Library by then and its file settled as
   imported: a later drop undoes nothing, and has a Watch folder count a failed attempt.
@@ -42,7 +42,7 @@ Failures:
   `UnsupportedMediaTypeException` is the last word on a scanned file until it changes.
 - **Let a `DuplicateException` out of a stage only for a content the Library has.** It settles the file as a copy of
   that content, for the history and for the scans. Turn any other into a cause of its own, as `RecognizeFacesFlow` and
-  `LibraryService.sortInto` do.
+  `IntakeService.sortInto` do.
 - **Give a new drop cause its row in `DropCause.of`**: its kind, its reason, and whether it is expected. Judge a cause
   nowhere else, by its class or by its message. A new kind is named by every asker, or the build fails (**Failures**).
 
@@ -93,7 +93,7 @@ In this order. "Many" is `importParallelism` assets of a repository at once.
 | `StripBinaryDataFlow` | one, in the actor | nothing | The sinks get the asset alone |
 
 Each stage commits a short transaction of its own, opened by the service it calls, before the next reads the asset. The
-completion's one transaction (`LibraryService.completeImport`) stores the measurements, places the asset, counts it and
+completion's one transaction (`IntakeService.completeImport`) stores the measurements, places the asset, counts it and
 settles its Import file, so a file is recorded as imported exactly when its asset is complete, and a failure of any of
 these is a drop. Its locks: **The one exception** (`docs/concurrency.md`).
 
@@ -202,7 +202,7 @@ rewritten** (`docs/external-folders.md`).
 - No stage before the completion writes anything of the asset but the Preview of the new content, beside the one it has.
   So a drop has only that to undo, and no stage that undoes an import is in this flow. Keep it so: the asset is live,
   with what its users gave it.
-- `LibraryService.completeRefresh` writes all rows in one transaction, whose commit makes that Preview the asset's
+- `ExternalAssetService.completeRefresh` writes all rows in one transaction, whose commit makes that Preview the asset's
   (**Versions of an image**).
 - A refresh is no file of an Import. `AssetWithData.refresh` says that the element is one.
 - Every element reaches `SettleRefreshFlow`, a dropped one too: its External folder's Background task counts it there
@@ -214,7 +214,7 @@ An Import and its Import files are the tables `import` and `import_file`. A file
 counters move in one transaction, and a file keeps its first outcome.
 
 - An element carries its Import file as `AssetWithData.origin`, with the folders it goes into and what holds the file
-  (`ImportOrigin.Source`). One without an origin, as from `LibraryService.addAsset`, settles nothing.
+  (`ImportOrigin.Source`). One without an origin, as the tests import one (`TestContext.addAsset`), settles nothing.
 - The completion settles an imported file. `SettleImportFileFlow` settles a dropped one, then tells the Watch folder or
   the External folder what became of its file, imported or dropped. Whoever adds a file that never gets to the pipeline
   settles it there and then, since nothing else would.

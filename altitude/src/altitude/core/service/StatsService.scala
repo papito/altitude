@@ -79,6 +79,9 @@ class StatsService(val app: Altitude):
       corrected
     }
 
+  /** Repairs every repository's stats from its assets, which the library operations only ever adjust */
+  def reconcileAll(): Unit = app.service.repository.forEachRepository(_ => reconcile(): Unit)
+
   /** Counts an asset whose import is complete */
   def addAsset(asset: Asset): Unit =
     logger.trace(s"Counting asset [${asset.id}]")

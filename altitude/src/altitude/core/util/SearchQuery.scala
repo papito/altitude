@@ -72,7 +72,7 @@ case class SearchQuery(
     // The assets one of the Triage summary's counts shows
     subset: Option[TriageSubset] = None,
     // The assets left out of what the other filters match: the Exclusions of an operation on a whole search
-    // (`LibraryService.onMatching`), and of the count its confirmation states
+    // (`LibrarySearchService.onMatching`), and of the count its confirmation states
     exceptIds: Set[String] = Set(),
     // Whether it finds the assets that a Stack hides too, for a count of what the assets hold, such as a Person's Faces
     showsHidden: Boolean = false,

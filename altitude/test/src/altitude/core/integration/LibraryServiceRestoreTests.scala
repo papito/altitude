@@ -60,7 +60,7 @@ import altitude.core.util.SearchQuery
     val List(triaged, sorted) = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
     library.moveAssetsToFolder(Set(triaged.persistedId), beach.persistedId)
     library.moveAssetsToFolder(Set(sorted.persistedId), drafts.persistedId)
-    library.sortAssets(Set(sorted.persistedId))
+    testApp.service.triage.sortAssets(Set(sorted.persistedId))
     library.deleteFolderById(trips.persistedId)
     library.deleteFolderById(work.persistedId)
 
@@ -123,9 +123,9 @@ import altitude.core.util.SearchQuery
     val secondCopy = dataAsset.copy(path = testApp.service.staging.stageCopy(dataAsset.path))
     val thirdCopy = dataAsset.copy(path = testApp.service.staging.stageCopy(dataAsset.path))
 
-    val first: Asset = testApp.service.library.addAsset(dataAsset)
+    val first: Asset = testContext.addAsset(dataAsset)
     testApp.service.library.recycleAssets(Set(first.persistedId))
-    val second: Asset = testApp.service.library.addAsset(secondCopy)
+    val second: Asset = testContext.addAsset(secondCopy)
     testApp.service.library.recycleAssets(Set(second.persistedId))
 
     val copies = Set(first.persistedId, second.persistedId)
@@ -136,7 +136,7 @@ import altitude.core.util.SearchQuery
     result.duplicates shouldBe copies -- result.restored
     result.duplicates.foreach(id => (testApp.service.asset.getById(id): Asset).isRecycled shouldBe true)
 
-    intercept[DuplicateException](testApp.service.library.addAsset(thirdCopy))
+    intercept[DuplicateException](testContext.addAsset(thirdCopy))
   }
 
   test("Restoring or moving a whole search out of the Trash leaves and counts duplicates there") {
@@ -516,7 +516,7 @@ import altitude.core.util.SearchQuery
     testApp.service.library.recycleAssets(Set(asset.persistedId))
 
     testApp.txManager.withTransaction {
-      testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
+      testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId))
       val result = testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
 
       result shouldBe RestoreResult(restored = Set.empty, duplicates = Set.empty)

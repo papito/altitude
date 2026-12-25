@@ -1650,7 +1650,7 @@ import altitude.core.util.SearchQuery
 
             intercept[QueryTimeoutException](testApp.service.folder.getPaths(Set(lisbon.persistedId)))
             intercept[QueryTimeoutException] {
-              testApp.service.library.search(new SearchQuery(folderIds = Set(trips.persistedId)))
+              testApp.service.librarySearch.search(new SearchQuery(folderIds = Set(trips.persistedId)))
             }
           } finally locking.rollback()
       }
@@ -2330,7 +2330,7 @@ import altitude.core.util.SearchQuery
     recycled shouldBe Set("Trips", "Lisbon", "Porto")
     intercept[NotFoundException](folders.getById(faro.persistedId))
 
-    library.deletePurgedAsset(inPorto.persistedId)
+    testApp.service.purge.deletePurgedAsset(inPorto.persistedId)
 
     folders.deleteSpent() shouldBe 1
     recycled shouldBe Set("Trips", "Lisbon")
@@ -2508,7 +2508,6 @@ import altitude.core.util.SearchQuery
      * Once the database allows the delete, the next sweep of them all deletes the second's too.
      */
     val folders = testApp.service.folder
-    val library = testApp.service.library
     val caller = testContext.repository
     val three = List(caller, testContext.persistRepository(), testContext.persistRepository()).map(_.persistedId)
     val swept = testApp.service.repository.getAll.filter(repository => three.contains(repository.persistedId))
@@ -2516,7 +2515,7 @@ import altitude.core.util.SearchQuery
       repository =>
         switchContextRepo(repository)
         val trips = folders.add("Trips")
-        library.deleteFolderById(trips.persistedId)
+        testApp.service.library.deleteFolderById(trips.persistedId)
         trips.persistedId
     }
     switchContextRepo(caller)
@@ -2530,7 +2529,7 @@ import altitude.core.util.SearchQuery
 
     val allowDeleting = refuse("DELETE", "folder", spent(1))
     val lines =
-      try LoggedLine.during(library.deleteSpentFolders())
+      try LoggedLine.during(testApp.service.folder.deleteSpentFolders())
       finally allowDeleting()
 
     left shouldBe List(Set(), Set("Trips"), Set())
@@ -2538,7 +2537,7 @@ import altitude.core.util.SearchQuery
       List(s"Deleting the spent folders failed. Repo: ${swept(1).name}")
     RequestContext.getRepository.persistedId shouldBe caller.persistedId
 
-    library.deleteSpentFolders()
+    testApp.service.folder.deleteSpentFolders()
 
     left shouldBe List(Set(), Set(), Set())
   }
@@ -2656,7 +2655,7 @@ import altitude.core.util.SearchQuery
    */
   private def deleteAndPurge(folder: Folder): Unit = {
     testApp.service.library.deleteFolderById(folder.persistedId)
-    testApp.service.library.purgeRecycleBin()
+    testApp.service.purge.purgeRecycleBin()
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis))) {
       testApp.service.asset.getPurgePending().size shouldBe 0
     }

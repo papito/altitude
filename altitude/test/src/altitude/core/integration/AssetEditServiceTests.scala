@@ -35,8 +35,7 @@ import altitude.core.util.Util
 
   /** An asset imported from a fixture file under `import/`, through the whole pipeline */
   private def imported(relPath: String): Asset =
-    testApp.service.library.addAsset(
-      testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath)))
+    testContext.addAsset(testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath)))
 
   private def storedRow(assetId: String): Option[Map[String, AnyRef]] = testApp.txManager.asReadOnly {
     query("SELECT * FROM asset_edit WHERE asset_id = ?", assetId).headOption
@@ -233,8 +232,8 @@ import altitude.core.util.Util
      */
     val animated = imported("images/animated.gif")
     animated.durationMs should not be empty
-    val video = testApp.service.library.addAsset(
-      testApp.service.library.convImportAsset2dataAsset(
+    val video = testContext.addAsset(
+      testContext.convImportAsset2dataAsset(
         IntegrationTestUtil.fileToImportAsset(TestVideos.clip(Seq(TestVideos.black(1))).toFile)))
     val recycled = testContext.persistAsset()
     testApp.service.library.recycleAssets(Set(recycled.persistedId))

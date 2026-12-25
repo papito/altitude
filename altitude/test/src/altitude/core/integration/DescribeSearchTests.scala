@@ -115,7 +115,7 @@ object DescribeSearchTests {
 
   /** A fixture image imported through the whole pipeline, which leaves it in triage */
   private def triaged(relPath: String): Asset =
-    testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(relPath))
+    testContext.addImportAsset(IntegrationTestUtil.getImportAsset(relPath))
 
   /** A fixture image imported and sorted out of triage into `folder`, the root folder by default */
   private def sorted(relPath: String, folder: Option[Folder] = None): Asset = {
@@ -236,7 +236,7 @@ object DescribeSearchTests {
 
   /** The assets the filters' own search finds, with no description */
   private def matchedBy(filters: Filters): Set[String] =
-    testApp.service.library.search(filters.query(pageSize = 500)).records.map(_.persistedId).toSet
+    testApp.service.librarySearch.search(filters.query(pageSize = 500)).records.map(_.persistedId).toSet
 
   /** Every page of a description's results within the filters, `pageSize` assets at a time */
   private def pages(
@@ -439,13 +439,13 @@ object DescribeSearchTests {
      */
     val first = testContext.repository
     val portrait = sorted(PHOTOS.head)
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
+    val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
     video.assetType.mediaType shouldBe "video"
     testContext.insertAsset()
 
     val second = testContext.persistRepository()
     switchContextRepo(second)
-    val cactus = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(CACTUS))
+    val cactus = testContext.addImportAsset(IntegrationTestUtil.getImportAsset(CACTUS))
 
     withSetting(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY, EVERY_IMAGE) {
       ids(describe("a cactus", Filters(triaged = true))) shouldBe List(cactus.persistedId)
@@ -1010,7 +1010,7 @@ object DescribeSearchTests {
     val portrait = sorted(PHOTOS(0))
     val recycled = sorted(PHOTOS(1))
     sorted(PHOTOS(2))
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
+    val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
     val unembedded = testContext.insertAsset()
     val members = List(portrait, recycled, video, unembedded)
     members.zipWithIndex.foreach((asset, n) => testApp.service.asset.rename(asset.persistedId, s"beach $n.jpg"))
@@ -1019,7 +1019,7 @@ object DescribeSearchTests {
 
     val second = testContext.persistRepository()
     switchContextRepo(second)
-    val cactus = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(CACTUS))
+    val cactus = testContext.addImportAsset(IntegrationTestUtil.getImportAsset(CACTUS))
     testApp.service.asset.rename(cactus.persistedId, "beach cactus.jpg")
     val byText = Filters(triaged = true, text = Some("beach"))
 
@@ -1144,9 +1144,9 @@ object DescribeSearchTests {
       intercept[SearchCursorException](describe(description, Filters(folderIds = Set(work.persistedId)), cursor = cursor))
       intercept[SearchCursorException](describe(description, inTrips.copy(triaged = true), cursor = cursor))
       intercept[SearchCursorException](describe("a man in a suit", inTrips, cursor = cursor))
-      intercept[SearchCursorException](testApp.service.library.search(inTrips.query(cursor, pageSize = 2)))
+      intercept[SearchCursorException](testApp.service.librarySearch.search(inTrips.query(cursor, pageSize = 2)))
 
-      val folderCursor = testApp.service.library.search(inTrips.query(pageSize = 2)).nextCursor
+      val folderCursor = testApp.service.librarySearch.search(inTrips.query(pageSize = 2)).nextCursor
       folderCursor shouldBe defined
       intercept[SearchCursorException](describe(description, inTrips, cursor = folderCursor))
     }

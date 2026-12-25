@@ -1347,12 +1347,11 @@ import altitude.core.util.Util
      * The second file is sorted into a new folder of the Library's own, as ever.
      */
     val archive = external(directory())
-    val library = testApp.service.library
     val opened = testApp.service.imports.open(ImportSource.Upload, destFolderId = Some(testContext.repository.rootFolderId))
     def completed(folderPath: String*): Asset = {
       val file = testApp.service.imports.addFile(opened.persistedId, (folderPath :+ "photo.jpg").mkString("/"), sizeBytes = 10)
-      library.completeImport(
-        library.persistAndIndex(testContext.makeAsset(user = Some(admin), isTriaged = true)),
+      testApp.service.intake.completeImport(
+        testApp.service.intake.persistAndIndex(testContext.makeAsset(user = Some(admin), isTriaged = true)),
         Some(ImportOrigin(file.persistedId, folderPath)))
     }
 

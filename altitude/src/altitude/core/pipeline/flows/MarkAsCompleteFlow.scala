@@ -17,5 +17,5 @@ object MarkAsCompleteFlow:
     stage("Import completion", parallelism = 1) {
       dataAsset =>
         debugInfo(s"\tMarking asset as pipeline-complete ${dataAsset.asset.fileName}")
-        Left(dataAsset.copy(asset = app.service.library.completeImport(dataAsset.asset, dataAsset.origin)))
+        Left(dataAsset.copy(asset = app.service.intake.completeImport(dataAsset.asset, dataAsset.origin)))
     }

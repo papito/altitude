@@ -101,7 +101,7 @@ import altitude.core.util.Query
      * Object store has nothing of the Library.
      */
     val photo = IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg")
-    val asset = testApp.service.library.addImportAsset(photo)
+    val asset = testContext.addImportAsset(photo)
     val id = asset.persistedId
     val recipe = EditRecipe.Identity.copy(exposure = 0.4)
     for ((next, version) <- List(recipe, recipe.copy(temperature = 15)).zipWithIndex) {
@@ -115,7 +115,7 @@ import altitude.core.util.Query
     testContext.originalChecksum(asset) shouldBe Some(asset.checksum)
 
     testApp.service.library.recycleAssets(Set(id))
-    testApp.service.library.purgeSelectedAssets(Set(id)) shouldBe 1
+    testApp.service.purge.purgeSelectedAssets(Set(id)) shouldBe 1
     soon(testContext.storedAsset(id) shouldBe None)
     objects shouldBe empty
   }
@@ -132,7 +132,7 @@ import altitude.core.util.Query
      *
      * The images of the Face are gone as soon as it is removed, and all files of the photo while the queue is still held.
      */
-    val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
+    val asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
     val List(face) = testApp.service.person.getAllAssetFaces(asset.persistedId): @unchecked
 
     testApp.service.purgePipeline.holding {
@@ -140,7 +140,7 @@ import altitude.core.util.Query
       objects.filter(_.contains(face.persistedId)) shouldBe empty
 
       testApp.service.library.recycleAssets(Set(asset.persistedId))
-      testApp.service.library.purgeSelectedAssets(Set(asset.persistedId)) shouldBe 1
+      testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId)) shouldBe 1
       soon(objects shouldBe empty)
     }
   }
@@ -374,7 +374,7 @@ import altitude.core.util.Query
     inBucket(_.putObject(_.bucket(objectStore.bucket).key(late): Unit, RequestBody.fromString("late")))
     objects shouldBe List(late)
 
-    testApp.service.library.requeuePurgePending()
+    testApp.service.purge.requeuePurgePending()
     soon(testContext.storedAsset(assetId) shouldBe None)
     objects shouldBe empty
   }
@@ -463,7 +463,7 @@ import altitude.core.util.Query
 
   /** A staged copy of a photo with one Face */
   private def photo(): AssetWithData =
-    testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
+    testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
 
   /** Imports the file into the context Library, on another thread */
   private def startImport(dataAsset: AssetWithData): Future[TAssetOrInvalid] = {

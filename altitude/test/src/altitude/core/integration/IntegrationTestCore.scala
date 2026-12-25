@@ -202,7 +202,7 @@ abstract class IntegrationTestCore
    */
   def sortIntoFolder(assetIds: Set[String], folderId: String): Unit = {
     testApp.service.library.moveAssetsToFolder(assetIds, folderId): Unit
-    testApp.service.library.sortAssets(assetIds): Unit
+    testApp.service.triage.sortAssets(assetIds): Unit
   }
 
   /**

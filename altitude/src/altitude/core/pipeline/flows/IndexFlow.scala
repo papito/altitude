@@ -17,5 +17,5 @@ object IndexFlow:
       dataAsset =>
         debugInfo(s"\tPersisting and indexing asset ${dataAsset.asset.fileName}")
         // The same content imported twice at once is a DuplicateException here, from the checksum's unique index
-        Left(dataAsset.copy(asset = app.service.library.persistAndIndex(dataAsset.asset)))
+        Left(dataAsset.copy(asset = app.service.intake.persistAndIndex(dataAsset.asset)))
     }

@@ -17,7 +17,7 @@ import altitude.core.pipeline.PipelineUtils.withContext
 
 /**
  * A dropped asset leaves nothing behind. Its staged file, if it has one, is deleted and whatever its import wrote is undone
- * (`LibraryService.discardImport`), so the same file can be imported again at once.
+ * (`PurgeService.discardImport`), so the same file can be imported again at once.
  */
 object DiscardDroppedFlow:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -33,7 +33,7 @@ object DiscardDroppedFlow:
             try
               invalid.stagedFile.foreach(app.service.staging.discard)
               val hasFailedUpload = invalid.cause.failure.isInstanceOf[ObjectStoreException]
-              app.service.library.discardImport(invalid.payload, mayStillArrive = hasFailedUpload)
+              app.service.purge.discardImport(invalid.payload, mayStillArrive = hasFailedUpload)
             catch
               // The drop is still reported with its own cause, and the next startup's prune discards what is left
               case NonFatal(e) => logger.error(s"Discarding the dropped import of ${invalid.payload.fileName} failed", e)

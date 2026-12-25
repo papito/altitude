@@ -342,8 +342,9 @@ The rest is as it was:
 
 - **External folders** need nothing, as nothing is written to their directories. One whose directory is not there is
   unavailable, and its assets stay (**Do**, [external-folders.md](external-folders.md)).
-- **Assets marked for purging** are purged by the start, and Imports that were under way are closed, as after any stop. The
-  files that such an Import has on an Object store stay there (`LibraryService.pruneDanglingAssets`), unless the server had
-  taken the Library over by then, as the original server may have completed it since, and they may be the only copy.
+- **Assets marked for purging** are purged by the start, and Imports that were under way are closed, as after any stop.
+  The files that such an Import has on an Object store stay there (`PurgeService.pruneDanglingAssets`), unless the
+  server had taken the Library over by then, as the original server may have completed it since, and they may be the
+  only copy.
 - **Logins**: the accounts and their passwords are the same. The key of signed content URLs is stored, so a link that the
   original server signed opens on both until it expires.

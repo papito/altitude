@@ -106,7 +106,7 @@ class FaceScanService(app: Altitude):
   private def scanAsAsked(repositoryId: String): Unit =
     while
       underWay.put(repositoryId, false)
-      try app.service.library.inRepository(repositoryId)(scan)
+      try app.service.repository.inRepository(repositoryId)(scan)
       catch case NonFatal(e) => logger.error(s"The face scan of Library [$repositoryId] failed", e)
       !underWay.remove(repositoryId, false)
     do ()
@@ -198,7 +198,7 @@ class FaceScanService(app: Altitude):
   private def marking(asset: Asset)(write: => Unit): Boolean =
     txManager.withTransactionRetryingDeadlocks(
       s"The face scan of asset [${asset.persistedId}]",
-      LibraryService.COMPLETION_ATTEMPTS) {
+      IntakeService.COMPLETION_ATTEMPTS) {
       val isAsRead = assetDao
         .lockCompleted(Set(asset.persistedId))
         .exists(stored => !stored.isRecycled && stored.checksum == asset.checksum)

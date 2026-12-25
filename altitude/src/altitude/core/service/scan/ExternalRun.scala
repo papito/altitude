@@ -29,8 +29,8 @@ import altitude.core.models.TaskScope
 import altitude.core.models.User
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
+import altitude.core.service.ExternalAssetService
 import altitude.core.service.ImportPipelineService
-import altitude.core.service.LibraryService
 import altitude.core.service.TaskHandle
 import altitude.core.service.TaskOf
 import altitude.core.service.scan.DirectoryWalk.Found
@@ -81,7 +81,7 @@ class ExternalRun(
 
   lazy val foundAt: Map[String, Found] = walked.files.map(file => file.relPath -> file).toMap
 
-  lazy val mirrored: Set[List[String]] = LibraryService.mirrored(walked.files.map(_.folders).toSet)
+  lazy val mirrored: Set[List[String]] = ExternalAssetService.mirrored(walked.files.map(_.folders).toSet)
 
   private val readAgainFor = AtomicLong(0)
 
@@ -112,7 +112,7 @@ class ExternalRun(
     contents.remove(file.relPath) match
       case Some(content) =>
         import content.*
-        app.service.library.assetOf(path.getFileName.toString, path, checksum, assetType, sizeBytes)
+        app.service.intake.assetOf(path.getFileName.toString, path, checksum, assetType, sizeBytes)
       case None => readSurely(file)
 
   /**
@@ -122,7 +122,7 @@ class ExternalRun(
   def readSurely(file: Found): AssetWithData =
     val described = describe(externalFolder, file)
     def looks(dataAsset: AssetWithData) = (dataAsset.asset.checksum, dataAsset.asset.assetType)
-    if !app.service.library.isSupported(described.asset) && looks(describe(externalFolder, file)) != looks(described) then
+    if !app.service.intake.isSupported(described.asset) && looks(describe(externalFolder, file)) != looks(described) then
       throw UnreadableFileException(IOException("The file reads as another one the second time"))
     described
 
