@@ -596,6 +596,7 @@ object decorators:
     private def logged(text: String): String = Util.printable(text, MAX_LOGGED_LENGTH)
 
   private val RepoPath = """.*/r/([^/?#]+).*""".r
+  private val SQL_DEBUG_PATH = Urls.Page.sqlDebug.path.takeWhile(_ != ':')
 
   class repoContext extends cask.RawDecorator:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
@@ -603,6 +604,8 @@ object decorators:
       // leaves none for whatever the thread runs next
       RequestContext.clear()
       try
+        // Before the request's first query, which reads its Library
+        RequestContext.isForSqlDebug.value = req.exchange.getRequestPath.startsWith(SQL_DEBUG_PATH)
         req.exchange.getRequestPath match {
           case RepoPath(id) =>
             App.altitude.service.repository.setContextFromRequest(Some(id))

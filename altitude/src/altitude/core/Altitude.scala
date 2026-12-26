@@ -28,6 +28,7 @@ import scala.util.control.NonFatal
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.actors.ProgressWsActor
 import altitude.core.dao.Daos
+import altitude.core.dao.SqlDebugDao
 import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.models.Repository
@@ -67,6 +68,7 @@ import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
 import altitude.core.service.SettingsService
 import altitude.core.service.ShortcutService
+import altitude.core.service.SqlDebugService
 import altitude.core.service.StackService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
@@ -153,9 +155,9 @@ class Altitude(
 
   private val sqlExplainer: Option[SqlExplainer] =
     Option.when(Environment.devSwitch(config, Const.Conf.DEV_SQL_EXPLAIN)) {
-      val file = new File(Environment.ROOT_PATH, SqlExplainer.FILE_NAME)
-      logger.info(s"The SQL explain log is on: each new query is explained once, into $file")
-      new SqlExplainer(dataSourceType, file)
+      logger.info(
+        s"The SQL explain log is on: each new query is explained once and its plan is saved in the table ${SqlDebugDao.TABLE}")
+      SqlExplainer(dataSourceType)
     }
 
   // Dev only. Read before the services, which start their queues as they are wired up.
@@ -345,6 +347,7 @@ class Altitude(
       externalFolder,
       faceScan,
       triage)
+    val sqlDebug: SqlDebugService = SqlDebugService(txManager, DAO.sqlDebug, sqlExplainer)
     val preview: PreviewService =
       PreviewService(txManager, DAO.asset, asset, editRender, progress, repository, fileStores, renderPool)
 
@@ -448,9 +451,9 @@ class Altitude(
     nativeLibrariesTouching.foreach(_.cancel())
     dailyTasks.cancel()
     undoExpiring.cancel(): Unit
+    service.sqlDebug.stop()
     txManager.optimize()
     txManager.shutdown()
-    sqlExplainer.foreach(_.close())
     logger.info("Cleaned up")
 
   /**

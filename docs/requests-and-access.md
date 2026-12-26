@@ -271,8 +271,8 @@ An Admin passes every gate. A gate throws when `requireLogin` did not run before
 
 It finds the body's ID fields by the `Api.Field` names in the controllers' sources, so never read one by a string
 literal, which it cannot see. Its probes are sent by a User, whom an Admin's route refuses before it reads an ID: test
-the scoping of an Admin's route in its own controller's tests. The style guide's routes exist in dev alone and are not
-in the table.
+the scoping of an Admin's route in its own controller's tests. The routes of the Dev menu's pages exist in dev alone
+and are not in the table.
 
 ### Rules past the decorators
 

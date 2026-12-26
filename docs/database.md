@@ -97,10 +97,10 @@ an email address may hold any index's name.
 ### Repository scoping
 
 Every DAO is scoped to the context repository by default (`BaseDao.repositoryScoped`), so to its generic reads and
-writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Nine opt
-out: `RepositoryDao`, `UserDao`, `AccountSessionDao`, `SettingDao`, `SystemMetadataDao`, `MigrationStepDao` and
-`BackupDao`, whose tables have no `repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no
-Library in the context.
+writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Ten opt
+out: `RepositoryDao`, `UserDao`, `AccountSessionDao`, `SettingDao`, `SystemMetadataDao`, `MigrationStepDao`, `BackupDao`
+and `SqlDebugDao`, whose tables have no `repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used
+with no Library in the context.
 
 Exactly eight statements reach a Library's table without its Library, and no other may:
 
@@ -267,10 +267,23 @@ An insert whose `created_at` is listed or compared binds it, since SQLite's defa
 ## SQL explain log
 
 With `dev.sql_explain=true` in `application-dev.conf`, each new query shape is explained as it first runs, and the plan
-goes to `sql-debug.log` in the project root, with where the statement came from. The file is emptied at each start.
+goes to the table `dev_sql_debug`, along with where the statement came from. An Admin can read it on the SQL Debug page,
+in the nav's Dev menu.
 
-- Most statements that bind no value are missing from it: `BaseDao`'s raw helpers and ScalaSql's updates send them as
-  plain statements, which are never explained.
+- `SqlDebugService.start`, which only a dev start calls, drops the table and, with the log on, creates it again. The table
+  is therefore in neither `all.sql`, and changing its columns needs no Migration. Backups leave it out
+  (`MigrationService.IS_OURS`), except SQLite's copy of the whole file.
+- The thread that runs a query only explains it. Another thread saves the entry in its own transaction: the query's may
+  be read-only or roll back, and on SQLite may hold the only write connection. Entries logged before the table exists
+  wait in memory.
+- Statements on the table itself are not explained, nor are those of a request for the SQL Debug page
+  (`RequestContext.isForSqlDebug`), which would otherwise top the list at every load.
+- The table records only a query's first run. The time of its last run is kept in memory (`SqlExplainer.lastRuns`), which
+  saves a write on every repeat. Both start anew with the server.
+- The page lists the 150 queries that ran last, and can narrow the log by type and by time.
+- Clear on the page empties the table and forgets the queries seen, so the next run of each is explained and saved anew.
+- Most statements that bind no value are missing from the log: `BaseDao`'s raw helpers and ScalaSql's updates send them
+  as plain statements, which are never explained.
 - PostgreSQL runs each new read one extra time (`EXPLAIN ANALYZE`). A write is explained without being run.
 - Statements are logged with their values. A column that holds a secret joins `SqlExplainer.SECRET_COLUMN`, as
   `password_hash` and `signing_key` do, which masks the text values of every statement that names it.

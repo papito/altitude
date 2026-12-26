@@ -137,9 +137,14 @@
 @* Dev only, like the routes behind it. The design tweaks panel has no nav entry: `Ctrl+Alt+T` toggles it once its
    script tags are enabled *@
 @if(Environment.isDev) {
-    <div class="menu style-guide"@currentAttr(Const.NavEntry.STYLE_GUIDE)>
-        <a id="navStyleGuide" href="@Urls.Page.styleGuide()" title="Style Guide"><i class="fas fa-swatchbook"></i><span class="label">Style Guide</span></a>
+<div class="menu dev"@if(Const.NavEntry.DEV_PAGES.contains(current)){ aria-current="page"}>
+    <div id="devMenuHost" data-choice-menu="Dev" data-choice-menu-nav-entry data-choice-menu-icon="fas fa-code" data-choice-menu-trigger-class="nav-menu-trigger">
+        <a href="@Urls.Page.styleGuide()"@checkedAttr(Const.NavEntry.STYLE_GUIDE)>Style Guide</a>
+        @if(isAdmin) {
+        <a href="@Urls.Page.sqlDebug()"@checkedAttr(Const.NavEntry.SQL_DEBUG)>SQL Debug</a>
+        }
     </div>
+</div>
 }
 
 @* The account's cell; the account info dialog's Log out posts the empty form beside the trigger, which takes no room *@

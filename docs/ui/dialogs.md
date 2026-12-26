@@ -298,8 +298,8 @@ A choice menu picks one of several values. The server renders a `data-choice-men
   `js/common/dock.js` does for the two Dock side menus.
 - A compact one shows the option's `.glyph` alone. Give the glyph `width` and `height` attributes: an SVG that no style
   reaches is drawn 300 by 150.
-- A nav-entry one is a whole entry of the nav, as Settings is: its icon, the menu's name as the entry's `.label`, which
-  a narrow window hides, the choice only where one is checked, and the caret. If an option has a mark
+- A nav-entry one is a whole entry of the nav, as Settings and Dev are: its icon, the menu's name as the entry's
+  `.label`, which a narrow window hides, the choice only where one is checked, and the caret. If an option has a mark
   (`data-app-attention`), as Backup can, the entry shows it too.
 
 ## Forms

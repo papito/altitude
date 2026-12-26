@@ -1,9 +1,6 @@
 package altitude.core.integration
 
-import com.typesafe.config.ConfigValueFactory
-import java.io.File
 import java.lang.reflect.Proxy
-import java.nio.file.Files
 import java.sql.PreparedStatement
 import java.sql.SQLException
 import org.scalatest.DoNotDiscover
@@ -12,46 +9,30 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.RequestContext
+import altitude.core.models.SqlDebugEntry
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.SqlExplainer.Bind
 import altitude.core.transactions.TransactionManager
 
-/**
- * The SQL explain log: each new query a transaction sends is explained once, on the transaction's own connection, and written to
- * a file with its origin.
- */
-@DoNotDiscover class SqlExplainLogTests(override val testApp: Altitude) extends IntegrationTestCore {
+/** The SQL explain log: each new query a transaction sends is explained once, on the transaction's own connection, with its origin */
+@DoNotDiscover class SqlExplainLogTests(override val testApp: Altitude) extends ExplainedQueries {
 
   private val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
 
-  private val logFile = new File(testApp.config.getString(Const.Conf.TEST_DIR), SqlExplainer.FILE_NAME)
-
-  /** Runs `f` with an explainer that writes to the test directory, and closes it */
-  private def withExplainer[A](f: SqlExplainer => A): A = {
-    logFile.getParentFile.mkdirs()
-    val explainer = new SqlExplainer(testApp.dataSourceType, logFile)
-    try f(explainer)
-    finally explainer.close()
+  /** What an explainer logs while `f` runs with it */
+  private def loggedWith(f: SqlExplainer => Any): List[SqlDebugEntry] = {
+    val explainer = SqlExplainer(testApp.dataSourceType)
+    f(explainer)
+    explainer.close()
+    explainer.entries.toList
   }
 
-  /** Runs `f` with a transaction manager of its own over the test database, which explains what its transactions send */
-  private def withExplainingManager[A](f: TransactionManager => A): A =
-    withExplainer {
-      explainer =>
-        // A pool of its own, next to the test application's: kept small
-        val config = testApp.config.withValue(Const.Conf.POSTGRES_POOL_SIZE, ConfigValueFactory.fromAnyRef(2))
-        val manager = new TransactionManager(config, Some(explainer), () => testApp.settings.serverIfLoaded)
-        try f(manager)
-        finally manager.shutdown()
-    }
+  /** What is logged while `f` runs with a manager that explains what its transactions send */
+  private def loggedWithManager(f: TransactionManager => Any): List[SqlDebugEntry] = loggedWith(withExplainingManager(_)(f))
 
   private def execute(statement: PreparedStatement): Unit =
     try statement.execute()
     finally statement.close()
-
-  private def logged: String = Files.readString(logFile.toPath)
-
-  private def entryCount: Int = logged.linesIterator.count(_.startsWith("#"))
 
   /** String values bound in order, as a prepared statement's proxy records them */
   private def binds(values: String*): Map[Int, Bind] =
@@ -74,8 +55,8 @@ import altitude.core.transactions.TransactionManager
      *
      * Assertions:
      *
-     * The log has one entry: a read numbered 1, with this test's line as its origin and no caller, the statement with its first
-     * values inlined, and the engine's plan, an executed one on PostgreSQL.
+     * The log has one entry, numbered 1, with this test's line as its origin and no caller, the statement with its first values
+     * inlined, and the engine's plan, an executed one on PostgreSQL.
      *
      * Edge cases:
      *
@@ -84,7 +65,7 @@ import altitude.core.transactions.TransactionManager
     val asset = testContext.persistAsset()
     val repoId = testContext.repository.persistedId
 
-    withExplainer {
+    val entries = loggedWith {
       explainer =>
         testApp.txManager.asReadOnly {
           val sql = "SELECT id FROM asset WHERE repository_id = ? AND id IN (?, ?)"
@@ -97,12 +78,12 @@ import altitude.core.transactions.TransactionManager
         }
     }
 
-    entryCount shouldBe 1
-    logged should include("#1  READ")
-    logged should include("Origin:      SqlExplainLogTests.scala:")
-    (logged should not).include("Called from:")
-    logged should include(s"WHERE repository_id = '$repoId' AND id IN ('${asset.persistedId}', 'none')")
-    (logged should include).regex(if (isSqlite) "(SEARCH|SCAN) asset" else "Execution Time:")
+    val List(entry) = entries: @unchecked
+    entry.number shouldBe 1
+    entry.origin.value should startWith("SqlExplainLogTests.scala:")
+    entry.caller shouldBe None
+    entry.runnable.value should endWith(s"WHERE repository_id = '$repoId' AND id IN ('${asset.persistedId}', 'none')")
+    (entry.plan should include).regex(if (isSqlite) "(SEARCH|SCAN) asset" else "Execution Time:")
   }
 
   test("A write is explained without being executed") {
@@ -114,11 +95,11 @@ import altitude.core.transactions.TransactionManager
      *
      * Assertions:
      *
-     * The asset is still there, and the entry is a write with a plan that was not executed.
+     * The asset is still there, and the entry has a plan that was not executed.
      */
     testContext.persistAsset()
 
-    withExplainer {
+    val entries = loggedWith {
       explainer =>
         testApp.txManager.withTransaction {
           explainer.offer(
@@ -129,9 +110,9 @@ import altitude.core.transactions.TransactionManager
         }
     }
 
-    logged should include("#1  WRITE")
-    (logged should include).regex(if (isSqlite) "(SEARCH|SCAN) asset" else "Delete on asset")
-    (logged should not).include("Execution Time:")
+    val List(entry) = entries: @unchecked
+    (entry.plan should include).regex(if (isSqlite) "(SEARCH|SCAN) asset" else "Delete on asset")
+    (entry.plan should not).include("Execution Time:")
   }
 
   test("A statement that cannot be explained logs the error and leaves the transaction running") {
@@ -146,7 +127,7 @@ import altitude.core.transactions.TransactionManager
      * Nothing is thrown, the transaction still runs statements, and the log has one entry, with the engine's error in place of
      * the plan.
      */
-    withExplainer {
+    val entries = loggedWith {
       explainer =>
         testApp.txManager.asReadOnly {
           val sql = "SELECT no_such_column FROM asset WHERE id = ?"
@@ -156,25 +137,8 @@ import altitude.core.transactions.TransactionManager
         }
     }
 
-    entryCount shouldBe 1
-    (logged should include).regex("does not exist|no such column")
-  }
-
-  test("The log is emptied when an explainer is created") {
-
-    /**
-     * Setup:
-     *
-     * An explainer that logs one entry and is closed, then a second explainer on the same file.
-     *
-     * Assertions:
-     *
-     * The file has the first explainer's entry until the second one is created, and is empty afterwards.
-     */
-    withExplainer(explainer => testApp.txManager.asReadOnly(explainer.offer(RequestContext.getConn, "SELECT 1", Map.empty)))
-    entryCount shouldBe 1
-
-    withExplainer(_ => logged shouldBe "")
+    val List(entry) = entries: @unchecked
+    (entry.plan should include).regex("does not exist|no such column")
   }
 
   test("A typed query, a query runner statement and a raw batch are each explained once") {
@@ -193,7 +157,7 @@ import altitude.core.transactions.TransactionManager
     val asset = testContext.persistAsset()
     val repoId = testContext.repository.persistedId
 
-    withExplainingManager {
+    val entries = loggedWithManager {
       manager =>
         manager.withTransaction {
           testApp.service.asset.getById(asset.persistedId)
@@ -218,12 +182,12 @@ import altitude.core.transactions.TransactionManager
         }
     }
 
-    // The three statements, and the count that checks the batch
-    entryCount shouldBe 4
-    (logged should include).regex("""Origin:      \w+Dao\.scala:\d+ \(\w+\)\nCalled from: \w+Service\.scala:\d+ \(\w+\)""")
-    logged should include("UPDATE stats SET dim_val = dim_val + 1 WHERE repository_id = ? AND dimension = ?")
-    logged should include(s"VALUES ('$repoId', 'explain_a', 7)")
-    (logged should not).include("explain_b")
+    // The last one is the count that checks the batch
+    val List(read, statistic, batch, _) = entries: @unchecked
+    (read.origin.value should fullyMatch).regex("""\w+Dao\.scala:\d+ \(\w+\)""")
+    (read.caller.value should fullyMatch).regex("""\w+Service\.scala:\d+ \(\w+\)""")
+    statistic.statement shouldBe "UPDATE stats SET dim_val = dim_val + 1 WHERE repository_id = ? AND dimension = ?"
+    batch.runnable.value should endWith(s"VALUES ('$repoId', 'explain_a', 7)")
   }
 
   test("SQL explain logs only prepared DML statements") {
@@ -240,7 +204,7 @@ import altitude.core.transactions.TransactionManager
      * as it does a `SELECT nextval(...)` that an explain running it would advance), the DDL nor the manager's housekeeping at a
      * transaction's start is explained.
      */
-    withExplainingManager {
+    val entries = loggedWithManager {
       manager =>
         manager.withTransaction {
           val conn = RequestContext.getConn
@@ -256,7 +220,7 @@ import altitude.core.transactions.TransactionManager
         manager.asReadOnly(())
     }
 
-    logged shouldBe ""
+    entries shouldBe empty
   }
 
   test("A typed read that binds no value is explained") {
@@ -271,9 +235,9 @@ import altitude.core.transactions.TransactionManager
      *
      * It is explained: ScalaSql prepares it.
      */
-    withExplainingManager(_.asReadOnly(testApp.DAO.setting.getAll))
+    val entries = loggedWithManager(_.asReadOnly(testApp.DAO.setting.getAll))
 
-    logged should include("FROM setting")
+    entries.map(_.statement).mkString should include("FROM setting")
   }
 
   test("An explained query is counted once") {
@@ -298,8 +262,8 @@ import altitude.core.transactions.TransactionManager
 
     val plainReads = countedReads(testApp.txManager)
 
-    withExplainingManager(countedReads(_) shouldBe plainReads)
-    entryCount should be > 0
+    val entries = loggedWithManager(countedReads(_) shouldBe plainReads)
+    entries should not be empty
   }
 
   test("Only an explain-enabled manager wraps connections, and wrapped statements preserve their exceptions") {
@@ -323,7 +287,7 @@ import altitude.core.transactions.TransactionManager
 
     isProxied(testApp.txManager) shouldBe false
 
-    withExplainingManager {
+    withExplainingManager(SqlExplainer(testApp.dataSourceType)) {
       manager =>
         isProxied(manager) shouldBe true
 

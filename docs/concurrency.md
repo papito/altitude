@@ -262,6 +262,7 @@ grants read directly are none, so a rule that reads them (`AssetRules`) refuses.
 | The wait between two tries of an upload (`FileStores.retrying`), on a virtual thread for each | nothing. Each try runs where the first did, and binds what it needs itself |
 | The checks of the Libraries on an Object store (`Reachability`), four at a time for each | nothing: a check is given the Library's ID, and what listens to a change binds the Library itself. A thread that waits for a check waits on the Library's own monitor in `Reachability`, which is held neither during a request nor while the listeners are called |
 | A delete that waits for the end of a backup's hold (`PurgePipelineService.onceReleased`), on the backup's thread | the caller's Library alone |
+| The saving of the SQL explain log's entries (`SqlDebugService`) | nothing: its table has no `repository_id` |
 | The import status and progress actors, the WebSocket handlers | nothing, and they read none. The thread that sends an actor a message puts all it needs into it: a listener puts in the committed Import or its `Report`, a task's handle its `Report` (from the work's thread or, when its timer fires, one of the actor system's), and a handshake the socket's account and what it may see |
 
 The database connection is a `ThreadVariable` too (`RequestContext.conn`), bound by `TransactionManager` alone, for as

@@ -173,6 +173,8 @@
     --statistics-card-min-width: 30rem;
     --statistics-tile-min-width: 10rem;
     --statistics-chart-height: 13rem;
+    /* Statements and plans on the SQL Debug page scroll past this height */
+    --sql-debug-text-max-height: 20rem;
     --import-page-max-width: 75rem;
     --import-uploads-min-width: 18.75rem;
     --import-history-min-width: 26.25rem;
@@ -541,8 +543,8 @@ nav .menu[aria-current="page"] {
 }
 
 /* A cell that holds a choice menu: the Browse cell, with two targets, the Browse link and the Library menu's trigger, and
-   Settings, whose trigger is the whole entry. The cell's padding is its targets', so each reaches the cell's top and
-   bottom edge and glows on its own hover */
+   Settings and Dev, where the trigger is the whole entry. The cell's padding is its targets', so each reaches the cell's
+   top and bottom edge and glows on its own hover */
 nav .menu:has(> [data-choice-menu]) {
     align-self: stretch;
     padding: 0;
@@ -570,7 +572,7 @@ nav .menu > [data-choice-menu], nav .menu .choice-menu-ctrl {
     min-width: 0;
 }
 
-/* The current choice after a dot, cut with an ellipsis, and the caret: the Library, or the settings page shown */
+/* The current choice after a dot, cut with an ellipsis, and the caret: the Library, or the page shown */
 nav .nav-menu-trigger {
     display: flex;
     flex: 0 1 auto;
@@ -776,11 +778,10 @@ nav .search > form .filters span:empty {
 }
 
 /* Narrower windows. Each breakpoint is the width the nav needs before the step (an Admin's on Library: Statistics, whose
-   Settings entry names the page, with a Triage count of four digits and the dev-only Style Guide entry), rounded up to a
-   rem. Below the first, the brand shows its chevron alone, at its content width, its name hidden as `.visually-hidden`
-   hides it, so the link keeps it; the account cell shows its icon alone, whose trigger's name and title keep the
-   username */
-@media (width < 114rem) {
+   Settings entry names the page, with a Triage count of four digits and the dev-only Dev menu), rounded up to a rem. Below
+   the first, the brand shows its chevron alone, at its content width, its name hidden as `.visually-hidden` hides it, so
+   the link keeps it; the account cell shows its icon alone, whose trigger's name and title keep the username */
+@media (width < 111rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -802,7 +803,7 @@ nav .search > form .filters span:empty {
 
 /* Below the second, an entry shows its icon and its count alone. The label stays in the entry's name, hidden as
    `.visually-hidden` hides it, and the entry's title shows it on hover */
-@media (width < 99rem) {
+@media (width < 96rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;

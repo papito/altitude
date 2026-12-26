@@ -77,6 +77,7 @@ import altitude.core.unit.Sha256Tests
 import altitude.core.unit.Siglip2TokenizerTests
 import altitude.core.unit.SqlDialectTests
 import altitude.core.unit.SqlExplainerTests
+import altitude.core.unit.SqlHighlightTests
 import altitude.core.unit.SqliteOverridesTests
 import altitude.core.unit.StackRuleTests
 import altitude.core.unit.StartupConfigTests
@@ -172,6 +173,7 @@ abstract class AllUnitTestSuites
     new ContentSignerTests,
     new TransactionBoundaryTests,
     new SqlExplainerTests,
+    new SqlHighlightTests,
     new SqliteOverridesTests,
     new EditRecipeTests,
     new EditRendererTests

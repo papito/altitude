@@ -60,9 +60,13 @@ object Urls:
     val statistics: InLibrary = InLibrary("/settings/statistics/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
+    val sqlDebug: InLibrary = InLibrary("/sql-debug/r/:repoId")
 
     /** The results of a search in the request's Library, by the search's parameters (`Api.Field.Search`) in their order */
     def results(params: (String, String)*): String = withQuery(library(), params*)
+
+  object SqlDebug:
+    val clear: InLibrary = InLibrary("/sql-debug/r/:repoId/clear")
 
   object Session:
     val login: Fixed = Fixed("/login")

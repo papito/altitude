@@ -36,7 +36,7 @@ object Const:
     // DEV-only: when both are set, unauthenticated requests log in as this user
     val DEV_USER = "dev.user"
     val DEV_PASSWORD = "dev.password"
-    // DEV-only: explain each new query once, into sql-debug.log
+    // DEV-only: explain each new query once and save its plan in the `dev_sql_debug` table
     val DEV_SQL_EXPLAIN = "dev.sql_explain"
     // DEV-only: a pipeline queue whose stream fails restarts it after a backoff
     val DEV_RESTART_PIPELINE = "dev.restart_pipeline"
@@ -322,9 +322,13 @@ object Const:
     val PREFERENCES = "preferences"
     val USERS = "users"
     val STYLE_GUIDE = "style-guide"
+    val SQL_DEBUG = "sql-debug"
 
     /** The settings pages, which the nav's Settings menu lists */
     val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, BACKUP, PREFERENCES)
+
+    /** The developers' pages, which the nav's Dev menu lists */
+    val DEV_PAGES: Set[String] = Set(STYLE_GUIDE, SQL_DEBUG)
 
   /**
    * The MDC keys of a request's log lines. The logback patterns read them (`%X{REQUEST_ID}`, `%X{USER}`) and the JSON format

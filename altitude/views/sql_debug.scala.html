@@ -1,0 +1,123 @@
+@import java.time.ZoneId
+
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.SqlDebugQuery
+@import altitude.core.models.Stats
+@import altitude.core.routes.web.SqlDebugController
+@import altitude.core.service.SqlDebugService
+@import altitude.core.transactions.SqlExplainer
+@import altitude.core.util.SqlHighlight
+
+@* The SQL Debug page (dev and Admin only): one card for each query in the SQL explain log that ran last. `queries`
+   is None if the log is off. The type (`isWrite`) and the time (`minutes`) are the server's to narrow, over the whole log. The
+   search box narrows the cards on the page with no request. *@
+@(stats: Stats, queries: Option[List[SqlDebugQuery]], isWrite: Option[Boolean], minutes: Option[Int])
+
+@F = @{ Api.Field.SqlDebug }
+
+@option(name: String, value: String, label: String, isChosen: Boolean) = {<label><input type="radio" name="@name" value="@value"@if(isChosen) { checked}>@label</label>}
+
+@* Kept on one line: a line break inside `pre` would be visible *@
+@sql(label: String, text: String) = {<pre tabindex="0" role="group" aria-label="@label">@for(token <- SqlHighlight.tokens(text)){@token.kind match { case Some(kind) => {<span class="@kind.toString.toLowerCase">@token.text</span>} case None => {@token.text} }}</pre>}
+
+@card(query: SqlDebugQuery) = {
+      @defining(query.entry) { entry =>
+      <article data-app-query-card>
+        <header>
+          <h2>#@entry.number</h2>
+          @if(SqlExplainer.isWrite(entry.statement)) {<span class="status-chip write">Write</span>} else {<span class="status-chip">Read</span>}
+          @for(origin <- entry.origin) {<code>@origin</code>}
+          @for(caller <- entry.caller) {<span>called by</span> <code>@caller</code>}
+          <span class="first-ran">first ran @includes.html.local_time(entry.explainedAt.atZone(ZoneId.systemDefault).toInstant, withTime = true)</span>
+          <span>last ran @includes.html.local_time(query.lastRanAt, withTime = true)</span>
+        </header>
+        @sql("Statement", entry.statement)
+        @for(runnable <- entry.runnable) {
+        <details>
+          <summary>With values</summary>
+          @sql("Statement with its values", runnable)
+        </details>
+        }
+        @* SQLite gives no plan for a plain insert *@
+        @if(entry.plan.isEmpty) {
+        <h3>No plan</h3>
+        } else {
+        <h3>Plan</h3>
+        <pre class="plan" tabindex="0" role="group" aria-label="Plan">@entry.plan</pre>
+        }
+      </article>
+      }
+}
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some("SQL Debug"))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body>
+    <nav>
+      @includes.html.nav(stats = stats, current = Const.NavEntry.SQL_DEBUG)
+    </nav>
+
+    <main id="sqlDebug" x-data="sqlDebugPage">
+      @queries match {
+      case None => {
+      <p>The SQL explain log is off. To turn it on, set <code>@Const.Conf.DEV_SQL_EXPLAIN=true</code> in <code>application-dev.conf</code> and restart the server.</p>
+      }
+      case Some(listed) => {
+      <div class="controls">
+        <form hx-get="@Urls.Page.sqlDebug()"
+              hx-trigger="change"
+              hx-target="#sqlDebugQueries"
+              hx-select="#sqlDebugQueries"
+              hx-swap="outerHTML"
+              hx-sync="replace"
+              hx-replace-url="true"
+              autocomplete="off">
+          <div class="toggle-group" role="radiogroup" aria-label="Query type">
+            @option(F.KIND, "", "All", isWrite.isEmpty)
+            @option(F.KIND, SqlDebugController.READ, "Read", isWrite.contains(false))
+            @option(F.KIND, SqlDebugController.WRITE, "Write", isWrite.contains(true))
+          </div>
+          <div class="toggle-group" role="radiogroup" aria-label="Last ran">
+            @option(F.MINUTES, "", "Any time", minutes.isEmpty)
+            @for(span <- SqlDebugController.MINUTES) {
+            @option(F.MINUTES, span.toString, if (span == 1) "Last minute" else s"Last $span minutes", minutes.contains(span))
+            }
+          </div>
+        </form>
+        <input type="search" x-model="filter" placeholder="Search these queries" aria-label="Search these queries" autocomplete="off">
+        <button type="button"
+                class="action-button"
+                hx-post="@Urls.SqlDebug.clear()"
+                hx-target="#sqlDebugQueries"
+                hx-select="#sqlDebugQueries"
+                hx-swap="outerHTML">Clear</button>
+      </div>
+      <div id="sqlDebugQueries" x-effect="narrow($el)">
+        @if(listed.isEmpty) {
+        <p>@if(isWrite.isEmpty && minutes.isEmpty) {No queries yet. Use the app, then reload this page.} else {No queries match.}</p>
+        } else {
+        @if(listed.size == SqlDebugService.MAX_LISTED) {<p>Showing the @SqlDebugService.MAX_LISTED queries that ran last</p>}
+        <p x-show="isNoneShown" style="display: none">No queries match.</p>
+        @for(query <- listed) {@card(query)}
+        }
+      </div>
+      }
+      }
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/sql-debug-page.js"></script>
+  </body>
+</html>

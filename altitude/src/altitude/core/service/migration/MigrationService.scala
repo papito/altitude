@@ -19,6 +19,7 @@ import altitude.core.MigrationStopped
 import altitude.core.RequestContext
 import altitude.core.dao.Daos
 import altitude.core.dao.MigrationStepDao
+import altitude.core.dao.SqlDebugDao
 import altitude.core.dao.SystemMetadataDao
 import altitude.core.models.MigrationState
 import altitude.core.models.MigrationStatus
@@ -390,16 +391,20 @@ object MigrationService:
   private def isMissingTable(ex: SQLException): Boolean =
     ex.getSQLState == "42P01" || Option(ex.getMessage).exists(_.contains("no such table"))
 
-  /** The PostgreSQL relations `c` of the current schema, the first of the search path that exists, but for an extension's own */
+  /**
+   * The PostgreSQL relations `c` of the current schema (the first of the search path that exists), except those of extensions and
+   * the SQL explain log's table. No `all.sql` creates that table, so a Backup that held it could not be restored
+   */
   val IS_OURS: String =
-    """c.relnamespace = quote_ident(current_schema())::regnamespace AND NOT EXISTS (
+    s"""c.relnamespace = quote_ident(current_schema())::regnamespace AND c.relname <> '${SqlDebugDao.TABLE}' AND NOT EXISTS (
           SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')"""
 
   /**
-   * The names in SQLite's catalog, but for its own tables' and sqlite-vector's, which it creates in every database it is loaded
-   * into
+   * The names in SQLite's catalog, except SQLite's own tables, the SQL explain log's (see [[IS_OURS]]) and the one that
+   * sqlite-vector creates in every database it is loaded into
    */
-  val IS_OURS_ON_SQLITE: String = """name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name <> '_sqliteai_vector'"""
+  val IS_OURS_ON_SQLITE: String =
+    raw"""name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name NOT IN ('_sqliteai_vector', '${SqlDebugDao.TABLE}')"""
 
   /** The first column of each row `sql` answers, less the NULLs */
   private def firstColumn(conn: Connection, sql: String): List[String] =

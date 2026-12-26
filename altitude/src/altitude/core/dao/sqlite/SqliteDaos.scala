@@ -7,6 +7,7 @@ import altitude.core.dao
 class SqliteDaos(config: Config) extends dao.Daos:
   val systemMetadata: dao.jdbc.SystemMetadataDao = new dao.jdbc.SystemMetadataDao(config) with SqliteOverrides
   val migrationStep: dao.MigrationStepDao = new dao.jdbc.MigrationStepDao(config) with SqliteOverrides
+  val sqlDebug: dao.SqlDebugDao = new dao.jdbc.SqlDebugDao(config) with SqliteOverrides
   val backup: dao.BackupDao = new dao.jdbc.BackupDao(config) with SqliteOverrides
   val user: dao.UserDao = new dao.jdbc.UserDao(config) with SqliteOverrides
   val repository: dao.RepositoryDao = new dao.jdbc.RepositoryDao(config) with SqliteOverrides
