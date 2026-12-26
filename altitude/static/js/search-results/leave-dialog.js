@@ -1,13 +1,13 @@
 /**
- * The Edit panel's warning of changes not saved. It is a native modal `<dialog>` inside Asset detail's fragment, so it
- * stacks over Asset detail rather than replacing it as another dialog host would, and the browser keeps focus in it.
- * Save takes the initial focus as the safe answer; Escape is Keep editing. A press that was not made for it, as the second
+ * Asset detail's warning of what is not saved, in the words of the panel that asks. It is a native modal `<dialog>` inside
+ * the fragment, so it stacks over Asset detail rather than replacing it as another dialog host would, and the browser keeps
+ * focus in it. Save takes the initial focus as the safe answer; Escape is Keep editing. A press that was not made for it, as the second
  * click of the double click that asked to leave, discards nothing (`common/stray-press.js`).
  */
 import { isStrayPress } from "../common/stray-press.js"
 import { Const } from "../constants.js"
 
-const DIALOG_ID = "editLeaveDialog"
+const DIALOG_ID = "detailLeaveDialog"
 
 export const LeaveChoice = Object.freeze({
     save: "save",
@@ -33,8 +33,8 @@ function bind() {
     bound = true
     document.addEventListener("click", (event) => {
         const choice = event.target
-            ?.closest?.(`[${Const.attributes.editLeave}]`)
-            ?.getAttribute(Const.attributes.editLeave)
+            ?.closest?.(`[${Const.attributes.detailLeave}]`)
+            ?.getAttribute(Const.attributes.detailLeave)
         const isStray =
             choice === LeaveChoice.discard && isStrayPress(event, openedAt)
         if (choice && !isStray) {
@@ -66,8 +66,8 @@ function finish(choice) {
 }
 
 /**
- * Asks what to do with the pending changes, saying `message`; resolves to a `LeaveChoice`. Without the dialog (a page
- * without the Edit panel) the changes are saved.
+ * Asks what to do with what is not saved, saying `message`; resolves to a `LeaveChoice`. Without the dialog, which only an
+ * account that can change something has, it is saved.
  */
 export function askToLeave({ message }) {
     bind()
@@ -82,7 +82,7 @@ export function askToLeave({ message }) {
     if (openAnswer) {
         finish(LeaveChoice.stay)
     }
-    el.querySelector(`[${Const.attributes.editLeaveMessage}]`).textContent =
+    el.querySelector(`[${Const.attributes.detailLeaveMessage}]`).textContent =
         message
     openAnswer = new Promise((resolve) => (resolveOpen = resolve))
     el.showModal()

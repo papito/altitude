@@ -31,6 +31,9 @@ object AssetRules:
   /** Whether the account is offered to change the asset's Stack, which [[requireStack]] then checks for every asset of it */
   def mayStack(asset: Asset): Boolean = RequestContext.permissions.value.mayStack(asset, accountId)
 
+  /** Whether the account is offered to change the asset's Faces and its values in Custom fields, which nobody is in the Trash */
+  def mayEditMetadata(asset: Asset): Boolean = !asset.isRecycled && RequestContext.holds(Permission.EditMetadata)
+
   /**
    * Whose frames Curation shows the account: everyone's (None) with Curate all, else its own, so a set holds no frame it may not
    * keep or recycle

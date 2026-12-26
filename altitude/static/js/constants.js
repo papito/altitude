@@ -302,9 +302,9 @@ export const Const = {
         editCancel: "data-app-edit-cancel",
         editDone: "data-app-edit-done",
         editHeldCount: "data-app-edit-held-count",
-        // The warning of changes not saved: a choice's button, valued `save`, `discard` or `stay`, and the message
-        editLeave: "data-app-edit-leave",
-        editLeaveMessage: "data-app-edit-leave-message",
+        // Asset detail's warning of what is not saved: a choice's button, valued `save`, `discard` or `stay`, and the message
+        detailLeave: "data-app-detail-leave",
+        detailLeaveMessage: "data-app-detail-leave-message",
         // A People row's button that selects its Face, and under a selected row Change (opens the combobox) and Remove,
         // which carries the label its first click switches to
         faceRow: "data-app-face-row",
@@ -319,6 +319,16 @@ export const Const = {
         deletedPersonMessage: "data-app-deleted-person-message",
         mergedPersonId: "data-app-merged-person-id",
         mergedIntoId: "data-app-merged-into-id",
+        // The Fields section: on its root the routes that change a value and clear a field, and its status line; on a field its
+        // ID, its name and whether something typed is not saved; in it a button's value and why a value was refused
+        valueUrl: "data-app-value-url",
+        valuesUrl: "data-app-values-url",
+        customFieldsStatus: "data-app-custom-fields-status",
+        customFieldId: "data-app-custom-field-id",
+        customFieldName: "data-app-custom-field-name",
+        customFieldTyped: "data-app-custom-field-typed",
+        customFieldValue: "data-app-custom-field-value",
+        customFieldRefusal: "data-app-custom-field-refusal",
         // The Detail panel's dimensions row, filled from the shown element's size
         detailDimensions: "data-app-detail-dimensions",
         // On the Asset detail fragment while the Detail panel is open (the grid lays out by it), and the asset the
@@ -330,10 +340,13 @@ export const Const = {
         // On the same host for a member, absent for a Guest: the account sees triaged items (`context.seesTriaged`)
         seesTriaged: "data-app-sees-triaged",
         // On a combobox field of the panel: its options' route and the form inputs sent with it, whether it takes
-        // several names, the most it takes and the line shown at that limit
+        // several names, whether a pick submits its form in place of making a chip, and whether Enter then submits other text
+        // than an option too, the most it takes and the line shown at that limit
         optionsUrl: "data-options-url",
         optionsParams: "data-options-params",
         multiple: "data-multiple",
+        submitsPicks: "data-submits-picks",
+        takesText: "data-takes-text",
         maxChosen: "data-max-chosen",
         maxChosenMessage: "data-max-chosen-message",
         // On an option of such a field and a chosen one's chip: the ID a search takes, the chip's label, the element

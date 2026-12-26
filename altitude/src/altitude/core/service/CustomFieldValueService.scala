@@ -13,6 +13,7 @@ import altitude.core.dao.AssetDao
 import altitude.core.dao.CustomFieldDao
 import altitude.core.dao.CustomFieldValueDao
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AssetField
 import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldType
 import altitude.core.models.CustomFieldValue
@@ -37,6 +38,9 @@ class CustomFieldValueService(
     searchService: SearchService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
+  // More would not fit in one row of the Detail panel
+  private val MAX_PRESET_BUTTONS = 5
+
   /**
    * What each of the assets has, by field in the order of the fields' names. The values of a field are in the order of its
    * Presets, or in natural order. An asset with no value has no entry.
@@ -54,6 +58,20 @@ class CustomFieldValueService(
             fields.flatMap(field => byField.get(field.persistedId).map(values => FieldValues(field, inOrder(field, values))))
         }
         .toMap
+    }
+
+  /**
+   * Every field in the order of the fields' names, with the values that the asset has in it, ordered as in [[getValues]]. Yes and
+   * No are the buttons of a boolean field, and so are the Presets of a number field that takes one value, if they are few.
+   */
+  def getFieldsOf(assetId: String): List[AssetField] =
+    txManager.asReadOnly {
+      val byField = valueDao.getOf(Set(assetId)).groupBy(_.fieldId)
+      customFieldDao.getAll.map {
+        field =>
+          val values = inOrder(field, byField.getOrElse(field.persistedId, Nil))
+          AssetField(field, values.map(_.value), buttonsOf(field))
+      }
     }
 
   /**
@@ -133,6 +151,14 @@ class CustomFieldValueService(
     if !addsPresets then throw Validators.refusal(Api.Field.CustomField.VALUE, Const.Msg.Err.CHOICE_UNKNOWN)
     if !RequestContext.holds(Permission.ManageMetadata) then
       throw ForbiddenException(Const.Msg.Err.FORBIDDEN_PERMISSION.format(Permission.ManageMetadata.label))
+
+  private def buttonsOf(field: CustomField): List[FieldValue] =
+    field.fieldType match
+      case CustomFieldType.Boolean => List(FieldValue.Boolean(true), FieldValue.Boolean(false))
+      case CustomFieldType.Number if field.hasPresets && !field.isMultiple =>
+        val presets = customFieldDao.getPresets(field).map(_.value)
+        if presets.size <= MAX_PRESET_BUTTONS then presets else Nil
+      case _ => Nil
 
   private def inOrder(field: CustomField, values: List[CustomFieldValue]): List[CustomFieldValue] =
     if field.hasPresets then values else values.sortBy(_.value)

@@ -194,6 +194,10 @@ Face correction has a component of its own, `faceCombobox`.
 - The server matches, orders and renders the options. The component takes out the chosen ones and marks what matched, and
   never filters on its own.
 - The chips are the state: the hidden input's value is their IDs. A host reads a choice from its `change`.
+- A Custom field in Asset detail is a host of another kind (**The Fields section**, `docs/ui/detail.md`). Its root is a form
+  with `data-submits-picks`: a pick goes into the input and submits the form, and the server renders the chips. With
+  `data-takes-text` Enter submits any other text as well, so no option is active until an arrow moves to one, and a pointer
+  activates none.
 - A new host wears the class `.search-panel`, by which the field's rules are scoped.
 - A field whose options depend on the form names the inputs sent with them in `data-options-params`. A destination folder
   names none and asks with `picksDestination=true` (**Advanced search options**, `docs/search.md`).

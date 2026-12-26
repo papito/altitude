@@ -13,8 +13,8 @@ The Edit's format, math and renderers are in [image-edits.md](../image-edits.md)
 
 - **Save an Edit by Done alone.** A control shows and holds its change through the coordinator, `js/edit/edit-panel.js`,
   and nothing else sends one to the server (**The Edit session**).
-- **Ask `editPanel.beforeLeave()` before anything takes the asset or the Edit panel away**, and stay where it answers
-  false: changes may be held (**The warning**).
+- **Ask `detailLeave.beforeLeave()` before anything takes the asset away**, and a panel's own `beforeLeave()` before that
+  panel closes. Stay where it answers false: something may not be saved (**The warning**).
 - **Check after every `await` that the work is still wanted** before touching Asset detail. A step, a close or a later
   drawing may have overtaken it. A load asks its `isCurrent` (its token and its open), the stage its presentation token,
   and an Edit's state `isNewerEditState`.
@@ -45,7 +45,7 @@ The Edit's format, math and renderers are in [image-edits.md](../image-edits.md)
 
 ## Detail navigation
 
-A step in `detail-navigator.js` starts with the Edit panel's leave guard and follows adjacent grid cells,
+A step in `detail-navigator.js` starts with the leave guard and follows adjacent grid cells,
 loading folded and later pages as needed. It clears the Detail panel before reading the asset's JSON and
 starts the new panel read only once that succeeds. This gives one error for a failed step and keeps the URL
 on the last asset successfully read.
@@ -111,8 +111,8 @@ not started again.
 
 ## Detail panel
 
-The asset's People and its Details. `js/search-results/detail-panel.js` owns the panel, the selected Face and what a
-correction's answer changes on screen; `face-corrections.js` beside it owns every correction's request. The Change
+The asset's People, its Fields and its Details. `js/search-results/detail-panel.js` owns the panel, the selected Face and
+what a correction's answer changes on screen; `face-corrections.js` beside it owns every correction's request. The Change
 combobox announces a pick and sends nothing.
 
 - **Loading.** The sections load only while the panel is open or the highlights, which read the People rows, are on
@@ -163,6 +163,25 @@ snackbar's, and `peopleChanged` is announced. A merge's root names both people. 
 that comes from the request (`send`'s `outcome`). A refusal shows the server's message, and a 404 or a 409 loads the
 section again, since it was stale, and shows the server's text: a gate's JSON 404, for a Library the account lost, shows
 fixed words instead.
+
+### The Fields section
+
+The values that the asset has in the Library's Custom fields (`htmx/detail_panel_fields`,
+`js/search-results/detail-fields.js`). It changes the asset on show alone, and leaves those that its Stack hides as they
+are. It never makes a Preset, and has no Undo.
+
+- For who may change them (`AssetRules.mayEditMetadata`) each field is a form, whether it has a value or not. Anyone else
+  sees the fields with a value, as text. With nothing to show there is no section.
+- A boolean field, and a number field of one value with one to five Presets, are buttons (`AssetField.buttons`). A field
+  with Presets, and a keyword field, are a filter combobox whose pick submits the form (**The filter combobox**,
+  `docs/ui/search-panel.md`). The rest are inputs.
+- A date, number, URL or text field of one value without Presets has it in its input, and emptied it is cleared. In the
+  others the values are chips and the input is empty. So in every one, `value` other than `defaultValue` means typed and
+  not saved.
+- A save answers the whole section. Only the saved field's form is taken from it, so what is typed in the others stays.
+  A refused value is a 200 with the reason at its field. A 404 or a 409 means that the section is stale: it is read again,
+  and what is typed is put back (`keepTyped`).
+- A URL is a link by `FieldValue.href` alone, the address as the server validated it, never by the text that was typed.
 
 ### The grid after a correction
 
@@ -249,13 +268,17 @@ Alpine's reactive object.
 
 ### The warning
 
-With changes held, or a save that is not answered within a second, these ask first: closing Asset detail, stepping and
-closing the panel. Escape asks about changes held.
+Both panels ask with one dialog (`js/search-results/leave-dialog.js`), each in its own words: the Edit panel with changes
+held, or a save that is not answered within a second, and the Detail panel with something typed in the Fields and not
+saved. Closing Asset detail and stepping ask first, and so does closing the panel that holds it. Escape asks about changes
+held.
 
-- Asset detail's close is held by the guard that the coordinator registers with `setCloseGuard` (`js/common/modal.js`).
-  Back has changed the URL by then, so where the user stays its entry is pushed again.
+- `js/search-results/detail-leave.js` asks one panel after the other, and stays at the first that says so. Its guard holds
+  Asset detail's close (`setCloseGuard`, `js/common/modal.js`). Back has changed the URL by then, so where the user stays
+  its entry is pushed again.
+- In the Fields, Save stays on the asset if a value is refused, with the focus at the reason.
 - Another dialog that opens in Asset detail's place, as Curation does from the Details, asks nothing. The changes held are
-  then saved as by Done.
+  then saved as by Done, and what is typed as by Enter.
 - Leaving the page has the browser ask, also for a save of another asset still on its way. Nothing is saved as the page
   goes.
 - It is a native modal `<dialog>` inside the fragment, since a dialog in another host would replace Asset detail rather than

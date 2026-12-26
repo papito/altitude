@@ -1,0 +1,161 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.Asset
+@import altitude.core.models.AssetField
+@import altitude.core.models.CustomFieldType
+@import altitude.core.models.FieldValue
+@import altitude.core.service.AssetRules
+
+@(asset: Asset, fields: List[AssetField], refusal: Option[(String, String)] = None)
+
+@* The Fields section of the Detail panel: a form for each Custom field of the Library, or for an account that may not change the
+   asset's values only the fields that have one, as text. `refusal` is the ID of the field whose new value was refused, and why.
+   js/search-results/detail-fields.js sends the forms and takes the answered field from the section. A date, number, URL or
+   text field of one value without Presets has it in its input; the others have their values as chips before an empty one. *@
+
+@dotAndName(shown: AssetField) = {@includes.html.custom_field_dot(shown.field.color)<span>@{shown.field.name}</span>}
+
+@openLink(value: FieldValue) = {@for(address <- value.href) {<a href="@address" target="_blank" rel="noreferrer" aria-label="Open @{value.shown}" title="Open"><i class="fas fa-external-link-alt" aria-hidden="true"></i></a>}}
+
+@chips(shown: AssetField) = {
+<ul class="chips" aria-label="Values of @{shown.field.name}" x-ref="chips">
+    @for(value <- shown.values) {
+    <li data-option-id="@{value.plain}" data-option-label="@{value.shown}">@includes.html.custom_field_value(shown.field.color, value) {@openLink(value)<button type="button" aria-label="Remove @{value.shown}" data-chip-remove><i class="fas fa-times" aria-hidden="true"></i></button>}</li>
+    }
+</ul>
+}
+
+@inputAttributes(id: String, isRefused: Boolean) = {id="@id" name="@{Api.Field.CustomField.VALUE}" autocomplete="off"@if(isRefused) { aria-invalid="true" aria-describedby="@{id}-error"}}
+
+@combobox(shown: AssetField, id: String, isRefused: Boolean) = {
+<div class="box" x-on:click="onBoxClick($event)">
+    @chips(shown)
+    <input type="text"
+           @inputAttributes(id, isRefused)
+           role="combobox"
+           spellcheck="false"
+           placeholder="@if(shown.values.isEmpty) {@if(shown.field.hasPresets) {Choose} else {Type or choose}} else {@if(shown.field.isMultiple) {add…}}"
+           aria-autocomplete="list"
+           aria-haspopup="listbox"
+           aria-controls="@{id}-options"
+           x-ref="input"
+           :aria-expanded="expanded"
+           :aria-activedescendant="activeOptionId"
+           x-on:input="onInput()"
+           x-on:keydown="onKeydown($event)">
+    @if(!shown.field.hasPresets) {@save}
+</div>
+<ul id="@{id}-options"
+    class="listbox"
+    role="listbox"
+    popover="manual"
+    aria-label="@{shown.field.name}"
+    x-ref="listbox"
+    x-on:mousedown.prevent
+    x-on:click="onOptionClick($event)"
+    x-on:mouseover="onOptionHover($event)"></ul>
+<span class="visually-hidden" role="status" x-text="status"></span>
+}
+
+@save = {<button type="submit" class="link-button typed-only">Save</button>}
+
+@typed(shown: AssetField, id: String, isRefused: Boolean) = {
+@defining(if (shown.field.isMultiple) None else shown.values.headOption) { only =>
+<div class="box">
+    @if(shown.field.isMultiple) {@chips(shown)}
+    <input @shown.field.fieldType match {
+           case CustomFieldType.Date => {type="date"}
+           case CustomFieldType.Number => {type="text" inputmode="decimal"}
+           case _ => {type="text" inputmode="url" placeholder="https://" spellcheck="false"}
+           }
+           value="@{only.fold("")(_.plain)}"
+           @inputAttributes(id, isRefused)>
+    @save
+    @for(value <- only) {@openLink(value)}
+</div>
+}
+}
+
+@text(shown: AssetField, id: String, isRefused: Boolean) = {
+<div class="box"><textarea rows="2" @inputAttributes(id, isRefused)>@{shown.values.headOption.fold("")(_.plain)}</textarea></div>
+<div class="typed-only">
+    <button type="reset" class="action-button small">Cancel</button>
+    <button type="submit" class="action-button small primary">Save</button>
+</div>
+}
+
+@buttons(shown: AssetField, id: String) = {
+<div class="toggle-group" role="group" aria-labelledby="@{id}-name">
+    @for(value <- shown.buttons) {
+    <button type="button" aria-pressed="@{shown.values.exists(_.key == value.key)}" data-app-custom-field-value="@{value.plain}">@{value.shown}</button>
+    }
+</div>
+}
+
+@form(shown: AssetField) = {
+@defining((shown.field.persistedId, s"customField-${shown.field.persistedId}")) { case (fieldId, id) =>
+@defining(refusal.collect { case (`fieldId`, why) => why }) { why =>
+@defining(shown.buttons.isEmpty && (shown.field.hasPresets || shown.field.fieldType == CustomFieldType.Keyword)) { isCombobox =>
+<form class="field"
+      data-app-custom-field-id="@fieldId"
+      data-app-custom-field-name="@{shown.field.name}"
+      @if(isCombobox) {
+      x-data="filterCombobox"
+      x-on:focusout="onFocusOut($event)"
+      data-submits-picks
+      @if(!shown.field.hasPresets) { data-takes-text }
+      @if(shown.field.isMultiple) { data-multiple }
+      data-options-url="@{Urls.withQuery(Urls.CustomField.options(), Api.Field.CustomField.FIELD_ID -> fieldId)}"
+      }>
+    @if(shown.buttons.nonEmpty) {
+    <span id="@{id}-name" class="field-name">@dotAndName(shown)</span>
+    @buttons(shown, id)
+    } else {
+    <label for="@id" class="field-name">@dotAndName(shown)</label>
+    @if(isCombobox) {
+    @combobox(shown, id, why.isDefined)
+    } else {
+    @if(shown.field.fieldType == CustomFieldType.Text) {
+    @text(shown, id, why.isDefined)
+    } else {
+    @typed(shown, id, why.isDefined)
+    }
+    }
+    }
+    @for(reason <- why) {<div id="@{id}-error" class="error" data-app-custom-field-refusal>@reason</div>}
+</form>
+}
+}
+}
+}
+
+@if(AssetRules.mayEditMetadata(asset) && fields.nonEmpty) {
+<section id="detailPanelFields"
+         class="detail-section"
+         data-app-asset-id="@{asset.persistedId}"
+         data-app-value-url="@{Urls.CustomField.valueOfAsset(asset.persistedId)}"
+         data-app-values-url="@{Urls.CustomField.valuesOfAsset(asset.persistedId)}">
+    <h3>Fields</h3>
+    @* The class brings the rules of a combobox and its box (search_panel.css) *@
+    <div class="search-panel">
+        @for(shown <- fields) {
+        @form(shown)
+        }
+    </div>
+    <span class="visually-hidden" role="status" data-app-custom-fields-status></span>
+</section>
+} else {
+@if(fields.exists(_.values.nonEmpty)) {
+<section id="detailPanelFields" class="detail-section">
+    <h3>Fields</h3>
+    <dl class="detail-rows">
+        @for(shown <- fields if shown.values.nonEmpty) {
+        <div class="row">
+            <dt><span class="field-name">@dotAndName(shown)</span></dt>
+            <dd><ul class="links">@for(value <- shown.values) {<li>@if(value.href.isDefined) {<a href="@{value.href}" target="_blank" rel="noreferrer">@{value.shown}</a>} else {@{value.shown}}</li>}</ul></dd>
+        </div>
+        }
+    </dl>
+</section>
+}
+}

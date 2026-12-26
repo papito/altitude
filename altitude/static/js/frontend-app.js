@@ -15,6 +15,7 @@ import { registerAppEventListeners } from "./listeners/index.js"
 import { removeAssetsFromGrid } from "./search-results/cell-removal.js"
 import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
 import { createDetailPanel } from "./search-results/detail-panel.js"
+import { createDetailLeave } from "./search-results/detail-leave.js"
 import { createSearchDetailCoordinator } from "./search-results/detail-navigator.js"
 import { createDetailStack } from "./search-results/detail-stack.js"
 import { createDetailUrl } from "./search-results/detail-url.js"
@@ -77,12 +78,16 @@ export class FrontendApp {
             editStage: this.editStage,
             detailPanel: this.detailPanel,
         })
+        this.detailLeave = createDetailLeave({
+            panels: [this.editPanel, this.detailPanel],
+        })
         this.searchDetailCoordinator = createSearchDetailCoordinator({
             context,
             detailPanel: this.detailPanel,
             detailStack: this.detailStack,
             editStage: this.editStage,
             editPanel: this.editPanel,
+            detailLeave: this.detailLeave,
         })
         this.detailFullscreen = createDetailFullscreen()
     }
@@ -101,6 +106,7 @@ export class FrontendApp {
         this.detailFullscreen.start()
         this.editStage.start()
         this.editPanel.start()
+        this.detailLeave.start()
         Alpine.start()
         bindAppDragDrop(this)
         bindSearchInput()

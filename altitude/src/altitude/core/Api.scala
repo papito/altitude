@@ -98,6 +98,7 @@ object Api:
       val NAME = "name"
 
     object CustomField:
+      val FIELD_ID = "fieldId"
       val NAME = "name"
       val COLOR = "color"
       val VALUE = "value"
