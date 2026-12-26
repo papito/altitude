@@ -22,6 +22,7 @@ import altitude.core.dao.sql.DynamicFilter
 import altitude.core.dao.sql.tables.AlbumAssetRow
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
+import altitude.core.dao.sql.tables.CustomFieldValueRow
 import altitude.core.dao.sql.tables.FaceRow
 import altitude.core.dao.sql.tables.LocationAssetRow
 import altitude.core.dao.sql.tables.LocationRow
@@ -1350,15 +1351,15 @@ object SearchQueries:
   private def sourceRelation(engine: SearchDialect, source: TextSource, repositoryId: Option[String]): SqlStr =
     import engine.dialect.*
 
-    def inSet(column: Expr[String]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
+    def inSet(column: Expr[?]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
 
     val relation = source.source match
       case SearchSource.Person => FaceRow.select.filter(face => inSet(face.personId)).map(_.assetId)
       case SearchSource.Location | SearchSource.Category =>
         LocationAssetRow.select.filter(link => inSet(link.locationId)).map(_.assetId)
-      case SearchSource.Folder =>
-        AssetRow.select.filter(asset => Columns.isInSet(asset.folderId, source.ids, engine.dialect)).map(_.id)
+      case SearchSource.Folder => AssetRow.select.filter(asset => inSet(asset.folderId)).map(_.id)
       case SearchSource.Album => AlbumAssetRow.select.filter(link => inSet(link.albumId)).map(_.assetId)
+      case SearchSource.Preset => CustomFieldValueRow.select.filter(held => inSet(held.presetId)).map(_.assetId)
       case SearchSource.Document =>
         SearchDocumentRow.select
           .filter(document => engine.textMatch(document, source.term.term))
@@ -1385,7 +1386,7 @@ object SearchQueries:
   private def isIn(engine: SearchDialect, asset: AssetRow[Expr], text: ResolvedSearchText, source: TextSource): Expr[Boolean] =
     import engine.dialect.*
 
-    def inSet(column: Expr[String]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
+    def inSet(column: Expr[?]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
 
     if source.isAssetColumn then inFolders(engine, asset, source.ids)
     else if text.candidates.isEmpty then
@@ -1398,6 +1399,8 @@ object SearchQueries:
           LocationAssetRow.select.filter(link => (link.assetId `=` asset.id) && inSet(link.locationId)).map(_.assetId).nonEmpty
         case SearchSource.Album =>
           AlbumAssetRow.select.filter(link => (link.assetId `=` asset.id) && inSet(link.albumId)).map(_.assetId).nonEmpty
+        case SearchSource.Preset =>
+          CustomFieldValueRow.select.filter(held => (held.assetId `=` asset.id) && inSet(held.presetId)).map(_.assetId).nonEmpty
         case SearchSource.Document =>
           SearchDocumentRow.select
             .filter(document => (document.assetId `=` asset.id) && engine.textMatch(document, source.term.term))

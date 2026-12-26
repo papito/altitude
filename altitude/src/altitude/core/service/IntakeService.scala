@@ -92,7 +92,7 @@ class IntakeService(
     txManager.withTransaction {
       val importer = userService.lockImporter(asset.ownerUserId)
       val persisted = assetService.add(asset.copy(originalOwner = AccountSnapshot.of(importer)))
-      searchService.indexAsset(persisted)
+      searchService.indexAsset(persisted.persistedId)
       logger.trace(s"Persisted and indexed asset [${persisted.persistedId}]")
       persisted
     }

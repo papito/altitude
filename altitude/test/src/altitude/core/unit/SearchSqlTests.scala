@@ -271,7 +271,7 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * The text "alice" resolved to an album, two people, three folders, a category and a Location.
+     * The text "alice" resolved to a Preset, an album, two people, three folders, a category and a Location.
      *
      * Assertions:
      *
@@ -280,6 +280,7 @@ import altitude.core.util.TriageSubset
      * parameter.
      */
     val ids = Map(
+      SearchSource.Preset -> Set("v1"),
       SearchSource.Album -> Set("a1"),
       SearchSource.Person -> Set("p1", "p2"),
       SearchSource.Folder -> Set("f1", "f2", "f3"),
@@ -293,15 +294,15 @@ import altitude.core.util.TriageSubset
       def in(source: String) = raw"\(asset0\.id IN \(SELECT asset_id FROM text_0_0_$source\)\)"
 
       withClue(s"$engine: $sql") {
-        // Person, Location, Category (as its Locations), folder, album, document
+        // Person, Location, Category (as its Locations), folder, album, Preset, document
         (raw"${in("person")}\)* OR ${in("location")}\)* OR ${in("category")}\)* OR \(asset0\.folder_id IS NOT NULL AND \(?asset0\.folder_id $inSet\)* OR " +
-          raw"${in("album")}\)* OR ${in("document")}").r.findFirstIn(sql).isDefined shouldBe true
+          raw"${in("album")}\)* OR ${in("preset")}\)* OR ${in("document")}").r.findFirstIn(sql).isDefined shouldBe true
         raw"text_0_0_person \(asset_id\) AS MATERIALIZED \(SELECT face\d\.asset_id AS \w+ FROM face face\d WHERE \(?face\d\.person_id $inSet".r
           .findFirstIn(sql)
           .isDefined shouldBe true
         sql.contains("text_0_0_folder") shouldBe false
         // one parameter per ID set, the document's query string, then the repository and the pipeline flag
-        placeholders(sql) shouldBe 8
+        placeholders(sql) shouldBe 9
       }
     }
   }

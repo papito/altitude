@@ -596,20 +596,22 @@ _Avoid_: Token, Keyword.
 
 **Search source**:
 A kind of name a Search term can match: a Person, a Location, a Category, a
-folder on the asset's folder path, an album, or the asset's Search document.
+folder on the asset's folder path, an album, a Preset of a keyword or URL field
+that the asset has, or the asset's Search document.
 _Avoid_: Field, Facet.
 
 **Search document**:
-The searchable words kept for one asset itself: those of its file name. Names of
-people, Locations, Categories, folders and albums are not part of it.
+The searchable words kept for one asset itself: those of its file name, then
+those of its own keyword, text and URL values. Names of people, Locations,
+Categories, folders and albums are not part of it, and neither are Presets.
 _Avoid_: Index entry, Search index when referring to one asset's words.
 
 **Relevance**:
 How strongly an asset matches the Search text: each Search term counts for the
-most important Search source it matched (Person, then Location, Category, folder
-or album, Search document), and the terms add up. It orders a search by Search
-text, never a Describe search, where the Search text only decides which assets
-are ranked.
+most important Search source it matched (Person, then Location, Category, then
+folder, album or Preset alike, then Search document), and the terms add up. It
+orders a search by Search text, never a Describe search, where the Search text
+only decides which assets are ranked.
 _Avoid_: Rank, Score, Weight in user-facing text.
 
 **Similarity**:

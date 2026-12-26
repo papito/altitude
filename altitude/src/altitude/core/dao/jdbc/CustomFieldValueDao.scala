@@ -8,7 +8,6 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.sql.tables.CustomFieldValueRow
 import altitude.core.models.CustomField
-import altitude.core.models.CustomFieldType
 import altitude.core.models.CustomFieldValue
 import altitude.core.models.FieldValue
 
@@ -36,7 +35,7 @@ abstract class CustomFieldValueDao(override val config: Config)
     CustomFieldValue(
       assetId = rec(V.ASSET_ID).toString,
       fieldId = rec(V.FIELD_ID).toString,
-      value = valueOf(CustomFieldType.ofStored(rec(FieldConst.CustomField.FIELD_TYPE).toString), rec),
+      value = valueOf(rec),
       presetId = Option(rec(V.PRESET_ID)).map(_.toString)
     )
 

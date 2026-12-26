@@ -181,7 +181,7 @@ class ExternalAssetService(
           throw ContentImportedMeanwhileException()
         }
       // The Search document holds the words of the file name
-      if returned.fileName != asset.fileName then searchService.indexAsset(returned)
+      if returned.fileName != asset.fileName then searchService.indexAsset(assetId)
       logger.debug(
         s"Asset [$assetId] of External folder [${externalFolder.persistedId}] has come back into folder [${folder.persistedId}]")
       returned

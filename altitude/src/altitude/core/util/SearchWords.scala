@@ -25,10 +25,7 @@ object SearchWords:
   /** Lower case, no diacritics, letters or digits only */
   def of(text: String): Seq[String] = words(unmarked(text), Boundary)
 
-  /**
-   * Least recently read first out: a search reads the readings of every name of the repository on every request, and an import
-   * those of every file name it indexes
-   */
+  /** Least recently read first out: a search reads the readings of every name of the repository on every request */
   private val MEMO_SIZE = 50000
 
   // The readings of a text are a pure function of it, so a remembered one never goes stale
@@ -44,7 +41,8 @@ object SearchWords:
    */
   def variants(text: String): Seq[Seq[String]] = memo.computeIfAbsent(text, readings)
 
-  private def readings(text: String): Seq[Seq[String]] =
+  /** The [[variants]], read anew and not remembered: for a Search document, whose texts can be long and are not read again */
+  def readings(text: String): Seq[Seq[String]] =
     val plain = unmarked(text)
     Seq(words(plain, Boundary), words(plain, CaseFreeBoundary)).distinct.filter(_.nonEmpty)
 
@@ -64,7 +62,15 @@ object SearchWords:
   private def words(unmarked: String, boundary: Regex): Seq[String] =
     boundary.split(unmarked).toSeq.filter(_.nonEmpty).map(folded)
 
+  /**
+   * In characters, of at most 4 bytes each. PostgreSQL leaves a word of more than 2,046 bytes out of its index and fails a search
+   * for one. As every word is cut alike, a longer one is found by its start.
+   */
+  private val MAX_WORD_LENGTH = 500
+
   private def folded(word: String): String =
     val out = new java.lang.StringBuilder(word.length)
-    word.codePoints.forEach(letter => out.appendCodePoint(Character.toLowerCase(Character.toUpperCase(letter)))): Unit
+    word.codePoints
+      .limit(MAX_WORD_LENGTH)
+      .forEach(letter => out.appendCodePoint(Character.toLowerCase(Character.toUpperCase(letter)))): Unit
     out.toString

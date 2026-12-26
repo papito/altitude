@@ -785,12 +785,14 @@ CREATE TABLE custom_field_value (
 
 CREATE TRIGGER custom_field_value_updated_at BEFORE UPDATE ON custom_field_value FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- An asset has a Preset only once. The index also serves reading an asset's values and the purge cascade
-CREATE UNIQUE INDEX custom_field_value_01 ON custom_field_value (asset_id, field_id, preset_id);
+-- An asset has a Preset only once. The index also serves reading an asset's values, the purge cascade and, from the index alone,
+-- the per-asset probes of Search text
+CREATE UNIQUE INDEX custom_field_value_01 ON custom_field_value (asset_id, preset_id);
 -- An asset has a value of its own only once in a field. Led by the field, the index also serves the cascade from a deleted field
 CREATE UNIQUE INDEX custom_field_value_02 ON custom_field_value (field_id, asset_id, value_key);
--- Serves reading a Preset's assets, from the index alone, and the cascade from a deleted Preset
-CREATE INDEX custom_field_value_03 ON custom_field_value (preset_id, asset_id) WHERE preset_id IS NOT NULL;
+-- Serves reading a Preset's assets for Search text, from the index alone, and the cascade from a deleted Preset. Without the
+-- field here, PostgreSQL can read all the values of the field for each deleted Preset while the table has no statistics
+CREATE INDEX custom_field_value_03 ON custom_field_value (preset_id, field_id, asset_id) WHERE preset_id IS NOT NULL;
 -- An asset has only one value in a text field. A text has no key for custom_field_value_02 to compare
 CREATE UNIQUE INDEX custom_field_value_04 ON custom_field_value (asset_id, field_id) WHERE preset_id IS NULL AND value_key IS NULL;
 

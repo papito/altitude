@@ -32,7 +32,8 @@ class CustomFieldValueService(
     assetService: AssetService,
     customFieldService: CustomFieldService,
     customFieldDao: CustomFieldDao,
-    valueDao: CustomFieldValueDao):
+    valueDao: CustomFieldValueDao,
+    searchService: SearchService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
@@ -80,7 +81,7 @@ class CustomFieldValueService(
           val replaced = if field.isMultiple then Set.empty else valueDao.removeOthers(live, fieldId, value, presetId)
           replaced ++ valueDao.add(live, fieldId, value, presetId)
       }.toSet
-      recorded("Added", changed, fieldId)
+      recorded("Added", changed, field)
     }
 
   /** Reads the text as a value and removes it from the assets that have it, even in another spelling */
@@ -88,14 +89,14 @@ class CustomFieldValueService(
     txManager.withTransaction {
       val value = FieldValue.read(typeOf(fieldId), text)
       val (live, field) = locked(assetIds, fieldId)
-      recorded("Removed", valueDao.remove(live, fieldId, value, presetIdsOf(field).get(value.key)), fieldId)
+      recorded("Removed", valueDao.remove(live, fieldId, value, presetIdsOf(field).get(value.key)), field)
     }
 
   /** Takes all the values that the assets have in the field */
   def clear(assetIds: Set[String], fieldId: String): Int =
     txManager.withTransaction {
-      val (live, _) = locked(assetIds, fieldId)
-      recorded("Cleared", valueDao.clear(live, fieldId), fieldId)
+      val (live, field) = locked(assetIds, fieldId)
+      recorded("Cleared", valueDao.clear(live, fieldId), field)
     }
 
   private def requireNewPresets(addsPresets: Boolean): Unit =
@@ -122,8 +123,9 @@ class CustomFieldValueService(
     if field.hasPresets then customFieldDao.getPresets(field).map(preset => preset.value.key -> preset.persistedId).toMap
     else Map.empty
 
-  /** Stamps the Date Updated of the assets that changed, and answers how many they are */
-  private def recorded(what: String, changed: Set[String], fieldId: String): Int =
+  /** Stamps the Date Updated of the assets that changed, writes their Search documents, and answers how many they are */
+  private def recorded(what: String, changed: Set[String], field: CustomField): Int =
     assetDao.stampUpdated(changed)
-    txManager.afterCommit(logger.info(s"$what values of ${changed.size} asset(s) in Custom field [$fieldId]"))
+    if field.isInSearchDocuments then searchService.indexAssets(changed)
+    txManager.afterCommit(logger.info(s"$what values of ${changed.size} asset(s) in Custom field [${field.persistedId}]"))
     changed.size

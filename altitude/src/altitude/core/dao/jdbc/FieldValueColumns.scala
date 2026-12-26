@@ -31,6 +31,10 @@ trait FieldValueColumns:
       case V.VALUE_DATE => dayOf(text)
       case _ => text
 
+  /** The value in a row that also has the type of its field */
+  protected def valueOf(rec: Map[String, AnyRef]): FieldValue =
+    valueOf(CustomFieldType.ofStored(rec(FieldConst.CustomField.FIELD_TYPE).toString), rec)
+
   protected def valueOf(fieldType: CustomFieldType, rec: Map[String, AnyRef]): FieldValue = fieldType match
     case CustomFieldType.Keyword => FieldValue.Keyword(rec(V.VALUE_TEXT).toString)
     case CustomFieldType.Text => FieldValue.Text(rec(V.VALUE_TEXT).toString)

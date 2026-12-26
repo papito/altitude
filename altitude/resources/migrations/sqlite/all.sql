@@ -869,12 +869,14 @@ CREATE TRIGGER custom_field_value_updated_at AFTER UPDATE ON custom_field_value 
   UPDATE custom_field_value SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
--- An asset has a Preset only once. The index also serves reading an asset's values and the purge cascade
-CREATE UNIQUE INDEX custom_field_value_01 ON custom_field_value (asset_id, field_id, preset_id);
+-- An asset has a Preset only once. The index also serves reading an asset's values, the purge cascade and, from the index alone,
+-- the per-asset probes of Search text
+CREATE UNIQUE INDEX custom_field_value_01 ON custom_field_value (asset_id, preset_id);
 -- An asset has a value of its own only once in a field. Led by the field, the index also serves the cascade from a deleted field
 CREATE UNIQUE INDEX custom_field_value_02 ON custom_field_value (field_id, asset_id, value_key);
--- Serves reading a Preset's assets, from the index alone, and the cascade from a deleted Preset
-CREATE INDEX custom_field_value_03 ON custom_field_value (preset_id, asset_id) WHERE preset_id IS NOT NULL;
+-- Serves reading a Preset's assets for Search text, from the index alone, and the cascade from a deleted Preset. Without the
+-- field here, PostgreSQL can read all the values of the field for each deleted Preset while the table has no statistics
+CREATE INDEX custom_field_value_03 ON custom_field_value (preset_id, field_id, asset_id) WHERE preset_id IS NOT NULL;
 -- An asset has only one value in a text field. A text has no key for custom_field_value_02 to compare
 CREATE UNIQUE INDEX custom_field_value_04 ON custom_field_value (asset_id, field_id) WHERE preset_id IS NULL AND value_key IS NULL;
 
@@ -898,12 +900,13 @@ END;
 CREATE UNIQUE INDEX search_document_01 ON search_document (asset_id, repository_id);
 
 -- The full-text index over search_document.body. It stores no text of its own (external content) and is kept in step by the
--- triggers below. body holds words already split by the application, so the tokenizer takes them as they are.
+-- triggers below. body holds words already split by the application, so the tokenizer takes them as they are. The slash is part of
+-- the word "/x", which the application puts between two texts so that no phrase matches across them.
 CREATE VIRTUAL TABLE search_document_fts USING fts5 (
   body,
   content='search_document',
   content_rowid='id',
-  tokenize='unicode61 remove_diacritics 0',
+  tokenize="unicode61 remove_diacritics 0 tokenchars '/'",
   prefix='2 3 4'
 );
 

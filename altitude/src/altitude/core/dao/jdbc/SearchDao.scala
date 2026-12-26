@@ -39,17 +39,29 @@ import altitude.core.util.TriageSubset
 import altitude.core.util.WeakerMatches
 
 object SearchDao:
+  private val SEARCHED_TYPES =
+    CustomFieldType.values.filter(_.isSearched).map(fieldType => s"'${fieldType.dbValue}'").mkString("(", ", ", ")")
+
+  // Each batch is read and written before the next, so that the texts of all assets are never in memory together
+  private val DOCUMENT_BATCH_SIZE = 250
+
   /**
-   * One document per asset, by the table's unique index. An unchanged body is not rewritten, which on SQLite also spares the
-   * full-text entry its update trigger.
+   * Stands between two texts of a Search document, so that no phrase matches across them. Both engines index it as a word, and no
+   * Search text can look for it, as the words of one have only letters and digits. PostgreSQL's parser takes it for a file's
+   * path, and SQLite's tokenizer is told of the slash (`search_document_fts`).
    */
-  private val DOCUMENT_UPSERT_SQL: String = s"""
-            INSERT INTO search_document (${FieldConst.REPO_ID}, ${FieldConst.SearchToken.ASSET_ID}, body)
-                 VALUES (?, ?, ?)
-            ON CONFLICT (${FieldConst.REPO_ID}, ${FieldConst.SearchToken.ASSET_ID})
-            DO UPDATE SET body = excluded.body WHERE search_document.body <> excluded.body
-            """
-abstract class SearchDao(override val config: Config) extends AssetDao(config) with altitude.core.dao.SearchDao:
+  private val TEXT_SEPARATOR = " /x "
+
+  /**
+   * In UTF-16 units. The words past this length are left out, as PostgreSQL refuses a `tsvector` of more than 1 MB. A `tsvector`
+   * takes at most 4 bytes for each unit: a word of one letter with the space after it is 2 units here, and at most 8 bytes there.
+   */
+  private val MAX_DOCUMENT_LENGTH = 250000
+
+abstract class SearchDao(override val config: Config)
+  extends AssetDao(config)
+  with FieldValueColumns
+  with altitude.core.dao.SearchDao:
   /** What this engine says differently in a search */
   protected def searchDialect: SearchDialect
 
@@ -352,6 +364,18 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
       case SearchSource.Album =>
         val albums = AlbumRow.select.filter(album => album.repositoryId `=` repositoryId).map(album => (album.id, album.name))
         Db.read(dialect)(_.run(albums)).map((id, name) => SearchName(id, name))
+      case SearchSource.Preset =>
+        val fieldType = FieldConst.CustomField.FIELD_TYPE
+        val valueText = FieldConst.CustomFieldValue.VALUE_TEXT
+        val sql = s"""
+          SELECT preset.${FieldConst.ID}, field.$fieldType, preset.$valueText
+            FROM custom_field field
+                 JOIN custom_field_preset preset ON preset.${FieldConst.CustomFieldPreset.FIELD_ID} = field.${FieldConst.ID}
+           WHERE field.${FieldConst.REPO_ID} = ? AND preset.${FieldConst.REPO_ID} = ?
+             AND field.$fieldType IN ${SearchDao.SEARCHED_TYPES}
+        """
+        manyBySqlQuery(sql, List(repositoryId, repositoryId))
+          .map(rec => SearchName(rec(FieldConst.ID).toString, valueOf(rec).searched))
       case SearchSource.Document => throw IllegalArgumentException("The Search document is no name source")
 
     // In the sources' own order, so one set of sources is one sequence of reads
@@ -385,12 +409,57 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     if isTotalCounted then Db.read(dialect)(_.runSql[(Row, Int)](statement)).map((row, total) => (row, Some(total)))
     else Db.read(dialect)(_.runSql[Row](statement)).map(row => (row, None))
 
+  override def indexAssets(assetIds: Set[String]): Unit =
+    // One document per asset, by the table's unique index. An unchanged body is not rewritten, which on SQLite also spares the
+    // full-text entry its update trigger. The `WHERE TRUE` is for SQLite, which reads the `ON` of `ON CONFLICT` after a `SELECT`
+    // without a `WHERE` as a join's.
+    val assetId = FieldConst.SearchToken.ASSET_ID
+    val sql = s"""
+      INSERT INTO search_document (${FieldConst.REPO_ID}, $assetId, body)
+      SELECT ?, ${jsonRowColumn("indexed", assetId)}, ${jsonRowColumn("indexed", "body")}
+        FROM ${jsonRows("indexed", List(assetId, "body"), json = Set.empty)}
+       WHERE TRUE
+          ON CONFLICT (${FieldConst.REPO_ID}, $assetId)
+          DO UPDATE SET body = excluded.body WHERE search_document.body <> excluded.body
+    """
+    assetIds.grouped(SearchDao.DOCUMENT_BATCH_SIZE).foreach {
+      batch =>
+        val rows = documentsOf(batch).map((id, body) => ujson.Obj(assetId -> id, "body" -> body))
+        val written = updateByBySql(sql, List(RequestContext.getRepository.persistedId, jsonRowsBind(rows)))
+        logger.trace(s"Search documents of ${batch.size} asset(s) read, $written written")
+    }
+
+  /** The body of each asset's Search document, by the asset's ID */
+  private def documentsOf(assetIds: Set[String]): Map[String, String] =
+    val fileName = FieldConst.Asset.FILENAME
+    val fieldType = FieldConst.CustomField.FIELD_TYPE
+    val V = FieldConst.CustomFieldValue
+    // In one order at all times, or an unchanged document would be written again
+    val sql = s"""
+      SELECT asset.${FieldConst.ID}, asset.$fileName, field.$fieldType, given.${V.VALUE_TEXT}
+        FROM asset
+             LEFT JOIN custom_field_value given ON given.${V.ASSET_ID} = asset.${FieldConst.ID}
+                                               AND given.${V.PRESET_ID} IS NULL
+             LEFT JOIN custom_field field ON field.${FieldConst.ID} = given.${V.FIELD_ID}
+                                         AND field.$fieldType IN ${SearchDao.SEARCHED_TYPES}
+       WHERE asset.${FieldConst.REPO_ID} = ? AND asset.${FieldConst.ID} $inIdSet
+    ORDER BY given.${V.FIELD_ID}, given.${V.VALUE_KEY}
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+      .groupBy(_(FieldConst.ID).toString)
+      .view
+      .mapValues {
+        ofAsset =>
+          val values = ofAsset.filter(_(fieldType) != null)
+          documentOf(ofAsset.head(fileName).toString :: values.map(valueOf(_).searched))
+      }
+      .toMap
+
   /**
-   * The words of the file name in all its readings ([[SearchWords.variants]]). The body is one string, so a phrase can also match
-   * across the end of one reading and the start of the next.
+   * The words of each text in all its readings ([[SearchWords.readings]]), so a phrase can also match across the end of one
+   * reading and the start of the next
    */
-  override def indexAsset(asset: Asset): Unit =
-    val body = SearchWords.variants(asset.fileName).flatten.mkString(" ")
-    val written =
-      updateByBySql(SearchDao.DOCUMENT_UPSERT_SQL, List(RequestContext.getRepository.persistedId, asset.persistedId, body))
-    logger.trace(s"Search document of asset ${asset.persistedId} ${if written > 0 then "written" else "unchanged"}: [$body]")
+  private def documentOf(texts: List[String]): String =
+    val body = texts.map(SearchWords.readings(_).flatten.mkString(" ")).filter(_.nonEmpty).mkString(SearchDao.TEXT_SEPARATOR)
+    if body.length <= SearchDao.MAX_DOCUMENT_LENGTH then body
+    else body.take(body.lastIndexOf(' ', SearchDao.MAX_DOCUMENT_LENGTH))

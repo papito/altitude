@@ -43,6 +43,12 @@ enum FieldValue:
     case Boolean(value) => value.toString
     case Url(value) => value
 
+  /** The text whose words a search finds the value by, if it looks for values of the type (`CustomFieldType.isSearched`) */
+  def searched: String = this match
+    // Without the scheme, or "https" would find every asset with such a URL
+    case Url(value) => value.drop(value.indexOf("://") + 3)
+    case _ => plain
+
   // Kept, as a sort compares each value many times
   private lazy val sortKey: SortKey = SortKey.of(plain)
 

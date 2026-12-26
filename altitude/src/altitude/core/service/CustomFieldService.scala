@@ -26,13 +26,15 @@ import altitude.core.util.Util
 
 /**
  * The Custom fields of the context Library, and their Presets. Every change of a field or of its Presets locks the field, so two
- * changes of one field take turns. One that writes the values that assets have in it locks those assets before the field.
+ * changes of one field take turns. One that writes the values that assets have in it locks those assets before the field, and
+ * writes their Search documents where these hold the values.
  */
 class CustomFieldService(
     txManager: TransactionManager,
     assetDao: AssetDao,
     customFieldDao: CustomFieldDao,
-    valueDao: CustomFieldValueDao):
+    valueDao: CustomFieldValueDao,
+    searchService: SearchService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /** `isMultiple` is the type's default where it is not given */
@@ -135,9 +137,10 @@ class CustomFieldService(
    */
   def delete(id: String, confirmed: Int): Unit =
     txManager.withTransaction {
-      val (_, assetIds) = lockedWithAssets(id)
+      val (field, assetIds) = lockedWithAssets(id)
       requireConfirmed(id, assetIds, confirmed)
       customFieldDao.deleteById(id): Unit
+      if field.isInSearchDocuments then searchService.indexAssets(assetIds)
       txManager.afterCommit(logger.info(s"Deleted Custom field [$id], in which $confirmed asset(s) had a value"))
     }
 
@@ -166,6 +169,7 @@ class CustomFieldService(
         customFieldDao.updateById(id, Map(FieldConst.CustomField.HAS_PRESETS -> true)): Unit
         customFieldDao.addPresets(id, presets)
         valueDao.linkToPresets(id)
+        if field.isInSearchDocuments then searchService.indexAssets(assetIds)
         txManager.afterCommit(
           logger.info(
             s"Turned Presets on for Custom field [$id]: made ${presets.size} from the values of ${assetIds.size} asset(s)"))
@@ -178,13 +182,15 @@ class CustomFieldService(
       val (field, assetIds) = lockedWithAssets(id)
       if !field.hasPresets then field
       else
+        val changed = field.copy(hasPresets = false)
         customFieldDao.updateById(id, Map(FieldConst.CustomField.HAS_PRESETS -> false)): Unit
         valueDao.unlinkFromPresets(id)
         val deleted = customFieldDao.deletePresets(id)
+        if changed.isInSearchDocuments then searchService.indexAssets(assetIds)
         txManager.afterCommit(
           logger.info(
             s"Turned Presets off for Custom field [$id]: deleted all $deleted, kept the values of ${assetIds.size} asset(s)"))
-        field.copy(hasPresets = false)
+        changed
     }
 
   /**

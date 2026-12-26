@@ -27,3 +27,6 @@ case class CustomField(
 
   /** The key `custom_field_01` keeps unique per repository */
   val nameKey: String = NameKey.of(name)
+
+  /** Whether the values that assets have in the field are in their Search documents. Presets are searched separately. */
+  def isInSearchDocuments: Boolean = fieldType.isSearched && !hasPresets
