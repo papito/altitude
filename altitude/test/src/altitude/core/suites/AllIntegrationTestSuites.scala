@@ -42,6 +42,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new CustomFieldServiceTests(testApp),
     new CustomFieldValueServiceTests(testApp),
     new CustomFieldChangeTests(testApp),
+    new CustomFieldFormTests(testApp),
     new FileStoreServiceTests(testApp),
     new StatsServiceTests(testApp),
     new StatsBreakdownTests(testApp),

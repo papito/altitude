@@ -98,9 +98,25 @@ object Api:
       val NAME = "name"
 
     object CustomField:
+      val ID = "id"
       val NAME = "name"
       val COLOR = "color"
       val VALUE = "value"
+      val TYPE = "fieldType"
+      val IS_MULTIPLE = "isMultiple"
+      val HAS_PRESETS = "hasPresets"
+      // The rows of the form's Presets, as JSON text (`CustomFieldActionController`), and the key of a refusal of one
+      val PRESETS = "presets"
+      val PRESET_ID = "presetId"
+      val VALUE_IN_USE = "valueInUse"
+      val TEXT = "text"
+      val IS_DELETED = "isDeleted"
+      val CONFIRMED = "confirmed"
+      def presetAt(place: Int): String = s"$PRESETS.$place"
+      // How many Presets that no asset has the user was told will go with Presets turned off
+      val CONFIRMED_UNUSED = "confirmedUnused"
+      // The state that an edit's form was opened over (`CustomFieldService.openForEdit`)
+      val OPENED_STATE = "openedState"
 
     object Library:
       val NAME = "name"

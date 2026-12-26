@@ -59,14 +59,32 @@ abstract class CustomFieldValueDao(override val config: Config)
     """
     manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).map(makeModel)
 
-  override def getAssetIds(fieldId: String, presetId: Option[String]): Set[String] =
-    val ofPreset = if presetId.isDefined then s"AND ${V.PRESET_ID} = ?" else ""
+  override def getAssetIds(fieldId: String, presetIds: Option[Set[String]]): Set[String] =
+    if presetIds.exists(_.isEmpty) then return Set.empty
+
+    val ofPresets = if presetIds.isDefined then s"AND ${V.PRESET_ID} $inIdSet" else ""
     val sql = s"""
       SELECT DISTINCT ${V.ASSET_ID} AS ${FieldConst.ID}
         FROM $tableName
-       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ? $ofPreset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ? $ofPresets
     """
-    idsOf(sql, List(repositoryId, fieldId) ++ presetId)
+    idsOf(sql, List(repositoryId, fieldId) ++ presetIds.map(idSet))
+
+  override def countAssetsByField: Map[String, Int] = countAssetsBy(V.FIELD_ID, "", Nil)
+
+  override def countAssetsByPreset(fieldId: String): Map[String, Int] =
+    countAssetsBy(V.PRESET_ID, s"AND given.${V.FIELD_ID} = ? AND given.${V.PRESET_ID} IS NOT NULL", List(fieldId))
+
+  private def countAssetsBy(column: String, which: String, values: List[Any]): Map[String, Int] =
+    val A = FieldConst.Asset
+    val sql = s"""
+      SELECT given.$column, COUNT(DISTINCT given.${V.ASSET_ID}) AS assets
+        FROM $tableName given
+             JOIN asset ON asset.${FieldConst.ID} = given.${V.ASSET_ID}
+       WHERE given.${FieldConst.REPO_ID} = ? AND (asset.${A.IS_PURGED} = FALSE OR asset.${A.IS_RECOVERABLE} = TRUE) $which
+    GROUP BY given.$column
+    """
+    manyBySqlQuery(sql, repositoryId :: values).map(rec => rec(column).toString -> getIntField(rec("assets"))).toMap
 
   override def getAssetIdsWithSeveral(fieldId: String): Set[String] =
     val sql = s"""

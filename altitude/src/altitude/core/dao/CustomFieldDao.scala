@@ -35,6 +35,9 @@ trait CustomFieldDao extends BaseDao[CustomField]:
   /** In the order set for the field */
   def getPresets(field: CustomField): List[Preset]
 
+  /** [[getPresets]] of each of the fields, by the field's ID; an empty list for a field with none */
+  def getPresetsOf(fields: List[CustomField]): Map[String, List[Preset]]
+
   /** Adds the value after the field's other Presets. The caller has locked the field, or two adds could take the same position. */
   def addPreset(field: CustomField, value: FieldValue): Preset
 
@@ -43,6 +46,12 @@ trait CustomFieldDao extends BaseDao[CustomField]:
    * yet, and the caller has locked it.
    */
   def addPresets(fieldId: String, values: Seq[FieldValue]): Unit
+
+  /**
+   * Frees the values of the Presets for others of the field, before each of these gets another by [[setPresetValue]] in the same
+   * transaction
+   */
+  def freePresetKeys(fieldId: String, presetIds: Set[String]): Unit
 
   /** Returns the changed Preset, or none if the field has no such Preset */
   def setPresetValue(field: CustomField, presetId: String, value: FieldValue): Option[Preset]
