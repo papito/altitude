@@ -362,6 +362,13 @@ abstract class BaseDao[Model <: BaseModel]:
   protected def advisoryLock(key: String): Unit
 
   /**
+   * Tells the planner about rows that the transaction has just added to a table: `ANALYZE` on PostgreSQL. Its lock on the table
+   * lasts until the transaction ends. It lets every read and write of rows through, and holds off only another `ANALYZE` and the
+   * like. Nothing on SQLite.
+   */
+  protected def gatherStatistics(table: String): Unit
+
+  /**
    * `column $inIdSet` tests a column against a set of IDs bound as one [[idSet]] parameter, so any selection size neither grows
    * the statement nor hits the engine's parameter limit. The typed twin is `Columns.isInSet`. Any set of strings binds so, a
    * Watch folder's paths too (`WatchFolderFileDao.seenAgain`): a column of IDs or of `COLLATE "C"` text compares by its own

@@ -29,7 +29,8 @@ case class SearchExpression(groups: Seq[SearchGroup])
 
 /**
  * The grammar of the typed Search text: terms separated by spaces are AND-ed, an upper-case `OR` between two terms makes them
- * alternatives and binds tighter than AND, a leading `-` excludes, and a `"quoted phrase"` is one term of whole words.
+ * alternatives and binds tighter than AND, a leading `-` excludes, and a `"quoted phrase"` is one term of whole words. A term
+ * that is a web address is read without its scheme ([[SearchWords.withoutScheme]]).
  */
 object SearchText:
   private val logger = LoggerFactory.getLogger(getClass)
@@ -42,8 +43,8 @@ object SearchText:
   private val Or = "OR"
 
   /**
-   * Never fails: an unbalanced quote closes at the end of the text, and a term without a word (a lone `-`, punctuation, an empty
-   * phrase), a dangling `OR` and terms past [[MAX_TERMS]] are dropped. None when no term is left.
+   * Never fails: an unbalanced quote closes at the end of the text, and a term without a word (a lone `-`, punctuation, a lone
+   * `https://`, an empty phrase), a dangling `OR` and terms past [[MAX_TERMS]] are dropped. None when no term is left.
    */
   def parse(text: String): Option[SearchExpression] =
     // A term, or None for the OR operator
@@ -57,7 +58,7 @@ object SearchText:
 
           if !isPhrase && !isExcluded && typed == Or then Some(None)
           else
-            Some(SearchWords.variants(typed))
+            Some(SearchWords.variants(SearchWords.withoutScheme(typed)))
               .filter(_.nonEmpty)
               .map(variants => Some(SearchTerm(variants, isPhrase, isExcluded)))
       }

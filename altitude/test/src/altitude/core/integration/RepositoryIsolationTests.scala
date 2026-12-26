@@ -994,9 +994,10 @@ import altitude.core.util.Util
      *
      * From the first repository, a rename, a recolor, a read of the Presets, and an add, a change and a new order of them, given
      * the second repository's field, fail with `NotFoundException`, and the list has the first repository's field alone. So do
-     * the counts of the assets with a value in that field or its Preset, a delete of either, turning Presets on or off, and a
-     * change to one value or to several. An add, a removal and a clear of values fail the same way, given that field or the
-     * second repository's asset, and a read of that asset's values finds none. Every row of the second repository is as it was.
+     * the counts of the assets with a value in that field or its Preset and of its unused Presets, a delete of either, turning
+     * Presets on or off, and a change to one value or to several. An add, a removal and a clear of values fail the same way,
+     * given that field or the second repository's asset, and a read of that asset's values finds none. Every row of the second
+     * repository is as it was.
      *
      * Edge cases:
      *
@@ -1023,7 +1024,8 @@ import altitude.core.util.Util
     intercept[NotFoundException](fields.delete(theirs, confirmed = 1))
     intercept[NotFoundException](fields.deletePreset(theirs, theirPreset, confirmed = 1))
     intercept[NotFoundException](fields.turnPresetsOn(theirs))
-    intercept[NotFoundException](fields.turnPresetsOff(theirs))
+    intercept[NotFoundException](fields.turnPresetsOff(theirs, confirmed = 0))
+    intercept[NotFoundException](fields.countUnusedPresets(theirs))
     for (isMultiple <- List(true, false)) intercept[NotFoundException](fields.setMultiple(theirs, isMultiple))
     fields.getAll.map(_.persistedId) shouldBe List(mine)
 

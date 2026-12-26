@@ -344,9 +344,10 @@ None of these changes an asset's Date Updated.
   only the values that assets have become Presets, in natural order
 - the less common spellings of a value, once Presets are turned on.
 
-So a delete takes the number of assets that the user was shown (`countAssets`). If that number is no longer right, the
-delete is refused with the new number (`FieldAssetsChangedException`), to be confirmed again. Turning Presets on or off
-takes no number, so a dialog for it has to say what will be lost.
+So a delete takes the number of assets that the user was shown (`countAssets`), and turning Presets off takes the number
+of Presets that no asset has (`countUnusedPresets`). If that number is no longer right, the change is refused with the new
+one (`FieldAssetsChangedException`, `UnusedPresetsChangedException`), to be confirmed again. The number says nothing of
+the order of the Presets, and turning Presets on takes none, so a dialog for either has to say what else will be lost.
 
 The locks are in **What each writer takes** (`docs/concurrency.md`), and how a search finds values and Presets is in
 **Text search** (`docs/search.md`).

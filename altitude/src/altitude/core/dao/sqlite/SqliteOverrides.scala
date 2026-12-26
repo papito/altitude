@@ -109,6 +109,8 @@ trait SqliteOverrides:
 
   override protected def advisoryLock(key: String): Unit = () // The one write connection serializes the writers
 
+  override protected def gatherStatistics(table: String): Unit = ()
+
   override protected val inIdSet: String = "IN (SELECT value FROM json_each(?))"
 
   override protected def idSet(ids: Set[String]): Any = ujson.write(ids)

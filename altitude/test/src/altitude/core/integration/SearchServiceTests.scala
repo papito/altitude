@@ -2230,7 +2230,8 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * The scheme of a URL finds nothing, and a quoted phrase must end in a whole word.
+     * A URL is found by its whole address, quoted or not, while its scheme alone finds nothing. A quoted phrase must end in a
+     * whole word.
      */
     def assetsWith(fieldType: CustomFieldType, value: String): Set[String] = {
       val own = fields.add(s"Own ${fieldType.dbValue}", fieldType).persistedId
@@ -2253,7 +2254,13 @@ import altitude.core.util.*
     for (
       (expected, typed) <- List(
         keywords -> List("cafe", "GOLD", "\"golden cafe\"", "golden-caf"),
-        urls -> List("example", "summ", "\"example com summer\"", "www.example.com/summer-shoot"),
+        urls -> List(
+          "example",
+          "summ",
+          "\"example com summer\"",
+          "www.example.com/summer-shoot",
+          "https://www.example.com/summer-shoot",
+          "\"HTTP://www.example.com/summer\""),
         texts -> List("dawn", "NAI", "\"dawn naive\"", "dawn-nai"),
         Set.empty[String] -> List("\"golden caf\"", "2024", "06", "4711", "true", "http", "https")
       );
@@ -2411,12 +2418,12 @@ import altitude.core.util.*
     fields.turnPresetsOn(mood)
     live("calm") shouldBe Set(one)
     List(one, two).flatMap(documentBody) shouldBe List("one jpg", "two jpg")
-    fields.turnPresetsOff(mood)
+    fields.turnPresetsOff(mood, confirmed = 0)
     live("calm") shouldBe Set(one)
 
     fields.turnPresetsOn(mood)
     fields.changePreset(mood, fields.getPresets(mood).head.persistedId, "peaceful")
-    fields.turnPresetsOff(mood)
+    fields.turnPresetsOff(mood, confirmed = 0)
     testApp.service.library.restoreRecycledAssets(Set(two))
     found("calm") shouldBe Set()
     found("peaceful") shouldBe Set(one, two)
@@ -2539,7 +2546,7 @@ import altitude.core.util.*
 
       written(values.add(all, mood, Seq("calm"))) shouldBe all.size
       written(fields.turnPresetsOn(mood)) shouldBe 0
-      written(fields.turnPresetsOff(mood)) shouldBe all.size
+      written(fields.turnPresetsOff(mood, confirmed = 0)) shouldBe all.size
       written(values.clear(all, mood)) shouldBe 0
       written(values.add(all, mood, Seq("calm"))) shouldBe all.size
       written(fields.delete(mood, confirmed = all.size)) shouldBe 0

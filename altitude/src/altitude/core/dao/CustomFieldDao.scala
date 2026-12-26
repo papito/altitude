@@ -38,7 +38,10 @@ trait CustomFieldDao extends BaseDao[CustomField]:
   /** Adds the value after the field's other Presets. The caller has locked the field, or two adds could take the same position. */
   def addPreset(field: CustomField, value: FieldValue): Preset
 
-  /** Adds the values as the field's Presets, in the order given. The field has none yet, and the caller has locked it. */
+  /**
+   * Adds the values as the field's Presets, in the order given, ready for `CustomFieldValueDao.linkToPresets`. The field has none
+   * yet, and the caller has locked it.
+   */
   def addPresets(fieldId: String, values: Seq[FieldValue]): Unit
 
   /** Returns the changed Preset, or none if the field has no such Preset */

@@ -486,6 +486,8 @@ object Const:
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
       // A change of a Custom field or a Preset that would reach other assets than were confirmed, with how many it would reach now
       val FIELD_ASSETS_CHANGED = "The affected assets have changed. Nothing was done. Assets affected now: %s."
+      // Presets not turned off, as the number of unused ones that would be lost is not the one confirmed, with the number now
+      val UNUSED_PRESETS_CHANGED = "The unused Presets have changed. Nothing was done. Unused Presets now: %s."
       // A Custom field that cannot go back to one value, with "3 assets have" or "1 asset has"
       val FIELD_HAS_SEVERAL_VALUES = "This Custom field can’t be limited to one value because %s more than one."
       // A file under a folder name the folder rule refuses, with the rule's own words

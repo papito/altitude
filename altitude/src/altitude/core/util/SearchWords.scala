@@ -25,6 +25,15 @@ object SearchWords:
   /** Lower case, no diacritics, letters or digits only */
   def of(text: String): Seq[String] = words(unmarked(text), Boundary)
 
+  // Also takes any characters before the scheme that are not letters or digits, as in "<https://example.com>"
+  private val Scheme = """^[^\p{L}\p{Nd}]*(?i:https?)://""".r
+
+  /**
+   * The text without the `http://` or `https://` that it starts with. A URL value is searched without it, or "https" would find
+   * every asset with a URL. A typed term is read without it too, or a whole address would find nothing.
+   */
+  def withoutScheme(text: String): String = Scheme.replaceFirstIn(text, "")
+
   /** Least recently read first out: a search reads the readings of every name of the repository on every request */
   private val MEMO_SIZE = 50000
 

@@ -78,6 +78,14 @@ abstract class CustomFieldValueDao(override val config: Config)
     """
     idsOf(sql, List(repositoryId, fieldId))
 
+  override def getPresetIds(assetIds: Set[String], fieldId: String): Set[String] =
+    val sql = s"""
+      SELECT DISTINCT ${V.PRESET_ID} AS ${FieldConst.ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ? AND ${V.ASSET_ID} $inIdSet AND ${V.PRESET_ID} IS NOT NULL
+    """
+    idsOf(sql, List(repositoryId, fieldId, idSet(assetIds)))
+
   override def add(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String] =
     val (columns, values) = presetId.fold(columnsOf(value))(id => List(V.PRESET_ID -> id)).unzip
     // A value that the asset has is skipped by the unique indexes. The `WHERE` has to stay: without one,

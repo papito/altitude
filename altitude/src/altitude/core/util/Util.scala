@@ -1,5 +1,7 @@
 package altitude.core.util
 
+import com.ibm.icu.lang.UCharacter
+import com.ibm.icu.lang.UProperty
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -145,6 +147,34 @@ object Util:
 
   def holdsControlCharacter(text: String): Boolean = text.codePoints.anyMatch(isControlCharacter)
 
+  /** U+2028 and U+2029, which end a line although they are not control characters */
+  def isLineSeparator(codePoint: Int): Boolean =
+    val kind = Character.getType(codePoint)
+    kind == Character.LINE_SEPARATOR || kind == Character.PARAGRAPH_SEPARATOR
+
+  /**
+   * Characters that show as nothing or as a space, although Unicode does not count them as spaces: the zero-width space, the word
+   * joiner, the BOM, the blank Braille cell and the two Hangul fillers. The other invisible characters can carry meaning at the
+   * end of a text: a joiner shapes the letter before it, a variation selector styles an emoji, and a direction mark places the
+   * punctuation.
+   */
+  private val INVISIBLE_BLANKS = "\u200b\u2060\ufeff\u2800\u3164\uffa0"
+
+  private def isBlank(codePoint: Int): Boolean =
+    Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || Character.isISOControl(codePoint) ||
+      INVISIBLE_BLANKS.indexOf(codePoint) >= 0
+
+  /**
+   * The text without the spaces of any script, the control characters and the [[INVISIBLE_BLANKS]] around it. Those inside it
+   * stay. Empty where nothing in the text is visible.
+   */
+  def withoutBlanksAround(text: String): String =
+    def isVisible(codePoint: Int) =
+      !isBlank(codePoint) && !UCharacter.hasBinaryProperty(codePoint, UProperty.DEFAULT_IGNORABLE_CODE_POINT)
+
+    if text.codePoints.noneMatch(isVisible) then ""
+    else text.substring(text.indexWhere(!isBlank(_)), text.lastIndexWhere(!isBlank(_)) + 1)
+
   /** A name as received, shown with each control character ([[isControlCharacter]]) replaced by U+FFFD */
   def withControlCharactersReplaced(text: String): String =
     text.codePoints
@@ -162,8 +192,7 @@ object Util:
     val escaped = StringBuilder()
     text.codePoints.forEach {
       codePoint =>
-        val kind = Character.getType(codePoint)
-        if isControlCharacter(codePoint) || kind == Character.LINE_SEPARATOR || kind == Character.PARAGRAPH_SEPARATOR then
+        if isControlCharacter(codePoint) || isLineSeparator(codePoint) then
           Character.toChars(codePoint).foreach(c => escaped ++= f"\\u${c.toInt}%04x")
         else escaped ++= String(Character.toChars(codePoint))
     }

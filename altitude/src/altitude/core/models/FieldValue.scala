@@ -12,6 +12,7 @@ import altitude.core.Api
 import altitude.core.Validators
 import altitude.core.util.DateRange
 import altitude.core.util.NameKey
+import altitude.core.util.SearchWords
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
@@ -45,8 +46,7 @@ enum FieldValue:
 
   /** The text whose words a search finds the value by, if it looks for values of the type (`CustomFieldType.isSearched`) */
   def searched: String = this match
-    // Without the scheme, or "https" would find every asset with such a URL
-    case Url(value) => value.drop(value.indexOf("://") + 3)
+    case Url(value) => SearchWords.withoutScheme(value)
     case _ => plain
 
   // Kept, as a sort compares each value many times
@@ -63,13 +63,18 @@ object FieldValue:
   private val HOST_NAMES =
     IDNA.getUTS46Instance(IDNA.NONTRANSITIONAL_TO_ASCII | IDNA.USE_STD3_RULES | IDNA.CHECK_BIDI | IDNA.CHECK_CONTEXTJ)
 
-  /** The value that `text` gives a field of the type, without the spaces around it, or a `ValidationException` */
+  /**
+   * The value that `text` gives a field of the type, without the blanks around it (`Util.withoutBlanksAround`), or a
+   * `ValidationException`
+   */
   def read(fieldType: CustomFieldType, text: String): FieldValue =
-    val trimmed = text.trim
+    val trimmed = Util.withoutBlanksAround(text)
     if trimmed.isEmpty then refuse(C.Msg.Err.VALUE_REQUIRED)
 
     fieldType match
       case CustomFieldType.Keyword =>
+        // The rule on names lets these through
+        if trimmed.codePoints.anyMatch(Util.isLineSeparator) then refuse(C.Msg.Err.CONTROL_CHARACTERS)
         Keyword(Validators.validName(trimmed, Api.Field.CustomField.VALUE, Api.Constraints.MAX_KEYWORD_LENGTH))
       case CustomFieldType.Text => Text(validText(trimmed))
       case CustomFieldType.Date =>

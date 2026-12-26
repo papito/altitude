@@ -99,8 +99,8 @@ import altitude.core.models.FieldColor
     /**
      * Setup:
      *
-     * A field named with as many characters as a name may have, with spaces around them, and names that are empty, blank, one
-     * character longer, and with a control character inside.
+     * A field named with as many characters as a name may have, with spaces and invisible blanks around them, and names that are
+     * empty, blank, one character longer, and with a control character inside.
      *
      * Assertions:
      *
@@ -108,9 +108,9 @@ import altitude.core.models.FieldColor
      * field, which keeps the name it has.
      */
     val longest = "é" * Api.Constraints.MAX_CUSTOM_FIELD_NAME_LENGTH
-    val id = fields.add(s" $longest ", CustomFieldType.Text).persistedId
+    val id = fields.add(s" \u00a0$longest\u3000\u200b", CustomFieldType.Text).persistedId
 
-    for (name <- List("", " \t ", longest + "é", "Mo\u0007od")) withClue(s"[$name]: ") {
+    for (name <- List("", " \t ", "\u00a0\u3000", "\u200b", longest + "é", "Mo\u0007od")) withClue(s"[$name]: ") {
       intercept[ValidationException](fields.add(name, CustomFieldType.Text))
       intercept[ValidationException](fields.rename(id, name))
     }
@@ -244,7 +244,7 @@ import altitude.core.models.FieldColor
      * neither does one of another field's.
      */
     val cases = List(
-      (CustomFieldType.Keyword, "calm", "wild", "Calm", "two\nlines"),
+      (CustomFieldType.Keyword, "calm", "wild", "Calm\u00a0", "two\nlines"),
       (CustomFieldType.Date, "0001-02-28", "2024-06-01", " 0001-02-28 ", "2023-02-30"),
       (CustomFieldType.Number, "0.00001", "-123456789012345", "0.000010", "1e5"),
       (CustomFieldType.Url, "https://example.com/a", "https://example.com/b", "HTTPS://EXAMPLE.com/a", "example.com")
@@ -275,20 +275,21 @@ import altitude.core.models.FieldColor
     presetsOf(otherField) shouldBe List("other")
   }
 
-  test("A Preset cannot be added to a Custom field that does not use Presets") {
+  test("A Preset cannot be added or changed in a Custom field that does not use Presets") {
 
     /**
      * Setup:
      *
-     * A keyword field added without Presets, and a text field, which can have none.
+     * A boolean and a text field, which can have no Presets, and a keyword field added without them.
      *
      * Assertions:
      *
-     * An add of a Preset to either is refused, and neither field has one.
+     * An add and a change of a Preset are refused for each, and no field has one.
      */
-    for (fieldType <- List(CustomFieldType.Keyword, CustomFieldType.Text)) withClue(s"$fieldType: ") {
+    for (fieldType <- List(CustomFieldType.Boolean, CustomFieldType.Text, CustomFieldType.Keyword)) withClue(s"$fieldType: ") {
       val id = fields.add(fieldType.dbValue, fieldType).persistedId
-      intercept[IllegalOperationException](fields.addPreset(id, "calm"))
+      intercept[IllegalOperationException](fields.addPreset(id, "true"))
+      intercept[IllegalOperationException](fields.changePreset(id, "unknown", "true"))
       presetsOf(id) shouldBe empty
     }
   }

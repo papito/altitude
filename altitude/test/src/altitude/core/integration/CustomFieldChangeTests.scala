@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.StatementCall
 import java.nio.file.Files
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -10,6 +11,7 @@ import altitude.core.DuplicateException
 import altitude.core.FieldAssetsChangedException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.UnusedPresetsChangedException
 import altitude.core.ValidationException
 import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
@@ -246,7 +248,7 @@ import altitude.core.models.FieldValue
     valuesOf(asset) shouldBe List("Mood" -> List("wild"))
 
     fields.deletePreset(fieldId, fields.getPresets(fieldId).head.persistedId, confirmed = 1)
-    fields.turnPresetsOff(fieldId)
+    fields.turnPresetsOff(fieldId, confirmed = 0)
     values.add(ids(asset), fieldId, Seq("calm")) shouldBe 1
     valuesOf(asset) shouldBe List("Mood" -> List("calm"))
   }
@@ -351,7 +353,7 @@ import altitude.core.models.FieldValue
       age(one, trashed)
       val before = rows("asset")
 
-      fields.turnPresetsOff(fieldId).hasPresets shouldBe false
+      fields.turnPresetsOff(fieldId, confirmed = 1).hasPresets shouldBe false
 
       presetsOf(fieldId) shouldBe empty
       valuesOf(one) shouldBe List(name -> presets.take(2).reverse)
@@ -362,14 +364,110 @@ import altitude.core.models.FieldValue
       values.add(ids(one), fieldId, Seq(another)) shouldBe 1
 
       val once = everyRow
-      fields.turnPresetsOff(fieldId)
+      fields.turnPresetsOff(fieldId, confirmed = 1)
       everyRow shouldBe once
     }
 
     for (fieldType <- List(CustomFieldType.Text, CustomFieldType.Boolean))
       intercept[ValidationException](fields.turnPresetsOn(fields.add(fieldType.dbValue, fieldType).persistedId))
     intercept[NotFoundException](fields.turnPresetsOn("unknown"))
-    intercept[NotFoundException](fields.turnPresetsOff("unknown"))
+    intercept[NotFoundException](fields.turnPresetsOff("unknown", confirmed = 0))
+  }
+
+  test("Turning Presets off with a wrong number of unused ones confirmed is refused with the right number") {
+
+    /**
+     * Setup:
+     *
+     * A field with five Presets. A live asset, one in the Trash, a Recoverable one and one that is marked for purging have one
+     * each, and no asset has the fifth.
+     *
+     * Assertions:
+     *
+     * Two Presets are counted as unused: the fifth and that of the asset that is being purged. Turning Presets off is refused
+     * with two where fewer or more are confirmed, and changes no row. Once two are confirmed, the field has no Presets.
+     *
+     * Edge cases:
+     *
+     * A field that does not use Presets has none unused, and stays as it is whatever number is confirmed. An unknown field is not
+     * found.
+     */
+    val presets = List("calm", "wild", "sad", "bright", "dark")
+    val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, presets*)
+    inEveryState(assets => for ((asset, preset) <- assets.zip(presets)) values.add(ids(asset), mood, Seq(preset)))
+
+    fields.countUnusedPresets(mood) shouldBe 2
+    val before = everyRow
+    for (confirmed <- List(1, 3)) withClue(s"$confirmed: ") {
+      intercept[UnusedPresetsChangedException](fields.turnPresetsOff(mood, confirmed)).unusedCount shouldBe 2
+    }
+    everyRow shouldBe before
+
+    fields.turnPresetsOff(mood, confirmed = 2)
+    presetsOf(mood) shouldBe empty
+    ownValues(mood) shouldBe 4
+
+    fields.countUnusedPresets(mood) shouldBe 0
+    val off = everyRow
+    fields.turnPresetsOff(mood, confirmed = 9).hasPresets shouldBe false
+    everyRow shouldBe off
+    intercept[NotFoundException](fields.countUnusedPresets("unknown"))
+  }
+
+  test("A Preset that is added while Presets are being turned off is among the unused ones to confirm") {
+
+    /**
+     * Setup:
+     *
+     * A field with the Presets calm and wild, which no asset has. One transaction adds the Preset sad. Meanwhile a second one
+     * turns Presets off, and confirms the two that it was shown.
+     *
+     * Assertions:
+     *
+     * The second waits, and is refused with three. The field keeps its three Presets.
+     */
+    val (fieldId, _) = mood()
+
+    contend(
+      first = fields.addPreset(fieldId, "sad"): Unit,
+      second = intercept[UnusedPresetsChangedException](fields.turnPresetsOff(fieldId, confirmed = 2)).unusedCount shouldBe 3
+    )
+
+    presetsOf(fieldId) shouldBe List("calm", "wild", "sad")
+  }
+
+  test("PostgreSQL gathers statistics of the Presets before it links the values to them, where there are many") {
+
+    /**
+     * Setup:
+     *
+     * An asset with 101 values in one field, and with three in another.
+     *
+     * Assertions:
+     *
+     * As Presets are turned on for the first field, PostgreSQL gathers the statistics after it has added the Presets and before
+     * it links the values to them.
+     *
+     * Edge cases:
+     *
+     * It gathers none for the second field, which has few. SQLite gathers none for either.
+     */
+    val asset = insert()
+    def statementsFor(name: String, count: Int): Seq[String] = {
+      val fieldId = fields.add(name, CustomFieldType.Keyword).persistedId
+      values.add(ids(asset), fieldId, (1 to count).map(number => s"value $number"))
+      testApp.txManager.withTransaction {
+        StatementCall.during(fields.turnPresetsOn(fieldId)).filter(_.isRun).map(_.sql.trim)
+      }
+    }
+    val List(adds, gathers, links) =
+      List("INSERT INTO custom_field_preset", "ANALYZE custom_field_preset", "UPDATE custom_field_value"): @unchecked
+    def steps(statements: Seq[String]): Seq[String] =
+      statements.flatMap(sql => List(adds, gathers, links).find(sql.startsWith))
+
+    val isPostgres = testApp.dataSourceType == Const.DbEngineName.POSTGRES
+    steps(statementsFor("Keywords", 101)) shouldBe (if (isPostgres) List(adds, gathers, links) else List(adds, links))
+    steps(statementsFor("Mood", 3)) shouldBe List(adds, links)
   }
 
   test("A Custom field goes from several values to one only while no asset has two") {

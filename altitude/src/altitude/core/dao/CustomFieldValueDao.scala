@@ -23,6 +23,9 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
   /** The assets that have two values or more in the field, whatever their state */
   def getAssetIdsWithSeveral(fieldId: String): Set[String]
 
+  /** The field's Presets that at least one of the assets has */
+  def getPresetIds(assetIds: Set[String], fieldId: String): Set[String]
+
   /** Gives the value to those of the assets that do not have it */
   def add(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String]
 

@@ -28,6 +28,12 @@ abstract class CustomFieldDao(override val config: Config)
   private val PRESETS = "custom_field_preset"
   private val P = FieldConst.CustomFieldPreset
 
+  /**
+   * With 66,000 values, a switch to 100 Presets loses 0.3 s without fresh statistics, one to 1,000 loses 2 s, and one to 66,000
+   * takes minutes. Up to this many Presets, fresh statistics are not worth a wait for the table's lock.
+   */
+  private val MAX_PRESETS_WITHOUT_STATISTICS = 100
+
   private def repositoryId: String = RequestContext.getRepository.persistedId
 
   override protected val sortKeyColumns: Map[String, String] = Map(F.NAME -> F.NAME_SORT)
@@ -134,6 +140,8 @@ abstract class CustomFieldDao(override val config: Config)
         row
     }
     updateByBySql(sql, List(repositoryId, fieldId, jsonRowsBind(rows))): Unit
+    // With old statistics, PostgreSQL's foreign key check of each value that names a Preset can read all of the field's Presets
+    if values.size > MAX_PRESETS_WITHOUT_STATISTICS then gatherStatistics(PRESETS)
 
   override def setPresetValue(field: CustomField, presetId: String, value: FieldValue): Option[Preset] =
     val (columns, values) = columnsOf(value).unzip

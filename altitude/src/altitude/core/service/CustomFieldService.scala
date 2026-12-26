@@ -11,6 +11,7 @@ import altitude.core.FieldAssetsChangedException
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.UnusedPresetsChangedException
 import altitude.core.Validators
 import altitude.core.dao.AssetDao
 import altitude.core.dao.CustomFieldDao
@@ -90,8 +91,7 @@ class CustomFieldService(
   def addPreset(fieldId: String, text: String): Preset =
     txManager.withTransaction {
       val field = locked(fieldId)
-      if !field.hasPresets then throw IllegalOperationException("This Custom field does not use Presets")
-
+      requirePresets(field)
       val value = FieldValue.read(field.fieldType, text)
       val preset = refusingDuplicates(CustomFieldDao.PRESET_KEY_INDEX)(customFieldDao.addPreset(field, value))
       txManager.afterCommit(logger.info(s"Added Preset [${preset.persistedId}] to Custom field [$fieldId]"))
@@ -102,6 +102,7 @@ class CustomFieldService(
   def changePreset(fieldId: String, presetId: String, text: String): Preset =
     txManager.withTransaction {
       val field = locked(fieldId)
+      requirePresets(field)
       val value = FieldValue.read(field.fieldType, text)
       logger.debug(s"Changing Preset [$presetId] of Custom field [$fieldId]")
       refusingDuplicates(CustomFieldDao.PRESET_KEY_INDEX)(customFieldDao.setPresetValue(field, presetId, value))
@@ -176,12 +177,26 @@ class CustomFieldService(
         changed
     }
 
-  /** Lets the field take any value again. Each asset keeps its values as its own, and the field's Presets are deleted. */
-  def turnPresetsOff(id: String): CustomField =
+  /**
+   * The number of the field's Presets that no asset has. They are lost once Presets are turned off. An asset that waits to be
+   * purged does not count as having one, as in [[countAssets]].
+   */
+  def countUnusedPresets(fieldId: String): Int =
+    txManager.asReadOnly {
+      countUnused(customFieldDao.getById(fieldId), valueDao.getAssetIds(fieldId, None))
+    }
+
+  /**
+   * Lets the field take any value again. Each asset keeps its values as its own, and the field's Presets are deleted. `confirmed`
+   * is the number of Presets that the caller was shown as lost ([[countUnusedPresets]]). If it is no longer right, the change is
+   * refused ([[UnusedPresetsChangedException]]).
+   */
+  def turnPresetsOff(id: String, confirmed: Int): CustomField =
     txManager.withTransaction {
       val (field, assetIds) = lockedWithAssets(id)
       if !field.hasPresets then field
       else
+        requireConfirmedUnused(field, assetIds, confirmed)
         val changed = field.copy(hasPresets = false)
         customFieldDao.updateById(id, Map(FieldConst.CustomField.HAS_PRESETS -> false)): Unit
         valueDao.unlinkFromPresets(id)
@@ -189,7 +204,8 @@ class CustomFieldService(
         if changed.isInSearchDocuments then searchService.indexAssets(assetIds)
         txManager.afterCommit(
           logger.info(
-            s"Turned Presets off for Custom field [$id]: deleted all $deleted, kept the values of ${assetIds.size} asset(s)"))
+            s"Turned Presets off for Custom field [$id]: deleted all $deleted, $confirmed of them unused, and kept the " +
+              s"values of ${assetIds.size} asset(s)"))
         changed
     }
 
@@ -245,8 +261,24 @@ class CustomFieldService(
     logger.info(s"Refused a change of Custom field [$fieldId], as the assets it would reach have changed: $count now")
     FieldAssetsChangedException(count)
 
-  private def countOf(assetIds: Set[String]): Int =
-    assetDao.standingOf(assetIds).values.count(_ != AssetDao.Standing.Purging)
+  private def countUnused(field: CustomField, assetIds: Set[String]): Int =
+    val used = valueDao.getPresetIds(counted(assetIds), field.persistedId)
+    customFieldDao.getPresets(field).count(preset => !used.contains(preset.persistedId))
+
+  private def requireConfirmedUnused(field: CustomField, assetIds: Set[String], confirmed: Int): Unit =
+    val count = countUnused(field, assetIds)
+    if count != confirmed then
+      logger.info(s"Refused to turn Presets off for Custom field [${field.persistedId}]: $count are unused now")
+      throw UnusedPresetsChangedException(count)
+
+  private def countOf(assetIds: Set[String]): Int = counted(assetIds).size
+
+  /** Those of the assets that are not waiting to be purged */
+  private def counted(assetIds: Set[String]): Set[String] =
+    assetDao.standingOf(assetIds).collect { case (id, standing) if standing != AssetDao.Standing.Purging => id }.toSet
+
+  private def requirePresets(field: CustomField): Unit =
+    if !field.hasPresets then throw IllegalOperationException("This Custom field does not use Presets")
 
   private def requirePreset(field: CustomField, presetId: String): Unit =
     if !customFieldDao.getPresets(field).exists(_.persistedId == presetId) then throw presetNotFound(presetId)
@@ -261,7 +293,8 @@ class CustomFieldService(
     field.getOrElse(throw BaseDao.notFound(customFieldDao.tableName, id))
 
   private def validName(name: String): String =
-    Validators.validName(name.trim, Api.Field.CustomField.NAME, Api.Constraints.MAX_CUSTOM_FIELD_NAME_LENGTH)
+    val trimmed = Util.withoutBlanksAround(name)
+    Validators.validName(trimmed, Api.Field.CustomField.NAME, Api.Constraints.MAX_CUSTOM_FIELD_NAME_LENGTH)
 
   private def validColor(color: String): FieldColor =
     FieldColor

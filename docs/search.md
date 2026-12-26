@@ -164,8 +164,9 @@ engine matches.
 - **A source is true or false for an asset, never NULL.** The text negates its sources, and a negated NULL would drop
   the asset from an exclusion. `inFolders` guards the folder, which a triaged asset may not have.
 - **Keyword, text and URL values are searched, and no others** (`CustomFieldType.isSearched`): a Preset as a name, a value
-  of the asset's own in its Search document. A URL is searched without its scheme (`FieldValue.searched`), or "https"
-  would find every asset that has one. So an address typed with its scheme, which is one term, finds no URL value.
+  of the asset's own in its Search document. A URL is searched without its scheme, or "https" would find every asset that
+  has one. A typed term loses the scheme that it starts with too, so that a pasted address finds its value. Both go
+  through `SearchWords.withoutScheme`.
 - **A Search document holds the file name, then the asset's own values, with a separator between them**
   (`TEXT_SEPARATOR`). The engines index it as a word that no Search text can contain, so a phrase never runs from one text
   into the next.
