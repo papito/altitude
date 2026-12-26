@@ -96,6 +96,8 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
 - Write the sections as plain sentences about behavior, not a line-by-line retelling of the code. A `//` comment in the
   body still explains one specific line.
 - When a test changes, its comment changes with it.
+- In Claude Code, a `Read` of more than 80 lines of a test file shows each test comment as `/** hidden */`. Before
+  you change a test, read its comment with a `Read` of 80 lines or fewer.
 - The Unit and SQLite suites run on Linux, macOS and Windows, where paths, line endings and permissions differ. The
   rules, fixtures and helpers are in [docs/testing-patterns.md](../docs/testing-patterns.md).
 
