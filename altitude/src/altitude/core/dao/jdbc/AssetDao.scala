@@ -406,6 +406,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       idSet(assetIds))
     updateByBySql(sql, values)
 
+  override def stampUpdated(assetIds: Set[String]): Unit =
+    if assetIds.nonEmpty then
+      val sql = s"UPDATE asset SET ${FieldConst.UPDATED_AT} = ? WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet"
+      updateByBySql(sql, List(nativeUtcTimestamp(Util.utcNow), RequestContext.getRepository.persistedId, idSet(assetIds))): Unit
+
   override def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int =
     if assetIds.isEmpty then return 0
 

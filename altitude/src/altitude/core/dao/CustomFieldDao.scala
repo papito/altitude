@@ -20,8 +20,17 @@ trait CustomFieldDao extends BaseDao[CustomField]:
   /** By name in natural order (`SortKey`) */
   def getAll: List[CustomField]
 
-  /** The field, locked until the transaction ends for a change of it or of its Presets */
+  /**
+   * The field, locked until the transaction ends, for a change of its Presets or of anything else but its name. Assets can be
+   * given values in it meanwhile.
+   */
   def lockById(id: String): Option[CustomField]
+
+  /** [[lockById]] for a change of the name too, which is in a unique key. No asset can be given a value in it meanwhile. */
+  def lockWithKey(id: String): Option[CustomField]
+
+  /** The field, locked against [[lockWithKey]] until the transaction ends, for a write of values in it */
+  def shareLock(id: String): Option[CustomField]
 
   /** In the order set for the field */
   def getPresets(field: CustomField): List[Preset]

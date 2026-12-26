@@ -225,9 +225,16 @@ object FieldConst:
   object CustomFieldPreset:
     val FIELD_ID = "field_id"
     val POSITION = "position"
+
+  // `custom_field_preset` has the columns of a value too, but for the boolean
+  object CustomFieldValue:
+    val ASSET_ID = "asset_id"
+    val FIELD_ID = "field_id"
+    val PRESET_ID = "preset_id"
     val VALUE_TEXT = "value_text"
     val VALUE_NUMBER = "value_number"
     val VALUE_DATE = "value_date"
+    val VALUE_BOOLEAN = "value_boolean"
     val VALUE_KEY = "value_key"
 
   // An Import's five counters are columns named by the outcome they count (`ImportOutcome.dbValue`)

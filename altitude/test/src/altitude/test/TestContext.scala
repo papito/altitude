@@ -37,6 +37,7 @@ import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.CustomFieldType
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
@@ -191,7 +192,8 @@ object TestContext {
     "asset_edit",
     "setting_override",
     "custom_field",
-    "custom_field_preset"
+    "custom_field_preset",
+    "custom_field_value"
   )
 }
 
@@ -407,6 +409,14 @@ class TestContext(val testApp: Altitude) {
     val asset = insertAsset(makeAsset(repository = repository, isTriaged = isTriaged))
     testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
     asset
+  }
+
+  /** The ID of a new Custom field of the context Library that uses Presets, with these */
+  def addFieldWithPresets(name: String, fieldType: CustomFieldType, isMultiple: Boolean, presets: String*): String = {
+    val fields = testApp.service.customField
+    val id = fields.add(name, fieldType, isMultiple = Some(isMultiple), hasPresets = true).persistedId
+    presets.foreach(fields.addPreset(id, _))
+    id
   }
 
   /** Rewrites an asset's capture time (camera wall-clock) and import time (an instant) in each engine's storage form */

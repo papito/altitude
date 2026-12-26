@@ -114,10 +114,10 @@ _Avoid_: Date Taken when referring to import time.
 **Date Updated**:
 The date and time an asset itself was last changed: renamed, moved to a folder,
 sorted out of Triage, put in the Trash or taken out of it, brought back from
-being a Recoverable asset, or its Edit rendered. An asset not changed since has
-the moment its import completed. Adding it to an album or a Location or naming a
-person in it is no change of the asset, nor is a change of its importer's
-account.
+being a Recoverable asset, its Edit rendered, or its values in a Custom field
+changed. An asset not changed since has the moment its import completed. Adding
+it to an album or a Location or naming a person in it is no change of the asset,
+nor is a change of its importer's account, of a Custom field or of a Preset.
 _Avoid_: Date Modified, Last edited (an Edit is one change among these).
 
 **Import**:

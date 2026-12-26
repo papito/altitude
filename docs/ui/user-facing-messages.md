@@ -2577,8 +2577,8 @@ Else:
 - The database could not be copied.
 - The JSON copy can’t include {table}.{column}: columns of type {type} are not supported.
 - The JSON copy can’t include a value in {table}.{column}: {reason}. (`{reason}` is "expected true or false", "expected a
-  number", "expected a whole number", "expected a finite number", "expected a time such as 2026-12-24 03:00:00.1234" or what the
-  value’s conversion says.)
+  number", "expected a whole number", "expected a finite number", "expected a time such as 2026-12-24 03:00:00.1234", "expected
+  a day such as 2026-12-24" or what the value’s conversion says.)
 - Couldn’t access temporary backup files in the Data directory{: reason}.
 - The backup could not be written to {path}{: reason}.
 - Available space in {path} is {available}. The backup needs {required} of free space, including a {reserve} reserve.

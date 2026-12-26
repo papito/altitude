@@ -27,6 +27,7 @@ trait Daos:
   val album: AlbumDao
   val location: LocationDao
   val customField: CustomFieldDao
+  val customFieldValue: CustomFieldValueDao
   val search: SearchDao
   val person: PersonDao
   val face: FaceDao

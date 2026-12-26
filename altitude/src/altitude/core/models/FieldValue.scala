@@ -12,6 +12,7 @@ import altitude.core.Api
 import altitude.core.Validators
 import altitude.core.util.DateRange
 import altitude.core.util.NameKey
+import altitude.core.util.SortKey
 import altitude.core.util.Util
 
 /** A value of a Custom field, by the field's type. `FieldValue.read` makes one from text and holds it to the type's rules. */
@@ -43,6 +44,11 @@ enum FieldValue:
     case Url(value) => value
 
 object FieldValue:
+
+  /** The natural order of the values of one field. A day is ordered by its text, which starts with the year. */
+  given Ordering[FieldValue] =
+    case (Number(one), Number(other)) => one.compare(other)
+    case (one, other) => Ordering[SortKey].compare(SortKey.of(one.plain), SortKey.of(other.plain))
 
   // As browsers do, "ß" is kept apart from "ss". The ASCII rules refuse a host with a character that turns into "/" or "@"
   private val HOST_NAMES =

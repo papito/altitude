@@ -53,7 +53,7 @@ class CustomFieldService(txManager: TransactionManager, customFieldDao: CustomFi
 
   def rename(id: String, newName: String): CustomField =
     txManager.withTransaction {
-      val renamed = locked(id).copy(name = validName(newName))
+      val renamed = found(id, customFieldDao.lockWithKey(id)).copy(name = validName(newName))
       logger.debug(s"Renaming Custom field [$id]")
       refusingDuplicates(CustomFieldDao.NAME_KEY_INDEX) {
         val data = Map(FieldConst.CustomField.NAME -> renamed.name, FieldConst.CustomField.NAME_KEY -> renamed.nameKey)
@@ -108,8 +108,10 @@ class CustomFieldService(txManager: TransactionManager, customFieldDao: CustomFi
       customFieldDao.setPresetOrder(fieldId, presetIds)
     }
 
-  private def locked(id: String): CustomField =
-    customFieldDao.lockById(id).getOrElse(throw BaseDao.notFound(customFieldDao.tableName, id))
+  private def locked(id: String): CustomField = found(id, customFieldDao.lockById(id))
+
+  private def found(id: String, field: Option[CustomField]): CustomField =
+    field.getOrElse(throw BaseDao.notFound(customFieldDao.tableName, id))
 
   private def validName(name: String): String =
     Validators.validName(name.trim, Api.Field.CustomField.NAME, Api.Constraints.MAX_CUSTOM_FIELD_NAME_LENGTH)

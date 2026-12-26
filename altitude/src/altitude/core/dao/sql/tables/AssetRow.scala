@@ -24,7 +24,8 @@ enum BulkyMetadata:
  * engine's mapper can confuse them. `folderId` is NULL for a triaged asset, whose model has an empty folder ID. `originalOwner`
  * is the importer record's JSON text (`jsonb` on PostgreSQL, `TEXT` on SQLite). `filename_sort`, the file name's `SortKey`, is
  * not in the row, so no read of a row carries it: the file name sort names it beside `filename`. Nor is `updated_at`, which only
- * the Date Updated sort and a date shift name (`AssetDao.shiftDates`).
+ * the Date Updated sort, a date shift and a change of the asset's values in Custom fields name (`AssetDao.shiftDates`,
+ * `stampUpdated`).
  *
  * The bulky Scene embeddings (`dinov2_embedding`, `siglip2_embedding`) are not in this row, so [[AssetRow.columnList]] leaves
  * them out too; only the hand-written Sequence candidates statements select them. Nor is `recycled_at`, a recycle's stamp, which

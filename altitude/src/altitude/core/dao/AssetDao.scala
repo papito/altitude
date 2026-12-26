@@ -296,6 +296,9 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def shiftDates(assetIds: Set[String], minutes: Long, source: Option[CaptureDateSource]): Int
 
+  /** Stamps the Date Updated of assets, whose rows the caller has locked, for a change that is in another table */
+  def stampUpdated(assetIds: Set[String]): Unit
+
   /**
    * Puts the assets in the trash stamped with when they were removed, marks them for purging, and marks them as Recoverable
    * assets, all in one statement, so that each row, which is in many indexes, is written once: for those that nobody is to find

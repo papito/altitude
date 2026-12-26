@@ -471,6 +471,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         s"Asset [$id] not found: it is marked for purging"
       )
 
+  /** Fails with NotFoundException when an ID is no asset of the context repository, a Recoverable asset's included */
+  def requireAssets(assetIds: Set[String]): Unit =
+    val unknown = assetIds -- txManager.asReadOnly(dao.getByIds(assetIds)).map(_.persistedId)
+    if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
+
   // The `getAssetsTo*` reads below lock the rows a library operation may change for the caller's transaction, so each is a write
 
   /** What the Detail panel shows of an asset, in the trash or not, read in one snapshot */

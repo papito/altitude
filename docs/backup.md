@@ -172,8 +172,9 @@ The type of a column decides the form of its values, which is the same from both
 | Value | In the JSON |
 |---|---|
 | A flag | `true` or `false` |
-| A number | A number. An infinity in a column of fractions is the string `Infinity` or `-Infinity`, as JSON has no such number |
+| A number | A number. A decimal is in plain notation without trailing zeros, such as `0.00001`: PostgreSQL would keep the zeros, and SQLite would write an exponent. An infinity in a column of fractions is the string `Infinity` or `-Infinity`, as JSON has no such number |
 | A time | A string such as `2026-12-24 03:00:00.1234`, as SQLite stores it (`SqliteOverrides.DATETIME_FORMATTER`). It has no zone: capture times are the camera's, all others are UTC |
+| A day | A string such as `2026-12-24`, as SQLite stores it. The year has four digits |
 | A vector | Base64 of its float32 values, little-endian |
 | Bytes | Base64 |
 | Text, and JSON too, as SQLite's catalog does not tell it from text | A string |
@@ -182,8 +183,8 @@ The type of a column decides the form of its values, which is the same from both
   SQLite numbers, such as `search_document.id`. A SQLite table that has nothing but such a key stands for the sequence of its
   name (`person_label`).
 - **A column of a type without a form fails the backup**, and so does a value that the other engine could not load: one that
-  does not fit its form, such as a 2 in a flag, which SQLite would store, a NaN, or an infinity in a decimal. The message
-  names the column. So it shows while the original server is still there, not at the restore.
+  does not fit its form, such as a 2 in a flag or a February 30, which SQLite would store, a NaN, or an infinity in a decimal.
+  The message names the column. So it shows while the original server is still there, not at the restore.
 
 ## On the disk
 

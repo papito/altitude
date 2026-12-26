@@ -18,4 +18,6 @@ enum CustomFieldType(
   case Url extends CustomFieldType("url")
 
 object CustomFieldType:
-  def fromDbValue(value: String): Option[CustomFieldType] = values.find(_.dbValue == value)
+  /** The type of a stored field */
+  def ofStored(dbValue: String): CustomFieldType =
+    values.find(_.dbValue == dbValue).getOrElse(throw IllegalStateException(s"Unknown Custom field type stored: $dbValue"))

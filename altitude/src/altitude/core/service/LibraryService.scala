@@ -7,7 +7,6 @@ import org.slf4j.LoggerFactory
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
-import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.models._
 import altitude.core.models.LibraryChange.AddedFolder
@@ -91,7 +90,7 @@ class LibraryService(
       // folders' name locks one at a time, and of two restores or moves of copies of one content the second sees the first's
       folderService.lockTree()
       val recycled = assetService.getAssetsToRestore(assetIds)
-      requireAssets(assetIds -- recycled.map(_.persistedId))
+      assetService.requireAssets(assetIds -- recycled.map(_.persistedId))
       restored(recycled)
     }
 
@@ -122,13 +121,6 @@ class LibraryService(
   /** [[restoreRecycledAssets]] of every asset a search matches as the restore runs (`LibrarySearchService.onMatching`) */
   def restoreMatching(query: SearchQuery, description: Option[String]): BatchCounts =
     librarySearch.onMatching("Restore", query, description)(restoreRecycledAssets).counts
-
-  /** Fails with NotFoundException when an ID is no asset of the context repository, a Recoverable asset's included */
-  private def requireAssets(assetIds: Set[String]): Unit =
-    if assetIds.isEmpty then return
-
-    val unknown = assetIds -- assetDao.getByIds(assetIds).map(_.persistedId)
-    if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
 
   /**
    * Brings the folder of each restored asset out of the Trash, with every folder above it, in the order of the first asset in

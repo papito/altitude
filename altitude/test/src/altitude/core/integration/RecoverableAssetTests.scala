@@ -184,6 +184,7 @@ import altitude.core.util.SortDirection
       Shows("the Faces a cover is chosen among") {
         () => whose(external.flatMap(held => people.getPersonFaces(held.person)).map(_.persistedId).toSet, _.face)
       },
+      Shows("the values in Custom fields")(() => testApp.service.customFieldValue.getValues(allIds).keySet),
       Shows("a Curation set of picked assets") {
         () => testApp.service.curation.selectionSet(allIds).toList.flatMap(_.frames).map(_.asset.persistedId).toSet
       },
@@ -235,9 +236,9 @@ import altitude.core.util.SortDirection
      * of Browse shows the other two alone: the results, grouped or not, the counts and the stats, a search of an asset's folder,
      * album, Location, Person or a word of its name, the map's cells, Locations and bounds, the counts of the folder tree, the
      * albums, the Locations and the People tab, the options a search offers, the people's covers, the Faces a cover is chosen
-     * among, and a Curation set of picked assets. Each read by its ID refuses it as unknown (`NotFoundException`): the asset, its
-     * Asset detail, its Edit and that Edit's status, its edited images, its Preview, its Face and its Face's crop, the people
-     * suggested for that Face, and a restore of it; while the other two are still found.
+     * among, the values in Custom fields, and a Curation set of picked assets. Each read by its ID refuses it as unknown
+     * (`NotFoundException`): the asset, its Asset detail, its Edit and that Edit's status, its edited images, its Preview, its
+     * Face and its Face's crop, the people suggested for that Face, and a restore of it; while the other two are still found.
      *
      * Edge cases:
      *
@@ -533,12 +534,12 @@ import altitude.core.util.SortDirection
      *
      * Each write that names the asset or one of its Faces refuses it as unknown (`NotFoundException`): a restore from the Trash,
      * a rename, an Edit, a Curation resolve; its Face moved to another Person, removed or made a cover, and the Person of its
-     * unnamed Face named or merged into a named one. Each write whose set could include it leaves it out, and returns what it
-     * does when there is nothing to write: a Move, out of the Trash too and into a new folder, a recycle, a sort, a purge, the
-     * Trash emptied, a restore and a purge of the Trash's search, an add to an album and to a Location and a removal from those
-     * it was in, a Curation recycling, a removal and a placement of its External folder's assets, and the render of its Edit,
-     * which finds no asset to store it for. After each, no row that names the asset, its Faces or their people has changed or
-     * been added, and the stats are unchanged.
+     * unnamed Face named or merged into a named one; a value given to it, one taken from it and its Custom field cleared. Each
+     * write whose set could include it leaves it out, and returns what it does when there is nothing to write: a Move, out of the
+     * Trash too and into a new folder, a recycle, a sort, a purge, the Trash emptied, a restore and a purge of the Trash's
+     * search, an add to an album and to a Location and a removal from those it was in, a Curation recycling, a removal and a
+     * placement of its External folder's assets, and the render of its Edit, which finds no asset to store it for. After each, no
+     * row that names the asset, its Faces or their people has changed or been added, and the stats are unchanged.
      */
     val renders = testApp.service.editRender
     // No render of the queue's writes between two reads of the rows: the test renders what it needs itself
@@ -558,6 +559,8 @@ import altitude.core.util.SortDirection
       val Some((_, other)) = people.getAssetFacesWithPeople(kept.persistedId).find(_._2.isNamed): @unchecked
       val album = testApp.service.album.getAlbumsOfAsset(id).head.persistedId
       val location = testApp.service.location.getLocationsOfAsset(id).head.persistedId
+      val values = testApp.service.customFieldValue
+      val client = values.getValues(Set(id))(id).find(!_.field.hasPresets).get
 
       Files.delete(dir.resolve("Ferries/ferry.png"))
       scanTwice(archive)
@@ -586,6 +589,9 @@ import altitude.core.util.SortDirection
         Write("the Person of its unnamed Face merged", Refuses) {
           () => people.mergeFacePerson(unnamed.persistedId, unnamedPerson.persistedId, other.persistedId)
         },
+        Write("a value in a Custom field", Refuses)(() => values.add(ids, client.field.persistedId, Seq("Zenith"))),
+        Write("a value taken from it", Refuses)(() => values.remove(ids, client.field.persistedId, "Acme")),
+        Write("its Custom field cleared", Refuses)(() => values.clear(ids, client.field.persistedId)),
         Write("a Move", LeavesOut(none))(() => library.moveAssetsToFolder(ids, trips.persistedId).counts),
         Write("a Move out of the Trash", LeavesOut(none)) {
           () => library.moveAssetsToFolder(ids, trips.persistedId, isRecycled = Some(true)).counts
