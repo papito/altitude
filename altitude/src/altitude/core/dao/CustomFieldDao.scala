@@ -26,7 +26,7 @@ trait CustomFieldDao extends BaseDao[CustomField]:
    */
   def lockById(id: String): Option[CustomField]
 
-  /** [[lockById]] for a change of the name too, which is in a unique key. No asset can be given a value in it meanwhile. */
+  /** [[lockById]] for a delete or a change of the name too, which is in a unique key. No value in it can be written meanwhile. */
   def lockWithKey(id: String): Option[CustomField]
 
   /** The field, locked against [[lockWithKey]] until the transaction ends, for a write of values in it */
@@ -38,8 +38,17 @@ trait CustomFieldDao extends BaseDao[CustomField]:
   /** Adds the value after the field's other Presets. The caller has locked the field, or two adds could take the same position. */
   def addPreset(field: CustomField, value: FieldValue): Preset
 
+  /** Adds the values as the field's Presets, in the order given. The field has none yet, and the caller has locked it. */
+  def addPresets(fieldId: String, values: Seq[FieldValue]): Unit
+
   /** Returns the changed Preset, or none if the field has no such Preset */
   def setPresetValue(field: CustomField, presetId: String, value: FieldValue): Option[Preset]
+
+  /** Deletes the Preset with the values that name it */
+  def deletePreset(fieldId: String, presetId: String): Unit
+
+  /** Deletes the field's Presets with the values that name them, and returns how many Presets it deleted */
+  def deletePresets(fieldId: String): Int
 
   /** Puts the field's Presets in the order of the IDs, writing only those that move */
   def setPresetOrder(fieldId: String, presetIds: Seq[String]): Unit

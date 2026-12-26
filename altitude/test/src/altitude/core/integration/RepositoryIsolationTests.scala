@@ -993,9 +993,10 @@ import altitude.core.util.Util
      * Assertions:
      *
      * From the first repository, a rename, a recolor, a read of the Presets, and an add, a change and a new order of them, given
-     * the second repository's field, fail with `NotFoundException`, and the list has the first repository's field alone. An add,
-     * a removal and a clear of values fail the same way, given that field or the second repository's asset, and a read of that
-     * asset's values finds none. Every row of the second repository is as it was.
+     * the second repository's field, fail with `NotFoundException`, and the list has the first repository's field alone. So do
+     * the counts of the assets with a value in that field or its Preset, a delete of either, turning Presets on or off, and a
+     * change to one value or to several. An add, a removal and a clear of values fail the same way, given that field or the
+     * second repository's asset, and a read of that asset's values finds none. Every row of the second repository is as it was.
      *
      * Edge cases:
      *
@@ -1017,9 +1018,18 @@ import altitude.core.util.Util
     intercept[NotFoundException](fields.addPreset(theirs, "changed"))
     intercept[NotFoundException](fields.changePreset(theirs, theirPreset, "changed"))
     intercept[NotFoundException](fields.reorderPresets(theirs, List(theirPreset)))
+    intercept[NotFoundException](fields.countAssets(theirs))
+    intercept[NotFoundException](fields.countAssets(theirs, Some(theirPreset)))
+    intercept[NotFoundException](fields.delete(theirs, confirmed = 1))
+    intercept[NotFoundException](fields.deletePreset(theirs, theirPreset, confirmed = 1))
+    intercept[NotFoundException](fields.turnPresetsOn(theirs))
+    intercept[NotFoundException](fields.turnPresetsOff(theirs))
+    for (isMultiple <- List(true, false)) intercept[NotFoundException](fields.setMultiple(theirs, isMultiple))
     fields.getAll.map(_.persistedId) shouldBe List(mine)
 
     intercept[NotFoundException](fields.changePreset(mine, theirPreset, "changed"))
+    intercept[NotFoundException](fields.countAssets(mine, Some(theirPreset)))
+    intercept[NotFoundException](fields.deletePreset(mine, theirPreset, confirmed = 0))
     intercept[IllegalOperationException](fields.reorderPresets(mine, List(theirPreset)))
 
     val values = testApp.service.customFieldValue

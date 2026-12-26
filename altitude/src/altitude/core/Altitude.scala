@@ -300,7 +300,7 @@ class Altitude(
     // The services above are given `app`, and reach these through it as they run, never as they are built.
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
-    val customField: CustomFieldService = CustomFieldService(txManager, DAO.customField)
+    val customField: CustomFieldService = CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue)
     val customFieldValue: CustomFieldValueService =
       CustomFieldValueService(txManager, DAO.asset, asset, customField, DAO.customField, DAO.customFieldValue)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)

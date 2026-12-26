@@ -1,11 +1,11 @@
 package altitude.core.integration
 
 import java.sql.SQLException
-import java.time.OffsetDateTime
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.FieldAssetsChangedException
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
@@ -14,30 +14,14 @@ import altitude.core.ValidationException
 import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
 import altitude.core.models.FieldValue
-import altitude.core.models.FieldValues
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
-import altitude.core.service.CustomFieldService
-import altitude.core.service.CustomFieldValueService
 
 @DoNotDiscover class CustomFieldValueServiceTests(override val testApp: Altitude)
   extends Stacks
   with ExternalDirectories
-  with SearchPlans {
-
-  private def fields: CustomFieldService = testApp.service.customField
-  private def values: CustomFieldValueService = testApp.service.customFieldValue
-
-  private def insert(isTriaged: Boolean = false): Asset =
-    testContext.insertAsset(testContext.makeAsset(user = Some(admin), isTriaged = isTriaged))
-
-  private def readOf(asset: Asset): List[FieldValues] = values.getValues(ids(asset)).getOrElse(asset.persistedId, Nil)
-
-  /** The asset's values as text, each field's by its name, all in the order they are read */
-  private def valuesOf(asset: Asset): List[(String, List[String])] =
-    readOf(asset).map(read => read.field.name -> read.values.map(_.value.plain))
-
-  private def presetsOf(fieldId: String): List[String] = fields.getPresets(fieldId).map(_.value.plain)
+  with SearchPlans
+  with CustomFields {
 
   private def withoutManageMetadata[T](f: => T): T =
     RequestContext.permissions.withValue(Permissions.of(Permission.EditMetadata))(f)
@@ -299,7 +283,6 @@ import altitude.core.service.CustomFieldValueService
      *
      * A change that finds everything as it should be moves nothing.
      */
-    val past = OffsetDateTime.parse("2020-01-01T00:00:00Z")
     val List(one, two, trashed, other) = List.fill(4)(insert()): @unchecked
     val all = List(one, two, trashed, other)
     val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm", "wild", "sad")
@@ -324,7 +307,7 @@ import altitude.core.service.CustomFieldValueService
       ("a field with nothing to clear", () => values.clear(selection, mood), Set.empty)
     )
     for ((name, change, moved) <- changes) withClue(s"$name: ") {
-      all.foreach(asset => testContext.setAssetUpdatedAt(asset.persistedId, past))
+      age(all*)
       val before = updated(other)
       change() shouldBe moved.size
       all.filter(updated(_) != before).map(_.persistedId).toSet shouldBe moved
@@ -600,6 +583,43 @@ import altitude.core.service.CustomFieldValueService
 
     presetsOf(mood) shouldBe List("calm", "bright")
     for (asset <- List(one, two)) valuesOf(asset) shouldBe List("Mood" -> List("bright"))
+  }
+
+  test("When a value is added while its Preset or Custom field is deleted, the later of the two is refused") {
+
+    /**
+     * Setup:
+     *
+     * Four fields with the Preset calm and no value. While the transaction that deletes the Preset of one or the whole of another
+     * is open, a second one adds calm to an asset. In the other two fields the add comes first, and the delete, of a Preset or a
+     * field that no asset has a value in, second.
+     *
+     * Assertions:
+     *
+     * The second waits for the first. The add then finds no Preset, or no field, and leaves no value. The delete is refused with
+     * the one asset that has the value by then, which keeps it.
+     */
+    def withCalm(name: String): (String, String) = {
+      val fieldId = testContext.addFieldWithPresets(name, CustomFieldType.Keyword, isMultiple = true, "calm")
+      (fieldId, fields.getPresets(fieldId).head.persistedId)
+    }
+    val asset = insert()
+    def add(fieldId: String): Unit = values.add(ids(asset), fieldId, Seq("calm")): Unit
+    def refusedWithOne(delete: => Unit): Unit = intercept[FieldAssetsChangedException](delete).assetCount shouldBe 1
+
+    val (losingPreset, preset) = withCalm("Preset first")
+    contend(
+      first = fields.deletePreset(losingPreset, preset, confirmed = 0),
+      second = intercept[ValidationException](add(losingPreset)): Unit)
+    val (lost, _) = withCalm("Field first")
+    contend(first = fields.delete(lost, confirmed = 0), second = intercept[NotFoundException](add(lost)): Unit)
+    testContext.rowsOf(testContext.repository)("custom_field_value") shouldBe empty
+
+    val (keepingPreset, keptPreset) = withCalm("Value before the Preset")
+    contend(first = add(keepingPreset), second = refusedWithOne(fields.deletePreset(keepingPreset, keptPreset, confirmed = 0)))
+    val (kept, _) = withCalm("Value before the field")
+    contend(first = add(kept), second = refusedWithOne(fields.delete(kept, confirmed = 0)))
+    valuesOf(asset) shouldBe List("Value before the field" -> List("calm"), "Value before the Preset" -> List("calm"))
   }
 
   test("A value is added to more assets than a statement can have parameters", SkipCi) {

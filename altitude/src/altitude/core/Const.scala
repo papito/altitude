@@ -484,6 +484,10 @@ object Const:
       val EXPORT_UNREADABLE = "None of these assets can be read right now."
       // A purge of a whole search that would take other assets than its confirmation counted
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
+      // A change of a Custom field or a Preset that would reach other assets than were confirmed, with how many it would reach now
+      val FIELD_ASSETS_CHANGED = "The affected assets have changed. Nothing was done. Assets affected now: %s."
+      // A Custom field that cannot go back to one value, with "3 assets have" or "1 asset has"
+      val FIELD_HAS_SEVERAL_VALUES = "This Custom field can’t be limited to one value because %s more than one."
       // A file under a folder name the folder rule refuses, with the rule's own words
       val DESTINATION_FOLDER_NAME = "Couldn’t create a destination folder (%s)"
       // That reason for a folder whose name another folder took by the time it is added

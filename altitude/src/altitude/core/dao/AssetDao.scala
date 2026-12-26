@@ -235,6 +235,12 @@ trait AssetDao extends BaseDao[Asset]:
   def shareLockRemaining(assetIds: Set[String]): Unit
 
   /**
+   * Locks the assets among the IDs whatever their state, those waiting to be purged too, in ID order (`FOR NO KEY UPDATE` on
+   * PostgreSQL), for a write of rows that belong to them in any state. An add to an album or a Location goes on meanwhile.
+   */
+  def lockInAnyState(assetIds: Set[String]): Unit
+
+  /**
    * Whether any of the assets is sorted, in the Trash or not, read with no lock: an add to a Location reads it once it holds the
    * assets' rows ([[shareLockLive]]), so a sort of one of them has committed by then or waits for the add
    */

@@ -15,18 +15,12 @@ import altitude.core.ValidationException
 import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldType
 import altitude.core.models.FieldColor
-import altitude.core.service.CustomFieldService
 
-@DoNotDiscover class CustomFieldServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
-
-  private def fields: CustomFieldService = testApp.service.customField
+@DoNotDiscover class CustomFieldServiceTests(override val testApp: Altitude) extends CustomFields {
 
   /** The ID of a new field that uses Presets */
   private def fieldWithPresets(name: String, fieldType: CustomFieldType = CustomFieldType.Keyword): String =
     fields.add(name, fieldType, hasPresets = true).persistedId
-
-  /** The field's Presets as text, in their order */
-  private def presetsOf(fieldId: String): List[String] = fields.getPresets(fieldId).map(_.value.plain)
 
   test("A new Custom field reads back with its options, or with the defaults of its type") {
 

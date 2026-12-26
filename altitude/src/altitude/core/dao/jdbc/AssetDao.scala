@@ -977,24 +977,27 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty
 
-  override def shareLockLive(assetIds: Set[String]): Unit = shareLock(assetIds, s"${FieldConst.Asset.IS_RECYCLED} = FALSE")
+  override def shareLockLive(assetIds: Set[String]): Unit =
+    lockRows(assetIds, forKeyShare, s"AND ${FieldConst.Asset.IS_RECYCLED} = FALSE")
 
   override def shareLockRemaining(assetIds: Set[String]): Unit =
-    shareLock(assetIds, s"(${FieldConst.Asset.IS_PURGED} = FALSE OR ${FieldConst.Asset.IS_RECOVERABLE} = TRUE)")
+    lockRows(assetIds, forKeyShare, s"AND (${FieldConst.Asset.IS_PURGED} = FALSE OR ${FieldConst.Asset.IS_RECOVERABLE} = TRUE)")
 
-  /** Share-locks those of the assets that pass the test, in ID order */
-  private def shareLock(assetIds: Set[String], test: String): Unit =
-    // SQLite has no row locks, and its one write connection already holds off a recycle
-    if assetIds.isEmpty || forKeyShare.isEmpty then return
+  override def lockInAnyState(assetIds: Set[String]): Unit = lockRows(assetIds, forNoKeyUpdate, "")
+
+  /** Takes `lock`, in ID order, on those of the assets that pass `test`, or on all of them if it is empty */
+  private def lockRows(assetIds: Set[String], lock: String, test: String): Unit =
+    // SQLite has no row locks, and its one write connection already holds off every other writer
+    if assetIds.isEmpty || lock.isEmpty then return
 
     val sql = s"""
       SELECT ${FieldConst.ID}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.ID} $inIdSet
-         AND $test
+         $test
     ORDER BY ${FieldConst.ID}
-         $forKeyShare
+         $lock
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))): Unit
 

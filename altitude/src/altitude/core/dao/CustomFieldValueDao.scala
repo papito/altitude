@@ -1,13 +1,14 @@
 package altitude.core.dao
 
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldValue
 import altitude.core.models.FieldValue
 
 /**
  * The values that assets have in the Custom fields. A value that is a Preset is passed with the Preset's ID, and its row then
- * names the Preset alone. The caller of a write has locked the assets, and the field with `CustomFieldDao.shareLock`. Each write
- * returns the assets that it changed.
+ * names the Preset alone. The caller of a write has locked the assets, and the field with `CustomFieldDao.shareLock`, or with
+ * `lockWithKey` for a write of all the values in it. A write to given assets returns those that it changed.
  */
 trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
   /**
@@ -15,6 +16,12 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
    * for purging, a Recoverable asset among them, is left out.
    */
   def getOf(assetIds: Set[String]): List[CustomFieldValue]
+
+  /** The assets that have a value in the field, or only those that have the Preset, whatever their state */
+  def getAssetIds(fieldId: String, presetId: Option[String]): Set[String]
+
+  /** The assets that have two values or more in the field, whatever their state */
+  def getAssetIdsWithSeveral(fieldId: String): Set[String]
 
   /** Gives the value to those of the assets that do not have it */
   def add(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String]
@@ -25,3 +32,12 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
   def removeOthers(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String]
 
   def clear(assetIds: Set[String], fieldId: String): Set[String]
+
+  /** The assets' own values in the field, each spelling of a value by itself, with the number of assets that spell it so */
+  def getSpellings(field: CustomField): List[(FieldValue, Int)]
+
+  /** Makes each value in the field name the Preset that equals it, and hold no value of its own. Each has such a Preset. */
+  def linkToPresets(fieldId: String): Unit
+
+  /** Gives each value in the field the value of its Preset as its own. It names no Preset then. */
+  def unlinkFromPresets(fieldId: String): Unit

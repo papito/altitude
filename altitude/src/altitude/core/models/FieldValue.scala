@@ -43,12 +43,15 @@ enum FieldValue:
     case Boolean(value) => value.toString
     case Url(value) => value
 
+  // Kept, as a sort compares each value many times
+  private lazy val sortKey: SortKey = SortKey.of(plain)
+
 object FieldValue:
 
   /** The natural order of the values of one field. A day is ordered by its text, which starts with the year. */
   given Ordering[FieldValue] =
     case (Number(one), Number(other)) => one.compare(other)
-    case (one, other) => Ordering[SortKey].compare(SortKey.of(one.plain), SortKey.of(other.plain))
+    case (one, other) => Ordering[SortKey].compare(one.sortKey, other.sortKey)
 
   // As browsers do, "ß" is kept apart from "ss". The ASCII rules refuse a host with a character that turns into "/" or "@"
   private val HOST_NAMES =

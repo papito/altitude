@@ -116,6 +116,25 @@ abstract class CustomFieldDao(override val config: Config)
     val scope = List(repositoryId, field.persistedId)
     presetOf(field)(executeAndGetOne(sql, BaseDao.genId :: scope ::: values ::: scope))
 
+  override def addPresets(fieldId: String, values: Seq[FieldValue]): Unit =
+    if values.isEmpty then return
+
+    // The values of a field are all of its type, and so in the same columns
+    val columns = columnsOf(values.head).map(_._1)
+    val sql = s"""
+      INSERT INTO $PRESETS (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${P.FIELD_ID}, ${P.POSITION}, ${columns.mkString(", ")})
+      SELECT ${jsonRowColumn("listed", FieldConst.ID)}, ?, ?, CAST(${jsonRowColumn("listed", P.POSITION)} AS INTEGER),
+             ${columns.map(jsonRowValue("listed", _)).mkString(", ")}
+        FROM ${jsonRows("listed", FieldConst.ID :: P.POSITION :: columns, json = Set.empty)}
+    """
+    val rows = values.zipWithIndex.map {
+      (value, index) =>
+        val row = ujson.Obj(FieldConst.ID -> BaseDao.genId, P.POSITION -> index)
+        columnsOf(value).foreach((column, bound) => row(column) = bound.toString)
+        row
+    }
+    updateByBySql(sql, List(repositoryId, fieldId, jsonRowsBind(rows))): Unit
+
   override def setPresetValue(field: CustomField, presetId: String, value: FieldValue): Option[Preset] =
     val (columns, values) = columnsOf(value).unzip
     val sql = s"""
@@ -125,6 +144,14 @@ abstract class CustomFieldDao(override val config: Config)
       RETURNING *
     """
     manyBySqlQuery(sql, values ::: List(repositoryId, field.persistedId, presetId)).headOption.map(presetOf(field))
+
+  override def deletePreset(fieldId: String, presetId: String): Unit =
+    val sql = s"DELETE FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ? AND ${FieldConst.ID} = ?"
+    updateByBySql(sql, List(repositoryId, fieldId, presetId)): Unit
+
+  override def deletePresets(fieldId: String): Int =
+    val sql = s"DELETE FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ?"
+    updateByBySql(sql, List(repositoryId, fieldId))
 
   override def setPresetOrder(fieldId: String, presetIds: Seq[String]): Unit =
     val position = s"CAST(${jsonRowColumn("ordered", P.POSITION)} AS INTEGER)"

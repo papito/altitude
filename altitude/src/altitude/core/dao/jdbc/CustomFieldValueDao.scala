@@ -7,6 +7,7 @@ import scalasql.Table
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.sql.tables.CustomFieldValueRow
+import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldType
 import altitude.core.models.CustomFieldValue
 import altitude.core.models.FieldValue
@@ -21,6 +22,9 @@ abstract class CustomFieldValueDao(override val config: Config)
   final override protected def table: Table[Row] = CustomFieldValueRow
 
   private val V = FieldConst.CustomFieldValue
+
+  /** The columns that hold the value of a Preset, whatever its type */
+  private val OF_PRESET = List(V.VALUE_TEXT, V.VALUE_NUMBER, V.VALUE_DATE)
 
   private def repositoryId: String = RequestContext.getRepository.persistedId
 
@@ -39,7 +43,7 @@ abstract class CustomFieldValueDao(override val config: Config)
   override def getOf(assetIds: Set[String]): List[CustomFieldValue] =
     if assetIds.isEmpty then return Nil
 
-    val ofPresetOrOwn = List(V.VALUE_TEXT, V.VALUE_NUMBER, V.VALUE_DATE)
+    val ofPresetOrOwn = OF_PRESET
       .map(column => s"COALESCE(preset.$column, given.$column) AS $column")
       .mkString(", ")
     val sql = s"""
@@ -55,6 +59,25 @@ abstract class CustomFieldValueDao(override val config: Config)
     ORDER BY preset.${FieldConst.CustomFieldPreset.POSITION}
     """
     manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).map(makeModel)
+
+  override def getAssetIds(fieldId: String, presetId: Option[String]): Set[String] =
+    val ofPreset = if presetId.isDefined then s"AND ${V.PRESET_ID} = ?" else ""
+    val sql = s"""
+      SELECT DISTINCT ${V.ASSET_ID} AS ${FieldConst.ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ? $ofPreset
+    """
+    idsOf(sql, List(repositoryId, fieldId) ++ presetId)
+
+  override def getAssetIdsWithSeveral(fieldId: String): Set[String] =
+    val sql = s"""
+      SELECT ${V.ASSET_ID} AS ${FieldConst.ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ?
+    GROUP BY ${V.ASSET_ID}
+      HAVING COUNT(*) > 1
+    """
+    idsOf(sql, List(repositoryId, fieldId))
 
   override def add(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String] =
     val (columns, values) = presetId.fold(columnsOf(value))(id => List(V.PRESET_ID -> id)).unzip
@@ -79,6 +102,46 @@ abstract class CustomFieldValueDao(override val config: Config)
     delete(assetIds, fieldId, s"AND $column IS DISTINCT FROM ?", List(bound))
 
   override def clear(assetIds: Set[String], fieldId: String): Set[String] = delete(assetIds, fieldId, "", Nil)
+
+  override def getSpellings(field: CustomField): List[(FieldValue, Int)] =
+    val columns = OF_PRESET.mkString(", ")
+    val sql = s"""
+      SELECT $columns, COUNT(*) AS assets
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ? AND ${V.PRESET_ID} IS NULL
+    GROUP BY $columns
+    """
+    manyBySqlQuery(sql, List(repositoryId, field.persistedId))
+      .map(rec => valueOf(field.fieldType, rec) -> getIntField(rec("assets")))
+
+  // Here and in the next statement each value looks up its Preset by a key. A join could compare every value with every Preset.
+
+  override def linkToPresets(fieldId: String): Unit =
+    val P = FieldConst.CustomFieldPreset
+    val sql = s"""
+      UPDATE $tableName
+         SET ${V.PRESET_ID} = (SELECT preset.${FieldConst.ID}
+                                 FROM custom_field_preset preset
+                                WHERE preset.${FieldConst.REPO_ID} = $tableName.${FieldConst.REPO_ID}
+                                  AND preset.${P.FIELD_ID} = $tableName.${V.FIELD_ID}
+                                  AND preset.${V.VALUE_KEY} = $tableName.${V.VALUE_KEY}),
+             ${(OF_PRESET :+ V.VALUE_KEY).map(column => s"$column = NULL").mkString(", ")}
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ?
+    """
+    updateByBySql(sql, List(repositoryId, fieldId)): Unit
+
+  override def unlinkFromPresets(fieldId: String): Unit =
+    val columns = OF_PRESET :+ V.VALUE_KEY
+    val sql = s"""
+      UPDATE $tableName
+         SET (${columns.mkString(", ")}) = (SELECT ${columns.map(column => s"preset.$column").mkString(", ")}
+                                              FROM custom_field_preset preset
+                                             WHERE preset.${FieldConst.REPO_ID} = $tableName.${FieldConst.REPO_ID}
+                                               AND preset.${FieldConst.ID} = $tableName.${V.PRESET_ID}),
+             ${V.PRESET_ID} = NULL
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ?
+    """
+    updateByBySql(sql, List(repositoryId, fieldId)): Unit
 
   /** The column that tells the value from the others of its field, with what it has there */
   private def identityOf(value: FieldValue, presetId: Option[String]): (String, String) =

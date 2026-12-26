@@ -23,6 +23,14 @@ trait FieldValueColumns:
       case FieldValue.Boolean(flag) => V.VALUE_BOOLEAN -> nativeBool(flag)
     List(inItsColumn, V.VALUE_KEY -> value.key.orNull)
 
+  /** One of these columns in a row of `jsonRows`, which holds what [[columnsOf]] binds as text */
+  protected def jsonRowValue(alias: String, column: String): String =
+    val text = jsonRowColumn(alias, column)
+    column match
+      case V.VALUE_NUMBER => s"CAST($text AS DECIMAL)"
+      case V.VALUE_DATE => dayOf(text)
+      case _ => text
+
   protected def valueOf(fieldType: CustomFieldType, rec: Map[String, AnyRef]): FieldValue = fieldType match
     case CustomFieldType.Keyword => FieldValue.Keyword(rec(V.VALUE_TEXT).toString)
     case CustomFieldType.Text => FieldValue.Text(rec(V.VALUE_TEXT).toString)
