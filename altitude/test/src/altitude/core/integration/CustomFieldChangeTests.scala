@@ -6,14 +6,15 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.Api
 import altitude.core.Const
-import altitude.core.DuplicateException
 import altitude.core.FieldAssetsChangedException
-import altitude.core.IllegalOperationException
+import altitude.core.FieldLossException
 import altitude.core.NotFoundException
-import altitude.core.UnusedPresetsChangedException
 import altitude.core.ValidationException
 import altitude.core.models.Asset
+import altitude.core.models.CustomFieldForm
+import altitude.core.models.CustomFieldForm.Row
 import altitude.core.models.CustomFieldType
 import altitude.core.models.FieldValue
 
@@ -24,16 +25,22 @@ import altitude.core.models.FieldValue
 
   private def everyRow: Map[String, List[String]] = testContext.rowsOf(testContext.repository)
 
+  /** All rows but those of the fields, whose own row every save writes */
+  private def rowsBesideFields: Map[String, List[String]] = everyRow - "custom_field"
+
   private def rows(table: String): List[String] = everyRow(table)
 
   /** The rows of the assets and of the values that they have */
   private def stored: List[List[String]] = List("asset", "custom_field_value").map(rows)
 
-  /** The ID of a new keyword field that takes several values, with the Presets calm and wild, and the ID of calm */
-  private def mood(): (String, String) = {
-    val fieldId = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm", "wild")
-    (fieldId, fields.getPresets(fieldId).head.persistedId)
-  }
+  /** The ID of a new keyword field that takes several values, with the Presets calm and wild */
+  private def mood(): String =
+    testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm", "wild")
+
+  private def turningOn(form: CustomFieldForm): CustomFieldForm = form.copy(hasPresets = true)
+
+  private def turningOff(confirmed: Int)(form: CustomFieldForm): CustomFieldForm =
+    form.copy(hasPresets = false, confirmedUnused = confirmed)
 
   /** How many values in the field name no Preset, on assets in any state */
   private def ownValues(fieldId: String): Int =
@@ -82,14 +89,14 @@ import altitude.core.models.FieldValue
      * A rename to wild, in another spelling, is refused, and the values stay.
      */
     val List(one, two) = List.fill(2)(insert()): @unchecked
-    val (fieldId, calm) = mood()
+    val fieldId = mood()
     values.add(ids(one, two), fieldId, Seq("calm"))
     values.add(ids(two), fieldId, Seq("wild"))
     age(one, two)
     val before = stored
 
-    fields.changePreset(fieldId, calm, "peaceful")
-    intercept[DuplicateException](fields.changePreset(fieldId, calm, "Wild"))
+    testContext.saveField(fieldId)(renaming("calm", "peaceful"))
+    intercept[ValidationException](testContext.saveField(fieldId)(renaming("peaceful", "Wild")))
 
     valuesOf(one) shouldBe List("Mood" -> List("peaceful"))
     valuesOf(two) shouldBe List("Mood" -> List("peaceful", "wild"))
@@ -106,15 +113,15 @@ import altitude.core.models.FieldValue
      *
      * Assertions:
      *
-     * Two assets are counted for calm. Afterwards no asset has it, in the Trash or not, and all other values stay. Wild is the
-     * one Preset left. No row of an asset is written.
+     * Two assets are counted for each Preset. Afterwards no asset has calm, in the Trash or not, and all other values stay. Wild
+     * is the one Preset left. No row of an asset is written.
      *
      * Edge cases:
      *
      * Calm can no longer be added to an asset.
      */
     val List(both, trashed, other) = List.fill(3)(insert()): @unchecked
-    val (fieldId, calm) = mood()
+    val fieldId = mood()
     values.add(ids(both, trashed), fieldId, Seq("calm"))
     values.add(ids(both, other), fieldId, Seq("wild"))
     values.add(ids(both), fields.add("Client", CustomFieldType.Keyword).persistedId, Seq("Acme"))
@@ -122,8 +129,8 @@ import altitude.core.models.FieldValue
     age(both, trashed, other)
     val before = rows("asset")
 
-    fields.countAssets(fieldId, Some(calm)) shouldBe 2
-    fields.deletePreset(fieldId, calm, confirmed = 2)
+    fields.openForEdit(fieldId).presets.map((_, count) => count) shouldBe List(2, 2)
+    testContext.saveField(fieldId)(deleting("calm", confirmed = 2))
 
     valuesOf(both) shouldBe List("Client" -> List("Acme"), "Mood" -> List("wild"))
     valuesOf(trashed) shouldBe empty
@@ -148,7 +155,7 @@ import altitude.core.models.FieldValue
      * a value in it.
      */
     val List(one, two) = List.fill(2)(insert()): @unchecked
-    val (fieldId, _) = mood()
+    val fieldId = mood()
     val client = fields.add("Client", CustomFieldType.Keyword).persistedId
     val rating = testContext.addFieldWithPresets("Rating", CustomFieldType.Number, isMultiple = false, "5")
     values.add(ids(one, two), fieldId, Seq("calm", "wild"))
@@ -189,24 +196,27 @@ import altitude.core.models.FieldValue
      *
      * Edge cases:
      *
-     * An unknown field, an unknown Preset and a Preset of another field are not found, by the count or by the delete.
+     * An unknown field is not found, by the count, by the delete or by a save of its form. An unknown Preset and one of another
+     * field are not found by the save that deletes them.
      */
-    val (fieldId, calm) = mood()
+    val fieldId = mood()
     inEveryState(assets => values.add(ids(assets*), fieldId, Seq("calm")): Unit)
 
     fields.countAssets(fieldId) shouldBe 3
-    fields.countAssets(fieldId, Some(calm)) shouldBe 3
+    fields.openForEdit(fieldId).presets.map((_, count) => count) shouldBe List(3, 0)
     val before = everyRow
     for (confirmed <- List(2, 4)) withClue(s"$confirmed: ") {
       intercept[FieldAssetsChangedException](fields.delete(fieldId, confirmed)).assetCount shouldBe 3
-      intercept[FieldAssetsChangedException](fields.deletePreset(fieldId, calm, confirmed)).assetCount shouldBe 3
+      intercept[FieldLossException](testContext.saveField(fieldId)(deleting("calm", confirmed))).assetCounts shouldBe Map(0 -> 3)
     }
 
     val other = fields.add("Client", CustomFieldType.Keyword, hasPresets = true).persistedId
-    for ((ofField, preset) <- List(("unknown", calm), (fieldId, "unknown"), (other, calm))) withClue(s"$ofField, $preset: ") {
-      intercept[NotFoundException](fields.countAssets(ofField, Some(preset)))
-      intercept[NotFoundException](fields.deletePreset(ofField, preset, confirmed = 0))
+    val calm = testContext.getPresets(fieldId).head.persistedId
+    for ((ofField, preset) <- List((fieldId, "unknown"), (other, calm))) withClue(s"$ofField, $preset: ") {
+      val deleted = Row("calm", presetId = Some(preset), isDeleted = true)
+      intercept[NotFoundException](testContext.saveField(ofField)(form => form.copy(presets = form.presets :+ deleted)))
     }
+    intercept[NotFoundException](fields.saveForm("unknown", openedState = "", CustomFieldForm("Mood")))
     intercept[NotFoundException](fields.countAssets("unknown"))
     intercept[NotFoundException](fields.delete("unknown", confirmed = 0))
     fields.delete(other, confirmed = 0)
@@ -236,7 +246,7 @@ import altitude.core.models.FieldValue
     val fieldId = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm")
     values.add(ids(asset), fieldId, Seq("calm"))
 
-    fields.deletePreset(fieldId, fields.getPresets(fieldId).head.persistedId, confirmed = 1)
+    testContext.saveField(fieldId)(deleting("calm", confirmed = 1))
 
     fields.getAll.map(_.hasPresets) shouldBe List(true)
     for (text <- List("calm", "wild")) intercept[ValidationException](values.add(ids(asset), fieldId, Seq(text)))
@@ -247,8 +257,8 @@ import altitude.core.models.FieldValue
     intercept[ValidationException](values.add(ids(asset), fieldId, Seq("calm")))
     valuesOf(asset) shouldBe List("Mood" -> List("wild"))
 
-    fields.deletePreset(fieldId, fields.getPresets(fieldId).head.persistedId, confirmed = 1)
-    fields.turnPresetsOff(fieldId, confirmed = 0)
+    testContext.saveField(fieldId)(deleting("wild", confirmed = 1))
+    testContext.saveField(fieldId)(turningOff(confirmed = 0))
     values.add(ids(asset), fieldId, Seq("calm")) shouldBe 1
     valuesOf(asset) shouldBe List("Mood" -> List("calm"))
   }
@@ -270,7 +280,8 @@ import altitude.core.models.FieldValue
      *
      * Edge cases:
      *
-     * Of two spellings that equally many assets have, the first in natural order is kept. Turned on once more, nothing changes.
+     * Of two spellings that equally many assets have, the first in natural order is kept. Saved once more, only the field's own
+     * row is written.
      */
     val assets = List.fill(4)(insert())
     val List(first, _, trashed, purging) = assets: @unchecked
@@ -301,7 +312,7 @@ import altitude.core.models.FieldValue
     val before = rows("asset")
 
     for ((fieldType, fieldId, ofAssets, expected) <- filled) withClue(s"$fieldType: ") {
-      fields.turnPresetsOn(fieldId).hasPresets shouldBe true
+      testContext.saveField(fieldId)(turningOn).hasPresets shouldBe true
 
       presetsOf(fieldId) shouldBe expected
       for ((asset, texts) <- assets.zip(ofAssets) if asset != purging) {
@@ -311,9 +322,9 @@ import altitude.core.models.FieldValue
         has.flatMap(_.presetId) should have size had.size
       }
       ownValues(fieldId) shouldBe 0
-      val once = everyRow
-      fields.turnPresetsOn(fieldId)
-      everyRow shouldBe once
+      val once = rowsBesideFields
+      testContext.saveField(fieldId)(turningOn)
+      rowsBesideFields shouldBe once
     }
     rows("asset") shouldBe before
     readOf(first).find(_.field.name == "Client").get.values.map(_.presetId) shouldBe List(None)
@@ -334,8 +345,8 @@ import altitude.core.models.FieldValue
      *
      * Edge cases:
      *
-     * Another spelling of a value that the asset has is not added. Turned off once more, nothing changes. A text and a boolean
-     * field refuse to use Presets, and an unknown field is not found.
+     * Another spelling of a value that the asset has is not added. Saved once more, only the field's own row is written. A text
+     * and a boolean field refuse to use Presets.
      */
     val cases = List(
       (CustomFieldType.Keyword, List("Wild", "calm", "sad"), "wild", "bright"),
@@ -353,7 +364,7 @@ import altitude.core.models.FieldValue
       age(one, trashed)
       val before = rows("asset")
 
-      fields.turnPresetsOff(fieldId, confirmed = 1).hasPresets shouldBe false
+      testContext.saveField(fieldId)(turningOff(confirmed = 1)).hasPresets shouldBe false
 
       presetsOf(fieldId) shouldBe empty
       valuesOf(one) shouldBe List(name -> presets.take(2).reverse)
@@ -363,15 +374,13 @@ import altitude.core.models.FieldValue
       values.add(ids(one), fieldId, Seq(again)) shouldBe 0
       values.add(ids(one), fieldId, Seq(another)) shouldBe 1
 
-      val once = everyRow
-      fields.turnPresetsOff(fieldId, confirmed = 1)
-      everyRow shouldBe once
+      val once = rowsBesideFields
+      testContext.saveField(fieldId)(turningOff(confirmed = 1))
+      rowsBesideFields shouldBe once
     }
 
     for (fieldType <- List(CustomFieldType.Text, CustomFieldType.Boolean))
-      intercept[ValidationException](fields.turnPresetsOn(fields.add(fieldType.dbValue, fieldType).persistedId))
-    intercept[NotFoundException](fields.turnPresetsOn("unknown"))
-    intercept[NotFoundException](fields.turnPresetsOff("unknown", confirmed = 0))
+      intercept[ValidationException](testContext.saveField(fields.add(fieldType.dbValue, fieldType).persistedId)(turningOn))
   }
 
   test("Turning Presets off with a wrong number of unused ones confirmed is refused with the right number") {
@@ -384,53 +393,53 @@ import altitude.core.models.FieldValue
      *
      * Assertions:
      *
-     * Two Presets are counted as unused: the fifth and that of the asset that is being purged. Turning Presets off is refused
-     * with two where fewer or more are confirmed, and changes no row. Once two are confirmed, the field has no Presets.
+     * Turning Presets off is refused where fewer or more than two are confirmed, and changes no row. The two unused ones are the
+     * fifth and that of the asset that is being purged. Once two are confirmed, the field has no Presets.
      *
      * Edge cases:
      *
-     * A field that does not use Presets has none unused, and stays as it is whatever number is confirmed. An unknown field is not
-     * found.
+     * A field that does not use Presets stays as it is whatever number is confirmed.
      */
     val presets = List("calm", "wild", "sad", "bright", "dark")
     val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, presets*)
     inEveryState(assets => for ((asset, preset) <- assets.zip(presets)) values.add(ids(asset), mood, Seq(preset)))
 
-    fields.countUnusedPresets(mood) shouldBe 2
     val before = everyRow
     for (confirmed <- List(1, 3)) withClue(s"$confirmed: ") {
-      intercept[UnusedPresetsChangedException](fields.turnPresetsOff(mood, confirmed)).unusedCount shouldBe 2
+      intercept[FieldLossException](testContext.saveField(mood)(turningOff(confirmed))).unusedPresets shouldBe 2
     }
     everyRow shouldBe before
 
-    fields.turnPresetsOff(mood, confirmed = 2)
+    testContext.saveField(mood)(turningOff(confirmed = 2))
     presetsOf(mood) shouldBe empty
     ownValues(mood) shouldBe 4
 
-    fields.countUnusedPresets(mood) shouldBe 0
-    val off = everyRow
-    fields.turnPresetsOff(mood, confirmed = 9).hasPresets shouldBe false
-    everyRow shouldBe off
-    intercept[NotFoundException](fields.countUnusedPresets("unknown"))
+    val off = rowsBesideFields
+    testContext.saveField(mood)(turningOff(confirmed = 9)).hasPresets shouldBe false
+    rowsBesideFields shouldBe off
   }
 
-  test("A Preset that is added while Presets are being turned off is among the unused ones to confirm") {
+  test("Presets are not turned off over one that is added meanwhile") {
 
     /**
      * Setup:
      *
-     * A field with the Presets calm and wild, which no asset has. One transaction adds the Preset sad. Meanwhile a second one
-     * turns Presets off, and confirms the two that it was shown.
+     * A field with the Presets calm and wild, which no asset has, and its open form. One transaction adds the Preset sad.
+     * Meanwhile a second one saves the form with Presets turned off, and confirms the two that it showed.
      *
      * Assertions:
      *
-     * The second waits, and is refused with three. The field keeps its three Presets.
+     * The second waits, and is refused as the field has changed. The field keeps its three Presets.
      */
-    val (fieldId, _) = mood()
+    val fieldId = mood()
+    val (form, state) = testContext.openedForm(fieldId)
 
     contend(
       first = fields.addPreset(fieldId, "sad"): Unit,
-      second = intercept[UnusedPresetsChangedException](fields.turnPresetsOff(fieldId, confirmed = 2)).unusedCount shouldBe 3
+      second = {
+        val refused = intercept[ValidationException](fields.saveForm(fieldId, state, turningOff(confirmed = 2)(form)))
+        refused.errors.keySet shouldBe Set(Api.Field.CustomField.OPENED_STATE)
+      }
     )
 
     presetsOf(fieldId) shouldBe List("calm", "wild", "sad")
@@ -457,7 +466,7 @@ import altitude.core.models.FieldValue
       val fieldId = fields.add(name, CustomFieldType.Keyword).persistedId
       values.add(ids(asset), fieldId, (1 to count).map(number => s"value $number"))
       testApp.txManager.withTransaction {
-        StatementCall.during(fields.turnPresetsOn(fieldId)).filter(_.isRun).map(_.sql.trim)
+        StatementCall.during(testContext.saveField(fieldId)(turningOn)).filter(_.isRun).map(_.sql.trim)
       }
     }
     val List(adds, gathers, links) =
@@ -488,10 +497,10 @@ import altitude.core.models.FieldValue
      *
      * Edge cases:
      *
-     * A field that is set to what it is already is not written. A text and a boolean field are refused several values, and an
-     * unknown field is not found.
+     * A save that leaves the number of values as it is writes only the field's own row. A text and a boolean field are refused
+     * several values.
      */
-    val (fieldId, calm) = mood()
+    val fieldId = mood()
     val client = fields.add("Client", CustomFieldType.Keyword).persistedId
     val live = inEveryState {
       assets =>
@@ -503,33 +512,34 @@ import altitude.core.models.FieldValue
     values.add(ids(single), fieldId, Seq("wild"))
     age(live, single)
 
-    val before = everyRow
-    intercept[IllegalOperationException](fields.setMultiple(fieldId, isMultiple = false)).getMessage shouldBe
-      Const.Msg.Err.FIELD_HAS_SEVERAL_VALUES.format("3 assets have")
-    fields.setMultiple(fieldId, isMultiple = true).isMultiple shouldBe true
-    everyRow shouldBe before
+    val before = rowsBesideFields
+    intercept[ValidationException](testContext.saveField(fieldId)(_.copy(isMultiple = false))).errors.toMap shouldBe
+      Map(Api.Field.CustomField.IS_MULTIPLE -> Const.Msg.Err.FIELD_HAS_SEVERAL_VALUES.format("3 assets have"))
+    testContext.saveField(fieldId)(_.copy(isMultiple = true)).isMultiple shouldBe true
+    rowsBesideFields shouldBe before
 
-    fields.deletePreset(fieldId, calm, confirmed = 3)
+    testContext.saveField(fieldId)(deleting("calm", confirmed = 3))
     val narrowed = stored
-    for (id <- List(fieldId, client)) fields.setMultiple(id, isMultiple = false).isMultiple shouldBe false
+    for (id <- List(fieldId, client)) testContext.saveField(id)(_.copy(isMultiple = false)).isMultiple shouldBe false
     fields.getAll.map(_.isMultiple) shouldBe List(false, false)
     stored shouldBe narrowed
-    val once = everyRow
-    fields.setMultiple(client, isMultiple = false)
-    everyRow shouldBe once
+    val once = rowsBesideFields
+    testContext.saveField(client)(_.copy(isMultiple = false))
+    rowsBesideFields shouldBe once
 
     values.add(ids(live), client, Seq("Zenith"))
     valuesOf(live) shouldBe List("Client" -> List("Zenith"), "Mood" -> List("wild"))
     age(live)
     val replaced = stored
-    fields.setMultiple(client, isMultiple = true).isMultiple shouldBe true
+    testContext.saveField(client)(_.copy(isMultiple = true)).isMultiple shouldBe true
     stored shouldBe replaced
     values.add(ids(live), client, Seq("Acme"))
     valuesOf(live) shouldBe List("Client" -> List("Acme", "Zenith"), "Mood" -> List("wild"))
 
     for (fieldType <- List(CustomFieldType.Text, CustomFieldType.Boolean))
-      intercept[ValidationException](fields.setMultiple(fields.add(fieldType.dbValue, fieldType).persistedId, isMultiple = true))
-    for (isMultiple <- List(true, false)) intercept[NotFoundException](fields.setMultiple("unknown", isMultiple))
+      intercept[ValidationException] {
+        testContext.saveField(fields.add(fieldType.dbValue, fieldType).persistedId)(_.copy(isMultiple = true))
+      }
   }
 
   test("A value that is added while Presets are being turned on is a Preset or is refused") {
@@ -555,7 +565,7 @@ import altitude.core.models.FieldValue
     for (fieldId <- List(mood, feeling)) values.add(ids(one), fieldId, Seq("calm"))
 
     contend(
-      first = fields.turnPresetsOn(mood): Unit,
+      first = testContext.saveField(mood)(turningOn): Unit,
       second = {
         values.add(ids(two), mood, Seq("Calm")) shouldBe 1
         intercept[ValidationException](values.add(ids(two), mood, Seq("wild"))): Unit
@@ -569,8 +579,8 @@ import altitude.core.models.FieldValue
     contend(
       first = values.add(ids(two), feeling, Seq("wild")): Unit,
       second =
-        if (isPostgres) intercept[FieldAssetsChangedException](fields.turnPresetsOn(feeling)).assetCount shouldBe 2
-        else fields.turnPresetsOn(feeling): Unit
+        if (isPostgres) intercept[FieldAssetsChangedException](testContext.saveField(feeling)(turningOn)).assetCount shouldBe 2
+        else testContext.saveField(feeling)(turningOn): Unit
     )
     ownValues(feeling) shouldBe (if (isPostgres) 2 else 0)
     presetsOf(feeling) shouldBe (if (isPostgres) Nil else List("calm", "wild"))
@@ -595,16 +605,15 @@ import altitude.core.models.FieldValue
     for (fieldId <- List(mood, feeling)) values.add(ids(asset), fieldId, Seq("calm"))
 
     contend(
-      first = fields.setMultiple(mood, isMultiple = false): Unit,
+      first = testContext.saveField(mood)(_.copy(isMultiple = false)): Unit,
       second = {
         values.add(ids(asset), mood, Seq("wild"))
         valuesOf(asset) should contain("Mood" -> List("wild")): Unit
       }
     )
-    contend(
-      first = values.add(ids(asset), feeling, Seq("wild")): Unit,
-      second = intercept[IllegalOperationException](fields.setMultiple(feeling, isMultiple = false)): Unit
-    )
+    contendOutside(values.add(ids(asset), feeling, Seq("wild")): Unit) {
+      intercept[ValidationException](testContext.saveField(feeling)(_.copy(isMultiple = false))): Unit
+    }
 
     fields.getAll.map(field => field.name -> field.isMultiple) shouldBe List("Feeling" -> true, "Mood" -> false)
     valuesOf(asset) shouldBe List("Feeling" -> List("calm", "wild"), "Mood" -> List("wild"))
@@ -649,19 +658,23 @@ import altitude.core.models.FieldValue
      *
      * Assertions:
      *
-     * Each delete waits for the asset and does not hold the field yet: the field can be renamed before the asset is let go. So no
-     * delete waits for the asset while it holds values that a purge waits for.
+     * Each delete waits for the asset and does not hold the field yet: another transaction can lock the field before the asset is
+     * let go. So no delete waits for the asset while it holds values that a purge waits for.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val asset = insert()
-    val (fieldId, calm) = mood()
+    val fieldId = mood()
     values.add(ids(asset), fieldId, Seq("calm", "wild"))
     markForPurging(asset)
 
-    for (delete <- List(() => fields.deletePreset(fieldId, calm, confirmed = 0), () => fields.delete(fieldId, confirmed = 0)))
+    val deletes = List[() => Unit](
+      () => testContext.saveField(fieldId)(deleting("calm")): Unit,
+      () => fields.delete(fieldId, confirmed = 0)
+    )
+    for (delete <- deletes)
       whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", asset.persistedId): Unit)(
         delete,
-        ends(fields.rename(fieldId, "Feeling"): Unit)
+        ends(testApp.DAO.customField.lockWithKey(fieldId): Unit)
       )
 
     fields.getAll shouldBe empty

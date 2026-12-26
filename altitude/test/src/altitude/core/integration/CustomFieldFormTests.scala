@@ -30,14 +30,6 @@ import altitude.core.models.FieldColor
   private def mood(presets: String*): String =
     testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, presets*)
 
-  /** The dialog as it opens over the field, with the state it was opened over */
-  private def opened(fieldId: String): (CustomFieldForm, String) = {
-    val edit = fields.openForEdit(fieldId)
-    val rows = edit.presets.map((preset, _) => Row(preset.value.plain, presetId = preset.id))
-    val field = edit.field
-    (CustomFieldForm(field.name, field.color.map(_.dbValue), field.isMultiple, field.hasPresets, rows), edit.state)
-  }
-
   private def errorsOf(save: => Any): Map[String, String] = intercept[ValidationException](save).errors.toMap
 
   test("One save of a Custom field's form makes every change in it") {
@@ -67,7 +59,7 @@ import altitude.core.models.FieldColor
     give(two, fieldId, "wild")
     age(one, two)
     val assetRows = everyRow("asset")
-    val (form, state) = opened(fieldId)
+    val (form, state) = testContext.openedForm(fieldId)
     val List(calm, wild, sad, bright) = form.presets: @unchecked
 
     fields.saveForm(
@@ -93,7 +85,7 @@ import altitude.core.models.FieldColor
     val client = fields.add("Client", CustomFieldType.Keyword).persistedId
     give(one, client, "Acme", "Zenith")
     fields.getValuesInUse(client).map(_.plain) shouldBe List("Acme", "Zenith")
-    val (plain, plainState) = opened(client)
+    val (plain, plainState) = testContext.openedForm(client)
     give(two, client, "Late", "Gamma")
     val withPresets = plain.copy(
       hasPresets = true,
@@ -104,7 +96,7 @@ import altitude.core.models.FieldColor
     valuesOf(one).head shouldBe "Client" -> List("Zenith Ltd", "Acme")
     valuesOf(two).head shouldBe "Client" -> List("gamma", "Late")
 
-    val (switched, switchedState) = opened(client)
+    val (switched, switchedState) = testContext.openedForm(client)
     fields.saveForm(client, switchedState, switched.copy(hasPresets = false, confirmedUnused = 1))
     presetsOf(client) shouldBe empty
     valuesOf(one).head shouldBe "Client" -> List("Acme", "Zenith Ltd")
@@ -139,8 +131,8 @@ import altitude.core.models.FieldColor
     give(asset, fieldId, "calm", "wild")
     fields.add("Client", CustomFieldType.Text)
     val other = testContext.addFieldWithPresets("Client type", CustomFieldType.Keyword, isMultiple = true, "agency")
-    val foreign = Row("agency", presetId = fields.getPresets(other).head.id, isDeleted = true)
-    val (stored, state) = opened(fieldId)
+    val foreign = Row("agency", presetId = testContext.getPresets(other).head.id, isDeleted = true)
+    val (stored, state) = testContext.openedForm(fieldId)
     val form = stored.copy(name = "Feeling", presets = stored.presets :+ Row("joy"))
     def withThird(text: String): CustomFieldForm =
       form.copy(presets = form.presets.updated(2, form.presets(2).copy(text = text)))
@@ -187,27 +179,26 @@ import altitude.core.models.FieldColor
      * A value that is given to an asset is no change of the field: the form is saved.
      */
     val fieldId = mood("calm", "wild")
-    def idOf(preset: String): String = fields.getPresets(fieldId).find(_.value.plain == preset).get.persistedId
-    val changes = List[(String, () => Any)](
-      "name" -> (() => fields.rename(fieldId, "Feeling")),
-      "color" -> (() => fields.recolor(fieldId, Some("red"))),
-      "one value" -> (() => fields.setMultiple(fieldId, isMultiple = false)),
-      "new Preset" -> (() => fields.addPreset(fieldId, "sad")),
-      "renamed Preset" -> (() => fields.changePreset(fieldId, idOf("sad"), "joy")),
-      "order" -> (() => fields.reorderPresets(fieldId, fields.getPresets(fieldId).map(_.persistedId).reverse)),
-      "deleted Preset" -> (() => fields.deletePreset(fieldId, idOf("joy"), confirmed = 0)),
-      "no Presets" -> (() => fields.turnPresetsOff(fieldId, confirmed = 2))
+    val changes = List[(String, CustomFieldForm => CustomFieldForm)](
+      "name" -> (_.copy(name = "Feeling")),
+      "color" -> (_.copy(color = Some("red"))),
+      "one value" -> (_.copy(isMultiple = false)),
+      "new Preset" -> (form => form.copy(presets = form.presets :+ Row("sad"))),
+      "renamed Preset" -> renaming("sad", "joy"),
+      "order" -> (form => form.copy(presets = form.presets.reverse)),
+      "deleted Preset" -> deleting("joy"),
+      "no Presets" -> (_.copy(hasPresets = false, confirmedUnused = 2))
     )
     for ((name, change) <- changes) withClue(s"$name: ") {
-      val (form, state) = opened(fieldId)
-      change()
+      val (form, state) = testContext.openedForm(fieldId)
+      testContext.saveField(fieldId)(change)
       val before = everyRow
       errorsOf(fields.saveForm(fieldId, state, form.copy(name = "Atmosphere"))) shouldBe
         Map(F.OPENED_STATE -> Const.Msg.Err.FIELD_CHANGED)
       everyRow shouldBe before
     }
 
-    val (form, state) = opened(fieldId)
+    val (form, state) = testContext.openedForm(fieldId)
     give(insert(), fieldId, "calm")
     fields.saveForm(fieldId, state, form.copy(name = "Atmosphere")).name shouldBe "Atmosphere"
   }
@@ -235,7 +226,7 @@ import altitude.core.models.FieldColor
     give(one, fieldId, "calm", "wild")
     give(two, fieldId, "calm")
 
-    val (form, state) = opened(fieldId)
+    val (form, state) = testContext.openedForm(fieldId)
     def deleting(confirmed: Int*): CustomFieldForm =
       form.copy(presets = form.presets.zipWithIndex.map {
         (row, place) => if (place < 3) row.copy(isDeleted = true, confirmed = confirmed(place)) else row
@@ -257,9 +248,9 @@ import altitude.core.models.FieldColor
     presetsOf(fieldId) shouldBe List("joy", "bright")
     valuesOf(one) shouldBe empty
 
-    val (rest, restState) = opened(fieldId)
+    val (rest, restState) = testContext.openedForm(fieldId)
     fields.saveForm(fieldId, restState, rest.copy(presets = List(rest.presets.head.copy(isDeleted = true), rest.presets(1))))
-    val (last, lastState) = opened(fieldId)
+    val (last, lastState) = testContext.openedForm(fieldId)
     fields.saveForm(fieldId, lastState, last.copy(hasPresets = false, confirmedUnused = 1)).hasPresets shouldBe false
   }
 }

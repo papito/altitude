@@ -557,8 +557,8 @@ import altitude.core.util.SearchQuery
     for (
       (what, since) <- List[(String, String => Unit)](
         "deleted" -> (fields.delete(_, confirmed = 0)),
-        "a Preset deleted" -> (field => fields.deletePreset(field, fields.getPresets(field).head.persistedId, confirmed = 0)),
-        "limited to one value" -> (field => fields.setMultiple(field, isMultiple = false): Unit)
+        "a Preset deleted" -> (field => testContext.saveField(field)(deleting("Calm")): Unit),
+        "limited to one value" -> (field => testContext.saveField(field)(_.copy(isMultiple = false)): Unit)
       )
     ) withClue(s"a Custom field cleared, $what: ") {
       val asset = testContext.insertAsset()

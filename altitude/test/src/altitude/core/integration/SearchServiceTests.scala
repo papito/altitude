@@ -26,7 +26,6 @@ import scala.language.reflectiveCalls
 import scala.util.Random
 
 import altitude.core.Altitude
-import altitude.core.Api
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
@@ -2335,7 +2334,6 @@ import altitude.core.util.*
     val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm", "wild", "sad")
     val free = fields.add("Free", CustomFieldType.Keyword).persistedId
     val notes = fields.add("Notes", CustomFieldType.Text).persistedId
-    val calm = fields.getPresets(mood).head.persistedId
     val one = insertNamed("one.jpg")
     val two = insertNamed("two.jpg")
 
@@ -2353,7 +2351,7 @@ import altitude.core.util.*
     found("dawn") shouldBe Set()
     found("dusk") shouldBe Set(one)
 
-    fields.deletePreset(mood, calm, confirmed = 1)
+    testContext.saveField(mood)(deleting("calm", confirmed = 1))
     found("calm") shouldBe Set()
     found("wild") shouldBe Set(two)
     testApp.service.library.recycleAssets(Set(two))
@@ -2383,7 +2381,7 @@ import altitude.core.util.*
     def documents: List[String] = testContext.rowsOf(testContext.repository)("search_document")
     val before = documents
 
-    fields.changePreset(mood, fields.getPresets(mood).head.persistedId, "peaceful")
+    testContext.saveField(mood)(renaming("calm", "peaceful"))
 
     found("calm") shouldBe Set()
     found("peaceful") shouldBe Set(asset)
@@ -2415,15 +2413,15 @@ import altitude.core.util.*
     def live(text: String): Set[String] = found(text) - two
     live("calm") shouldBe Set(one)
 
-    fields.turnPresetsOn(mood)
+    testContext.saveField(mood)(_.copy(hasPresets = true))
     live("calm") shouldBe Set(one)
     List(one, two).flatMap(documentBody) shouldBe List("one jpg", "two jpg")
-    fields.turnPresetsOff(mood, confirmed = 0)
+    testContext.saveField(mood)(_.copy(hasPresets = false))
     live("calm") shouldBe Set(one)
 
-    fields.turnPresetsOn(mood)
-    fields.changePreset(mood, fields.getPresets(mood).head.persistedId, "peaceful")
-    fields.turnPresetsOff(mood, confirmed = 0)
+    testContext.saveField(mood)(_.copy(hasPresets = true))
+    testContext.saveField(mood)(renaming("calm", "peaceful"))
+    testContext.saveField(mood)(_.copy(hasPresets = false))
     testApp.service.library.restoreRecycledAssets(Set(two))
     found("calm") shouldBe Set()
     found("peaceful") shouldBe Set(one, two)
@@ -2545,8 +2543,8 @@ import altitude.core.util.*
       }
 
       written(values.add(all, mood, Seq("calm"))) shouldBe all.size
-      written(fields.turnPresetsOn(mood)) shouldBe 0
-      written(fields.turnPresetsOff(mood, confirmed = 0)) shouldBe all.size
+      written(testContext.saveField(mood)(_.copy(hasPresets = true))) shouldBe 0
+      written(testContext.saveField(mood)(_.copy(hasPresets = false))) shouldBe all.size
       written(values.clear(all, mood)) shouldBe 0
       written(values.add(all, mood, Seq("calm"))) shouldBe all.size
       written(fields.delete(mood, confirmed = all.size)) shouldBe 0

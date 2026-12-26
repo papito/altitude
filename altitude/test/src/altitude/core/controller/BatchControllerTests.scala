@@ -2508,7 +2508,7 @@ import altitude.core.util.TriageSubset
         testContext.rowsOf(library) shouldBe before
 
         countsOf(submit(host, op, ofBrowse ++ changing(typed(mood, "Bright")), manager), "undo") shouldBe (3, 0)
-        testApp.service.customField.getPresets(mood).map(_.value.plain) shouldBe List("Calm", "Wild", "Dark", "Sad", "Bright")
+        testContext.getPresets(mood).map(_.value.plain) shouldBe List("Calm", "Wild", "Dark", "Sad", "Bright")
     }
   }
 

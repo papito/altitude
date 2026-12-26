@@ -72,11 +72,11 @@ import altitude.core.models.Permissions
         send("POST", s"/api/undo/r/$repoId", undo)._1 shouldBe 200
         values shouldBe before
 
-        fields.changePreset(rating, fields.getPresets(rating).last.persistedId, "4")
+        testContext.saveField(rating)(form => form.copy(presets = List(form.presets.head, form.presets.last.copy(text = "4"))))
         val afterRename = values
         give("5") shouldBe (400, ujson.Obj("error" -> Const.Msg.Err.CHOICE_UNKNOWN))
         values shouldBe afterRename
-        fields.getPresets(rating).map(_.value.plain) shouldBe List("3", "4")
+        testContext.getPresets(rating).map(_.value.plain) shouldBe List("3", "4")
     }
   }
 }

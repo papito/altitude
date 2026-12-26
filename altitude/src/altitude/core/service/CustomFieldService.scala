@@ -13,7 +13,6 @@ import altitude.core.FieldConst
 import altitude.core.FieldLossException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
-import altitude.core.UnusedPresetsChangedException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.AssetDao
@@ -110,7 +109,8 @@ class CustomFieldService(
    * Saves the whole form of a field, or changes nothing. It is refused if the field or its Presets have changed since
    * `openedState` ([[EditForm]]), and if it would lose something that the form does not confirm ([[FieldLossException]]). A
    * Preset that the form does not list stays, after the others, unless a new row equals it. As Presets are turned on, that is a
-   * value that an asset got since the form showed the ones in use, or each of them if it only counted them.
+   * value that an asset got since the form showed the ones in use, or each of them if it only counted them. As they are turned
+   * off, each asset keeps its values as its own.
    */
   def saveForm(id: String, openedState: String, form: CustomFieldForm): CustomField =
     txManager.withTransaction {
@@ -142,14 +142,13 @@ class CustomFieldService(
       }
 
       if isSwitched then
-        if saved.hasPresets then valuesToPresets(field): Unit
+        if saved.hasPresets then valuesToPresets(field)
         else
           val unused = countUnused(field, assetIds)
           if unused > 0 && unused != form.confirmedUnused then throw FieldLossException(Map.empty, unused)
-          presetsToValues(id): Unit
+          presetsToValues(id)
       if saved.hasPresets then writePresets(field, rows, parts.values)
-      if field.isMultiple && !saved.isMultiple then
-        whyNotOneValue(id).foreach(why => throw Validators.refusal(Api.Field.CustomField.IS_MULTIPLE, why))
+      if field.isMultiple && !saved.isMultiple then requireOneValueEach(id)
       if isSwitched && field.fieldType.isSearched then searchService.indexAssets(assetIds)
 
       txManager.afterCommit(
@@ -157,30 +156,6 @@ class CustomFieldService(
           s"Saved the form of Custom field [$id]: ${rows.count(!_.isDeleted)} Preset(s) listed, ${deleted.size} deleted" +
             (if isSwitched then s", Presets turned ${if saved.hasPresets then "on" else "off"}" else "")))
       saved
-    }
-
-  def rename(id: String, newName: String): CustomField =
-    txManager.withTransaction {
-      val renamed = lockedWithKey(id).copy(name = validName(newName))
-      logger.debug(s"Renaming Custom field [$id]")
-      refusingDuplicates(CustomFieldDao.NAME_KEY_INDEX) {
-        val data = Map(FieldConst.CustomField.NAME -> renamed.name, FieldConst.CustomField.NAME_KEY -> renamed.nameKey)
-        customFieldDao.updateById(id, data): Unit
-      }
-      renamed
-    }
-
-  def recolor(id: String, color: Option[String]): CustomField =
-    txManager.withTransaction {
-      val recolored = locked(id).copy(color = color.map(validColor))
-      logger.debug(s"Recoloring Custom field [$id]")
-      customFieldDao.updateById(id, Map(FieldConst.CustomField.COLOR -> recolored.color.map(_.dbValue))): Unit
-      recolored
-    }
-
-  def getPresets(fieldId: String): List[Preset] =
-    txManager.asReadOnly {
-      customFieldDao.getPresets(customFieldDao.getById(fieldId))
     }
 
   /**
@@ -205,8 +180,8 @@ class CustomFieldService(
     }
 
   /**
-   * The values that would become the field's Presets if Presets were turned on, in the order they would have ([[turnPresetsOn]]).
-   * None for a field that has Presets on.
+   * The values that would become the field's Presets if Presets were turned on, in the order they would have. Values that are the
+   * same become one Preset ([[commonestSpellings]]). None for a field that has Presets on.
    */
   def getValuesInUse(fieldId: String): List[FieldValue] =
     txManager.asReadOnly {
@@ -224,38 +199,14 @@ class CustomFieldService(
       preset
     }
 
-  /** The new value can be another spelling of the one that the Preset has */
-  def changePreset(fieldId: String, presetId: String, text: String): Preset =
-    txManager.withTransaction {
-      val field = locked(fieldId)
-      requirePresets(field)
-      val value = FieldValue.read(field.fieldType, text)
-      logger.debug(s"Changing Preset [$presetId] of Custom field [$fieldId]")
-      refusingDuplicates(CustomFieldDao.PRESET_KEY_INDEX)(customFieldDao.setPresetValue(field, presetId, value))
-        .getOrElse(throw presetNotFound(presetId))
-    }
-
-  /** Puts the field's Presets in the order of the IDs, which has to name each of them once */
-  def reorderPresets(fieldId: String, presetIds: Seq[String]): Unit =
-    txManager.withTransaction {
-      val current = customFieldDao.getPresets(locked(fieldId)).map(_.persistedId)
-      if presetIds.sorted != current.sorted then
-        throw IllegalOperationException("The order must name each Preset of the Custom field once")
-
-      logger.debug(s"Reordering the ${current.size} Preset(s) of Custom field [$fieldId]")
-      customFieldDao.setPresetOrder(fieldId, presetIds)
-    }
-
   /**
-   * How many assets have a value in the field, or have the Preset. A delete of either takes it from them, and has to be given
-   * this number as confirmed. Assets in the Trash and Recoverable assets count, as they would come back without it. Those waiting
-   * to be purged do not.
+   * How many assets have a value in the field. A [[delete]] takes it from them, and has to be given this number as confirmed.
+   * Assets in the Trash and Recoverable assets count, as they would come back without it. Those waiting to be purged do not.
    */
-  def countAssets(fieldId: String, presetId: Option[String] = None): Int =
+  def countAssets(fieldId: String): Int =
     txManager.asReadOnly {
-      val field = customFieldDao.getById(fieldId)
-      presetId.foreach(requirePreset(field, _))
-      countOf(valueDao.getAssetIds(fieldId, presetId.map(Set(_))))
+      customFieldDao.getById(fieldId): Unit
+      countOf(valueDao.getAssetIds(fieldId, None))
     }
 
   /**
@@ -269,84 +220,6 @@ class CustomFieldService(
       customFieldDao.deleteById(id): Unit
       if field.isInSearchDocuments then searchService.indexAssets(assetIds)
       txManager.afterCommit(logger.info(s"Deleted Custom field [$id], in which $confirmed asset(s) had a value"))
-    }
-
-  /** Deletes the Preset and takes it from every asset that has it, confirmed as a [[delete]] of the field is */
-  def deletePreset(fieldId: String, presetId: String, confirmed: Int): Unit =
-    txManager.withTransaction {
-      val (field, assetIds) = lockedWithAssets(fieldId, Some(Set(presetId)))
-      requirePreset(field, presetId)
-      requireConfirmed(fieldId, assetIds, confirmed)
-      customFieldDao.deletePreset(fieldId, presetId)
-      txManager.afterCommit(logger.info(s"Deleted Preset [$presetId] of Custom field [$fieldId], which $confirmed asset(s) had"))
-    }
-
-  /**
-   * Makes the field take only Presets. The values that assets have in it become its Presets, in natural order, so no asset loses
-   * a value. Values that are the same become one Preset, spelled as most assets have it. Among spellings that equally many assets
-   * have, the first in natural order is kept.
-   */
-  def turnPresetsOn(id: String): CustomField =
-    txManager.withTransaction {
-      val (field, assetIds) = lockedWithAssets(id)
-      if field.hasPresets then field
-      else
-        val changed = field.copy(hasPresets = true)
-        customFieldDao.updateById(id, Map(FieldConst.CustomField.HAS_PRESETS -> true)): Unit
-        val made = valuesToPresets(field)
-        if field.isInSearchDocuments then searchService.indexAssets(assetIds)
-        txManager.afterCommit(
-          logger.info(s"Turned Presets on for Custom field [$id]: made $made from the values of ${assetIds.size} asset(s)"))
-        changed
-    }
-
-  /**
-   * The number of the field's Presets that no asset has. They are lost once Presets are turned off. An asset that waits to be
-   * purged does not count as having one, as in [[countAssets]].
-   */
-  def countUnusedPresets(fieldId: String): Int =
-    txManager.asReadOnly {
-      countUnused(customFieldDao.getById(fieldId), valueDao.getAssetIds(fieldId, None))
-    }
-
-  /**
-   * Lets the field take any value again. Each asset keeps its values as its own, and the field's Presets are deleted. `confirmed`
-   * is the number of Presets that the caller was shown as lost ([[countUnusedPresets]]). If it is no longer right, the change is
-   * refused ([[UnusedPresetsChangedException]]).
-   */
-  def turnPresetsOff(id: String, confirmed: Int): CustomField =
-    txManager.withTransaction {
-      val (field, assetIds) = lockedWithAssets(id)
-      if !field.hasPresets then field
-      else
-        requireConfirmedUnused(field, assetIds, confirmed)
-        val changed = field.copy(hasPresets = false)
-        customFieldDao.updateById(id, Map(FieldConst.CustomField.HAS_PRESETS -> false)): Unit
-        val deleted = presetsToValues(id)
-        if changed.isInSearchDocuments then searchService.indexAssets(assetIds)
-        txManager.afterCommit(
-          logger.info(
-            s"Turned Presets off for Custom field [$id]: deleted all $deleted, $confirmed of them unused, and kept the " +
-              s"values of ${assetIds.size} asset(s)"))
-        changed
-    }
-
-  /**
-   * Sets whether an asset can have several values in the field. A change back to one is refused while an asset has several. The
-   * refusal gives the number of assets that do, and leaves out the same ones as [[countAssets]].
-   */
-  def setMultiple(id: String, isMultiple: Boolean): CustomField =
-    txManager.withTransaction {
-      // A change to one value keeps every add out from its count to its commit. It writes no value, so it locks no asset
-      val field = if isMultiple then locked(id) else lockedWithKey(id)
-      if field.isMultiple == isMultiple then field
-      else
-        val changed = field.copy(isMultiple = isMultiple)
-        if !isMultiple then whyNotOneValue(id).foreach(why => throw IllegalOperationException(why))
-        customFieldDao.updateById(id, Map(FieldConst.CustomField.IS_MULTIPLE -> isMultiple)): Unit
-        val takes = if isMultiple then "several values" else "one value"
-        txManager.afterCommit(logger.info(s"Custom field [$id] now takes $takes"))
-        changed
     }
 
   /** The texts of a form, read. `values` has each Preset that the form does not delete, by its place in the form. */
@@ -434,19 +307,20 @@ class CustomFieldService(
       logger.info(s"Refused a save of Custom field [${field.persistedId}], which has changed since its form was opened")
       throw Validators.refusal(Api.Field.CustomField.OPENED_STATE, Const.Msg.Err.FIELD_CHANGED)
 
-  /** Makes a Preset of each value that assets have in the field, and links the values to them. Answers how many it made. */
-  private def valuesToPresets(field: CustomField): Int =
-    val values = commonestSpellings(valueDao.getSpellings(field, withPurged = true))
-    customFieldDao.addPresets(field.persistedId, values)
+  /** Makes a Preset of each value that assets have in the field, and links the values to them */
+  private def valuesToPresets(field: CustomField): Unit =
+    customFieldDao.addPresets(field.persistedId, commonestSpellings(valueDao.getSpellings(field, withPurged = true)))
     valueDao.linkToPresets(field.persistedId)
-    values.size
 
-  /** Gives each asset its values in the field as its own, and deletes the field's Presets. Answers how many it deleted. */
-  private def presetsToValues(fieldId: String): Int =
+  /** Gives each asset its values in the field as its own, and deletes the field's Presets */
+  private def presetsToValues(fieldId: String): Unit =
     valueDao.unlinkFromPresets(fieldId)
     customFieldDao.deletePresets(fieldId)
 
-  /** One spelling of each value, the one that most assets have, in natural order */
+  /**
+   * One spelling of each value, the one that most assets have, in natural order. Among spellings that equally many assets have,
+   * the first in that order is kept.
+   */
   private def commonestSpellings(spellings: List[(FieldValue, Int)]): List[FieldValue] =
     // Sorted first, as `maxBy` answers the first of equals
     val ofEachValue = spellings.sortBy((value, _) => value).groupBy((value, _) => value.key).values
@@ -470,12 +344,11 @@ class CustomFieldService(
     val count = countOf(assetIds)
     if count != confirmed then throw assetsChanged(fieldId, count)
 
-  /** Why the field cannot go to one value, if any asset has several */
-  private def whyNotOneValue(fieldId: String): Option[String] =
+  private def requireOneValueEach(fieldId: String): Unit =
     val count = countOf(valueDao.getAssetIdsWithSeveral(fieldId))
-    Option.when(count > 0) {
-      Const.Msg.Err.FIELD_HAS_SEVERAL_VALUES.format(Util.counted(count, "asset has", "assets have"))
-    }
+    if count > 0 then
+      val assetsHave = Util.counted(count, "asset has", "assets have")
+      throw Validators.refusal(Api.Field.CustomField.IS_MULTIPLE, Const.Msg.Err.FIELD_HAS_SEVERAL_VALUES.format(assetsHave))
 
   private def assetsChanged(fieldId: String, count: Int): FieldAssetsChangedException =
     logger.info(s"Refused a change of Custom field [$fieldId], as the assets it would reach have changed: $count now")
@@ -485,12 +358,6 @@ class CustomFieldService(
     val used = valueDao.getPresetIds(counted(assetIds), field.persistedId)
     customFieldDao.getPresets(field).count(preset => !used.contains(preset.persistedId))
 
-  private def requireConfirmedUnused(field: CustomField, assetIds: Set[String], confirmed: Int): Unit =
-    val count = countUnused(field, assetIds)
-    if count != confirmed then
-      logger.info(s"Refused to turn Presets off for Custom field [${field.persistedId}]: $count are unused now")
-      throw UnusedPresetsChangedException(count)
-
   private def countOf(assetIds: Set[String]): Int = counted(assetIds).size
 
   /** Those of the assets that are not waiting to be purged */
@@ -499,9 +366,6 @@ class CustomFieldService(
 
   private def requirePresets(field: CustomField): Unit =
     if !field.hasPresets then throw IllegalOperationException("This Custom field does not use Presets")
-
-  private def requirePreset(field: CustomField, presetId: String): Unit =
-    if !customFieldDao.getPresets(field).exists(_.persistedId == presetId) then throw presetNotFound(presetId)
 
   private def presetNotFound(presetId: String): NotFoundException = BaseDao.notFound("custom_field_preset", presetId)
 

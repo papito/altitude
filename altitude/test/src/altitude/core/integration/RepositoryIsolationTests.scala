@@ -12,7 +12,6 @@ import scala.concurrent.duration.DurationInt
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
-import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
@@ -992,47 +991,34 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * From the first repository, a rename, a recolor, a read of the Presets, and an add, a change and a new order of them, given
-     * the second repository's field, fail with `NotFoundException`, and the list has the first repository's field alone. So do
-     * the counts of the assets with a value in that field or its Preset and of its unused Presets, a delete of either, turning
-     * Presets on or off, and a change to one value or to several. An add, a removal and a clear of values fail the same way,
-     * given that field or the second repository's asset, and a read of that asset's values finds none. Every row of the second
-     * repository is as it was.
+     * From the first repository, the form of the second repository's field, a save of it, an add of a Preset, the values to pick
+     * from or in use there, the count of the assets with a value in it, and its delete fail with `NotFoundException`. The list
+     * has the first repository's field alone. An add, a removal and a clear of values fail the same way, given that field or the
+     * second repository's asset, and a read of that asset's values finds none. Every row of the second repository is as it was.
      *
      * Edge cases:
      *
-     * The second repository's Preset is not found in the first repository's field either, and an order of that field that names
-     * it is refused.
+     * The second repository's Preset is not found by a save of the first repository's field that lists or deletes it.
      */
     val repos = twoRepositories()
     val fields = testApp.service.customField
     val theirs = idOf(repos, "custom_field")
-    val theirPreset = RequestContext.repository.withValue(Some(repos.second)) {
-      fields.getPresets(theirs).head.persistedId
-    }
+    val (theirForm, theirState) = RequestContext.repository.withValue(Some(repos.second))(testContext.openedForm(theirs))
     val mine = customField("mine").persistedId
     val before = testContext.rowsOf(repos.second)
 
-    intercept[NotFoundException](fields.rename(theirs, "changed"))
-    intercept[NotFoundException](fields.recolor(theirs, Some("red")))
-    intercept[NotFoundException](fields.getPresets(theirs))
+    intercept[NotFoundException](fields.openForEdit(theirs))
+    intercept[NotFoundException](fields.saveForm(theirs, theirState, theirForm.copy(name = "changed")))
     intercept[NotFoundException](fields.addPreset(theirs, "changed"))
-    intercept[NotFoundException](fields.changePreset(theirs, theirPreset, "changed"))
-    intercept[NotFoundException](fields.reorderPresets(theirs, List(theirPreset)))
+    intercept[NotFoundException](fields.getOptions(theirs, typed = ""))
+    intercept[NotFoundException](fields.getValuesInUse(theirs))
     intercept[NotFoundException](fields.countAssets(theirs))
-    intercept[NotFoundException](fields.countAssets(theirs, Some(theirPreset)))
     intercept[NotFoundException](fields.delete(theirs, confirmed = 1))
-    intercept[NotFoundException](fields.deletePreset(theirs, theirPreset, confirmed = 1))
-    intercept[NotFoundException](fields.turnPresetsOn(theirs))
-    intercept[NotFoundException](fields.turnPresetsOff(theirs, confirmed = 0))
-    intercept[NotFoundException](fields.countUnusedPresets(theirs))
-    for (isMultiple <- List(true, false)) intercept[NotFoundException](fields.setMultiple(theirs, isMultiple))
     fields.getAll.map(_.persistedId) shouldBe List(mine)
 
-    intercept[NotFoundException](fields.changePreset(mine, theirPreset, "changed"))
-    intercept[NotFoundException](fields.countAssets(mine, Some(theirPreset)))
-    intercept[NotFoundException](fields.deletePreset(mine, theirPreset, confirmed = 0))
-    intercept[IllegalOperationException](fields.reorderPresets(mine, List(theirPreset)))
+    val theirPreset = theirForm.presets.head
+    for (row <- List(theirPreset, theirPreset.copy(text = "changed"), theirPreset.copy(isDeleted = true)))
+      intercept[NotFoundException](testContext.saveField(mine)(form => form.copy(presets = List(row))))
 
     val values = testApp.service.customFieldValue
     val theirAsset = idOf(repos, "asset")
@@ -1172,9 +1158,9 @@ import altitude.core.util.Util
     val first = repos.first.persistedId
     switchContextRepo(repos.second)
     val theirCategory = testApp.service.location.addCategory("their category")
-    val theirPreset = testApp.service.customField.getPresets(idOf(repos, "custom_field")).head
+    val theirPreset = testContext.getPresets(idOf(repos, "custom_field")).head
     switchContextRepo(repos.first)
-    val otherPreset = testApp.service.customField.getPresets(customField("other").persistedId).head
+    val otherPreset = testContext.getPresets(customField("other").persistedId).head
     val theirAsset = idOf(repos, "asset")
     val firstBefore = testContext.rowsOf(repos.first)
     val secondBefore = testContext.rowsOf(repos.second)

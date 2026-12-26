@@ -55,19 +55,12 @@ class ContentImportedMeanwhileException extends IllegalOperationException(Const.
 class UndoGoneException extends IllegalOperationException(Const.Msg.Err.UNDO_GONE)
 
 /**
- * A change of a Custom field that reaches all its values, or all those of one Preset, was refused: the assets that have one are
- * not those that the caller confirmed, or have changed while it waited for them. `assetCount` is how many have one now
- * (`CustomFieldService.countAssets`). Not a case class: a case class cannot extend another.
+ * A delete of a Custom field, or a save of its form, was refused: the assets that it would reach changed while it waited for
+ * them, or are not as many as the delete confirmed. `assetCount` is how many there are now. Not a case class: a case class cannot
+ * extend another.
  */
 class FieldAssetsChangedException(val assetCount: Int)
   extends IllegalOperationException(Const.Msg.Err.FIELD_ASSETS_CHANGED.format(Util.count(assetCount)))
-
-/**
- * Presets of a Custom field were not turned off: `unusedCount`, the number of its Presets that no asset has now, is not the one
- * that the caller confirmed (`CustomFieldService.countUnusedPresets`). Not a case class: a case class cannot extend another.
- */
-class UnusedPresetsChangedException(val unusedCount: Int)
-  extends IllegalOperationException(Const.Msg.Err.UNUSED_PRESETS_CHANGED.format(Util.count(unusedCount)))
 
 /**
  * A save of a Custom field's form was refused: it would lose something for good that the user has not confirmed with the current

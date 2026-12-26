@@ -69,7 +69,7 @@ import altitude.core.models.Permissions
     ) ++ changed
   }
 
-  private def presetsOf(field: CustomField): List[String] = fields.getPresets(field.persistedId).map(_.value.plain)
+  private def presetsOf(field: CustomField): List[String] = testContext.getPresets(field.persistedId).map(_.value.plain)
 
   test("A Custom field is added, edited and deleted on its page, and a refused form keeps what was typed") {
 

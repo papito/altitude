@@ -59,8 +59,8 @@ trait CustomFieldDao extends BaseDao[CustomField]:
   /** Deletes the Preset with the values that name it */
   def deletePreset(fieldId: String, presetId: String): Unit
 
-  /** Deletes the field's Presets with the values that name them, and returns how many Presets it deleted */
-  def deletePresets(fieldId: String): Int
+  /** Deletes the field's Presets with the values that name them */
+  def deletePresets(fieldId: String): Unit
 
   /** Puts the field's Presets in the order of the IDs, writing only those that move */
   def setPresetOrder(fieldId: String, presetIds: Seq[String]): Unit

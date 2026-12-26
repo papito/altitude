@@ -1035,7 +1035,7 @@ import altitude.core.util.ImageMeasurement
         shouldAnswerSection(put(mood, "Wild"), Const.Msg.Err.CHOICE_UNKNOWN)
         delete("value", "fieldId" -> client).statusCode shouldBe 400
         values shouldBe Map("Rating" -> List("5"), "Client" -> List("ACME", "Zenith"), "Mood" -> List("Calm"))
-        fields.getPresets(mood).map(_.value.plain) shouldBe List("Calm")
+        testContext.getPresets(mood).map(_.value.plain) shouldBe List("Calm")
 
         shouldAnswerSection(delete("value", "fieldId" -> client, "value" -> "ACME"))
         shouldAnswerSection(delete("values", "fieldId" -> rating))

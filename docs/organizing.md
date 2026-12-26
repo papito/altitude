@@ -361,15 +361,15 @@ None of these changes an asset's Date Updated.
   only the values that assets have become Presets, in natural order
 - the less common spellings of a value, once Presets are turned on.
 
-So a delete takes the number of assets that the user was shown (`countAssets`), and turning Presets off takes the number
-of Presets that no asset has (`countUnusedPresets`). If that number is no longer right, the change is refused with the new
-one (`FieldAssetsChangedException`, `UnusedPresetsChangedException`), to be confirmed again. The number says nothing of
-the order of the Presets, and turning Presets on takes none, so a dialog for either has to say what else will be lost.
+So a delete of a field takes the number of assets that the user was shown (`countAssets`), and is refused with the new one
+if that is no longer right (`FieldAssetsChangedException`). A save of a form takes such numbers too (**The save of a whole
+form**). They say nothing of the order of the Presets, and turning Presets on takes none, so the dialog has to say what
+else will be lost.
 
 ### The save of a whole form
 
 `CustomFieldService.saveForm` makes all that a field's dialog changes in one transaction, or nothing. It locks once, over
-all the assets that the save reaches, so never put it together from the service's other changes.
+all the assets that the save reaches. It is the one way to change a field, but for a Preset that is added with a value.
 
 - **It is refused over a change since the form was opened** (`openForEdit`, `stateOf`). Add anything more that the form
   shows of a field to `stateOf`, or a stale form overwrites another account's change of it. The number of assets is not

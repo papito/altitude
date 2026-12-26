@@ -172,9 +172,9 @@ abstract class CustomFieldDao(override val config: Config)
     val sql = s"DELETE FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ? AND ${FieldConst.ID} = ?"
     updateByBySql(sql, List(repositoryId, fieldId, presetId)): Unit
 
-  override def deletePresets(fieldId: String): Int =
+  override def deletePresets(fieldId: String): Unit =
     val sql = s"DELETE FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ?"
-    updateByBySql(sql, List(repositoryId, fieldId))
+    updateByBySql(sql, List(repositoryId, fieldId)): Unit
 
   override def setPresetOrder(fieldId: String, presetIds: Seq[String]): Unit =
     val position = s"CAST(${jsonRowColumn("ordered", P.POSITION)} AS INTEGER)"

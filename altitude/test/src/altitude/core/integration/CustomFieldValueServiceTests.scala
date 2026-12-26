@@ -5,7 +5,9 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.FieldAssetsChangedException
+import altitude.core.FieldLossException
 import altitude.core.ForbiddenException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
@@ -71,7 +73,7 @@ import altitude.core.util.SearchQuery
         val withPresets = testContext.addFieldWithPresets(s"${fieldType.dbValue} Presets", fieldType, isMultiple = false, text)
         values.add(ids(asset), withPresets, Seq(text)) shouldBe 1
         readBack(withPresets) shouldBe
-          List((FieldValue.read(fieldType, text), fields.getPresets(withPresets).head.id))
+          List((FieldValue.read(fieldType, text), testContext.getPresets(withPresets).head.id))
       }
     }
     values.getValues(ids(asset, bare)).keySet shouldBe ids(asset)
@@ -519,7 +521,7 @@ import altitude.core.util.SearchQuery
     add(rating, "4.50") shouldBe 1
     presetsOf(mood) shouldBe List("wild", "calm", "sad", "bright")
     presetsOf(rating) shouldBe List("4.5")
-    fields.getPresets(client) shouldBe empty
+    testContext.getPresets(client) shouldBe empty
     valuesOf(asset) shouldBe
       List("Client" -> List("Acme"), "Mood" -> List("wild", "calm", "sad", "bright"), "Rating" -> List("4.5"))
   }
@@ -579,8 +581,11 @@ import altitude.core.util.SearchQuery
     for ((name, fieldType, texts) <- unordered)
       values.add(ids(asset), fields.add(name, fieldType, isMultiple = Some(true)).persistedId, texts)
     val mood = testContext.addFieldWithPresets("Field 3", Keyword, isMultiple = true, "calm", "sad", "wild")
-    val List(calm, sad, wild) = fields.getPresets(mood).map(_.persistedId): @unchecked
-    fields.reorderPresets(mood, List(wild, calm, sad))
+    testContext.saveField(mood) {
+      form =>
+        val List(calm, sad, wild) = form.presets: @unchecked
+        form.copy(presets = List(wild, calm, sad))
+    }
     values.add(ids(asset), mood, Seq("sad", "calm", "wild"))
 
     valuesOf(asset) shouldBe List(
@@ -708,25 +713,28 @@ import altitude.core.util.SearchQuery
      * The second waits for the first. The add then finds no Preset, or no field, and leaves no value. The delete is refused with
      * the one asset that has the value by then, which keeps it.
      */
-    def withCalm(name: String): (String, String) = {
-      val fieldId = testContext.addFieldWithPresets(name, CustomFieldType.Keyword, isMultiple = true, "calm")
-      (fieldId, fields.getPresets(fieldId).head.persistedId)
-    }
+    def withCalm(name: String): String =
+      testContext.addFieldWithPresets(name, CustomFieldType.Keyword, isMultiple = true, "calm")
     val asset = insert()
     def add(fieldId: String): Unit = values.add(ids(asset), fieldId, Seq("calm")): Unit
     def refusedWithOne(delete: => Unit): Unit = intercept[FieldAssetsChangedException](delete).assetCount shouldBe 1
 
-    val (losingPreset, preset) = withCalm("Preset first")
+    val losingPreset = withCalm("Preset first")
     contend(
-      first = fields.deletePreset(losingPreset, preset, confirmed = 0),
+      first = testContext.saveField(losingPreset)(deleting("calm")): Unit,
       second = intercept[ValidationException](add(losingPreset)): Unit)
-    val (lost, _) = withCalm("Field first")
+    val lost = withCalm("Field first")
     contend(first = fields.delete(lost, confirmed = 0), second = intercept[NotFoundException](add(lost)): Unit)
     testContext.rowsOf(testContext.repository)("custom_field_value") shouldBe empty
 
-    val (keepingPreset, keptPreset) = withCalm("Value before the Preset")
-    contend(first = add(keepingPreset), second = refusedWithOne(fields.deletePreset(keepingPreset, keptPreset, confirmed = 0)))
-    val (kept, _) = withCalm("Value before the field")
+    val keepingPreset = withCalm("Value before the Preset")
+    contendOutside(add(keepingPreset)) {
+      def save(): Unit = testContext.saveField(keepingPreset)(deleting("calm")): Unit
+      // On SQLite the save begins once the add has ended, so it counts the asset rather than finding it unlocked
+      if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) refusedWithOne(save())
+      else intercept[FieldLossException](save()).assetCounts shouldBe Map(0 -> 1)
+    }
+    val kept = withCalm("Value before the field")
     contend(first = add(kept), second = refusedWithOne(fields.delete(kept, confirmed = 0)))
     valuesOf(asset) shouldBe List("Value before the field" -> List("calm"), "Value before the Preset" -> List("calm"))
   }

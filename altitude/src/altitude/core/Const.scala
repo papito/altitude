@@ -487,10 +487,8 @@ object Const:
       val EXPORT_UNREADABLE = "None of these assets can be read right now."
       // A purge of a whole search that would take other assets than its confirmation counted
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
-      // A change of a Custom field or a Preset that would reach other assets than were confirmed, with how many it would reach now
+      // A change of a Custom field that would reach other assets than were confirmed or locked, with how many it would reach now
       val FIELD_ASSETS_CHANGED = "The affected assets have changed. Nothing was done. Assets affected now: %s."
-      // Presets not turned off, as the number of unused ones that would be lost is not the one confirmed, with the number now
-      val UNUSED_PRESETS_CHANGED = "The unused Presets have changed. Nothing was done. Unused Presets now: %s."
       // A save refused because the field or its Presets changed after the form was opened
       val FIELD_CHANGED = "This Custom field has changed. Nothing was saved. Reopen the form."
       val FIELD_NAME_EXISTS = "A Custom field with this name already exists"
