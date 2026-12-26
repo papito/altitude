@@ -52,9 +52,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An imported asset with an album, a Location, a metadata value, a rendered Edit and Faces of two people, an External folder
-     * with an asset, and a Watch folder. The name of an account holds a tab, a line break and a backslash. A Backup of each
-     * format is restored into a new server.
+     * An imported asset with an album, a Location, a rendered Edit, Faces of two people and a value in a Custom field of each
+     * type, an External folder with an asset, and a Watch folder. The name of an account holds a tab, a line break and a
+     * backslash. A Backup of each format is restored into a new server.
      *
      * Assertions:
      *
@@ -67,6 +67,7 @@ import altitude.core.util.Sha256
      * On PostgreSQL the indexes and the constraints are the same, though the restore drops some of them for the load.
      */
     val asset = workedOn()
+    giveValues(asset.persistedId)
     withImages(directory("photos"), Seq("beach.png"))
     testApp.service.watchFolder.add(WatchFolderSpec("Phone", directory("phone").toString))
     testApp.txManager.withTransaction {
@@ -77,7 +78,8 @@ import altitude.core.util.Sha256
     // The sessions are not restored
     val rows = rowsIn(testApp.config).updated("account_session", Nil)
     val schema = schemaOf(testApp.config)
-    List("person", "face", "asset_edit", "external_file", "import_watch_folder").filter(rows(_).isEmpty) shouldBe empty
+    List("person", "face", "asset_edit", "external_file", "import_watch_folder", "custom_field_value")
+      .filter(rows(_).isEmpty) shouldBe empty
     val files = contentsOf(storeOf(testApp.config)).filter(_._2._2.isDefined)
 
     val nextPeople = for (format <- BackupFormat.values.toList) yield {

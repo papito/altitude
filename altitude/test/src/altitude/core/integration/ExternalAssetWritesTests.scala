@@ -12,12 +12,10 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.models.Asset
 import altitude.core.models.BatchCounts
-import altitude.core.models.FieldType
 import altitude.core.models.Folder
 import altitude.core.models.Person
 import altitude.core.models.RestoreResult
 import altitude.core.models.Stats
-import altitude.core.models.UserMetadataField
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.Query
 import altitude.core.util.SearchQuery
@@ -38,7 +36,6 @@ import altitude.core.util.SearchQuery
   private def albums = testApp.service.album
   private def locations = testApp.service.location
   private def people = testApp.service.person
-  private def metadata = testApp.service.metadata
   private def root: String = testContext.repository.rootFolderId
 
   private def ids(assets: Asset*): Set[String] = assets.map(_.persistedId).toSet
@@ -266,7 +263,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The assets are put in an album and in a Location and taken out, by their IDs and as a whole search, and each count includes
-     * the External ones. A metadata value is added, changed and deleted.
+     * the External ones.
      *
      * The nameless Person is named, their Face is moved to Ada, and then to a new named Person; another Face is removed, and a
      * Face is made the cover. Each Person is left with the right count.
@@ -303,14 +300,6 @@ import altitude.core.util.SearchQuery
     albums.addMatchingToNewAlbum("All", browse(), None).assetIds.size shouldBe 3
 
     val id = external.head.persistedId
-    val field = metadata.addField(UserMetadataField(name = "Mood", fieldType = FieldType.KEYWORD)).persistedId
-    def values = metadata.getMetadata(id).get(field).toSet.flatten
-    metadata.addMetadataValue(id, field, "calm")
-    metadata.updateMetadataValue(id, values.head.persistedId, "wild")
-    values.map(_.value) shouldBe Set("wild")
-    metadata.deleteMetadataValue(id, values.head.persistedId)
-    values shouldBe empty
-
     val (ada, nameless) = (people.addPerson(Person(name = Some("Ada"))), people.addPerson(Person()))
     def face(person: Person, asset: Asset, n: Int) =
       testContext.addTestFace(person, asset, TestContext.unitVector(n), withFiles = true)

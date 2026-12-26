@@ -9,6 +9,7 @@ import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
 import java.sql.Types
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -30,9 +31,11 @@ import altitude.core.Const.DbEngineName.SQLITE
 import altitude.core.dao.postgres.PostgresOverrides
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.dao.sqlite.SqliteOverrides.DATETIME_FORMATTER
+import altitude.core.models.SettingType
 import altitude.core.service.migration.MigrationService
 import altitude.core.transactions.TransactionManager.execute
 import altitude.core.transactions.TransactionManager.rowsOf
+import altitude.core.util.DateRange.ISO_DAY
 
 object JsonCopy:
 
@@ -70,7 +73,7 @@ object JsonCopy:
 
   /** How the values of a column are written in JSON and read back, by its type */
   private enum Form:
-    case Flag, Whole, Fraction, Decimal, Text, PaddedText, Bytes, Instant, WallTime, TimeText, Json, Vector
+    case Flag, Whole, Fraction, Decimal, Text, PaddedText, Bytes, Instant, WallTime, TimeText, Day, Json, Vector
 
   private val FORMS = Map(
     POSTGRES -> Map(
@@ -85,10 +88,11 @@ object JsonCopy:
       "bytea" -> Form.Bytes,
       "timestamptz" -> Form.Instant,
       "timestamp" -> Form.WallTime,
+      "date" -> Form.Day,
       "jsonb" -> Form.Json,
       "vector" -> Form.Vector
     ),
-    // It stores a time and a vector in the very form that they have in the JSON
+    // It stores a time, a day and a vector in the very form that they have in the JSON
     SQLITE -> Map(
       "boolean" -> Form.Flag,
       "tinyint" -> Form.Flag,
@@ -101,6 +105,7 @@ object JsonCopy:
       "text" -> Form.Text,
       "char" -> Form.Text,
       "varchar" -> Form.Text,
+      "date" -> Form.Day,
       "datetime" -> Form.TimeText,
       "blob" -> Form.Bytes
     )
@@ -112,6 +117,9 @@ object JsonCopy:
     def toJson(rows: ResultSet, at: Int): String =
       def inBase64(bytes: Array[Byte]): String = quoted(Base64.getEncoder.encodeToString(bytes))
       def ofTime(time: LocalDateTime): String = quoted(time.format(DATETIME_FORMATTER))
+      def parsed[T](expected: String)(parse: => T): T =
+        try parse
+        catch case _: DateTimeParseException => throw IllegalArgumentException(s"expected $expected")
 
       // SQLite stores any value in any column, and PostgreSQL some that SQLite cannot. What the load would refuse is refused here,
       // while the original server is still there.
@@ -133,6 +141,8 @@ object JsonCopy:
             case number: java.lang.Double if number.isInfinite && form == Form.Fraction => quoted(number.toString)
             case number: java.lang.Double if number.isInfinite || number.isNaN =>
               throw IllegalArgumentException("expected a finite number")
+            // PostgreSQL keeps the zeros at the end, and SQLite reads 0.00001 as 1.0E-5, which would load as 0.000010
+            case number: java.lang.Number if form == Form.Decimal => SettingType.plain(BigDecimal(number.toString))
             case number: java.lang.Number => number.toString
             case _ => throw IllegalArgumentException("expected a number")
           }
@@ -146,11 +156,11 @@ object JsonCopy:
         case Form.WallTime => Option(rows.getObject(at, classOf[LocalDateTime])).map(ofTime)
         case Form.TimeText =>
           Option(rows.getString(at)).map {
-            text =>
-              try ofTime(LocalDateTime.parse(text, DATETIME_FORMATTER))
-              catch
-                case _: DateTimeParseException =>
-                  throw IllegalArgumentException("expected a time such as 2026-12-24 03:00:00.1234")
+            text => ofTime(parsed("a time such as 2026-12-24 03:00:00.1234")(LocalDateTime.parse(text, DATETIME_FORMATTER)))
+          }
+        case Form.Day =>
+          Option(rows.getString(at)).map {
+            text => quoted(parsed("a day such as 2026-12-24")(LocalDate.parse(text, ISO_DAY)).toString)
           }
         case Form.Vector =>
           Option(rows.getString(at)).map(literal => inBase64(SqliteOverrides.vectorBytes(PostgresOverrides.floatsOf(literal))))
@@ -174,6 +184,8 @@ object JsonCopy:
         case Form.Bytes => statement.setBytes(at, bytes)
         case Form.Instant => statement.setObject(at, time.atOffset(ZoneOffset.UTC))
         case Form.WallTime => statement.setObject(at, time)
+        // SQLite's driver stores its ISO text
+        case Form.Day => statement.setObject(at, LocalDate.parse(value, ISO_DAY))
         // Untyped, so that PostgreSQL takes the text for the column's own type
         case Form.Json => statement.setObject(at, value, Types.OTHER)
         case Form.Vector =>

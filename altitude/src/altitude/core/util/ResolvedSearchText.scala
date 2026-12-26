@@ -9,8 +9,9 @@ enum SearchSource(val relevance: Int, val feature: Option[Feature] = None):
   case Category extends SearchSource(3, Some(Feature.Locations))
   case Folder extends SearchSource(2, Some(Feature.Folders))
   case Album extends SearchSource(2, Some(Feature.Albums))
+  case Preset extends SearchSource(2)
 
-  /** The asset's own Search document: its file name and user metadata values */
+  /** The asset's own Search document: the words of its file name and of its own values */
   case Document extends SearchSource(1)
 
 object SearchSource:

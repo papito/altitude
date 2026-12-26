@@ -51,7 +51,7 @@ Beside the row, in other tables:
 | `recoverable_membership` | The albums and Locations that its removal took it out of, and those of each asset in the Trash (`docs/library-operations.md`) | With the asset, or with the album or Location, so a return or a restore puts back those still there. The Undo of an album's or a Location's delete adds the row again (`MembershipDao.keepAssets`) |
 | `recoverable_cover` | Each cover moved off one of its Faces: the Person, the Face, and the cover they were given or none; and those of each asset in the Trash (`docs/faces.md`) | When it comes back or leaves the Trash; with the Person or either Face |
 
-Its Faces are recycled with it and stay, with their people, and so do its Edit, metadata values and Search document,
+Its Faces are recycled with it and stay, with their people, and so do its Edit and Search document,
 and its Preview, edited images and face images in the store, until the purge queue takes it.
 
 - **The flag and its `recoverable_asset` row are written together.** A removal sets one (`AssetDao.setRemoved`, with
@@ -77,6 +77,8 @@ reading it asks `AssetService.requireNotMarkedForPurging`. The work that goes on
 | The daily job's repair of covers | Locks them so, and moves covers off their Faces |
 | An account write | Rewrites the owner and importer record of every asset of the account (`reassignOwner`, `rewriteImporterRecords`) |
 | A merge of people | Moves its Faces to the destination with the Person's others, as for a Face in the Trash |
+| A delete of a Custom field or a Preset (`CustomFieldService.delete`, `deletePreset`) | Counts it among the assets that the delete is confirmed for, locks it with them (`lockInAnyState`) and deletes its values, which would come back with it |
+| Presets turned on or off for a Custom field (`CustomFieldService.turnPresetsOn`, `turnPresetsOff`) | Locks it so, and has its values name their Presets, or hold them as its own. A Preset that it has is not among the unused ones, which have to be confirmed to turn Presets off |
 
 The purge queue leaves one alone: neither a start nor the daily job queues it (`getPurgePending`), its first stage
 drops it before a cover moves or a file goes, and its last locks no row of one (`lockPurged`).

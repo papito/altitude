@@ -22,10 +22,10 @@ import altitude.core.dao.sql.DynamicFilter
 import altitude.core.dao.sql.tables.AlbumAssetRow
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
+import altitude.core.dao.sql.tables.CustomFieldValueRow
 import altitude.core.dao.sql.tables.FaceRow
 import altitude.core.dao.sql.tables.LocationAssetRow
 import altitude.core.dao.sql.tables.LocationRow
-import altitude.core.dao.sql.tables.MetadataParameterRow
 import altitude.core.dao.sql.tables.PersonRow
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
@@ -36,7 +36,6 @@ import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.DescribedPart
 import altitude.core.util.DescribeRanking
-import altitude.core.util.NameKey
 import altitude.core.util.PeopleMatch
 import altitude.core.util.ResolvedSearchGroup
 import altitude.core.util.ResolvedSearchTerm
@@ -103,7 +102,6 @@ object SearchQueries:
         asset => importedFilter(engine, asset, query.importedRange.get, ZoneId.systemDefault))
       .filterIf(query.folderIds.nonEmpty)(asset => folderFilter(engine, asset, query.folderIds))
       .filterIf(query.isText)(asset => textFilter(engine, asset, query.requireResolvedText))
-      .filterIf(query.hasMetadataFilters)(asset => metadataFilter(engine, asset, query, repositoryId))
       .filterIf(query.personIds.nonEmpty)(asset => peopleFilter(engine, asset, query.personIds, query.peopleMatch))
       .filterIf(query.albumIds.nonEmpty)(asset => albumFilter(engine, asset, query.albumIds))
       .filterIf(query.locationIds.nonEmpty)(asset => locationFilter(engine, asset, query.locationIds))
@@ -1319,7 +1317,7 @@ object SearchQueries:
   /** The asset columns a page selects, in [[AssetRow]]'s order, so a row reads back positionally */
   private val assetColumns: SqlStr = SqlStr.raw(AssetRow.columnList())
 
-  /** [[assetColumns]] with the bulky metadata JSON read as NULL, for a page that shows neither (a Describe search's) */
+  /** [[assetColumns]] with the bulky metadata JSON read as NULL, for a page that does not show it (a Describe search's) */
   private val assetColumnsWithoutBulkyMetadata: SqlStr = SqlStr.raw(AssetRow.columnList(BulkyMetadata.AsNull))
 
   /**
@@ -1353,15 +1351,15 @@ object SearchQueries:
   private def sourceRelation(engine: SearchDialect, source: TextSource, repositoryId: Option[String]): SqlStr =
     import engine.dialect.*
 
-    def inSet(column: Expr[String]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
+    def inSet(column: Expr[?]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
 
     val relation = source.source match
       case SearchSource.Person => FaceRow.select.filter(face => inSet(face.personId)).map(_.assetId)
       case SearchSource.Location | SearchSource.Category =>
         LocationAssetRow.select.filter(link => inSet(link.locationId)).map(_.assetId)
-      case SearchSource.Folder =>
-        AssetRow.select.filter(asset => Columns.isInSet(asset.folderId, source.ids, engine.dialect)).map(_.id)
+      case SearchSource.Folder => AssetRow.select.filter(asset => inSet(asset.folderId)).map(_.id)
       case SearchSource.Album => AlbumAssetRow.select.filter(link => inSet(link.albumId)).map(_.assetId)
+      case SearchSource.Preset => CustomFieldValueRow.select.filter(held => inSet(held.presetId)).map(_.assetId)
       case SearchSource.Document =>
         SearchDocumentRow.select
           .filter(document => engine.textMatch(document, source.term.term))
@@ -1388,7 +1386,7 @@ object SearchQueries:
   private def isIn(engine: SearchDialect, asset: AssetRow[Expr], text: ResolvedSearchText, source: TextSource): Expr[Boolean] =
     import engine.dialect.*
 
-    def inSet(column: Expr[String]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
+    def inSet(column: Expr[?]): Expr[Boolean] = Columns.isInSet(column, source.ids, engine.dialect)
 
     if source.isAssetColumn then inFolders(engine, asset, source.ids)
     else if text.candidates.isEmpty then
@@ -1401,6 +1399,8 @@ object SearchQueries:
           LocationAssetRow.select.filter(link => (link.assetId `=` asset.id) && inSet(link.locationId)).map(_.assetId).nonEmpty
         case SearchSource.Album =>
           AlbumAssetRow.select.filter(link => (link.assetId `=` asset.id) && inSet(link.albumId)).map(_.assetId).nonEmpty
+        case SearchSource.Preset =>
+          CustomFieldValueRow.select.filter(held => (held.assetId `=` asset.id) && inSet(held.presetId)).map(_.assetId).nonEmpty
         case SearchSource.Document =>
           SearchDocumentRow.select
             .filter(document => (document.assetId `=` asset.id) && engine.textMatch(document, source.term.term))
@@ -1459,46 +1459,6 @@ object SearchQueries:
       }
 
     text.groups.zipWithIndex.flatMap(score).reduceOption(_ + _).getOrElse(Expr(0))
-
-  /**
-   * Assets carrying every requested metadata value. A `metadata_parameter` row holds one value, so the filters are OR-ed and an
-   * asset's surviving rows must number as many as the filters.
-   */
-  private def metadataFilter(
-      engine: SearchDialect,
-      asset: AssetRow[Expr],
-      query: SearchQuery,
-      repositoryId: String): Expr[Boolean] =
-    import engine.dialect.*
-
-    MetadataParameterRow.select
-      .filter {
-        parameter =>
-          val values = query.metadataFilters.toList.map((fieldId, value) => valueMatch(engine, parameter, fieldId, value))
-          (parameter.repositoryId `=` repositoryId) && values.reduce(_ || _)
-      }
-      .groupBy(_.assetId)(_.size)
-      .filter(_._2 >= query.metadataFilters.size)
-      .map(_._1)
-      .contains(asset.id)
-
-  /**
-   * One metadata filter, against the column of the value's type (a keyword field searched by number matches nothing). A keyword
-   * is compared under its name key, as `field_value_kw` holds it, so it matches in any case or Unicode form.
-   */
-  private def valueMatch(
-      engine: SearchDialect,
-      parameter: MetadataParameterRow[Expr],
-      fieldId: String,
-      value: SearchQuery.MetadataValue): Expr[Boolean] =
-    import engine.dialect.*
-
-    val (column, compared) = value match
-      case keyword: String => (parameter.fieldValueKw, NameKey.of(keyword))
-      case flag: Boolean => (parameter.fieldValueBool, flag)
-      case number: (Int | Long | Double) => (parameter.fieldValueNum, number)
-
-    (parameter.fieldId `=` fieldId) && Columns.equalTo(column, compared, engine.dialect)
 
   /** Assets in any of the given folders themselves; a subtree is the caller's to expand */
   private def folderFilter(engine: SearchDialect, asset: AssetRow[Expr], folderIds: Set[String]): Expr[Boolean] =

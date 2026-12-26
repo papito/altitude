@@ -54,6 +54,21 @@ class ContentImportedMeanwhileException extends IllegalOperationException(Const.
  */
 class UndoGoneException extends IllegalOperationException(Const.Msg.Err.UNDO_GONE)
 
+/**
+ * A change of a Custom field that reaches all its values, or all those of one Preset, was refused: the assets that have one are
+ * not those that the caller confirmed, or have changed while it waited for them. `assetCount` is how many have one now
+ * (`CustomFieldService.countAssets`). Not a case class: a case class cannot extend another.
+ */
+class FieldAssetsChangedException(val assetCount: Int)
+  extends IllegalOperationException(Const.Msg.Err.FIELD_ASSETS_CHANGED.format(Util.count(assetCount)))
+
+/**
+ * Presets of a Custom field were not turned off: `unusedCount`, the number of its Presets that no asset has now, is not the one
+ * that the caller confirmed (`CustomFieldService.countUnusedPresets`). Not a case class: a case class cannot extend another.
+ */
+class UnusedPresetsChangedException(val unusedCount: Int)
+  extends IllegalOperationException(Const.Msg.Err.UNUSED_PRESETS_CHANGED.format(Util.count(unusedCount)))
+
 /** Setup of an instance that a Setup has already set up (`SystemService.initializeSystem`) */
 case class AlreadyInitializedException() extends Exception(Const.Msg.Err.ALREADY_INITIALIZED)
 

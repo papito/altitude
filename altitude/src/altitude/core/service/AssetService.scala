@@ -118,7 +118,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       val renamed = asset.copy(fileName = newFilename, folderId = folderId.getOrElse(asset.folderId))
 
       // The Search document holds the words of the file name
-      app.service.search.reindexAsset(renamed)
+      app.service.search.indexAsset(assetId)
       renamed
     }
 
@@ -470,6 +470,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         NotFoundException.Row.Asset,
         s"Asset [$id] not found: it is marked for purging"
       )
+
+  /** Fails with NotFoundException when an ID is no asset of the context repository, a Recoverable asset's included */
+  def requireAssets(assetIds: Set[String]): Unit =
+    val unknown = assetIds -- txManager.asReadOnly(dao.getByIds(assetIds)).map(_.persistedId)
+    if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
 
   // The `getAssetsTo*` reads below lock the rows a library operation may change for the caller's transaction, so each is a write
 

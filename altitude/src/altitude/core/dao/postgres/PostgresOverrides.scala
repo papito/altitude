@@ -95,6 +95,8 @@ trait PostgresOverrides:
   override protected def advisoryLock(key: String): Unit =
     manyBySqlQuery("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", List(key)): Unit
 
+  override protected def gatherStatistics(table: String): Unit = updateByBySql(s"ANALYZE $table", Nil): Unit
+
   override protected val inIdSet: String = "= ANY(?)"
 
   // varchar[] rather than text[]: against a CHAR(36) column it is the array that is cast, and the column's index is used

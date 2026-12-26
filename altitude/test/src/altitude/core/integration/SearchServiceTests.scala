@@ -42,77 +42,8 @@ import altitude.core.util.*
 @DoNotDiscover class SearchServiceTests(override val testApp: Altitude)
   extends IntegrationTestCore
   with SearchPlans
-  with TextSearchPaths {
-
-  test("Search terms find matching indexed assets") {
-
-    /**
-     * Setup:
-     *
-     * Two assets with values in two KEYWORD fields and a TEXT field; only "Teri Hatcher" is in both "cast" fields.
-     *
-     * Assertions:
-     *
-     * Search text finds an asset by its metadata values: a name in one cast finds one asset, the shared name finds both.
-     *
-     * Edge cases:
-     *
-     * An upper-case term ("TERI") matches.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "keywords", fieldType = FieldType.KEYWORD))
-
-    val field2 = testApp.service.metadata.addField(UserMetadataField(name = "quotes", fieldType = FieldType.TEXT))
-
-    val field3 = testApp.service.metadata.addField(UserMetadataField(name = "cast", fieldType = FieldType.KEYWORD))
-
-    var data = Map[String, Set[String]](
-      field1.persistedId -> Set("picture", "man", "office", "monday", "how is this my life?"),
-      field2.persistedId -> Set(
-        """
-          We have blueberry, raspberry, ginseng, sleepy time, green tea,
-          green tea with lemon, green tea with lemon and honey, liver disaster,
-          ginger with honey, ginger without honey, vanilla almond, white truffel,
-          blueberry chamomile, vanilla walnut, constant comment and... earl grey.
-          """,
-        """
-          Ok this next song goes out to the guy who keeps yelling from the balcony.
-          It's called "We Hate You, Please Die."
-          """,
-        """
-          I partake not in the meat, nor the breast milk, nor the ovum, of any creature, with a face.
-          """
-      ),
-      field3.persistedId -> Set("Lindsay Lohan", "Conan O'Brien", "Teri Hatcher", "Sam Rockwell")
-    )
-
-    testContext.persistAsset(metadata = UserMetadata(data))
-
-    data = Map[String, Set[String]](
-      field1.persistedId -> Set("tree", "shoe", "desert", "California"),
-      field2.persistedId -> Set(
-        """
-          “If I ever start referring to these as the best years of my life — remind me to kill myself.”
-          """,
-        """
-          George Washington was in a cult, and that cult was into aliens, man.
-          """,
-        """
-          I’d like to stop thinking of the present as some minor, insignificant preamble to something else.
-          """
-      ),
-      field3.persistedId -> Set("Keanu Reeves", "Sandra Bullock", "Dennis Hopper", "Teri Hatcher")
-    )
-
-    testContext.persistAsset(metadata = UserMetadata(data))
-
-    var results: SearchResult = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("keanu")))
-    results.nonEmpty shouldBe true
-    results.total shouldBe Some(1)
-
-    results = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("TERI")))
-    results.nonEmpty shouldBe true
-    results.total shouldBe Some(2)
-  }
+  with TextSearchPaths
+  with CustomFields {
 
   test("Searching by the root folder ID includes triaged assets") {
 
@@ -951,196 +882,6 @@ import altitude.core.util.*
     groupedUncounted.nextCursor shouldBe groupedCounted.nextCursor
   }
 
-  test("Search finds assets by their metadata values") {
-
-    /**
-     * Setup:
-     *
-     * Two assets with several values in a KEYWORD, a NUMBER and a BOOL field; both hold the number 1 and the flag set.
-     *
-     * Assertions:
-     *
-     * Search text finds the one asset with a keyword, and filters on the flag and the number match both.
-     *
-     * Edge cases:
-     *
-     * A filter matches a value that is one of several the field holds.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "field 1", fieldType = FieldType.KEYWORD))
-
-    val field2 = testApp.service.metadata.addField(UserMetadataField(name = "field 2", fieldType = FieldType.NUMBER))
-
-    val field3 = testApp.service.metadata.addField(UserMetadataField(name = "field 3", fieldType = FieldType.BOOL))
-
-    var data = Map[String, Set[String]](
-      field1.persistedId -> Set("one", "two", "three"),
-      field2.persistedId -> Set("1", "2", "3.002", "14.1", "1.25", "123456789"),
-      field3.persistedId -> Set("true"))
-    testContext.persistAsset(metadata = UserMetadata(data))
-
-    data = Map[String, Set[String]](
-      field1.persistedId -> Set("six", "seven"),
-      field2.persistedId -> Set("5", "1001", "1"),
-      field3.persistedId -> Set("true"))
-    testContext.persistAsset(metadata = UserMetadata(data))
-
-    var results = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("one")))
-    results.total shouldBe Some(1)
-
-    results = search(
-      new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field3.persistedId -> true, field2.persistedId -> 1))
-    )
-    results.total shouldBe Some(2)
-  }
-
-  test("A BOOL value given in any accepted form is indexed, and a filter on the flag finds it") {
-
-    /**
-     * Setup:
-     *
-     * A BOOL field: an asset imported with "1", one given "TRUE" afterwards, and one given "0" afterwards.
-     *
-     * Assertions:
-     *
-     * Each form is indexed as the boolean it stands for, so a filter by true finds the first two and by false the third. A value
-     * reads back as it was given.
-     */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = "flagged", fieldType = FieldType.BOOL))
-
-    val imported: Asset = testContext.persistAsset(metadata = UserMetadata(Map(field.persistedId -> Set("1"))))
-    val upper: Asset = testContext.persistAsset()
-    testApp.service.metadata.addMetadataValue(upper.persistedId, field.persistedId, "TRUE")
-    val zero: Asset = testContext.persistAsset()
-    testApp.service.metadata.addMetadataValue(zero.persistedId, field.persistedId, "0")
-
-    def flagged(flag: Boolean): Set[String] =
-      search(new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field.persistedId -> flag))).records
-        .map(_.persistedId)
-        .toSet
-
-    flagged(true) shouldBe Set(imported.persistedId, upper.persistedId)
-    flagged(false) shouldBe Set(zero.persistedId)
-    testApp.service.metadata.getMetadata(zero.persistedId)(field.persistedId).map(_.value) shouldBe Set("0")
-  }
-
-  test("A metadata filter with the wrong field type finds no assets") {
-
-    /**
-     * Setup:
-     *
-     * A single asset with "one" in a KEYWORD field and "1" in a NUMBER field.
-     *
-     * Assertions:
-     *
-     * A filter comparing the KEYWORD field to the integer 1 matches nothing rather than failing.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "field 1", fieldType = FieldType.KEYWORD))
-
-    val field2 = testApp.service.metadata.addField(UserMetadataField(name = "field 2", fieldType = FieldType.NUMBER))
-
-    val data = Map[String, Set[String]](
-      field1.persistedId -> Set("one"),
-      field2.persistedId -> Set("1")
-    )
-    testContext.persistAsset(metadata = UserMetadata(data))
-
-    val results = search(
-      new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field1.persistedId -> 1))
-    )
-    results.total shouldBe Some(0)
-  }
-
-  test("A keyword filter finds its value in another case, canonical form or compatibility form") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field: one asset holds "Straße", "Café" with a combining accent, and "Summer"; another holds "Strand".
-     *
-     * Assertions:
-     *
-     * "STRASSE" (case fold), "café" with a precomposed "é" (canonical form) and "ＳUMMER" with a full-width "S" (compatibility
-     * form) each find the first asset alone.
-     */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = "field 1", fieldType = FieldType.KEYWORD))
-
-    val asset: Asset = testContext.persistAsset()
-    List("Straße", "Café", "Summer").foreach {
-      value => testApp.service.metadata.addMetadataValue(asset.persistedId, fieldId = field.persistedId, newValue = value)
-    }
-    val other: Asset = testContext.persistAsset()
-    testApp.service.metadata.addMetadataValue(other.persistedId, fieldId = field.persistedId, newValue = "Strand")
-
-    List("STRASSE", "café", "ＳUMMER").foreach {
-      filter =>
-        withClue(s"[$filter]: ") {
-          val results = search(new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field.persistedId -> filter)))
-          results.records.map(_.persistedId) shouldBe List(asset.persistedId)
-        }
-    }
-  }
-
-  test("Updating and removing metadata values updates the search index") {
-
-    /**
-     * Setup:
-     *
-     * An asset with the KEYWORD value "one" and the NUMBER value 3.
-     *
-     * Assertions:
-     *
-     * Search text and filters follow the keyword value as it is added and updated, and stop finding the asset once it is removed.
-     */
-    val field1 = testApp.service.metadata.addField(UserMetadataField(name = "field 1", fieldType = FieldType.KEYWORD))
-
-    val field2 = testApp.service.metadata.addField(UserMetadataField(name = "field 2", fieldType = FieldType.NUMBER))
-
-    val asset1: Asset = testContext.persistAsset()
-
-    testApp.service.metadata.addMetadataValue(asset1.persistedId, fieldId = field1.persistedId, newValue = "one")
-    // The field's only value
-    val metadata: UserMetadata = testApp.service.metadata.getMetadata(asset1.persistedId)
-    val mdVal = metadata(field1.persistedId).head
-
-    testApp.service.metadata.addMetadataValue(asset1.persistedId, fieldId = field2.persistedId, newValue = 3)
-
-    var results = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("one")))
-    results.total shouldBe Some(1)
-
-    results = search(
-      new SearchQuery(
-        rpp = PAGE_SIZE,
-        metadataFilters = Map(
-          field1.persistedId -> "one",
-          field2.persistedId -> 3
-        )
-      )
-    )
-    results.records.length shouldBe 1
-    results.total shouldBe Some(1)
-
-    testApp.service.metadata.updateMetadataValue(asset1.persistedId, mdVal.persistedId, "newone")
-    results = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("newone")))
-    results.total shouldBe Some(1)
-
-    results = search(
-      new SearchQuery(
-        rpp = PAGE_SIZE,
-        metadataFilters = Map(
-          field1.persistedId -> "newone",
-          field2.persistedId -> 3
-        )
-      )
-    )
-    results.records.length shouldBe 1
-    results.total shouldBe Some(1)
-
-    testApp.service.metadata.deleteMetadataValue(assetId = asset1.persistedId, valueId = mdVal.persistedId)
-
-    results = search(new SearchQuery(rpp = PAGE_SIZE, text = Some("newone")))
-    results.isEmpty shouldBe true
-  }
-
   test("Dangling assets are excluded from search") {
 
     /**
@@ -1265,96 +1006,6 @@ import altitude.core.util.*
     search(new SearchQuery(rpp = PAGE_SIZE, text = Some("lake"))).total shouldBe Some(1)
   }
 
-  test("Editing metadata rewrites the Search document") {
-
-    /**
-     * Setup:
-     *
-     * An asset "beach.jpg" and a KEYWORD field "place" whose value is added, updated and deleted.
-     *
-     * Assertions:
-     *
-     * After each edit the document body is the file name's words followed by the current value's, if any.
-     */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = "place", fieldType = FieldType.KEYWORD))
-    val asset = importAsset("beach.jpg")
-
-    testApp.service.metadata.addMetadataValue(asset.persistedId, fieldId = field.persistedId, newValue = "Golden-Gate")
-    documentBody(asset) shouldBe Some("beach jpg golden gate")
-
-    val value = testApp.service.metadata.getMetadata(asset.persistedId)(field.persistedId).head
-    testApp.service.metadata.updateMetadataValue(asset.persistedId, value.persistedId, "Bay Bridge")
-    documentBody(asset) shouldBe Some("beach jpg bay bridge")
-
-    testApp.service.metadata.deleteMetadataValue(assetId = asset.persistedId, valueId = value.persistedId)
-    documentBody(asset) shouldBe Some("beach jpg")
-  }
-
-  test("A TEXT value added to an asset is found by the next search") {
-
-    /**
-     * Setup:
-     *
-     * Two assets and a TEXT field "notes"; one asset gets the value "The tide comes in" after import.
-     *
-     * Assertions:
-     *
-     * The next search finds that asset by a word of the value, and the TEXT value writes no metadata parameter.
-     */
-    val notes = testApp.service.metadata.addField(UserMetadataField(name = "notes", fieldType = FieldType.TEXT))
-    val asset = importAsset("one.jpg")
-    importAsset("two.jpg")
-
-    testApp.service.metadata.addMetadataValue(asset.persistedId, fieldId = notes.persistedId, newValue = "The tide comes in")
-
-    found("tide") shouldBe Set(asset.persistedId)
-    parameterFields(asset) shouldBe List()
-  }
-
-  test("Imported and reindexed assets store metadata parameters only for faceted values and match all those filters") {
-
-    /**
-     * Setup:
-     *
-     * An asset imported with values in KEYWORD (two), NUMBER, BOOL, TEXT and DATETIME fields, and an asset without metadata.
-     *
-     * Assertions:
-     *
-     * Only the KEYWORD, NUMBER and BOOL values get metadata parameter rows, one per value, yet every value finds the asset: TEXT
-     * and DATETIME through Search text, the faceted ones through filters. The same holds after a rename reindexes the asset.
-     */
-    def addField(name: String, fieldType: FieldType): String =
-      testApp.service.metadata.addField(UserMetadataField(name = name, fieldType = fieldType)).persistedId
-
-    val keywords = addField("keywords", FieldType.KEYWORD)
-    val count = addField("count", FieldType.NUMBER)
-    val isFlagged = addField("flagged", FieldType.BOOL)
-    val notes = addField("notes", FieldType.TEXT)
-    val shotAt = addField("shot at", FieldType.DATETIME)
-    val metadata = Map(
-      keywords -> Set("harbor", "boats"),
-      count -> Set("3"),
-      isFlagged -> Set("true"),
-      notes -> Set("The tide comes in"),
-      shotAt -> Set("2024-05-01 10:00"))
-    val asset = importAsset("one.jpg", metadata = UserMetadata(metadata))
-    importAsset("two.jpg")
-
-    def isIndexed(): Unit = {
-      parameterFields(asset) shouldBe List(keywords, keywords, count, isFlagged).sorted
-      found("tide") shouldBe Set(asset.persistedId)
-      found("2024") shouldBe Set(asset.persistedId)
-      found("harbor") shouldBe Set(asset.persistedId)
-      val filters = Map[String, SearchQuery.MetadataValue](keywords -> "boats", count -> 3, isFlagged -> true)
-      search(new SearchQuery(rpp = PAGE_SIZE, metadataFilters = filters)).records.map(_.persistedId) shouldBe
-        List(asset.persistedId)
-    }
-
-    isIndexed()
-    testApp.service.asset.rename(asset.persistedId, "renamed.jpg")
-    isIndexed()
-  }
-
   test("Recycling an asset keeps its Search document") {
 
     /**
@@ -1411,16 +1062,16 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * An imported asset "beach.jpg", reindexed as it is and then with a new file name.
+     * An imported asset "beach.jpg", reindexed as it is and then renamed to "lake.jpg".
      *
      * Assertions:
      *
      * Reindexing the unchanged asset writes no row of `search_document`, while the new name writes one and updates the body.
      */
-    val asset: Asset = testApp.service.asset.getById(importAsset("beach.jpg").persistedId)
+    val asset = importAsset("beach.jpg")
 
-    documentRowsWrittenBy(testApp.service.search.reindexAsset(asset)) shouldBe 0
-    documentRowsWrittenBy(testApp.service.search.reindexAsset(asset.copy(fileName = "lake.jpg"))) should be > 0L
+    documentRowsWrittenBy(testApp.service.search.indexAsset(asset.persistedId)) shouldBe 0
+    documentRowsWrittenBy(testApp.service.asset.rename(asset.persistedId, "lake.jpg")) should be > 0L
     documentBody(asset) shouldBe Some("lake jpg")
   }
 
@@ -1827,12 +1478,12 @@ import altitude.core.util.*
     plans.foreach(peopleReadByKeyOrLibrary)
   }
 
-  test("Asset-leading indexes locate an asset's Faces, Search document and metadata parameters") {
+  test("Asset-leading indexes locate an asset's Faces and Search document") {
 
     /**
      * Setup:
      *
-     * One imported asset, and a lookup by its ID in each of `face`, `search_document` and `metadata_parameter`.
+     * One imported asset, and a lookup by its ID in each of `face` and `search_document`.
      *
      * Assertions:
      *
@@ -1847,10 +1498,7 @@ import altitude.core.util.*
     val asset = importAsset("beach.jpg")
 
     for (
-      (table, index) <- List(
-        "face" -> (if (isPostgres) "face_01" else "face_0[14]"),
-        "search_document" -> "search_document_01",
-        "metadata_parameter" -> "metadata_parameter_01")
+      (table, index) <- List("face" -> (if (isPostgres) "face_01" else "face_0[14]"), "search_document" -> "search_document_01")
     ) {
       val plan = lookupPlanOf(sql"SELECT asset_id FROM ${SqlStr.raw(table)} WHERE asset_id = ${asset.persistedId}")
       val seek =
@@ -2028,21 +1676,79 @@ import altitude.core.util.*
     reads(searchPlan, "face", if (isPostgres) "face_01" else "face_04")
   }
 
-  /** Three assets whose file names and "place" metadata values share words in different orders */
-  private def fixtureForText: Object { val beach: String; val lake: String; val dog: String } = new {
-    private val place = testApp.service.metadata.addField(UserMetadataField(name = "place", fieldType = FieldType.KEYWORD))
+  test("Both paths of the Search text read the Presets of assets through their indexes alone", SkipCi) {
 
-    private def add(fileName: String, placeValue: String): String =
-      val asset = importAsset(fileName)
-      testApp.service.metadata.addMetadataValue(asset.persistedId, fieldId = place.persistedId, newValue = placeValue)
-      asset.persistedId
+    /**
+     * Setup:
+     *
+     * The asset "beach.jpg" and 5,000 copies of it that have no Search document, in a Library with five Custom fields of ten
+     * Presets. Each copy has one Preset of every field. "beach calm" is resolved twice: with "beach.jpg" as its one candidate,
+     * and with none.
+     *
+     * Assertions:
+     *
+     * The probe and the broad path read the assets of the Preset calm through the index that leads with the Preset. The selective
+     * path looks its candidate up through the index that leads with the asset. None of them reads the table.
+     *
+     * Edge cases:
+     *
+     * The assets, the fields and the Presets are many, since the planner's choice between the indexes depends on each number.
+     */
+    val template = importAsset("beach.jpg")
+    for (field <- 1 to 5) {
+      val presets = "calm" +: (2 to 10).map(preset => s"other $preset")
+      testContext.addFieldWithPresets(s"Field $field", CustomFieldType.Keyword, isMultiple = true, presets*)
+    }
+    val repositoryId = RequestContext.getRepository.persistedId
+    val query = new SearchQuery(text = Some("beach calm"), params = browsingView)
+    def resolved(probeLimit: Int) = testApp.service.search.resolveText(query.textExpression.value, probeLimit)
+    def seed(): Unit = {
+      seedCopies(template.persistedId, copies = 5000, folders = 500)
+      update(
+        """INSERT INTO custom_field_value (repository_id, asset_id, field_id, preset_id)
+          |SELECT asset.repository_id, asset.id, preset.field_id, preset.id
+          |  FROM asset JOIN custom_field_preset preset ON preset.repository_id = asset.repository_id
+          |                                            AND CAST(preset.position AS CHAR(1)) = substr(asset.id, 36, 1)
+          | WHERE asset.repository_id = ? AND asset.id NOT LIKE '%-%'""".stripMargin,
+        repositoryId
+      )
+    }
 
-    val beach: String = add("IMG_1234-beachSunset.jpg", "Golden Gate")
-    val lake: String = add("IMG_1299-mountainLake.jpg", "Bay Bridge")
-    val dog: String = add("sunsetBeach.png", "Golden Retriever")
+    atScale(seed()) {
+      val selective = resolved(probeLimit = 1)
+      val broad = resolved(probeLimit = 0)
+      selective.candidates shouldBe Some(Set(template.persistedId))
+      broad.candidates shouldBe None
+      def countOf(text: ResolvedSearchText): SqlStr =
+        SearchQueries.cappedCount(searchDialect, query.withResolvedText(text), repositoryId)
+
+      for (
+        (path, statement, index) <- List(
+          ("probe", SearchQueries.textProbe(searchDialect, broad, repositoryId, limit = 1).value, "custom_field_value_03"),
+          ("broad", countOf(broad), "custom_field_value_03"),
+          ("selective", countOf(selective), "custom_field_value_01")
+        )
+      ) {
+        val plan = indexOnlyPlanOf(statement, "custom_field_value")
+        val ofTable = (if (isPostgres) " on custom_field_value " else raw"(SEARCH|SCAN) custom_field_value\d* ").r
+        val covering = if (isPostgres) s"Index Only Scan using $index " else s"USING COVERING INDEX $index "
+        val reads = plan.linesIterator.filter(ofTable.findFirstIn(_).isDefined).toList
+        withClue(s"$path: $plan") {
+          reads shouldNot be(empty)
+          reads.filterNot(_.contains(covering)) shouldBe Nil
+        }
+      }
+    }
   }
 
-  test("Search text: every term must match, in the file name or in a metadata value") {
+  /** Three assets whose file names share words in different orders */
+  private def fixtureForText: Object { val beach: String; val lake: String; val dog: String } = new {
+    val beach: String = importAsset("IMG_1234-beachSunset Golden Gate.jpg").persistedId
+    val lake: String = importAsset("IMG_1299-mountainLake Bay Bridge.jpg").persistedId
+    val dog: String = importAsset("sunsetBeach Golden Retriever.png").persistedId
+  }
+
+  test("Search text: every term must match") {
 
     /**
      * Setup:
@@ -2051,7 +1757,7 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * An asset is found only when every term matches it, each in either its file name or its place value.
+     * An asset is found only when every term matches its file name, in any order.
      */
     val f = fixtureForText
 
@@ -2108,7 +1814,7 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * A phrase matches its words whole, consecutively and in the order typed, in the file name or in a metadata value.
+     * A phrase matches its words whole, consecutively and in the order typed.
      *
      * Edge cases:
      *
@@ -2314,8 +2020,8 @@ import altitude.core.util.*
     testApp.service.person.merge(dest = testApp.service.person.getById(alice.persistedId), source = bob)
     found("alicia") shouldBe Set(withAlice.persistedId, withBob.persistedId)
     found("bob") shouldBe Set()
-    personHits("bob") shouldBe Set()
-    personHits("alicia") shouldBe Set(alice.persistedId)
+    hitsOf(SearchSource.Person, "bob") shouldBe Set()
+    hitsOf(SearchSource.Person, "alicia") shouldBe Set(alice.persistedId)
   }
 
   test("A Location name finds its assets, and a Category name finds assets from its Locations") {
@@ -2507,6 +2213,344 @@ import altitude.core.util.*
 
     testApp.service.album.delete(album.persistedId)
     found("winter") shouldBe Set()
+  }
+
+  test("Search text finds keyword, text and URL values, and no date, number, boolean or scheme") {
+
+    /**
+     * Setup:
+     *
+     * A Custom field of each type with an asset that has a value in it. A type that can have Presets has two such fields: the
+     * value is a Preset in one, and the asset's own in the other.
+     *
+     * Assertions:
+     *
+     * A keyword, a text and a URL find their assets by a word, a prefix and a phrase, whatever the letter case and accents. The
+     * other values find nothing.
+     *
+     * Edge cases:
+     *
+     * A URL is found by its whole address, quoted or not, while its scheme alone finds nothing. A quoted phrase must end in a
+     * whole word.
+     */
+    def assetsWith(fieldType: CustomFieldType, value: String): Set[String] = {
+      val own = fields.add(s"Own ${fieldType.dbValue}", fieldType).persistedId
+      val ofPresets = Option.when(fieldType.canHavePresets)(
+        testContext.addFieldWithPresets(s"Preset ${fieldType.dbValue}", fieldType, fieldType.isMultipleByDefault, value))
+      (own :: ofPresets.toList).map {
+        fieldId =>
+          val asset = insertNamed("one.jpg")
+          values.add(Set(asset), fieldId, Seq(value)) shouldBe 1
+          asset
+      }.toSet
+    }
+    val keywords = assetsWith(CustomFieldType.Keyword, "Golden Café hour")
+    val urls = assetsWith(CustomFieldType.Url, "HTTPS://www.example.com/summer-shoot")
+    val texts = assetsWith(CustomFieldType.Text, "Shot before dawn.\nNaïve light!")
+    assetsWith(CustomFieldType.Date, "2024-06-15")
+    assetsWith(CustomFieldType.Number, "4711")
+    assetsWith(CustomFieldType.Boolean, "true")
+
+    for (
+      (expected, typed) <- List(
+        keywords -> List("cafe", "GOLD", "\"golden cafe\"", "golden-caf"),
+        urls -> List(
+          "example",
+          "summ",
+          "\"example com summer\"",
+          "www.example.com/summer-shoot",
+          "https://www.example.com/summer-shoot",
+          "\"HTTP://www.example.com/summer\""),
+        texts -> List("dawn", "NAI", "\"dawn naive\"", "dawn-nai"),
+        Set.empty[String] -> List("\"golden caf\"", "2024", "06", "4711", "true", "http", "https")
+      );
+      text <- typed
+    ) withClue(s"$text: ")(found(text) shouldBe expected)
+  }
+
+  test("A phrase does not run from the file name into a value, or from one value into the next") {
+
+    /**
+     * Setup:
+     *
+     * The asset "beach.jpg" with the keywords "calm sea" and "wild wind" of its own.
+     *
+     * Assertions:
+     *
+     * A phrase within the file name or within one keyword finds the asset. One that would start in one of them and end in another
+     * finds nothing, in whatever order the document holds them.
+     */
+    val asset = insertNamed("beach.jpg")
+    values.add(Set(asset), fields.add("Keywords", CustomFieldType.Keyword).persistedId, Seq("calm sea", "wild wind"))
+
+    for (text <- List("\"beach jpg\"", "\"calm sea\"", "\"wild wind\"")) withClue(s"$text: ")(found(text) shouldBe Set(asset))
+    for (text <- List("\"jpg calm\"", "\"jpg wild\"", "\"sea wild\"", "\"wind calm\"", "jpg-ca", "sea-wi"))
+      withClue(s"$text: ")(found(text) shouldBe Set())
+  }
+
+  test("A value is found however long its words are, and an asset with very many values is found by its file name") {
+
+    /**
+     * Setup:
+     *
+     * An asset whose text is one word of 10,000 letters, the longest that a text can be. Another asset with 900 keywords of one
+     * long Korean word each: together more than the 1 MB that PostgreSQL can index of one Search document.
+     *
+     * Assertions:
+     *
+     * The long word finds its asset by its first letters and typed whole. The second asset is found by its file name.
+     */
+    val notes = fields.add("Notes", CustomFieldType.Text).persistedId
+    val keywords = fields.add("Keywords", CustomFieldType.Keyword).persistedId
+    val one = insertNamed("one.jpg")
+    val two = insertNamed("two.jpg")
+    val longWord = "calm" * 2500
+
+    values.add(Set(one), notes, Seq(longWord)) shouldBe 1
+    values.add(Set(two), keywords, (0 until 900).map(number => s"${('\uac00' + number).toChar}${"\ud55c" * 249}")) shouldBe 1
+
+    found("calmcalm") shouldBe Set(one)
+    found(longWord) shouldBe Set(one)
+    found("two") shouldBe Set(two)
+  }
+
+  test("The next search follows a value that is added, removed, replaced or cleared, and a deleted Preset or Custom field") {
+
+    /**
+     * Setup:
+     *
+     * Two assets, and two keyword fields: one with the Presets calm, wild and sad, and one without Presets. A third field takes
+     * one text.
+     *
+     * Assertions:
+     *
+     * Each value finds the assets that have it, and no longer finds one that it was removed or cleared from. A replaced text
+     * finds nothing. A deleted Preset finds nothing, and neither does a value in a deleted field.
+     *
+     * Edge cases:
+     *
+     * A field is deleted while an asset with a value in it is in the Trash. Once the asset is restored, the value does not find
+     * it.
+     */
+    val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm", "wild", "sad")
+    val free = fields.add("Free", CustomFieldType.Keyword).persistedId
+    val notes = fields.add("Notes", CustomFieldType.Text).persistedId
+    val calm = fields.getPresets(mood).head.persistedId
+    val one = insertNamed("one.jpg")
+    val two = insertNamed("two.jpg")
+
+    for ((fieldId, first, second, third) <- List((mood, "calm", "wild", "sad"), (free, "red", "green", "blue"))) {
+      values.add(Set(one, two), fieldId, Seq(first, second, third))
+      found(first) shouldBe Set(one, two)
+      values.remove(Set(one), fieldId, first)
+      found(first) shouldBe Set(two)
+      found(second) shouldBe Set(one, two)
+      values.clear(Set(one), fieldId)
+      found(second) shouldBe Set(two)
+    }
+    values.add(Set(one), notes, Seq("dawn"))
+    values.add(Set(one), notes, Seq("dusk"))
+    found("dawn") shouldBe Set()
+    found("dusk") shouldBe Set(one)
+
+    fields.deletePreset(mood, calm, confirmed = 1)
+    found("calm") shouldBe Set()
+    found("wild") shouldBe Set(two)
+    testApp.service.library.recycleAssets(Set(two))
+    fields.delete(mood, confirmed = 1)
+    fields.delete(free, confirmed = 1)
+    testApp.service.library.restoreRecycledAssets(Set(two))
+    found("two") shouldBe Set(two)
+    found("wild OR sad OR green OR blue") shouldBe Set()
+    found("dusk") shouldBe Set(one)
+  }
+
+  test("A renamed Preset is found by its new name alone, with no Search document written") {
+
+    /**
+     * Setup:
+     *
+     * An asset with the Preset calm, which is renamed to peaceful.
+     *
+     * Assertions:
+     *
+     * The next search finds the asset by peaceful and not by calm. The Search documents are as they were.
+     */
+    val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm")
+    val asset = insertNamed("one.jpg")
+    values.add(Set(asset), mood, Seq("calm"))
+    found("calm") shouldBe Set(asset)
+    def documents: List[String] = testContext.rowsOf(testContext.repository)("search_document")
+    val before = documents
+
+    fields.changePreset(mood, fields.getPresets(mood).head.persistedId, "peaceful")
+
+    found("calm") shouldBe Set()
+    found("peaceful") shouldBe Set(asset)
+    documents shouldBe before
+  }
+
+  test("Values are found as before once Presets are turned on, and once they are turned off again") {
+
+    /**
+     * Setup:
+     *
+     * The assets "one.jpg" and "two.jpg" with the keyword calm of their own, the second of them in the Trash while Presets are
+     * turned on and off.
+     *
+     * Assertions:
+     *
+     * After each change the keyword finds the asset that is not in the Trash, and after the restore both. While the keyword is a
+     * Preset, the Search documents hold the words of the file names alone.
+     *
+     * Edge cases:
+     *
+     * A Preset renamed while Presets are on is found by its new name once they are off, and not by the old one.
+     */
+    val mood = fields.add("Mood", CustomFieldType.Keyword).persistedId
+    val one = insertNamed("one.jpg")
+    val two = insertNamed("two.jpg")
+    values.add(Set(one, two), mood, Seq("calm"))
+    testApp.service.library.recycleAssets(Set(two))
+    def live(text: String): Set[String] = found(text) - two
+    live("calm") shouldBe Set(one)
+
+    fields.turnPresetsOn(mood)
+    live("calm") shouldBe Set(one)
+    List(one, two).flatMap(documentBody) shouldBe List("one jpg", "two jpg")
+    fields.turnPresetsOff(mood, confirmed = 0)
+    live("calm") shouldBe Set(one)
+
+    fields.turnPresetsOn(mood)
+    fields.changePreset(mood, fields.getPresets(mood).head.persistedId, "peaceful")
+    fields.turnPresetsOff(mood, confirmed = 0)
+    testApp.service.library.restoreRecycledAssets(Set(two))
+    found("calm") shouldBe Set()
+    found("peaceful") shouldBe Set(one, two)
+  }
+
+  test("An asset is still found by its values after it is renamed") {
+
+    /**
+     * Setup:
+     *
+     * The asset "beach.jpg" with the Preset calm and a text of its own, renamed to "lake.jpg".
+     *
+     * Assertions:
+     *
+     * The new name, the Preset and the text each find the asset. The old name does not.
+     */
+    val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm")
+    val asset = insertNamed("beach.jpg")
+    values.add(Set(asset), mood, Seq("calm"))
+    values.add(Set(asset), fields.add("Notes", CustomFieldType.Text).persistedId, Seq("before dawn"))
+
+    testApp.service.asset.rename(asset, "lake.jpg")
+
+    for (text <- List("lake", "calm", "dawn")) withClue(s"$text: ")(found(text) shouldBe Set(asset))
+    found("beach") shouldBe Set()
+  }
+
+  test("A term in the file name and one in a value find an asset together, and an excluded value leaves it out") {
+
+    /**
+     * Setup:
+     *
+     * The assets "beach.jpg" and "lake.jpg" with the Preset calm and the keyword windy of their own, and "beach2.jpg" with no
+     * value.
+     *
+     * Assertions:
+     *
+     * With either value, "beach" and the value find the one asset that both terms match. Excluding the value, with "beach" or
+     * alone, finds the asset without it.
+     */
+    val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm")
+    val weather = fields.add("Weather", CustomFieldType.Keyword).persistedId
+    val calmBeach = insertNamed("beach.jpg")
+    val plainBeach = insertNamed("beach2.jpg")
+    val calm = Set(calmBeach, insertNamed("lake.jpg"))
+    values.add(calm, mood, Seq("calm"))
+    values.add(calm, weather, Seq("windy"))
+
+    for (value <- List("calm", "windy")) {
+      found(s"beach $value") shouldBe Set(calmBeach)
+      found(s"beach -$value") shouldBe Set(plainBeach)
+      found(s"-$value") shouldBe Set(plainBeach)
+    }
+  }
+
+  test("Another Library's values find nothing") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries, each with an asset, a field Mood with a Preset that the asset has, and a keyword of the asset's own: calm
+     * and windy in the first, wild and rainy in the second.
+     *
+     * Assertions:
+     *
+     * In each Library its own values find its asset. The other Library's values find nothing, and the Search text does not
+     * resolve to its Preset.
+     */
+    def assetWith(preset: String, own: String): String = {
+      val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, preset)
+      val asset = insertNamed("one.jpg")
+      values.add(Set(asset), mood, Seq(preset))
+      values.add(Set(asset), fields.add("Weather", CustomFieldType.Keyword).persistedId, Seq(own))
+      asset
+    }
+    val home = RequestContext.getRepository
+    val here = assetWith("calm", "windy")
+    val other = testContext.persistRepository()
+    switchContextRepo(other)
+    val there = assetWith("wild", "rainy")
+
+    for (
+      (library, asset, own, foreign) <- List(
+        (home, here, List("calm", "windy"), List("wild", "rainy")),
+        (other, there, List("wild", "rainy"), List("calm", "windy")))
+    ) {
+      switchContextRepo(library)
+      own.foreach(found(_) shouldBe Set(asset))
+      foreign.foreach(found(_) shouldBe Set())
+      foreign.foreach(hitsOf(SearchSource.Preset, _) shouldBe Set())
+    }
+  }
+
+  test("A change of the values of many assets writes each one's Search document, in few statements", SkipCi) {
+
+    /**
+     * Setup:
+     *
+     * An asset and 3,000 copies of it, more than are written at a time, and a keyword field without Presets. All of it is in one
+     * transaction that is rolled back.
+     *
+     * Assertions:
+     *
+     * Once a keyword is added to all the assets, every Search document holds it. Once it is cleared or its field is deleted, none
+     * does. Turning Presets on takes it out of every document, and turning them off puts it back. None of these changes takes a
+     * statement for each asset.
+     */
+    val template = insertNamed("beach.jpg")
+    val mood = fields.add("Mood", CustomFieldType.Keyword).persistedId
+
+    atScale(seedCopies(template, copies = 3000, folders = 1)) {
+      val all =
+        query("SELECT id FROM asset WHERE repository_id = ?", testContext.repository.persistedId).map(_("id").toString).toSet
+      def written(change: => Any): Int = {
+        StatementCall.during(change).count(_.isRun) should be < 100
+        query(
+          "SELECT asset_id FROM search_document WHERE repository_id = ? AND body LIKE '% calm'",
+          testContext.repository.persistedId).size
+      }
+
+      written(values.add(all, mood, Seq("calm"))) shouldBe all.size
+      written(fields.turnPresetsOn(mood)) shouldBe 0
+      written(fields.turnPresetsOff(mood, confirmed = 0)) shouldBe all.size
+      written(values.clear(all, mood)) shouldBe 0
+      written(values.add(all, mood, Seq("calm"))) shouldBe all.size
+      written(fields.delete(mood, confirmed = all.size)) shouldBe 0
+    }
   }
 
   test("Search text finds nothing by the names of a Feature that is off") {
@@ -2776,8 +2820,8 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * Assets rank by their best source: a person, a Location, a Category, then a folder or an album alike, then the file name,
-     * the newer capture first among equals.
+     * Assets rank by their best source: a person, a Location, a Category, then a folder, an album or a Preset alike, then the
+     * file name, the newer capture first among equals.
      *
      * Edge cases:
      *
@@ -2788,9 +2832,11 @@ import altitude.core.util.*
     val chamonix = testApp.service.location.addLocation("Chamonix", 45.9, 6.9, Some(alps.persistedId))
     val alba = testApp.service.location.addLocation("Alba", 44.7, 8.0)
     val album = testApp.service.album.add("Alto")
+    val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "Alert")
     val alice = addPerson("Alice")
 
     val byDocument = importAsset("almond.jpg")
+    val byPreset = importAsset("six.jpg")
     val byAlbum = importAsset("one.jpg")
     val byFolder = importAsset("two.jpg", Some(folder))
     val byCategory = importAsset("three.jpg")
@@ -2799,19 +2845,21 @@ import altitude.core.util.*
     val byEverySource = importAsset("alder.jpg", Some(folder))
     importAsset("unrelated.jpg")
 
+    values.add(Set(byPreset.persistedId, byEverySource.persistedId), mood, Seq("Alert"))
     testApp.service.album.addAssets(album.persistedId, Set(byAlbum.persistedId, byEverySource.persistedId))
     testApp.service.location.addAssets(chamonix.persistedId, Set(byCategory.persistedId, byEverySource.persistedId))
     testApp.service.location.addAssets(alba.persistedId, Set(byLocation.persistedId, byEverySource.persistedId))
     List(byPerson, byEverySource).foreach(addFace(alice, _))
 
-    // Ties: the folder and the album, and the two assets of the person
+    // Ties: the folder, the album and the Preset, and the two assets of the person
     takenAt(byFolder, "2026-09-06T10:00:00")
     takenAt(byAlbum, "2026-09-05T10:00:00")
+    takenAt(byPreset, "2026-09-04T10:00:00")
     takenAt(byPerson, "2026-09-06T10:00:00")
     takenAt(byEverySource, "2026-09-05T10:00:00")
 
     ranked("al") shouldBe
-      List(byPerson, byEverySource, byLocation, byCategory, byFolder, byAlbum, byDocument).map(_.persistedId)
+      List(byPerson, byEverySource, byLocation, byCategory, byFolder, byAlbum, byPreset, byDocument).map(_.persistedId)
   }
 
   test("Relevance adds term scores, uses the best alternative and excludes negative terms from scoring") {
@@ -2919,8 +2967,8 @@ import altitude.core.util.*
   private def found(text: String): Set[String] =
     search(new SearchQuery(rpp = PAGE_SIZE, text = Some(text))).records.map(_.persistedId).toSet
 
-  /** The people a one-term Search text resolves to */
-  private def personHits(text: String): Set[String] =
+  /** The IDs that a one-term Search text resolves to in the source */
+  private def hitsOf(source: SearchSource, text: String): Set[String] =
     testApp.service.search
       .resolveText(SearchText.parse(text).value)
       .groups
@@ -2928,11 +2976,16 @@ import altitude.core.util.*
       .alternatives
       .head
       .ids
-      .getOrElse(SearchSource.Person, Set())
+      .getOrElse(source, Set())
 
-  private def importAsset(fileName: String, folder: Option[Folder] = None, metadata: UserMetadata = UserMetadata()): Asset =
-    testContext.addAsset(
-      testContext.makeAssetWithData(Some(testContext.makeAsset(filename = fileName, folder = folder, userMetadata = metadata))))
+  private def importAsset(fileName: String, folder: Option[Folder] = None): Asset =
+    testContext.addAsset(testContext.makeAssetWithData(Some(testContext.makeAsset(filename = fileName, folder = folder))))
+
+  /** The ID of a new asset of the context Library with this file name, and nothing else to find it by */
+  private def insertNamed(fileName: String): String = {
+    val asset = testContext.makeAsset(filename = fileName, repository = Some(RequestContext.getRepository))
+    testContext.insertAsset(asset).persistedId
+  }
 
   private def addPerson(name: String): Person = testApp.service.person.addPerson(Person(name = Some(name)))
 
@@ -2943,15 +2996,9 @@ import altitude.core.util.*
   private def addFace(person: Person, asset: Asset): Face =
     testContext.addTestFace(person, asset, Array.fill(FaceDetectionService.EMBEDDING_DIMENSIONS)(Random.nextFloat()))
 
-  /** The fields of an asset's metadata parameter rows, one per indexed value, sorted */
-  private def parameterFields(asset: Asset): List[String] =
-    testApp.txManager.asReadOnly {
-      query("SELECT field_id FROM metadata_parameter WHERE asset_id = ?", asset.persistedId).map(_("field_id").toString).sorted
-    }
-
   /**
    * The `search_document` rows `write` inserted or updated: PostgreSQL's per-transaction table statistics, or SQLite's change
-   * count, which is exact because an asset without metadata changes no other table
+   * count, which is 0 only if `write` changes no table
    */
   private def documentRowsWrittenBy(write: => Unit): Long =
     testApp.txManager.withTransaction {
@@ -3344,7 +3391,7 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * A folder and a Location in a Category, with an asset each, an album, and a named person with a Face on one asset.
+     * A folder and a Location in a Category, with an asset each, an album, a Preset, and a named person with a Face on one asset.
      *
      * Assertions:
      *
@@ -3358,6 +3405,7 @@ import altitude.core.util.*
     testContext.insertAssetIn(folder)
     testContext.insertAssetAt(lisbon)
     testApp.service.album.add("Best")
+    testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm")
     val alice = addPerson("Alice")
     addFace(alice, importAsset("one.jpg"))
     val options = testApp.service.search
@@ -3384,7 +3432,8 @@ import altitude.core.util.*
       SearchSource.Location,
       SearchSource.Category,
       SearchSource.Folder,
-      SearchSource.Album)
+      SearchSource.Album,
+      SearchSource.Preset)
   }
 
   /** The sources of each name-candidate read during the block, a set per read, from `SearchDao.searchNames`'s TRACE line */
@@ -3474,27 +3523,23 @@ import altitude.core.util.*
     testApp.service.person.getLive(Set.empty) shouldBe empty
   }
 
-  test("Indexing writes open their own transaction") {
+  test("Indexing an asset opens its own transaction") {
 
     /**
      * Setup:
      *
-     * An asset and a KEYWORD field, with the search service's index writes called directly, outside any transaction.
+     * An asset "zebra.jpg" without its Search document, with the search service's index write called directly, outside any
+     * transaction.
      *
      * Assertions:
      *
-     * Adding a metadata value and reindexing a rename each write the Search document on their own.
+     * Indexing the asset writes the Search document on its own.
      */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = "keywords", fieldType = FieldType.KEYWORD))
-    val asset = testContext.persistAsset()
+    val asset = insertNamed("zebra.jpg")
+    testApp.txManager.withTransaction(update("DELETE FROM search_document WHERE asset_id = ?", asset))
 
-    val withValue = asset.copy(userMetadata = UserMetadata(Map(field.persistedId -> Set("giraffe"))))
-    testApp.service.search.addMetadataValue(withValue, field, "giraffe")
-    documentBody(asset).get should include("giraffe")
-
-    val renamed = asset.copy(fileName = "zebra.jpg")
-    testApp.service.search.reindexAsset(renamed)
-    documentBody(asset).get should include("zebra")
+    testApp.service.search.indexAsset(asset)
+    documentBody(asset) shouldBe Some("zebra jpg")
   }
 
   test("Search reads open their own transaction") {
@@ -3527,9 +3572,11 @@ import altitude.core.util.*
       List(asset.persistedId)
   }
 
-  private def documentBody(asset: Asset): Option[String] =
+  private def documentBody(asset: Asset): Option[String] = documentBody(asset.persistedId)
+
+  private def documentBody(assetId: String): Option[String] =
     testApp.txManager.asReadOnly {
-      query("SELECT body FROM search_document WHERE asset_id = ?", asset.persistedId).headOption.map(_("body").toString)
+      query("SELECT body FROM search_document WHERE asset_id = ?", assetId).headOption.map(_("body").toString)
     }
 
 }

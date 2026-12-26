@@ -63,9 +63,9 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with images at its top, in "Trips/Lisbon" and in "Old". The file in "Old" is deleted and scans remove
-     * its asset. An asset in "Trips/Lisbon" is worked on: an album, a Location, a metadata value, an Edit, and Faces of a named
-     * and an unnamed Person, whose cover they are. The External folder is deleted. Meanwhile one of its files is deleted and a
-     * new one comes. Then the Admin restores it.
+     * its asset. An asset in "Trips/Lisbon" is worked on: an album, a Location, an Edit, and Faces of a named and an unnamed
+     * Person, whose cover they are. The External folder is deleted. Meanwhile one of its files is deleted and a new one comes.
+     * Then the Admin restores it.
      *
      * Assertions:
      *

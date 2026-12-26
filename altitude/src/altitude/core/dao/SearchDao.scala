@@ -1,12 +1,10 @@
 package altitude.core.dao
 
-import altitude.core.models.Asset
 import altitude.core.models.CountedAssets
 import altitude.core.models.MapBounds
 import altitude.core.models.MapCell
 import altitude.core.models.MapLocation
 import altitude.core.models.TriageSummary
-import altitude.core.models.UserMetadataField
 import altitude.core.util.BoundingBox
 import altitude.core.util.DescribeRanking
 import altitude.core.util.GroupedSearchPage
@@ -95,7 +93,8 @@ trait SearchDao:
   /**
    * The ID and name of every candidate of each source asked for, keyed by source even when empty. People are the named, visible,
    * live ones; folders leave out the recycled ones and the root. A Triaged folder, a Triaged Location and a folder of an External
-   * folder are candidates like any other, each saying that it is one. The Search document is no name source.
+   * folder are candidates like any other, each saying that it is one. A Preset is a candidate if its field's type is searched,
+   * and its name is then its `FieldValue.searched`. The Search document is no name source.
    */
   def searchNames(sources: Set[SearchSource]): Map[SearchSource, Seq[SearchName]]
 
@@ -105,8 +104,8 @@ trait SearchDao:
    */
   def probeText(text: ResolvedSearchText, limit: Int): Map[Int, Seq[String]]
 
-  def indexAsset(asset: Asset, metadataFields: Map[String, UserMetadataField]): Unit
-
-  def reindexAsset(asset: Asset, metadataFields: Map[String, UserMetadataField]): Unit
-
-  def addMetadataValue(asset: Asset, field: UserMetadataField, value: String): Unit
+  /**
+   * Writes the Search documents of the assets, over those they have if any: the words of the file name, then those of the asset's
+   * own values (`FieldValue.searched`) in the fields whose type is searched
+   */
+  def indexAssets(assetIds: Set[String]): Unit

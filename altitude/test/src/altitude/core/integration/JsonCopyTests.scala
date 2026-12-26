@@ -60,10 +60,11 @@ import altitude.core.util.Util
      * Setup:
      *
      * A server on PostgreSQL with rows in every table. Among them are values that are easily changed on the way: text with
-     * control characters, whole numbers too large for a `Double`, numbers with many digits, times with and without a fraction,
-     * one in the hour that a clock change skips and one before the year 1, vectors with very small and very large numbers, and
-     * NULLs. It goes to SQLite by a JSON copy, and back to PostgreSQL. Then the server on SQLite is changed, goes to PostgreSQL
-     * and comes back.
+     * control characters, whole numbers too large for a `Double`, numbers with many digits, a small decimal, times with and
+     * without a fraction, one in the hour that a clock change skips and one before the year 1, the first and the last day that a
+     * Custom field takes, vectors with very small and very large numbers, and NULLs. An asset has a value in a Custom field of
+     * each type. The server goes to SQLite by a JSON copy, and back to PostgreSQL. Then the server on SQLite is changed, goes to
+     * PostgreSQL and comes back.
      *
      * Assertions:
      *
@@ -80,7 +81,7 @@ import altitude.core.util.Util
 
     val asset = workedOn()
     testApp.service.triage.sortAssets(Set(asset.persistedId))
-    fillTables(asset)
+    fillTables()
     val List(early, extreme) = List.fill(2)(insertTriaged()): @unchecked
     setExtremes(early, extreme)
 
@@ -110,8 +111,12 @@ import altitude.core.util.Util
 
     def onOtherEngine[T](server: Altitude, format: BackupFormat)(f: Config => T): T = {
       val backup = backupOf(server, format)
-      val row = entriesOf(backup)("asset.jsonl").split('\n').find(_.contains(extreme.persistedId)).get
-      withClue(s"${server.dataSourceType}: ")(FORMS_OF_EXTREME.filterNot(row.contains(_)) shouldBe empty)
+      val entries = entriesOf(backup)
+      val row = entries("asset.jsonl").split('\n').find(_.contains(extreme.persistedId)).get
+      withClue(s"${server.dataSourceType}: ") {
+        FORMS_OF_EXTREME.filterNot(row.contains(_)) shouldBe empty
+        FORMS_OF_VALUES.filterNot(entries("custom_field_value.jsonl").contains(_)) shouldBe empty
+      }
       withNewServerOn(if (server.dataSourceType == SQLITE) POSTGRES else SQLITE) {
         restored =>
           ServerRestore(restored, backup).run()
@@ -323,9 +328,9 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A new server on each engine, to which one more column is added at a time: of a type that no table has, or with a number
-     * that the other engine cannot store. On SQLite, which stores any value in any column, also with a flag that is neither true
-     * nor false, a fraction among whole numbers, and a time in another form than the app's.
+     * A new server on each engine, to which one more column is added at a time: of a type that no table has, or with a number or
+     * a day that the other engine cannot store. On SQLite, which stores any value in any column, also with a flag that is neither
+     * true nor false, a fraction among whole numbers, a time in another form than the app's, and a day that no calendar has.
      *
      * Assertions:
      *
@@ -340,8 +345,14 @@ import altitude.core.util.Util
         "BOOLEAN DEFAULT 2",
         "INTEGER DEFAULT 1.5",
         "DECIMAL DEFAULT 9e999",
-        "DATETIME DEFAULT '2026-12-24T03:00:00'"),
-      POSTGRES -> List("POINT", "NUMERIC DEFAULT 'NaN'", "NUMERIC DEFAULT 'Infinity'", "DOUBLE PRECISION DEFAULT 'NaN'")
+        "DATETIME DEFAULT '2026-12-24T03:00:00'",
+        "DATE DEFAULT '2026-02-30'"),
+      POSTGRES -> List(
+        "POINT",
+        "NUMERIC DEFAULT 'NaN'",
+        "NUMERIC DEFAULT 'Infinity'",
+        "DOUBLE PRECISION DEFAULT 'NaN'",
+        "DATE DEFAULT 'infinity'")
     )
     for ((engine, columns) <- additions) withNewServerOn(engine)(running(_) {
       server =>
@@ -470,6 +481,9 @@ import altitude.core.util.Util
     """"dinov2_embedding":"AAAAAAAAAICrqqo+"""
   )
 
+  // What the JSON lines of the values from [[giveValues]] contain, whichever engine wrote them
+  private val FORMS_OF_VALUES = List(""""value_date":"0001-01-01"""", """"value_number":0.00001""", """"value_boolean":true""")
+
   private def insertTriaged(): Asset = {
     val extremes = List(0f, -0f, 1f / 3, Float.MinPositiveValue, Float.MaxValue, -1e-10f)
     val dinov2 = SceneEmbedding(IArray.tabulate(768)(n => extremes(n % extremes.size)))
@@ -507,7 +521,7 @@ import altitude.core.util.Util
   }
 
   /** Rows in the tables that [[workedOn]] leaves empty */
-  private def fillTables(asset: Asset): Unit = {
+  private def fillTables(): Unit = {
     val archive = withImages(directory("photos"), Seq("beach.png", "dunes.png"))
     val watched = testApp.service.watchFolder.add(WatchFolderSpec("Phone", directory("phone").toString))
     testContext.grant(testContext.persistUser(), testContext.repository)
@@ -524,11 +538,6 @@ import altitude.core.util.Util
         """INSERT INTO migration_step (version, key, position, done, total, started_at)
              VALUES (1, 'faces', ?, 1, 2, TIMESTAMPTZ '2026-12-24 03:00:00Z')""",
         TEXT
-      )
-      update(
-        """INSERT INTO metadata_parameter (repository_id, asset_id, field_id, field_value_num, field_value_bool, field_value_dt)
-             SELECT repository_id, asset_id, field_id, 12345.6789, FALSE, now() FROM metadata_parameter WHERE asset_id = ?""",
-        asset.persistedId
       )
       update(
         """INSERT INTO person_distinct (repository_id, person_id, other_person_id)
@@ -569,6 +578,7 @@ import altitude.core.util.Util
         BaseDao.genId,
         library,
         entry)
+      giveValues(gone)
       testApp.DAO.asset.setRemoved(Set(gone), Util.utcNow)
       update(
         """INSERT INTO recoverable_asset (repository_id, asset_id, external_folder_id, rel_path, size_bytes)

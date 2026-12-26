@@ -7,7 +7,7 @@ import scalasql.Table
 import altitude.core.FieldConst
 import altitude.core.dao.sql.Db
 
-/** What [[AssetRow.columnList]] does with the two bulky metadata JSON columns, `user_metadata` and `extracted_metadata` */
+/** What [[AssetRow.columnList]] does with the bulky metadata JSON column, `extracted_metadata` */
 enum BulkyMetadata:
   case Kept
 
@@ -24,7 +24,8 @@ enum BulkyMetadata:
  * engine's mapper can confuse them. `folderId` is NULL for a triaged asset, whose model has an empty folder ID. `originalOwner`
  * is the importer record's JSON text (`jsonb` on PostgreSQL, `TEXT` on SQLite). `filename_sort`, the file name's `SortKey`, is
  * not in the row, so no read of a row carries it: the file name sort names it beside `filename`. Nor is `updated_at`, which only
- * the Date Updated sort and a date shift name (`AssetDao.shiftDates`).
+ * the Date Updated sort, a date shift and a change of the asset's values in Custom fields name (`AssetDao.shiftDates`,
+ * `stampUpdated`).
  *
  * The bulky Scene embeddings (`dinov2_embedding`, `siglip2_embedding`) are not in this row, so [[AssetRow.columnList]] leaves
  * them out too; only the hand-written Sequence candidates statements select them. Nor is `recycled_at`, a recycle's stamp, which
@@ -45,7 +46,6 @@ case class AssetRow[T[_]](
     width: T[Int],
     height: T[Int],
     areaSize: T[Long],
-    userMetadata: T[Option[String]],
     publicMetadata: T[Option[String]],
     extractedMetadata: T[Option[String]],
     folderId: T[Option[String]],
@@ -77,8 +77,6 @@ case class AssetRow[T[_]](
 object AssetRow extends Table[AssetRow]:
   override def tableName: String = "asset"
 
-  private val BULKY_METADATA = Set(FieldConst.Asset.USER_METADATA, FieldConst.Asset.EXTRACTED_METADATA)
-
   /**
    * This row's columns as `asset.<column>` for a hand-written select, so the typed row stays the one list of what an asset read
    * selects. `public_metadata` stays in every form: a cell shows it and the Sequence rule compares the device model.
@@ -89,7 +87,7 @@ object AssetRow extends Table[AssetRow]:
       .map(Db.config.columnNameMapper)
       .flatMap {
         name =>
-          if !BULKY_METADATA(name) then Some(s"asset.$name")
+          if name != FieldConst.Asset.EXTRACTED_METADATA then Some(s"asset.$name")
           else
             bulkyMetadata match
               case BulkyMetadata.Kept => Some(s"asset.$name")

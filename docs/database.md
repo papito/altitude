@@ -57,6 +57,7 @@ the members of `BaseDao` that differ by engine, so one hand-written statement in
 | A vector | `vectorPlaceholder`, `vectorBind`, `getVectorField` | A pgvector literal or a BLOB |
 | An instant, a wall-clock time, a day | `nativeUtcTimestamp`, `nativeLocalDateTime`, `nativeLocalDate`; `getDateTimeField` to read | SQLite compares stored text, which orders as the times do in one form only |
 | A row lock or a turn | `forUpdate`, `forNoKeyUpdate`, `forKeyShare`, `advisoryLock(key)` | Empty on SQLite, whose one write connection serializes the writers |
+| Many rows just added, which a statement of the same transaction looks up | `gatherStatistics(table)` | PostgreSQL plans by the statistics from before, and can read all those rows for each lookup. Nothing on SQLite |
 | Rows from memory in one statement, however many | `FROM ${jsonRows(alias, columns, json)}`, each column read as `jsonRowColumn(alias, column)`, or an instant as `jsonRowInstant`, with `jsonRowsBind(rows)` (`ExternalHistoryDao.addFiles`) | One parameter, a JSON array of an object for each row, where a multi-row `VALUES` binds one for each value |
 | A new ID for each row that an `INSERT … SELECT` writes | `newId` | `BaseDao.genId` gives one ID for the statement |
 
@@ -146,7 +147,8 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
 - A copy of the whole database runs in `withSnapshot`, on a connection outside the pools with no time limit, and
   `endSnapshots` cuts it off for a stop. It is no transaction of the thread, so no DAO is called in it. A Server restore
   loads one in `withLoading`, which is alike but writes, and commits at its end.
-- A Migration's script runs in `withTableRebuilds`, with SQLite's foreign keys off (**Do**, [migrations.md](migrations.md)).
+- A Migration's script runs in `withTableRebuilds`, with SQLite's foreign keys off (**Do**, [migrations.md](migrations.md))
+  and its temporary data in files.
 
 **Vector search wrappers.** A statement that searches a vector column runs under the wrapper that sets its transaction
 up: `withFaceVector` for the few Faces nearest one, `withFaceVectorReadOnly` for the same where nothing is stored, which
@@ -206,6 +208,8 @@ them writes the others in the same statement:
 - `external_folder`: `removed_at` is there exactly while `is_removed`, and `is_purged` only with it, so a Restore clears
   them in its one write and cannot bring back one that was purged now.
 - `recoverable_membership` names an album or a Location, never both.
+- `custom_field_value` names a Preset or holds one value of the asset's own, never both. A row that names a Preset
+  has no `value_key`, and of the asset's own values only a text can be without one.
 - `backup`: the destination, its marker's ID and the time of the save are there together or not at all; a schedule that
   is on has them and is not `is_restored`; a run that ended has an outcome, with an error exactly when it failed and a
   count of missing originals exactly when it succeeded.
@@ -227,7 +231,7 @@ What no `CHECK` can hold, as it spans two rows, code and a test do:
 Both files change together. A new table needs:
 
 1. `created_at` and `updated_at`. On PostgreSQL `INHERITS (_core)` gives both; a table without `created_at` declares
-   `updated_at` itself. No statement of the app writes `updated_at`.
+   `updated_at` itself. No statement of the app writes `updated_at`, but for the two stamps of `asset` described below.
 2. The trigger `<table>_updated_at`, right after the `CREATE TABLE`, on both engines: PostgreSQL does not inherit one.
    An append-only table, whose rows are written once and never again (the External folder history's,
    `account_session`), declares `created_at` alone and has `<table>_append_only` instead, which refuses any update of a
@@ -247,9 +251,9 @@ with why. Of the list above it checks most of 3 to 6, but no guard and no ID's c
 
 Backups take in a new table or column with no change to their code. In the JSON copy, the type of a column decides the form
 of its values, and both engines have to give the same one (**The JSON copy**, [backup.md](backup.md)). So on SQLite, declare
-a flag as `TINYINT` or `BOOLEAN`, and nothing else as either, a time as `DATETIME`, a vector as `BLOB`, and what is `JSONB`
-on PostgreSQL as `TEXT`. A type that no column has yet needs a line in `JsonCopy.FORMS`, or every backup with a JSON copy
-fails.
+a flag as `TINYINT` or `BOOLEAN`, and nothing else as either, a time as `DATETIME`, a day as `DATE`, a vector as `BLOB`, and
+what is `JSONB` on PostgreSQL as `TEXT`. A type that no column has yet needs a line in `JsonCopy.FORMS`, or every backup with
+a JSON copy fails.
 
 What follows from the trigger:
 
@@ -259,8 +263,9 @@ What follows from the trigger:
 - `asset`'s alone names its columns, the same on both engines, as the Date Updated sort shows when the asset itself
   changed. A new column that holds a change a person makes to an asset joins that list in both files. The capture date is
   not on the list, because a refresh writes it too, so a date shift stamps the row itself (`AssetDao.shiftDates`). The
-  app's bookkeeping stays out: a change of an account rewrites the importer record of all it imported, and would put all of
-  that first in the sort.
+  values of Custom fields are in a table of their own, so a change of them stamps the assets that it changed
+  (`AssetDao.stampUpdated`). The app's bookkeeping stays out: a change of an account rewrites the importer record of all
+  it imported, and would put all of that first in the sort.
 
 An insert whose `created_at` is listed or compared binds it, since SQLite's default has whole seconds.
 

@@ -19,16 +19,15 @@ import scala.concurrent.duration.FiniteDuration
 import altitude.core.Const
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
+import altitude.core.models.CustomFieldType
 import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
-import altitude.core.models.FieldType
 import altitude.core.models.Import
 import altitude.core.models.ImportOutcome
 import altitude.core.models.Person
-import altitude.core.models.UserMetadataField
 import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
 import altitude.core.service.AssetService
 import altitude.core.service.ExternalFolderService
@@ -218,9 +217,9 @@ trait ExternalDirectories extends ServerDirectories {
       memberships = memberships.toSet)
   }
 
-  /** How many Face, Edit and metadata value rows, all deleted by a purge, the asset with the ID has */
+  /** How many rows of Faces, of its Edit and of values in Custom fields, all deleted by a purge, the asset with the ID has */
   protected def rowsMadeOf(id: String): List[Int] = testApp.txManager.asReadOnly {
-    List("face", "asset_edit", "metadata_parameter").map {
+    List("face", "asset_edit", "custom_field_value").map {
       table => query(s"SELECT COUNT(*) AS n FROM $table WHERE asset_id = ?", id).head("n").toString.toInt
     }
   }
@@ -283,21 +282,23 @@ trait ExternalDirectories extends ServerDirectories {
     testContext.externalMemory(externalFolder).flatMap(file => file.assetId.map(_ -> file.relPath)).toMap
 
   /**
-   * Gives the asset what the Library can hold for one besides its file: an album, a Location, a metadata value, an Edit, and a
-   * Face each of a named and an unnamed Person, which is that Person's cover
+   * Gives the asset what the Library can hold for one besides its file: an album, a Location, an Edit, a Face each of a named and
+   * an unnamed Person, which is that Person's cover, and in Custom fields a value of its own and a Preset
    */
   protected def workOn(asset: Asset): Unit = {
     val ids = Set(asset.persistedId)
     val unique = java.util.UUID.randomUUID.toString
     testApp.service.album.addAssetsToNewAlbum(s"Album $unique", ids)
     testApp.service.location.addAssets(testApp.service.location.addLocation(s"Place $unique", 1, 2).persistedId, ids)
-    val field = testApp.service.metadata.addField(UserMetadataField(name = s"Field $unique", fieldType = FieldType.KEYWORD))
-    testApp.service.metadata.addMetadataValue(asset.persistedId, field.persistedId, s"value-$unique")
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), admin)
     for (name <- List(Some(s"Person $unique"), None)) {
       val person = testApp.service.person.addPerson(Person(name = name))
       testContext.addTestFace(person, asset, TestContext.unitVector(unique.hashCode + name.size), withFiles = true)
     }
+    val values = testApp.service.customFieldValue
+    values.add(ids, testApp.service.customField.add(s"Client $unique", CustomFieldType.Keyword).persistedId, Seq("Acme"))
+    val mood = testContext.addFieldWithPresets(s"Mood $unique", CustomFieldType.Keyword, isMultiple = true, "calm")
+    values.add(ids, mood, Seq("calm")): Unit
   }
 
   /** What [[workOn]] gives an asset, as it is stored now, with the people whose cover is a Face of it */
@@ -306,10 +307,14 @@ trait ExternalDirectories extends ServerDirectories {
     Map(
       "albums" -> testApp.service.album.getAlbumsOfAsset(assetId).map(_.name).toSet,
       "locations" -> testApp.service.location.getLocationsOfAsset(assetId).map(_.name).toSet,
-      "metadata" -> testApp.service.metadata.getMetadata(assetId).data.values.flatten.map(_.value).toSet,
       "edit" -> Set(testApp.service.assetEdit.get(assetId).recipe.toString),
       "faces" -> faces.map((face, _) => face.persistedId).toSet,
-      "covers" -> faces.filter((face, person) => person.coverFaceId == face.id).map((_, person) => person.persistedId).toSet
+      "covers" -> faces.filter((face, person) => person.coverFaceId == face.id).map((_, person) => person.persistedId).toSet,
+      "values" -> testApp.service.customFieldValue
+        .getValues(Set(assetId))
+        .getOrElse(assetId, Nil)
+        .flatMap(read => read.values.map(value => s"${read.field.name}: ${value.value.plain}"))
+        .toSet
     )
   }
 

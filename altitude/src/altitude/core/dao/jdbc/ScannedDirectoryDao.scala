@@ -28,9 +28,7 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   protected def repositoryId: String = RequestContext.getRepository.persistedId
 
   override def lock(id: String, toDelete: Boolean): Option[Model] =
-    val lock = if toDelete then forUpdate else forNoKeyUpdate
-    val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.ID} = ? AND ${FieldConst.REPO_ID} = ? $lock"
-    manyBySqlQuery(sql, List(id, repositoryId)).headOption.map(makeModel)
+    locked(id, if toDelete then forUpdate else forNoKeyUpdate)
 
   // Across Libraries: a directory may overlap none of certain others, in any Library
   override def everywhere(): List[Placed] =

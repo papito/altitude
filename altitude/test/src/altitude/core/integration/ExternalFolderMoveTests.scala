@@ -56,8 +56,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with four assets, each in an album and a Location, with a metadata value, an Edit and a Face of two
-     * people. Then one file is renamed, one moved to another directory, and the directory of the other two renamed.
+     * An External folder with four assets, each in an album and a Location, with an Edit and a Face of two people. Then one file
+     * is renamed, one moved to another directory, and the directory of the other two renamed.
      *
      * Assertions:
      *

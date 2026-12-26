@@ -87,6 +87,37 @@ import altitude.core.util.SearchText
     )
   }
 
+  test("A web address is read without its scheme") {
+
+    /**
+     * Setup:
+     *
+     * Addresses with their scheme, in either letter case: a bare term, a phrase, an excluded one of each, and one in brackets.
+     *
+     * Assertions:
+     *
+     * Each is read as the address without its scheme, and stays a phrase or an exclusion.
+     *
+     * Edge cases:
+     *
+     * A scheme with nothing after it is no term. One without its slashes, or after another word of the term, is a word like any
+     * other.
+     */
+    val address = List("example", "com", "a")
+
+    SearchText.parse("https://example.com/a") shouldBe expression(Seq(bare(address*)))
+    SearchText.parse("HTTP://example.com/a \"Https://example.com/a\"") shouldBe
+      expression(Seq(bare(address*)), Seq(phrase(address*)))
+    SearchText.parse("-https://example.com/a -\"http://example.com/a\"") shouldBe
+      expression(Seq(not(bare(address*))), Seq(not(phrase(address*))))
+    SearchText.parse("<https://example.com/a>") shouldBe expression(Seq(bare(address*)))
+
+    SearchText.parse("https:// beach -http://") shouldBe expression(Seq(bare("beach")))
+    SearchText.parse("https://") shouldBe None
+    SearchText.parse("https http") shouldBe expression(Seq(bare("https")), Seq(bare("http")))
+    SearchText.parse("\"see https://example.com/a\"") shouldBe expression(Seq(phrase(("see" :: "https" :: address)*)))
+  }
+
   test("OR joins adjacent alternatives and binds more tightly than AND") {
 
     /**

@@ -8,7 +8,7 @@ import altitude.core.Api
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
-import altitude.core.ValidationException
+import altitude.core.Validators
 import altitude.core.dao.UserDao
 import altitude.core.models.Shortcut
 import altitude.core.models.ShortcutChange
@@ -49,10 +49,7 @@ class ShortcutService(val app: Altitude):
       current =>
         current.change(shortcut, keys) match
           case Right(changed) => changed
-          case Left(why) =>
-            val ex = ValidationException(why)
-            ex.errors += Api.Field.Shortcut.KEYS -> why
-            throw ex
+          case Left(why) => throw Validators.refusal(Api.Field.Shortcut.KEYS, why)
     }
 
   /** Gives the shortcut its default keys back; an `IllegalOperationException` says which shortcut has them or their alias */

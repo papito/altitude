@@ -371,7 +371,6 @@ object Const:
     object Err:
       val VALUE_REQUIRED = "This field is required"
       val ASSET_SELECTION_REQUIRED = "Select at least one asset."
-      val VALUE_CANNOT_BE_EMPTY = "Cannot be empty"
       val VALUE_TOO_LONG = "Use no more than %s characters"
       val VALUE_TOO_SHORT = "Use at least %s characters"
       // A name within its length whose name key passes `NameKey.MAX_KEY_BYTES`: NFKC expands compatibility characters
@@ -381,10 +380,15 @@ object Const:
       val VALIDATION_ERROR = "Validation error"
       val VALIDATION_ERRORS = "There are validation errors in: %s"
       val EMPTY_REQUEST_BODY = "Empty request body"
-      val DUPLICATE = "Duplicate"
       // A choice that no form offers, or none where the field needs one
       val CHOICE_UNKNOWN = "Choose one of the options"
       val TIME_INVALID = "Enter a time, such as 03:00"
+      val DATE_INVALID = "Enter a date, such as 2024-06-01"
+      val NUMBER_INVALID = "Enter a number in decimal notation, such as 0.001"
+      val NUMBER_TOO_LONG = "Use no more than %s digits"
+      val URL_INVALID = "Use an HTTP or HTTPS URL."
+      // A text of several lines, which keeps its tabs and line breaks
+      val TEXT_CONTROL_CHARACTERS = "Remove control characters."
       val INCORRECT_VALUE_TYPE = "Incorrect value type"
       val PASSWORDS_DO_NOT_MATCH = "Passwords do not match"
       // A Setup submission to an instance set up already, refused by the server's flag or by the system row
@@ -480,6 +484,12 @@ object Const:
       val EXPORT_UNREADABLE = "None of these assets can be read right now."
       // A purge of a whole search that would take other assets than its confirmation counted
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
+      // A change of a Custom field or a Preset that would reach other assets than were confirmed, with how many it would reach now
+      val FIELD_ASSETS_CHANGED = "The affected assets have changed. Nothing was done. Assets affected now: %s."
+      // Presets not turned off, as the number of unused ones that would be lost is not the one confirmed, with the number now
+      val UNUSED_PRESETS_CHANGED = "The unused Presets have changed. Nothing was done. Unused Presets now: %s."
+      // A Custom field that cannot go back to one value, with "3 assets have" or "1 asset has"
+      val FIELD_HAS_SEVERAL_VALUES = "This Custom field can’t be limited to one value because %s more than one."
       // A file under a folder name the folder rule refuses, with the rule's own words
       val DESTINATION_FOLDER_NAME = "Couldn’t create a destination folder (%s)"
       // That reason for a folder whose name another folder took by the time it is added

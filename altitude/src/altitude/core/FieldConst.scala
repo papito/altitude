@@ -4,7 +4,6 @@ object FieldConst:
   val ID = "id"
   val REPO_ID = "repository_id"
   val VALUE = "value"
-  val VALUES = "values"
   val DATA = "data"
   val CREATED_AT = "created_at"
   val UPDATED_AT = "updated_at"
@@ -138,7 +137,6 @@ object FieldConst:
     val FILENAME_SORT = "filename_sort"
     val EXTRACTED_METADATA = "extracted_metadata"
     val PUBLIC_METADATA = "public_metadata"
-    val USER_METADATA = "user_metadata"
     val RECYCLED_AT = "recycled_at"
     val IS_RECYCLED = "is_recycled"
     val IS_TRIAGED = "is_triaged"
@@ -214,6 +212,30 @@ object FieldConst:
     val NUM_OF_ASSETS = "num_of_assets"
     val ALBUM_ID = "album_id"
     val ASSET_ID = "asset_id"
+
+  object CustomField:
+    val NAME = "name"
+    val NAME_KEY = "name_key"
+    val NAME_SORT = "name_sort"
+    val FIELD_TYPE = "field_type"
+    val COLOR = "color"
+    val IS_MULTIPLE = "is_multiple"
+    val HAS_PRESETS = "has_presets"
+
+  object CustomFieldPreset:
+    val FIELD_ID = "field_id"
+    val POSITION = "position"
+
+  // `custom_field_preset` has the columns of a value too, but for the boolean
+  object CustomFieldValue:
+    val ASSET_ID = "asset_id"
+    val FIELD_ID = "field_id"
+    val PRESET_ID = "preset_id"
+    val VALUE_TEXT = "value_text"
+    val VALUE_NUMBER = "value_number"
+    val VALUE_DATE = "value_date"
+    val VALUE_BOOLEAN = "value_boolean"
+    val VALUE_KEY = "value_key"
 
   // An Import's five counters are columns named by the outcome they count (`ImportOutcome.dbValue`)
   object Import:
@@ -364,15 +386,5 @@ object FieldConst:
     val DIMENSION = "dimension"
     val DIM_VAL = "dim_val"
 
-  object MetadataField:
-    val NAME = "name"
-    val NAME_KEY = "name_key"
-    val FIELD_TYPE = "field_type"
-    val FIELD = "field"
-
   object SearchToken:
     val ASSET_ID = "asset_id"
-    val FIELD_ID = "field_id"
-    val FIELD_VALUE_KW = "field_value_kw"
-    val FIELD_VALUE_NUM = "field_value_num"
-    val FIELD_VALUE_BOOL = "field_value_bool"

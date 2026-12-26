@@ -25,6 +25,7 @@ import altitude.core.models.BackupFormat
 import altitude.core.models.BackupSchedule
 import altitude.core.models.BackupScheduleKind
 import altitude.core.models.BackupSpec
+import altitude.core.models.CustomFieldType
 import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupService
 import altitude.core.service.backup.BackupWriter
@@ -157,6 +158,31 @@ trait ServerBackups extends ExternalDirectories {
       } should have size 1
     }
     asset
+  }
+
+  /**
+   * Gives an asset of the context Library a value of its own in a new Custom field of each type, and a Preset in another field of
+   * each type that can have them
+   */
+  protected def giveValues(assetId: String): Unit = {
+    val values = testApp.service.customFieldValue
+    val ofTypes = List(
+      (CustomFieldType.Text, "a\tb\nc\\d", None),
+      (CustomFieldType.Keyword, "Calm", Some("Wild 😀")),
+      (CustomFieldType.Url, "https://example.com/é", Some("http://example.com")),
+      (CustomFieldType.Boolean, "true", None),
+      // SQLite reads it as 1.0E-5
+      (CustomFieldType.Number, "0.00001", Some("-123456789012345")),
+      (CustomFieldType.Date, "0001-01-01", Some("9999-12-31"))
+    )
+    for ((fieldType, own, preset) <- ofTypes) {
+      values.add(Set(assetId), testApp.service.customField.add(fieldType.dbValue, fieldType).persistedId, Seq(own))
+      for (text <- preset) {
+        val withPresets =
+          testContext.addFieldWithPresets(s"${fieldType.dbValue} Presets", fieldType, isMultiple = false, text)
+        values.add(Set(assetId), withPresets, Seq(text))
+      }
+    }
   }
 
   /** An asset with its original and Preview, and the size that an import stores, where a fixture's is made up */

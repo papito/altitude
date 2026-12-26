@@ -13,7 +13,6 @@ import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
 import altitude.core.models.QueuedSequence
 import altitude.core.models.SequenceMembers
-import altitude.core.models.UserMetadata
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
 
@@ -56,21 +55,15 @@ object AssetDao:
  * reads it, by [[getIncludingRecoverable]], [[queryAll]] or a statement of its own.
  *
  * Nor does a write take one, but for that work. The rows a library operation locks are those not marked for purging, and a write
- * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Its return, as its
- * file comes back (`ExternalReturns`), locks it while it is one ([[lockRecoverable]]), and `LiveAssets.rejoin` takes it out of
- * that state ([[setReturned]], [[returnMemberships]]). A Restore of its deleted External folder does the same with all that the
- * deletion took (`ExternalAssetService.restoreExternalAssets`: [[lockRecoverableAmong]], [[setRestored]], [[returnMemberships]]).
- * So do the end of its Recovery window and an Admin's Purge now (`ExternalPurges`, through `PurgeService.purgeRecoverable`), for
- * the purge queue ([[lockRecoverableAmong]], [[endRecovery]]). Beside that work, the statements on an account's assets write
- * every asset of the account, a Recoverable one too ([[reassignOwner]], [[rewriteImporterRecords]]).
+ * that names an asset reads it by ID first. Its return, as its file comes back (`ExternalReturns`), locks it while it is one
+ * ([[lockRecoverable]]), and `LiveAssets.rejoin` takes it out of that state ([[setReturned]], [[returnMemberships]]). A Restore
+ * of its deleted External folder does the same with all that the deletion took (`ExternalAssetService.restoreExternalAssets`:
+ * [[lockRecoverableAmong]], [[setRestored]], [[returnMemberships]]). So do the end of its Recovery window and an Admin's Purge
+ * now (`ExternalPurges`, through `PurgeService.purgeRecoverable`), for the purge queue ([[lockRecoverableAmong]],
+ * [[endRecovery]]). Beside that work, the statements on an account's assets write every asset of the account, a Recoverable one
+ * too ([[reassignOwner]], [[rewriteImporterRecords]]).
  */
 trait AssetDao extends BaseDao[Asset]:
-  /** Empty when the asset has none */
-  def getUserMetadata(assetId: String): UserMetadata
-
-  /** How many rows changed: 0 for an asset of another repository, a Recoverable asset, or none */
-  def setUserMetadata(assetId: String, metadata: UserMetadata): Int
-
   def queryNotRecycled(q: Query): QueryResult[Asset]
 
   def queryRecycled(q: Query): QueryResult[Asset]
@@ -242,6 +235,12 @@ trait AssetDao extends BaseDao[Asset]:
   def shareLockRemaining(assetIds: Set[String]): Unit
 
   /**
+   * Locks the assets among the IDs whatever their state, those waiting to be purged too, in ID order (`FOR NO KEY UPDATE` on
+   * PostgreSQL), for a write of rows that belong to them in any state. An add to an album or a Location goes on meanwhile.
+   */
+  def lockInAnyState(assetIds: Set[String]): Unit
+
+  /**
    * Whether any of the assets is sorted, in the Trash or not, read with no lock: an add to a Location reads it once it holds the
    * assets' rows ([[shareLockLive]]), so a sort of one of them has committed by then or waits for the add
    */
@@ -303,6 +302,9 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def shiftDates(assetIds: Set[String], minutes: Long, source: Option[CaptureDateSource]): Int
 
+  /** Stamps the Date Updated of assets, whose rows the caller has locked, for a change that is in another table */
+  def stampUpdated(assetIds: Set[String]): Unit
+
   /**
    * Puts the assets in the trash stamped with when they were removed, marks them for purging, and marks them as Recoverable
    * assets, all in one statement, so that each row, which is in many indexes, is written once: for those that nobody is to find
@@ -361,9 +363,6 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The latest recycle stamp in the repository's Trash, as its UTC wall clock; None where no asset there has one */
   def getLatestRecycle: Option[java.time.LocalDateTime]
-
-  /** Merges the metadata into the asset's, dropping `deletedFields`; how many rows changed */
-  def updateMetadata(assetId: String, metadata: UserMetadata, deletedFields: Set[String]): Int
 
   /**
    * Sets the completion flag and, in the same update, the measurements and Scene embeddings the model carries, each absent one as

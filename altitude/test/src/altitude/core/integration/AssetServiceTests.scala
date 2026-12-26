@@ -10,14 +10,10 @@ import altitude.core.NotFoundException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
-import altitude.core.models.FieldType
 import altitude.core.models.ImageQuality
 import altitude.core.models.PerceptualHash
 import altitude.core.models.Repository
-import altitude.core.models.UserMetadata
-import altitude.core.models.UserMetadataField
 import altitude.core.util.Query
-import altitude.core.util.Util
 
 @DoNotDiscover class AssetServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
   test("Videos retain their duration through storage, and images have none") {
@@ -214,7 +210,6 @@ import altitude.core.util.Util
 
     val assets = testApp.DAO.asset
     val importer = testContext.user
-    val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
     val folder = testApp.service.folder.add("Trips")
     val album = testApp.service.album.add("Trips")
     val location = testApp.service.location.addLocation("Paris", 48.8566, 2.3522)
@@ -234,7 +229,6 @@ import altitude.core.util.Util
 
     val changes = List[(String, () => Any)](
       "a rename" -> (() => testApp.service.asset.rename(id, "renamed.jpg")),
-      "metadata" -> (() => testApp.service.metadata.setMetadata(id, UserMetadata(Map(field.persistedId -> Set("beach"))))),
       "a move" -> (() => testApp.service.library.moveAssetsToFolder(Set(id), folder.persistedId)),
       "a sort out of Triage" -> (() => testApp.service.triage.sortAssets(Set(id))),
       "a recycle" -> (() => testApp.service.library.recycleAssets(Set(id))),

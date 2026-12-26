@@ -64,8 +64,7 @@ object PathRules:
       catch case _: InvalidPathException => Left(Const.Msg.Err.SERVER_PATH_INVALID)
 
   private def endsLine(codePoint: Int): Boolean =
-    val kind = Character.getType(codePoint)
-    Character.isISOControl(codePoint) || kind == Character.LINE_SEPARATOR || kind == Character.PARAGRAPH_SEPARATOR
+    Character.isISOControl(codePoint) || Util.isLineSeparator(codePoint)
 
   /** What keeps the path from being read as a directory, if anything: it is missing, no directory, or cannot be listed */
   def unreadable(path: Path): Option[PathProblem] =

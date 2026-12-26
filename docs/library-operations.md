@@ -80,11 +80,11 @@ counts in the Trash, and in Triage again once it is out.
   (`StatsService.getBreakdown`), over sorted assets and Triage. It reads every one, so a page asks for it apart from its
   own render.
 
-**What an operation leaves.** An ID that an operation cannot take is left out, not refused, but for a restore, which
-answers an ID of no asset of the Library with a 404. What the user has to hear of is named in the answer: the External
-assets that a move or a recycle leaves (**What a user does with its assets**, `docs/external-folders.md`), and the
-duplicates that a restore or a move does. What each operation does to a Sequence is in **Assignment**
-(`docs/sequences.md`).
+**What an operation leaves.** An ID that an operation cannot take is left out, not refused, but for a restore and a change of
+values in a Custom field, which answer an ID of no asset of the Library with a 404. What the user has to hear of is named
+in the answer: the External assets that a move or a recycle leaves (**What a user does with its assets**,
+`docs/external-folders.md`), and the duplicates that a restore or a move does. What each operation does to a Sequence is in
+**Assignment** (`docs/sequences.md`).
 
 A recycle takes the assets out of their albums and Locations but keeps the memberships aside (`recoverable_membership`),
 and once it has committed moves the covers off their Faces, each move kept (`recoverable_cover`, **Covers and people with

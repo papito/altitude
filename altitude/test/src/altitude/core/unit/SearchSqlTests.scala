@@ -271,7 +271,7 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * The text "alice" resolved to an album, two people, three folders, a category and a Location.
+     * The text "alice" resolved to a Preset, an album, two people, three folders, a category and a Location.
      *
      * Assertions:
      *
@@ -280,6 +280,7 @@ import altitude.core.util.TriageSubset
      * parameter.
      */
     val ids = Map(
+      SearchSource.Preset -> Set("v1"),
       SearchSource.Album -> Set("a1"),
       SearchSource.Person -> Set("p1", "p2"),
       SearchSource.Folder -> Set("f1", "f2", "f3"),
@@ -293,15 +294,15 @@ import altitude.core.util.TriageSubset
       def in(source: String) = raw"\(asset0\.id IN \(SELECT asset_id FROM text_0_0_$source\)\)"
 
       withClue(s"$engine: $sql") {
-        // Person, Location, Category (as its Locations), folder, album, document
+        // Person, Location, Category (as its Locations), folder, album, Preset, document
         (raw"${in("person")}\)* OR ${in("location")}\)* OR ${in("category")}\)* OR \(asset0\.folder_id IS NOT NULL AND \(?asset0\.folder_id $inSet\)* OR " +
-          raw"${in("album")}\)* OR ${in("document")}").r.findFirstIn(sql).isDefined shouldBe true
+          raw"${in("album")}\)* OR ${in("preset")}\)* OR ${in("document")}").r.findFirstIn(sql).isDefined shouldBe true
         raw"text_0_0_person \(asset_id\) AS MATERIALIZED \(SELECT face\d\.asset_id AS \w+ FROM face face\d WHERE \(?face\d\.person_id $inSet".r
           .findFirstIn(sql)
           .isDefined shouldBe true
         sql.contains("text_0_0_folder") shouldBe false
         // one parameter per ID set, the document's query string, then the repository and the pipeline flag
-        placeholders(sql) shouldBe 8
+        placeholders(sql) shouldBe 9
       }
     }
   }
@@ -428,38 +429,6 @@ import altitude.core.util.TriageSubset
      */
     for ((engine, dialect) <- engines) withClue(engine) {
       intercept[IllegalStateException](matchingSql(dialect, new SearchQuery(text = Some("beach"))))
-    }
-  }
-
-  test("Metadata filters use one semi-join that counts matching values per asset") {
-
-    /**
-     * Setup:
-     *
-     * Three metadata filters (a keyword, a number and a boolean) rendered on PostgreSQL.
-     *
-     * Assertions:
-     *
-     * The filters are one subquery on the asset ID that matches each field and value, groups by asset and keeps the assets with
-     * as many matches as there are filters. The outer query neither joins nor groups, and every value is bound.
-     */
-    val query =
-      new SearchQuery(metadataFilters = Map("kw_field" -> "beach", "num_field" -> 12, "bool_field" -> false))
-    val sql = matchingSql(PostgresSearchDialect, query)
-
-    withClue(sql) {
-      sql.contains("asset0.id IN (SELECT") shouldBe true
-      sql.contains("FROM metadata_parameter metadata_parameter1") shouldBe true
-      sql.contains("metadata_parameter1.field_value_kw = ?") shouldBe true
-      sql.contains("metadata_parameter1.field_value_num = ?") shouldBe true
-      sql.contains("metadata_parameter1.field_value_bool = ?") shouldBe true
-      sql.contains("GROUP BY metadata_parameter1.asset_id") shouldBe true
-      sql.contains("HAVING (COUNT(1) >= ?)") shouldBe true
-
-      sql.contains("FROM asset asset0") shouldBe true
-      "GROUP BY".r.findAllIn(sql).size shouldBe 1
-      // repository, pipeline flag, the parameter repository, three field/value pairs and the count
-      placeholders(sql) shouldBe 10
     }
   }
 
@@ -909,9 +878,9 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A 50-row page grouped by Date Taken with a recycled flag, a folder and a metadata filter, over every combination that
-     * changes its shape: engine, group direction, first page or continuation from a dated or undated anchor, and a sort by the
-     * grouping column or another.
+     * A 50-row page grouped by Date Taken with a recycled flag and a folder, over every combination that changes its shape:
+     * engine, group direction, first page or continuation from a dated or undated anchor, and a sort by the grouping column or
+     * another.
      *
      * Assertions:
      *
@@ -942,7 +911,6 @@ import altitude.core.util.TriageSubset
         params = Map("is_recycled" -> false),
         rpp = 50,
         folderIds = Set("folder"),
-        metadataFilters = Map("tag" -> "beach"),
         searchSort = List(SearchSort(field, SortDirection.ASC)),
         grouping = Some(SearchGrouping(GroupBy.DateTaken, direction)),
         cursor = cursor

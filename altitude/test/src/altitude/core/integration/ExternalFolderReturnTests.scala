@@ -257,19 +257,18 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * For each way back, an External folder with an image in a directory, beside images that stay. The image is in an album and
-     * at a Location, has a metadata value and an Edit, rendered, and a Face each of a named and an unnamed Person, which is that
-     * Person's cover. Its file is deleted, and scans remove its asset, which is then a Recoverable asset. The file comes back as
-     * it was, at its path or in another directory under another name, or at its path with its tags rewritten, and three scans
-     * follow.
+     * at a Location, has an Edit, rendered, and a Face each of a named and an unnamed Person, which is that Person's cover. Its
+     * file is deleted, and scans remove its asset, which is then a Recoverable asset. The file comes back as it was, at its path
+     * or in another directory under another name, or at its path with its tags rewritten, and three scans follow.
      *
      * Assertions:
      *
      * The asset comes back, by its content or by its name and picture, and nothing is imported: the Library has the same assets
      * as before the removal, and the External folder's Imports have no new file. The asset is in the folder that mirrors the
-     * file's directory, under the file's name, which is also in its Search document. Its albums, Locations, metadata values,
-     * Edit, Faces with their people, the people's counts and covers, the rows of all that and its Preview are as before the
-     * removal, and so are the stats. Nothing of what the removal kept is left. The file is its original, with its current
-     * content: the asset that came back retagged was refreshed from it, once, and the stats count the file's current bytes.
+     * file's directory, under the file's name, which is also in its Search document. Its albums, Locations, Edit, Faces with
+     * their people, the people's counts and covers, the rows of all that and its Preview are as before the removal, and so are
+     * the stats. Nothing of what the removal kept is left. The file is its original, with its current content: the asset that
+     * came back retagged was refreshed from it, once, and the stats count the file's current bytes.
      *
      * Edge cases:
      *

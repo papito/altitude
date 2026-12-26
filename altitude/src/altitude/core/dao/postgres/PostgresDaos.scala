@@ -13,12 +13,13 @@ class PostgresDaos(config: Config) extends dao.Daos:
   val repositoryGrant: dao.RepositoryGrantDao = new dao.jdbc.RepositoryGrantDao(config) with PostgresOverrides
   val accountSession: dao.AccountSessionDao = new dao.jdbc.AccountSessionDao(config) with PostgresOverrides
   val auditEvent: dao.AuditEventDao = new dao.jdbc.AuditEventDao(config) with PostgresOverrides
-  val asset: dao.AssetDao = new AssetDao(config)
+  val asset: dao.AssetDao = new dao.jdbc.AssetDao(config) with PostgresOverrides
   val assetEdit: dao.AssetEditDao = new AssetEditDao(config)
   val folder: dao.FolderDao = new dao.jdbc.FolderDao(config) with PostgresOverrides
   val album: dao.AlbumDao = new dao.jdbc.AlbumDao(config) with PostgresOverrides
   val location: dao.LocationDao = new dao.jdbc.LocationDao(config) with PostgresOverrides
-  val metadataField: dao.UserMetadataFieldDao = new dao.jdbc.MetadataFieldDao(config) with PostgresOverrides
+  val customField: dao.CustomFieldDao = new dao.jdbc.CustomFieldDao(config) with PostgresOverrides
+  val customFieldValue: dao.CustomFieldValueDao = new dao.jdbc.CustomFieldValueDao(config) with PostgresOverrides
   val search: dao.SearchDao = new SearchDao(config)
   val person: dao.PersonDao = new dao.jdbc.PersonDao(config) with PostgresOverrides
   val face: dao.FaceDao = new FaceDao(config)

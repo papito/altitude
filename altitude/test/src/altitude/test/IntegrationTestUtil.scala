@@ -31,7 +31,6 @@ import scala.util.Try
 import altitude.core.Altitude
 import altitude.core.Const as C
 import altitude.core.models.ImportAsset
-import altitude.core.models.UserMetadata
 
 object IntegrationTestUtil {
 
@@ -89,7 +88,7 @@ object IntegrationTestUtil {
 
   /** A file system resource as an import asset; the pipeline stages a copy, so the resource is never touched */
   def fileToImportAsset(file: File): ImportAsset =
-    new ImportAsset(fileName = file.getName, path = file.toPath, metadata = UserMetadata())
+    new ImportAsset(fileName = file.getName, path = file.toPath)
 
   def getImportAsset(relPath: String): ImportAsset = {
     val file = TestResources.importFile(relPath).toFile

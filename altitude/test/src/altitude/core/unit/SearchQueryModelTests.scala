@@ -35,7 +35,6 @@ import altitude.core.util.TriageSubset
   private val copies = Map(
     "text" -> search.copy(text = Some("beach")),
     "params" -> search.copy(params = SearchQuery.TRIAGE_VIEW),
-    "metadataFilters" -> search.copy(metadataFilters = Map("field-1" -> "beach")),
     "folderIds" -> search.copy(folderIds = Set("folder-1")),
     "personIds" -> search.copy(personIds = Set("person-1")),
     "peopleMatch" -> search.copy(peopleMatch = PeopleMatch.Any),
@@ -188,7 +187,7 @@ import altitude.core.util.TriageSubset
      * as one that can until it is named among those that cannot, so that no search loses a hidden asset.
      */
     copies.collect { case (field, copy) if copy.canSplitStacks => field }.toSet shouldBe
-      Set("text", "metadataFilters", "personIds", "peopleMatch", "albumIds", "locationIds", "takenRange", "importedRange")
+      Set("text", "personIds", "peopleMatch", "albumIds", "locationIds", "takenRange", "importedRange")
     search.copy(params = Map(FieldConst.Asset.IS_RECYCLED -> false, "media_type" -> "video")).canSplitStacks shouldBe true
   }
 

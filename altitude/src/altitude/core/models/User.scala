@@ -51,12 +51,7 @@ object User:
       else if !Validators.isEmail(email) then Some(C.Msg.Err.VALUE_NOT_AN_EMAIL)
       else None
 
-    error.foreach {
-      message =>
-        val ex = ValidationException(message)
-        ex.errors += (FieldConst.User.EMAIL -> message)
-        throw ex
-    }
+    error.foreach(message => throw Validators.refusal(FieldConst.User.EMAIL, message))
 
   def validUsername(username: String): Unit =
     val error =
@@ -64,12 +59,7 @@ object User:
       else if !USERNAME.matches(username) then Some(C.Msg.Err.USERNAME_RULE)
       else None
 
-    error.foreach {
-      message =>
-        val ex = ValidationException(message)
-        ex.errors += (FieldConst.User.USERNAME -> message)
-        throw ex
-    }
+    error.foreach(message => throw Validators.refusal(FieldConst.User.USERNAME, message))
 
 /**
  * An account. `grantsNewLibraries` and `newLibraryPermissions` are the new-Library grant: with the switch on, a Library created

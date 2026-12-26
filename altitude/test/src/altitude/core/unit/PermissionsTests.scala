@@ -11,16 +11,20 @@ import altitude.core.util.JsonCodec
 
 @DoNotDiscover class PermissionsTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Permission bit positions match the order shown in the UI") {
+  test("Permissions are in the order shown in the UI, each on its own bit") {
 
     /**
      * Setup:
      *
-     * The ten Permissions.
+     * The eleven Permissions.
      *
      * Assertions:
      *
-     * They are in the UI's order on bits 0 to 9. The bitmask is stored and carried in tokens, so a bit never moves.
+     * They are in the UI's order, on bits 0 to 10. The bitmask is stored, so a bit never moves.
+     *
+     * Edge cases:
+     *
+     * Manage metadata, on the highest bit, is listed after Edit metadata.
      */
     Permission.values.toList.map(p => p -> p.bit) shouldBe List(
       Permission.Import -> 0,
@@ -28,6 +32,7 @@ import altitude.core.util.JsonCodec
       Permission.CurateAll -> 2,
       Permission.Organize -> 3,
       Permission.EditMetadata -> 4,
+      Permission.ManageMetadata -> 10,
       Permission.CreateUsers -> 5,
       Permission.CreateGuests -> 6,
       Permission.Recycle -> 7,
@@ -45,12 +50,12 @@ import altitude.core.util.JsonCodec
      *
      * Assertions:
      *
-     * Import and Purge are the mask 257, holding and listing exactly those two. Every Permission is 1023 and none is an empty 0.
+     * Import and Purge are the mask 257, holding and listing exactly those two. Every Permission is 2047 and none is an empty 0.
      * A set's JSON is its bare mask and reads back as the same set.
      *
      * Edge cases:
      *
-     * A mask with bit 10 set, and a negative one, are refused.
+     * A mask with bit 11 set, and a negative one, are refused.
      */
     val importAndPurge = Permissions.of(Permission.Import, Permission.Purge)
 
@@ -59,14 +64,14 @@ import altitude.core.util.JsonCodec
     importAndPurge.has(Permission.Recycle) shouldBe false
     importAndPurge.toList shouldBe List(Permission.Import, Permission.Purge)
 
-    Permissions.all.mask shouldBe 1023
+    Permissions.all.mask shouldBe 2047
     Permissions.none.mask shouldBe 0
     Permissions.none.isEmpty shouldBe true
 
     JsonCodec.write(importAndPurge) shouldBe "257"
     JsonCodec.read[Permissions]("257") shouldBe importAndPurge
 
-    an[IllegalArgumentException] should be thrownBy Permissions(1024)
+    an[IllegalArgumentException] should be thrownBy Permissions(2048)
     an[IllegalArgumentException] should be thrownBy Permissions(-1)
   }
 }

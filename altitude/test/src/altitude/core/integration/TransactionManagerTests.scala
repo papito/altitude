@@ -567,6 +567,10 @@ import altitude.core.transactions.TransactionManager
      *
      * The first rebuild is kept, with both children. The second fails with an error that names the child table, and nothing is
      * kept of it. After each, a write enforces foreign keys again.
+     *
+     * Edge cases:
+     *
+     * A rebuild keeps SQLite's temporary data in files, and a write after it keeps it in memory again.
      */
     assume(isSqlite)
     val txManager = testApp.txManager
@@ -584,6 +588,9 @@ import altitude.core.transactions.TransactionManager
     }
     val rebuilt = Map("parents" -> 3, "children" -> 2, "foreign_keys" -> 1)
 
+    def tempStore: Any = query("PRAGMA temp_store").head("temp_store")
+    val (inFiles, inMemory) = (1, 2)
+
     try {
       txManager.withTransaction {
         update("CREATE TABLE parent (id INT PRIMARY KEY)")
@@ -595,8 +602,10 @@ import altitude.core.transactions.TransactionManager
       txManager.withTableRebuilds {
         rebuild(firstId = 1)
         update("INSERT INTO parent VALUES (3)")
+        tempStore shouldBe inFiles
       }
       stored shouldBe rebuilt
+      txManager.withTransaction(tempStore) shouldBe inMemory
 
       val broken = intercept[IllegalStateException](txManager.withTableRebuilds(rebuild(firstId = 2)))
       broken.getMessage should include("child")

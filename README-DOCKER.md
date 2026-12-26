@@ -421,9 +421,10 @@ Run all the commands below in Altitude's folder, the one with `compose.yaml`.
    upgrade is done, the login page opens.
 
 On SQLite, the copy is `altitude-v<version>-<time>.db`, beside the database in `/data/db`. It takes as much space as the
-database, and the upgrade does not begin unless another 1 GB stays free. Altitude never deletes these copies. Once you are
-sure that you will not go back, delete the copy yourself. The first command lists the files. Use the name of your copy in
-the second:
+database, and the upgrade does not begin unless another 1 GB stays free. While it runs, the upgrade can need twice
+the size of the database on top of the copy: once in `/data/db`, and once in the container's `/tmp`. Altitude never deletes
+these copies. Once you are sure that you will not go back, delete the copy yourself. The first command lists the files. Use
+the name of your copy in the second:
 
 ```sh
 docker compose exec altitude ls -l /data/db

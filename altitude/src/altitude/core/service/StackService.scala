@@ -40,8 +40,7 @@ class StackService(val app: Altitude):
     val stacked = txManager.withTransaction {
       app.service.folder.lockTree()
       // The lock finds Recoverable assets too, which nobody may learn of
-      val unknown = assetIds.toSet -- dao.getByIds(assetIds.toSet).map(_.persistedId)
-      if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
+      app.service.asset.requireAssets(assetIds.toSet)
 
       val (inTrash, live) = dao.lockStacks(assetIds.toSet).partition(_.isRecycled)
       val liveById = live.map(asset => asset.persistedId -> asset).toMap

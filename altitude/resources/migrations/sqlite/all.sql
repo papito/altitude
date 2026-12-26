@@ -4,11 +4,12 @@
 -- are single columns: a person's cover, an Import file's asset, and an Import's Watch folder and External folder.
 --
 -- updated_at is when the row was last updated, whatever the update set, but on asset (its trigger names its columns); NULL until
--- the first. Only the table's own trigger, <table>_updated_at, writes it, with a second update of the row: SQLite has no trigger
--- that changes a row as it is written. It does not fire itself, recursive_triggers being off, SQLite's default, which no
--- connection changes. Its text is the canonical form SqliteOverrides.DATETIME_FORMATTER writes, a fraction with no trailing
--- zeros, in milliseconds where PostgreSQL's stamp has microseconds. An append-only table, whose rows are written once and never
--- again, has no updated_at: its trigger, <table>_append_only, refuses an update.
+-- the first. The table's own trigger, <table>_updated_at, writes it, with a second update of the row: SQLite has no trigger
+-- that changes a row as it is written. Only on asset does the app write it too. The trigger does not fire itself,
+-- recursive_triggers being off, SQLite's default, which no connection changes. Its text is the canonical form
+-- SqliteOverrides.DATETIME_FORMATTER writes, a fraction with no trailing zeros, in milliseconds where PostgreSQL's stamp has
+-- microseconds. An append-only table, whose rows are written once and never again, has no updated_at: its trigger,
+-- <table>_append_only, refuses an update.
 --
 -- Where this schema keeps less than PostgreSQL's, the code keeps it:
 -- - A created_at default (datetime('now'), UTC) is whole seconds at the statement's time, PostgreSQL's now() microseconds at
@@ -392,11 +393,10 @@ CREATE TABLE asset (
   -- the columns every read selects, ahead of the bulky ones
   filename_sort BLOB NOT NULL,
   -- The bulky columns come last, the most read first: a row past the page size (4 KB) spills into overflow pages, and reading
-  -- a column walks the overflow of every large value before it. So: the two metadata JSON columns every general read selects,
+  -- a column walks the overflow of every large value before it. So: the metadata JSON every general read selects,
   -- the Histogram (1 KB, read only for a Curation set), the Scene embeddings (about 6 KB, read by the Sequence candidates and a
   -- Describe scan), then the raw extracted metadata, the largest and least read.
   public_metadata TEXT,
-  user_metadata TEXT,
   -- The Histogram of a still image: luminance, red, green and blue, 64 bins each of the pixel fraction, as 1,024 bytes of
   -- little-endian float32; NULL as the five Image quality columns are.
   histogram BLOB,
@@ -429,12 +429,12 @@ CREATE TABLE asset (
   FOREIGN KEY (repository_id, external_folder_id) REFERENCES external_folder (repository_id, id)
 );
 
--- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name,
--- folder and metadata, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its
--- import, so every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is
--- left out: an account's change would otherwise stamp everything it imported at once. So is the Stack, as an album is.
+-- Only a change to the asset itself stamps it, as the Date Updated sort shows it, so the trigger names the columns: its name
+-- and folder, its way out of Triage and in and out of the trash, a render of its Edit, and the completion of its import, so
+-- every asset a search finds has a stamp. The app's bookkeeping (the owner, the importer record, the Sequence) is left out: an
+-- account's change would otherwise stamp everything it imported at once. So is the Stack, as an album is.
 CREATE TRIGGER asset_updated_at AFTER UPDATE OF
-  filename, folder_id, user_metadata, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, edit_rev, is_pipeline_processed
 ON asset BEGIN
   UPDATE asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
@@ -653,24 +653,6 @@ CREATE INDEX face_02 ON face (person_id, detection_score, asset_id);
 -- here a trailing column of face_01 would make the crop unique per person instead of per asset.
 CREATE INDEX face_04 ON face (asset_id, repository_id, person_id);
 
-CREATE TABLE metadata_field (
-  id CHAR(36) PRIMARY KEY,
-  repository_id CHAR(36) NOT NULL,
-  name VARCHAR(255) NOT NULL,
-  name_key TEXT NOT NULL,
-  field_type VARCHAR(255) NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-  updated_at DATETIME DEFAULT NULL,
-  UNIQUE (id, repository_id),
-  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
-);
-
-CREATE TRIGGER metadata_field_updated_at AFTER UPDATE ON metadata_field BEGIN
-  UPDATE metadata_field SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
-END;
-
-CREATE UNIQUE INDEX metadata_field_02 ON metadata_field (repository_id, name_key);
-
 CREATE TABLE folder (
   id CHAR(36) PRIMARY KEY,
   repository_id CHAR(36) NOT NULL,
@@ -797,28 +779,106 @@ CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
 -- An asset's Locations, read from the index alone: the purge cascade and the per-asset probes of Search text
 CREATE INDEX location_asset_02 ON location_asset (asset_id, location_id);
 
-CREATE TABLE metadata_parameter (
+CREATE TABLE custom_field (
+  id CHAR(36) PRIMARY KEY,
+  repository_id CHAR(36) NOT NULL,
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL,
+  -- SortKey.of(name), which the list orders by: natural order (SortKey), case and accents aside
+  name_sort BLOB NOT NULL,
+  field_type TEXT NOT NULL CHECK (field_type IN ('keyword', 'text', 'date', 'number', 'boolean', 'url')),
+  color TEXT CHECK (color IN ('red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink')),
+  is_multiple TINYINT NOT NULL,
+  -- Whether the field takes only its Presets. Stored, not worked out from them, or deleting the last would open it to any value
+  has_presets TINYINT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  CHECK (field_type <> 'text' OR color IS NULL),
+  CHECK (field_type NOT IN ('text', 'boolean') OR (is_multiple = FALSE AND has_presets = FALSE)),
+  UNIQUE (id, repository_id),
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER custom_field_updated_at AFTER UPDATE ON custom_field BEGIN
+  UPDATE custom_field SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+CREATE UNIQUE INDEX custom_field_01 ON custom_field (repository_id, name_key);
+
+CREATE TABLE custom_field_preset (
+  id CHAR(36) PRIMARY KEY,
+  repository_id CHAR(36) NOT NULL,
+  field_id CHAR(36) NOT NULL,
+  position INT NOT NULL,
+  -- The value, in the column of the field's type: a keyword or a URL, a number, or a day
+  value_text TEXT,
+  value_number DECIMAL,
+  value_date DATE,
+  -- Two values of a field that have the same key are the same value
+  value_key TEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  CHECK (
+    (value_text IS NOT NULL AND value_number IS NULL AND value_date IS NULL)
+    OR (value_text IS NULL AND value_number IS NOT NULL AND value_date IS NULL)
+    OR (value_text IS NULL AND value_number IS NULL AND value_date IS NOT NULL)
+  ),
+  -- With the field, so that a foreign key to a Preset can require that it belongs to a given field
+  UNIQUE (id, field_id, repository_id),
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, field_id) REFERENCES custom_field (repository_id, id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER custom_field_preset_updated_at AFTER UPDATE ON custom_field_preset BEGIN
+  UPDATE custom_field_preset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+-- A field has each value as a Preset only once. The index also serves reading a field's Presets and the cascade from a deleted field
+CREATE UNIQUE INDEX custom_field_preset_01 ON custom_field_preset (field_id, value_key);
+
+CREATE TABLE custom_field_value (
   repository_id CHAR(36) NOT NULL,
   asset_id CHAR(36) NOT NULL,
   field_id CHAR(36) NOT NULL,
-  field_value_kw TEXT NULL,
-  field_value_num DECIMAL,
-  field_value_bool BOOLEAN,
-  field_value_dt DATETIME,
+  -- The Preset that is the value, or NULL for a value of the asset's own, in the column of the field's type
+  preset_id CHAR(36),
+  value_text TEXT,
+  value_number DECIMAL,
+  value_date DATE,
+  value_boolean TINYINT,
+  -- Two values of the asset's own in a field that have the same key are the same value. NULL for a Preset, which has the key
+  -- itself, and in a text field, where an asset has only one value
+  value_key TEXT,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
+  CHECK (
+    (preset_id IS NOT NULL AND value_text IS NULL AND value_number IS NULL AND value_date IS NULL AND value_boolean IS NULL)
+    OR (preset_id IS NULL AND value_text IS NOT NULL AND value_number IS NULL AND value_date IS NULL AND value_boolean IS NULL)
+    OR (preset_id IS NULL AND value_text IS NULL AND value_number IS NOT NULL AND value_date IS NULL AND value_boolean IS NULL)
+    OR (preset_id IS NULL AND value_text IS NULL AND value_number IS NULL AND value_date IS NOT NULL AND value_boolean IS NULL)
+    OR (preset_id IS NULL AND value_text IS NULL AND value_number IS NULL AND value_date IS NULL AND value_boolean IS NOT NULL)
+  ),
+  CHECK ((value_key IS NULL) = (preset_id IS NOT NULL) OR value_text IS NOT NULL),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (repository_id, field_id) REFERENCES metadata_field (repository_id, id) ON DELETE CASCADE
+  FOREIGN KEY (repository_id, field_id) REFERENCES custom_field (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, field_id, preset_id) REFERENCES custom_field_preset (repository_id, field_id, id) ON DELETE CASCADE
 );
 
-CREATE TRIGGER metadata_parameter_updated_at AFTER UPDATE ON metadata_parameter BEGIN
-  UPDATE metadata_parameter SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+CREATE TRIGGER custom_field_value_updated_at AFTER UPDATE ON custom_field_value BEGIN
+  UPDATE custom_field_value SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
--- The purge cascade and clearing an asset's parameters
-CREATE INDEX metadata_parameter_01 ON metadata_parameter (asset_id);
--- The cascade from a deleted metadata field
-CREATE INDEX metadata_parameter_02 ON metadata_parameter (field_id);
+-- An asset has a Preset only once. The index also serves reading an asset's values, the purge cascade and, from the index alone,
+-- the per-asset probes of Search text
+CREATE UNIQUE INDEX custom_field_value_01 ON custom_field_value (asset_id, preset_id);
+-- An asset has a value of its own only once in a field. Led by the field, the index also serves the cascade from a deleted field
+CREATE UNIQUE INDEX custom_field_value_02 ON custom_field_value (field_id, asset_id, value_key);
+-- Serves reading a Preset's assets for Search text, from the index alone, and the cascade from a deleted Preset. Without the
+-- field here, PostgreSQL can read all the values of the field for each deleted Preset while the table has no statistics
+CREATE INDEX custom_field_value_03 ON custom_field_value (preset_id, field_id, asset_id) WHERE preset_id IS NOT NULL;
+-- An asset has only one value in a text field. A text has no key for custom_field_value_02 to compare
+CREATE UNIQUE INDEX custom_field_value_04 ON custom_field_value (asset_id, field_id) WHERE preset_id IS NULL AND value_key IS NULL;
 
 -- id is the declared key the full-text index follows: an implicit rowid may be renumbered by VACUUM
 CREATE TABLE search_document (
@@ -840,12 +900,13 @@ END;
 CREATE UNIQUE INDEX search_document_01 ON search_document (asset_id, repository_id);
 
 -- The full-text index over search_document.body. It stores no text of its own (external content) and is kept in step by the
--- triggers below. body holds words already split by the application, so the tokenizer takes them as they are.
+-- triggers below. body holds words already split by the application, so the tokenizer takes them as they are. The slash is part of
+-- the word "/x", which the application puts between two texts so that no phrase matches across them.
 CREATE VIRTUAL TABLE search_document_fts USING fts5 (
   body,
   content='search_document',
   content_rowid='id',
-  tokenize='unicode61 remove_diacritics 0',
+  tokenize="unicode61 remove_diacritics 0 tokenchars '/'",
   prefix='2 3 4'
 );
 

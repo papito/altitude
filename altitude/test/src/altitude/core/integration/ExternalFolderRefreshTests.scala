@@ -145,7 +145,6 @@ import altitude.core.util.Sha256
       "external_folder_id",
       "filename",
       "filename_sort",
-      "user_metadata",
       "edit_rev",
       "created_at",
       "updated_at"
@@ -203,8 +202,8 @@ import altitude.core.util.Sha256
      * and that file is served as the original. The dimensions, the hash and the Preview are unchanged.
      *
      * All that is not read from the file is unchanged: the ID, the name, the folder, the owner, the albums, the Locations, the
-     * metadata values with the words it is found by, the Edit, and every Face with its person, its cover and its files. The stats
-     * count the new bytes. The edited images are rendered again, under a new revision.
+     * words it is found by, the Edit, and every Face with its person, its cover and its files. The stats count the new bytes. The
+     * edited images are rendered again, under a new revision.
      *
      * Edge cases:
      *

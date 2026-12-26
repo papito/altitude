@@ -27,11 +27,17 @@ object Api:
     val MAX_LOCATION_NAME_LENGTH = 250
     val MIN_LOCATION_NAME_LENGTH = 1
 
-    val MAX_METADATA_FIELD_NAME_LENGTH = 250
-
     // An Import's name is an uploaded folder's, which no file system lets pass 255
     val MAX_IMPORT_NAME_LENGTH = 255
     val MAX_WATCH_FOLDER_NAME_LENGTH = 80
+
+    val MAX_CUSTOM_FIELD_NAME_LENGTH = 80
+    // The values of Custom fields. A URL is measured in its ASCII form
+    val MAX_KEYWORD_LENGTH = 250
+    val MAX_TEXT_LENGTH = 10000
+    val MAX_URL_LENGTH = 2048
+    // The most digits that SQLite keeps exactly in a DECIMAL column
+    val MAX_NUMBER_DIGITS = 15
 
     // A year of daily ones. The file lists of all that are kept are read after each backup
     val MAX_BACKUPS_KEPT = 365
@@ -91,6 +97,11 @@ object Api:
       val ALBUM_ID = "albumId"
       val NAME = "name"
 
+    object CustomField:
+      val NAME = "name"
+      val COLOR = "color"
+      val VALUE = "value"
+
     object Library:
       val NAME = "name"
 
@@ -133,9 +144,6 @@ object Api:
       val ASSET = "asset"
       val FOLDER_ID = "folderId"
       val ASSETS = "assets"
-      val METADATA = "metadata"
-      val METADATA_FIELD_ID = "metadataFieldId"
-      val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
       // How many assets a move, a recycle and a sort of a selection took, and which External ones the first two left
@@ -233,14 +241,6 @@ object Api:
       val MOVED_FOLDER_ID = "movedFolderId"
       val NEW_PARENT_ID = "newParentId"
       val ROOT_FOLDER = "rootFolder"
-
-    object Metadata:
-      val FIELDS = "fields"
-      val VALUE = "value"
-
-      object Field:
-        val NAME = "name"
-        val TYPE = "type"
 
     object Person:
       val PERSON = "person"

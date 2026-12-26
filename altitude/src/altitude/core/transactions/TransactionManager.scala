@@ -352,13 +352,14 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * [[withTransaction]] for a script that may rebuild a table, SQLite's way to change a constraint: the rows are copied to a new
    * table, the old one is dropped, and the new one gets its name. With foreign keys on, the drop would delete every row that
    * refers to the old table (`ON DELETE CASCADE`). On SQLite they are therefore off for this transaction, and a broken reference
-   * fails it before its commit.
+   * fails it before its commit. SQLite's temporary data is in files, as it can grow as large as the table that a statement
+   * rewrites.
    */
   def withTableRebuilds[A](f: => A): A = engine match
     case Const.DbEngineName.SQLITE =>
       require(!isInTransaction, "Foreign keys cannot be turned off inside a transaction")
       transaction(readOnly = false) {
-        turnOffForeignKeys()
+        setUpTableRebuilds()
         val result = f
         requireReferences()
         result
@@ -366,16 +367,17 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     case _ => withTransaction(f)
 
   /**
-   * Turns foreign keys off for the thread's SQLite write transaction, before it does anything. The pool then replaces the
-   * connection rather than lend it again, so no other transaction runs without them.
+   * Turns foreign keys off and puts temporary data in files for the thread's SQLite write transaction, before it does anything.
+   * The pool then replaces the connection rather than lend it again, so no other transaction runs so.
    */
-  private def turnOffForeignKeys(): Unit =
+  private def setUpTableRebuilds(): Unit =
     pools._2.source.getHikariPoolMXBean.softEvictConnections()
 
-    // SQLite ignores the setting inside a transaction, so this one ends and another begins
+    // SQLite does not turn foreign keys off inside a transaction, so this one ends and another begins
     val conn = RequestContext.getConn
     conn.setAutoCommit(true)
     TransactionManager.execute(conn, "PRAGMA foreign_keys = OFF")
+    TransactionManager.execute(conn, "PRAGMA temp_store = FILE")
     conn.setAutoCommit(false)
 
   /** Fails, naming a few of the tables, if a row of the SQLite database refers to one that is not there */

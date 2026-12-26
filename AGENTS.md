@@ -21,13 +21,13 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Recoverable assets, their return, the Recovery window, Purge now, Restore, the External folder history | [docs/external-recovery.md](docs/external-recovery.md) |
 | Moving, recycling, restoring, sorting, purging or exporting assets, Undo, Library stats, whole-search operations | [docs/library-operations.md](docs/library-operations.md) |
 | Background tasks: the feed, the footer | [docs/progress.md](docs/progress.md) |
-| Folders, albums, Locations, the map, Triage, names and their order | [docs/organizing.md](docs/organizing.md) |
+| Folders, albums, Locations, Custom fields, the map, Triage, names and their order | [docs/organizing.md](docs/organizing.md) |
 | Search: parameters, pages, sorts, groupings, text and Describe search | [docs/search.md](docs/search.md) |
 | Sequences, Image quality, the Scene and Describe models, Curation's rules | [docs/sequences.md](docs/sequences.md) |
 | Face detection and recognition, People | [docs/faces.md](docs/faces.md) |
 | Image edits: the Edit, its math, the two renderers | [docs/image-edits.md](docs/image-edits.md) |
 | Backups, what a Backup holds | [docs/backup.md](docs/backup.md) |
-| The jars, the Docker image, the workflows, a dependency with native libraries | [docs/packaging.md](docs/packaging.md) |
+| The jars, the Docker image, the workflows, a native dependency | [docs/packaging.md](docs/packaging.md) |
 | A Scala test or a fixture | [docs/testing-patterns.md](docs/testing-patterns.md) |
 
 ## Frontend

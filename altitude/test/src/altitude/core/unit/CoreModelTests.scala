@@ -27,7 +27,6 @@ import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.Stat
-import altitude.core.models.UserMetadataValue
 import altitude.core.service.scan.ExternalReturns
 
 @DoNotDiscover class CoreModelTests extends funsuite.AnyFunSuite with TestFocus {
@@ -312,25 +311,6 @@ import altitude.core.service.scan.ExternalReturns
     sameId should be(face)
     sameId.hashCode should be(face.hashCode)
     (face.copy(id = Some("2")) == face) should be(false)
-  }
-
-  test("Metadata values that differ only in letter case are equal and have the same hash") {
-
-    /**
-     * Setup:
-     *
-     * The values "Beach", "BEACH" (saved, with an ID) and "Lake".
-     *
-     * Assertions:
-     *
-     * "Beach" and "BEACH" are equal and share a hash code, and "Lake" equals neither.
-     */
-    val value = UserMetadataValue(value = "Beach")
-    val upper = UserMetadataValue(id = Some("1"), value = "BEACH")
-
-    upper should be(value)
-    upper.hashCode should be(value.hashCode)
-    (UserMetadataValue(value = "Lake") == value) should be(false)
   }
 
   test("External folder history reasons serialize as enum names with snake_case fields") {

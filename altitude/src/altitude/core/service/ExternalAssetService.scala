@@ -55,8 +55,8 @@ class ExternalAssetService(
    *
    * In one transaction they are recycled, stamped with the time of their removal (`at`, now unless the caller's removal has a
    * time of its own) and marked for purging, so none is ever in the Trash to be restored, and out of every library operation,
-   * stat and result. They are Recoverable assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where
-   * their files were and the memberships they left, and nothing is handed to the purge queue, then or at a start
+   * stat and result. They are Recoverable assets: kept whole, with their Faces, Edit and Preview, beside where their files were
+   * and the memberships they left, and nothing is handed to the purge queue, then or at a start
    * (`PurgeService.requeuePurgePending`). All else that leaving the live assets takes, the move of their covers included, is in
    * [[LiveAssets.leave]].
    *
@@ -163,9 +163,8 @@ class ExternalAssetService(
    *
    * It comes back among the live ones ([[LiveAssets.rejoin]]) in the folder that mirrors the file's directory, made or restored
    * as for an import (`IntakeService.completeImport`), under the file's name, which the Search document follows. All else stayed
-   * with it: its Faces, Edit, metadata values and Preview. It is refused where an import of its content has committed since the
-   * caller found that content free (`ContentImportedMeanwhileException`); the caller's transaction then rolls back, the folder
-   * with it.
+   * with it: its Faces, Edit and Preview. It is refused where an import of its content has committed since the caller found that
+   * content free (`ContentImportedMeanwhileException`); the caller's transaction then rolls back, the folder with it.
    *
    * The locks are those of a library operation (**Lock order**): the tree's turn and the asset, which the caller holds, folder
    * names, the stats, the people, then the rows that hang off the asset.
@@ -181,8 +180,8 @@ class ExternalAssetService(
           // An import takes no turn, so only one that has committed since can have the content
           throw ContentImportedMeanwhileException()
         }
-      // The Search document holds the words of the file name. The asset was read whole, metadata values and all, which this writes
-      if returned.fileName != asset.fileName then searchService.reindexAsset(returned)
+      // The Search document holds the words of the file name
+      if returned.fileName != asset.fileName then searchService.indexAsset(assetId)
       logger.debug(
         s"Asset [$assetId] of External folder [${externalFolder.persistedId}] has come back into folder [${folder.persistedId}]")
       returned

@@ -39,6 +39,8 @@ import altitude.core.service.AssetService
 import altitude.core.service.AuditService
 import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
+import altitude.core.service.CustomFieldService
+import altitude.core.service.CustomFieldValueService
 import altitude.core.service.EditRenderService
 import altitude.core.service.ExportService
 import altitude.core.service.ExternalAssetService
@@ -75,7 +77,6 @@ import altitude.core.service.TriageService
 import altitude.core.service.UndoService
 import altitude.core.service.UndoSigner
 import altitude.core.service.UrlService
-import altitude.core.service.UserMetadataService
 import altitude.core.service.UserService
 import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
@@ -265,7 +266,6 @@ class Altitude(
     val audit: AuditService = AuditService(app)
     val metadataExtractor: MetadataExtractionService = MetadataExtractionService()
     val staging: StagingService = StagingService(app)
-    val metadata: UserMetadataService = UserMetadataService(app)
     val search: SearchService = SearchService(app)
     val asset: AssetService = AssetService(app)
     val assetEdit: AssetEditService = AssetEditService(app)
@@ -300,6 +300,9 @@ class Altitude(
     // The services above are given `app`, and reach these through it as they run, never as they are built.
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
+    val customField: CustomFieldService = CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search)
+    val customFieldValue: CustomFieldValueService =
+      CustomFieldValueService(txManager, DAO.asset, asset, customField, DAO.customField, DAO.customFieldValue, search)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
     val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
     val triage: TriageService =

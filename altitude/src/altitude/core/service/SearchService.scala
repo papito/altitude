@@ -24,7 +24,6 @@ import altitude.core.models.SceneModel
 import altitude.core.models.SearchFilterNames
 import altitude.core.models.SettingType
 import altitude.core.models.TriageSummary
-import altitude.core.models.UserMetadataField
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
 import altitude.core.util.Described
@@ -71,28 +70,20 @@ class SearchService(val app: Altitude):
   private val searchDao: SearchDao = app.DAO.search
   protected val txManager: TransactionManager = app.txManager
 
-  def indexAsset(asset: Asset): Unit =
-    require(asset.id.isDefined, "Asset ID cannot be empty")
-    logger.trace(s"Indexing asset $asset")
+  /** Writes the Search document of the asset as it is stored, its values included, over the one it has if any */
+  def indexAsset(assetId: String): Unit = indexAssets(Set(assetId))
 
+  /** [[indexAsset]] for any number of assets */
+  def indexAssets(assetIds: Set[String]): Unit =
     txManager.withTransaction {
-      val metadataFields: Map[String, UserMetadataField] = app.service.metadata.getAllFields
-      searchDao.indexAsset(asset, metadataFields)
-    }
-
-  def reindexAsset(asset: Asset): Unit =
-    logger.trace(s"Reindexing asset $asset")
-
-    txManager.withTransaction {
-      val metadataFields: Map[String, UserMetadataField] = app.service.metadata.getAllFields
-      searchDao.reindexAsset(asset, metadataFields)
+      searchDao.indexAssets(assetIds)
     }
 
   /**
-   * The Search text with each term resolved against the repository's names (people, Locations, Categories, folders, albums),
-   * which no Search document stores. They are read in one transaction and matched in memory by their [[SearchWords]] readings,
-   * the rule a document is matched by. A Category resolves to its Locations and a folder to its subtree, so each source is a
-   * plain ID filter. The resolution is then probed ([[probed]]), which decides how the search matches the text.
+   * The Search text with each term resolved against the repository's names (people, Locations, Categories, folders, albums,
+   * Presets), which no Search document stores. They are read in one transaction and matched in memory by their [[SearchWords]]
+   * readings, the rule a document is matched by. A Category resolves to its Locations and a folder to its subtree, so each source
+   * is a plain ID filter. The resolution is then probed ([[probed]]), which decides how the search matches the text.
    */
   def resolveText(expression: SearchExpression, probeLimit: Int = Const.Search.TEXT_PROBE_LIMIT): ResolvedSearchText =
     txManager.asReadOnly {
@@ -729,12 +720,3 @@ class SearchService(val app: Altitude):
         s", in ${System.currentTimeMillis - started}ms")
 
     result
-
-  /**
-   * Indexes a value just added to the asset: a metadata parameter when the field type is faceted, and the asset's Search document
-   * rewritten from the asset as given, which must already carry the value
-   */
-  def addMetadataValue(asset: Asset, field: UserMetadataField, value: String): Unit =
-    txManager.withTransaction {
-      searchDao.addMetadataValue(asset, field, value)
-    }

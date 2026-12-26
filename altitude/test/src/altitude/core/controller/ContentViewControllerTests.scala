@@ -31,7 +31,6 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.{ App, Const, FieldConst, RequestContext }
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, Person }
-import altitude.core.models.UserMetadata
 import altitude.core.routes.decorators
 
 @DoNotDiscover class ContentViewControllerTests extends ControllerTestCore {
@@ -236,7 +235,7 @@ import altitude.core.routes.decorators
     val repoId = testContext.repository.persistedId
 
     val fixture = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
-    val importAsset = ImportAsset("""Crème brûlée "ben"\1.jpg""", fixture.path, UserMetadata())
+    val importAsset = ImportAsset("""Crème brûlée "ben"\1.jpg""", fixture.path)
     val importedAsset: Asset = testContext.addImportAsset(importAsset)
     val face: Face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
 

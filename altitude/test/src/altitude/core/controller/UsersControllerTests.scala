@@ -589,7 +589,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The User's dialog, in its type's color, shows the account and its type, the three Permissions held here, its two Libraries
-     * and 13 Permissions with this Library marked, no Create Libraries, and as instants for the browser's zone its creation, last
+     * and 14 Permissions with this Library marked, no Create Libraries, and as instants for the browser's zone its creation, last
      * login and this session's expiry. It offers Change password and Log out, which submits the nav's form.
      *
      * Edge cases:
@@ -619,7 +619,7 @@ import altitude.core.util.Util
         }
         (herePermissions should not).include(Permission.Purge.label)
 
-        dialog should include("2 Libraries · 13 Permissions")
+        dialog should include("2 Libraries · 14 Permissions")
         dialog should include(here.name)
         dialog should include(second.name)
         dialog should include(Permission.values.map(_.label).mkString(", "))

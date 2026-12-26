@@ -37,6 +37,7 @@ import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.CustomFieldType
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
@@ -55,7 +56,6 @@ import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.Storage
 import altitude.core.models.User
-import altitude.core.models.UserMetadata
 import altitude.core.models.WatchFolderFile
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
@@ -174,8 +174,6 @@ object TestContext {
     "person",
     "person_distinct",
     "face",
-    "metadata_field",
-    "metadata_parameter",
     "stats",
     "search_document",
     "import",
@@ -192,7 +190,10 @@ object TestContext {
     "external_history",
     "external_history_file",
     "asset_edit",
-    "setting_override"
+    "setting_override",
+    "custom_field",
+    "custom_field_preset",
+    "custom_field_value"
   )
 }
 
@@ -298,7 +299,6 @@ class TestContext(val testApp: Altitude) {
       filename: String = TestContext.randomFileName,
       user: Option[User] = None,
       folder: Option[Folder] = None,
-      userMetadata: UserMetadata = UserMetadata(),
       isTriaged: Boolean = false,
       isRecycled: Boolean = false,
       originalCreatedAt: Option[LocalDateTime] = None,
@@ -326,7 +326,6 @@ class TestContext(val testApp: Altitude) {
       assetType = new AssetType(mediaType = "image", mediaSubtype = "png", mime = "image/png"),
       fileName = filename,
       checksum = TestContext.randomChecksum,
-      userMetadata = userMetadata,
       sizeBytes = TestContext.ASSET_SIZE,
       isTriaged = isTriaged,
       isRecycled = isRecycled,
@@ -345,7 +344,6 @@ class TestContext(val testApp: Altitude) {
       repository: Option[Repository] = None,
       user: Option[User] = None,
       folder: Option[Folder] = None,
-      metadata: UserMetadata = UserMetadata(),
       isTriaged: Boolean = false,
       isRecycled: Boolean = false): Asset = {
 
@@ -360,7 +358,6 @@ class TestContext(val testApp: Altitude) {
       repository = Some(persistedRepository),
       user = user,
       folder = folder,
-      userMetadata = metadata,
       isTriaged = isTriaged,
       isRecycled = isRecycled
     )
@@ -412,6 +409,14 @@ class TestContext(val testApp: Altitude) {
     val asset = insertAsset(makeAsset(repository = repository, isTriaged = isTriaged))
     testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
     asset
+  }
+
+  /** The ID of a new Custom field of the context Library that uses Presets, with these */
+  def addFieldWithPresets(name: String, fieldType: CustomFieldType, isMultiple: Boolean, presets: String*): String = {
+    val fields = testApp.service.customField
+    val id = fields.add(name, fieldType, isMultiple = Some(isMultiple), hasPresets = true).persistedId
+    presets.foreach(fields.addPreset(id, _))
+    id
   }
 
   /** Rewrites an asset's capture time (camera wall-clock) and import time (an instant) in each engine's storage form */
