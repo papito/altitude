@@ -167,8 +167,9 @@ export const Const = {
         // (`detail.external`), of a move, what its folder is called by then, and the ID of the change's Undo, if it has one
         // (`detail.undo`). What the op was of is `detail.search`, or for a purge, a restore, a date shift or a change of fields
         // of picked assets their `detail.assetIds`. A date shift's own dialog announces it too, with its amount in words
-        // (`detail.shift`), and a change of fields', with their names (`detail.fieldNames`). The dialogs a folder, an album or a Location is chosen in announce events of their own (`assetsMovedToFolder`,
-        // `assetsAddedToAlbum`, `assetsAddedToLocation`)
+        // (`detail.shift`), and a change of fields', with their names (`detail.fieldNames`). The dialogs a folder, an album or
+        // a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
+        // `assetsAddedToLocation`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
