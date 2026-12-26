@@ -5,9 +5,9 @@
  * Escape closes one thing per press, wherever focus is, and is consumed, so the browser's own Escape
  * for popovers and menus never runs a second time. The order: in fullscreen the key is the browser's;
  * an open People combobox listbox; an open context menu (focus back on its trigger); the
- * snackbar's list or the Background tasks panel (focus back on its opener); the advanced search panel; in Asset detail, the Edit panel's
- * unsaved-changes warning, then the Edit panel's own Escape, then the selected People row; the active
- * modal or popover dialog; the map's crowded-pin panel. An open select picker keeps its Escape, and the
+ * snackbar's list or the Background tasks panel (focus back on its opener); the advanced search panel; in
+ * Asset detail, its unsaved-changes warning, then the Edit panel's own Escape, then the selected People
+ * row; the active modal or popover dialog; the map's crowded-pin panel. An open select picker keeps its Escape, and the
  * filter comboboxes and the date fields' calendars consume theirs before it gets here.
  *
  * The other keys are the account's (`common/shortcuts.js`). Select all is the button beside the results'
@@ -21,7 +21,7 @@
  * to the browser in a text field, with a dialog, Asset detail or Curation open, and with no Undo on show, as on a
  * page without the snackbar. It works beside an open menu or panel, where the message still shows.
  *
- * In Asset detail, outside text fields and while the Edit panel's warning is closed: its shortcuts and
+ * In Asset detail, outside text fields and while its unsaved-changes warning is closed: its shortcuts and
  * the Edit panel's, the Crop tool's while it is open. A focused control keeps the keys it takes itself:
  * those it cancels, and those `isTakenByFocus` names. Previous and next asset repeat while held, the
  * others ignore repeats; holding Show original shows an edited asset's original until the key is
@@ -213,8 +213,8 @@ const ARROWS = new Set(["arrowleft", "arrowright", "arrowup", "arrowdown"])
 
 /**
  * Whether the focused control takes a press it does not cancel: the player its own keys, its sliders,
- * the Detail panel's divider and the Edit panel's tools the arrows, with Shift too (the crop's step of
- * 10), the Detail panel and the Edit panel's tools Space, a button or a link Enter. Space on Asset detail's toolbar is still
+ * the Detail panel's divider, its Fields and the Edit panel's tools the arrows, with Shift too (the crop's
+ * step of 10), the Detail panel and the Edit panel's tools Space, a button or a link Enter. Space on Asset detail's toolbar is still
  * Play or pause.
  */
 function isTakenByFocus(event) {
@@ -225,6 +225,7 @@ function isTakenByFocus(event) {
         (ARROWS.has(keys?.replace(/^shift /, "")) &&
             (isPlayerSlider(target) ||
                 isDetailDivider(target) ||
+                isInDetailFields(target) ||
                 isInEditTools(target))) ||
         (keys === "space" &&
             (isInDetailPanel(target) || isInEditTools(target))) ||
@@ -326,6 +327,10 @@ function isInDetailPanel(target) {
 
 function isDetailDivider(target) {
     return Boolean(target?.closest?.("#detailPanelDivider"))
+}
+
+function isInDetailFields(target) {
+    return Boolean(target?.closest?.("#detailPanelFields"))
 }
 
 /** Edit controls that take the arrows and Space themselves (`#editSplitHandle` is Before/after's divider) */

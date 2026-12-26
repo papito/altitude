@@ -211,6 +211,7 @@ Library has a Custom field as the page loads (`index.scala.html`).
 - Fields are open at first, and this browser remembers the closed ones by Library (`Const.localStore.closedFields`). A
   field that a drag opened is closed again the next time.
 - A click on a value does nothing.
+- A save in Asset detail refreshes the counts too (**The Fields section**, `docs/ui/detail.md`).
 
 ## Drags in the explorer
 

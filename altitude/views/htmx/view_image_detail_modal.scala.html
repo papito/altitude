@@ -93,6 +93,18 @@
             <p class="help"></p>
         </div>
     </aside>
+    @if(RequestContext.holds(Permission.EditImages, Permission.EditMetadata)) {
+    @* The warning of what is not saved in the Edit panel or the Fields (js/search-results/leave-dialog.js) *@
+    <dialog id="detailLeaveDialog" aria-labelledby="detailLeaveTitle" aria-describedby="detailLeaveMessage">
+        <h2 id="detailLeaveTitle">Unsaved changes</h2>
+        <p id="detailLeaveMessage" data-app-detail-leave-message></p>
+        <div class="leave-actions">
+            <button type="button" class="action-button" data-app-detail-leave="stay">Keep editing</button>
+            <button type="button" class="action-button error" data-app-detail-leave="discard">Discard</button>
+            <button type="button" class="action-button primary" data-app-detail-leave="save" autofocus>Save</button>
+        </div>
+    </dialog>
+    }
 </div>
 @* The fullscreen entry is removed where the browser allows no fullscreen *@
 <footer id="detailKeys" class="panel-keys" aria-label="Keys">

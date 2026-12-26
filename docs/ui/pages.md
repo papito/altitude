@@ -43,7 +43,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
 | Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
 | Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; the Batch ops' Trash and the drop on the Trash in Triage; Restore |
-| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, Shift Created Date in the Tools menu, and in a Library with Custom fields Edit fields beside it and the explorer's Fields tab with its drags |
+| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, the forms of its Fields, Shift Created Date in the Tools menu, and in a Library with Custom fields Edit fields beside it and the explorer's Fields tab with its drags |
 | Holds Edit images | The Edit toggle, the Edit panel and its stage tools. Show original and the "Edited" badge are every viewer's |
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |

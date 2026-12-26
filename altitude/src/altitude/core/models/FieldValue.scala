@@ -31,7 +31,7 @@ enum FieldValue:
   def key: Option[String] = this match
     case Keyword(value) => Some(NameKey.of(value))
     case Text(_) => None
-    case Url(value) => FieldValue.asciiUrl(value)
+    case Url(_) => href
     case Date(_) | Number(_) | Boolean(_) => Some(plain)
 
   /** The value as text, which `FieldValue.read` reads as the same value */
@@ -49,6 +49,11 @@ enum FieldValue:
     case Date(value) => Util.humanReadableShortDate(value)
     case Boolean(value) => if value then "Yes" else "No"
     case _ => searched
+
+  /** What a link to a web address opens: the ASCII form that was validated, which starts with `http` or `https` */
+  def href: Option[String] = this match
+    case Url(value) => FieldValue.asciiUrl(value)
+    case _ => None
 
   /** The text whose words a search finds the value by, if it looks for values of the type (`CustomFieldType.isSearched`) */
   def searched: String = this match

@@ -236,6 +236,43 @@
     grid-area: gutter;
 }
 
+/* The warning of what is not saved: a native modal dialog on the popover dialog's surface, under the general modal's
+   scrim */
+#detailLeaveDialog {
+    box-sizing: border-box;
+    width: calc(var(--popover-form-width) + 2 * var(--modal-content-padding));
+    max-width: calc(100vw - 2 * var(--viewport-gap));
+    padding: var(--modal-content-padding);
+    color: var(--theme-neutral-4);
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+
+    &::backdrop {
+        background-color: var(--scrim-color);
+    }
+}
+
+#detailLeaveDialog h2 {
+    margin: 0;
+    font-size: var(--font-size-medium);
+    font-weight: var(--font-weight-bold);
+}
+
+#detailLeaveDialog p {
+    margin: var(--space-4) 0 var(--space-5);
+    line-height: var(--line-height-text);
+}
+
+#detailLeaveDialog .leave-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-3);
+}
+
 /* The header stays put while the content scrolls; the hairline faces the divider */
 #detailPanel {
     grid-area: panel;

@@ -169,7 +169,7 @@ export function createDetailUrl({ context }) {
             }
 
             closeModal()
-            // The Edit panel may hold the close to warn of unsaved changes; staying puts the entry back
+            // The Edit panel or the Fields may hold the close to warn of unsaved changes; staying puts the entry back
             takeHeldClose()?.then((closed) => {
                 if (!closed && isAssetDetailActive() && shownUrl) {
                     following = true

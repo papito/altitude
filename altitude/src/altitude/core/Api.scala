@@ -98,10 +98,10 @@ object Api:
       val NAME = "name"
 
     object CustomField:
+      val FIELD_ID = "fieldId"
       val NAME = "name"
       val COLOR = "color"
       val VALUE = "value"
-      val FIELD_ID = "fieldId"
       // What the dialog that changes the fields of many assets sends (`FieldChangeForm`), and the keys of each change
       val CHANGES = "changes"
       val ACTION = "action"

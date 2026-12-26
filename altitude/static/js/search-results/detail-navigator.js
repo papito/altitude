@@ -125,6 +125,7 @@ export function createSearchDetailCoordinator({
     detailStack,
     editStage,
     editPanel,
+    detailLeave,
 }) {
     // The cell the modal shows, or is loading: where navigation starts from
     let currentCell = null
@@ -175,11 +176,11 @@ export function createSearchDetailCoordinator({
         })
     }
 
-    /** The Edit panel may keep the asset shown when a change is pending */
+    /** A panel may keep the asset shown while something in it is not saved */
     async function mayLeave() {
         return (
             isAssetDetailActive() &&
-            (await editPanel.beforeLeave()) &&
+            (await detailLeave.beforeLeave()) &&
             isAssetDetailActive()
         )
     }

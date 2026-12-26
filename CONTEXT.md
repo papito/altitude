@@ -711,7 +711,7 @@ _Avoid_: Lightbox, Image detail, Viewer.
 
 **Detail panel**:
 One of Asset detail's two docked panels, with the Edit panel, holding the
-asset's People and its Details.
+asset's People, its values in Custom fields and its Details.
 _Avoid_: Metadata panel, Info panel, Sidebar.
 
 **Face highlight**:

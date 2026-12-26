@@ -297,8 +297,10 @@ failed.
 ## Custom fields
 
 `CustomFieldService` changes the fields and their Presets, and `CustomFieldValueService` reads and changes the values
-that assets have. Values are changed by the Edit fields dialog (**A change of fields**, `docs/library-operations.md`) and
-by a drop in the explorer's Fields tab (`CustomFieldController`), which gives one value and never makes a Preset.
+that assets have. Values are changed from three places: for one asset in Asset detail (`CustomFieldActionController`,
+**The Fields section**, `docs/ui/detail.md`), for many by the Edit fields dialog (**A change of fields**,
+`docs/library-operations.md`), and by a drop in the explorer's Fields tab (`CustomFieldController`), which gives one value
+and never makes a Preset.
 
 | Table | What a row holds |
 |---|---|
@@ -322,8 +324,8 @@ by a drop in the explorer's Fields tab (`CustomFieldController`), which gives on
 - A value that is not among the field's Presets is refused, even to an Admin, unless the caller passes `addsPresets`,
   or names it among the `newPresets` of a `FieldChange`. Do so only when the user asked for a new Preset. Otherwise a typo
   would become one.
-- `getValues` also answers for assets in Triage and in the Trash, so a route that a Guest can call has to refuse those
-  assets itself (`visibleOnly`).
+- `getValues` and `getFieldsOf` also answer for assets in Triage and in the Trash, so a route that a Guest can call has to
+  refuse those assets itself (`visibleOnly`).
 
 ### Which assets a change of values reaches
 

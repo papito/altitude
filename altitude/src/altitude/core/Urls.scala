@@ -135,6 +135,8 @@ object Urls:
   object CustomField:
     val tab: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/tab")
     val options: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/options")
+    val valueOfAsset: OfItem = OfItem("/htmx/asset/r/:repoId/asset/:assetId/value")
+    val valuesOfAsset: OfItem = OfItem("/htmx/asset/r/:repoId/asset/:assetId/values")
 
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")

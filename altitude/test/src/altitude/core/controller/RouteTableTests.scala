@@ -857,6 +857,28 @@ import altitude.core.util.Sha256
     }.needs(Permission.EditMetadata),
     probed(GET, "/htmx/custom-fields/r/:repoId/options")(fx => List(Probe(404, query = Map("fieldId" -> fx.customField))))
       .needs(Permission.EditMetadata),
+    probed(PUT, "/htmx/asset/r/:repoId/asset/:assetId/value") {
+      fx =>
+        List(fx.asset, fx.myAsset).map {
+          assetId =>
+            Probe(
+              404,
+              path = Map("assetId" -> assetId),
+              body = json(Api.Field.CustomField.FIELD_ID -> fx.customField, Api.Field.CustomField.VALUE -> "5"))
+        }
+    }.needs(Permission.EditMetadata),
+    probed(DELETE, "/htmx/asset/r/:repoId/asset/:assetId/value") {
+      fx =>
+        List(fx.asset, fx.myAsset).map {
+          assetId => Probe(404, path = Map("assetId" -> assetId), query = Map("fieldId" -> fx.customField, "value" -> "5"))
+        }
+    }.needs(Permission.EditMetadata),
+    probed(DELETE, "/htmx/asset/r/:repoId/asset/:assetId/values") {
+      fx =>
+        List(fx.asset, fx.myAsset).map {
+          assetId => Probe(404, path = Map("assetId" -> assetId), query = Map("fieldId" -> fx.customField))
+        }
+    }.needs(Permission.EditMetadata),
     // Search, Triage and the nav
     probed(GET, "/htmx/search/r/:repoId") {
       fx =>

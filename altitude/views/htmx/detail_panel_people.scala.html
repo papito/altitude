@@ -1,11 +1,10 @@
 @import altitude.core.Api
 @import altitude.core.Const
-@import altitude.core.RequestContext
 @import altitude.core.Urls
-@import altitude.core.models.Permission
 @import altitude.core.models.Asset
 @import altitude.core.models.Face
 @import altitude.core.models.Person
+@import altitude.core.service.AssetRules
 
 @(asset: Asset, faces: List[(Face, Person)], message: Option[String] = None, deletedPerson: Option[Person] = None, merge: Option[(Person, Person)] = None)
 
@@ -30,7 +29,7 @@
 }
 
 @* No correction is offered for an asset in the trash, nor to an account without Edit metadata *@
-@readOnly = @{ asset.isRecycled || !RequestContext.holds(Permission.EditMetadata) }
+@readOnly = @{ !AssetRules.mayEditMetadata(asset) }
 
 @* The Person's results in a new tab, so Asset detail stays open; for an image in triage they include the triaged assets, so
    it is among them *@
