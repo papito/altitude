@@ -12,7 +12,9 @@ object Migrations:
   private val FIRST_VERSION = 1
 
   /** Every later version, in ascending order */
-  val VERSIONS: List[MigrationVersion] = List()
+  val VERSIONS: List[MigrationVersion] = List(
+    MigrationVersion(2, List(ScriptStep("add-custom-fields", StepMessage("Prepare the database for Custom fields"))))
+  )
 
   /** What users are told of the copy made of a SQLite database before the first step. The copy is no step of any version. */
   val SNAPSHOT: StepMessage = StepMessage("Save a copy of the database")

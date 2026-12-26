@@ -164,6 +164,8 @@ What the page has to expect:
 - **`make migration-demo`** shows the page and a whole Migration on a throwaway database.
 - **`TestMigrations`** has the two versions after the app's, with their scripts in
   `altitude/test/resources/schema-scripts/two-ahead/`. Its `beforeSave` can slow a batch down, hold it or make it fail.
-  The first real version takes one of their numbers, so renumber them when you add it.
+  Each new schema version takes one of their numbers, so renumber them when you add it.
+- **`schema-scripts/version-1/`** has the frozen `all.sql` files of version 1, from which `MigrationTests` upgrades a
+  database with the app's own versions. Never change these files.
 - **`LaterApp`** runs the whole server with those versions. A test starts it in a JVM of its own, as `App` starts only
   once in a process.
