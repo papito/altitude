@@ -134,6 +134,10 @@
     --snackbar-exit-duration: 150ms;
     --person-avatar-size: 5rem;
     --custom-field-dot-size: 0.7rem;
+    /* A color to choose in the Custom field dialog, that dialog, and the most height of its Presets before they scroll */
+    --custom-field-swatch-size: 1.4rem;
+    --custom-field-form-width: 34rem;
+    --custom-field-presets-height: 17rem;
     --detail-cover-size: 2.5rem;
     /* The thumbnail of a Stack's primary, in the Detail panel */
     --detail-stack-primary-height: 3.5rem;
@@ -2036,6 +2040,16 @@ img[data-app-image-failed] {
 
 .custom-field-dot:not([data-field-color]) {
     border: var(--border-hairline-dashed) var(--theme-neutral-3);
+}
+
+.custom-field-type {
+    white-space: nowrap;
+}
+
+.custom-field-type i {
+    width: 1.25em;
+    text-align: center;
+    color: var(--theme-neutral-3);
 }
 
 /* Its text is cut with an ellipsis, and what follows it is not */

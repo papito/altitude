@@ -59,6 +59,7 @@ object Urls:
     val backup: InLibrary = InLibrary("/settings/backup/r/:repoId")
     val statistics: InLibrary = InLibrary("/settings/statistics/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
+    val customFields: InLibrary = InLibrary("/custom-fields/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
 
     /** The results of a search in the request's Library, by the search's parameters (`Api.Field.Search`) in their order */
@@ -133,6 +134,16 @@ object Urls:
 
   object CustomField:
     val options: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/options")
+
+    // The Custom fields page: its rows, and the dialogs with what they send
+    val list: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/list")
+    val addDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/add")
+    val add: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/add")
+    val editDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/edit")
+    val valuesInUse: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/values")
+    val edit: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/edit")
+    val deleteDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/delete")
+    val delete: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/field")
 
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")

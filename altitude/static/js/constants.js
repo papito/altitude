@@ -130,6 +130,8 @@ export const Const = {
         backupStarted: "BACKUP_STARTED_EVENT",
         // An account was added, changed or deleted; `detail.message` says which
         accountsChanged: "ACCOUNTS_CHANGED_EVENT",
+        // A Custom field was added, changed or deleted; `detail.message` says which
+        customFieldsChanged: "CUSTOM_FIELDS_CHANGED_EVENT",
         // A Watch folder was added, changed or removed, here or as the status feed reports; `detail.message`, if any,
         // says what
         watchFoldersChanged: "WATCH_FOLDERS_CHANGED_EVENT",

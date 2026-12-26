@@ -1,8 +1,8 @@
 # The nav, Permissions in the frontend, and the pages outside the main app
 
 The nav bar and its reload, which controls each Permission shows, what the page does once assets have changed, and the
-Login, Migration, Settings, Import, Users and Setup pages. Read **Do** before you add an action control to any page, and
-the rest before you change the nav, the counts or one of those pages.
+Login, Migration, Settings, Custom fields, Import, Users and Setup pages. Read **Do** before you add an action control
+to any page, and the rest before you change the nav, the counts or one of those pages.
 
 Paths such as `js/context.js` are under `altitude/static/`, and templates such as `includes/nav` under
 `altitude/views/`. How a page starts (`startNavPage()`, `html_common`, where its components are registered) is in
@@ -44,6 +44,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
 | Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; the Batch ops' Trash and the drop on the Trash in Triage; Restore |
 | Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, and Shift Created Date in the Tools menu |
+| Holds Manage metadata | Custom fields in the Settings menu |
 | Holds Edit images | The Edit toggle, the Edit panel and its stage tools. Show original and the "Edited" badge are every viewer's |
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
@@ -101,7 +102,8 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
 - **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults, Library overrides,
-  Library: Statistics, Backup and User Preferences. A Guest has the last alone, and a User the statistics too. Its host
+  Library: Statistics, Custom fields, Backup and User Preferences. A Guest has the last alone, a User the statistics too, and
+  whoever holds Manage metadata Custom fields. Its host
   is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its trigger is the whole entry, and on a settings page it
   names that page. It is no `hx-preserve`: a nav reload renders it anew by `current`, and the swap's hydration builds
   it.
@@ -304,6 +306,29 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 - A bar is a row's share of its card's assets, not of their size. A row's class gives it its color (`--tally-color`).
 - Years taken is a chart (`includes/years_chart`) hidden from a screen reader, which has the same table as the other cards,
   with their hidden column headings.
+
+## Custom fields page
+
+`custom_fields.scala.html` has a row to each field, for whoever holds Manage metadata. The rules are in **Custom fields**
+(`docs/organizing.md`).
+
+- The filter is the state of `main` (`customFieldsPage`), above `#customFields`, as on the Users page. Every change
+  declares `CUSTOM_FIELDS_CHANGED_EVENT`, whose listener says the message and reads the list again.
+- The number of assets is counted as the delete dialog counts it (`CustomFieldService.countAssets`), so the two agree.
+- A row shows at most 12 Presets, and how many more there are.
+
+**The dialog** (`htmx/custom_field_form`, `js/alpine/components/custom-field-form.js`) is that of a new field and of an edit:
+
+- **The server renders every row of the Presets** (`includes/custom_field_preset`), those of the values in use too, which are
+  read as the switch turns Presets on. The DOM alone holds their order and their text, and the script sends them from it
+  as the form's `formdata` event fires. A new row is a copy of a template.
+- A stored Preset, or a value in use, stays in the list as deleted until the save, with a Keep. A new one goes at once.
+- **A save that would lose something comes back as the form** with a notice of what, which takes the focus, and with
+  "Delete and save" as the main action. That sends the numbers of the notice as confirmed. Any change of what would be lost
+  takes the notice and the numbers away (`asksLoss`), so the next save asks again.
+- With Presets turned off, what was done to them in the list is not saved. The list is kept in the open form, in case they
+  are turned on again.
+- What a type may not have is hidden, and the script sends it as off, or the fieldset is disabled.
 
 ## Import page
 

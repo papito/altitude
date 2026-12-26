@@ -11,6 +11,7 @@ import altitude.core.controller.BatchControllerTests
 import altitude.core.controller.ContentViewControllerTests
 import altitude.core.controller.CurationActionControllerTests
 import altitude.core.controller.CurationControllerTests
+import altitude.core.controller.CustomFieldsControllerTests
 import altitude.core.controller.EditControllerTests
 import altitude.core.controller.ErrorAnswerControllerTests
 import altitude.core.controller.ExportControllerTests
@@ -84,6 +85,7 @@ abstract class AllControllerTestSuites
     new ExportControllerTests(),
     new PermissionControllerTests(),
     new UsersControllerTests(),
+    new CustomFieldsControllerTests(),
     new WatchFolderControllerTests(),
     new ExternalFolderControllerTests(),
     new RouteTableTests(),

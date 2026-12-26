@@ -1,0 +1,86 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.service.CustomFieldService.FieldOverview
+@import altitude.core.util.Util
+
+@(rows: List[FieldOverview])
+
+@MAX_PRESETS = @{ 12 }
+
+@named(row: FieldOverview) = @{ ujson.write(ujson.Obj(Api.Field.CustomField.ID -> row.field.persistedId)) }
+
+@presets(row: FieldOverview) = {
+@if(!row.field.hasPresets) {
+    <span class="none">@{ if (row.field.fieldType.canHavePresets) "Any value" else "—" }</span>
+} else {
+    @if(row.presets.isEmpty) {
+    <span class="missing"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> No Presets yet, so assets can’t have a value</span>
+    } else {
+    <div class="chips">
+        @for(preset <- row.presets.take(MAX_PRESETS)) {
+        @includes.html.custom_field_value(row.field.color, preset.value)(Html(""))
+        }
+        @if(row.presets.size > MAX_PRESETS) {
+        <span class="none">+@Util.count(row.presets.size - MAX_PRESETS) more</span>
+        }
+    </div>
+    }
+}
+}
+
+@if(rows.isEmpty) {
+<div id="customFields" class="no-fields">
+    <i class="fas fa-tags" aria-hidden="true"></i>
+    <h2>No Custom fields yet</h2>
+    <p>Add a field to record something about your assets, such as the client or the mood.</p>
+</div>
+} else {
+<div id="customFields">
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Type</th>
+                <th scope="col">Values</th>
+                <th scope="col">Presets</th>
+                <th scope="col" class="assets">Assets</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+        @for(row <- rows; id = row.field.persistedId) {
+            <tr data-app-filter-text="@row.field.name" x-show="shows($el)">
+                <th scope="row">
+                    <button type="button"
+                            id="customFieldBtn-@id"
+                            hx-get="@Urls.CustomField.editDialog()"
+                            hx-vals='@named(row)'
+                            hx-target="#modalContent"
+                            hx-swap="innerHTML">@includes.html.custom_field_dot(row.field.color) <span>@row.field.name</span></button>
+                </th>
+                <td>@includes.html.custom_field_type(row.field.fieldType)</td>
+                <td>@{ if (row.field.isMultiple) "Several" else "One" }</td>
+                <td class="presets">@presets(row)</td>
+                <td class="assets">@Util.count(row.assetCount)</td>
+                <td>
+                    @includes.html.menu_ctrl(s"customFieldMenuBtn-$id", s"customFieldMenu-$id", s"Actions for ${row.field.name}") {⋯} {
+                    <button type="button"
+                            hx-get="@Urls.CustomField.editDialog()"
+                            hx-vals='@named(row)'
+                            hx-target="#modalContent"
+                            hx-swap="innerHTML">Edit…</button>
+                    <button type="button"
+                            hx-get="@Urls.CustomField.deleteDialog()"
+                            hx-vals='@named(row)'
+                            hx-target="#popoverContent"
+                            hx-swap="innerHTML"
+                            data-app-dialog-anchor="customFieldMenuBtn-@id">Delete…</button>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <p class="no-match" x-show="showsNone($root)" style="display: none">No fields match the filter.</p>
+</div>
+}

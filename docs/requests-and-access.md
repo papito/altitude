@@ -238,6 +238,7 @@ that transaction (**Libraries**).
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, merge suggestions, cover, hide, show and delete |
 | `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face; a date shift; the values to pick from in a Custom field |
+| `@requirePermission(ManageMetadata)` | Its holder | The Custom fields page, its list, and every dialog and write of a Custom field and its Presets |
 | `@requirePermission(EditImages)` | Its holder | The Edit (`/api/edit/`) |
 | `@requirePermission(CurateOwn, CurateAll)` | The holder of either | Curation |
 | `@requirePermission(Recycle, CurateOwn, CurateAll)` | The holder of any; then `AssetRules` per asset | Recycle and restore |
@@ -245,9 +246,6 @@ that transaction (**Libraries**).
 | `@requireAccountCreator()` | An Admin, or Create Users or Create Guests in any Library, not only the path's | The Users page, its cards, adding an account |
 | `@requireLibraryCreator()` | An Admin, or the Create Libraries flag | The New library dialog |
 | `@requireAdmin()` | An Admin | Settings; the Backup page; why a Library's files cannot be reached, and taking them over from another server; Watch folders but their cards; External folders; every other write of another's account |
-
-Manage metadata covers a Library's Custom fields and their Presets. No route asks for it yet, only a service (**Rules past
-the decorators**).
 
 An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
 `@rememberRepository()`, so that a refused page records nothing.

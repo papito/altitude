@@ -1,4 +1,4 @@
-import { partialMatchKey } from "../../common/name-key.js"
+import { passesFilter } from "../../common/name-key.js"
 
 /**
  * The Users page's account tab and card filter, kept above the cards so a reload of the cards keeps
@@ -25,13 +25,7 @@ export function usersPage() {
         },
 
         shows(cardEl) {
-            const key = partialMatchKey(this.filter)
-            return (
-                key === "" ||
-                partialMatchKey(cardEl.dataset.appFilterText ?? "").includes(
-                    key,
-                )
-            )
+            return passesFilter(cardEl.dataset.appFilterText, this.filter)
         },
     }
 }

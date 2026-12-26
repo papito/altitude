@@ -1,0 +1,5 @@
+@import altitude.core.models.CustomFieldForm
+
+@(rows: List[CustomFieldForm.Row])
+
+@for(row <- rows) {@includes.html.custom_field_preset(row)}

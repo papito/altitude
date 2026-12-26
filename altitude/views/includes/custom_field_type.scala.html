@@ -1,0 +1,17 @@
+@import altitude.core.models.CustomFieldType
+
+@(fieldType: CustomFieldType)
+
+@icon = @{
+  fieldType match {
+    case CustomFieldType.Keyword => "tag"
+    case CustomFieldType.Text => "align-left"
+    case CustomFieldType.Date => "calendar-day"
+    case CustomFieldType.Number => "hashtag"
+    case CustomFieldType.Boolean => "check-square"
+    case CustomFieldType.Url => "link"
+  }
+}
+
+@* The type of a Custom field, by its icon and its name *@
+<span class="custom-field-type"><i class="fas fa-@icon" aria-hidden="true"></i> @fieldType.label</span>
