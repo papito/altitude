@@ -498,6 +498,11 @@ abstract class BaseDao[Model <: BaseModel]:
   def manyBySqlQuery(sql: String, values: List[Any] = List()): List[Map[String, AnyRef]] =
     executeAndGetMany(sql, values)
 
+  /** The row of a Library's table, read under `lock` ([[forUpdate]] or another), which holds it until the transaction ends */
+  protected def locked(id: String, lock: String): Option[Model] =
+    val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? $lock"
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).headOption.map(makeModel)
+
   /** The IDs in the rows of the statement, a read or a write that returns the rows it wrote */
   protected def idsOf(sql: String, values: List[Any]): Set[String] =
     manyBySqlQuery(sql, values).map(_(FieldConst.ID).toString).toSet

@@ -39,6 +39,7 @@ import altitude.core.service.AssetService
 import altitude.core.service.AuditService
 import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
+import altitude.core.service.CustomFieldService
 import altitude.core.service.EditRenderService
 import altitude.core.service.ExportService
 import altitude.core.service.ExternalAssetService
@@ -298,6 +299,7 @@ class Altitude(
     // The services above are given `app`, and reach these through it as they run, never as they are built.
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
+    val customField: CustomFieldService = CustomFieldService(txManager, DAO.customField)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
     val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
     val triage: TriageService =

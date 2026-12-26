@@ -16,6 +16,7 @@ import altitude.core.FieldConst
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao
+import altitude.core.dao.CustomFieldDao
 import altitude.core.dao.RepositoryDao
 import altitude.core.dao.UserDao
 import altitude.core.dao.jdbc.BaseDao
@@ -410,8 +411,14 @@ import altitude.core.util.Util
      * Each names a unique index of the schema, on its table's columns in the order it lists them, as the engine's catalog reads
      * them: `pragma_index_info` on SQLite, `pg_index` on PostgreSQL.
      */
-    val defined =
-      List(UserDao.EMAIL_KEY_INDEX, UserDao.USERNAME_KEY_INDEX, AssetDao.LIVE_CHECKSUM_INDEX, RepositoryDao.NAME_KEY_INDEX)
+    val defined = List(
+      UserDao.EMAIL_KEY_INDEX,
+      UserDao.USERNAME_KEY_INDEX,
+      AssetDao.LIVE_CHECKSUM_INDEX,
+      RepositoryDao.NAME_KEY_INDEX,
+      CustomFieldDao.NAME_KEY_INDEX,
+      CustomFieldDao.PRESET_KEY_INDEX
+    )
     val isPostgres = testApp.dataSourceType == Const.DbEngineName.POSTGRES
 
     for (index <- defined) {

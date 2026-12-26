@@ -5,6 +5,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.chrono.IsoChronology
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
@@ -62,7 +63,7 @@ object DateRange:
    * Exactly `2024-06-01`, a day the calendar has. `LocalDate.parse` would also read a longer, signed year (`+10000-01-01`), whose
    * instants SQLite's text does not order with the others.
    */
-  private val ISO_DAY = new DateTimeFormatterBuilder()
+  val ISO_DAY: DateTimeFormatter = new DateTimeFormatterBuilder()
     .appendValue(ChronoField.YEAR, 4)
     .appendLiteral('-')
     .appendValue(ChronoField.MONTH_OF_YEAR, 2)

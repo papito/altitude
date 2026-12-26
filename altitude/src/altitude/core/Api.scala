@@ -31,6 +31,14 @@ object Api:
     val MAX_IMPORT_NAME_LENGTH = 255
     val MAX_WATCH_FOLDER_NAME_LENGTH = 80
 
+    val MAX_CUSTOM_FIELD_NAME_LENGTH = 80
+    // The values of Custom fields. A URL is measured in its ASCII form
+    val MAX_KEYWORD_LENGTH = 250
+    val MAX_TEXT_LENGTH = 10000
+    val MAX_URL_LENGTH = 2048
+    // The most digits that SQLite keeps exactly in a DECIMAL column
+    val MAX_NUMBER_DIGITS = 15
+
     // A year of daily ones. The file lists of all that are kept are read after each backup
     val MAX_BACKUPS_KEPT = 365
 
@@ -88,6 +96,11 @@ object Api:
     object Album:
       val ALBUM_ID = "albumId"
       val NAME = "name"
+
+    object CustomField:
+      val NAME = "name"
+      val COLOR = "color"
+      val VALUE = "value"
 
     object Library:
       val NAME = "name"

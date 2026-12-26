@@ -60,10 +60,10 @@ import altitude.core.util.Util
      * Setup:
      *
      * A server on PostgreSQL with rows in every table. Among them are values that are easily changed on the way: text with
-     * control characters, whole numbers too large for a `Double`, numbers with many digits, times with and without a fraction,
-     * one in the hour that a clock change skips and one before the year 1, vectors with very small and very large numbers, and
-     * NULLs. It goes to SQLite by a JSON copy, and back to PostgreSQL. Then the server on SQLite is changed, goes to PostgreSQL
-     * and comes back.
+     * control characters, whole numbers too large for a `Double`, numbers with many digits, a small decimal, times with and
+     * without a fraction, one in the hour that a clock change skips and one before the year 1, vectors with very small and very
+     * large numbers, and NULLs. It goes to SQLite by a JSON copy, and back to PostgreSQL. Then the server on SQLite is changed,
+     * goes to PostgreSQL and comes back.
      *
      * Assertions:
      *
@@ -580,6 +580,27 @@ import altitude.core.util.Util
       update(
         "INSERT INTO recoverable_cover (repository_id, person_id, face_id) SELECT repository_id, person_id, id FROM face WHERE repository_id = ?",
         library)
+      // SQLite reads the number as 1.0E-5
+      for ((fieldType, value, key) <- List(("date", "DATE '0001-02-28'", "0001-02-28"), ("number", "0.00001", "0.00001"))) {
+        val field = BaseDao.genId
+        update(
+          """INSERT INTO custom_field (id, repository_id, name, name_key, name_sort, field_type, is_multiple, has_presets)
+               VALUES (?, ?, ?, ?, '', ?, FALSE, TRUE)""",
+          field,
+          library,
+          fieldType,
+          fieldType,
+          fieldType
+        )
+        update(
+          s"""INSERT INTO custom_field_preset (id, repository_id, field_id, position, value_$fieldType, value_key)
+               VALUES (?, ?, ?, 0, $value, ?)""",
+          BaseDao.genId,
+          library,
+          field,
+          key
+        )
+      }
     }
   }
 }

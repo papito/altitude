@@ -54,7 +54,7 @@ Dialogs below name these sets in bold.
 - **Request failures**, in the snackbar, for any request of the app with no message of its own: "The server could not complete the request. Please try again." · "The server did not respond. Please try again." where no answer came. The path and the status go to the browser's console. Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
 - **`{error}`**, in a message that ends with it: the server's reason, or else "The server could not complete the request" · "The server took too long to answer" · "The server could not be reached" · "Something went wrong on this page", for a failure of the page's own script. The details go to the browser's console.
 - **Permission refusals**, where a page was open before the account lost what it needs, or a URL was typed. In the snackbar, or as the whole page for a page opened by its URL. Inside an `{error}` the "Forbidden: " is left out.
-  - "Forbidden: Requires {permission} in this Library." The Permission is Import · Organize · Edit metadata · Edit images · Purge · Curate own or Curate all · Curate own, Curate all or Trash.
+  - "Forbidden: Requires {permission} in this Library." The Permission is Import · Organize · Edit metadata · Manage metadata · Edit images · Purge · Curate own or Curate all · Curate own, Curate all or Trash.
   - Forbidden: Admin only
   - Forbidden: Unavailable to Guests.
   - Forbidden: needs the Create Users or Create Guests Permission in a Library
@@ -905,7 +905,7 @@ Opens from Add User on the Users page.
 Shown to an Admin only, while User or Guest is chosen:
 
 - A switch: Create Libraries (User only)
-- A switch: Access to every new Library, followed by a chip for each Permission (User only): Import · Curate own · Curate all · Organize · Edit metadata · Create Users · Create Guests · Trash · Purge · Edit images
+- A switch: Access to every new Library, followed by a chip for each Permission (User only): Import · Curate own · Curate all · Organize · Edit metadata · Manage metadata · Create Users · Create Guests · Trash · Purge · Edit images
 
 While Admin is chosen, in place of the Libraries:
 

@@ -5,7 +5,7 @@ import java.time.LocalDateTime
 import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.FieldConst
-import altitude.core.ValidationException
+import altitude.core.Validators
 import altitude.core.util.JsonCodec
 import altitude.core.util.JsonCodec.given
 import altitude.core.util.NameKey
@@ -39,12 +39,7 @@ object Repository:
       else if !NameKey.keyFits(normalized) then Some(C.Msg.Err.NAME_KEY_TOO_LONG)
       else None
 
-    error.foreach {
-      message =>
-        val ex = ValidationException(message)
-        ex.errors += (FieldConst.Repository.NAME -> message)
-        throw ex
-    }
+    error.foreach(message => throw Validators.refusal(FieldConst.Repository.NAME, message))
     normalized
 
 case class Repository(

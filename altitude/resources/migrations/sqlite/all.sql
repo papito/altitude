@@ -778,6 +778,63 @@ CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
 -- An asset's Locations, read from the index alone: the purge cascade and the per-asset probes of Search text
 CREATE INDEX location_asset_02 ON location_asset (asset_id, location_id);
 
+CREATE TABLE custom_field (
+  id CHAR(36) PRIMARY KEY,
+  repository_id CHAR(36) NOT NULL,
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL,
+  -- SortKey.of(name), which the list orders by: natural order (SortKey), case and accents aside
+  name_sort BLOB NOT NULL,
+  field_type TEXT NOT NULL CHECK (field_type IN ('keyword', 'text', 'date', 'number', 'boolean', 'url')),
+  color TEXT CHECK (color IN ('red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink')),
+  is_multiple TINYINT NOT NULL,
+  -- Whether the field takes only its Presets. Stored, not worked out from them, or deleting the last would open it to any value
+  has_presets TINYINT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  CHECK (field_type <> 'text' OR color IS NULL),
+  CHECK (field_type NOT IN ('text', 'boolean') OR (is_multiple = FALSE AND has_presets = FALSE)),
+  UNIQUE (id, repository_id),
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER custom_field_updated_at AFTER UPDATE ON custom_field BEGIN
+  UPDATE custom_field SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+CREATE UNIQUE INDEX custom_field_01 ON custom_field (repository_id, name_key);
+
+CREATE TABLE custom_field_preset (
+  id CHAR(36) PRIMARY KEY,
+  repository_id CHAR(36) NOT NULL,
+  field_id CHAR(36) NOT NULL,
+  position INT NOT NULL,
+  -- The value, in the column of the field's type: a keyword or a URL, a number, or a day
+  value_text TEXT,
+  value_number DECIMAL,
+  value_date DATE,
+  -- Two values of a field that have the same key are the same value
+  value_key TEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  CHECK (
+    (value_text IS NOT NULL AND value_number IS NULL AND value_date IS NULL)
+    OR (value_text IS NULL AND value_number IS NOT NULL AND value_date IS NULL)
+    OR (value_text IS NULL AND value_number IS NULL AND value_date IS NOT NULL)
+  ),
+  -- With the field, so that a foreign key to a Preset can require that it belongs to a given field
+  UNIQUE (id, field_id, repository_id),
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, field_id) REFERENCES custom_field (repository_id, id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER custom_field_preset_updated_at AFTER UPDATE ON custom_field_preset BEGIN
+  UPDATE custom_field_preset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+-- A field has each value as a Preset only once. The index also serves reading a field's Presets and the cascade from a deleted field
+CREATE UNIQUE INDEX custom_field_preset_01 ON custom_field_preset (field_id, value_key);
+
 -- id is the declared key the full-text index follows: an implicit rowid may be renumbered by VACUUM
 CREATE TABLE search_document (
   id INTEGER PRIMARY KEY,

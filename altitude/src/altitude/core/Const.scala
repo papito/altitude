@@ -383,6 +383,12 @@ object Const:
       // A choice that no form offers, or none where the field needs one
       val CHOICE_UNKNOWN = "Choose one of the options"
       val TIME_INVALID = "Enter a time, such as 03:00"
+      val DATE_INVALID = "Enter a date, such as 2024-06-01"
+      val NUMBER_INVALID = "Enter a number in decimal notation, such as 0.001"
+      val NUMBER_TOO_LONG = "Use no more than %s digits"
+      val URL_INVALID = "Use an HTTP or HTTPS URL."
+      // A text of several lines, which keeps its tabs and line breaks
+      val TEXT_CONTROL_CHARACTERS = "Remove control characters."
       val INCORRECT_VALUE_TYPE = "Incorrect value type"
       val PASSWORDS_DO_NOT_MATCH = "Passwords do not match"
       // A Setup submission to an instance set up already, refused by the server's flag or by the system row

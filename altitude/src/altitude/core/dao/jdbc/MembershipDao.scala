@@ -80,10 +80,6 @@ abstract class MembershipDao[Model <: BaseModel] extends BaseDao[Model] with alt
 
   override def lockById(id: String): Option[Model] = locked(id, forUpdate)
 
-  private def locked(id: String, lock: String): Option[Model] =
-    val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? $lock"
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).headOption.map(makeModel)
-
   override def isEmpty(id: String): Boolean =
     def membersIn(table: String) = s"SELECT 1 AS found FROM $table WHERE ${FieldConst.REPO_ID} = ? AND $groupColumn = ?"
     val sql = s"${membersIn(membershipTable)} UNION ALL ${membersIn(keptTable)} LIMIT 1"

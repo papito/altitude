@@ -30,6 +30,7 @@ import altitude.core.Const.DbEngineName.SQLITE
 import altitude.core.dao.postgres.PostgresOverrides
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.dao.sqlite.SqliteOverrides.DATETIME_FORMATTER
+import altitude.core.models.SettingType
 import altitude.core.service.migration.MigrationService
 import altitude.core.transactions.TransactionManager.execute
 import altitude.core.transactions.TransactionManager.rowsOf
@@ -85,6 +86,7 @@ object JsonCopy:
       "bytea" -> Form.Bytes,
       "timestamptz" -> Form.Instant,
       "timestamp" -> Form.WallTime,
+      "date" -> Form.Json,
       "jsonb" -> Form.Json,
       "vector" -> Form.Vector
     ),
@@ -101,6 +103,7 @@ object JsonCopy:
       "text" -> Form.Text,
       "char" -> Form.Text,
       "varchar" -> Form.Text,
+      "date" -> Form.Text,
       "datetime" -> Form.TimeText,
       "blob" -> Form.Bytes
     )
@@ -133,6 +136,8 @@ object JsonCopy:
             case number: java.lang.Double if number.isInfinite && form == Form.Fraction => quoted(number.toString)
             case number: java.lang.Double if number.isInfinite || number.isNaN =>
               throw IllegalArgumentException("expected a finite number")
+            // PostgreSQL keeps the zeros at the end, and SQLite reads 0.00001 as 1.0E-5, which would load as 0.000010
+            case number: java.lang.Number if form == Form.Decimal => SettingType.plain(BigDecimal(number.toString))
             case number: java.lang.Number => number.toString
             case _ => throw IllegalArgumentException("expected a number")
           }

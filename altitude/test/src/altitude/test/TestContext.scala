@@ -189,7 +189,9 @@ object TestContext {
     "external_history",
     "external_history_file",
     "asset_edit",
-    "setting_override"
+    "setting_override",
+    "custom_field",
+    "custom_field_preset"
   )
 }
 

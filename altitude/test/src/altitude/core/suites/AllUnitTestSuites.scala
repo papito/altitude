@@ -28,6 +28,7 @@ import altitude.core.unit.ExternalWatchersTests
 import altitude.core.unit.EyeOpennessTests
 import altitude.core.unit.FaceClusteringTests
 import altitude.core.unit.FaceVoteTests
+import altitude.core.unit.FieldValueTests
 import altitude.core.unit.FolderModelTests
 import altitude.core.unit.GeocoderServiceTests
 import altitude.core.unit.GeoLocationResolverTests
@@ -118,6 +119,7 @@ abstract class AllUnitTestSuites
     new UtilTests,
     new NaturalOrderTests,
     new NameKeyTests,
+    new FieldValueTests,
     new ExportNamesTests,
     new ExifCopyTests,
     new PermissionsTests,

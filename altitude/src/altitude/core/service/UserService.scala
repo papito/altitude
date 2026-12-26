@@ -320,11 +320,11 @@ class UserService(val app: Altitude) extends BaseService[User]:
       val heldGrants = grantsOf(stored.persistedId)
       if UserService.editState(stored, heldGrants) != openedState then
         logger.info(s"Account [$actorId] saved account [${stored.persistedId}] over a change since its form was opened")
-        throw fieldError(FieldConst.User.OPENED_STATE, Const.Msg.Err.ACCOUNT_CHANGED)
+        throw Validators.refusal(FieldConst.User.OPENED_STATE, Const.Msg.Err.ACCOUNT_CHANGED)
       val typeChanged = stored.accountType != account.accountType
 
       if typeChanged && stored.accountType == AccountType.Admin && stored.id == actor.id then
-        throw fieldError(FieldConst.User.ACCOUNT_TYPE, Const.Msg.Err.OWN_ACCOUNT)
+        throw Validators.refusal(FieldConst.User.ACCOUNT_TYPE, Const.Msg.Err.OWN_ACCOUNT)
 
       whileKeysFree(dao.update(account))
       // Tells of the change once committed, so the update need not
@@ -537,7 +537,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
       val account = dao.getById(accountId)
       dao.getWithPasswordHash(account.usernameKey, byEmail = false).map(_._2)
     }
-    val wrong = fieldError(FieldConst.User.CURRENT_PASSWORD, Const.Msg.Err.WRONG_PASSWORD)
+    val wrong = Validators.refusal(FieldConst.User.CURRENT_PASSWORD, Const.Msg.Err.WRONG_PASSWORD)
     if !checkedHash.exists(hash => PasswordHash.matches(currentPassword, hash)) then
       logger.warn(s"Account [$accountId] gave a wrong current password from [${clientIp.getOrElse("unknown")}]")
       txManager.withTransaction {
@@ -642,12 +642,8 @@ class UserService(val app: Altitude) extends BaseService[User]:
   // The password rule: a `ValidationException` on `field` for a password outside its lengths
   private def validPassword(field: String, password: String): Option[ValidationException] =
     val (min, max) = (Api.Constraints.MIN_PASSWORD_LENGTH, Api.Constraints.MAX_PASSWORD_LENGTH)
-    Option.when(password.length < min || password.length > max)(fieldError(field, Const.Msg.Err.PASSWORD_LENGTH.format(min, max)))
-
-  private def fieldError(field: String, message: String): ValidationException =
-    val ex = ValidationException(message)
-    ex.errors += field -> message
-    ex
+    Option.when(password.length < min || password.length > max)(
+      Validators.refusal(field, Const.Msg.Err.PASSWORD_LENGTH.format(min, max)))
 
   /**
    * What a creator who is no Admin may give: a User where it holds Create Users, a Guest where it holds Create Guests, no
@@ -692,9 +688,9 @@ class UserService(val app: Altitude) extends BaseService[User]:
     try write
     catch
       case e: SQLException if BaseDao.violates(e, UserDao.EMAIL_KEY_INDEX) =>
-        throw fieldError(FieldConst.User.EMAIL, Const.Msg.Err.EMAIL_TAKEN)
+        throw Validators.refusal(FieldConst.User.EMAIL, Const.Msg.Err.EMAIL_TAKEN)
       case e: SQLException if BaseDao.violates(e, UserDao.USERNAME_KEY_INDEX) =>
-        throw fieldError(FieldConst.User.USERNAME, Const.Msg.Err.USERNAME_TAKEN)
+        throw Validators.refusal(FieldConst.User.USERNAME, Const.Msg.Err.USERNAME_TAKEN)
 
   private def grantsJson(grants: Map[String, Permissions]): ujson.Obj =
     ujson.Obj.from(grants.toSeq.sortBy(_._1).map((repositoryId, permissions) => repositoryId -> permissionsJson(permissions)))

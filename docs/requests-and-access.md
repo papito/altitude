@@ -246,6 +246,8 @@ that transaction (**Libraries**).
 | `@requireLibraryCreator()` | An Admin, or the Create Libraries flag | The New library dialog |
 | `@requireAdmin()` | An Admin | Settings; the Backup page; why a Library's files cannot be reached, and taking them over from another server; Watch folders but their cards; External folders; every other write of another's account |
 
+Manage metadata covers a Library's Custom fields and their Presets. No route asks for it yet.
+
 An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
 `@rememberRepository()`, so that a refused page records nothing.
 

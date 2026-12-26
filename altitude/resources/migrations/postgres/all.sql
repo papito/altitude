@@ -710,6 +710,53 @@ CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
 -- An asset's Locations, read from the index alone: the purge cascade and the per-asset probes of Search text
 CREATE INDEX location_asset_02 ON location_asset (asset_id, location_id);
 
+CREATE TABLE custom_field (
+  id CHAR(36) COLLATE "C" PRIMARY KEY,
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  name_key TEXT COLLATE "C" NOT NULL,
+  -- SortKey.of(name), which the list orders by: natural order (SortKey), case and accents aside
+  name_sort BYTEA NOT NULL,
+  field_type TEXT NOT NULL CHECK (field_type IN ('keyword', 'text', 'date', 'number', 'boolean', 'url')),
+  color TEXT CHECK (color IN ('red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink')),
+  is_multiple BOOLEAN NOT NULL,
+  -- Whether the field takes only its Presets. Stored, not worked out from them, or deleting the last would open it to any value
+  has_presets BOOLEAN NOT NULL,
+  CHECK (field_type <> 'text' OR color IS NULL),
+  CHECK (field_type NOT IN ('text', 'boolean') OR (is_multiple = FALSE AND has_presets = FALSE)),
+  UNIQUE (id, repository_id)
+) INHERITS (_core);
+
+CREATE TRIGGER custom_field_updated_at BEFORE UPDATE ON custom_field FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE UNIQUE INDEX custom_field_01 ON custom_field (repository_id, name_key);
+
+CREATE TABLE custom_field_preset (
+  id CHAR(36) COLLATE "C" PRIMARY KEY,
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  field_id CHAR(36) COLLATE "C" NOT NULL,
+  position INT NOT NULL,
+  -- The value, in the column of the field's type: a keyword or a URL, a number, or a day
+  value_text TEXT,
+  value_number DECIMAL,
+  value_date DATE,
+  -- Two values of a field that have the same key are the same value
+  value_key TEXT COLLATE "C" NOT NULL,
+  CHECK (
+    (value_text IS NOT NULL AND value_number IS NULL AND value_date IS NULL)
+    OR (value_text IS NULL AND value_number IS NOT NULL AND value_date IS NULL)
+    OR (value_text IS NULL AND value_number IS NULL AND value_date IS NOT NULL)
+  ),
+  -- With the field, so that a foreign key to a Preset can require that it belongs to a given field
+  UNIQUE (id, field_id, repository_id),
+  FOREIGN KEY (repository_id, field_id) REFERENCES custom_field (repository_id, id) ON DELETE CASCADE
+) INHERITS (_core);
+
+CREATE TRIGGER custom_field_preset_updated_at BEFORE UPDATE ON custom_field_preset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- A field has each value as a Preset only once. The index also serves reading a field's Presets and the cascade from a deleted field
+CREATE UNIQUE INDEX custom_field_preset_01 ON custom_field_preset (field_id, value_key);
+
 -- body holds words already split by the application, so the vector takes them as they are: no stemming, no stop words
 CREATE TABLE search_document (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,

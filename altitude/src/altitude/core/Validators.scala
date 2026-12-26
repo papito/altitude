@@ -34,13 +34,14 @@ object Validators:
       else if !NameKey.keyFits(normalized) then Some(C.Msg.Err.NAME_KEY_TOO_LONG)
       else None
 
-    error.foreach {
-      message =>
-        val ex = ValidationException(message)
-        ex.errors += (field -> message)
-        throw ex
-    }
+    error.foreach(message => throw refusal(field, message))
     normalized
+
+  /** The refusal of one field's value */
+  def refusal(field: String, message: String): ValidationException =
+    val ex = ValidationException(message)
+    ex.errors += (field -> message)
+    ex
 
   case class ApiRequestValidator(
       required: List[String] = List(),

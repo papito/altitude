@@ -18,6 +18,7 @@ class SqliteDaos(config: Config) extends dao.Daos:
   val folder: dao.FolderDao = new dao.jdbc.FolderDao(config) with SqliteOverrides
   val album: dao.AlbumDao = new dao.jdbc.AlbumDao(config) with SqliteOverrides
   val location: dao.LocationDao = new dao.jdbc.LocationDao(config) with SqliteOverrides
+  val customField: dao.CustomFieldDao = new dao.jdbc.CustomFieldDao(config) with SqliteOverrides
   val search: dao.SearchDao = new SearchDao(config)
   val person: dao.PersonDao = new dao.jdbc.PersonDao(config) with SqliteOverrides
   val face: dao.FaceDao = new FaceDao(config)

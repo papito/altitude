@@ -12,6 +12,7 @@ import scala.concurrent.duration.DurationInt
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
@@ -59,8 +60,8 @@ import altitude.core.util.Util
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, a stat of its own, and an
-   * override of a Setting. The context is the first repository again when it returns.
+   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, a stat of its own, an override
+   * of a Setting, and a Custom field with a Preset ([[customField]]). The context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -89,6 +90,7 @@ import altitude.core.util.Util
     testApp.service.assetEdit.save(edited.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
     testApp.service.editRender.render(edited.persistedId)
+    val field = customField("theirs")
 
     switchContextRepo(first)
 
@@ -166,7 +168,12 @@ import altitude.core.util.Util
         "setting_override",
         testApp.DAO.settingOverride,
         FieldConst.Setting.NAME -> isolationSetting,
-        FieldConst.VALUE -> "0.4")
+        FieldConst.VALUE -> "0.4"),
+      ScopedRow(
+        "custom_field",
+        testApp.DAO.customField,
+        FieldConst.ID -> field.persistedId,
+        FieldConst.CustomField.NAME -> "changed")
     )
 
     TwoRepositories(first, second, rows)
@@ -289,6 +296,13 @@ import altitude.core.util.Util
         Seq(ExternalHistoryFile(entryId = entry.persistedId, relPath = "gone.jpg", assetId = Some(BaseDao.genId))))
       entry
     }
+
+  /** A keyword field of the context repository with a Preset, both named `name` */
+  private def customField(name: String): CustomField = {
+    val field = testApp.service.customField.add(name, CustomFieldType.Keyword, hasPresets = true)
+    testApp.service.customField.addPreset(field.persistedId, name)
+    field
+  }
 
   /** The second repository's External folder, read in it */
   private def externalFolderOf(repos: TwoRepositories): ExternalFolder =
@@ -959,6 +973,47 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual secondBefore
   }
 
+  test("Another Library's Custom field and its Presets cannot be read or changed") {
+
+    /**
+     * Setup:
+     *
+     * Two repositories, each with a Custom field that has a Preset.
+     *
+     * Assertions:
+     *
+     * From the first repository, a rename, a recolor, a read of the Presets, and an add, a change and a new order of them, given
+     * the second repository's field, fail with `NotFoundException`, and the list has the first repository's field alone. Every
+     * row of the second repository is as it was.
+     *
+     * Edge cases:
+     *
+     * The second repository's Preset is not found in the first repository's field either, and an order of that field that names
+     * it is refused.
+     */
+    val repos = twoRepositories()
+    val fields = testApp.service.customField
+    val theirs = idOf(repos, "custom_field")
+    val theirPreset = RequestContext.repository.withValue(Some(repos.second)) {
+      fields.getPresets(theirs).head.persistedId
+    }
+    val mine = customField("mine").persistedId
+    val before = testContext.rowsOf(repos.second)
+
+    intercept[NotFoundException](fields.rename(theirs, "changed"))
+    intercept[NotFoundException](fields.recolor(theirs, Some("red")))
+    intercept[NotFoundException](fields.getPresets(theirs))
+    intercept[NotFoundException](fields.addPreset(theirs, "changed"))
+    intercept[NotFoundException](fields.changePreset(theirs, theirPreset, "changed"))
+    intercept[NotFoundException](fields.reorderPresets(theirs, List(theirPreset)))
+    fields.getAll.map(_.persistedId) shouldBe List(mine)
+
+    intercept[NotFoundException](fields.changePreset(mine, theirPreset, "changed"))
+    intercept[IllegalOperationException](fields.reorderPresets(mine, List(theirPreset)))
+
+    testContext.rowsOf(repos.second) shouldEqual before
+  }
+
   test("Another Library's asset cannot be refreshed or queued for rendering and loses no Face") {
 
     /**
@@ -1007,7 +1062,8 @@ import altitude.core.util.Util
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch folder and
    * an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]), an entry of
-   * its history with a file ([[historyEntry]]), a saved Edit of the asset, and an override of a Setting. Its IDs by table.
+   * its history with a file ([[historyEntry]]), a saved Edit of the asset, an override of a Setting, and a Custom field with a
+   * Preset ([[customField]]). Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -1044,7 +1100,8 @@ import altitude.core.util.Util
       "watch_folder_file" -> watchFolderFile.persistedId,
       "external_folder" -> externalFolder.persistedId,
       "external_file" -> externalFile.persistedId,
-      "external_history" -> entry.persistedId
+      "external_history" -> entry.persistedId,
+      "custom_field" -> customField("mine").persistedId
     )
   }
 
@@ -1064,9 +1121,9 @@ import altitude.core.util.Util
      * remembered file's Watch folder, or its External folder and asset, a Watch folder's destination folder, an External folder's
      * top folder (at the commit, as that key is deferred), an Edit's and its step's asset, and what a Recoverable asset keeps:
      * where its file was by its asset and its External folder, a membership's asset, album and Location, and a moved cover's
-     * Person, the Face it was on and the Face given in its place. A `person_distinct` pair across repositories is refused on
-     * insert, as is a file of the External folder history, whose rows are written once, into the second repository's entry. Every
-     * row of both repositories is as it was.
+     * Person, the Face it was on and the Face given in its place, and a Preset's Custom field. A `person_distinct` pair across
+     * repositories is refused on insert, as is a file of the External folder history, whose rows are written once, into the
+     * second repository's entry. Every row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -1111,6 +1168,10 @@ import altitude.core.util.Util
     for (table <- List("external_closed_directory", "external_removal"))
       foreignKey(s"UPDATE $table SET external_folder_id = ? WHERE repository_id = ?", idOf(repos, "external_folder"), first)
     foreignKey("UPDATE asset_edit SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
+    foreignKey(
+      "UPDATE custom_field_preset SET field_id = ? WHERE field_id = ?",
+      idOf(repos, "custom_field"),
+      mine("custom_field"))
     foreignKey("UPDATE recoverable_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
     foreignKey(
       "UPDATE recoverable_asset SET external_folder_id = ? WHERE repository_id = ?",

@@ -3,6 +3,7 @@ package altitude.core.models
 import java.net.URI
 
 import scala.util.Try
+import scala.util.matching.Regex
 
 import altitude.core.Const
 import altitude.core.util.ImageMeasurement
@@ -68,8 +69,8 @@ enum SettingType:
     case HttpUrl =>
       val uri = Try(URI.create(text)).toOption
       val scheme = uri.flatMap(uri => Option(uri.getScheme)).map(_.toLowerCase)
-      Option.unless((scheme.contains("http") || scheme.contains("https")) && uri.exists(_.getHost != null))(
-        "Use an HTTP or HTTPS URL.")
+      Option
+        .unless((scheme.contains("http") || scheme.contains("https")) && uri.exists(_.getHost != null))(Const.Msg.Err.URL_INVALID)
 
   /** Whether two valid texts mean the same value: a number by its value, anything else by its text */
   def same(a: String, b: String): Boolean = this match
@@ -81,10 +82,10 @@ object SettingType:
    * Digits with at most one point, after an optional sign. A Setting is stored and shown as the text saved, so an exponent is
    * refused though a JVM reads it (and prints 0.00009 as 9.0E-5), as are hexadecimal, a type suffix, Infinity and NaN.
    */
-  private val PLAIN_DECIMAL = """[+-]?(\d+\.?\d*|\.\d+)""".r
+  val PLAIN_DECIMAL: Regex = """[+-]?(\d+(\.\d*)?|\.\d+)""".r
 
-  /** A number as a Setting's text, in plain notation: `255`, not `255.0`, and `0.00002`, not `2.0E-5` */
-  def plain(number: Double): String = BigDecimal(number).bigDecimal.stripTrailingZeros.toPlainString
+  /** A number as text, in plain notation: `255`, not `255.0`, and `0.00002`, not `2.0E-5` */
+  def plain(number: BigDecimal): String = number.bigDecimal.stripTrailingZeros.toPlainString
 
 /** `engine` names the one database engine a Setting applies to, when not both. Its default is its row's `default_value`. */
 case class SettingDef(

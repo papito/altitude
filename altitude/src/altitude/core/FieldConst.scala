@@ -213,6 +213,23 @@ object FieldConst:
     val ALBUM_ID = "album_id"
     val ASSET_ID = "asset_id"
 
+  object CustomField:
+    val NAME = "name"
+    val NAME_KEY = "name_key"
+    val NAME_SORT = "name_sort"
+    val FIELD_TYPE = "field_type"
+    val COLOR = "color"
+    val IS_MULTIPLE = "is_multiple"
+    val HAS_PRESETS = "has_presets"
+
+  object CustomFieldPreset:
+    val FIELD_ID = "field_id"
+    val POSITION = "position"
+    val VALUE_TEXT = "value_text"
+    val VALUE_NUMBER = "value_number"
+    val VALUE_DATE = "value_date"
+    val VALUE_KEY = "value_key"
+
   // An Import's five counters are columns named by the outcome they count (`ImportOutcome.dbValue`)
   object Import:
     val SOURCE = "source"

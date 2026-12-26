@@ -39,6 +39,8 @@ import altitude.core.dao.sql.tables._
       AssetEditRow -> DbApi.renderSql(AssetEditRow.select, Db.config, dialect),
       AuditEventRow -> DbApi.renderSql(AuditEventRow.select, Db.config, dialect),
       BackupRow -> DbApi.renderSql(BackupRow.select, Db.config, dialect),
+      CustomFieldRow -> DbApi.renderSql(CustomFieldRow.select, Db.config, dialect),
+      CustomFieldPresetRow -> DbApi.renderSql(CustomFieldPresetRow.select, Db.config, dialect),
       ExternalClosedDirectoryRow -> DbApi.renderSql(ExternalClosedDirectoryRow.select, Db.config, dialect),
       ExternalFileRow -> DbApi.renderSql(ExternalFileRow.select, Db.config, dialect),
       ExternalFolderRow -> DbApi.renderSql(ExternalFolderRow.select, Db.config, dialect),
