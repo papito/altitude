@@ -6,7 +6,10 @@ set -euo pipefail
 
 input=$(cat)
 file=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$input")
-transcript=$(jq -r '.agent_transcript_path // .transcript_path // empty' <<<"$input")
+transcript=$(jq -r '.transcript_path // empty' <<<"$input")
+agent=$(jq -r '.agent_id // empty' <<<"$input")
+# In a subagent, transcript_path is still the parent session's, where the subagent's own reads never appear.
+[ -z "$agent" ] || transcript=$(find "${transcript%.jsonl}/subagents" -name "agent-$agent.jsonl" 2>/dev/null | head -1 || true)
 [ -n "$file" ] && [ -f "$transcript" ] || exit 0
 
 project="${CLAUDE_PROJECT_DIR:-$PWD}"
