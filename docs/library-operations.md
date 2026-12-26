@@ -274,9 +274,8 @@ with the stamp it had. Emptying the whole Trash has no bound, and neither has a 
 ### Picked assets or a whole search
 
 The submits of a move, a purge, a restore, a date shift, a change of fields, an export and the two adds take either, and
-so does the dialog of a purge, a restore, a date shift, a change of fields and an export. The field `assetIds` decides by being there, whatever it
-holds: an empty or malformed list is refused as a list, never read as a search. Beside it any field of a search is a
-400, but for those the op's form of picked assets has for a reason of its own (`fieldsBesidePickedAssets`).
+so do their dialogs, but those of a move and the adds. The field `assetIds` decides by being there, whatever it holds: an
+empty or malformed list is refused as a list, never read as a search. Beside it any field of a search is a 400, but for those the op's form of picked assets has for a reason of its own (`fieldsBesidePickedAssets`).
 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.
@@ -308,7 +307,7 @@ next submit adds. A malformed search, or one with no `targetId` at all, is a pla
 Add to album for a new album, and a missing one must never be read so.
 
 **A change of fields.** The dialog (`htmx/edit_fields_dialog`) says what the assets have now in each field, from a tally in
-SQL (`CustomFieldValueService.tally`): loading the values of a whole search would take too much memory. With a `fieldId` in
+SQL (`CustomFieldValueService.tally`), as the values of a whole search would take too much memory. With a `fieldId` in
 the request it shows that field alone, and with a `value` that one is filled in.
 
 - The form sends its rows as one JSON text, `changes`, which `FieldChangeForm` reads. What was typed is apart from what was
@@ -382,13 +381,12 @@ turned off after that, what it put into Triage is sorted once it commits (`Triag
 
 **The Undo of a change of values** keeps to the rules that the field has by now:
 
-- An asset keeps its values in a field that is gone, that takes one value where the asset had several, or that uses Presets
-  and has lost one that the asset had. A Preset that got another value goes back with that.
-- An asset is `back` only if it has the former values in every field that the change gave it others in. If some were put
-  back, the change still counts as undone.
+- An asset does not get its former values back in a field that is gone, that now takes one value where the asset had
+  several, or that has lost a Preset that the asset had. A Preset whose value was changed since comes back with its new one.
+- An asset is `back` only if it got its former values back in every field in which the change altered them. If only some
+  were put back, the change still counts as undone.
 - A Preset that the change added stays.
-- The former values are in memory. A change is not undoable where the former texts are longer than
-  `Const.Undo.MAX_FORMER_CHARACTERS` in all, as each can be a long note (`ValuesChanged.undoable`).
+- With former texts of over `Const.Undo.MAX_FORMER_CHARACTERS` in all, a change has no Undo.
 
 **The Undo of a folder's move** brings a former parent back from the Trash, with the folders above it. Where a live folder
 there already has its current name, the folder that goes back is numbered, as in a restore. It stays where it is if the

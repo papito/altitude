@@ -12,12 +12,14 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
 /**
  * A Batch op on the Selection, from whatever started it: a button, an item of the Move to menu or a drop
  * of one thumbnail, which names its asset (`droppedId`). A dropped asset that is not in the Selection,
- * excluded or not selected, goes to `onPicked` alone, with no dialog. Picked assets are named by their IDs
+ * excluded or not selected, goes to `onPicked` alone. Picked assets are named by their IDs
  * and go to `onPicked`, which acts on them with no confirmation, but for two cases: a move or an add whose
  * target is still to be chosen asks for the dialog it is chosen in (`requestPickedAssetsDialog`), and a purge,
  * a restore, a date shift, a change of fields and an Export ask for the op's dialog on them
- * (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to confirm the
- * op on everything the results hold instead (`requestBatchOpDialog`, which says what `targetId` and `values` are), and nothing changes until its dialog is submitted.
+ * (`requestPickedBatchOpDialog`). A value of the Fields tab is dropped with no dialog. After Select all there are no
+ * IDs to name, so the server is asked to confirm the op on everything the results hold instead
+ * (`requestBatchOpDialog`, which says what `targetId` and `values` are), and nothing changes until its dialog is
+ * submitted.
  *
  * A move and a recycle leave External assets. Where the page can tell that the Selection holds no other, it says so and asks for
  * nothing. Where it cannot, the dialog says it, or the answer of the action.

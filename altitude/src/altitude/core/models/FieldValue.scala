@@ -59,7 +59,6 @@ enum FieldValue:
   private lazy val sortKey: SortKey = SortKey.of(plain)
 
 object FieldValue:
-  /** The values that every boolean field offers */
   val YES_NO: List[FieldValue] = List(Boolean(true), Boolean(false))
 
   /** The natural order of the values of one field. A day is ordered by its text, which starts with the year. */

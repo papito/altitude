@@ -1,4 +1,5 @@
 import { Const } from "../constants.js"
+import { focusBack, isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { http } from "../http/client.js"
 import { dialogSubject } from "./dialog-subject.js"
@@ -72,7 +73,7 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
             rowEl.classList.toggle("idle", !change)
             if (change) {
                 changes.push(change)
-                fieldNames.push(rowEl.querySelector(".field").textContent)
+                fieldNames.push(rowEl.querySelector(".field .name").textContent)
             }
         }
 
@@ -87,6 +88,15 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
     for (const rowEl of rowEls) {
         const loadOptions = createOptionsLoader(rowEl)
 
+        // The values of a field without Presets come only once they are to be picked from
+        function loadFirstOptions() {
+            const partEl = shownPart(rowEl)
+            if (loadOptions && partEl && choicesIn(partEl).every(isChosen)) {
+                loadOptions(partEl, partEl.querySelector(TYPED).value, 0)
+            }
+        }
+        loadFirstOptions()
+
         rowEl.querySelector("select").addEventListener("change", (event) => {
             for (const partEl of rowEl.querySelectorAll(
                 "[data-app-edit-part]",
@@ -94,6 +104,7 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
                 partEl.hidden =
                     partEl.dataset.appEditPart !== event.target.value
             }
+            loadFirstOptions()
             refresh()
         })
 
@@ -112,7 +123,12 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
                 choicesIn(partEl).forEach((el) => choose(el, false))
             }
             choose(choiceEl, !wasChosen)
-            if (typedEl?.value && (takesOne || loadOptions)) {
+            // What was typed found the value, or gives way to it
+            if (
+                !wasChosen &&
+                typedEl?.value &&
+                (takesOne || (loadOptions && isAdd(partEl)))
+            ) {
                 typedEl.value = ""
                 loadOptions?.(partEl, "")
             }
@@ -132,10 +148,14 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
             refresh()
         })
 
-        // Enter would submit the form, whose action asks to be pressed itself. In a field of several values it finishes one
+        // Enter must not submit: only the Apply button does. In a field of several values it finishes the one being typed
         rowEl.addEventListener("keydown", (event) => {
             const typedEl = event.target
-            if (event.key !== "Enter" || !typedEl.matches(`input${TYPED}`)) {
+            if (
+                event.key !== "Enter" ||
+                event.isComposing ||
+                !typedEl.matches(`input${TYPED}`)
+            ) {
                 return
             }
 
@@ -155,8 +175,14 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
         })
     }
 
+    // Once a submit is over htmx enables every button, right after it tells of it here
+    fragmentEl.addEventListener("htmx:finally:request", () =>
+        queueMicrotask(refresh),
+    )
     refresh()
 }
+
+const isAdd = (partEl) => partEl.dataset.appEditPart === "add"
 
 const isMultiple = (partEl) =>
     partEl.querySelector(CHOICES)?.hasAttribute(Const.attributes.multiple) ??
@@ -183,7 +209,7 @@ function buildChoice(partEl, { id, label }) {
     return choiceEl
 }
 
-/** Lists the values of the row's field that match a text, beside those chosen; null for a row that lists them all already */
+/** Lists the values of the row's field that match a text, beside those chosen; null for a row that has them all from the start */
 function createOptionsLoader(rowEl) {
     const url = rowEl
         .querySelector(`[${Const.attributes.optionsUrl}]`)
@@ -195,9 +221,9 @@ function createOptionsLoader(rowEl) {
     let latest = 0
     let timer = null
 
-    return (partEl, text) => {
-        // Only what is added is picked from the field's values, not what is taken from the assets
-        if (partEl.dataset.appEditPart !== "add") {
+    return (partEl, text, delay = LOAD_DELAY_MS) => {
+        // Only Add picks from all the field's values. Remove picks from those that the assets have
+        if (!isAdd(partEl)) {
             return
         }
 
@@ -217,7 +243,7 @@ function createOptionsLoader(rowEl) {
                     showErrorSnackBar("Could not load the options")
                 }
             }
-        }, LOAD_DELAY_MS)
+        }, delay)
     }
 }
 
@@ -237,5 +263,24 @@ function showOptions(partEl, html) {
         .filter(({ id }) => !chosenIds.includes(id))
         .map((option) => buildChoice(partEl, option))
 
-    partEl.querySelector(CHOICES).replaceChildren(...chosenEls, ...offeredEls)
+    const listEl = partEl.querySelector(CHOICES)
+    const refocus = keepFocusOnChoice(listEl, partEl.querySelector(TYPED))
+    listEl.replaceChildren(...chosenEls, ...offeredEls)
+    refocus()
+}
+
+/** Focuses the same value again once the list is built anew, or the text field where that value is gone */
+function keepFocusOnChoice(listEl, typedEl) {
+    const focusedEl = document.activeElement
+    if (!listEl.contains(focusedEl)) {
+        return () => {}
+    }
+    const id = focusedEl.getAttribute(Const.attributes.optionId)
+
+    return () => {
+        const sameEl = choicesIn(listEl).find(
+            (el) => el.getAttribute(Const.attributes.optionId) === id,
+        )
+        focusBack(sameEl ?? typedEl, isLastPressByPointer())
+    }
 }

@@ -180,11 +180,14 @@ have now, an action, and the value. What the server reads for it is **A change o
   field of the form, `changes`, and enables the action once there is one.
 - **What is typed goes apart from what is picked** (`typed`, `values`): a holder of Manage metadata makes a Preset by
   typing it, and a picked value that is no Preset any longer is refused.
-- **Enter in a text field does not submit.** In a field of several values it finishes a value, and another can be typed.
+- **Enter in a text field does not submit.** In a field of several values without Presets it finishes a value,
+  and another can be typed.
 - A row lists up to `Const.Search.MAX_FILTER_OPTIONS` values. Where there may be more, its text field also searches them
-  (`Urls.CustomField.options`), and it is there for that alone where nothing may be typed.
+  (`Urls.CustomField.options`), and is there for that alone where nothing may be typed.
 - The assets stay in the results, so no search runs after it (`afterChange` with `only: FIELDS`).
-- Opened by a drop with a value, it opens with the focus on the dialog, so that no key on its way applies it.
+- Where a drop has filled in the value, the focus starts on the dialog itself, so that a stray key press cannot apply it.
+- **The values of a keyword field without Presets are loaded once Add is chosen.** Finding them reads those of every
+  asset, so the dialog does not wait for them.
 
 ## Move to folder dialog
 

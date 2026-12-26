@@ -70,11 +70,11 @@ import altitude.core.util.TriageSubset
   private def shifting(from: String, to: String): Map[String, String] =
     Map(Api.Field.SHIFT_FROM -> from, Api.Field.SHIFT_TO -> to)
 
-  /** One change of a change of fields, as its dialog's script writes it */
+  /** One entry of `changes`, as the dialog's script writes it */
   private def changeOf(fieldId: String, action: String, values: String*): ujson.Obj =
     ujson.Obj("fieldId" -> fieldId, "action" -> action, "values" -> values)
 
-  /** The fields of a change of fields' submit */
+  /** The form field that submits these changes */
   private def changing(changes: ujson.Obj*): Map[String, String] =
     Map(Api.Field.CustomField.CHANGES -> ujson.write(ujson.Arr.from(changes)))
 
@@ -255,7 +255,7 @@ import altitude.core.util.TriageSubset
     val inTrips: (String, String) = fields.FOLDER_ID -> trips.persistedId
     private val rating = testApp.service.customField.add("Rating", CustomFieldType.Number)
 
-    /** The field of a change of fields' submit, which gives a number to its assets */
+    /** The form field of a submit that gives the assets a number */
     val rated: Map[String, String] = changing(changeOf(rating.persistedId, "add", "5"))
     private val toSummer = Api.Field.TARGET_ID -> summer.persistedId
 
@@ -2406,7 +2406,7 @@ import altitude.core.util.TriageSubset
           strongIn(page) shouldBe List("3 assets")
           plain(page) should include("1 asset hidden in stacks")
           nowIn(page).map(_.replaceAll("[^A-Za-z0-9.+]+", " ").trim) shouldBe
-            List("Wild 2 of 3 Calm 1 of 3 Dark 1 of 3 +1 more", "1 text", "4.5 1 of 3")
+            List("Wild 2 of 3 Calm 1 of 3 Dark 1 of 3 +1 more", "Text on 1 asset", "4.5 1 of 3")
           hiddenFieldsOf(page).toMap.view.mapValues(_.split(",").toSet).toMap shouldBe
             named.view.mapValues(_.split(",").toSet).toMap
         }
@@ -2438,8 +2438,8 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * The submit answers that it changed three assets, and names an Undo. Each asset has the values. The same submit again
-     * changes none and names no Undo. A number that is none answers the form again, with the reason at that field alone, what was
-     * typed, and what was chosen in the other fields. No row changes.
+     * changes none and names no Undo. A text that is not a number answers the form again, with the reason at that field alone,
+     * what was typed, and what was chosen in the other fields. No row changes.
      *
      * Edge cases:
      *

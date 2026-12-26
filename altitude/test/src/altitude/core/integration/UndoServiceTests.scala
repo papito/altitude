@@ -420,8 +420,8 @@ import altitude.core.util.SearchQuery
      * Then an asset, or none, is moved to a new folder, once of a free name and once of the name of a deleted folder, which is
      * brought back, and an asset is added to a new album. Before each Undo but that of one move, something changes the new folder
      * or the new album from what the operation left. A folder is moved, and then it is moved on or deleted, or its former parent
-     * is moved into it. Last, an asset loses two values in a Custom field and gets one in another. The first field is then
-     * deleted, or one of the two is, a Preset, or the field is limited to one value.
+     * is moved into it. Last, an asset loses two values in a Custom field and gets one in another. Then the first field is
+     * deleted, or the Preset of one of the two values is, or the field is limited to one value.
      *
      * Assertions:
      *

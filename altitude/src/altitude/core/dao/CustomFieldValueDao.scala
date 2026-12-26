@@ -21,8 +21,11 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
   /** How many characters the assets' own values in the fields have, without those that are Presets */
   def countCharacters(assetIds: Set[String], fieldIds: Set[String]): Long
 
-  /** What the assets have in each field in which one of them has a value, by the field's ID, with up to `limit` values of each */
-  def tally(assetIds: Set[String], limit: Int): Map[String, FieldTally]
+  /**
+   * What the assets have in each field, by its ID, with its `limit` commonest values. A field in which none has a value is left
+   * out. With `fieldIds`, only those fields.
+   */
+  def tally(assetIds: Set[String], fieldIds: Option[Set[String]], limit: Int): Map[String, FieldTally]
 
   /**
    * How many assets a search would show for each Preset, by its ID, and for each Yes or No, by its text, of every field, by the

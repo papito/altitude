@@ -76,7 +76,7 @@ object Const:
     val MAX_CHANGES = 3
     // The server never learns that a message has gone, so without a limit it would keep the last changes until a restart
     val LIFETIME: java.time.Duration = java.time.Duration.ofHours(1)
-    // Of the values that assets had in Custom fields, which are kept in memory. A change of more has no Undo
+    // An Undo keeps the former values of Custom fields in memory. A change with more text than this has none
     val MAX_FORMER_CHARACTERS = 20_000_000L
 
   object Edit:

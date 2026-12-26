@@ -2,8 +2,8 @@ package altitude.core.models
 
 /**
  * What a change of many assets does in one Custom field, its values as text. `Add` puts them beside the values that an asset has
- * or, in a field of one value, in place of the old one. In a field that uses Presets, each of `newPresets` that is none yet
- * becomes one. `Clear` takes every value and names none.
+ * or, in a field of one value, in place of the old one. In a field that uses Presets, each of `newPresets` that is not a Preset
+ * yet becomes one. `Clear` removes every value, and has no `values`.
  */
 case class FieldChange(fieldId: String, action: FieldChange.Action, values: Seq[String] = Nil, newPresets: Seq[String] = Nil)
 

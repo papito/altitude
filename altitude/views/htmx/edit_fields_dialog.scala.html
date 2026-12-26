@@ -25,8 +25,22 @@
 
 @addsPresets = @{ RequestContext.holds(Permission.ManageMetadata) }
 @offersNothing = @{ toEdit.count == 0 || toEdit.fields.isEmpty }
-@* Of one field the first control is the one to fill in, unless a drop has filled it in: then no key may press Apply *@
-@autofocus = @{ if (toEdit.fields.size > 1) "select" else if (rows.values.exists(_.values.nonEmpty)) "" else "[data-app-edit-part]:not([hidden]) :is(button, input, textarea)" }
+@* The first value refused; else, of one field, the control to fill in, unless a drop has filled it in: then no key may press
+   Apply *@
+@autofocus = @{
+  val part = "[data-app-edit-part]:not([hidden])"
+  toEdit.fields.map(_.field.persistedId).find(errors.contains) match {
+    case Some(id) =>
+      s"""[data-app-edit-field="$id"] $part ${if (rows.get(id).exists(!_.typed.isBlank)) "[data-app-typed]" else "[aria-pressed=\"true\"]"}"""
+    case None if toEdit.fields.size > 1 => "select"
+    case None => if (rows.values.exists(_.values.nonEmpty)) "" else s"$part :is(button, input, textarea)"
+  }
+}
+
+@* A field whose values its text field finds, by the options route *@
+@isSearched(it: FieldToEdit) = @{
+  it.options.size == Const.Search.MAX_FILTER_OPTIONS || (it.field.fieldType == CustomFieldType.Keyword && !it.field.hasPresets)
+}
 
 @countOf(assets: Int) = {@if(toEdit.count > 1) { <span class="count">@if(assets == toEdit.count) {all} else {@assets of @{ toEdit.count }}</span>}}
 
@@ -35,7 +49,7 @@
 <span class="none">None</span>
 } else {
 @if(it.field.fieldType == CustomFieldType.Text) {
-<span class="none">@{ Util.counted(it.held.assets, "text") }</span>
+<span class="none">Text on @{ Util.counted(it.held.assets, "asset") }</span>
 }
 @for((value, assets) <- it.held.commonest.take(3)) {
 @includes.html.custom_field_value(it.field.color, value) {@countOf(assets)}
@@ -66,13 +80,13 @@
 @* `kind` says what the text is: a `value`, a new `preset`, or only a `search` for a value to pick, which is never submitted *@
 @typed(field: CustomField, text: String, placeholder: String, kind: String = "value") = {
 @if(field.fieldType == CustomFieldType.Text) {
-<textarea rows="3" data-app-typed="@kind" aria-label="@{ field.name }" placeholder="@placeholder" maxlength="@{ Api.Constraints.MAX_TEXT_LENGTH }"@if(errors.contains(field.persistedId)) { class="error"}>@text</textarea>
+<textarea rows="3" data-app-typed="@kind" aria-label="@{ field.name }" placeholder="@placeholder" maxlength="@{ Api.Constraints.MAX_TEXT_LENGTH }"@if(errors.contains(field.persistedId) && !text.isBlank) { class="error"}>@text</textarea>
 } else {
 <input type="@if(field.fieldType == CustomFieldType.Date) {date} else {text}"
        data-app-typed="@kind"
        @if(field.fieldType == CustomFieldType.Number) {inputmode="decimal"}
        @if(field.fieldType == CustomFieldType.Url) {inputmode="url"}
-       @if(errors.contains(field.persistedId)) {class="error"}
+       @if(errors.contains(field.persistedId) && !text.isBlank) {class="error"}
        autocomplete="off"
        aria-label="@{ field.name }"
        placeholder="@placeholder"
@@ -82,21 +96,20 @@
 
 @toAdd(it: FieldToEdit, row: Option[Row]) = @{
   val field = it.field
-  val isLong = it.options.size == Const.Search.MAX_FILTER_OPTIONS
   val takesOther = field.fieldType != CustomFieldType.Boolean && (!field.hasPresets || addsPresets)
   val placeholder = field.fieldType match {
     case _ if !takesOther => "Find a value"
-    case _ if field.hasPresets && isLong => "Find, or add a Preset"
-    case _ if field.hasPresets => "Or add a Preset"
+    case _ if field.hasPresets && isSearched(it) => "Find a value or add a Preset"
+    case _ if field.hasPresets && it.options.nonEmpty => "Or add a Preset"
+    case _ if field.hasPresets => "Add a Preset"
     case CustomFieldType.Text => "Replaces any text the assets have"
     case CustomFieldType.Url => "https://"
-    case CustomFieldType.Keyword if isLong => "Find, or type another"
-    case CustomFieldType.Keyword if it.options.nonEmpty => "Or type another"
+    case CustomFieldType.Keyword => "Find a value or type another"
     case _ => ""
   }
   val list = if (field.fieldType == CustomFieldType.Text) html"" else choices(field, it.options, row.toSeq.flatMap(_.values))
   val kind = if (!takesOther) "search" else if (field.hasPresets) "preset" else "value"
-  html"""$list${if (takesOther || isLong) typed(field, row.fold("")(_.typed), placeholder, kind) else html""}"""
+  html"""$list${if (takesOther || isSearched(it)) typed(field, row.fold("")(_.typed), placeholder, kind) else html""}"""
 }
 
 @part(action: Action, row: Option[Row])(body: Html) = {
@@ -119,7 +132,7 @@
         <option value="@{ Action.Clear.apiValue }"@if(row.exists(_.action == Action.Clear)) { selected}>Clear</option>
         }
     </select>
-    <div class="to"@if(it.options.size == Const.Search.MAX_FILTER_OPTIONS) { data-options-url="@{ Urls.CustomField.options() }"}>
+    <div class="to"@if(isSearched(it)) { data-options-url="@{ Urls.CustomField.options() }"}>
         @part(Action.Add, row) {@toAdd(it, row.filter(_.action == Action.Add))}
         @defining(row.filter(_.action == Action.Remove)) { removal =>
         @part(Action.Remove, row) {

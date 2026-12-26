@@ -93,7 +93,7 @@ hidden in the stacks taken:
 - Remove from album: "{assets} removed from album "{name}""
 - Remove from location: "{assets} removed from Location "{name}""
 - Shift Created Date: "{assets} shifted by {change}"
-- Edit fields: "Changed {field} on {n} assets" · "Changed {n} fields on {n} assets" · "No assets changed. They already match.", a warning
+- Edit fields: "Changed {field} on {n} assets" · "Changed {n} fields on {n} assets" · "No assets changed. They already match.", a warning. For one, use "1 asset"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 - Stack: "{n} assets in the stack"
 - Unstack: "1 asset no longer hidden in a stack" · "{n} assets no longer hidden in a stack" · "No assets are in a stack", a warning
@@ -339,9 +339,9 @@ For one, use "**1 asset**". The assets hidden in stacks come last, as in the con
 
 **Rows**, one for each Custom field, under the headings Field · Now · Change · To:
 
-- Now: "None" · up to three values, each with "{x} of {n}", or "all" where every asset has it, then "+{x} more" · for a text field "1 text" or "{x} texts". With one asset the values have no number.
+- Now: "None" · up to three values, each with "{x} of {n}", or "all" where every asset has it, then "+{x} more" · for a text field "Text on 1 asset" or "Text on {x} assets". With one asset the values have no number.
 - Change: "Leave" · "Set", or "Add" in a field of several values · "Remove", in a field of several values · "Clear". The last two only where an asset has a value.
-- To: the values to pick from, and a text field. Its placeholder is "Or type another" · "Or add a Preset", for a holder of Manage metadata · "Find, or type another", "Find, or add a Preset" or "Find a value" where there are more values than the row lists · "https://" · "Replaces any text the assets have". For Clear, "Clears this field on 1 asset" or "Clears this field on {x} assets".
+- To: the values to pick from, and a text field. Its placeholder is "Find a value or type another" in a keyword field without Presets · "Or add a Preset", or "Add a Preset" where there is none yet, for a holder of Manage metadata · "Find a value or add a Preset" or "Find a value" where there are more Presets than the row lists · "Or type another" for Remove, where the assets have more values than the row lists · "https://" · "Replaces any text the assets have". For Clear, "Clears this field on 1 asset" or "Clears this field on {x} assets".
 
 #### No assets
 
@@ -351,7 +351,9 @@ For one, use "**1 asset**". The assets hidden in stacks come last, as in the con
 
 > This Library has no Custom fields.
 
-**Errors**, under the row's value: This field is required · Choose one of the options · Enter a date, such as 2024-06-01 · Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits · Use an HTTP or HTTPS URL. · Use no more than {n} characters · Remove tabs, line breaks, or other control characters. · Remove control characters.
+**Errors**, under the row's value: This field is required · Choose one of the options · Enter a date, such as 2024-06-01 · Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits · Use an HTTP or HTTPS URL. · Use no more than {n} characters · Remove tabs, line breaks, or other control characters. · Remove control characters. · This Custom field takes only one value *(it was limited to one while the dialog was open)*
+
+**Snackbar, where the search for values fails:** "Could not load the options"
 
 ### Shift created date
 
@@ -599,11 +601,11 @@ No field.
 
 ### Fields tab
 
-It has no dialog of its own: a drop of assets on a value, or of a value on an asset, runs at once.
+It has no dialog of its own. A drop of assets on a value, or of a value on an asset, runs at once. A drop on a field whose values are typed, or of a value after Select all, opens **Edit fields**.
 
 - A field that uses Presets and has none says "No Presets". A row under a drag says "Add" or "Set", or "Add…" or "Set…" where the dialog asks for the value.
 
-**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts" · in the dialog "Could not load the options"
+**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
 
 ### Move to category
 

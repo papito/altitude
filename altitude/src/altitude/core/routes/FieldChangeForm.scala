@@ -17,7 +17,10 @@ object FieldChangeForm:
       if action == Action.Add then FieldChange(fieldId, action, values, newPresets = more)
       else FieldChange(fieldId, action, values ++ more)
 
-  /** The rows of a submitted form, one or more and each of another field; a form of anything else is no dialog's */
+  /**
+   * The rows of a submitted form: at least one, and each of a different field. The dialog sends nothing else, so the rest is
+   * refused.
+   */
   def rowsIn(form: ujson.Obj): List[Row] =
     val name = Api.Field.CustomField.CHANGES
     def refuse() = throw ValidationException(s"$name is missing or malformed")

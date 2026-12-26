@@ -17,17 +17,19 @@ const THUMBNAILS = "#assets .drag-drop"
  * and its dialog asks for the value.
  */
 export function bindFieldDragDrop({ dispatch }) {
-    const give = (offeredEl, thumbnailEl) =>
+    const give = (offered, thumbnailEl) =>
         dispatch(Const.events.fieldValueDropped, {
-            ...offeredBy(offeredEl),
+            ...offered,
             assetId: thumbnailEl.getAttribute(Const.attributes.assetId),
         })
+    // What the value being dragged was at the start: its row can go meanwhile, and then the server refuses it
+    let lifted = null
 
     interact("#fieldList .dropzone").dropzone({
         accept: THUMBNAILS,
         overlap: "pointer",
         ...dropzoneListeners((event) =>
-            give(event.target, event.relatedTarget),
+            give(offeredBy(event.target), event.relatedTarget),
         ),
     })
 
@@ -38,6 +40,7 @@ export function bindFieldDragDrop({ dispatch }) {
         },
         listeners: {
             start: (event) => {
+                lifted = offeredBy(event.target)
                 setFixedPositionWhileDragging(event)
                 event.target.classList.add("lifted")
             },
@@ -51,7 +54,7 @@ export function bindFieldDragDrop({ dispatch }) {
 
     const listeners = dropzoneListeners((event) => {
         markSelection(false)
-        give(event.relatedTarget, event.target)
+        give(lifted, event.target)
     })
 
     // The thumbnails are draggable too (assets.js), and `interact` answers the same object for the same selector

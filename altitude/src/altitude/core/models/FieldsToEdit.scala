@@ -6,5 +6,8 @@ package altitude.core.models
  */
 case class FieldsToEdit(count: Int, hidden: Int, fields: List[FieldToEdit])
 
-/** A Custom field with the first values to pick from in it, and what the assets have there now */
+/**
+ * A Custom field with its first Presets, or Yes and No, and what the assets have there now. The values of a keyword field without
+ * Presets are read only once they are asked for, as finding them reads those of every asset.
+ */
 case class FieldToEdit(field: CustomField, options: List[FieldValue], held: FieldTally)

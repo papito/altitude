@@ -73,7 +73,7 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
   case ShiftDate(minutes: Long, from: Map[Option[CaptureDateSource], Map[String, LocalDateTime]])
     extends LibraryChange(BatchOp.ShiftDate, from.values.map(_.size).sum)
 
-  /** The assets whose values one change replaced, added or took, field by field. A Preset that it added stays in an Undo. */
+  /** The assets whose values one change replaced, added or took, field by field. An Undo leaves a Preset that it added. */
   case EditFields(fields: List[LibraryChange.FieldValuesChange])
     extends LibraryChange(BatchOp.EditFields, fields.flatMap(_.assetIds).toSet.size)
 

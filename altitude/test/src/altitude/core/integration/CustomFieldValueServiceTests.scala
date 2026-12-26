@@ -7,7 +7,6 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Altitude
 import altitude.core.FieldAssetsChangedException
 import altitude.core.ForbiddenException
-import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
@@ -172,7 +171,7 @@ import altitude.core.util.SearchQuery
     val mood = fields.add("Mood", CustomFieldType.Keyword).persistedId
     for (fieldId <- List(notes, rating, mood)) values.add(ids(asset), fieldId, Seq("1"))
 
-    for (fieldId <- List(notes, rating)) intercept[IllegalOperationException](values.add(ids(asset), fieldId, Seq("2", "3")))
+    for (fieldId <- List(notes, rating)) intercept[ValidationException](values.add(ids(asset), fieldId, Seq("2", "3")))
     values.add(ids(asset), mood, Seq("2", "3")) shouldBe 1
     valuesOf(asset) shouldBe List("Mood" -> List("1", "2", "3"), "Notes" -> List("1"), "Rating" -> List("1"))
 
@@ -325,9 +324,9 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * With a number that is none and an empty text among them, the whole change is refused, with a reason for each of these two
-     * fields and none for the third. With a value that is no Preset, it is refused for that field. No row of the Library changes,
-     * and no Preset is made. The same change made again changes nothing, and has no Undo.
+     * With a text that is not a number and an empty text among them, the whole change is refused, with a reason for each of these
+     * two fields and none for the third. With a value that is no Preset, it is refused for that field. No row of the Library
+     * changes, and no Preset is made. The same change made again changes nothing, and has no Undo.
      */
     import FieldChange.Action.Add
     for (isWholeSearch <- List(false, true)) withClue(s"a whole search: $isWholeSearch: ") {
@@ -546,7 +545,7 @@ import altitude.core.util.SearchQuery
 
     intercept[ValidationException](add(ids(asset), mood, "calm", "two\nlines"))
     intercept[NotFoundException](add(ids(asset) + "unknown", mood, "calm"))
-    intercept[IllegalOperationException](add(ids(asset), rating, "1", "2"))
+    intercept[ValidationException](add(ids(asset), rating, "1", "2"))
     val allowStamping = refuse("UPDATE", "asset", asset.persistedId)
     try intercept[SQLException](add(ids(asset), mood, "calm"))
     finally allowStamping()

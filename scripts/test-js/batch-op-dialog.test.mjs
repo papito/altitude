@@ -355,7 +355,7 @@ function clearedRow() {
         dataset: { appEditField: "rating" },
         querySelector: (selector) =>
             ({
-                ".field": element({ textContent: "Rating" }),
+                ".field .name": element({ textContent: "Rating" }),
                 select: element(),
                 "[data-app-edit-part]:not([hidden])": partEl,
             })[selector] ?? null,
@@ -903,6 +903,7 @@ const pickedRequests = [
     events.batchAssetsPurged,
     events.batchAssetsRestored,
     events.batchShiftDateRequested,
+    events.batchEditFieldsRequested,
     events.batchExportRequested,
 ]
 
@@ -924,10 +925,16 @@ for (const event of pickedRequests) {
             assert.deepEqual(out, [])
         }
     })
+}
 
+for (const [event, detail] of [
+    ...pickedRequests.map((event) => [event]),
+    // A drop of a picked asset on a field whose values are typed
+    [events.fieldValueDropped, { field: { id: "notes" }, assetId: "A" }],
+]) {
     test(`${event} requests a new dialog when the picked assets change and fills its form with the current picks`, async () => {
         selection().select("A")
-        app.dispatch(event)
+        app.dispatch(event, detail)
         selection().select("B")
 
         await answer()

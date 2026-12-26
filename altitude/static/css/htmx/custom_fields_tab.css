@@ -1,6 +1,6 @@
 #fieldList {
   --caret-width: 0.75rem;
-  /* Where a field's name starts, in line with which its values are */
+  /* Where a field's name starts. Its values line up with it */
   --name-indent: calc(var(--caret-width) + var(--custom-field-dot-size) + 2 * var(--list-control-gap));
   display: grid;
   row-gap: var(--list-row-gap);

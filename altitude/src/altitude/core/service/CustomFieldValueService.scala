@@ -156,7 +156,7 @@ class CustomFieldValueService(
   def tally(assetIds: Set[String], fieldId: Option[String]): FieldsToEdit =
     txManager.asReadOnly {
       val taken = assetDao.getLiveIdsWithStacks(assetIds)
-      val held = valueDao.tally(taken, Const.Search.MAX_FILTER_OPTIONS)
+      val held = valueDao.tally(taken, fieldId.map(Set(_)), Const.Search.MAX_FILTER_OPTIONS)
       val fields = fieldId.fold(customFieldDao.getAll)(id => List(customFieldDao.getById(id)))
       FieldsToEdit(
         taken.size,
@@ -166,7 +166,8 @@ class CustomFieldValueService(
             val id = field.persistedId
             val options =
               if field.fieldType == CustomFieldType.Boolean then FieldValue.YES_NO
-              else customFieldService.getOptions(id, typed = "")
+              else if field.hasPresets then customFieldService.getOptions(id, typed = "")
+              else Nil
             FieldToEdit(field, options, held.getOrElse(id, FieldTally.none))
         }
       )
@@ -180,9 +181,9 @@ class CustomFieldValueService(
 
   /**
    * Gives each asset of the change its former values back, field by field. It leaves the values of a field as they are where the
-   * asset is in the Trash or gone, where its values there have changed since, and where the field does not take the former ones
-   * by now: it or a Preset of them is gone, or it takes one value and they are several. Answers the assets that have all of
-   * theirs back, and whether any has some.
+   * asset is in the Trash or gone, where its values there have changed since, and where the field can no longer take the former
+   * ones: the field or one of their Presets is gone, or it now takes one value and there were several. Answers the assets that
+   * got all their former values back, and whether anything was put back.
    */
   def undoChange(change: LibraryChange.EditFields): (Set[String], Boolean) =
     txManager.withTransaction {
@@ -217,8 +218,8 @@ class CustomFieldValueService(
     }
 
   /**
-   * What values that an asset once had are in the field now: a Preset of it where it uses Presets, else values of the asset's
-   * own. Nothing if a Preset of them is gone.
+   * Turns the former values of an asset into what the field holds now: its Presets where it uses them, else the asset's own
+   * values. None if one of those Presets is gone.
    */
   private def valuesAsOfNow(field: CustomField): Set[HeldValue] => Option[Set[HeldValue]] =
     if !field.hasPresets then values => Some(values.map(_.copy(presetId = None)))
@@ -268,10 +269,13 @@ class CustomFieldValueService(
       valueDao.getOf(live, Some(fieldIds)).groupBy(_.fieldId)
     }
 
+    if remembers && former.isEmpty then logger.debug("The former texts are too long to keep, so the change gets no Undo")
+
     val written = ready.map {
       one =>
         val (changed, replaced) = writeOne(live, one)
-        Written(one, changed, replaced, former.map(_.getOrElse(one.field.persistedId, Nil)))
+        // The IDs are those of `live`, so that an Undo keeps each once in memory, however many fields changed
+        Written(one, live.filter(changed), replaced, former.map(_.getOrElse(one.field.persistedId, Nil)))
     }
     recorded(written.map(one => one.ready.field -> one.changed))
     written
@@ -295,7 +299,7 @@ class CustomFieldValueService(
   private def heldIn(field: CustomField, change: FieldChange, values: Seq[FieldValue], live: Set[String]): Seq[HeldValue] =
     val isAdd = change.action == Action.Add
     if isAdd && values.size > 1 && !field.isMultiple then
-      throw IllegalOperationException("This Custom field takes only one value")
+      throw Validators.refusal(Api.Field.CustomField.VALUE, "This Custom field takes only one value")
 
     val known = presetIdsOf(field)
     val unknown = if isAdd && field.hasPresets then values.filterNot(value => known.contains(value.key)) else Nil
@@ -364,6 +368,8 @@ class CustomFieldValueService(
   /** Stamps the Date Updated of the assets that changed in each field, and writes their Search documents, once each */
   private def recorded(changed: Seq[(CustomField, Set[String])]): Unit =
     val assetIds = changed.flatMap(_._2).toSet
+    if assetIds.isEmpty then return
+
     assetDao.stampUpdated(assetIds)
     searchService.indexAssets(changed.filter(_._1.isInSearchDocuments).flatMap(_._2).toSet)
     val fieldIds = changed.map(_._1.persistedId).distinct.mkString(", ")

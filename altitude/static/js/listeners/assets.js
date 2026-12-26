@@ -95,7 +95,8 @@ export function registerAssetListeners(app) {
         })
     }
 
-    // A value is given at once, and a field whose values are typed asks for one in its dialog
+    // A value is given at once, and a field whose values are typed asks for one in its dialog. That names the assets only for one
+    // outside the Selection: it is asked for again where the Selection has changed by its answer
     document.body.addEventListener(Const.events.fieldValueDropped, (event) => {
         const { field, value, assetId } = event.detail
         const op = Const.batchOps.editFields
@@ -103,6 +104,7 @@ export function registerAssetListeners(app) {
             fieldId: field.id,
             ...(value && { value: value.value }),
         }
+        const isPicked = selectedAssets().contains(assetId)
 
         startBatchOp({
             op,
@@ -115,7 +117,10 @@ export function registerAssetListeners(app) {
                           value,
                           assetIds,
                       })
-                    : requestPickedBatchOpDialog(op, { assetIds, values }),
+                    : requestPickedBatchOpDialog(op, {
+                          values,
+                          ...(!isPicked && { assetIds }),
+                      }),
         })
     })
 

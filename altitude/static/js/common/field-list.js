@@ -16,27 +16,38 @@ const EXPANDED = Const.attributes.expanded
 // The fields as the server last listed them, which the rows were built from
 let _fields = []
 
-// A reload or a refresh that a later one has overtaken is dropped
-let _latestRead = 0
+// What a later one has overtaken is dropped. A refresh stands down for a reload, and never the other way round: only a reload
+// builds the rows of a tab just opened
+let _latestReload = 0
+let _latestRefresh = 0
 
 /** Fetches nothing while another explorer tab is active: the Fields tab fetches its list when shown */
 export async function reloadFieldList(repoId) {
-    await _read(repoId, "Failed to load fields", (fields) =>
-        _render(fields, repoId),
-    )
+    const reload = ++_latestReload
+    await _read(repoId, {
+        failure: "Failed to load fields",
+        isLatest: () => reload === _latestReload,
+        show: (fields) => _render(fields, repoId),
+    })
 }
 
 /** Patches the counts in place. A list that differs in more, as after a change on another page, is rendered in full. */
 export async function refreshFieldCounts(repoId) {
-    await _read(repoId, "Failed to refresh field counts", (fields) => {
-        const isSame = shapeOf(fields) === shapeOf(_fields)
-        if (!isSame || !_patchCounts(fields)) {
-            _render(fields, repoId)
-        }
+    const reload = _latestReload
+    const refresh = ++_latestRefresh
+    await _read(repoId, {
+        failure: "Failed to refresh field counts",
+        isLatest: () => reload === _latestReload && refresh === _latestRefresh,
+        show: (fields) => {
+            const isSame = shapeOf(fields) === shapeOf(_fields)
+            if (!isSame || !_patchCounts(fields)) {
+                _render(fields, repoId)
+            }
+        },
     })
 }
 
-/** The field of a row or of a value's row in the tab, and that value, if it is one: what a drop on it or of it gives */
+/** What a drop on or of an element of the tab gives: its field, and its value if it is in a value's row */
 export function offeredBy(el) {
     const fieldId = el
         .closest(`[${Const.attributes.customFieldId}]`)
@@ -54,20 +65,18 @@ export function openField(fieldEl) {
     _setExpanded(fieldEl, true)
 }
 
-async function _read(repoId, failure, show) {
+async function _read(repoId, { failure, isLatest, show }) {
     if (!document.getElementById("fieldList")) return
-
-    const read = ++_latestRead
 
     try {
         const { data } = await http.get(`/api/custom-field/r/${repoId}/list`, {
             params: context.triagedVals(),
         })
-        if (read === _latestRead && document.getElementById("fieldList")) {
+        if (isLatest() && document.getElementById("fieldList")) {
             show(data)
         }
     } catch (error) {
-        if (read !== _latestRead) return
+        if (!isLatest()) return
 
         console.error(failure, error)
         showErrorSnackBar(failure)

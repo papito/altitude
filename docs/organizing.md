@@ -320,7 +320,8 @@ by a drop in the explorer's Fields tab (`CustomFieldController`), which gives on
 | A value that becomes a Preset as it is given to assets | Manage metadata as well | `CustomFieldValueService.add` and `change` (**Rules past the decorators**, `docs/requests-and-access.md`) |
 
 - A value that is not among the field's Presets is refused, even to an Admin, unless the caller passes `addsPresets`,
-  or names it among the `newPresets` of a `FieldChange`. Do so only when the user asked for a new Preset. Otherwise a typo would become one.
+  or names it among the `newPresets` of a `FieldChange`. Do so only when the user asked for a new Preset. Otherwise a typo
+  would become one.
 - `getValues` also answers for assets in Triage and in the Trash, so a route that a Guest can call has to refuse those
   assets itself (`visibleOnly`).
 

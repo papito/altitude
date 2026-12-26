@@ -77,8 +77,9 @@ abstract class CustomFieldValueDao(override val config: Config)
     """
     manyBySqlQuery(sql, List(repositoryId, idSet(assetIds), idSet(fieldIds))).head("characters").toString.toLong
 
-  override def tally(assetIds: Set[String], limit: Int): Map[String, FieldTally] =
-    val ofAssets = s"$tableName WHERE ${FieldConst.REPO_ID} = ? AND ${V.ASSET_ID} $inIdSet"
+  override def tally(assetIds: Set[String], fieldIds: Option[Set[String]], limit: Int): Map[String, FieldTally] =
+    val inFields = if fieldIds.isDefined then s"AND ${V.FIELD_ID} $inIdSet" else ""
+    val ofAssets = s"$tableName WHERE ${FieldConst.REPO_ID} = ? AND ${V.ASSET_ID} $inIdSet $inFields"
     val identity = s"COALESCE(${V.PRESET_ID}, ${V.VALUE_KEY})"
     val ofFields = s"""
       SELECT ${V.FIELD_ID}, COUNT(DISTINCT ${V.ASSET_ID}) AS assets, COUNT(DISTINCT $identity) AS different
@@ -97,7 +98,7 @@ abstract class CustomFieldValueDao(override val config: Config)
              LEFT JOIN custom_field_preset preset ON preset.${FieldConst.ID} = ranked.${V.PRESET_ID}
        WHERE ranked.place <= ?
     """
-    val values = List(repositoryId, idSet(assetIds))
+    val values = List(repositoryId, idSet(assetIds)) ++ fieldIds.map(idSet)
     val commonest = manyBySqlQuery(ofValues, values :+ limit)
       .groupMap(_(V.FIELD_ID).toString)(rec => valueOf(rec) -> getIntField(rec("assets")))
     manyBySqlQuery(ofFields, values).map {

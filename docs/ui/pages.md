@@ -130,7 +130,7 @@ it to. The folder tree refreshes even while another tab is active, because the g
 it. Album, Location and Custom field counts refresh only while their tabs are active.
 [Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover Triage's part.
 
-A caller says `only: ALBUMS` where album memberships alone changed, and `only: LOCATIONS` where Location
+A caller says `only: ALBUMS` where album memberships alone changed, `only: LOCATIONS` where Location
 memberships alone did, and `only: FIELDS` where values in Custom fields alone did. A list that has to be built again is reloaded after `afterChange`, whose count read
 then stands down. Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder recycles its
 assets, so the delete calls `afterChange()` before reloading the tree, and deleting a Location calls

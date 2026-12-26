@@ -219,9 +219,9 @@ A drag is bound only where the account may do what its drop does (`js/dragdrop/i
 - **A thumbnail held over a tab or a closed field opens it** (`js/dragdrop/hold-over.js`), for the tabs that take a drop
   from this account: Folders, Albums, Locations and Fields. A drag of a folder or a Person opens no tab, as it would lose
   the row that it started from.
-- `interact.js` looks the dropzones up on every move, so rows that come during a drag take the drop. But it tells only
-  those there at the start that a drag is on, so the script marks the new ones itself (`drop-active`), by which the
-  background reads of the tree leave them alone.
+- `interact.js` looks the dropzones up on every move, so rows that come during a drag take the drop. But it
+  announces the drag only to the rows there at its start, so the script marks the new ones itself (`drop-active`). That
+  mark keeps the background reads of the tree from replacing them.
 - A thumbnail's drag scrolls the explorer near its upper and lower edges.
 - What leaves the explorer in a drag needs a `z-index` over the results (`.lifted`, `css/htmx/custom_fields_tab.css`).
 

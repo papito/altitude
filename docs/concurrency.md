@@ -127,9 +127,9 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
   of the path, or the External folder's removal, is done or has not begun. The end of the Recovery windows takes none:
   its assets stay where they are, and a return locks one only while it is a Recoverable asset, so the second of the two
   finds the first done. Purge now of a deleted External folder takes it, as the deletion and the Restore do.
-- A recycle but for Curation's, a purge, a date shift and an album or Location add or removal take no turn for assets
-  given by ID, but have the tree's on a whole search, as every operation on one does. Nor does the Undo of a date shift, or
-  of an album or Location add, removal or delete, take one, except for an add that took its Location into Browse. Two Undos
+- A recycle but for Curation's, a purge, a date shift, a change of values in Custom fields and an album or Location add or
+  removal take no turn for assets given by ID, but have the tree's on a whole search, as every operation on one does. Nor
+  does the Undo of a date shift, of a change of values, or of an album or Location add, removal or delete, take one, except for an add that took its Location into Browse. Two Undos
   that bring back the same album meet at its insert, and the second then finds it there. What a recycle must then look for
   again is under **Stacks** (`docs/library-operations.md`).
 - Whatever makes a folder or a Location triaged again takes the tree's turn, as a sort does. Without it, the check could

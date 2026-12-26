@@ -900,8 +900,8 @@ import altitude.core.util.Sha256
     }.forMembers,
     probed(POST, "/htmx/triage/r/:repoId/sort")(fx => wholeSearchProbes(fx, ofTriage)).needs(Permission.Organize),
     // Batch ops on a whole search, and a move, a restore, a purge, a date shift and a change of fields of picked assets. The
-    // dialog's Permission is that of the op the body names, which no decorator reads, so the gate is the member's and the route checks the op's
-    // Permissions itself (`BatchControllerTests`)
+    // dialog's Permission is that of the op the body names, which no decorator reads, so the gate is the member's and the route
+    // checks the op's Permissions itself (`BatchControllerTests`)
     probed(POST, "/htmx/batch/r/:repoId/dialogs/confirm") {
       fx =>
         def of(op: BatchOp, named: (String, String)*): Map[String, String] =
