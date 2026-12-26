@@ -392,16 +392,16 @@ object MigrationService:
     ex.getSQLState == "42P01" || Option(ex.getMessage).exists(_.contains("no such table"))
 
   /**
-   * The PostgreSQL relations `c` of the current schema, the first of the search path that exists, but for an extension's own and
-   * the SQL explain log's table: no `all.sql` creates that one, so a Backup that held it could not be restored
+   * The PostgreSQL relations `c` of the current schema (the first of the search path that exists), except those of extensions and
+   * the SQL explain log's table. No `all.sql` creates that table, so a Backup that held it could not be restored
    */
   val IS_OURS: String =
     s"""c.relnamespace = quote_ident(current_schema())::regnamespace AND c.relname <> '${SqlDebugDao.TABLE}' AND NOT EXISTS (
           SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')"""
 
   /**
-   * The names in SQLite's catalog, but for its own tables', the SQL explain log's, left out as in [[IS_OURS]], and
-   * sqlite-vector's, which it creates in every database it is loaded into
+   * The names in SQLite's catalog, except SQLite's own tables, the SQL explain log's (see [[IS_OURS]]) and the one that
+   * sqlite-vector creates in every database it is loaded into
    */
   val IS_OURS_ON_SQLITE: String =
     raw"""name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name NOT IN ('_sqliteai_vector', '${SqlDebugDao.TABLE}')"""

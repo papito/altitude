@@ -1,4 +1,4 @@
-/* The dev-only SQL Debug page: a card to each query of the SQL explain log */
+/* The dev-only SQL Debug page: one card for each query in the SQL explain log */
 #sqlDebug {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -73,7 +73,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Its indentation is the tree, which a wrapped line would break */
+/* The indentation shows the plan's tree, which wrapped lines would break */
 #sqlDebug .plan {
   white-space: pre;
 }

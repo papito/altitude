@@ -193,8 +193,8 @@ import altitude.core.transactions.SqlExplainer.Frame
      *
      * Assertions:
      *
-     * The statement and its runnable form have neither their common indentation nor the blank lines around them. The origin and
-     * the caller read as the file, the line and the method.
+     * The statement and its runnable form lose their common indentation and surrounding blank lines. The origin and the caller
+     * each give the file, line and method.
      *
      * Edge cases:
      *

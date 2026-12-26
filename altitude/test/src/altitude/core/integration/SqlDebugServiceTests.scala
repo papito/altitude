@@ -8,8 +8,11 @@ import java.sql.SQLException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import org.scalatest.DoNotDiscover
-import org.scalatest.concurrent.Eventually.eventually
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Millis
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 
 import scala.util.Using
 
@@ -19,15 +22,18 @@ import altitude.core.service.backup.JsonCopy
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
 
-/** The table of the SQL explain log: what is saved in it, when it is made and dropped, and what leaves it out */
-@DoNotDiscover class SqlDebugServiceTests(override val testApp: Altitude) extends ExplainedQueries {
+/** The table of the SQL explain log: what is saved in it, when it is created and dropped, and that Backups leave it out */
+@DoNotDiscover class SqlDebugServiceTests(override val testApp: Altitude) extends ExplainedQueries with Eventually {
+
+  implicit override val patienceConfig: PatienceConfig =
+    PatienceConfig(timeout = Span(30, Seconds), interval = Span(50, Millis))
 
   // A start with the log off, as the test instance has it, drops the table
   override def afterEach(): Unit =
     try testApp.service.sqlDebug.start()
     finally super.afterEach()
 
-  /** Runs `f` with a log of its own, which is not started, and the manager whose queries it explains, then stops the log */
+  /** Runs `f` with a new log, not yet started, and the manager whose queries it explains, then stops the log */
   private def withLog[A](f: (SqlDebugService, TransactionManager) => A): A = {
     val explainer = SqlExplainer(testApp.dataSourceType)
     withExplainingManager(explainer) {
@@ -44,7 +50,7 @@ import altitude.core.transactions.TransactionManager
   private def count(manager: TransactionManager, table: String): Unit =
     manager.asReadOnly(query(countOf(table), testContext.repository.persistedId)): Unit
 
-  test("Each new query is saved, the last one first, with its origin, its runnable form and its plan") {
+  test("Each new query is saved with its origin, runnable form and plan, and listed newest first") {
 
     /**
      * Setup:
@@ -53,7 +59,7 @@ import altitude.core.transactions.TransactionManager
      *
      * Assertions:
      *
-     * Both queries are saved by the end of the stop, though their own transactions could write nothing. The later one comes
+     * Both queries are saved by the time the stop returns, though their own transactions are read-only. The later one comes
      * first. Each has its statement, the statement with its value in place, where it came from, and a plan.
      */
     withLog {
@@ -75,7 +81,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A start empties the table, and a start with the log off removes it") {
+  test("A start empties the table, or drops it if the log is off") {
 
     /**
      * Setup:
@@ -112,16 +118,16 @@ import altitude.core.transactions.TransactionManager
     withLog((log, _) => log.stop())
   }
 
-  test("The statements of the log's own table are not explained") {
+  test("Statements on the log's own table are not explained") {
 
     /**
      * Setup:
      *
-     * A started log and a query, whose entry is read until it is there.
+     * A started log and a query. The log is read until the query's entry appears.
      *
      * Assertions:
      *
-     * By the end of the stop, the query is the only entry: neither the write of its entry nor the reads of the table are any.
+     * After the stop, the query is the only entry: saving it and reading the table added none.
      */
     withLog {
       (log, manager) =>
@@ -168,11 +174,11 @@ import altitude.core.transactions.TransactionManager
     /**
      * Setup:
      *
-     * A started log, and the JSON copy of the database, which finds its tables as the copy of a PostgreSQL database does.
+     * A started log, and a JSON copy of the database, which finds the tables the way a PostgreSQL Backup does.
      *
      * Assertions:
      *
-     * The copy has the table of the Settings, and not that of the log.
+     * The copy has the Settings table but not the log's.
      */
     withLog((log, _) => log.start())
 

@@ -173,7 +173,7 @@
     --statistics-card-min-width: 30rem;
     --statistics-tile-min-width: 10rem;
     --statistics-chart-height: 13rem;
-    /* The tallest a statement or a plan gets on the SQL Debug page before it scrolls */
+    /* Statements and plans on the SQL Debug page scroll past this height */
     --sql-debug-text-max-height: 20rem;
     --import-page-max-width: 75rem;
     --import-uploads-min-width: 18.75rem;
@@ -543,8 +543,8 @@ nav .menu[aria-current="page"] {
 }
 
 /* A cell that holds a choice menu: the Browse cell, with two targets, the Browse link and the Library menu's trigger, and
-   Settings and Dev, whose trigger is the whole entry. The cell's padding is its targets', so each reaches the cell's top
-   and bottom edge and glows on its own hover */
+   Settings and Dev, where the trigger is the whole entry. The cell's padding is its targets', so each reaches the cell's
+   top and bottom edge and glows on its own hover */
 nav .menu:has(> [data-choice-menu]) {
     align-self: stretch;
     padding: 0;

@@ -10,8 +10,8 @@ import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 
 /**
- * The SQL explain log as a page, an Admin's, as its statements hold values of every Library. `App` registers this route in dev
- * only.
+ * The page that shows the SQL explain log. Only an Admin may open it, as the statements can hold values from any Library. `App`
+ * registers this route in dev only.
  */
 class SqlDebugController extends BaseController:
 

@@ -3,8 +3,8 @@ package altitude.core.models
 import java.time.LocalDateTime
 
 /**
- * A query of the SQL explain log, with the database's plan for it. `explainedAt` is in the server's zone. There is a `runnable`
- * form, the statement with its values in place, only where values are bound.
+ * A query of the SQL explain log, with the database's plan for it. `explainedAt` is in the server's zone. `runnable` is the
+ * statement with its bound values filled in, or None if it binds none.
  */
 case class SqlDebugEntry(
     number: Int,

@@ -4,7 +4,7 @@ import scalasql.Table
 
 import altitude.core.dao.SqlDebugDao
 
-/** The `dev_sql_debug` table: the queries of the SQL explain log. `SqlDebugDao` creates it, and no `all.sql` does. */
+/** The `dev_sql_debug` table: the queries of the SQL explain log. `SqlDebugDao` creates it, not `all.sql`. */
 case class SqlDebugRow[T[_]](
     number: T[Int],
     explainedAt: T[String],

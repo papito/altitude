@@ -8,10 +8,10 @@ import altitude.core.Const
 import altitude.core.models.AccountType
 import altitude.core.models.Permissions
 
-/** The SQL Debug page, whose route exists in dev alone */
+/** The SQL Debug page, whose route exists only in dev */
 @DoNotDiscover class SqlDebugControllerTests extends ControllerTestCore {
 
-  test("The SQL Debug page is an Admin's alone") {
+  test("Only an Admin can open the SQL Debug page") {
 
     /**
      * Setup:

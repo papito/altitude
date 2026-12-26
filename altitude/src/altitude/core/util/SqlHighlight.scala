@@ -7,11 +7,11 @@ object SqlHighlight:
   enum Kind:
     case Keyword, Text, Number, Comment, Placeholder
 
-  /** A stretch of a statement. One with no kind, such as a name, is shown as it is. */
+  /** A piece of a statement. One with no kind, such as a name, is not colored. */
   case class Token(text: String, kind: Option[Kind])
 
-  // A group to each kind, and a quoted name in none. A doubled quote ends one string and starts the next: a repeated group
-  // for it would overflow the stack on a string of thousands of characters, such as an embedding
+  // Each kind has a group; a quoted name matches outside them all. A doubled quote ends one string and starts the next, as a
+  // repeated group would overflow the stack on a very long string, such as an embedding
   private val PART: Regex = List(
     """(?<comment>--[^\n]*|/\*(?s:.*?)\*/)""",
     """(?<text>'[^']*')""",
@@ -28,7 +28,7 @@ object SqlHighlight:
       |RECURSIVE RETURNING RIGHT ROWS SELECT SET SKIP THEN TRUE UNION UPDATE USING VALUES WHEN WHERE WINDOW
       |WITH""".stripMargin.split("\\s+").toSet
 
-  /** The tokens of the statement, which joined are the statement */
+  /** Splits the statement into tokens. Joined, they give the statement back unchanged */
   def tokens(sql: String): List[Token] =
     val tokens = List.newBuilder[Token]
     var end = 0

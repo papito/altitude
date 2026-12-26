@@ -10,7 +10,7 @@ import altitude.core.util.SqlHighlight.Kind
 
 @DoNotDiscover class SqlHighlightTests extends AnyFunSuite with TestFocus {
 
-  test("Each part of a statement gets its kind, and the text stays as it is") {
+  test("Each part of a statement gets its kind, and the text is unchanged") {
 
     /**
      * Setup:
@@ -19,7 +19,7 @@ import altitude.core.util.SqlHighlight.Kind
      *
      * Assertions:
      *
-     * Each statement has the expected parts with a kind, in order, and its tokens joined are the statement.
+     * The tokens that have a kind are the expected ones, in order, and all the tokens joined give the statement.
      *
      * Edge cases:
      *

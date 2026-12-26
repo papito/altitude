@@ -270,18 +270,18 @@ An insert whose `created_at` is listed or compared binds it, since SQLite's defa
 ## SQL explain log
 
 With `dev.sql_explain=true` in `application-dev.conf`, each new query shape is explained as it first runs, and the plan
-goes to the table `dev_sql_debug`, along with where the statement came from. An Admin reads it on the page SQL Debug, in
-the nav's Dev menu.
+goes to the table `dev_sql_debug`, along with where the statement came from. An Admin can read it on the SQL Debug page,
+in the nav's Dev menu.
 
-- `SqlDebugService.start`, which only a dev start calls, drops the table and, with the log on, creates it again. So it is in
-  neither `all.sql`, and a change of its columns needs no Migration. Backups leave it out (`MigrationService.IS_OURS`),
-  except SQLite's copy of the whole file.
-- The thread that runs a query only explains it. Another thread saves the entry in a transaction of its own, as the
-  query's may be read-only or roll back, and on SQLite may hold the one write connection. Entries logged before the
-  table exists wait in memory.
+- `SqlDebugService.start`, which only a dev start calls, drops the table and, with the log on, creates it again. The table
+  is therefore in neither `all.sql`, and changing its columns needs no Migration. Backups leave it out
+  (`MigrationService.IS_OURS`), except SQLite's copy of the whole file.
+- The thread that runs a query only explains it. Another thread saves the entry in its own transaction: the query's may
+  be read-only or roll back, and on SQLite may hold the only write connection. Entries logged before the table exists
+  wait in memory.
 - Statements on the table itself are not explained.
-- Most statements that bind no value are missing from it: `BaseDao`'s raw helpers and ScalaSql's updates send them as
-  plain statements, which are never explained.
+- Most statements that bind no value are missing from the log: `BaseDao`'s raw helpers and ScalaSql's updates send them
+  as plain statements, which are never explained.
 - PostgreSQL runs each new read one extra time (`EXPLAIN ANALYZE`). A write is explained without being run.
 - Statements are logged with their values. A column that holds a secret joins `SqlExplainer.SECRET_COLUMN`, as
   `password_hash` and `signing_key` do, which masks the text values of every statement that names it.

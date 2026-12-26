@@ -155,7 +155,8 @@ class Altitude(
 
   private val sqlExplainer: Option[SqlExplainer] =
     Option.when(Environment.devSwitch(config, Const.Conf.DEV_SQL_EXPLAIN)) {
-      logger.info(s"The SQL explain log is on: each new query is explained once, into the table ${SqlDebugDao.TABLE}")
+      logger.info(
+        s"The SQL explain log is on: each new query is explained once and its plan is saved in the table ${SqlDebugDao.TABLE}")
       SqlExplainer(dataSourceType)
     }
 

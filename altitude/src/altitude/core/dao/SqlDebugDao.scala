@@ -6,7 +6,7 @@ import altitude.core.models.SqlDebugEntry
 object SqlDebugDao:
   val TABLE = "dev_sql_debug"
 
-/** The SQL explain log's table, which is in neither `all.sql`: only a dev start makes it */
+/** The SQL explain log's table. It is in neither `all.sql`, as only a dev start creates it */
 trait SqlDebugDao extends BaseDao[SqlDebugEntry]:
   /** Drops the table, if it is there */
   def drop(): Unit

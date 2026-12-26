@@ -390,8 +390,8 @@ during the startup tasks therefore runs only the last, which also stops the serv
 4. The import and refresh queues and the scans for missed faces side by side, as they share a dispatcher, then the purge
    queue, then the Edit renders and the Previews, side by side for the same reason.
 5. The clients of the Object stores and the embedders, which those threads used.
-6. The other scheduled tasks, the SQL explain log, which gets 5 seconds to save its last entries, and the database. The
-   actor system is Pekko's to terminate, in a later phase.
+6. The other scheduled tasks, then the SQL explain log (up to 5 seconds to save its last entries), then the database.
+   The actor system is Pekko's to terminate, in a later phase.
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.
 

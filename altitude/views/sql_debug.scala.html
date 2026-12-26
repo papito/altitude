@@ -6,11 +6,11 @@
 @import altitude.core.transactions.SqlExplainer
 @import altitude.core.util.SqlHighlight
 
-@* The SQL Debug page (dev only), an Admin's: a card to each query of the SQL explain log. `entries` is None with the log
-   off. *@
+@* The SQL Debug page (dev and Admin only): one card for each query in the SQL explain log. `entries` is None if the log
+   is off. *@
 @(stats: Stats, entries: Option[List[SqlDebugEntry]])
 
-@* On one line, as a line break in a `pre` shows *@
+@* Kept on one line: a line break inside `pre` would be visible *@
 @sql(label: String, text: String) = {<pre tabindex="0" role="group" aria-label="@label">@for(token <- SqlHighlight.tokens(text)){@token.kind match { case Some(kind) => {<span class="@kind.toString.toLowerCase">@token.text</span>} case None => {@token.text} }}</pre>}
 
 @card(entry: SqlDebugEntry) = {
@@ -25,11 +25,11 @@
         @sql("Statement", entry.statement)
         @for(runnable <- entry.runnable) {
         <details>
-          <summary>With its values</summary>
+          <summary>With values</summary>
           @sql("Statement with its values", runnable)
         </details>
         }
-        @* SQLite has none for a plain insert *@
+        @* SQLite gives no plan for a plain insert *@
         @if(entry.plan.isEmpty) {
         <h3>No plan</h3>
         } else {

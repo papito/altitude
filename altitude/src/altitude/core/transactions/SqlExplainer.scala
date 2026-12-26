@@ -153,8 +153,8 @@ object SqlExplainer:
 
 /**
  * The SQL explain log, a development aid: the first time a query of a new shape ([[SqlExplainer.shapeKey]]) is about to run, it
- * is explained on the connection it runs on, and an entry with the plan and the statement's origin waits in memory for whoever
- * reads the [[entries]].
+ * is explained on the connection it runs on, and an entry with the plan and the statement's origin is queued in memory until
+ * [[entries]] is read.
  *
  * PostgreSQL explains a read with `ANALYZE`, which runs it one extra time, and a write without, so nothing is written twice.
  * SQLite's `EXPLAIN QUERY PLAN` runs nothing.
@@ -172,13 +172,13 @@ class SqlExplainer(engine: String) extends AutoCloseable:
   // A None ends the log
   private val queue = LinkedBlockingQueue[Option[SqlDebugEntry]]()
 
-  /** Takes the entries as they are logged, waiting for each next one, until the log is closed */
+  /** Removes and returns the entries as they are logged, blocking until the next one, and ends when the log is closed */
   def entries: Iterator[SqlDebugEntry] = Iterator.continually(queue.take()).takeWhile(_.isDefined).flatten
 
   def close(): Unit = queue.add(None): Unit
 
   /**
-   * Logs the statement if its shape is new and it is not on the log's own table. Explaining on `conn`, the statement's own
+   * Logs the statement if its shape is new and it does not use the log's own table. Explaining on `conn`, the statement's own
    * connection, sees what the statement will: the transaction's snapshot, uncommitted rows and settings. Never throws: a failed
    * explain is logged in place of the plan.
    */

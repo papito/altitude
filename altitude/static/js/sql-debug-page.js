@@ -1,4 +1,4 @@
 import { startNavPage } from "./nav-page.js"
 
-/** SQL Debug: the nav alone */
+/** SQL Debug: needs only the nav */
 startNavPage()

@@ -233,7 +233,7 @@ entry, in `--success-color`.
 ## Style guide
 
 [style_guide.scala.html](../../altitude/views/style_guide.scala.html) is a page for developers, at
-`/style-guide/r/:repoId`. `App` registers its routes in dev alone, and the nav has the Dev menu, which lists it, only there.
+`/style-guide/r/:repoId`. Only in dev does `App` register its routes and the nav's Dev menu list it.
 
 **What earns a place on the page.** It is a reference to the shared classes, not a record of the app's screens:
 

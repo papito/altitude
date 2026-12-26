@@ -12,12 +12,12 @@ import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
 
 object SqlDebugService:
-  /** What a stop waits for the last entries to be saved */
+  /** How long a stop waits for the last saves */
   private val STOP_WAIT = Duration.ofSeconds(5)
 
 /**
- * Keeps what the `explainer` logs in a table, where there is one. A thread of its own saves the entries, as the one that runs a
- * query is in a transaction that may be read-only or roll back, and on SQLite may hold the one write connection.
+ * Saves what the `explainer` logs in a table, if there is an explainer. A separate thread saves the entries: the query's own
+ * transaction may be read-only or roll back, and on SQLite may hold the only write connection.
  */
 class SqlDebugService(txManager: TransactionManager, sqlDebugDao: SqlDebugDao, explainer: Option[SqlExplainer]):
   import SqlDebugService.*
@@ -26,7 +26,7 @@ class SqlDebugService(txManager: TransactionManager, sqlDebugDao: SqlDebugDao, e
 
   @volatile private var saving: Option[Thread] = None
 
-  /** Makes the table anew and saves each entry from then on, with those logged before. With the log off it only drops the table. */
+  /** Recreates the table, then saves the entries logged so far and each new one. With the log off, only drops the table. */
   def start(): Unit =
     txManager.withTransaction {
       sqlDebugDao.drop()
@@ -34,12 +34,12 @@ class SqlDebugService(txManager: TransactionManager, sqlDebugDao: SqlDebugDao, e
     }
     saving = explainer.map(log => Thread.ofVirtual().name("sql-debug").start(() => log.entries.foreach(save)))
 
-  /** Ends the log, and waits a while for what it still holds to be saved */
+  /** Closes the log and waits up to `STOP_WAIT` for its remaining entries to be saved */
   def stop(): Unit =
     explainer.foreach(_.close())
     if !saving.forall(_.join(STOP_WAIT)) then logger.warn("The last entries of the SQL explain log were not saved in time")
 
-  /** The entries, the last one first; None with the log off */
+  /** The entries, newest first; None if the log is off */
   def entries: Option[List[SqlDebugEntry]] = explainer.map(_ => txManager.asReadOnly(sqlDebugDao.newestFirst))
 
   private def save(entry: SqlDebugEntry): Unit =
