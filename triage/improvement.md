@@ -420,3 +420,19 @@ Source: When GitHub's checks ran on PR #142
 "The triage view reads the indexes of the triaged assets alone" (`SearchServiceTests.scala`) means to show that the Library is never read whole. On PostgreSQL its check of the flat page accepts `asset_triage_created` alone. With three triaged assets `asset_triage_date_taken` costs about the same, and the planner picked it in 1 of 9 full runs. Accepting either index, or seeding more triaged assets, would fix it.
 
 Source: When running the full test suite on trunk after PR #146
+
+## Warn about shortcuts that the browser keeps for itself
+
+`MINOR` · fix `LOW` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+The shortcut editor accepts keys such as Ctrl/Cmd+W, T and N without a word. Browsers usually keep these for themselves, so the shortcut would never act. The editor could warn about them or refuse them.
+
+Source: When investigating "Are all hot keys working?"
+
+## Curation calls one action both "Recycle Bundle" and "Trash"
+
+`MINOR` · fix `TRIVIAL` · wording · 2026-12-25 12:58 EST
+
+The shortcut hint says "Recycle Bundle" (`curation_set.scala.html`), while the button for the same action says "Trash".
+
+Source: When building the playground for "Shortcut keys get cut off in curation view"

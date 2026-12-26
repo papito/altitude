@@ -195,3 +195,99 @@ Source: When working on "Option to disable import pipeline"
 The controller test "Only history routes serve a deleted External folder during recovery and report it as purged once it is gone" deleted a folder and found 0 assets instead of 1. It happened once, on 2026-12-24, and not again in several full runs or in almost 3,000 repeats of that step. If the app is at fault and not the test, deleting an External folder can miss an asset.
 
 Source: When testing "Option to disable import pipeline"
+
+## Space as the Previous or Next asset shortcut closes Asset detail
+
+`MEDIUM` · fix `TRIVIAL` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+Give Next asset the Space key (a swap with Play), open a photo from the grid and press Space: Asset detail closes. `runDetailShortcut` (`static/js/global.js`) returns for these two shortcuts before `event.preventDefault()`, so Space also presses the focused × button. For the same reason the browser is not stopped from acting on keys such as Ctrl/Cmd+R. Calling `preventDefault` in that branch fixed the Space case in a trial.
+
+Source: When investigating "Are all hot keys working?"
+
+## Resetting Redo or Loupe in can silently undo another shortcut's change
+
+`MEDIUM` · fix `LOW` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+Change Loupe in to G and Loupe out to `=`, then reset Loupe in: Loupe out goes back to `-` with no message. The same happens with Redo and Ctrl/Cmd+Y, and when the default is typed in the editor. `ShortcutService.reset` and `ShortcutKeys.taken` check the default key, but not the alias that comes back with it. `ShortcutKeys.parse` then drops the conflicting change.
+
+Source: When investigating "Are all hot keys working?"
+
+## With Play on another key, Space closes Asset detail
+
+`MINOR` · fix `LOW` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+Asset detail opens with the focus on its × button. Once Play no longer uses Space, Space presses that button. Opening with the focus somewhere else would fix it.
+
+Source: When investigating "Are all hot keys working?"
+
+## Escape over the video player's help closes Asset detail too
+
+`MINOR` · fix `LOW` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+Click the video player, press `?` for its help, then Escape: both the help and Asset detail close. The Escape chain in `static/js/global.js` does not know about the player's dialog, which is inside media-chrome.
+
+Source: When investigating "Are all hot keys working?"
+
+## The date calendar's arrow keys stop at 1 January while December is showing
+
+`MINOR` · fix `UNCLEAR` · keyboard navigation · 2026-12-25 12:58 EST
+
+In a date range field, press Enter, then the down arrow until 1 January. From there the arrows do nothing and each press logs a page error. Flatpickr 4.6.13 compares month numbers without the year when it shows two months (`showMonths` in `date-range.js`).
+
+Source: When investigating "Are all hot keys working?"
+
+## A page left open while a shortcut changes mixes old and new keys
+
+`MINOR` · fix `LOW` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+The page answers to the old keys until it is reloaded, but the next asset opened in it shows the new keys in the Detail panel's legend. The page reads the keys once (`static/js/common/shortcuts.js`), and the legend comes from the server each time.
+
+Source: When investigating "Are all hot keys working?"
+
+## Recycle left and Recycle right can't be pressed on an AZERTY keyboard
+
+`MINOR` · fix `MEDIUM` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+AZERTY types its digits with Shift, so Shift+1 is read as 1, which is Keep left. The default keys of Recycle left and Recycle right are therefore out of reach (`static/js/common/shortcut-keys.js`). Seen with simulated key events, not on a real keyboard.
+
+Source: When investigating "Are all hot keys working?"
+
+## A shortcut recorded with Option on a Mac may not work on Windows
+
+`MINOR` · fix `MEDIUM` · keyboard shortcuts · 2026-12-25 12:58 EST
+
+Option+1 on a Mac is recorded as "Alt+¡", the symbol it types, so the same account on Windows could not press it (`static/js/common/shortcut-keys.js`). Seen with simulated key events, not on real keyboards.
+
+Source: When investigating "Are all hot keys working?"
+
+## Several Edit sections stay visible after very fast tab switching
+
+`MINOR` · fix `UNCLEAR` · Edit panel · 2026-12-25 12:58 EST
+
+Click the Light tab and press the right arrow 8 times with no pause: up to four sections stay visible, and the page logs "u is not a function". It did not happen with 10 ms between presses. The sections use `x-show` in `edit_panel.scala.html`; the cause was not traced.
+
+Source: When investigating "Are all hot keys working?"
+
+## Keeping a frame in Curation pushes the right photo under the Sequences list
+
+`MEDIUM` · fix `LOW` · responsive layout · 2026-12-25 12:58 EST
+
+In a window 1280 px wide with the Sequences list open, keeping a frame pushes the right photo, its Trash button and Next under that list. At 1440 px it moves by 44 px. `#curationCompare` (`curation_set.css`) declares no column, so the footer's minimum width stretches it. In narrow windows the photos also change height as a frame is kept, against the rule in `docs/ui/curation.md`. The playground's designs fix both: `plans/curation-shortcut-panel-playground.html` on the branch `redesign-curation-shortcut-panel`.
+
+Source: When building the playground for "Shortcut keys get cut off in curation view"
+
+## Monospace text falls back to Courier in Chrome on a Mac
+
+`MINOR` · fix `TRIVIAL` · fonts · 2026-12-25 12:58 EST
+
+`--font-nav` (`core.css`) names no font that Chromium found on this Mac, so the nav and other text that uses it are drawn in Courier. Adding `Menlo` to the list should fix it.
+
+Source: When building the playground for "Shortcut keys get cut off in curation view"
+
+## The Library isolation test on refresh and rendering failed once
+
+`MINOR` · fix `LOW` · flaky test · 2026-12-25 17:07 EST
+
+"Another Library's asset cannot be refreshed or queued for rendering and loses no Face" (`RepositoryIsolationTests.scala`) failed once on PostgreSQL in a full run on a busy machine, then passed in a second full run and six runs alone. The Edit's row had `last_rev` 2 instead of 1 at the end. The setup renders the Edit itself so that the render queued by the save has nothing to write. That queued render may have started before and finished later. This was read from the rows and the code, not seen in a log. Waiting for the render queue to empty in the setup should fix it.
+
+Source: When running the full test suite on PR #152
