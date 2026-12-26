@@ -55,7 +55,7 @@ import altitude.core.models.Permissions
 
   private def errorsOf(html: String): List[List[String]] = rowsOf(html).map(_("errors").arr.map(_.str).toList)
 
-  /** The body that the form sends as it opened, but for `changed`, and with each row as `change` leaves it */
+  /** The body that the form would send unedited, except for the fields in `changed` and what `change` does to each row */
   private def bodyOf(html: String, changed: (String, String)*)(change: ujson.Obj => Unit): Map[String, String] = {
     val state = ujson.read(Markup.valuesOf(html, "data-app-custom-field").head)
     val rows = rowsOf(html)
@@ -76,7 +76,7 @@ import altitude.core.models.Permissions
     /**
      * Setup:
      *
-     * A User holding Manage metadata alone, and a Library with no field and one asset.
+     * A User holding Manage metadata alone, and a Library with no field and two assets.
      *
      * Assertions:
      *
@@ -165,7 +165,7 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * Each save answers the form again with what would be lost, the number of assets that have calm or of unused Presets, and
-     * changes nothing. Sent as that form has it, with the numbers, it goes through.
+     * changes nothing. Sent again from that form, with its numbers, the save goes through.
      *
      * Edge cases:
      *

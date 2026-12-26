@@ -134,7 +134,7 @@
     --snackbar-exit-duration: 150ms;
     --person-avatar-size: 5rem;
     --custom-field-dot-size: 0.7rem;
-    /* A color to choose in the Custom field dialog, that dialog, and the most height of its Presets before they scroll */
+    /* The Custom field dialog: a color to choose, its width, and the height at which its Presets scroll */
     --custom-field-swatch-size: 1.4rem;
     --custom-field-form-width: 34rem;
     --custom-field-presets-height: 17rem;

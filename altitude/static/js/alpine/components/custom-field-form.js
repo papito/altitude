@@ -10,6 +10,14 @@ const KEEP = "[data-app-preset-keep]"
 const SCROLL_EDGE = 20
 const SCROLL_STEP = 10
 
+/** Names the row's buttons by its text, or a screen reader could not tell the rows apart */
+function nameButtons(row) {
+    const text = row.querySelector("input").value
+    row.querySelector(GRIP).ariaLabel = `Move ${text} with the arrow keys`
+    row.querySelector(DELETE).ariaLabel = `Delete ${text}`
+    row.querySelector(KEEP).ariaLabel = `Keep ${text}`
+}
+
 /**
  * The dialog of a Custom field. The server renders a row for each Preset (`includes/custom_field_preset`), and the DOM alone holds
  * their order and what is typed in them: `fill` reads them as the form is sent. A Preset that is stored, or a value in use that
@@ -26,7 +34,7 @@ export function customFieldForm() {
         confirmedUnused: 0,
         // The user has said whether an asset can have several values, so a change of the type leaves it
         choseMultiple: false,
-        // The list has the values that assets have
+        // The form shows the values that assets have, or how many they are
         hasValues: false,
 
         init() {
@@ -36,6 +44,13 @@ export function customFieldForm() {
                     ":scope > [data-app-value-in-use]:not([data-app-value-in-use=''])",
                 ),
             )
+            for (const row of this.$refs.presets.children) {
+                nameButtons(row)
+            }
+            // The form was sent, and refused, before they had come
+            if (this.hasPresets && !this.hasValues) {
+                this.loadValues()
+            }
         },
 
         get rules() {
@@ -71,7 +86,8 @@ export function customFieldForm() {
 
         /** Not an htmx request: one issued from inside a dialog is a dialog operation, whose success closes it */
         async loadValues() {
-            const url = this.$root.dataset.appValuesUrl
+            const form = this.$root
+            const url = form.dataset.appValuesUrl
             if (!url) {
                 return
             }
@@ -79,11 +95,24 @@ export function customFieldForm() {
 
             try {
                 const { data } = await http.get(url, { responseType: "text" })
+                // A refused save has put another form in its place, which loads its own
+                if (!form.isConnected) {
+                    return
+                }
                 const rows = document.createElement("template")
                 rows.innerHTML = data
-                this.hasValues = rows.content.querySelector(ROW) !== null
-                this.$refs.presets.prepend(rows.content)
+                const loaded = [...rows.content.children]
+                this.hasValues = loaded.length > 0
+                if (rows.content.querySelector(ROW)) {
+                    loaded.forEach(nameButtons)
+                    this.$refs.presets.prepend(...loaded)
+                } else {
+                    this.$refs.unlisted.replaceChildren(...loaded)
+                }
             } catch (error) {
+                if (!form.isConnected) {
+                    return
+                }
                 this.hasValues = false
                 this.hasPresets = false
                 showErrorSnackBar(
@@ -92,7 +121,7 @@ export function customFieldForm() {
             }
         },
 
-        /** By the Add button, or by Return, but for the one that ends a word in an input method */
+        /** Called by the Add button and by Return, except a Return that ends a word in an input method */
         add(event) {
             const { added } = this.$refs
             if (event.isComposing || added.value.trim() === "") {
@@ -107,6 +136,7 @@ export function customFieldForm() {
             const row =
                 this.$refs.newPreset.content.firstElementChild.cloneNode(true)
             row.querySelector("input").setAttribute("value", text)
+            nameButtons(row)
             this.$refs.presets.append(row)
             row.scrollIntoView({ block: "nearest" })
         },
@@ -141,6 +171,10 @@ export function customFieldForm() {
             this.asksLoss = false
         },
 
+        onRowInput(event) {
+            nameButtons(event.target.closest(ROW))
+        },
+
         onRowKey(event) {
             const grip = event.target.closest(GRIP)
             const step = { ArrowUp: -1, ArrowDown: 1 }[event.key]
@@ -158,7 +192,10 @@ export function customFieldForm() {
             row[step < 0 ? "after" : "before"](other)
             row.scrollIntoView({ block: "nearest" })
             const rows = [...this.$refs.presets.children]
-            announcePolitely(`${rows.indexOf(row) + 1} of ${rows.length}`)
+            const text = row.querySelector("input").value
+            announcePolitely(
+                `${text}, ${rows.indexOf(row) + 1} of ${rows.length}`,
+            )
         },
 
         /** Drags the row by its grip, by a mouse or a finger: it changes places with each row that the pointer passes */
@@ -209,7 +246,7 @@ export function customFieldForm() {
             window.addEventListener("pointercancel", end, { signal })
         },
 
-        /** Adds what no field of the form holds to its data as it is sent, by the names of `Api.Field.CustomField` */
+        /** Adds to the form's data, as it is sent, what no input of it holds, under the names in `Api.Field.CustomField` */
         fill(formData) {
             const { added, presets } = this.$refs
             if (this.hasPresets && added.value.trim() !== "") {
@@ -225,6 +262,7 @@ export function customFieldForm() {
             }))
             const { canBeMultiple, canHavePresets } = this.rules
             formData.set("isMultiple", canBeMultiple && this.isMultiple)
+            formData.set("choseMultiple", this.choseMultiple)
             formData.set("hasPresets", canHavePresets && this.hasPresets)
             formData.set("presets", JSON.stringify(rows))
             formData.set(

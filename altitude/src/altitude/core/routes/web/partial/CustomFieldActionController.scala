@@ -26,12 +26,19 @@ import altitude.core.service.CustomFieldService.EditForm
 object CustomFieldActionController:
   private val F = Api.Field.CustomField
 
-  /** The dialog of a new field, or of `opened`: the form as stored or as it was sent, over the state it was opened over */
+  /** The most values in use that the form lists. Every save sends its rows, and those left out become Presets all the same. */
+  private val MAX_VALUES_LISTED = 1000
+
+  /**
+   * The dialog of a new field, or of an edit of `opened`. `form` is as stored or as it was sent, and `openedState` is the field's
+   * state when the form was opened.
+   */
   final case class Dialog(
       fieldType: CustomFieldType,
       form: CustomFieldForm,
       opened: Option[EditForm] = None,
       openedState: String = "",
+      choseMultiple: Boolean = false,
       loss: Option[FieldLossException] = None):
 
     /** What the form's script starts from (`js/alpine/components/custom-field-form.js`), but for the rows */
@@ -49,6 +56,7 @@ object CustomFieldActionController:
         ujson.Obj(
           "type" -> fieldType.dbValue,
           F.IS_MULTIPLE -> form.isMultiple,
+          F.CHOSE_MULTIPLE -> choseMultiple,
           F.HAS_PRESETS -> form.hasPresets,
           F.CONFIRMED_UNUSED -> loss.fold(0)(_.unusedPresets),
           "asksLoss" -> loss.isDefined,
@@ -110,7 +118,7 @@ object CustomFieldActionController:
 
   def list: Html = htmx.html.custom_field_list(App.altitude.service.customField.getOverview)
 
-/** The dialogs and the list of the Custom fields page, and what is picked from in a field elsewhere */
+/** The dialogs and the list of the Custom fields page, and the values to pick from in a field elsewhere */
 class CustomFieldActionController extends BaseController:
   import CustomFieldActionController.*
 
@@ -148,7 +156,7 @@ class CustomFieldActionController extends BaseController:
         .fromDbValue(fieldText(json, F.TYPE))
         .getOrElse(throw invalid(F.TYPE, C.Msg.Err.CHOICE_UNKNOWN))
       val form = formSentIn(json)
-      saving(Dialog(fieldType, form)) {
+      saving(Dialog(fieldType, form, choseMultiple = fieldText(json, F.CHOSE_MULTIPLE) == "true")) {
         saved(fields.addForm(fieldType, form), "added")
       }
     }
@@ -161,14 +169,16 @@ class CustomFieldActionController extends BaseController:
       htmlResponse(htmx.html.custom_field_form(Dialog.ofField(fields.openForEdit(uuid(id)))))
     }
 
-  /** The rows that the form gets as its switch turns Presets on: the values that would become some */
+  /** The rows that the form gets as its switch turns Presets on: one for each value that would become a Preset, or their number */
   @requireLogin()
   @requirePermission(Permission.ManageMetadata)
   @cask.get(Urls.CustomField.valuesInUse.path)
   def valuesInUse(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
-      val rows = fields.getValuesInUse(uuid(id)).map(_.plain).map(text => CustomFieldForm.Row(text, valueInUse = Some(text)))
-      htmlResponse(htmx.html.custom_field_presets(rows))
+      val values = fields.getValuesInUse(uuid(id))
+      val isListed = values.size <= MAX_VALUES_LISTED
+      val rows = if isListed then values.map(_.plain).map(text => CustomFieldForm.Row(text, valueInUse = Some(text))) else Nil
+      htmlResponse(htmx.html.custom_field_presets(rows, unlisted = if isListed then 0 else values.size))
     }
 
   @requireLogin()

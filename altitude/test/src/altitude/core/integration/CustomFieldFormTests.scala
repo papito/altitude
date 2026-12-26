@@ -45,9 +45,9 @@ import altitude.core.models.FieldColor
     /**
      * Setup:
      *
-     * A field of several values with the Presets calm, wild, sad and bright, which one asset has calm and sad of, and another
-     * wild. The form gives it another name, a color and one value. It deletes sad, renames wild to sad and calm to wild, moves
-     * bright, and adds joy as the first Preset.
+     * A field of several values with the Presets calm, wild, sad and bright. One asset has calm and sad, and another has wild.
+     * The form gives it another name, a color and one value. It deletes sad, renames wild to sad and calm to wild, moves bright,
+     * and adds joy as the first Preset.
      *
      * Assertions:
      *
@@ -57,8 +57,9 @@ import altitude.core.models.FieldColor
      * Edge cases:
      *
      * A save that turns Presets on makes Presets of the values that assets have, renamed and moved as the form has them. A value
-     * that an asset got since the form showed them becomes a Preset after the others. One that turns Presets off leaves each
-     * asset its values. A new field is added with its Presets in the order of the form.
+     * that an asset got since the form showed them becomes a Preset after the others, or takes the place and the spelling of a
+     * new row that equals it. One that turns Presets off leaves each asset its values. A new field is added with its Presets in
+     * the order of the form.
      */
     val List(one, two) = List.fill(2)(insert()): @unchecked
     val fieldId = mood("calm", "wild", "sad", "bright")
@@ -93,13 +94,15 @@ import altitude.core.models.FieldColor
     give(one, client, "Acme", "Zenith")
     fields.getValuesInUse(client).map(_.plain) shouldBe List("Acme", "Zenith")
     val (plain, plainState) = opened(client)
-    give(two, client, "Late")
+    give(two, client, "Late", "Gamma")
     val withPresets = plain.copy(
       hasPresets = true,
-      presets = List(Row("Zenith Ltd", valueInUse = Some("Zenith")), Row("Beta"), Row("Acme", valueInUse = Some("Acme"))))
+      presets =
+        List(Row("Zenith Ltd", valueInUse = Some("Zenith")), Row("gamma"), Row("Beta"), Row("Acme", valueInUse = Some("Acme"))))
     fields.saveForm(client, plainState, withPresets)
-    presetsOf(client) shouldBe List("Zenith Ltd", "Beta", "Acme", "Late")
+    presetsOf(client) shouldBe List("Zenith Ltd", "gamma", "Beta", "Acme", "Late")
     valuesOf(one).head shouldBe "Client" -> List("Zenith Ltd", "Acme")
+    valuesOf(two).head shouldBe "Client" -> List("gamma", "Late")
 
     val (switched, switchedState) = opened(client)
     fields.saveForm(client, switchedState, switched.copy(hasPresets = false, confirmedUnused = 1))

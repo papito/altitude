@@ -45,8 +45,8 @@ messages that say what came of an action. Read it before adding or changing any 
    does. The root is the `<form>` where there are fields. It holds a `.dialog-body`, then the band, written by
    `includes/dialog_actions` and never by hand (**The dialog base**).
 3. **Add `x-data` to the root if anything in it uses Alpine**, as the band's Cancel does: the popover host is in no
-   component. A component of its own joins `js/alpine/components/index.js`. For the Import, Users and settings pages
-   it is registered in the page's script, before `startNavPage()`.
+   component. A component of its own joins `js/alpine/components/index.js`. For the Import, Users, Custom fields and
+   settings pages it is registered in the page's script, before `startNavPage()`.
 4. **Open it** from a control, in one of the ways below.
 5. **Submit** with `hx-target="this"`, `hx-swap="none"` and `hx-json-enc`. Return submits a form through its submit
    button, the main action; with more than one text field and no such button it does nothing.

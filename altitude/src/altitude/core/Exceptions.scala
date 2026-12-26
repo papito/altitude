@@ -70,9 +70,9 @@ class UnusedPresetsChangedException(val unusedCount: Int)
   extends IllegalOperationException(Const.Msg.Err.UNUSED_PRESETS_CHANGED.format(Util.count(unusedCount)))
 
 /**
- * A save of a Custom field's form was refused: it would lose something for good that the user has not confirmed, or not with the
- * numbers there are now. `assetCounts` has, for each deleted Preset by its place in the form, how many assets have it, and
- * `unusedPresets` how many Presets go unused with Presets turned off (`CustomFieldService.saveForm`).
+ * A save of a Custom field's form was refused: it would lose something for good that the user has not confirmed with the current
+ * numbers. `assetCounts` has how many assets have each deleted Preset, by its place in the form. `unusedPresets` is how many
+ * unused Presets would be deleted by turning Presets off (`CustomFieldService.saveForm`).
  */
 class FieldLossException(val assetCounts: Map[Int, Int], val unusedPresets: Int)
   extends Exception(s"Unconfirmed loss: assets by Preset ${assetCounts.values.mkString(", ")}; unused Presets $unusedPresets")

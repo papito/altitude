@@ -35,7 +35,10 @@ object CustomFieldService:
 
   final case class FieldOverview(field: CustomField, presets: List[Preset], assetCount: Int)
 
-  /** A field as its form opens, each Preset with how many assets have it (`countAssets`), and the state that the save asks for */
+  /**
+   * A field as its form opens, each Preset with how many assets have it (`countAssets`), and the state that the save has to send
+   * back
+   */
   final case class EditForm(field: CustomField, presets: List[(Preset, Int)], state: String)
 
 /**
@@ -87,7 +90,6 @@ class CustomFieldService(
       fields.map(field => FieldOverview(field, presets(field.persistedId), counts.getOrElse(field.persistedId, 0)))
     }
 
-  /** Adds the field that the form describes, with its Presets */
   def addForm(fieldType: CustomFieldType, form: CustomFieldForm): CustomField =
     txManager.withTransaction {
       val parts = readForm(fieldType, form)
@@ -106,9 +108,9 @@ class CustomFieldService(
 
   /**
    * Saves the whole form of a field, or changes nothing. It is refused if the field or its Presets have changed since
-   * `openedState` ([[EditForm]]), and if it would lose something that the form does not have as confirmed
-   * ([[FieldLossException]]). A Preset that the form does not list stays, after the others: where Presets are turned on, a value
-   * that an asset got since the form showed them.
+   * `openedState` ([[EditForm]]), and if it would lose something that the form does not confirm ([[FieldLossException]]). A
+   * Preset that the form does not list stays, after the others, unless a new row equals it. As Presets are turned on, that is a
+   * value that an asset got since the form showed the ones in use, or each of them if it only counted them.
    */
   def saveForm(id: String, openedState: String, form: CustomFieldForm): CustomField =
     txManager.withTransaction {
@@ -203,8 +205,8 @@ class CustomFieldService(
     }
 
   /**
-   * The values that become the field's Presets if they are turned on, in the order that they get then ([[turnPresetsOn]]). None
-   * for a field that uses Presets.
+   * The values that would become the field's Presets if Presets were turned on, in the order they would have ([[turnPresetsOn]]).
+   * None for a field that has Presets on.
    */
   def getValuesInUse(fieldId: String): List[FieldValue] =
     txManager.asReadOnly {
@@ -347,7 +349,7 @@ class CustomFieldService(
         changed
     }
 
-  /** What the texts of a form say, the value of each Preset that it does not delete by its place in the form */
+  /** The texts of a form, read. `values` has each Preset that the form does not delete, by its place in the form. */
   private case class FormParts(name: String, color: Option[FieldColor], values: Map[Int, FieldValue])
 
   /** Reads the texts of a form, or refuses it with the reason at each part that is wrong */
@@ -371,25 +373,33 @@ class CustomFieldService(
     refused.trigger()
     FormParts(name.get, color.get, values.toMap)
 
-  /** The refusals of the form's Presets that equal an earlier one, or one with a key of `taken` */
+  /** An error for each of the form's Presets that repeats an earlier one, or whose key is in `taken` */
   private def repeatsIn(values: Seq[(Int, FieldValue)], taken: Set[Option[String]] = Set.empty): Map[String, String] =
     val repeated = values.groupBy((_, value) => value.key).toList.flatMap {
       (key, equal) => equal.map(_._1).sorted.drop(if taken.contains(key) then 0 else 1)
     }
     repeated.map(Api.Field.CustomField.presetAt(_) -> Const.Msg.Err.PRESET_REPEATED).toMap
 
-  /** Makes the field's Presets those that the form lists, in its order. `values` are those of the ones that it keeps or adds. */
+  /**
+   * Makes the field's Presets those that the form lists, in its order, then any that it does not list. `values` has those that it
+   * keeps or adds, by place.
+   */
   private def writePresets(field: CustomField, rows: List[CustomFieldForm.Row], values: Map[Int, FieldValue]): Unit =
     val fieldId = field.persistedId
     val presets = customFieldDao.getPresets(field)
     val byId = presets.map(preset => preset.persistedId -> preset).toMap
     val byKey = presets.map(preset => preset.value.key -> preset).toMap
-    val listed: Map[Int, Preset] = rows.zipWithIndex.flatMap {
+    val named: Map[Int, Preset] = rows.zipWithIndex.flatMap {
       (row, place) =>
         val stored = row.presetId.map(id => byId.getOrElse(id, throw presetNotFound(id)))
         val made = row.valueInUse.flatMap(text => byKey.get(FieldValue.read(field.fieldType, text).key))
         stored.orElse(made).map(place -> _)
     }.toMap
+    // An asset can have got the value of a new row since the form was opened: the row is then that Preset
+    val unnamed = presets.filterNot(named.values.toSet).map(preset => preset.value.key -> preset).toMap
+    val listed = named ++ values.flatMap {
+      (place, value) => Option.unless(named.contains(place))(value.key).flatMap(unnamed.get).map(place -> _)
+    }
     val (kept, deleted) = listed.partition((place, _) => values.contains(place))
     requireConfirmedLoss(fieldId, rows, deleted)
     val unlisted = presets.filterNot(listed.values.toSet)
@@ -399,7 +409,7 @@ class CustomFieldService(
 
     deleted.values.foreach(preset => customFieldDao.deletePreset(fieldId, preset.persistedId))
     val changed = kept.filter((place, preset) => values(place) != preset.value)
-    // Two Presets can change places, and one can take the value that another has until now
+    // Two Presets can swap values, and one can take a value that another gives up
     customFieldDao.freePresetKeys(fieldId, changed.values.map(_.persistedId).toSet)
     changed.foreach((place, preset) => customFieldDao.setPresetValue(field, preset.persistedId, values(place)): Unit)
     val inOrder =
@@ -412,7 +422,7 @@ class CustomFieldService(
       val lost = deleted.flatMap((place, preset) => counts.get(preset.persistedId).map(place -> _))
       if lost.exists((place, count) => rows(place).confirmed != count) then throw FieldLossException(lost, 0)
 
-  /** A text that differs once anything has changed that the field's form shows */
+  /** A hash that changes with anything that the field's form shows */
   private def stateOf(field: CustomField, presets: List[Preset]): String =
     val parts = List(field.name, field.color.fold("")(_.dbValue), field.isMultiple.toString, field.hasPresets.toString) ++
       presets.flatMap(preset => List(preset.persistedId, preset.value.plain))
@@ -424,7 +434,7 @@ class CustomFieldService(
       logger.info(s"Refused a save of Custom field [${field.persistedId}], which has changed since its form was opened")
       throw Validators.refusal(Api.Field.CustomField.OPENED_STATE, Const.Msg.Err.FIELD_CHANGED)
 
-  /** Makes the values that assets have in the field its Presets, which they name from then on. Answers how many it made. */
+  /** Makes a Preset of each value that assets have in the field, and links the values to them. Answers how many it made. */
   private def valuesToPresets(field: CustomField): Int =
     val values = commonestSpellings(valueDao.getSpellings(field, withPurged = true))
     customFieldDao.addPresets(field.persistedId, values)

@@ -102,11 +102,10 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
 - **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults, Library overrides,
-  Library: Statistics, Custom fields, Backup and User Preferences. A Guest has the last alone, a User the statistics too, and
-  whoever holds Manage metadata Custom fields. Its host
-  is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its trigger is the whole entry, and on a settings page it
-  names that page. It is no `hx-preserve`: a nav reload renders it anew by `current`, and the swap's hydration builds
-  it.
+  Library: Statistics, Custom fields, Backup and User Preferences. A Guest has the last alone, and a User the statistics
+  too. Custom fields is there for whoever holds Manage metadata. Its host is a nav entry (**Choice menus**,
+  `docs/ui/dialogs.md`), so its trigger is the whole entry, and on a settings page it names that page. It is no
+  `hx-preserve`: a nav reload renders it anew by `current`, and the swap's hydration builds it.
 - **The mark of the backups** is a warning icon on the menu's Backup and on the Settings entry, for an Admin alone, while
   `BackupService.status` has an `attention`. Its tooltip and its name say why. The server renders it on the option, and the
   build of the menu copies it to the entry, over the corner of the icon, so it does not widen the nav. Every render of the
@@ -309,11 +308,11 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 
 ## Custom fields page
 
-`custom_fields.scala.html` has a row to each field, for whoever holds Manage metadata. The rules are in **Custom fields**
-(`docs/organizing.md`).
+`custom_fields.scala.html` has a row for each field, and is open to whoever holds Manage metadata. The rules are in
+**Custom fields** (`docs/organizing.md`).
 
 - The filter is the state of `main` (`customFieldsPage`), above `#customFields`, as on the Users page. Every change
-  declares `CUSTOM_FIELDS_CHANGED_EVENT`, whose listener says the message and reads the list again.
+  declares `CUSTOM_FIELDS_CHANGED_EVENT`, whose listener shows the message and reads the list again.
 - The number of assets is counted as the delete dialog counts it (`CustomFieldService.countAssets`), so the two agree.
 - A row shows at most 12 Presets, and how many more there are.
 
@@ -322,13 +321,16 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 - **The server renders every row of the Presets** (`includes/custom_field_preset`), those of the values in use too, which are
   read as the switch turns Presets on. The DOM alone holds their order and their text, and the script sends them from it
   as the form's `formdata` event fires. A new row is a copy of a template.
-- A stored Preset, or a value in use, stays in the list as deleted until the save, with a Keep. A new one goes at once.
+- Over 1,000 values in use are not listed, only counted (`MAX_VALUES_LISTED`): every save sends the rows, and the server
+  makes Presets of the values without them.
+- A stored Preset, or a value in use, stays in the list, marked as deleted, until the save, with a Keep button. A new one
+  is removed at once.
 - **A save that would lose something comes back as the form** with a notice of what, which takes the focus, and with
   "Delete and save" as the main action. That sends the numbers of the notice as confirmed. Any change of what would be lost
   takes the notice and the numbers away (`asksLoss`), so the next save asks again.
 - With Presets turned off, what was done to them in the list is not saved. The list is kept in the open form, in case they
   are turned on again.
-- What a type may not have is hidden, and the script sends it as off, or the fieldset is disabled.
+- What a type may not have is hidden. The script sends its switch as off, and the fieldset of the colors is disabled.
 
 ## Import page
 

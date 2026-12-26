@@ -1,8 +1,8 @@
 package altitude.core.models
 
 /**
- * What the dialog of a Custom field sends, to be saved whole. `presets` counts only with `hasPresets`. `confirmedUnused` is how
- * many Presets that no asset has the user was told will be lost with Presets turned off.
+ * What the dialog of a Custom field sends, to be saved whole. `presets` is ignored without `hasPresets`. `confirmedUnused` is how
+ * many unused Presets the user was told will be deleted by turning Presets off.
  */
 case class CustomFieldForm(
     name: String,
@@ -15,9 +15,9 @@ case class CustomFieldForm(
 object CustomFieldForm:
 
   /**
-   * A Preset in the dialog's list. It names the stored one that it is (`presetId`) or, where the save turns Presets on, the value
-   * that assets have and that becomes it (`valueInUse`). With neither it is new. `confirmed` is how many assets the user was told
-   * will lose it, if it is deleted.
+   * A Preset in the dialog's list. It has the ID of a stored Preset (`presetId`) or, where the save turns Presets on, the value
+   * in use that becomes the Preset (`valueInUse`). With neither, it is new. `confirmed` is how many assets the user was told will
+   * lose it, if it is deleted.
    */
   case class Row(
       text: String,

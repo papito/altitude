@@ -48,8 +48,8 @@ trait CustomFieldDao extends BaseDao[CustomField]:
   def addPresets(fieldId: String, values: Seq[FieldValue]): Unit
 
   /**
-   * Frees the values of the Presets for others of the field, before each of these gets another by [[setPresetValue]] in the same
-   * transaction
+   * Frees the values that these Presets hold, so that others of the field can take them. The caller then gives each a new value
+   * by [[setPresetValue]], in the same transaction.
    */
   def freePresetKeys(fieldId: String, presetIds: Set[String]): Unit
 

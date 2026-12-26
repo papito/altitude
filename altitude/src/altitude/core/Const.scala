@@ -489,8 +489,8 @@ object Const:
       val FIELD_ASSETS_CHANGED = "The affected assets have changed. Nothing was done. Assets affected now: %s."
       // Presets not turned off, as the number of unused ones that would be lost is not the one confirmed, with the number now
       val UNUSED_PRESETS_CHANGED = "The unused Presets have changed. Nothing was done. Unused Presets now: %s."
-      // A Custom field's form that was opened before another change of the field or of its Presets
-      val FIELD_CHANGED = "Custom field updated. Reopen the form."
+      // A save refused because the field or its Presets changed after the form was opened
+      val FIELD_CHANGED = "This Custom field has changed. Nothing was saved. Reopen the form."
       val FIELD_NAME_EXISTS = "A Custom field with this name already exists"
       val PRESET_REPEATED = "This Preset is already in the list"
       // A Custom field that cannot go back to one value, with "3 assets have" or "1 asset has"
@@ -693,7 +693,6 @@ object Const:
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
     val SHIFT_DATE_DIALOG_TITLE = "Shift created date"
     val EXPORT_DIALOG_TITLE = "Export"
-    // Of a Custom field; an edit is titled by its name
     val ADD_FIELD_DIALOG_TITLE = "Add field"
     val EDIT_FIELD_DIALOG_TITLE = "Edit %s"
     val DELETE_FIELD_DIALOG_TITLE = "Delete field?"

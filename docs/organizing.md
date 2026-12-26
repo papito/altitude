@@ -361,16 +361,17 @@ the order of the Presets, and turning Presets on takes none, so a dialog for eit
 `CustomFieldService.saveForm` makes all that a field's dialog changes in one transaction, or nothing. It locks once, over
 all the assets that the save reaches, so never put it together from the service's other changes.
 
-- **It is refused over a change since the form was opened** (`openForEdit`, `stateOf`). Whatever the form comes to show of
-  a field is added to `stateOf`, or a stale form overwrites another account's change of it. The number of assets is not
+- **It is refused over a change since the form was opened** (`openForEdit`, `stateOf`). Add anything more that the form
+  shows of a field to `stateOf`, or a stale form overwrites another account's change of it. The number of assets is not
   in it: assets get values all the time.
 - **It asks before it loses anything for good.** A Preset that is deleted while assets have it, and the unused Presets as
-  Presets are turned off, must come confirmed with their numbers. Otherwise it is refused with the numbers now
+  Presets are turned off, must come confirmed with their numbers. Otherwise the save is refused with the current numbers
   (`FieldLossException`). A Preset that no asset has is deleted unasked.
 - **A refusal names its part**: a `ValidationException` by `Api.Field.CustomField`, with a Preset by its place in the form
   (`presetAt`). A taken name is a `DuplicateException`.
 - **What the form does not list stays**, after the other Presets. As Presets are turned on, those are the values that
-  assets got since the form showed the ones in use (`getValuesInUse`).
+  assets got since the form showed the ones in use (`getValuesInUse`), or all of them if it only counted them. A new row
+  that equals such a value takes it over, with its place and its spelling.
 
 The locks are in **What each writer takes** (`docs/concurrency.md`), and how a search finds values and Presets is in
 **Text search** (`docs/search.md`).

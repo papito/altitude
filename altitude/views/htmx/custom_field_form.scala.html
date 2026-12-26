@@ -105,11 +105,12 @@
             }
 
             <div id="customFieldPresets" x-show="hasPresets"@hidden(!form.hasPresets)>
-                <ol x-ref="presets" aria-label="Presets" x-on:click="onRowClick($event)" x-on:keydown="onRowKey($event)" x-on:pointerdown="onGripPress($event)">
+                <ol x-ref="presets" aria-label="Presets" x-on:click="onRowClick($event)" x-on:input="onRowInput($event)" x-on:keydown="onRowKey($event)" x-on:pointerdown="onGripPress($event)">
                     @for((row, place) <- form.presets.zipWithIndex) {
                     @includes.html.custom_field_preset(row, dialog.assetsOf(row), dialog.loss.flatMap(_.assetCounts.get(place)).getOrElse(0), errors.get(F.presetAt(place)))
                     }
                 </ol>
+                <div class="unlisted" x-ref="unlisted"></div>
                 <p class="help empty">Assets can’t have a value in this field until you add a Preset.</p>
                 <div class="add">
                     <input type="text" x-ref="added" x-bind:type="valueInputType" x-bind:inputmode="valueInputMode" x-on:keydown.enter.prevent="add($event)" placeholder="Add a Preset" aria-label="Add a Preset" autocomplete="off">
@@ -120,14 +121,14 @@
         </div>
 
         @for(loss <- dialog.loss) {
-        <section id="customFieldLoss" class="notice error" tabindex="-1" x-show="asksLoss" data-app-refusal>
+        <section id="customFieldLoss" class="notice error" tabindex="-1" x-show="asksLoss">
             @for((value, assets) <- dialog.lostValues) {
             <p><strong>@value.shown</strong> will be removed from <strong>@Util.counted(assets, "asset")</strong>.</p>
             }
             @if(loss.unusedPresets > 0) {
             <p><strong>@Util.counted(loss.unusedPresets, "unused Preset")</strong> will be deleted.</p>
             }
-            <p>This can’t be undone.</p>
+            <p>This can’t be undone. <span data-app-refusal>Nothing has been saved.</span></p>
         </section>
         }
         @error(F.OPENED_STATE)

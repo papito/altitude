@@ -1260,7 +1260,7 @@ With Presets on and none in the list:
 > Assets can’t have a value in this field until you add a Preset.
 
 Beside a Preset: "new" · "unused" · "1 asset" · "{n} assets" · "in use", for a value that assets have and that the save makes a
-Preset. After a move with the arrow keys, a screen reader hears its place: "2 of 5".
+Preset. After a move with the arrow keys, a screen reader hears the Preset and its place: "{Preset}, 2 of 5".
 
 **Buttons:** Cancel · Add field
 
@@ -1292,6 +1292,10 @@ Where assets have values in the field:
 
 > Values already in use will become Presets. Different spellings of the same value will be merged.
 
+With more than 1,000 of them, in place of their rows:
+
+> {n} values are in use, too many to list here.
+
 If they cannot be read, in the snackbar: "Could not load the values in use: {error}"
 
 #### Presets turned off
@@ -1302,18 +1306,19 @@ If they cannot be read, in the snackbar: "Could not load the values in use: {err
 
 #### A save that would lose something
 
-A red notice shows at the end of the form, and nothing is saved yet. It has a line for each deleted Preset that assets have, or
-one for the unused Presets as Presets are turned off:
+A red notice shows at the end of the form. It has a line for each deleted Preset that assets have, or one for the unused Presets
+as Presets are turned off, then its last line once:
 
 > **{Preset}** will be removed from **{n} assets**.
 >
-> This can’t be undone.
+> This can’t be undone. Nothing has been saved.
 
 > **{n} unused Presets** will be deleted.
 >
-> This can’t be undone.
+> This can’t be undone. Nothing has been saved.
 
-For one: "1 asset" or "1 unused Preset".
+For one: "1 asset" or "1 unused Preset". If the dialog was closed before the answer came, the snackbar says "Nothing has been
+saved."
 
 **Buttons:** Cancel · Delete and save
 
@@ -1321,7 +1326,7 @@ For one: "1 asset" or "1 unused Preset".
 
 - Under the first switch: "This Custom field can’t be limited to one value because {n} assets have more than one.", or "1 asset has"
 - At the end of the form:
-  - Custom field updated. Reopen the form. *(the field or its Presets were changed since the form was opened)*
+  - "This Custom field has changed. Nothing was saved. Reopen the form." *(the field or its Presets were changed since the form was opened)*
   - "The affected assets have changed. Nothing was done. Assets affected now: {n}." *(while the save was under way)*
 
 **Snackbar:** "Custom field {name} saved"

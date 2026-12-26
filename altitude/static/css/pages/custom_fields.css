@@ -1,4 +1,4 @@
-/* The Custom fields page: a row to a field. The bundle applies on every page, so its rules are scoped to its body's class and to
+/* The Custom fields page: a row for each field. The bundle applies on every page, so its rules are scoped to its body's class and to
    the list's ID */
 
 :where(body.custom-fields) main {
@@ -12,7 +12,6 @@
   container-type: inline-size;
 }
 
-/* Title, filter box filling the row, Add field at the right, then a line about who sees the values */
 :where(body.custom-fields) main > header {
   display: grid;
   grid-template-columns: max-content 1fr max-content;

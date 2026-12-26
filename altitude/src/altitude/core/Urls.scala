@@ -135,7 +135,7 @@ object Urls:
   object CustomField:
     val options: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/options")
 
-    // The Custom fields page: its rows, and the dialogs with what they send
+    // The Custom fields page: its list, its dialogs, and the requests that they send
     val list: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/list")
     val addDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/add")
     val add: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/add")

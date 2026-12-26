@@ -106,11 +106,11 @@
   list-style: none;
 }
 
-#customFieldPresets .empty {
+#customFieldPresets .help {
   padding: var(--space-5) var(--space-6);
 }
 
-#customFieldPresets ol:has(li) + .empty {
+#customFieldPresets :is(ol:has(li), .unlisted:has(p)) ~ .empty {
   display: none;
 }
 
@@ -165,7 +165,7 @@
   }
 }
 
-/* The drag has the finger's moves, which would scroll the list */
+/* The finger's moves drag the row, and would otherwise scroll the list */
 #customFieldPresets .grip {
   cursor: grab;
   touch-action: none;
