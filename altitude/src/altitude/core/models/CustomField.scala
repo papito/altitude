@@ -28,5 +28,8 @@ case class CustomField(
   /** The key `custom_field_01` keeps unique per repository */
   val nameKey: String = NameKey.of(name)
 
+  /** Whether its values are typed, as it has no fixed list to pick from */
+  def takesAnyValue: Boolean = !hasPresets && fieldType != CustomFieldType.Boolean
+
   /** Whether the values that assets have in the field are in their Search documents. Presets are searched separately. */
   def isInSearchDocuments: Boolean = fieldType.isSearched && !hasPresets

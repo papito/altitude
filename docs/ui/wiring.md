@@ -67,7 +67,7 @@ Markup and modules:
 - `page_title` names the Library in the tab's title. Login, setup and the migration page have no Library and write their
   own `<title>`.
 - The partials of the explorer's tabs are shells, whose lists the browser renders (`js/common/folder-tree.js`,
-  `album-list.js`, `location-list.js`). Only the People tab's come from the server.
+  `album-list.js`, `location-list.js`, `field-list.js`). Only the People tab's come from the server.
 
 **A new nav page** has a module that registers its own Alpine components, then calls `startNavPage()`, which starts
 Alpine, and then registers its listeners. What that starts is a small app:
@@ -193,6 +193,7 @@ The comments of `Const.events` say what each event means and carries. These have
 | `personNameEdited` | A Person was renamed in the Results title or the People tab | `peopleChanged`, since a name can move the Person to another bucket. No cell's text is patched |
 | `personMerged` | The Merge people modal's merge is done | `peopleChanged`. Only results that name one of the two are searched again, with the destination in the source's place |
 | `folderAdded` | Folders were added in `detail.parentId`, by the explorer's Add folder, or by a move that made one, which announces it last | The tree reloads and opens down to that parent. The Triaged folders adopted instead (`adoptedNames`, empty for none) are named |
+| `fieldValueDropped` | An asset was dropped on a value or a field of the Fields tab, or a value on an asset | **Fields tab** (`docs/ui/explorer.md`) |
 | `batchOpDone` | Only the Batch op confirmation does | **What follows** (`docs/ui/batch-ops.md`). The dialogs that choose a folder, an album or a Location have events of their own |
 
 - A rename or a merge in the Detail panel is a Face correction, and announces `peopleChanged` alone (**Detail panel**,
@@ -206,9 +207,9 @@ The comments of `Const.events` say what each event means and carries. These have
 
 1. A drop, a button or a menu item dispatches its event, with IDs alone.
 2. The domain's listener acts through `app.assetActions`, whose requests go through the HTTP client, or asks for a dialog with
-   `htmx.ajax`. A drop is always of one thumbnail, which it passes to `startBatchOp` as `droppedId`: if the store
-   `contains` the asset, the whole Selection goes. An asset that is excluded, or not selected, goes alone, with no
-   dialog.
+   `htmx.ajax`. A drop is of one thumbnail, or of a value of a Custom field on one. The listener passes its asset to
+   `startBatchOp` as `droppedId`: if the store `contains` it, the whole Selection goes. An asset that is excluded, or
+   not selected, goes alone, with no dialog but that of a field whose values are typed.
 3. One function per action does all that follows: the message, then `afterChange` with what the action knows of the
    change, which updates the cells, the Selection and the counts (**Nav refresh**, `docs/ui/pages.md`). A move and an
    add of picked assets come by a drop and from a dialog: `assetsMoved`, `assetsAddedToAlbum` and

@@ -323,20 +323,44 @@ const dialogs = {
         kind: "shift-date",
         success: events.batchOpDone,
     },
+    "edit-fields": {
+        kind: "edit-fields",
+        success: events.batchOpDone,
+    },
     // It changes nothing, so it announces nothing
     export: { kind: "export" },
 }
 
-/** The dialog that answers a request to confirm `op`: an add, a move with no folder, a date shift and an Export have their own */
+/** The dialog that answers a request to confirm `op`: an add, a move with no folder, a date shift, a change of fields and an Export have their own */
 function dialogOf({ op, targetId }) {
     const ownDialogs = {
         ...(targetId ? {} : { move: "move-to-folder" }),
         addToAlbum: "add-to-album",
         addToLocation: "add-to-location",
         shiftDate: "shift-date",
+        editFields: "edit-fields",
         export: "export",
     }
     return ownDialogs[op] ?? "confirm"
+}
+
+/** The row of a field in the dialog of a change of fields, set to take its values from the assets */
+function clearedRow() {
+    const partEl = element({
+        dataset: { appEditPart: "clear" },
+        querySelector: () => null,
+        querySelectorAll: () => [],
+    })
+    return element({
+        dataset: { appEditField: "rating" },
+        querySelector: (selector) =>
+            ({
+                ".field .name": element({ textContent: "Rating" }),
+                select: element(),
+                "[data-app-edit-part]:not([hidden])": partEl,
+            })[selector] ?? null,
+        querySelectorAll: () => [partEl],
+    })
 }
 
 /**
@@ -404,6 +428,7 @@ function dialogFor({ values, url }) {
                   '[type="submit"]': element(),
               }
             : {}),
+        ...(kind === "edit-fields" ? { '[type="submit"]': element() } : {}),
         'input[name="assetIds"]': isOfPicked
             ? { value: inTrash?.join(",") ?? "" }
             : null,
@@ -411,6 +436,15 @@ function dialogFor({ values, url }) {
     const formEl = element({
         asked: values,
         fields,
+        ...(kind === "edit-fields"
+            ? {
+                  elements: {
+                      changes: element(),
+                      assetIds: fields['input[name="assetIds"]'],
+                  },
+                  querySelectorAll: () => (isOfNone ? [] : [clearedRow()]),
+              }
+            : {}),
         querySelector(selector) {
             const found = {
                 ":checked": this.chosen,
@@ -624,6 +658,7 @@ const asks = [
     { op: batchOps.addToLocation, event: events.batchAddToLocationRequested },
     { op: batchOps.sort, event: events.sortOutOfTriageRequested },
     { op: batchOps.shiftDate, event: events.batchShiftDateRequested },
+    { op: batchOps.editFields, event: events.batchEditFieldsRequested },
     { op: batchOps.export, event: events.batchExportRequested },
 ]
 
@@ -868,6 +903,7 @@ const pickedRequests = [
     events.batchAssetsPurged,
     events.batchAssetsRestored,
     events.batchShiftDateRequested,
+    events.batchEditFieldsRequested,
     events.batchExportRequested,
 ]
 
@@ -889,10 +925,16 @@ for (const event of pickedRequests) {
             assert.deepEqual(out, [])
         }
     })
+}
 
+for (const [event, detail] of [
+    ...pickedRequests.map((event) => [event]),
+    // A drop of a picked asset on a field whose values are typed
+    [events.fieldValueDropped, { field: { id: "notes" }, assetId: "A" }],
+]) {
     test(`${event} requests a new dialog when the picked assets change and fills its form with the current picks`, async () => {
         selection().select("A")
-        app.dispatch(event)
+        app.dispatch(event, detail)
         selection().select("B")
 
         await answer()
@@ -1080,6 +1122,7 @@ const reports = [
     { op: batchOps.removeFromLocation, name: "Zürich 東京" },
     { op: batchOps.sort },
     { op: batchOps.shiftDate },
+    { op: batchOps.editFields },
 ]
 
 /** Each op with what asks for its dialog after Select all: a move is confirmed by two, a drop's and the one its folder is chosen in */
@@ -1152,7 +1195,12 @@ for (const { op, ask, name, left } of confirmations) {
     })
 }
 
-for (const ask of new Set(confirmations.map(({ ask }) => ask))) {
+// A change of fields leaves its assets in the results
+const leavesResults = confirmations.filter(
+    ({ op }) => op !== batchOps.editFields,
+)
+
+for (const ask of new Set(leavesResults.map(({ ask }) => ask))) {
     const { op, event } = ask
 
     test(`${op} via ${event} clears the Selection and reruns the search without reading rows, even when no assets changed`, async () => {
@@ -1910,6 +1958,7 @@ test("The message of a change confirmed in a dialog offers the Undo from the ser
         [() => openWhole(batchOps.removeFromLocation), { taken: 1 }],
         [() => openWhole(batchOps.sort), { taken: 1 }],
         [() => openWhole(batchOps.shiftDate), { taken: 1 }],
+        [() => openWhole(batchOps.editFields), { taken: 1 }],
     ]) {
         for (const [undo, expected] of [
             ["change-1", ["change-1"]],

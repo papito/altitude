@@ -12,6 +12,14 @@ object LibraryChange:
   /** A folder that a change added, as the add left it, with its `nameInTrash` where the add brought it back from there */
   case class AddedFolder(id: String, parentId: String, name: String, nameInTrash: Option[String])
 
+  /** A value that an asset had in a Custom field, with the ID of the Preset if it was one */
+  case class HeldValue(value: FieldValue, presetId: Option[String]):
+    /** What tells it from the other values of its field */
+    def identity: String = presetId.orElse(value.key).getOrElse(value.plain)
+
+  /** What a change did in one Custom field to the assets that had the same values there: those `before` it, and those `after` it */
+  case class FieldValuesChange(fieldId: String, before: Set[HeldValue], after: Set[HeldValue], assetIds: Set[String])
+
 /**
  * A change that an account made to a Library, with all that its Undo needs to take it back (`UndoService`). It is kept in memory
  * and can be of every asset of a Library, so a case holds no rows of its assets, only their IDs, grouped by what they have in
@@ -64,6 +72,10 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
    */
   case ShiftDate(minutes: Long, from: Map[Option[CaptureDateSource], Map[String, LocalDateTime]])
     extends LibraryChange(BatchOp.ShiftDate, from.values.map(_.size).sum)
+
+  /** The assets whose values one change replaced, added or took, field by field. An Undo leaves a Preset that it added. */
+  case EditFields(fields: List[LibraryChange.FieldValuesChange])
+    extends LibraryChange(BatchOp.EditFields, fields.flatMap(_.assetIds).toSet.size)
 
   /** The assets that one add put into the album, without those that were in it already. `isNew` where the add made the album. */
   case AddToAlbum(album: Album, assetIds: Set[String], isNew: Boolean = false)

@@ -76,6 +76,8 @@ object Const:
     val MAX_CHANGES = 3
     // The server never learns that a message has gone, so without a limit it would keep the last changes until a restart
     val LIFETIME: java.time.Duration = java.time.Duration.ofHours(1)
+    // An Undo keeps the former values of Custom fields in memory. A change with more text than this has none
+    val MAX_FORMER_CHARACTERS = 20_000_000L
 
   object Edit:
     // The Display image's longest edge, at most; a smaller edited image keeps its own size
@@ -692,6 +694,7 @@ object Const:
     val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
     val SHIFT_DATE_DIALOG_TITLE = "Shift created date"
+    val EDIT_FIELDS_DIALOG_TITLE = "Edit fields"
     val EXPORT_DIALOG_TITLE = "Export"
     val ADD_FIELD_DIALOG_TITLE = "Add field"
     val EDIT_FIELD_DIALOG_TITLE = "Edit %s"

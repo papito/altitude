@@ -2,6 +2,7 @@ import { Alpine } from "./lib/alpine.esm.min.js"
 import { Const } from "./constants.js"
 import { refreshAlbumCounts } from "./common/album-list.js"
 import { refreshLocationCounts } from "./common/location-list.js"
+import { refreshFieldCounts } from "./common/field-list.js"
 import { refreshFolderCounts } from "./common/folder-tree.js"
 import { reloadNav } from "./common/navigation.js"
 import { createAfterChange } from "./assets/after-change.js"
@@ -40,6 +41,7 @@ export class FrontendApp {
                 folders: () => refreshFolderCounts(repoId()),
                 albums: () => refreshAlbumCounts(repoId()),
                 locations: () => refreshLocationCounts(repoId()),
+                fields: () => refreshFieldCounts(repoId()),
                 triage: reloadTriageSummary,
                 sequences: () =>
                     Alpine.store(Const.state.sequencesToCurate).refresh(),
@@ -63,6 +65,7 @@ export class FrontendApp {
         this.detailPanel = createDetailPanel({
             context,
             detailUrl: this.detailUrl,
+            afterChange,
         })
         this.detailStack = createDetailStack({
             context,

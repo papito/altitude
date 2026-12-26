@@ -119,11 +119,21 @@ object CustomFieldActionController:
 
   def list: Html = htmx.html.custom_field_list(App.altitude.service.customField.getOverview)
 
-/** The dialogs and the list of the Custom fields page, the values of one asset, and the values to pick from in a field elsewhere */
+/**
+ * The dialogs and the list of the Custom fields page, the explorer's Fields tab, the values of one asset, and the values to pick
+ * from in a field elsewhere
+ */
 class CustomFieldActionController extends BaseController:
   import CustomFieldActionController.*
 
   private def fields = App.altitude.service.customField
+
+  /** The explorer's Fields tab, which only gives values */
+  @requireLogin()
+  @requirePermission(Permission.EditMetadata)
+  @cask.get(Urls.CustomField.tab.path)
+  def showFieldsTab(repoId: String)(using request: Request): Response[String] =
+    htmlResponse(htmx.html.custom_fields_tab())
 
   /** The values to pick from in the field, narrowed to those that match `q` */
   @requireLogin()

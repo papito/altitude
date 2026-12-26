@@ -186,6 +186,8 @@ are. It never makes a Preset, and has no Undo.
   thing that an answer can change is such a part, there even while it is empty.
 - A refused value is a 200 with the reason at its field. A 404 or a 409 means that the section is stale: it is read again,
   and what is typed is put back (`keepTyped`).
+- Each save refreshes the counts of the explorer's Fields tab (`afterChange` with `only: FIELDS`), also one that is answered
+  after Asset detail has closed.
 - A URL is a link by `FieldValue.href` alone, the address as the server validated it, never by the text that was typed.
 
 ### The grid after a correction

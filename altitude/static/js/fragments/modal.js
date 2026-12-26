@@ -17,6 +17,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
 import { hydrateAddToAlbumFragment } from "./add-to-album.js"
 import { hydrateAddToLocationFragment } from "./add-to-location.js"
 import { registerDialogKind } from "./dialog-operations.js"
+import { hydrateEditFieldsFragment } from "./edit-fields.js"
 import { hydrateExportFragment } from "./export.js"
 import { parseFragmentDetail } from "./helpers.js"
 import { dialogSubject } from "./dialog-subject.js"
@@ -61,6 +62,8 @@ export function hydrateModalFragment({ fragmentEl }) {
         hydrateMoveToFolderFragment({ fragmentEl })
     } else if (fragmentEl.dataset.appDialogKind === "shift-date") {
         hydrateShiftDateFragment({ fragmentEl })
+    } else if (fragmentEl.dataset.appDialogKind === "edit-fields") {
+        hydrateEditFieldsFragment({ fragmentEl })
     } else if (fragmentEl.dataset.appDialogKind === "export") {
         hydrateExportFragment({ fragmentEl, openId })
     } else if (fragmentEl.dataset.appDialogKind === "batch-confirm") {

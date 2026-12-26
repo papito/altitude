@@ -29,8 +29,8 @@ const SAVE_SETTLE_MS = 1000
 // The most of a text that a message quotes
 const MAX_QUOTED_LENGTH = 60
 
-/** `reload` reads the sections of the Detail panel again */
-export function createDetailFields({ reload }) {
+/** `reload` reads the sections of the Detail panel again, and `onSaved` is called after each save, on show by then or not */
+export function createDetailFields({ reload, onSaved }) {
     // The saves on their way or waiting for their turn, in the order they were made (`save`)
     const saves = new Set()
     let isLeaving = false
@@ -334,6 +334,9 @@ export function createDetailFields({ reload }) {
             .getElementById(SECTION_ID)
         const newEl = answerEl && fieldElOf(made.fieldId, answerEl)
         const refusal = newEl ? partOf(newEl, "refusal").textContent : ""
+        if (!refusal) {
+            onSaved()
+        }
         const isAtField =
             refusal &&
             !made.isDropped &&

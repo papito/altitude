@@ -17,7 +17,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * - `keptIds`: those of `assetIds` whose cells stay, though the others `left`
  * - `stayed`: how many of `assetIds` stayed where they were, where the answer does not say which
  * - `came`: assets came back to the Library, or an Undo put them back as they were, and the change does not say which
- * - `only`: `ALBUMS` or `LOCATIONS`, where memberships alone changed
+ * - `only`: `ALBUMS` or `LOCATIONS`, where memberships alone changed, or `FIELDS`, where values in Custom fields alone did
  *
  * | The change says                           | The Selection                      | The grid              | Rows read again              |
  * |-------------------------------------------|------------------------------------|-----------------------|------------------------------|
@@ -40,8 +40,8 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * - **The search runs again** as `searchAgain` has it, and the Selection goes first: until the new results land it
  *   would stand over the old cells, and a second Batch op could be started from it. No row is read, as the search
  *   renders every cell anew.
- * - **The counts** are each asked for once. After `ALBUMS` only the album counts are asked for, and no row is read,
- *   since albums only point at assets. After `LOCATIONS` the Location counts and the Triage summary are asked for,
+ * - **The counts** are each asked for once. After `ALBUMS` or `FIELDS` only those counts are asked for, and no row is
+ *   read, since no row says either. After `LOCATIONS` the Location counts and the Triage summary are asked for,
  *   with the TODO rows and the Location rows: an asset can have joined its first Location or left its last, which the
  *   summary counts and a TODO row says.
  * - **Location rows** are otherwise read only where every loaded cell's rows are: a change that names its assets and
@@ -52,6 +52,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
 
 export const ALBUMS = "albums"
 export const LOCATIONS = "locations"
+export const FIELDS = "fields"
 
 // Album and Location counts too: recycling drops an asset from its albums and Locations, and a restore puts it back.
 // A sort out of Triage moves an asset from Triage's counts to the sorted Library's, its Sequence cleared. A sort, a
@@ -63,11 +64,16 @@ const EVERY_COUNT = [
     "folders",
     "albums",
     "locations",
+    "fields",
     "triage",
     "sequences",
     "people",
 ]
-const COUNTS_OF = { [ALBUMS]: ["albums"], [LOCATIONS]: ["locations", "triage"] }
+const COUNTS_OF = {
+    [ALBUMS]: ["albums"],
+    [LOCATIONS]: ["locations", "triage"],
+    [FIELDS]: ["fields"],
+}
 
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
@@ -87,8 +93,8 @@ const isSelectedSince = () => !selectedAssets().isEmpty && !isSearchOut()
 
 /**
  * - `removeFromGrid(assetIds)`: takes the assets' cells off the grid
- * - `reloads`: the request of each count (`nav`, `folders`, `albums`, `locations`, `triage`, `sequences`, `people`), and
- *   of each kind of row (`todoRows`, `locationRows`), which takes the assets as `ask` of `row-refresh.js` does
+ * - `reloads`: the request of each count (`nav`, `folders`, `albums`, `locations`, `fields`, `triage`, `sequences`,
+ *   `people`), and of each kind of row (`todoRows`, `locationRows`), which takes the assets as `ask` of `row-refresh.js` does
  */
 export function createAfterChange({ removeFromGrid, reloads }) {
     /** Asks for the counts of `only`, or for every count, then for the `rows`: asset IDs, `ALL`, or null for none */
@@ -97,7 +103,7 @@ export function createAfterChange({ removeFromGrid, reloads }) {
             reloads[count]()
         }
 
-        if (rows && only !== ALBUMS) {
+        if (rows && only !== ALBUMS && only !== FIELDS) {
             reloads.todoRows(rows)
             if (only === LOCATIONS || rows === ALL) {
                 reloads.locationRows(rows)

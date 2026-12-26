@@ -155,6 +155,7 @@ import altitude.core.util.Sha256
       myLocation: String,
       myPerson: String,
       myFace: String,
+      myCustomField: String,
       asset: String,
       assetFileName: String,
       frames: List[String],
@@ -321,10 +322,10 @@ import altitude.core.util.Sha256
       why = "picked assets that are not in the repository's Trash are left out of a purge, and of the dialog of one or a restore"
     )
 
-  private def targetBesidePickedProbe(fx: Fixtures): Probe =
+  private def targetBesidePickedProbe(fx: Fixtures, more: (String, String)*): Probe =
     Probe(
       400,
-      body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
+      body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder) ++ more),
       why = "a target belongs to an op on a search, so beside picked assets it is refused before any asset is read"
     )
 
@@ -845,6 +846,17 @@ import altitude.core.util.Sha256
     },
     none(GET, "/api/map/r/:repoId/geocode").needs(Permission.Organize),
     // Custom fields
+    none(GET, "/htmx/custom-fields/r/:repoId/tab").needs(Permission.EditMetadata),
+    none(GET, "/api/custom-field/r/:repoId/list").needs(Permission.EditMetadata),
+    probed(PUT, "/api/custom-field/r/:repoId/values") {
+      fx =>
+        def give(fieldId: String, assetId: String) =
+          json(
+            Api.Field.CustomField.FIELD_ID -> fieldId,
+            Api.Field.CustomField.VALUE -> "Calm",
+            Api.Field.ASSET_IDS -> ids(assetId))
+        List(Probe(404, body = give(fx.customField, fx.myAsset)), Probe(404, body = give(fx.myCustomField, fx.asset)))
+    }.needs(Permission.EditMetadata),
     probed(GET, "/htmx/custom-fields/r/:repoId/options")(fx => List(Probe(404, query = Map("fieldId" -> fx.customField))))
       .needs(Permission.EditMetadata),
     probed(PUT, "/htmx/asset/r/:repoId/asset/:assetId/value") {
@@ -930,9 +942,9 @@ import altitude.core.util.Sha256
           ))
     }.forMembers,
     probed(POST, "/htmx/triage/r/:repoId/sort")(fx => wholeSearchProbes(fx, ofTriage)).needs(Permission.Organize),
-    // Batch ops on a whole search, and a move, a restore, a purge and a date shift of picked assets. The dialog's Permission is
-    // that of the op the body names, which no decorator reads, so the gate is the member's and the route checks the op's
-    // Permissions itself (`BatchControllerTests`)
+    // Batch ops on a whole search, and a move, a restore, a purge, a date shift and a change of fields of picked assets. The
+    // dialog's Permission is that of the op the body names, which no decorator reads, so the gate is the member's and the route
+    // checks the op's Permissions itself (`BatchControllerTests`)
     probed(POST, "/htmx/batch/r/:repoId/dialogs/confirm") {
       fx =>
         def of(op: BatchOp, named: (String, String)*): Map[String, String] =
@@ -941,6 +953,7 @@ import altitude.core.util.Sha256
           // A move that names no folder is answered with the Library's whole tree
           wholeSearchProbes(fx, of(BatchOp.Move)) ++
           wholeSearchProbes(fx, of(BatchOp.ShiftDate)) ++
+          wholeSearchProbes(fx, of(BatchOp.EditFields)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromAlbum, albumOf(fx)), target = Some(ALBUM)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromLocation, locationOf(fx)), target = Some(LOCATION)) ++
           List(
@@ -954,7 +967,13 @@ import altitude.core.util.Sha256
               200,
               body = text(Map(Api.Field.OP -> BatchOp.ShiftDate.apiValue, Api.Field.ASSET_IDS -> fx.asset)),
               why = "picked assets that are not the repository's are left out of the dialog of a date shift"
-            )
+            ),
+            Probe(
+              200,
+              body = text(Map(Api.Field.OP -> BatchOp.EditFields.apiValue, Api.Field.ASSET_IDS -> fx.asset)),
+              why = "picked assets that are not the repository's are left out of the dialog of a change of fields"
+            ),
+            Probe(404, body = text(of(BatchOp.EditFields, Api.Field.CustomField.FIELD_ID -> fx.customField)))
           )
     }.forMembers,
     probed(POST, "/htmx/batch/r/:repoId/move") {
@@ -1004,6 +1023,17 @@ import altitude.core.util.Sha256
             body = text(shift + (Api.Field.ASSET_IDS -> fx.asset)),
             why = "picked assets that are not the repository's are left out of a date shift, as when they are gone"
           )
+        )
+    }.needs(Permission.EditMetadata),
+    probed(POST, "/htmx/batch/r/:repoId/edit-fields") {
+      fx =>
+        def clearing(fieldId: String) =
+          Api.Field.CustomField.CHANGES -> ujson.write(ujson.Arr(ujson.Obj("fieldId" -> fieldId, "action" -> "clear")))
+        wholeSearchProbes(fx, ofBrowse + clearing(fx.myCustomField)) ++ List(
+          targetBesidePickedProbe(fx, clearing(fx.myCustomField)),
+          Probe(404, body = text(Map(clearing(fx.myCustomField), Api.Field.ASSET_IDS -> fx.asset))),
+          Probe(404, body = text(Map(clearing(fx.customField), Api.Field.ASSET_IDS -> fx.myAsset))),
+          Probe(404, body = text(ofBrowse + clearing(fx.customField) + (Api.Field.CustomField.FIELD_ID -> fx.customField)))
         )
     }.needs(Permission.EditMetadata),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-album") {
@@ -1327,6 +1357,7 @@ import altitude.core.util.Sha256
       myLocation = id,
       myPerson = id,
       myFace = id,
+      myCustomField = id,
       asset = id,
       assetFileName = "",
       frames = List(id, id),
@@ -1661,6 +1692,7 @@ import altitude.core.util.Sha256
     val myLocation = testApp.service.location.addLocation("Mine", 1.0, 1.0)
     val myPerson = testApp.service.person.addPerson(Person())
     val myFace = testContext.addTestFace(myPerson, myAsset, TestContext.unitVector(1))
+    val myCustomField = testApp.service.customField.add("Mine", CustomFieldType.Keyword)
 
     // The user's too: the foreign IDs are refused by the scoping of the Library in the path, not by the login's gate
     val theirs = testContext.persistRepository()
@@ -1712,6 +1744,7 @@ import altitude.core.util.Sha256
       myLocation = myLocation.persistedId,
       myPerson = myPerson.persistedId,
       myFace = myFace.persistedId,
+      myCustomField = myCustomField.persistedId,
       asset = asset.persistedId,
       assetFileName = asset.fileName,
       frames = frames.map(_.persistedId),

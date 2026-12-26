@@ -28,7 +28,7 @@
     transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
-[role="tab"]:hover {
+[role="tab"]:is(:hover, .held-over) {
     color: var(--theme-neutral-4);
     background: var(--theme-secondary);
 }

@@ -43,7 +43,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
 | Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
 | Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; the Batch ops' Trash and the drop on the Trash in Triage; Restore |
-| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, the forms of its Fields, and Shift Created Date in the Tools menu |
+| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, the forms of its Fields, Shift Created Date in the Tools menu, and in a Library with Custom fields Edit fields beside it and the explorer's Fields tab with its drags |
 | Holds Manage metadata | Custom fields in the Settings menu |
 | Holds Edit images | The Edit toggle, the Edit panel and its stage tools. Show original and the "Edited" badge are every viewer's |
 | Holds Purge | Purge and Empty Trash |
@@ -128,11 +128,11 @@ The focus goes to the new control of the same ID, so give each control of the na
 **The counts.** Call `afterChange` after asset mutations, Curation and changes to External folders. Its
 module, `js/assets/after-change.js`, has the list of the counts, each asked for once, and what `only` narrows
 it to. The folder tree refreshes even while another tab is active, because the grid reads folder paths from
-it. Album and Location counts refresh only while their tabs are active.
+it. Album, Location and Custom field counts refresh only while their tabs are active.
 [Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover Triage's part.
 
-A caller says `only: ALBUMS` where album memberships alone changed, and `only: LOCATIONS` where Location
-memberships alone did. A list that has to be built again is reloaded after `afterChange`, whose count read
+A caller says `only: ALBUMS` where album memberships alone changed, `only: LOCATIONS` where Location
+memberships alone did, and `only: FIELDS` where values in Custom fields alone did. A list that has to be built again is reloaded after `afterChange`, whose count read
 then stands down. Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder recycles its
 assets, so the delete calls `afterChange()` before reloading the tree, and deleting a Location calls
 `afterChange({ only: LOCATIONS })` before reloading its list. For a move that creates a folder, let
@@ -141,8 +141,8 @@ assets, so the delete calls `afterChange()` before reloading the tree, and delet
 
 ### After an action on assets
 
-`js/assets/asset-actions.js` sends the move, the recycle, the sort and the album and Location changes of assets given by
-ID, and owns the words in which every operation is reported. A drop and a button reach it through a listener and
+`js/assets/asset-actions.js` sends the move, the recycle, the sort, the album and Location changes and a dropped value of
+assets given by ID, and owns the words in which every operation is reported. A drop and a button reach it through a listener and
 `app.assetActions`. An operation on a whole search, and the purge and restore that a dialog sends, are followed up by
 the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.md`).
 

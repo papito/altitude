@@ -120,6 +120,11 @@ object Api:
       val CONFIRMED_UNUSED = "confirmedUnused"
       // The field's state when its edit form was opened (`CustomFieldService.openForEdit`)
       val OPENED_STATE = "openedState"
+      // What the dialog that changes the fields of many assets sends (`FieldChangeForm`), and the keys of each change
+      val CHANGES = "changes"
+      val ACTION = "action"
+      val VALUES = "values"
+      val TYPED = "typed"
 
     object Library:
       val NAME = "name"

@@ -80,7 +80,7 @@ Exclusions.
 - **Skipped assets** (Move and Move to Trash): "Altitude will skip {x} excluded assets and {y} assets in External folders."
   For a single reason, use "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one, use "1 excluded asset" or "1 asset in an External folder".
 - **Assets hidden in stacks**, in every dialog of an op that states a number: "This includes {x} assets hidden in stacks." For
-  one, use "1 asset hidden in stacks". Shift created date and Export say it for picked assets too. In the Trash nothing is hidden.
+  one, use "1 asset hidden in stacks". Shift created date, Edit fields and Export say it for picked assets too. In the Trash nothing is hidden.
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
 **Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "{n} assets" or "No assets", with those
@@ -93,6 +93,7 @@ hidden in the stacks taken:
 - Remove from album: "{assets} removed from album "{name}""
 - Remove from location: "{assets} removed from Location "{name}""
 - Shift Created Date: "{assets} shifted by {change}"
+- Edit fields: "Changed {field} on {n} assets" · "Changed {n} fields on {n} assets" · "No assets changed. They already match.", a warning. For one, use "1 asset"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 - Stack: "{n} assets in the stack"
 - Unstack: "1 asset no longer hidden in a stack" · "{n} assets no longer hidden in a stack" · "No assets are in a stack", a warning
@@ -104,7 +105,7 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
 **With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Shift Created Date,
-Move out of Triage, and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
+Edit fields, Move out of Triage, a drop of a Custom field's value (**Fields tab**), and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
 where nothing changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add
 that only created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and
 **Delete location and Delete category** always have one. The message of **Delete folder** has one, unless the folder was
@@ -322,6 +323,37 @@ Opens in Triage after Select all, or with nothing selected.
 #### Nothing to move out of Triage
 
 > There is nothing to move out of Triage.
+
+### Edit fields
+
+Opens from Tools › Edit fields… in the toolbar of the selection. A drop on a field without Presets in the Fields tab opens it with that
+field alone, and so does a drop of a value after Select all, with the value chosen.
+
+**Title:** Edit fields
+
+**Buttons:** Cancel · Apply
+
+> Altitude will apply your changes to **{n} assets**.
+
+For one, use "**1 asset**". The assets hidden in stacks come last, as in the confirmation.
+
+**Rows**, one for each Custom field, under the headings Field · Now · Change · To:
+
+- Now: "None" · up to three values, each with "{x} of {n}", or "all" where every asset has it, then "+{x} more" · for a text field "Text on 1 asset" or "Text on {x} assets". With one asset the values have no number.
+- Change: "Leave" · "Set", or "Add" in a field of several values · "Remove", in a field of several values · "Clear". The last two only where an asset has a value.
+- To: the values to pick from, and a text field. Its placeholder is "Find a value or type another" in a keyword field without Presets · "Or add a Preset", or "Add a Preset" where there is none yet, for a holder of Manage metadata · "Find a value or add a Preset" or "Find a value" where there are more Presets than the row lists · "Or type another" for Remove, where the assets have more values than the row lists · "https://" · "Replaces any text the assets have". For Clear, "Clears this field on 1 asset" or "Clears this field on {x} assets".
+
+#### No assets
+
+> There is nothing to edit.
+
+#### No Custom fields, where the last one was deleted meanwhile
+
+> This Library has no Custom fields.
+
+**Errors**, under the row's value: This field is required · Choose one of the options · Enter a date, such as 2024-06-01 · Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits · Use an HTTP or HTTPS URL. · Use no more than {n} characters · Remove tabs, line breaks, or other control characters. · Remove control characters. · This Custom field takes only one value *(it was limited to one while the dialog was open)*
+
+**Snackbar, where the search for values fails:** "Could not load the options"
 
 ### Shift created date
 
@@ -566,6 +598,14 @@ No field.
 - Over the form, if no assets were submitted: "Select at least one asset."
 
 **Snackbar:** "{assets} added to Location "{name}"" · "Already in Location "{name}"" · "Error adding assets to a Location: {error}"
+
+### Fields tab
+
+It has no dialog of its own. A drop of assets on a value, or of a value on an asset, runs at once. A drop on a field whose values are typed, or of a value after Select all, opens **Edit fields**.
+
+- A field that uses Presets and has none says "No Presets". A row under a drag says "Add" or "Set", or "Add…" or "Set…" where the dialog asks for the value.
+
+**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
 
 ### Move to category
 

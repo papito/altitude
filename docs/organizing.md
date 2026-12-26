@@ -297,8 +297,10 @@ failed.
 ## Custom fields
 
 `CustomFieldService` changes the fields and their Presets, and `CustomFieldValueService` reads and changes the values
-that assets have. The fields are managed on their own page (**Custom fields page**, `docs/ui/pages.md`), and the values of
-one asset change in Asset detail (**The Fields section**, `docs/ui/detail.md`).
+that assets have. The fields are managed on their own page (**Custom fields page**, `docs/ui/pages.md`). Values are changed
+from three places: for one asset in Asset detail (`CustomFieldActionController`, **The Fields section**,
+`docs/ui/detail.md`), for many by the Edit fields dialog (**A change of fields**, `docs/library-operations.md`), and by a
+drop in the explorer's Fields tab (`CustomFieldController`), which gives one value and never makes a Preset.
 
 | Table | What a row holds |
 |---|---|
@@ -317,10 +319,11 @@ one asset change in Asset detail (**The Fields section**, `docs/ui/detail.md`).
 |---|---|---|
 | A field or its Presets | Manage metadata | The route: `CustomFieldService` checks nothing |
 | The values of assets | Edit metadata | The route: `CustomFieldValueService` does not check it |
-| A value that becomes a Preset as it is given to assets | Manage metadata as well | `CustomFieldValueService.add` (**Rules past the decorators**, `docs/requests-and-access.md`) |
+| A value that becomes a Preset as it is given to assets | Manage metadata as well | `CustomFieldValueService.add` and `change` (**Rules past the decorators**, `docs/requests-and-access.md`) |
 
-- A value that is not among the field's Presets is refused, even to an Admin, unless the caller passes `addsPresets`.
-  Pass it only when the user asked for a new Preset. Otherwise a typo would become one.
+- A value that is not among the field's Presets is refused, even to an Admin, unless the caller passes `addsPresets`,
+  or names it among the `newPresets` of a `FieldChange`. Do so only when the user asked for a new Preset. Otherwise a typo
+  would become one.
 - `getValues` and `getFieldsOf` also answer for assets in Triage and in the Trash, so a route that a Guest can call has to
   refuse those assets itself (`visibleOnly`).
 
@@ -328,8 +331,13 @@ one asset change in Asset detail (**The Fields section**, `docs/ui/detail.md`).
 
 | Method of `CustomFieldValueService` | Reaches | An asset in the Trash |
 |---|---|---|
-| `add`, `remove`, `clear` | The live assets that are given, and those that their Stacks hide | Stays as it is |
+| `add`, `remove`, `clear`, and `change` for several fields at once | The live assets that are given, and those that their Stacks hide | Stays as it is |
+| `changeMatching`, the same over a whole search | Every asset that matches as it runs, and those that their Stacks hide | Matches no search that it is offered for |
 | `addToOne`, `removeFromOne`, `clearOne`, for Asset detail | The one asset, even where it is a Stack's primary | The change is refused |
+
+**The Fields tab's counts** (`CustomFieldValueDao.countShown`) are of the assets that a search would show, as an album's
+are: an asset that a Stack hides counts only where its primary does not have the value. Assets in the Trash never count,
+and triaged ones only where they are in scope.
 
 ### What a change to a field does to its values
 
@@ -345,7 +353,8 @@ one asset change in Asset detail (**The Fields section**, `docs/ui/detail.md`).
 
 None of these changes an asset's Date Updated.
 
-**What is lost for good.** No change of a field, a Preset or a value has an Undo. Nothing brings back:
+**What is lost for good.** `change` and `changeMatching` answer what an Undo needs (**The Undo of a change of values**,
+`docs/library-operations.md`). No other change of a field, a Preset or a value has an Undo. Nothing brings back:
 
 - a deleted field or Preset, and the values that went with it, those of assets in the Trash included
 - the Presets that no asset has, and the order of them all, once Presets are turned off. If they are turned on again,

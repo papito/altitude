@@ -7,15 +7,17 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Altitude
 import altitude.core.FieldAssetsChangedException
 import altitude.core.ForbiddenException
-import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
+import altitude.core.models.FieldChange
 import altitude.core.models.FieldValue
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
+import altitude.core.models.ValuesChanged
+import altitude.core.util.SearchQuery
 
 @DoNotDiscover class CustomFieldValueServiceTests(override val testApp: Altitude)
   extends Stacks
@@ -25,6 +27,9 @@ import altitude.core.models.Permissions
 
   private def withoutManageMetadata[T](f: => T): T =
     RequestContext.permissions.withValue(Permissions.of(Permission.EditMetadata))(f)
+
+  private def updated(asset: Asset): AnyRef =
+    testApp.txManager.asReadOnly(query("SELECT updated_at FROM asset WHERE id = ?", asset.persistedId)).head("updated_at")
 
   test("A value of each type reads back as it was given, as a value of the asset's own and as a Preset") {
 
@@ -166,7 +171,7 @@ import altitude.core.models.Permissions
     val mood = fields.add("Mood", CustomFieldType.Keyword).persistedId
     for (fieldId <- List(notes, rating, mood)) values.add(ids(asset), fieldId, Seq("1"))
 
-    for (fieldId <- List(notes, rating)) intercept[IllegalOperationException](values.add(ids(asset), fieldId, Seq("2", "3")))
+    for (fieldId <- List(notes, rating)) intercept[ValidationException](values.add(ids(asset), fieldId, Seq("2", "3")))
     values.add(ids(asset), mood, Seq("2", "3")) shouldBe 1
     valuesOf(asset) shouldBe List("Mood" -> List("1", "2", "3"), "Notes" -> List("1"), "Rating" -> List("1"))
 
@@ -301,6 +306,76 @@ import altitude.core.models.Permissions
     valuesOf(hidden) shouldBe before
   }
 
+  test("Several fields are changed at once, or none if one value is refused") {
+
+    /**
+     * Setup:
+     *
+     * Three assets, the first of them a Stack's primary, and three fields: one with Presets that takes several values, a number
+     * of one value, and a text. The first asset has a value in each, and the last has a number. Their Date Updated is in the
+     * past. A Preset, a number and a text are given at once, a new Preset with them: to the first two assets by their IDs, and to
+     * all that a whole search matches, the last asset excluded.
+     *
+     * Assertions:
+     *
+     * Either way the first two assets and the one that the Stack hides have the values, and the last asset has its own still. The
+     * answer counts the three, and one of them as having had another number. Each is found by the new text, and its Date Updated
+     * has moved.
+     *
+     * Edge cases:
+     *
+     * With a text that is not a number and an empty text among them, the whole change is refused, with a reason for each of these
+     * two fields and none for the third. With a value that is no Preset, it is refused for that field. No row of the Library
+     * changes, and no Preset is made. The same change made again changes nothing, and has no Undo.
+     */
+    import FieldChange.Action.Add
+    for (isWholeSearch <- List(false, true)) withClue(s"a whole search: $isWholeSearch: ") {
+      val library = testContext.persistRepository()
+      val all @ List(primary, hidden, plain, other) =
+        List.fill(4)(
+          testContext.insertAsset(
+            testContext.makeAsset(repository = Some(library), user = RequestContext.account.value))): @unchecked
+      stacked(primary, hidden)
+      val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "Calm", "Wild")
+      val rating = fields.add("Rating", CustomFieldType.Number).persistedId
+      val notes = fields.add("Notes", CustomFieldType.Text).persistedId
+      values.addToOne(primary.persistedId, mood, "Wild")
+      values.addToOne(primary.persistedId, rating, "3")
+      values.addToOne(primary.persistedId, notes, "sunrise")
+      values.addToOne(other.persistedId, rating, "3")
+      age(all*)
+      val aged = updated(other)
+
+      def change(changes: FieldChange*): ValuesChanged =
+        if (isWholeSearch) values.changeMatching(new SearchQuery(exceptIds = ids(other)), None, changes)
+        else values.change(ids(primary, plain), changes)
+      val asked = List(
+        FieldChange(mood, Add, Seq("Calm"), newPresets = Seq("Dark")),
+        FieldChange(rating, Add, Seq("5")),
+        FieldChange(notes, Add, Seq("sunset")))
+
+      val before = testContext.rowsOf(library)
+      def refusedAt(changes: FieldChange*): Set[String] = intercept[ValidationException](change(changes*)).errors.keySet.toSet
+      refusedAt(asked.head, FieldChange(rating, Add, Seq("five")), FieldChange(notes, Add, Seq(" "))) shouldBe Set(rating, notes)
+      refusedAt(FieldChange(mood, Add, Seq("Clam"), newPresets = Seq("Dark")), asked(1), asked(2)) shouldBe Set(mood)
+      testContext.rowsOf(library) shouldBe before
+
+      val done = change(asked*)
+      (done.changed, done.replaced) shouldBe (3, 1)
+      val received = List("Mood" -> List("Calm", "Dark"), "Notes" -> List("sunset"), "Rating" -> List("5"))
+      valuesOf(primary) shouldBe ("Mood" -> List("Calm", "Wild", "Dark")) :: received.tail
+      List(hidden, plain).map(valuesOf) shouldBe List(received, received)
+      valuesOf(other) shouldBe List("Rating" -> List("3"))
+      testApp.service.librarySearch.count(new SearchQuery(text = Some("sunset"))) shouldBe 3
+      testApp.service.librarySearch.count(new SearchQuery(text = Some("sunrise"))) shouldBe 0
+      all.map(updated(_) == aged) shouldBe List(false, false, false, true)
+
+      val again = change(asked*)
+      again.changed shouldBe 0
+      again.undoable.forall(_.isNothing) shouldBe true
+    }
+  }
+
   test("Date Updated moves for the assets whose values changed and for no other") {
 
     /**
@@ -329,8 +404,6 @@ import altitude.core.models.Permissions
     values.add(ids(two), rating, Seq("2"))
     values.remove(ids(two), mood, "wild")
 
-    def updated(asset: Asset): AnyRef =
-      testApp.txManager.asReadOnly(query("SELECT updated_at FROM asset WHERE id = ?", asset.persistedId)).head("updated_at")
     val selection = ids(one, two, trashed)
     val changes = List[(String, () => Int, Set[String])](
       ("a value added to one", () => values.add(selection, mood, Seq("Wild")), ids(two)),
@@ -472,7 +545,7 @@ import altitude.core.models.Permissions
 
     intercept[ValidationException](add(ids(asset), mood, "calm", "two\nlines"))
     intercept[NotFoundException](add(ids(asset) + "unknown", mood, "calm"))
-    intercept[IllegalOperationException](add(ids(asset), rating, "1", "2"))
+    intercept[ValidationException](add(ids(asset), rating, "1", "2"))
     val allowStamping = refuse("UPDATE", "asset", asset.persistedId)
     try intercept[SQLException](add(ids(asset), mood, "calm"))
     finally allowStamping()

@@ -14,6 +14,7 @@ import { createDock } from "../common/dock.js"
 import { focusBack } from "../common/focus.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
+import { FIELDS } from "../assets/after-change.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { http } from "../http/client.js"
 import { mapBox } from "../edit/geometry.js"
@@ -38,7 +39,7 @@ const CONTENT_ID = "detailPanelContent"
 const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
 
-export function createDetailPanel({ context, detailUrl }) {
+export function createDetailPanel({ context, detailUrl, afterChange }) {
     // The remembered settings but the dock's, which the dock keeps
     const state = rememberedState()
 
@@ -73,7 +74,10 @@ export function createDetailPanel({ context, detailUrl }) {
         reloadSection,
         cancelChange,
     })
-    const fields = createDetailFields({ reload })
+    const fields = createDetailFields({
+        reload,
+        onSaved: () => afterChange({ only: FIELDS }),
+    })
 
     const dock = createDock({
         storage: { key: Const.localStore.assetDetailView, field: "dock" },

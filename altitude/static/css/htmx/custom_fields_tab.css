@@ -1,0 +1,98 @@
+#fieldList {
+  --caret-width: 0.75rem;
+  /* Where a field's name starts. Its values line up with it */
+  --name-indent: calc(var(--caret-width) + var(--custom-field-dot-size) + 2 * var(--list-control-gap));
+  display: grid;
+  row-gap: var(--list-row-gap);
+}
+
+#fieldList .controls {
+  display: flex;
+  align-items: center;
+  gap: var(--list-control-gap);
+}
+
+/* A real button (Enter/Space work) that looks like the row's name */
+#fieldList .expand-ctrl {
+  display: flex;
+  align-items: center;
+  gap: var(--list-control-gap);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#fieldList .expand-ctrl i {
+  flex: none;
+  width: var(--caret-width);
+  text-align: center;
+  color: var(--theme-neutral-3);
+}
+
+#fieldList .field[data-expanded] .expand-ctrl i {
+  rotate: 90deg;
+}
+
+#fieldList .controls .name {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* In line with the fields that fold */
+#fieldList .controls:not(:has(.expand-ctrl)) {
+  padding-left: calc(var(--caret-width) + var(--list-control-gap));
+}
+
+#fieldList .note {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#fieldList .values:not([hidden]) {
+  display: grid;
+  row-gap: var(--list-row-gap);
+  margin-block: var(--list-row-gap) calc(2 * var(--list-row-gap));
+}
+
+#fieldList .value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-left: var(--name-indent);
+}
+
+#fieldList .value .draggable {
+  touch-action: none;
+  user-select: none;
+}
+
+/* Over the results, their toolbar included */
+#fieldList .lifted {
+  z-index: 3;
+  background-color: var(--status-color);
+  color: var(--theme-neutral-2);
+}
+
+#fieldList .verb {
+  display: none;
+  margin-left: auto;
+  padding-right: var(--space-4);
+  font-size: var(--font-size-small);
+}
+
+#fieldList .drop-target > .verb {
+  display: block;
+}
+
+#fieldList .drop-target :is(.custom-field-value, .asset-count) {
+  color: inherit;
+}
+
+#fieldList .held-over {
+  border-radius: var(--radius);
+  background: var(--theme-secondary);
+}

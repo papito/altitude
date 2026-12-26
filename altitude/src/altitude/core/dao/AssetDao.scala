@@ -110,6 +110,9 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live assets among the IDs with those they hide, External ones too, for what follows the files of External folders */
   def lockLiveStacks(assetIds: Set[String]): List[Asset]
 
+  /** The IDs of what [[lockLiveStacks]] would lock now, for a dialog that counts them */
+  def getLiveIdsWithStacks(assetIds: Set[String]): Set[String]
+
   /**
    * The live assets that name one of these, whose rows the caller has locked, as their primary, and are not among these: they
    * came to be so while the caller waited for the locks, and a lock cannot find a row that was no match as its statement began.

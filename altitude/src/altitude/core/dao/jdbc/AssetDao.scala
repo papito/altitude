@@ -581,6 +581,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if assetIds.isEmpty then return List.empty[Asset]
     lockWhere(withStacks(assetIds), isRecycled = Some(false), triagedOnly = false)
 
+  override def getLiveIdsWithStacks(assetIds: Set[String]): Set[String] =
+    if assetIds.isEmpty then return Set.empty
+    changeableIds(withStacks(assetIds), isRecycled = false)
+
   // By `asset_stack` alone
   override def getHiddenMeanwhile(locked: Set[String]): Set[String] =
     if locked.isEmpty || forUpdate.isEmpty then return Set.empty

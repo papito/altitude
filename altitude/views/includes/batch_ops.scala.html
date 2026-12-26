@@ -7,9 +7,10 @@
 @* The batch ops, shown while assets are selected. Rendered twice on the page, in the search toolbar and in the footer,
    so `copy`, "toolbar" or "footer", ends the IDs of its two menus. Each button follows the Permission its action needs
    in the page's `view`, the server checking each asset: Organize for the Move to menu, which all three of its items take,
-   and for the two removals; Edit metadata for the Tools menu's Shift Created Date; a Curate Permission for Curate Selected,
-   which is Triage's alone, and there for the Tools menu's Stack and Unstack, which otherwise need Organize; Purge for Purge; Recycle by the view (`RequestContext.recyclesIn`); Restore by
-   `RequestContext.restores`. Export needs none, so every account has the Tools menu. The two removals show by the album or
+   and for the two removals; Edit metadata for the Tools menu's Shift Created Date and, in a Library with
+   Custom fields, Edit fields; a Curate Permission for Curate Selected, which is Triage's alone, and there for the Tools
+   menu's Stack and Unstack, which otherwise need Organize; Purge for Purge; Recycle by the view
+   (`RequestContext.recyclesIn`); Restore by `RequestContext.restores`. Export needs none, so every account has the Tools menu. The two removals show by the album or
    Location of the results on show, what the Selection was made over, whatever is being searched for since. *@
 @(view: String, copy: String)
 
@@ -41,6 +42,9 @@
             @includes.html.menu_ctrl(s"toolsMenuBtn-$copy", s"toolsMenu-$copy", title = "Tools", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-tools" aria-hidden="true"></i><span class="label">Tools</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
                 @if(RequestContext.holds(Permission.EditMetadata)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchShiftDateRequested)">Shift Created Date</button>
+                @if(App.altitude.service.customField.getAll.nonEmpty) {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchEditFieldsRequested)">Edit fields…</button>
+                }
                 }
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchExportRequested)">Export</button>
                 @if(organizes || curates) {

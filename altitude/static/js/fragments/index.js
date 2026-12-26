@@ -8,6 +8,7 @@ import { hydrateSearchResultsFragment } from "./search-results.js"
 import { hydrateMapViewFragment } from "../map/map-view.js"
 import {
     hydrateAlbumListFragment,
+    hydrateFieldListFragment,
     hydrateFolderTreeFragment,
     hydrateLocationListFragment,
 } from "./explorer.js"
@@ -63,6 +64,10 @@ export function hydrateAppFragments({ root, app }) {
 
     findFragmentRoots(root, "location-list").forEach(() => {
         hydrateLocationListFragment({ context: app.context })
+    })
+
+    findFragmentRoots(root, "field-list").forEach(() => {
+        hydrateFieldListFragment({ context: app.context })
     })
 
     bindDialogOpeners({ root, hydrate: (el) => app.hydrateFragments(el) })
