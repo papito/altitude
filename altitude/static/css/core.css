@@ -133,6 +133,7 @@
     /* How long a snackbar message fades in and out; the script reads it, in ms, to remove the message after the fade */
     --snackbar-exit-duration: 150ms;
     --person-avatar-size: 5rem;
+    --custom-field-dot-size: 0.7rem;
     --detail-cover-size: 2.5rem;
     /* The thumbnail of a Stack's primary, in the Detail panel */
     --detail-stack-primary-height: 3.5rem;
@@ -210,6 +211,15 @@
     --warning-background-color: light-dark(hsl(from var(--warning-color) h calc(s * 0.7) 90%), hsl(from var(--warning-color) h calc(s * 0.6) 35%));
     --error-background-color: light-dark(hsl(from var(--error-color) h calc(s * 0.7) 90%), hsl(from var(--error-color) h calc(s * 0.6) 35%));
     --info-background-color: light-dark(hsl(from var(--info-color) h calc(s * 0.7) 90%), hsl(from var(--info-color) h calc(s * 0.6) 35%));
+    /* The colors that a Custom field can have (`FieldColor`) */
+    --custom-field-red: light-dark(#bf262f, #f98d86);
+    --custom-field-orange: light-dark(#a4540f, #f3a261);
+    --custom-field-yellow: light-dark(#7d6608, #e8cf5c);
+    --custom-field-green: light-dark(#2b7517, #89d47a);
+    --custom-field-teal: light-dark(#1b7672, #43cdc6);
+    --custom-field-blue: light-dark(#0e5fa8, #6cacfb);
+    --custom-field-purple: light-dark(#6b3fc4, #b79bf7);
+    --custom-field-pink: light-dark(#a8326f, #f08dc4);
     /* The Histogram's channels, a soft red, green and blue: drawn as light, two that overlap read yellow, cyan or magenta
        and the three a neutral. The strip is dark in either theme, so each pair holds one color */
     --histogram-red: light-dark(#d5594b, #d5594b);
@@ -1951,8 +1961,8 @@ img[data-app-image-failed] {
 
 /* A status in words, on a tint of its color and inside an edge of it, which alone say nothing: a Watch folder's, an External
    folder's, a backup's, a hidden or discarded Person's. The words are in the text's color, as on any fill of a semantic
-   color: its own is too close to its tint */
-.status-chip {
+   color: its own is too close to its tint. A value of a Custom field looks the same, in the field's color */
+.status-chip, .custom-field-value {
     --status-color: var(--theme-neutral-3);
     padding: var(--chip-padding);
     border: var(--border-hairline) hsl(from var(--status-color) h s l / 0.6);
@@ -1977,6 +1987,72 @@ img[data-app-image-failed] {
 
 .status-chip:is(.unavailable, .failed) {
     --status-color: var(--error-color);
+}
+
+/*               */
+/* CUSTOM FIELDS */
+/*               */
+
+[data-field-color="red"] {
+    --field-color: var(--custom-field-red);
+}
+
+[data-field-color="orange"] {
+    --field-color: var(--custom-field-orange);
+}
+
+[data-field-color="yellow"] {
+    --field-color: var(--custom-field-yellow);
+}
+
+[data-field-color="green"] {
+    --field-color: var(--custom-field-green);
+}
+
+[data-field-color="teal"] {
+    --field-color: var(--custom-field-teal);
+}
+
+[data-field-color="blue"] {
+    --field-color: var(--custom-field-blue);
+}
+
+[data-field-color="purple"] {
+    --field-color: var(--custom-field-purple);
+}
+
+[data-field-color="pink"] {
+    --field-color: var(--custom-field-pink);
+}
+
+.custom-field-dot {
+    display: inline-block;
+    flex: none;
+    width: var(--custom-field-dot-size);
+    height: var(--custom-field-dot-size);
+    border-radius: 50%;
+    background: var(--field-color);
+}
+
+.custom-field-dot:not([data-field-color]) {
+    border: var(--border-hairline-dashed) var(--theme-neutral-3);
+}
+
+/* Its text is cut with an ellipsis, and what follows it is not */
+.custom-field-value {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: 100%;
+}
+
+.custom-field-value[data-field-color] {
+    --status-color: var(--field-color);
+}
+
+.custom-field-value .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* An External folder wherever it has a folder glyph: an eye over the glyph, as its files are only looked at, slashed while its

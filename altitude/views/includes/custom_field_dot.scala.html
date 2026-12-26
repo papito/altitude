@@ -1,0 +1,6 @@
+@import altitude.core.models.FieldColor
+
+@(color: Option[FieldColor])
+
+@* A Custom field's color beside its name; hollow for a field with none *@
+<span class="custom-field-dot"@for(chosen <- color) { data-field-color="@{chosen.dbValue}"} aria-hidden="true"></span>

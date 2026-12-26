@@ -44,6 +44,12 @@ enum FieldValue:
     case Boolean(value) => value.toString
     case Url(value) => value
 
+  /** The value as a page shows it: an address without its scheme, a day as "12 Mar 2026", a boolean as Yes or No */
+  def shown: String = this match
+    case Date(value) => Util.humanReadableShortDate(value)
+    case Boolean(value) => if value then "Yes" else "No"
+    case _ => searched
+
   /** The text whose words a search finds the value by, if it looks for values of the type (`CustomFieldType.isSearched`) */
   def searched: String = this match
     case Url(value) => SearchWords.withoutScheme(value)
