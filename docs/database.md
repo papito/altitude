@@ -147,7 +147,8 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
 - A copy of the whole database runs in `withSnapshot`, on a connection outside the pools with no time limit, and
   `endSnapshots` cuts it off for a stop. It is no transaction of the thread, so no DAO is called in it. A Server restore
   loads one in `withLoading`, which is alike but writes, and commits at its end.
-- A Migration's script runs in `withTableRebuilds`, with SQLite's foreign keys off (**Do**, [migrations.md](migrations.md)).
+- A Migration's script runs in `withTableRebuilds`, with SQLite's foreign keys off (**Do**, [migrations.md](migrations.md))
+  and its temporary data in files.
 
 **Vector search wrappers.** A statement that searches a vector column runs under the wrapper that sets its transaction
 up: `withFaceVector` for the few Faces nearest one, `withFaceVectorReadOnly` for the same where nothing is stored, which

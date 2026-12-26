@@ -283,9 +283,9 @@ database from a version before 26 December 2026 cannot be upgraded:
    the terminal. When the upgrade is done, the login page opens.
 
 On SQLite, the copy is `altitude-v<version>-<time>.db`, beside the database in `data/db`. It takes as much space as the
-database, and the upgrade does not begin unless another 1 GB stays free. While it runs, the upgrade can need, on top
-of the copy, as much space again as the database takes. Altitude never deletes these copies. Delete the copy yourself once
-you are sure that you will not go back.
+database, and the upgrade does not begin unless another 1 GB stays free. While it runs, the upgrade can need twice
+the size of the database on top of the copy: once in `data/db`, and once in the system's temp folder. Altitude never deletes
+these copies. Delete the copy yourself once you are sure that you will not go back.
 
 ### Go back to the previous version
 
