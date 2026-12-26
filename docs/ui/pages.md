@@ -37,7 +37,7 @@ What each account sees. The check itself is in the template or the script that m
 
 | The account | Sees |
 |---|---|
-| Any account | The nav's Settings menu, with User Preferences; outside the Trash, Select all and the Batch ops bar's Tools menu, with Export |
+| Any account | The nav's Settings menu, with User Preferences, and in dev its Dev menu, with Style Guide; outside the Trash, Select all and the Batch ops bar's Tools menu, with Export |
 | Is a member (no Guest) | The nav's Triage and Trash, Library: Statistics in the Settings menu, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
 | Holds Import, on a server with Import on | The nav's Import |
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
@@ -48,7 +48,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
 | Has the Create Libraries flag | "New library…" in the Library menu |
-| Is an Admin | All of it, and alone: Defaults, Library overrides and Backup in the Settings menu, with the mark of a backup that needs attention, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
+| Is an Admin | All of it, and alone: Defaults, Library overrides and Backup in the Settings menu, with the mark of a backup that needs attention, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu, SQL Debug in the Dev menu |
 
 Four of these are easy to get wrong:
 
@@ -76,7 +76,7 @@ Four of these are easy to get wrong:
   the trigger that the dialog is anchored to. The Import page's nav poll and `js/import/watch-folders.js` are the
   patterns.
 - **Pass `current` with every nav reload.** The server alone marks the current entry, and the current page's link in
-  the Settings menu, by a `Const.NavEntry` key.
+  the Settings or the Dev menu, by a `Const.NavEntry` key.
 - **Measure the nav's two breakpoints again when an entry is added or widened**, on the nav that the comment of
   `core.css` names. Give the entry's text a `.label`, apart from its `.count`, and the entry a `title`: a narrow window
   hides the label.
@@ -105,6 +105,9 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
   is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its trigger is the whole entry, and on a settings page it
   names that page. It is no `hx-preserve`: a nav reload renders it anew by `current`, and the swap's hydration builds
   it.
+- **The Dev menu** is built as the Settings menu is, in dev alone: the style guide (**Style guide**, `docs/ui/themes.md`)
+  and, for an Admin, SQL Debug (`sql_debug.scala.html`), which shows the SQL explain log as it was when the page was
+  loaded (**SQL explain log**, `docs/database.md`).
 - **The mark of the backups** is a warning icon on the menu's Backup and on the Settings entry, for an Admin alone, while
   `BackupService.status` has an `attention`. Its tooltip and its name say why. The server renders it on the option, and the
   build of the menu copies it to the entry, over the corner of the icon, so it does not widen the nav. Every render of the

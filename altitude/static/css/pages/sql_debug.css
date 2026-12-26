@@ -1,0 +1,103 @@
+/* The dev-only SQL Debug page: a card to each query of the SQL explain log */
+#sqlDebug {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  align-content: start;
+  width: 100%;
+  max-width: var(--settings-page-max-width);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+}
+
+#sqlDebug article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+  border-radius: var(--radius-large);
+  box-shadow: var(--sheen-shadow);
+}
+
+#sqlDebug header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#sqlDebug time {
+  margin-left: auto;
+}
+
+#sqlDebug :is(h2, h3, p, pre) {
+  margin: 0;
+}
+
+#sqlDebug h2 {
+  color: var(--theme-accent);
+  font-size: var(--font-size-large);
+}
+
+#sqlDebug :is(h3, summary) {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+#sqlDebug summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+#sqlDebug details[open] summary {
+  margin-bottom: var(--space-4);
+}
+
+#sqlDebug :is(code, pre) {
+  font-family: var(--font-nav);
+  font-size: var(--font-size-small);
+}
+
+#sqlDebug pre {
+  max-height: var(--sql-debug-text-max-height);
+  overflow: auto;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
+  border-radius: var(--radius-small);
+  line-height: var(--line-height-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Its indentation is the tree, which a wrapped line would break */
+#sqlDebug .plan {
+  white-space: pre;
+}
+
+#sqlDebug .write {
+  --status-color: var(--warning-color);
+}
+
+#sqlDebug .keyword {
+  color: var(--theme-primary-text);
+}
+
+#sqlDebug .text {
+  color: var(--success-color);
+}
+
+#sqlDebug .number {
+  color: var(--theme-magenta);
+}
+
+#sqlDebug .placeholder {
+  color: var(--warning-color);
+}
+
+#sqlDebug .comment {
+  color: var(--theme-neutral-3);
+}

@@ -1440,8 +1440,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The routes of `DevApp`, which are the app's and the style guide's, those of `MigrationApp`, every route `Urls` declares,
-     * read off its groups, and a Library in the request's context.
+     * The routes of `DevApp`, which are the app's and the Dev menu's, those of `MigrationApp`, every route `Urls` declares, read
+     * off its groups, and a Library in the request's context.
      *
      * Assertions:
      *

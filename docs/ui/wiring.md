@@ -58,7 +58,7 @@ Markup and modules:
 | Page | Includes | Started by |
 |---|---|---|
 | The main page (`index`) and the style guide | `header_common`, the nav, `html_common` | `initApp()` (`js/app.js`) |
-| The nav pages: Import (`pipeline`), Users, the settings pages (`settings`, `statistics`, `backup`, `preferences`) | the same | a module of its own, which calls `startNavPage()` (`js/nav-page.js`) |
+| The nav pages: Import (`pipeline`), Users, the settings pages (`settings`, `statistics`, `backup`, `preferences`), SQL Debug (`sql_debug`) | the same | a module of its own, which calls `startNavPage()` (`js/nav-page.js`) |
 | Login and setup | `header_common` alone | nothing on the login page; on the setup page `js/setup-page.js`, which starts its background and reports a failed submission |
 | The migration page | `header_common` alone | `js/migration-page.js`, with Alpine and one component (**Migration page**, `docs/ui/pages.md`) |
 

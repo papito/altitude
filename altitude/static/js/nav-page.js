@@ -14,7 +14,7 @@ import { bindSearchPanel } from "./search-results/search-panel.js"
 import { registerHtmlCommonBindings } from "./stores/html-common.js"
 
 /**
- * Starts a page that carries the nav and `html_common` outside the main app (Import, Users, the settings pages):
+ * Starts a page that carries the nav and `html_common` outside the main app (Import, Users, the settings pages, SQL Debug):
  * Alpine with the nav's menus, the account dialog and the advanced search panel, the shared htmx and
  * dialog listeners, and hydration of what a swap inserts (dialogs and the nav's choice menu host, which
  * a nav reload keeps, `hx-preserve`). Returns the minimal app the listeners dispatch with.

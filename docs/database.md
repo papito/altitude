@@ -270,7 +270,8 @@ An insert whose `created_at` is listed or compared binds it, since SQLite's defa
 ## SQL explain log
 
 With `dev.sql_explain=true` in `application-dev.conf`, each new query shape is explained as it first runs, and the plan
-goes to the table `dev_sql_debug`, along with where the statement came from.
+goes to the table `dev_sql_debug`, along with where the statement came from. An Admin reads it on the page SQL Debug, in
+the nav's Dev menu.
 
 - `SqlDebugService.start`, which only a dev start calls, drops the table and, with the log on, creates it again. So it is in
   neither `all.sql`, and a change of its columns needs no Migration. Backups leave it out (`MigrationService.IS_OURS`),

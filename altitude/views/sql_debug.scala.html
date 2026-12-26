@@ -1,0 +1,77 @@
+@import java.time.ZoneId
+
+@import altitude.core.Const
+@import altitude.core.models.SqlDebugEntry
+@import altitude.core.models.Stats
+@import altitude.core.transactions.SqlExplainer
+@import altitude.core.util.SqlHighlight
+
+@* The SQL Debug page (dev only), an Admin's: a card to each query of the SQL explain log. `entries` is None with the log
+   off. *@
+@(stats: Stats, entries: Option[List[SqlDebugEntry]])
+
+@* On one line, as a line break in a `pre` shows *@
+@sql(label: String, text: String) = {<pre tabindex="0" role="group" aria-label="@label">@for(token <- SqlHighlight.tokens(text)){@token.kind match { case Some(kind) => {<span class="@kind.toString.toLowerCase">@token.text</span>} case None => {@token.text} }}</pre>}
+
+@card(entry: SqlDebugEntry) = {
+      <article>
+        <header>
+          <h2>#@entry.number</h2>
+          @if(SqlExplainer.isWrite(entry.statement)) {<span class="status-chip write">Write</span>} else {<span class="status-chip">Read</span>}
+          @for(origin <- entry.origin) {<code>@origin</code>}
+          @for(caller <- entry.caller) {<span>called by</span> <code>@caller</code>}
+          @includes.html.local_time(entry.explainedAt.atZone(ZoneId.systemDefault).toInstant, withTime = true)
+        </header>
+        @sql("Statement", entry.statement)
+        @for(runnable <- entry.runnable) {
+        <details>
+          <summary>With its values</summary>
+          @sql("Statement with its values", runnable)
+        </details>
+        }
+        @* SQLite has none for a plain insert *@
+        @if(entry.plan.isEmpty) {
+        <h3>No plan</h3>
+        } else {
+        <h3>Plan</h3>
+        <pre class="plan" tabindex="0" role="group" aria-label="Plan">@entry.plan</pre>
+        }
+      </article>
+}
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some("SQL Debug"))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body>
+    <nav>
+      @includes.html.nav(stats = stats, current = Const.NavEntry.SQL_DEBUG)
+    </nav>
+
+    <main id="sqlDebug">
+      @entries match {
+      case None => {
+      <p>The SQL explain log is off. To turn it on, set <code>@Const.Conf.DEV_SQL_EXPLAIN=true</code> in <code>application-dev.conf</code> and restart the server.</p>
+      }
+      case Some(Nil) => {
+      <p>No queries yet. Use the app, then reload this page.</p>
+      }
+      case Some(logged) => {
+      @for(entry <- logged) {@card(entry)}
+      }
+      }
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/sql-debug-page.js"></script>
+  </body>
+</html>

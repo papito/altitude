@@ -322,9 +322,13 @@ object Const:
     val PREFERENCES = "preferences"
     val USERS = "users"
     val STYLE_GUIDE = "style-guide"
+    val SQL_DEBUG = "sql-debug"
 
     /** The settings pages, which the nav's Settings menu lists */
     val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, BACKUP, PREFERENCES)
+
+    /** The developers' pages, which the nav's Dev menu lists */
+    val DEV_PAGES: Set[String] = Set(STYLE_GUIDE, SQL_DEBUG)
 
   /**
    * The MDC keys of a request's log lines. The logback patterns read them (`%X{REQUEST_ID}`, `%X{USER}`) and the JSON format
