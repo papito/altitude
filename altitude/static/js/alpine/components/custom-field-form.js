@@ -6,11 +6,9 @@ const GRIP = "[data-app-preset-grip]"
 const DELETE = "[data-app-preset-delete]"
 const KEEP = "[data-app-preset-keep]"
 
-// How near the list's edge a drag scrolls it, and by how much with each move of the pointer, in px
 const SCROLL_EDGE = 20
 const SCROLL_STEP = 10
 
-/** Names the row's buttons by its text, or a screen reader could not tell the rows apart */
 function nameButtons(row) {
     const text = row.querySelector("input").value
     row.querySelector(GRIP).ariaLabel = `Move ${text} with the arrow keys`
@@ -18,23 +16,15 @@ function nameButtons(row) {
     row.querySelector(KEEP).ariaLabel = `Keep ${text}`
 }
 
-/**
- * The dialog of a Custom field. The server renders a row for each Preset (`includes/custom_field_preset`), and the DOM alone holds
- * their order and what is typed in them: `fill` reads them as the form is sent. A Preset that is stored, or a value in use that
- * becomes one, is only marked as deleted and can be kept after all. A new one is removed at once.
- */
 export function customFieldForm() {
     return {
         type: "",
         isMultiple: false,
         hasPresets: false,
         types: {},
-        // The save that this form came back from would have lost something, and the next one confirms it
         asksLoss: false,
         confirmedUnused: 0,
-        // The user has said whether an asset can have several values, so a change of the type leaves it
         choseMultiple: false,
-        // The form shows the values that assets have, or how many they are
         hasValues: false,
 
         init() {
@@ -47,7 +37,6 @@ export function customFieldForm() {
             for (const row of this.$refs.presets.children) {
                 nameButtons(row)
             }
-            // The form was sent, and refused, before they had come
             if (this.hasPresets && !this.hasValues) {
                 this.loadValues()
             }
@@ -84,7 +73,6 @@ export function customFieldForm() {
             }
         },
 
-        /** Not an htmx request: one issued from inside a dialog is a dialog operation, whose success closes it */
         async loadValues() {
             const form = this.$root
             const url = form.dataset.appValuesUrl
@@ -95,7 +83,6 @@ export function customFieldForm() {
 
             try {
                 const { data } = await http.get(url, { responseType: "text" })
-                // A refused save has put another form in its place, which loads its own
                 if (!form.isConnected) {
                     return
                 }
@@ -121,7 +108,6 @@ export function customFieldForm() {
             }
         },
 
-        /** Called by the Add button and by Return, except a Return that ends a word in an input method */
         add(event) {
             const { added } = this.$refs
             if (event.isComposing || added.value.trim() === "") {
@@ -188,7 +174,7 @@ export function customFieldForm() {
             if (!other) {
                 return
             }
-            // The neighbor moves, so the row keeps the focus
+            // Moving the row would blur its grip, so the neighbor moves
             row[step < 0 ? "after" : "before"](other)
             row.scrollIntoView({ block: "nearest" })
             const rows = [...this.$refs.presets.children]
@@ -198,7 +184,6 @@ export function customFieldForm() {
             )
         },
 
-        /** Drags the row by its grip, by a mouse or a finger: it changes places with each row that the pointer passes */
         onGripPress(event) {
             const row = event.target.closest(GRIP)?.closest(ROW)
             if (!row || event.button !== 0) {
@@ -246,7 +231,6 @@ export function customFieldForm() {
             window.addEventListener("pointercancel", end, { signal })
         },
 
-        /** Adds to the form's data, as it is sent, what no input of it holds, under the names in `Api.Field.CustomField` */
         fill(formData) {
             const { added, presets } = this.$refs
             if (this.hasPresets && added.value.trim() !== "") {

@@ -5,11 +5,6 @@ import {
     writeShownFields,
 } from "./search-results/metadata-fields.js"
 
-/**
- * The context of the current page: the repository being browsed and the user's grid settings. The
- * page template sets the repository once at load (`window.ctx.setRepoId`); it cannot change without a
- * full page load, so no partial sets it again.
- */
 export const context = {
     setRepoId: function (repoId) {
         Alpine.store(Const.context.repoId, repoId)
@@ -19,41 +14,24 @@ export const context = {
         return Alpine.store(Const.context.repoId)
     },
 
-    /**
-     * Whether the account holds any of the Permissions (`Const.permission`) in this Library, as the
-     * body's `data-app-permissions` lists them; a page without the list holds none
-     */
     holds: function (...anyOf) {
         const held = (document.body.dataset.appPermissions ?? "").split(" ")
         return anyOf.some((permission) => held.includes(permission))
     },
 
-    /**
-     * Whether the Library has the Feature (`Const.features`) turned on, as the body's
-     * `data-app-features` lists them; a page without the list has none
-     */
     hasFeature: function (feature) {
         const on = (document.body.dataset.appFeatures ?? "").split(" ")
         return on.includes(feature)
     },
 
-    /** Whether the account is an Admin, as the body's `data-app-admin` says: some actions are theirs whatever they hold */
     isAdmin: function () {
         return document.body.hasAttribute("data-app-admin")
     },
 
-    /**
-     * Whether the account may recycle what the view shows, as the body's `data-app-recycles` says
-     * (`RequestContext.recyclesIn`), so the rule stays the server's alone
-     */
     recyclesHere: function () {
         return document.body.hasAttribute("data-app-recycles")
     },
 
-    /**
-     * Whether the account sees triaged items (a member, while the Library has Triage), as the nav's search panel says. A Guest is
-     * refused the triage filter, so nothing asks for it on their behalf.
-     */
     seesTriaged: function () {
         return (
             document
@@ -62,22 +40,12 @@ export const context = {
         )
     },
 
-    /**
-     * The page's view as a request value, `{ view }`, for a dialog that adds a folder or a Location, whose
-     * form carries it back: what is added in Triage is a Triaged folder or a Triaged Location. Empty on a
-     * page with no view, since a null would go out as `view=null`.
-     */
     viewVals: function () {
         const view = Alpine.store(Const.state.currentView)?.view
+        // A form sends a null value as the text "null".
         return view ? { view } : {}
     },
 
-    /**
-     * Whether a list of folders or Locations holds the triaged ones, as a request value:
-     * `{ triaged: "true" }` in Triage and with "Show triaged items" on, where triaged assets are in
-     * scope, and empty otherwise. The server takes `triaged` as true or not at all: a null would go
-     * out as `triaged=null`, which it refuses.
-     */
     triagedVals: function () {
         const showsTriaged =
             Alpine.store(Const.state.currentView)?.isTriageView() ||
@@ -85,17 +53,11 @@ export const context = {
         return showsTriaged ? { triaged: "true" } : {}
     },
 
-    /**
-     * Calls `onChange` whenever `triagedVals()` answers otherwise than it did: in Browse, as "Show
-     * triaged items" flips or a search brings or drops a triage filter of its own; never in Triage,
-     * whose view a page keeps. The watch lasts as long as the page, and is set once the page has
-     * seeded its search, which changes the answer too.
-     */
     onTriagedValsChange: function (onChange) {
         Alpine.watch(
             () => this.triagedVals().triaged ?? null,
             (now, before) => {
-                // Alpine calls back whenever what the answer read changes, the same answer included
+                // Alpine also calls back when the value stays the same.
                 if (now !== before) {
                     onChange()
                 }
@@ -103,25 +65,16 @@ export const context = {
         )
     },
 
-    /**
-     * The album being browsed, or null. Read from the search parameters rather than the address bar,
-     * which only catches up once the server has replied.
-     */
     getCurrentAlbumId: function () {
         return Alpine.store(Const.state.searchParams).albumId
     },
 
-    /**
-     * Seeds the grid's metadata fields from localStorage: the fields shown, and the TODO row's unless
-     * it was turned off (`search-results/metadata-fields.js`)
-     */
     loadMetadataFieldViewSettingsFromStore: function () {
         const fields = this.getGridMetadataFields()
         fields.clear()
         readShownFields(localStorage).forEach((name) => fields.add(name))
     },
 
-    /** The reactive set of field names shown under every grid cell */
     getGridMetadataFields: function () {
         return Alpine.store(Const.context.gridMetadataFields)
     },

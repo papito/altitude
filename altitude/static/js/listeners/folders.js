@@ -14,12 +14,10 @@ export function registerFolderListeners(app) {
         const folder = Folder.find(movedFolderId)
         const newParent = Folder.find(newParentId)
 
-        // A rebuild of the tree during the drag can have taken a row away
         if (!folder || !newParent || movedFolderId === newParentId) {
             return
         }
 
-        // Capture the names before the tree is rebuilt
         const name = folder.name()
         const from = nameInMessage(folder.parent())
         const into = nameInMessage(newParent)
@@ -59,12 +57,9 @@ export function registerFolderListeners(app) {
     document.body.addEventListener(Const.events.folderAdded, async (event) => {
         await reloadFolderTree(app.context.getRepoId())
 
-        // Expand the parent and every branch above it so the newly added folder is visible; `expand()` ignores root. A move
-        // can add one under collapsed branches, since its dialog has a tree of its own
         const parentPath = Folder.find(event.detail.parentId)?.path() ?? []
         parentPath.forEach((id) => Folder.find(id).expand())
 
-        // In Browse, a name a Triaged folder holds adds nothing: that folder enters Browse instead
         const { adoptedNames } = event.detail
         if (adoptedNames.length > 0) {
             showSuccessSnackBar(adoptionMessage(adoptedNames))
@@ -75,11 +70,8 @@ export function registerFolderListeners(app) {
         Const.events.folderDeleted,
         async (event) => {
             const { id, undo } = event.detail
-            // Capture the name before the tree is rebuilt
             const name = Folder.find(id)?.name() ?? id
 
-            // Which assets the delete recycled is not known here. Called before the tree's reload, for which
-            // the folder counts' read stands down
             app.afterChange()
             await reloadFolderTree(app.context.getRepoId())
             showSuccessSnackBar(
@@ -94,15 +86,13 @@ export function registerFolderListeners(app) {
     })
 }
 
-/** The root folder's row says "/", and the name it is stored under is shown nowhere */
 function nameInMessage(folder) {
     return folder.isRoot ? "the root folder" : `"${folder.name()}"`
 }
 
-// British English has no comma before the last "and": “Trips”, “Work” and “Inbox”
+// "en" would put a comma before the last "and"
 const LIST = new Intl.ListFormat("en-GB")
 
-/** What is said of the Triaged folders an add adopted, one or several, by their names */
 function adoptionMessage(names) {
     const quoted = LIST.format(names.map((name) => `“${name}”`))
 

@@ -13,19 +13,10 @@ import { registerHtmxRequestListeners } from "./listeners/htmx-requests.js"
 import { bindSearchPanel } from "./search-results/search-panel.js"
 import { registerHtmlCommonBindings } from "./stores/html-common.js"
 
-/**
- * Starts a page that carries the nav and `html_common` outside the main app (Import, Users, Custom fields, the
- * settings pages): Alpine with the nav's menus, the account dialog and the advanced search panel, the shared htmx and
- * dialog listeners, and hydration of what a swap inserts (dialogs and the nav's choice menu host, which
- * a nav reload keeps, `hx-preserve`). Returns the minimal app the listeners dispatch with.
- */
 export function startNavPage() {
     registerHtmlCommonBindings()
-    // For the menu control `common/context-menu-markup.js` builds
     Alpine.data("contextMenu", contextMenu)
-    // For the account info dialog's times
     Alpine.data("localTime", localTime)
-    // For the advanced search panel's form
     Alpine.data("searchPanel", searchPanel)
     Alpine.data("filterCombobox", filterCombobox)
     Alpine.data("dateRange", dateRange)
@@ -46,7 +37,6 @@ export function startNavPage() {
     registerDialogListeners(app)
     registerAccountListeners()
 
-    // Built before Alpine starts, whose first pass then initializes the menu's component
     ensureChoiceMenus(document)
     Alpine.start()
     bindSearchPanel()

@@ -1,12 +1,3 @@
-/**
- * The style guide page (dev only). The server embeds its source scan as JSON, and the `styleGuide`
- * component resolves each `:root` token against the stylesheets the browser actually loaded. A token
- * whose declaration references others is shown as declared (a recipe), any other as it resolves. A
- * color, border or shadow token outside the theme, status and shadow colors that writes a color
- * literal is off palette. Two tokens of one kind resolving to the same value (a color, in both
- * themes) are duplicates unless both take their color from the same tokens: the aliases of one color
- * share it by design, while two recipes computing one color should be one token.
- */
 import { showErrorSnackBar, showSuccessSnackBar } from "./common/snackbar.js"
 import { asFontFamily, isFontAvailable } from "./common/font-availability.js"
 import {
@@ -30,14 +21,9 @@ import {
 import { Const } from "./constants.js"
 import { Alpine } from "./lib/alpine.esm.min.js"
 
-// Two lengths are equal by coincidence far more often than by design, so they are not duplicates
 const DUPLICATE_KINDS = ["color", "border", "shadow", "font"]
-// The only kinds that can be off palette: a word of another value that the browser takes for a
-// color (`background` in a transition) names none there
 const COLOR_KINDS = ["color", "border", "shadow"]
 
-// The color literals: a hex color (as the scan finds them), a color function with its channels
-// written out, which the relative form `hsl(from …)` is not, and a named color, which is a word
 const HEX_COLOR = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/i
 const CHANNEL_FUNCTIONS = "rgba?|hsla?|hwb|lab|lch|oklab|oklch|color"
 const LITERAL_COLOR_FUNCTION = new RegExp(
@@ -45,24 +31,17 @@ const LITERAL_COLOR_FUNCTION = new RegExp(
     "i",
 )
 const WORD = /(?<![\w-])[a-z][\w-]*/gi
-// The words the browser takes for a color that name none: the color of the text, and the CSS-wide
-// keywords, which are valid for every property
 const NOT_A_NAMED_COLOR =
     /^(?:currentcolor|inherit|initial|unset|revert|revert-layer)$/i
-// Quoted text, such as a font family name, holds no color
 const QUOTED_TEXT = /"[^"]*"|'[^']*'/g
-// Any color function: with its channels written out, or computing a color from others
 const COLOR_FUNCTION = new RegExp(
     `(?<![\\w-])(?:${CHANNEL_FUNCTIONS}|color-mix|light-dark)\\(`,
     "i",
 )
 
 const ALPHA_SLIDER_TOKEN = "--scrim-color"
-// A color with its alpha replaced, as `withAlpha` writes it: the groups are the function, the
-// color and the channels
 const ALPHA_REPLACEMENT = /^(rgb|hsl)\(from (.+) (r g b|h s l) \/ [\d.]+\)$/
 
-// The IDs of each dialog host of includes/html_common, and of its title and content
 const SPECIMEN_HOSTS = {
     general: {
         host: "modalContainer",
@@ -76,14 +55,12 @@ const SPECIMEN_HOSTS = {
     },
 }
 
-// Registered on import, before the page starts the app
 Alpine.data("styleGuide", styleGuide)
 
 function styleGuide() {
     const scan = JSON.parse(
         document.getElementById("styleGuideScan").textContent,
     )
-    // A token resolves to its color in the theme the page is shown in, so the theme comes first
     const theme = rememberedTheme()
     applyTheme(theme)
     const rootTokens = resolveRootTokens(scan)
@@ -94,7 +71,6 @@ function styleGuide() {
     return {
         theme,
         rootTokens,
-        // The tokens declared outside `:root`, and the ones only set from JavaScript
         scopedTokens: scan.scopedTokens,
         runtimeTokens: scan.runtimeTokens,
         fontInput: "",
@@ -114,16 +90,11 @@ function styleGuide() {
             chooseTheme(theme)
         },
 
-        /**
-         * The tokens are resolved again, since a token's color depends on the theme. A dragged alpha
-         * is by then part of its token's inline declaration, so the new sliders start from it.
-         */
         followTheme(theme) {
             this.theme = theme
             this.rootTokens = resolveRootTokens(scan)
         },
 
-        /** One kind after another, in source order within a kind, so kinds sharing a grid are not interleaved */
         tokensOf(kinds, group = "") {
             return kinds
                 .split(" ")
@@ -140,7 +111,6 @@ function styleGuide() {
             return referencesOf(scan, name)
         },
 
-        /** A scoped token named like a `:root` token overrides it */
         overrideNote(name) {
             return rootValues.has(name)
                 ? `Overrides the :root value ${rootValues.get(name)}`
@@ -163,10 +133,6 @@ function styleGuide() {
             return token.draggedValue ?? token.value
         },
 
-        /**
-         * Declared inline on the root element, where it wins over the stylesheet's, while the page is
-         * open. Kept on the token too, so its card depends on the token alone.
-         */
         setAlpha(token, alpha) {
             token.draggedAlpha = alpha
             token.draggedValue =
@@ -184,7 +150,6 @@ function styleGuide() {
             return value === "" ? "" : asFontFamily(value)
         },
 
-        /** Whether the browser shows the specimen in a fallback font of its own */
         get isFontMissing() {
             return this.fontFamily !== "" && !isFontAvailable(this.fontFamily)
         },
@@ -218,34 +183,23 @@ function usageLabel(references) {
     return references === 1 ? "1 reference" : `${references} references`
 }
 
-/** The fourth component of `rgba(r, g, b, a)`, or what follows the slash of `color(srgb r g b / a)` */
 function alphaOfColor(color) {
     const [, alpha = 1] = color.match(/(?:\/|^rgba\(.*,)\s*([\d.]+)\)$/) ?? []
     return Number(alpha)
 }
 
-/** Of a `light-dark()` pair only the color of `theme` changes, so the value stays one declaration */
 function withAlpha(value, alpha, theme) {
     const colors = themeColorsOf(value)
     const color = colors ? colors[THEMES.indexOf(theme)] : value
     return withThemeColor(value, theme, withColorAlpha(color, alpha))
 }
 
-/**
- * In HSL relative color syntax, so the color itself stays as written. A color that already is such a
- * replacement gets the new alpha in place of its own rather than a second wrapper.
- */
 function withColorAlpha(color, alpha) {
     const [, fn = "hsl", base = color, channels = "h s l"] =
         color.match(ALPHA_REPLACEMENT) ?? []
     return `${fn}(from ${base} ${channels} / ${alpha})`
 }
 
-/**
- * The scan's `:root` tokens as the loaded stylesheets resolve them. A token the served stylesheet
- * does not have yet resolves to nothing. A declaration an alpha slider set inline on the root
- * element wins over the source's.
- */
 function resolveRootTokens(scan) {
     const rootEl = document.documentElement
     const rootStyle = getComputedStyle(rootEl)
@@ -259,7 +213,6 @@ function resolveRootTokens(scan) {
 
     const tokens = scan.rootTokens.map(({ name, note }) => {
         const declaration = declarations.get(name)
-        // The declaration with each reference replaced by the referenced token's value
         const resolved = rootStyle.getPropertyValue(name).trim()
         const {
             kind,
@@ -273,7 +226,6 @@ function resolveRootTokens(scan) {
         return {
             name,
             note,
-            // What the card shows: a recipe as declared, any other value as it resolves
             value: resolved && referencedNames.length ? declaration : resolved,
             resolved,
             kind,
@@ -285,10 +237,8 @@ function resolveRootTokens(scan) {
                 COLOR_KINDS.includes(kind) &&
                 paletteGroupOf(name) === "derived" &&
                 holdsColorLiteral(ownPartOf(declaration)),
-            // What two tokens must share to be duplicates of each other; a color's is set below
             identity: resolved,
             colorSources: colorSources.get(name).toSorted().join(" "),
-            // The alpha in the theme shown
             alpha: isColor ? alphaOfColor(resolveColor(resolved)) : undefined,
             hasAlphaSlider: isColor && name === ALPHA_SLIDER_TOKEN,
             draggedAlpha: undefined,
@@ -302,7 +252,6 @@ function resolveRootTokens(scan) {
         }
     })
 
-    // A color's identity is its color in each theme, so colors equal in one theme only differ
     const colorTokens = tokens.filter(({ kind }) => kind === "color")
     const colorsByTheme = THEMES.map((theme) =>
         inTheme(theme, () =>
@@ -323,8 +272,6 @@ function resolveRootTokens(scan) {
                     DUPLICATE_KINDS.includes(token.kind) &&
                     other.kind === token.kind &&
                     other.identity === token.identity &&
-                    // The aliases of one color share it by design; a value without a color has
-                    // no sources, so it is compared by its value alone
                     (token.colorSources === "" ||
                         other.colorSources !== token.colorSources),
             )
@@ -334,17 +281,11 @@ function resolveRootTokens(scan) {
     return tokens
 }
 
-/**
- * The tokens each token takes its color from. A token writing a color of its own, a literal or one
- * computed in place, is its own source; an alias has the sources of the tokens it references.
- */
 function colorSourcesOf(declarations) {
     const sources = new Map()
 
     const sourcesOf = (name) => {
         if (!sources.has(name)) {
-            // None until found, so a cycle of references (which leaves its tokens without a
-            // value) ends
             sources.set(name, [])
             const declaration = declarations.get(name) ?? ""
             const found = holdsColor(ownPartOf(declaration))
@@ -359,12 +300,10 @@ function colorSourcesOf(declarations) {
     return sources
 }
 
-/** `declaration` without its references to other tokens: what it writes itself */
 function ownPartOf(declaration) {
     return declaration.replace(TOKEN_REFERENCE, " ")
 }
 
-/** A named color is a word the browser takes for a color, as it does `transparent` */
 function holdsColorLiteral(text) {
     const unquoted = text.replace(QUOTED_TEXT, " ")
 
@@ -378,17 +317,10 @@ function holdsColorLiteral(text) {
     )
 }
 
-/** Whether `text` writes a color: a literal, or a color function computing one from others */
 function holdsColor(text) {
     return COLOR_FUNCTION.test(text) || holdsColorLiteral(text)
 }
 
-/**
- * Draws every dialog specimen at once, each in a copy of its real host in a shadow root of its own: the
- * dialog base's rules name the hosts' IDs, which a page holds once. The page's stylesheets go in with it,
- * and a `body` element, as the form rules are scoped by the body. Alpine and htmx reach no shadow root, so
- * the copy keeps no behavior; the copied general modal loses the `display: none` that its `x-show` left.
- */
 function drawDialogSpecimens(root) {
     const stylesheets = document.head.querySelectorAll('link[rel="stylesheet"]')
 

@@ -17,9 +17,6 @@ export function bindPeopleDragDrop({ dispatch }) {
         listeners: {
             move: dragMoveListener,
             start: (event) => {
-                // Scroll the pane the cell was lifted from (interact.js reads the container on every
-                // move), or the panel for the `#person` cover, which has none. `draggable()` merges the
-                // options, so the listeners and `inertia` stay
                 event.interactable.draggable({
                     autoScroll: {
                         container:
@@ -29,9 +26,8 @@ export function bindPeopleDragDrop({ dispatch }) {
                 })
                 setFixedPositionWhileDragging(event)
 
-                // The release's click lands on the Person's link, now under the pointer, and would act
-                // as a click on the tile. Armed at start: with inertia, a flick's `end` fires after the
-                // browser's click.
+                // Not at `end`: with inertia, interact.js fires it after the
+                // browser's click, which would then act on the tile.
                 suppressClickAfterRelease()
             },
             end: dragged,

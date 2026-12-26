@@ -7,8 +7,6 @@
 @import altitude.core.models.RecoveryWindow
 @import altitude.core.util.Util
 
-@* Keep focus on the dialog to prevent accidental submission. Return focus to a control that survives deletion.
-   Disable Cancel during the request because it cannot stop the deletion. *@
 @(externalFolder: ExternalFolder, name: String, work: AssetWork, window: RecoveryWindow)
 
 @day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }

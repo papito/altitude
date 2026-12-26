@@ -25,7 +25,6 @@ abstract class WatchFolderFileDao(override val config: Config)
 
   override protected def directoryColumn: String = F.WATCH_FOLDER_ID
   override protected def seenColumn: String = F.LAST_SEEN_AT
-  // A changed file is a new one
   override protected def changedFile: String = s"${F.STATE} = '$SEEN'"
   override protected def retryState: String = WatchFileState.Retry.dbValue
   override protected def parkedState: String = WatchFileState.Parked.dbValue
@@ -56,7 +55,6 @@ abstract class WatchFolderFileDao(override val config: Config)
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
-  // The paths bound as one set parameter, as a set of IDs is (`inIdSet`), however many a scan finds unchanged
   override def seenAgain(watchFolderId: String, relPaths: Seq[String], seenAt: OffsetDateTime): Int =
     if relPaths.isEmpty then return 0
 

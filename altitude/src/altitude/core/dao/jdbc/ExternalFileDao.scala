@@ -38,10 +38,6 @@ abstract class ExternalFileDao(override val config: Config)
 
   override protected def ownColumns: List[(String, ExternalFile => Any)] = List(F.VOLUME -> (_.volume.orNull))
 
-  // An asset's original stays one, with the checksum of the content the asset was made from, stamped with when it first changed
-  // (`external_file_03`): one that had changed before keeps its own. It keeps the volume its asset was made on, as it may be
-  // another file only because another volume is there. Any other file is a new one, on the volume it is on now. The row says
-  // which it is: a completion may have linked it since the scan read the memory. Either is there
   override protected def changedFile: String = s"""
     ${F.STATE} = CASE WHEN ${F.ASSET_ID} IS NULL THEN '${ExternalFileState.Seen.dbValue}'
                       ELSE '${ExternalFileState.Changed.dbValue}' END,
@@ -55,10 +51,8 @@ abstract class ExternalFileDao(override val config: Config)
 
   override protected def changedValues(file: ExternalFile, seen: Any): List[Any] = List(seen, file.volume.orNull)
 
-  // What is no longer so of a file that is found again
   private def thereAgain: String = s"${F.GONE_AT} = NULL, ${F.MAYBE_SEEN_AT} = NULL"
 
-  // What is no longer so of an original that is as its asset was made from it
   private def asItWas: String = s"${F.CHANGED_AT} = NULL, ${F.ACCEPTED_CHECKSUM} = NULL"
 
   override protected def toModel(row: ExternalFileRow[Sc]): ExternalFile =
@@ -105,12 +99,10 @@ abstract class ExternalFileDao(override val config: Config)
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
-  // By `external_file_02`
   override def ofAsset(assetId: String): Option[ExternalFile] =
     val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${F.ASSET_ID} = ?"
     manyBySqlQuery(sql, List(repositoryId, assetId)).headOption.map(makeModel)
 
-  // By `external_file_02`
   override def asTheyWere(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
 
@@ -125,7 +117,6 @@ abstract class ExternalFileDao(override val config: Config)
     """
     manyBySqlQuery(sql, List(repositoryId, idSet(assetIds), ExternalFileState.Indexed.dbValue)).map(_(F.ASSET_ID).toString).toSet
 
-  // By `external_file_02`. `ExternalFolder.isUnavailable` as SQL
   override def unreadableOf(assetIds: Set[String]): UnreadableOriginals =
     if assetIds.isEmpty then return UnreadableOriginals()
 
@@ -147,7 +138,6 @@ abstract class ExternalFileDao(override val config: Config)
       unavailable = unreadable.filter(rec => getIntField(rec("is_unavailable")) == 1).map(_(F.EXTERNAL_FOLDER_ID).toString).toSet
     )
 
-  // The memory first, then by `recoverable_asset_01`
   override def hasOriginals(externalFolderId: String): Boolean =
     val sql = s"""
       SELECT 1
@@ -207,7 +197,6 @@ abstract class ExternalFileDao(override val config: Config)
     val at = nativeUtcTimestamp(now)
     updateByBySql(sql, stamps.flatMap(_ => List(at, at)) ::: List(repositoryId, externalFolderId) ::: stamps.map(_ => at))
 
-  // By `external_file_01`
   override def countsOf(externalFolderId: String): ExternalFileCounts =
     val sql = s"""
       SELECT CASE WHEN ${F.GONE_AT} IS NOT NULL THEN '${ExternalFileState.Gone.dbValue}'
@@ -223,13 +212,12 @@ abstract class ExternalFileDao(override val config: Config)
       rec => ExternalFileState.fromDbValue(rec("kind").toString) -> getIntField(rec("files"))
     }.toMap)
 
-  // `ExternalFile.isGivenUp` as SQL
   private def isGivenUp: String =
     s"${F.STATE} = '${ExternalFileState.Changed.dbValue}' AND ${F.ATTEMPTS} >= ${Const.ExternalFolder.MAX_ATTEMPTS}"
 
-  // By `external_file_03`
   override def rereadFailed(externalFolderId: String): Int =
     val failed = List(ExternalFileState.Final, ExternalFileState.Retry, ExternalFileState.Parked)
+    // `<> 'indexed'` repeats the condition of the partial index: without it, the database does not use that index.
     val sql = s"""
       UPDATE $tableName
          SET ${F.STATE} = CASE WHEN ${F.ASSET_ID} IS NULL THEN '${ExternalFileState.Seen.dbValue}' ELSE ${F.STATE} END,
@@ -241,15 +229,14 @@ abstract class ExternalFileDao(override val config: Config)
     """
     updateByBySql(sql, List(repositoryId, externalFolderId))
 
-  // Streamed straight into the set, as `memoryOf` is into its map
   override def pathsOf(externalFolderId: String): Set[String] =
     val sql = s"SELECT ${F.REL_PATH} FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${F.EXTERNAL_FOLDER_ID} = ?"
     val paths = Set.newBuilder[String]
     foreachBySqlQuery(sql, List(repositoryId, externalFolderId))(rec => paths += rec(F.REL_PATH).toString): Unit
     paths.result()
 
-  // By `external_file_03`, and `asset_01` for each duplicate
   override def rereadFreed(externalFolderId: String): Int =
+    // `<> 'indexed'` repeats the condition of the partial index: without it, the database does not use that index.
     val sql = s"""
       UPDATE $tableName
          SET ${F.STATE} = ?
@@ -267,7 +254,6 @@ abstract class ExternalFileDao(override val config: Config)
 
     updateByBySql(sql, List(ExternalFileState.Seen.dbValue, repositoryId, externalFolderId, ExternalFileState.Duplicate.dbValue))
 
-  // Each original by its asset (`external_file_02`). It keeps its checksum, of the content that its asset was made from
   override def setDuplicates(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
@@ -280,10 +266,6 @@ abstract class ExternalFileDao(override val config: Config)
     """
     updateByBySql(sql, List(ExternalFileState.Duplicate.dbValue, repositoryId, idSet(assetIds)))
 
-  /**
-   * Writes the files of the External folder at the paths, where `condition` holds of them. The paths are bound as one set
-   * parameter, as a set of IDs is (`inIdSet`), however many a scan finds gone.
-   */
   private def updateAt(externalFolderId: String, relPaths: Set[String])(assignments: String, condition: String = "TRUE")(
       values: Any*): Int =
     if relPaths.isEmpty then return 0
@@ -305,8 +287,6 @@ abstract class ExternalFileDao(override val config: Config)
   override def maybeSeen(externalFolderId: String, relPaths: Set[String], at: OffsetDateTime): Int =
     updateAt(externalFolderId, relPaths)(s"${F.MAYBE_SEEN_AT} = ?", s"${F.GONE_AT} IS NOT NULL")(nativeUtcTimestamp(at))
 
-  // One statement for each volume that files are on now, and one for the files back on the volume they were on. A file that is
-  // not back is left as it is by all but its volume
   override def foundAgain(
       externalFolderId: String,
       back: Set[String],
@@ -395,7 +375,6 @@ abstract class ExternalFileDao(override val config: Config)
 
     updateByBySql(sql, checksum :: valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt) ::: List(assetId, checksum))
 
-  // The right-hand side reads the row as it is before this update
   override def refreshFailed(externalFolderId: String, relPath: String, sizeBytes: Long, modifiedAt: Long, attempts: Int): Int =
     val sql = s"""
       UPDATE $tableName
@@ -419,8 +398,6 @@ abstract class ExternalFileDao(override val config: Config)
     """
     updateByBySql(sql, List(repositoryId, idSet(ids)))
 
-  // Only one whose file was its asset's original to the last: one that had changed stays so, for its content to be told once the
-  // file is back
   override def hold(externalFolderId: String, upTo: OffsetDateTime): Int =
     val sql = s"""
       UPDATE $tableName
@@ -440,9 +417,9 @@ abstract class ExternalFileDao(override val config: Config)
         ExternalFileState.Indexed.dbValue,
         nativeUtcTimestamp(upTo)))
 
-  // An asset has one file at most (`external_file_02`), also while two files change places, so each lets go of its asset first
   override def relink(files: Seq[ExternalFile]): Unit =
     if files.nonEmpty then
+      // A unique index is checked row by row, so two files can swap assets only if both let go of theirs first.
       val let = s"""
         UPDATE $tableName
            SET ${F.ASSET_ID} = NULL, ${F.STATE} = ?
@@ -483,7 +460,6 @@ abstract class ExternalFileDao(override val config: Config)
     val sql = s"DELETE FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet"
     updateByBySql(sql, List(repositoryId, idSet(ids)))
 
-  // Each original by its asset (`external_file_02`)
   override def keepPlaces(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
@@ -521,7 +497,6 @@ abstract class ExternalFileDao(override val config: Config)
       rec => places += rec(R.ASSET_ID).toString -> rec(R.REL_PATH).toString): Unit
     places.result()
 
-  // What a scan wrote of it otherwise stays: where it was found, and since when
   override def setReturned(
       externalFolderId: String,
       relPath: String,
@@ -551,7 +526,6 @@ abstract class ExternalFileDao(override val config: Config)
         assetId) ++ valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt)
     )
 
-  // By `recoverable_asset_01` alone, so it reads no row of an External folder that has none, however many assets it has
   override def hasRecoverable(externalFolderId: String): Boolean =
     val R = FieldConst.RecoverableAsset
     val sql = s"""
@@ -563,8 +537,6 @@ abstract class ExternalFileDao(override val config: Config)
     """
     manyBySqlQuery(sql, List(repositoryId, externalFolderId)).nonEmpty
 
-  // By `external_file_01`, and each asset by its key. Streamed into the set, as a deleted External folder may have as many as its
-  // directory had files
   override def recoverableRemembered(externalFolderId: String): Set[String] =
     val sql = s"""
       SELECT f.${F.ASSET_ID}
@@ -581,7 +553,6 @@ abstract class ExternalFileDao(override val config: Config)
     foreachBySqlQuery(sql, List(repositoryId, externalFolderId))(rec => ids += rec(F.ASSET_ID).toString): Unit
     ids.result()
 
-  // By `recoverable_asset_01`, and each asset by its key. Streamed into the list, as there may be as many as a removal took
   override def recoverableOf(externalFolderId: String): List[Recoverable] =
     val R = FieldConst.RecoverableAsset
     val A = FieldConst.Asset
@@ -608,8 +579,6 @@ abstract class ExternalFileDao(override val config: Config)
         Some(Recoverable(rec(A.CHECKSUM).toString, rec(A.FILENAME).toString, picture))
     }.kept
 
-  // By `recoverable_asset_01`, or by its key among the IDs, and each asset by its key. Streamed into the list, as a deleted
-  // External folder may have as many as its directory had files
   override def removedBy(externalFolderId: String, at: LocalDateTime, among: Option[Set[String]]): List[RemovedFile] =
     if among.exists(_.isEmpty) then return Nil
 
@@ -644,8 +613,6 @@ abstract class ExternalFileDao(override val config: Config)
           ))
     }.kept
 
-  // By `recoverable_asset_01`, or by its key among the IDs, and each asset by its key. Streamed into the map, as a deleted
-  // External folder may have as many as its directory had files
   override def removedAt(externalFolderId: String, among: Option[Set[String]]): Map[String, LocalDateTime] =
     if among.exists(_.isEmpty) then return Map.empty
 
@@ -668,10 +635,6 @@ abstract class ExternalFileDao(override val config: Config)
     }: Unit
     removed.result()
 
-  /**
-   * The statement of [[originalsAfter]]: by `external_file_01`, from the first path or the one after `after`, in the order of the
-   * index, so it stops at `limit`. A path is the External folder's once, so it alone tells where a page begins
-   */
   def originalsStatement(externalFolderId: String, after: Option[String], limit: Int): (String, List[Any]) =
     val sql = s"""
       SELECT *

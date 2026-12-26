@@ -17,9 +17,6 @@ import altitude.core.Environment
     )
     sys.exit(1)
 
-  // `application-dev.conf` over the defaults, and no `ALTITUDE_` variable: what is dropped here is never steered by a shell
-  // left pointing at another instance (its database URL, its Data directory). A dev server started with such variables keeps
-  // its data elsewhere, and this does not clear it.
   val config = Altitude.loadConfig(variables = Map.empty)
   val dataDir = Altitude.dataPathOf(config)
   val dbEngine = config.getString(Const.Conf.DB_ENGINE)
@@ -56,12 +53,9 @@ import altitude.core.Environment
       System.err.println(s"ERROR: Unknown db.engine value: '$other'. Aborting.")
       sys.exit(1)
 
-  // Stored files are keyed by repository and asset IDs that die with the database. Cleared after it, so a failed database
-  // clear leaves both intact.
   clearDir(new File(dataDir, Const.DataStore.REPOSITORIES), "repository files")
   println("Object stores are not cleared. The files of each Library on one are still in its bucket, under the Library's ID.")
 
-/** Empties a directory, keeping the directory itself */
 private def clearDir(dir: File, label: String): Unit =
   if dir.isDirectory then
     println(s"Clearing $label in: ${dir.getCanonicalPath}")

@@ -7,8 +7,6 @@
 @import java.net.URLEncoder
 @import java.nio.charset.StandardCharsets.UTF_8
 
-@* The Backups of the saved directory, the latest first, or why they cannot be listed. Restore commands stay open when the
-   list is read again (`hx-preserve`), unless it is of another path, which the commands have. *@
 @(listed: Either[String, Listing])
 
 @formatOf(backup: Backup) = {@if(backup.format == BackupFormat.Archive) {Archive} else {Incremental}}

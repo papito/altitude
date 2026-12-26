@@ -2,11 +2,6 @@
 
 @()
 
-@* The People tab's shell. The `peopleTab` component owns the buckets and the split and loads each pane's list itself,
-   finding a pane by `data-app-people-pane`. Its loads come from the `.list` host, so `hx-sync="replace"` aborts the one in
-   flight and the latest bucket set always lands. Switch IDs carry the pane name, so the labels' `for` stay unique across the
-   two panes. A legend describes its switch (`aria-describedby`), so the label stays the switch's name. *@
-
 @switch(id: String, label: String, checked: String, flip: String, legend: String = "") = {
   <div>
     <button type="button"

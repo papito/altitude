@@ -5,8 +5,6 @@
 
 @(formJson: ujson.Obj = ujson.Obj(), fieldErrors: Map[String, String] = Map.empty)
 
-@* A refused form comes back with all that was typed but the passwords. Setup on an Object store waits for its check: a submit
-   made meanwhile is dropped (`hx-sync`), and setup-page.js marks the form `aria-busy`, which shows the spinner. *@
 <form
     action="#" id="setupForm"
     hx-swap="outerHTML"
@@ -17,7 +15,7 @@
 
     <div>
         <label for="@{ Api.Field.Setup.REPOSITORY_NAME }">Library name</label>
-        @* No length limits: the rule counts the name with its spaces collapsed, which the browser cannot *@
+        @* No `minlength` or `maxlength`: the browser counts repeated spaces, which the server collapses first *@
         <input type="text"
         id="@{ Api.Field.Setup.REPOSITORY_NAME }"
         name="@{ Api.Field.Setup.REPOSITORY_NAME }"

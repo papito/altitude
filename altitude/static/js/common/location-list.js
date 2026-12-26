@@ -1,19 +1,3 @@
-/**
- * JSON-driven Location list: the album list's shape with one level of nesting. The endpoint returns
- * rows in path order; a category node holds its row and a children container with its Locations,
- * collapsed on first render. A category holds no assets, so it is neither a drop target nor a
- * search trigger; a category with no Locations has no expand button. A Location's icon and name
- * are search triggers and its row a drop zone. Locations are pointers only: nothing here moves or
- * changes an asset.
- *
- * The list holds the Triaged Locations and the triaged Categories only where triaged assets are in
- * scope: in Triage, and in Browse with "Show triaged items" on. It is rendered again when that
- * changes (`fragments/explorer.js`). A triaged row is marked (`triaged-row.js`): its icon takes
- * Triage's accent, unless it is the viewed Location, whose green wins, and in Browse its name is
- * followed by "(triage)".
- *
- * Expansion survives every rebuild within the page and is not persisted across page loads.
- */
 import { closeOpenContextMenu } from "../alpine/components/context-menu.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
@@ -34,13 +18,8 @@ const SCOPE_MARKER = Const.attributes.viewedScope
 const EXPANDED = Const.attributes.expanded
 const CATEGORY_KIND = "category"
 
-// ─── public ─────────────────────────────────────────────────────────────────
-
-// A reload started while a fetch is in flight discards the older response, so a stale list is
-// never rendered
 let _reloadSeq = 0
 
-/** Fetches nothing while another explorer tab is active: the Locations tab fetches its list when shown */
 export async function reloadLocationList(repoId) {
     if (!document.getElementById("locationList")) return
 
@@ -52,7 +31,6 @@ export async function reloadLocationList(repoId) {
 
         _render(response.data, repoId)
     } catch (error) {
-        // A newer reload superseded this one - let it report its own outcome
         if (seq !== _reloadSeq) return
 
         console.error("Failed to load locations", error)
@@ -60,15 +38,8 @@ export async function reloadLocationList(repoId) {
     }
 }
 
-// Same guard for count refreshes, which never replace the DOM unless they have to
 let _countsSeq = 0
 
-/**
- * Patches each Location row's count in place, leaving expansion, focus and open menus alone. A list
- * that differs in more than its counts is rendered in full: a Triaged Location that comes to hold a
- * sorted asset (a sort, an add) enters Browse with its Category. Fetches nothing while another
- * explorer tab is active, and stands down if a full reload started meanwhile.
- */
 export async function refreshLocationCounts(repoId) {
     if (!document.getElementById("locationList")) return
 
@@ -98,16 +69,11 @@ export async function refreshLocationCounts(repoId) {
 
 let _viewedLocationId = null
 
-/**
- * Marks the Location whose results are displayed (null clears it). Like the viewed folder scope,
- * it follows the displayed results, never the search parameters.
- */
 export function setViewedLocation(locationId) {
     _viewedLocationId = locationId || null
     _applyViewedLocation()
 }
 
-/** Reveals a category's Locations; a no-op for anything but a category with Locations */
 export function expandLocationCategory(categoryId) {
     const nodeEl = _findCategoryNode(categoryId)
     if (nodeEl) {
@@ -115,21 +81,13 @@ export function expandLocationCategory(categoryId) {
     }
 }
 
-// ─── rendering ──────────────────────────────────────────────────────────────
-
-/**
- * The reloads and the count refreshes ask alike, so a refresh never patches counts of another
- * scope into the rows. `triaged=true` only where triaged assets are in scope, never a null.
- */
 function _fetchList(repoId) {
     return http.get(`/api/location/r/${repoId}/list`, {
         params: context.triagedVals(),
     })
 }
 
-// What the rendered list was rendered from, counts aside (`shapeOf`)
 let _renderedShape = null
-// Categories that were expanded when a change left them no Locations or took them away. An Undo can bring them back
 let _heldExpandedIds = []
 
 function _render(locations, repoId) {
@@ -138,8 +96,6 @@ function _render(locations, repoId) {
 
     _renderedShape = shapeOf(locations)
 
-    // Snapshot only now: expansion or focus may have changed while the fetch was in flight (a
-    // dialog returns focus to a menu or an add control as its operation completes)
     const expandedIds = [
         ..._heldExpandedIds,
         ..._getExpandedCategoryIds(container),
@@ -153,13 +109,10 @@ function _render(locations, repoId) {
     _ensureAddControls(repoId)
     _showAddControl(locations.length === 0)
 
-    // Alpine's mutation observer initializes the new rows; an explicit `initTree` would
-    // initialize every component twice
     if (window.htmx) {
         htmx.process(container)
     }
 
-    // Built after the tab settled, so the fragment hydration of search triggers missed it
     bindSearchTriggers(container)
 
     expandedIds.forEach(expandLocationCategory)
@@ -171,20 +124,12 @@ function _render(locations, repoId) {
     refocus()
 }
 
-/**
- * Builds the add controls on the first render. "Add location" opens the general modal, with room
- * for its map editor.
- */
 function _ensureAddControls(repoId) {
     const actionsEl = document.getElementById("locationActions")
     if (actionsEl.childElementCount > 0) return
-    // Without Organize both hosts stay empty
     if (!context.holds(Const.permission.organize)) return
 
-    // The add dialogs carry the view to their adds: what is added in Triage is a Triaged Location
     const vals = context.viewVals()
-    // "Add location" offers the triaged Categories where the list holds them, which the switch
-    // changes after the button is built
     const liveVals = () => context.triagedVals()
 
     actionsEl.appendChild(
@@ -235,10 +180,6 @@ function _showAddControl(isEmpty) {
     document.getElementById("noLocations").hidden = !isEmpty
 }
 
-/**
- * Returns false as soon as a Location has no row, as when the tab was opened again and its first
- * render is still to come
- */
 function _patchAssetCounts(locations) {
     return locations
         .filter((location) => location.kind !== CATEGORY_KIND)
@@ -250,8 +191,6 @@ function _patchAssetCounts(locations) {
             return true
         })
 }
-
-// ─── snapshot helpers ────────────────────────────────────────────────────────
 
 function _getExpandedCategoryIds(container) {
     return [...container.querySelectorAll(`.location.category[${EXPANDED}]`)]
@@ -274,8 +213,6 @@ function _applyViewedLocation() {
         ?.setAttribute(SCOPE_MARKER, "true")
 }
 
-// ─── expansion ──────────────────────────────────────────────────────────────
-
 function _findCategoryNode(categoryId) {
     const el = categoryId
         ? document.getElementById(`location-${categoryId}`)
@@ -288,10 +225,6 @@ function _isExpanded(nodeEl) {
     return nodeEl.getAttribute(EXPANDED) === "true"
 }
 
-/**
- * The one place a category's state changes, so `data-expanded` (read by the CSS), the children's
- * visibility and the button's `aria-expanded` and tooltip move together.
- */
 function _setCategoryExpanded(nodeEl, expanded) {
     const id = nodeEl.dataset.locationId
     const childrenEl = document.getElementById(`location-children-${id}`)
@@ -309,10 +242,6 @@ function _setCategoryExpanded(nodeEl, expanded) {
     ctrlEl.title = expanded ? "Hide locations" : "Show locations"
 }
 
-/**
- * Hiding the Locations hides their menu triggers too, so an open menu among them is closed first,
- * and focus inside moves to the category's button rather than staying in hidden content.
- */
 function _collapseCategory(nodeEl) {
     const id = nodeEl.dataset.locationId
     const childrenEl = document.getElementById(`location-children-${id}`)
@@ -334,11 +263,6 @@ function _collapseCategory(nodeEl) {
     console.debug(`Collapsed category ${_nameOf(nodeEl)}`)
 }
 
-/**
- * Only the first click of a pointer sequence (`detail` 1) toggles, so a double- or triple-click
- * toggles once; keyboard activation (`detail` 0) always toggles. Categories are one level deep, so
- * there is no `dblclick` action.
- */
 function _bindExpandGesture(ctrlEl, categoryId) {
     ctrlEl.addEventListener("click", (event) => {
         event.preventDefault()
@@ -364,12 +288,6 @@ function _nameOf(nodeEl) {
     )
 }
 
-// ─── DOM builders ────────────────────────────────────────────────────────────
-
-/**
- * The top-level nodes in row order. Locations are grouped by category ID rather than by adjacency,
- * so the nesting is right whatever the order.
- */
 function _buildNodes(locations, repoId) {
     const categoryIds = new Set(
         locations
@@ -421,10 +339,8 @@ function _buildCategoryNode(category, children, repoId) {
     const nameEl = _buildNameEl(category)
 
     if (children.length > 0) {
-        // ⋯ menu button | expand button (icon | name)
         controlsEl.appendChild(_buildExpandCtrl(category, iconEl, nameEl))
     } else {
-        // ⋯ menu button | icon | name
         controlsEl.appendChild(iconEl)
         controlsEl.appendChild(nameEl)
     }
@@ -448,10 +364,6 @@ function _buildCategoryNode(category, children, repoId) {
     return nodeEl
 }
 
-/**
- * A button wrapping the icon and the name, so clicking either toggles. Its ID is stable across
- * rebuilds for focus restoration. The CSS draws the +/− badge on the icon.
- */
 function _buildExpandCtrl(category, iconEl, nameEl) {
     const ctrlEl = document.createElement("button")
     ctrlEl.type = "button"
@@ -471,7 +383,6 @@ function _buildExpandCtrl(category, iconEl, nameEl) {
     return ctrlEl
 }
 
-/** A `.child` row has `--depth: 1` and a `.trace` cell, so `locations.css` indents it like a folder */
 function _buildLocationRow(location, repoId, isChild) {
     const rowEl = document.createElement("div")
     rowEl.className = `location ${isChild ? "child" : "top-level"}`
@@ -492,7 +403,6 @@ function _buildLocationRow(location, repoId, isChild) {
     _makeSearchTrigger(iconEl, location.id)
     _makeSearchTrigger(nameEl, location.id)
 
-    // ⋯ menu button | [trace] | icon | name | asset count
     controlsEl.appendChild(_buildMenuCtrl(location, repoId))
     if (isChild) {
         const traceEl = document.createElement("span")
@@ -529,19 +439,11 @@ function _buildNameEl(location) {
     return nameEl
 }
 
-/**
- * Opening a Location is a search: the element declares its one parameter and
- * `search-results/search-triggers.js` combines it with the current search.
- */
 function _makeSearchTrigger(el, locationId) {
     el.setAttribute("data-app-search", "click")
     el.setAttribute("data-app-search-location-id", locationId)
 }
 
-/**
- * The row's ⋯ menu cell. The trigger ID is stable, since dialogs return focus to it. Every action
- * needs Organize.
- */
 function _buildMenuCtrl(location, repoId) {
     if (!context.holds(Const.permission.organize)) {
         return buildNoMenuCell()
@@ -553,7 +455,6 @@ function _buildMenuCtrl(location, repoId) {
         { label: "Delete", dialog: "delete-location" },
     ]
     if (!isCategory) {
-        // Offers the triaged Categories where the list holds them
         actions.push({
             label: "Move to category",
             dialog: "move-location",

@@ -8,9 +8,6 @@
 @import java.time.Instant
 @import java.time.LocalDateTime
 
-@* What the backups are doing. While one runs, it is read again every 2 s, but not in a hidden tab. If `isReadAgain`, and no
-   backup runs, the page reads the list of the Backups again too. The nav's mark follows `.attention`
-   (`backup.scala.html`). *@
 @(saved: BackupState, status: BackupService.Status, next: Option[Instant], isReadAgain: Boolean)
 
 @count(n: Int) = @{ Util.count(n) }

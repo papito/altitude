@@ -14,11 +14,6 @@
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts.Id
 
-@* A Curation set, as CurationRule sorted it; with none, too few frames were left to compare. Frames are named in
-   `data-frame-id` and face strip columns in `data-column-frame-id`, since `data-asset-id` finds the grid's cells beneath. The
-   root carries `ImageMeasurement`'s levels and box so the client restates none of its constants, and for the Sequence rail's
-   row the set's live frames past the window included and its cover, the first in capture order. Every outcome control is
-   offered: Curation needs Curate, and the set holds only the frames the account may curate (`AssetRules.curatedOwner`). *@
 @(set: Option[CurationSet])
 
 @bundleName(kind: BundleKind) = @{
@@ -31,7 +26,6 @@
   }
 }
 
-@* Numbers in `Locale.ROOT`, each with the decimals that tell it from what it is compared with (`ReadingFormat`) *@
 @exposure(reading: CurationReason.Exposure) = @{
   val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
   reading.measure match {
@@ -42,7 +36,6 @@
   }
 }
 
-@* A notice's reading is its frames' mildest value, so it bounds each of them *@
 @noticeReading(reading: CurationReason.Exposure) = @{
   val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
   reading.measure match {
@@ -53,7 +46,6 @@
   }
 }
 
-@* With `anyOf`, no reading holds for every frame, and each frame is past one of them at least *@
 @noticeText(notice: CurationNotice) = @{
   val label = bundleName(notice.kind)
   val readings = notice.readings.map(noticeReading).mkString("; ")
@@ -87,7 +79,6 @@
   }
 }
 
-@* A Bundle's header reason: the first one, with a count of the others; each frame gives its own below *@
 @bundleReason(bundle: CurationBundle) = @{
   val reasons = bundle.frames.flatMap(_.reasons.map(reasonText)).distinct
   val first = reasons.headOption.getOrElse("")
@@ -95,11 +86,6 @@
   else first
 }
 
-@* `data-problems` lists what the stage's tag says, the frame's Bundle first; a Contender has none. `data-histogram` is the
-   Histogram's relative bytes in Base64 (a byte per bin: luminance, then red, green and blue, on one scale), and
-   `data-histogram-peak` its tallest bin's share of the pixels, by which the stage's two strips share a scale. A frame not
-   measured has no histogram and no clipping fractions. A mark is an image with a name (`role="img"`), which the button's name
-   takes in while it shows; the focused frame's button is `aria-current`. *@
 @railFrame(frame: CurationFrame, bundleKind: Option[BundleKind], isSole: Boolean, reasons: List[CurationReason], chips: List[CurationProblem]) = {
   @defining(frame.asset.persistedId) { frameId =>
   <li class="curation-frame"
@@ -137,16 +123,10 @@
   }
 }
 
-@* The keys of the side the frame is on; one alone on the stage takes the left's *@
 @sideKeys(frame: String, left: String, right: String) = {
   <span x-show="@frame !== rightFrameId">@ShortcutHints.onButton(left)</span><span x-show="@frame === rightFrameId">@ShortcutHints.onButton(right)</span>
 }
 
-@* One of the stage's two panes. The tag is the pane's, not the image's, so a zoom leaves it in place. The clipping canvas gets
-   the image's transform (`applyZoom`), so its mask lies over the picture pixel for pixel. The Loupe comes last so it paints
-   above the rest. The Histogram strip is the Clipping blink's switch for the whole stage; its shapes and labels are the
-   frame's, so they show while the image loads. A pane other than the pinned one always shows the focused frame, so its Pin
-   pins the focused frame. *@
 @stagePane(imageId: String, loupeId: String, histogramId: String, clippingId: String, frame: String, shows: String) = {
   <figure x-show="@shows">
     <div class="pane" :class="{ loading: isPaneLoading('@imageId', @frame), focused: @frame === focusedId }">
@@ -223,7 +203,6 @@
             <header>
               <h3>@bundleName(bundle.kind) <span class="count">(@{bundle.frames.size})</span>
                 <i class="fas fa-check-circle" role="img" aria-label="Holds a frame to keep" x-show="bundleHoldsPick('@{bundle.kind}')"></i></h3>
-              @* Shows the Bundle's reason line and its frames' reasons, which start hidden *@
               <button type="button"
                       class="action-button small"
                       title="Show or hide what is wrong with each frame"
@@ -248,8 +227,6 @@
           @stagePane("curationStageFocused", "curationLoupeFocused", "curationHistogramFocused", "curationClippingFocused", "focusedId", "focusedId")
         </div>
 
-        @* One row per Person, unnamed (the crop identifies it), one column per frame in the rail's order. `data-face-box` is the
-           crop's x, y, width and height in pixels. The button's label names its mark, as a label hides what the button holds *@
         @if(curationSet.faceRows.nonEmpty) {
           <div id="curationFaces">
             <table>
@@ -306,8 +283,6 @@
         }
 
         <footer>
-          @* Shown from the set's opening when any frame is in an album or a Location, and holding its line while empty, so a Pick
-             does not shrink the panes mid-comparison *@
           <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
           <div class="resolve">
             <span class="keep-hint" :class="{ vacant: keepIds.length > 0 }">
@@ -318,12 +293,10 @@
               }
             </span>
             <button type="button" class="action-button" x-show="keepIds.length > 0" data-app-click-once x-on:click="resolve()"><span x-text="resolveLabel"></span> @ShortcutHints.onButton(Id.RESOLVE)</button>
-            @* Never shown: holds the room of the longest label, so that no Pick moves the footer *@
             <button type="button" class="action-button vacant" disabled>Only keep Right and trash others @ShortcutHints.onButton(Id.RESOLVE)</button>
           </div>
           <div class="actions">
             <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.onButton(Id.KEEP_ALL)</button>
-            @* The focused frame becomes the primary *@
             <button type="button" class="action-button" data-app-click-once x-on:click="stackSet()"><span x-text="stackLabel"></span> @ShortcutHints.onButton(Id.STACK_SET)</button>
           </div>
         </footer>

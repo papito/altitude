@@ -1,11 +1,3 @@
-/**
- * The Edit panel's coordinator in Asset detail; the `editPanel` Alpine component reads and writes through it
- * (`connectEditPanelView`). It owns the panel's open state and its dock (opposite the Detail panel), what the stage
- * draws while the panel is open, with the Histogram and clipping read from each drawing, and one Edit session per
- * asset. A session still saving when Asset detail steps away finishes in the background, and every state it adopts is
- * followed until the server has rendered it. Leaving an asset or closing the panel with a change pending asks to save,
- * discard or stay; leaving the page has the browser ask, and nothing is saved as the page goes.
- */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { clippingMask, readClipping } from "../common/clipping.js"
@@ -57,9 +49,7 @@ const OPPOSITE = Object.freeze({
     bottom: "top",
 })
 
-// How long after the last drawing the clipping is read, so a slider's drag reads it once it rests
 const CLIPPING_READ_DELAY_MS = 150
-// Before/after's divider: where it starts, how near the edges it goes, and an arrow key's step
 const SPLIT_START = 0.5
 const SPLIT_MARGIN = 0.02
 const SPLIT_KEY_STEP = 0.05
@@ -70,42 +60,32 @@ const SAVE_FAILED_MESSAGE = "Could not save the Edit"
 const LOAD_FAILED_MESSAGE = "Could not read the Edit"
 const UNRENDERABLE_MESSAGE =
     "Could not render the Edit of this photo, so it shows its original"
-// The warning's words: changes held, and a Done not answered yet
 const HELD_MESSAGE = "Save your changes to this photo?"
 const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
 const BAR_ID = "editBar"
-// How long a save on its way is waited for before the warning asks about it
 const SAVE_SETTLE_MS = 1000
 const NOTHING_TO_LEVEL_MESSAGE = "Auto-straighten found no usable lines."
 const AUTO_FAILED_MESSAGE = "Could not level the image"
 
-// How long a change by a control's keys, or by a click on a slider's track, waits before it is one change, so a held
-// key is one Undo step and a double-click's reset makes no step in between
 const KEY_COMMIT_DELAY_MS = 400
 const CLICK_COMMIT_DELAY_MS = 300
 const NO_WEBGL_REFUSAL = "Editing requires WebGL2."
 const UNDECODABLE_REFUSAL = "The browser could not decode this image"
 
-// The page's coordinator, which the Alpine component connects to
 let controller = null
 
-/**
- * Connects the Alpine component (`view`, with its `sync(snapshot)`), synced now and on every change; returns the
- * coordinator's actions and `disconnect`, or null on a page without a coordinator
- */
 export function connectEditPanelView(view) {
     return controller?.connect(view) ?? null
 }
 
-/** The upright original's size as the server read it, from an Edit's state, or null when it carries none */
 function uprightOf(state) {
     return state?.uprightWidth > 0 && state?.uprightHeight > 0
         ? { width: state.uprightWidth, height: state.uprightHeight }
         : null
 }
 
-/** Calls `fn` on the next frame, or soon in a hidden tab, which runs no frames */
 function nextFrame(fn) {
+    // A hidden tab runs no animation frames.
     if (document.visibilityState === "visible") {
         requestAnimationFrame(fn)
     } else {
@@ -116,43 +96,30 @@ function nextFrame(fn) {
 export function createEditPanel({ context, editStage, detailPanel }) {
     let open =
         readStoredObject(Const.localStore.assetDetailView).editOpen === true
-    // The asset Asset detail shows: { assetId, mediaType, edit, editable, refusal, undrawable }
     let subject = null
-    // The session of the asset shown while the panel edits it, and its unsubscription
     let session = null
     let unsubscribe = null
-    // Every session still saving or following a render, by asset, so stepping back to one picks it up
     const sessions = new Map()
-    // The Edit shown, and the last one the session showed, to tell a session's change (Undo, a conflict) from the
-    // panel's own change on its way (a slider being dragged)
     let working = null
     let sessionRecipe = null
     let sessionSnapshot = null
-    // The upright original's size: the server's (the Edit's `uprightWidth`, `uprightHeight`), or the canvas's once it drew
     let upright = null
-    // A change shown and waiting to be one change (`commitSoon`)
     let commitTimer = 0
     let commitWaiting = false
-    // Whether the Edit shown is a change on its way (a drag, a change waiting out its delay), not the session's yet
     let previewing = false
     let splitOn = false
     let splitAt = SPLIT_START
     let clippingBlink = false
-    // The last drawing's Histogram (bytes by channel) and fractions, and the read of its clipping
     let histogram = null
     let fractions = null
     let clippingTimer = 0
     let clippingToken = 0
     let drawScheduled = false
     let autoBusy = false
-    // The latest Edit state each asset's session adopted or its render produced, dropped once Asset detail brings one
-    // as new
     const latestEdit = new Map()
-    // The render each asset waits for: { token, editVersion }, a token never reused
     const renderTokens = new Map()
     let renderFollows = 0
     let view = null
-    // The pending answer of `beforeLeave` (a leave asked meanwhile does not wait for it)
     let leaving = null
 
     const cropTool = createCropTool({
@@ -195,10 +162,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return document.getElementById(CANVAS_ID)
     }
 
-    /** Binds the page-wide controls once: the toolbar's toggle, the stage's bar, Asset detail's closing */
     function start() {
         controller = { connect }
-        // How `global.js`'s Escape chain and keys reach the warning, the Crop tool and the changes held
         registerEditKeys({
             isLeaveDialogOpen,
             closeLeaveDialog,
@@ -229,7 +194,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             }
         })
 
-        // Leaving the page asks too, also for a save another asset's session still has on its way
         window.addEventListener("beforeunload", (event) => {
             if (
                 hasPending() ||
@@ -240,7 +204,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             }
         })
         window.addEventListener("pageshow", reloadSessionsOnShow)
-        // A close that asked nothing (another dialog replacing Asset detail) saves held changes as Done
         let wasActive = false
         Alpine.effect(() => {
             const active = getActiveModalHost() === ModalHost.assetDetail
@@ -252,7 +215,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         syncToggle()
     }
 
-    /** A new Asset detail fragment: its panel is laid out open or closed, its divider bound and its tools attached */
     function attach(fragmentEl) {
         cropTool.attach(fragmentEl)
         splitOn = false
@@ -266,15 +228,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         bindSplit(fragmentEl)
     }
 
-    /**
-     * Asset detail shows, or starts loading, an asset, before its media: what was open on the last asset ends, and
-     * while the panel is open the stage draws the coming asset's Edit and its session starts
-     */
     function showAsset({ assetId, mediaType, edit, editable, refusal }) {
         if (subject && subject.assetId !== assetId) {
             leaveAsset()
         }
-        // An Edit from the server as new as the one a session left (saved elsewhere since, or read after it) replaces it
         const known = latestEdit.get(assetId)
         if (known && edit && !isNewerEditState(known, edit)) {
             latestEdit.delete(assetId)
@@ -297,15 +254,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /**
-     * The stage showed `assetId`: while the panel edits it, the canvas's size is the upright original's, a canvas that
-     * could not draw makes the asset uneditable, and a session Edit the stage did not draw (one still saving) is drawn
-     */
     function afterShown(assetId) {
         if (subject?.assetId !== assetId) {
             return
         }
-        // A session answered after Asset detail read the asset: the stage shows its newer Edit
         const known = latestEdit.get(assetId)
         if (known && isNewerEditState(known, editStage.current()?.edit)) {
             subject.edit = known
@@ -334,10 +286,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /**
-     * A canvas that could not draw `assetId` (no WebGL2, an original the browser cannot decode or turns otherwise than the
-     * server) makes it one the panel cannot edit, saying why; returns whether it did
-     */
     function refuseIfUndrawable(assetId) {
         const shown = editStage.current()
         if (subject?.assetId !== assetId || !shown?.drawFailed) {
@@ -353,10 +301,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return true
     }
 
-    /**
-     * Ends what was open on the asset shown: the tools, Undo and Redo, Before/after and the blink. Changes still held,
-     * which the warning did not ask about (another dialog replacing Asset detail), are saved as Done
-     */
     function leaveAsset() {
         done()
         cropTool.close()
@@ -376,14 +320,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /** Whether the panel can edit the asset shown: an image the account may edit, which the canvas can draw */
     function canEdit() {
         return Boolean(
             subject?.editable && !subject.undrawable && isRendererSupported(),
         )
     }
 
-    /** Why the asset shown cannot be edited, for the toggle's title and the panel; empty when it can */
     function refusalOf() {
         if (!subject || canEdit()) {
             return ""
@@ -394,17 +336,14 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return subject.undrawable ?? subject.refusal ?? ""
     }
 
-    /**
-     * The toolbar's toggle: on an asset no Edit may change, `aria-disabled` rather than disabled, so a keyboard or
-     * screen reader still reaches the reason in its title
-     */
     function syncToggle() {
         const refusal = refusalOf()
         document
             .querySelectorAll(`[${Const.attributes.editPanelToggle}]`)
             .forEach((buttonEl) => {
                 buttonEl.setAttribute("aria-pressed", String(open))
-                // Open on such an asset, the toggle still closes the panel
+                // `disabled` would keep keyboard and screen reader users from
+                // reaching the title, which gives the reason.
                 buttonEl.setAttribute(
                     "aria-disabled",
                     String(Boolean(refusal) && !open),
@@ -419,10 +358,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         syncToggle()
     }
 
-    /**
-     * `e` (`fromKey`) and the toolbar's toggle: opens or closes the panel. On an asset it cannot edit, the toggle does
-     * nothing (its title says why) and `e` says why in the snackbar
-     */
     function toggle({ fromKey = false } = {}) {
         if (
             !panelEl() ||
@@ -447,7 +382,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     function setOpen(value) {
         if (!value) {
             leaveAsset()
-            // Focus in the panel would fall to the body as it hides: it goes to the toggle that opens it again
             if (panelEl()?.contains(document.activeElement)) {
                 document
                     .querySelector(`[${Const.attributes.editPanelToggle}]`)
@@ -460,7 +394,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         dock.layOut()
         detailPanel.layOut()
         if (open && canEdit()) {
-            // The Edit is what opening shows; a held `\` stays held
             editStage.releaseShowOriginal()
             startSession()
             const { assetId } = subject
@@ -468,7 +401,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                 .setEditing(true)
                 .then((shown) => shown && afterShown(assetId))
         } else {
-            // The stage shows the Edit as the session last left it, when that is newer than the one it holds
             const latest = subject && latestEdit.get(subject.assetId)
             if (latest && isNewerEditState(latest, editStage.current()?.edit)) {
                 editStage.adoptEdit(subject.assetId, latest, { present: false })
@@ -479,7 +411,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /** The session of the asset shown, picked up when one is still at work on it, else a new one reading the Edit */
     function startSession() {
         const { assetId, edit } = subject
         if (session?.assetId === assetId) {
@@ -494,7 +425,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         sessionRecipe = snapshot.recipe
         upright = upright ?? uprightOf(snapshot.state)
         unsubscribe = session.subscribe(onSessionChange)
-        // An idle session kept for a render, or a new one, reads the Edit: it may have been saved elsewhere meanwhile
         if (!snapshot.busy) {
             session.load()
         }
@@ -513,7 +443,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /** A session leaves the map once it is idle and not the one shown, so the next visit reads the Edit afresh */
     function forgetWhenIdle(assetId) {
         const kept = sessions.get(assetId)
         if (
@@ -526,7 +455,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /** A new session of `assetId`, forgotten whenever it goes idle unless shown or following a render */
     function createSession(assetId, edit) {
         const created = createEditSession({
             assetId,
@@ -553,7 +481,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return created
     }
 
-    /** The Edit routes of an asset, each resolving to the state; a 409's state rejects as `conflictState` */
     function apiFor(assetId) {
         const url = `/api/edit/r/${context.getRepoId()}/asset/${assetId}`
         const answer = (request) =>
@@ -576,10 +503,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /**
-     * A server state the session of `assetId` adopted, now the asset's latest Edit: the stage takes it at once (and
-     * shows it, unless the panel draws this asset), and the grid's cells follow its render
-     */
     function adopted(assetId, state) {
         if (isNewerEditState(latestEdit.get(assetId) ?? state, state)) {
             return
@@ -590,16 +513,13 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
         editStage
             .adoptEdit(assetId, state, { present: !drawsAsset(assetId) })
-            // The first state with the server's upright size has the stage check the canvas against it
             .then(() => drawsAsset(assetId) && refuseIfUndrawable(assetId))
         followRender(assetId, state)
     }
 
-    /** The grid's cells and the stage follow the render of `state`'s edit version, once, however many times it is adopted */
     function followRender(assetId, state) {
         const followed = renderTokens.get(assetId)
         if (state.renderedVersion === state.editVersion) {
-            // A wait for an earlier edit version ends: this one is rendered already
             if (followed) {
                 renderTokens.delete(assetId)
                 forgetWhenIdle(assetId)
@@ -637,7 +557,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                 latestEdit.set(assetId, rendered)
                 if (subject?.assetId === assetId) {
                     subject.edit = rendered
-                    // An Edit rendered with no edited images is one the server could not render
                     if (rendered.edited && rendered.rev === 0) {
                         showErrorSnackBar(UNRENDERABLE_MESSAGE)
                     }
@@ -654,15 +573,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             })
     }
 
-    /** Whether the panel draws `assetId` on the stage now */
     function drawsAsset(assetId) {
         return open && subject?.assetId === assetId && canEdit()
     }
 
-    /**
-     * The session changed: its own change of the Edit (Undo, Redo, Cancel, a conflict, a failure) is drawn; the panel's
-     * own change on its way stays on screen
-     */
     function onSessionChange(snapshot) {
         sessionSnapshot = snapshot
         if (snapshot.assetId !== subject?.assetId) {
@@ -684,10 +598,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /**
-     * The stage's drawing options; `changing` (a change shown, not yet the session's) keeps the identity mid-drag on
-     * the canvas
-     */
     function liveOptions() {
         return {
             wholeFrame: cropTool.isOpen(),
@@ -696,14 +606,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /** Whether the Crop tool or the Level tool is up: Before/after is off meanwhile */
     function toolOpen() {
         return cropTool.isOpen() || cropTool.levelOn()
     }
 
-    /**
-     * Whether changes are held for Done or Cancel: the Edit shown is not the one saved, or a change waits out its delay
-     */
     function held() {
         return Boolean(
             session &&
@@ -713,7 +619,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         )
     }
 
-    /** Draws the Edit shown on the stage now, and reads its Histogram once drawn */
     function present() {
         if (!working || !drawsAsset(subject?.assetId)) {
             return
@@ -726,7 +631,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             )
     }
 
-    /** Draws on the next frame, once however many changes come before it (a slider's drag) */
     function requestDraw() {
         if (drawScheduled) {
             return
@@ -738,7 +642,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         })
     }
 
-    /** A drawing is in: its Histogram is read at once, and its clipping once the drawings rest */
     function afterDraw() {
         const renderer = editStage.renderer()
         if (!renderer || editStage.current()?.source !== "canvas") {
@@ -750,7 +653,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         clippingTimer = setTimeout(readClippingNow, CLIPPING_READ_DELAY_MS)
     }
 
-    /** The measurement's levels and box, from the fragment (`ImageMeasurement`'s constants) */
     function clippingLevels() {
         const dataset = viewEl()?.dataset ?? {}
         return {
@@ -760,10 +662,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /**
-     * Reads the canvas's clipping: the fractions for the Histogram's corners and, while the blink is on, the mask. Not
-     * with Before on the canvas or in the Crop tool, where the canvas holds more than the Edit's result
-     */
     async function readClippingNow() {
         const canvas = canvasEl()
         if (
@@ -793,10 +691,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /**
-     * The Clipping blink's mask over the canvas, in the colors its stylesheet gives it (`color` the blown highlights,
-     * `border-color` the crushed shadows), so the script holds no literal
-     */
     function paintClipping(read) {
         const clippingEl = document.getElementById(CLIPPING_ID)
         if (!clippingEl) {
@@ -825,7 +719,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /** The Histogram's button: the Clipping blink on the stage, on or off */
     function toggleClippingBlink() {
         if (!drawsAsset(subject?.assetId)) {
             return
@@ -839,12 +732,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /** Whether a change may be made now: the Edit is shown */
     function changeable() {
         return Boolean(working)
     }
 
-    /** A change shown on the stage and not saved: a slider's drag, a curve point's, a gesture of the Crop tool */
     function preview(recipe) {
         if (!changeable()) {
             return
@@ -856,7 +747,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /** A change made, once shown: a slider's release, a button, a gesture's end. It is held, one step of Undo, until Done */
     function commit(recipe) {
         if (!changeable() || !session) {
             return
@@ -868,10 +758,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /**
-     * A change shown at once and made once no other comes for a moment (`via` "key": a control's keys, so a held key is
-     * one change; "click": a click on a slider's track, so a double-click's reset makes no step in between)
-     */
     function commitSoon(recipe, via) {
         if (!changeable() || !session) {
             return
@@ -885,7 +771,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         )
     }
 
-    /** The change waiting (`commitSoon`) made now: before Undo or Redo, Done, or leaving the asset */
     function flushCommit() {
         clearTimeout(commitTimer)
         if (commitWaiting) {
@@ -899,7 +784,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         commitWaiting = false
     }
 
-    /** The component's changes of the Edit, made from the Edit shown (`adjust.js`), each one change */
     const changes = {
         slider: (key, value) => withSlider(working, key, value, upright),
         aspect: (aspect) => withAspect(working, aspect, upright),
@@ -911,12 +795,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         resetAll: () => resetAll(working, upright),
     }
 
-    /** The Edit shown with a change of `kind` applied, neither shown nor saved; unchanged before the asset is drawn */
     function changeOf(kind, ...args) {
         return working && upright ? changes[kind](...args) : working
     }
 
-    /** A drag of the slider `key` from the Edit shown (`adjust.sliderDrag`), or null before the asset is drawn */
     function dragOf(key) {
         return working && upright ? sliderDrag(working, key, upright) : null
     }
@@ -941,14 +823,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /** Revert to original: the identity as one change, held as any other, which Undo takes back */
     function revert() {
         if (working) {
             commit(normalize(null))
         }
     }
 
-    /** `c` and the Crop button: opens the Crop tool on the Edit shown, or closes it; neither saves anything */
     function toggleCropTool() {
         if (!drawsAsset(subject?.assetId) || !upright) {
             return
@@ -963,14 +843,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /** Before/after and the Clipping mask go, while a tool puts more than the Edit's result on the canvas */
     function closeSplit() {
         splitOn = false
         syncSplit()
         hideClipping()
     }
 
-    /** Done: the changes held saved as one change, the Crop and Level tools closed */
     function done() {
         if (!session) {
             return
@@ -986,13 +864,11 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /** Cancel: the Edit saved shown again, the Crop and Level tools closed */
     function cancel() {
         cancelWaitingCommit()
         cropTool.close()
         previewing = false
         session?.cancel()
-        // A change only waiting out its delay was never the session's: the Edit the session shows is put back
         const shown = session?.snapshot().recipe
         if (shown) {
             working = shown
@@ -1002,10 +878,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /**
-     * The panel's Escape (`global.js`, after the warning): the Level tool off, else the warning about the changes
-     * held, else the Crop tool closed; answers whether it took the key
-     */
     function escapeEdit() {
         if (!drawsAsset(subject?.assetId)) {
             return false
@@ -1037,16 +909,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return false
     }
 
-    /** Whether a change is pending: changes held, or a save the server has not answered */
     function hasPending() {
         return held() || Boolean(session?.hasUnsaved())
     }
 
-    /**
-     * Asked before Asset detail closes or steps away, or the panel closes: resolves true to go on. A save on its way
-     * alone is waited for a moment first; a change still pending makes the warning ask. A leave asked while another is
-     * being asked about stays.
-     */
     function beforeLeave() {
         if (leaving) {
             return Promise.resolve(false)
@@ -1076,7 +942,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         if (choice === LeaveChoice.save) {
             done()
         } else if (holding) {
-            // The warning spoke of the changes held alone: a save on its way, which it did not mention, finishes
             cancel()
         } else {
             cancelWaitingCommit()
@@ -1088,10 +953,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return true
     }
 
-    /**
-     * The warning, asked with `message`: a change waiting out its delay waits on while it is open, so neither the save it
-     * offers nor the discard is decided for it, and its delay starts again if the answer is to stay
-     */
     async function ask(message) {
         clearTimeout(commitTimer)
         const choice = await askToLeave({ message })
@@ -1101,20 +962,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return choice
     }
 
-    /**
-     * The page is shown again from the browser's cache (`pageshow`, `persisted`): every session reads the Edit again, which
-     * may have been saved elsewhere while the page was away
-     */
     function reloadSessionsOnShow(event) {
         if (event.persisted) {
             sessions.forEach((kept) => kept.load())
         }
     }
 
-    /**
-     * The Level (draw line) button: the Level tool on or off, in the Crop tool when it is open, else over the edited image;
-     * the Crop tool stays as it is
-     */
     function toggleLevel() {
         if (!drawsAsset(subject?.assetId) || !upright || !changeable()) {
             return
@@ -1128,25 +981,18 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
-    /** `o` in the Crop tool */
     function cycleCropGuide() {
         if (cropTool.isOpen()) {
             cropTool.cycleGuide()
         }
     }
 
-    /** `x` in the Crop tool: the lock's orientation swapped, one change */
     function swapCropAspect() {
         if (cropTool.isOpen() && working && upright) {
             commit(swappedOrientation(working, upright))
         }
     }
 
-    /**
-     * Auto-level: the server finds the Straighten that levels the image's lines under the Edit shown's turn and flips;
-     * with no agreeing lines (`angle` null) nothing changes. A refusal the server explains (a 503 while every slot is
-     * taken, a 400 for an unreadable original) is shown in its words
-     */
     async function autoStraighten() {
         if (!drawsAsset(subject?.assetId) || autoBusy || !changeable()) {
             return
@@ -1192,7 +1038,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /** Before/after: the divider over the stage, Before left of it */
     function toggleSplit() {
         if (!drawsAsset(subject?.assetId) || toolOpen()) {
             return
@@ -1226,7 +1071,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         requestDraw()
     }
 
-    /** Before/after's divider: dragged with the pointer, or moved with the arrows */
     function bindSplit(fragmentEl) {
         const handleEl = fragmentEl.querySelector(`#${SPLIT_HANDLE_ID}`)
         const splitEl = fragmentEl.querySelector(`#${SPLIT_ID}`)
@@ -1264,10 +1108,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         })
     }
 
-    /**
-     * The least the panel and the stage may be squeezed to along the axis, in px: the `core.css` tokens, registered as
-     * lengths; the Detail panel, docked opposite, and its divider take what they take besides
-     */
     function panelMinimums(vertical) {
         const styles = getComputedStyle(viewEl() ?? document.documentElement)
         const token = (name) => parseFloat(styles.getPropertyValue(name))
@@ -1290,7 +1130,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /** What the component shows, read by its bindings */
     function snapshot() {
         const state = sessionSnapshot
         const ready = Boolean(
@@ -1324,10 +1163,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         syncBar(shown)
     }
 
-    /**
-     * The stage's bar: shown while changes are held or the Crop tool is open, the Crop tool's guide and size while it is,
-     * and the count of the changes held and Done only while any are
-     */
     function syncBar({ ready, held: holding, heldCount, cropToolOpen }) {
         const barEl = document.getElementById(BAR_ID)
         if (!barEl) {
@@ -1348,10 +1183,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    /**
-     * How many changes are held: the session's, and a change waiting out its delay or on its way (a drag); at least one
-     * while any is held
-     */
     function heldCountNow() {
         if (!held()) {
             return 0
@@ -1363,7 +1194,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return Math.max(1, counted + (onItsWay ? 1 : 0))
     }
 
-    /** The component connected: it is synced now, and handed the actions it calls */
     function connect(connected) {
         view = connected
         push()

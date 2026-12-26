@@ -11,11 +11,9 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-/** Makes and changes Stacks. The service checks each asset (`AssetRules.requireStack`), as a Curate Permission is of triaged ones */
 class StackController extends BaseController:
   private val prefix = "api/stack"
 
-  // The first asset sent is the primary, unless one of them is a Stack's primary already
   @requireLogin()
   @requirePermission(Permission.Organize, Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId")

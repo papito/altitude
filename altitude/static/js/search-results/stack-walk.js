@@ -1,14 +1,3 @@
-/**
- * Where a step of Asset detail goes in a Stack, which the server names as `{ primaryId, ids }`, the primary's ID first. The
- * cell of a primary stands for its Stack, so with the members shown it opens into them. It reads no DOM, so
- * `scripts/test-js/` runs it under Node.
- */
-
-/**
- * The asset that a step from `assetId`, one of the Stack or of none (`stack` null), goes to before it leaves the cell, or null
- * where it leaves. `isStackCell` says whether the cell stands for a Stack: that of a hidden asset which a search found by
- * itself is one step.
- */
 export function memberBeside({
     stack,
     assetId,
@@ -23,7 +12,6 @@ export function memberBeside({
     return stack.ids[at + (forward ? 1 : -1)] ?? null
 }
 
-/** Where a step back enters the Stack */
 export function lastMember(stack) {
     return stack.ids.at(-1)
 }

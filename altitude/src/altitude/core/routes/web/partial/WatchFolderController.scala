@@ -31,7 +31,6 @@ object WatchFolderController:
     FieldConst.WatchFolder.DEST_FOLDER_ID -> Api.Field.WatchFolder.DEST_FOLDER_ID
   )
 
-  /** The dialog's fields. `storedName` is what an edit's title shows, whatever was typed; `destination` is the chip's path. */
   case class Form(
       watchFolderId: Option[String] = None,
       name: String = "",
@@ -42,7 +41,6 @@ object WatchFolderController:
       storedName: Option[String] = None,
       destination: Option[String] = None):
 
-    /** A destination only with "Keep folder structure" on */
     def spec: WatchFolderSpec = WatchFolderSpec(name, path, destFolderId.filter(_ => keepsStructure), deletesImported)
 
   object Form:
@@ -57,7 +55,6 @@ object WatchFolderController:
         storedName = Some(watchFolder.name)
       )
 
-    /** A switch arrives as the text of its hidden input, "true" or "false" */
     def ofWatchFolderBody(json: ujson.Obj): Form =
       def text(field: String): String = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
       def isOn(field: String): Boolean =
@@ -74,10 +71,8 @@ object WatchFolderController:
 
   private def isAdmin: Boolean = RequestContext.getAccount.accountType == AccountType.Admin
 
-  /** An Admin's cards carry their actions */
   def list: Html = htmx.html.watch_folders(App.altitude.service.watchFolder.cards(), isAdmin)
 
-/** The Import page's Watch folders: any holder of Import reads the cards; every write is an Admin's */
 class WatchFolderController extends BaseController:
   import WatchFolderController.*
 
@@ -103,7 +98,6 @@ class WatchFolderController extends BaseController:
       htmlResponse(rendered(Form.of(watchFolders.getById(uuid(watchFolderId)))))
     }
 
-  /** Owned by the request's Admin. A destination that is no folder of the Library is a 404. */
   @requireLogin()
   @requireAdmin()
   @cask.post(Urls.WatchFolder.add.path)
@@ -116,10 +110,6 @@ class WatchFolderController extends BaseController:
       }
     }
 
-  /**
-   * The editing Admin owns the Watch folder from here on. With Folders off it keeps its destination, of which the form says
-   * nothing.
-   */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.WatchFolder.edit.path)
@@ -137,10 +127,6 @@ class WatchFolderController extends BaseController:
       }
     }
 
-  /**
-   * The notice once "Delete imported files" is on: how many files a scan would find at `path` now, or the warning alone for a
-   * path that cannot be a Watch folder's. `watchFolderId` is the one edited, whose own path is no overlap.
-   */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.WatchFolder.deletionNotice.path)
@@ -168,7 +154,6 @@ class WatchFolderController extends BaseController:
       noContentResponse
     }
 
-  /** Starts a scan and answers at once. A paused Watch folder, or one whose destination is in the Trash, is a 409. */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.WatchFolder.scan.path)
@@ -180,7 +165,6 @@ class WatchFolderController extends BaseController:
       noContentResponse
     }
 
-  /** The failed files are read again by the next scans */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.WatchFolder.retry.path)
@@ -208,7 +192,6 @@ class WatchFolderController extends BaseController:
       dialogSuccessResponse(ujson.Obj("message" -> s"Watch folder ${watchFolder.name} removed"))
     }
 
-  /** With Folders off the dialog has no field for a destination, so a form with one is of a page from before */
   private def submittedForm(using request: Request): Form =
     val json = unscrubbedJson.get
     requireFeatures(Option.when(json.obj.contains(Api.Field.WatchFolder.KEEPS_STRUCTURE))(Feature.Folders))
@@ -221,7 +204,6 @@ class WatchFolderController extends BaseController:
         .flatMap(_.strOpt)
         .getOrElse(throw ValidationException(C.Msg.Err.VALUE_REQUIRED)))
 
-  // With the destination's path for its chip (a folder that is not the Library's is a 404) and, with deletion on, the file count
   private def rendered(form: Form, errors: Map[String, String] = Map.empty): Html =
     val destination = form.destFolderId.map {
       folderId =>
@@ -231,7 +213,6 @@ class WatchFolderController extends BaseController:
     val scanInterval = App.altitude.settings.server.watchFolderScanInterval
     htmx.html.watch_folder_form(form.copy(destination = destination), fileCount, scanInterval, errors)
 
-  /** Runs the write, or answers the form again with its errors. "Keep folder structure" with no folder is refused here. */
   private def saving(form: Form)(write: => Response[String]): Response[String] =
     submitting(rendered(form, _), fieldOf = DIALOG_FIELD_OF_ERROR) {
       if form.keepsStructure && form.destFolderId.isEmpty then

@@ -6,13 +6,11 @@ import altitude.core.FieldConst
 import altitude.core.models.CustomFieldType
 import altitude.core.models.FieldValue
 
-/** The columns that hold a value of a Custom field, which are the same for a Preset and for a value of an asset's own */
 trait FieldValueColumns:
   this: BaseDao[?] =>
 
   private val V = FieldConst.CustomFieldValue
 
-  /** The columns to write for the value, each with what to bind */
   protected def columnsOf(value: FieldValue): List[(String, Any)] =
     val inItsColumn = value match
       case FieldValue.Keyword(text) => V.VALUE_TEXT -> text
@@ -23,7 +21,6 @@ trait FieldValueColumns:
       case FieldValue.Boolean(flag) => V.VALUE_BOOLEAN -> nativeBool(flag)
     List(inItsColumn, V.VALUE_KEY -> value.key.orNull)
 
-  /** One of these columns in a row of `jsonRows`, which holds what [[columnsOf]] binds as text */
   protected def jsonRowValue(alias: String, column: String): String =
     val text = jsonRowColumn(alias, column)
     column match
@@ -32,7 +29,6 @@ trait FieldValueColumns:
       case V.VALUE_BOOLEAN => s"CAST($text AS BOOLEAN)"
       case _ => text
 
-  /** The value in a row that also has the type of its field */
   protected def valueOf(rec: Map[String, AnyRef]): FieldValue =
     valueOf(CustomFieldType.ofStored(rec(FieldConst.CustomField.FIELD_TYPE).toString), rec)
 

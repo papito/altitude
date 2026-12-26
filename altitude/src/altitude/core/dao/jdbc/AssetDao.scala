@@ -41,10 +41,7 @@ import altitude.core.util.SortKey
 import altitude.core.util.Util
 
 object AssetDao:
-  /**
-   * How many assets one statement of [[AssetDao.putBack]] writes. They are bound as one JSON value, and PostgreSQL refuses one
-   * over 256 MB, which a million assets would come near.
-   */
+  // PostgreSQL refuses a jsonb array over 256 MB, which a million assets bound in one statement would come near
   private val PUT_BACK_PER_STATEMENT = 50_000
 
 abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude.core.dao.AssetDao:
@@ -53,7 +50,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   final override type Row[T[_]] = AssetRow[T]
   final override protected def table: Table[Row] = AssetRow
 
-  // The key is in no row class: the file name sort addresses it beside `filename` (`SearchQueries.sortColumn`)
   override protected val sortKeyColumns: Map[String, String] = Map(FieldConst.Asset.FILENAME -> FieldConst.Asset.FILENAME_SORT)
 
   override protected def toModel(row: AssetRow[Sc]): Asset =
@@ -109,10 +105,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       height = rec(FieldConst.Asset.HEIGHT).asInstanceOf[Int],
       durationMs = getLongField(rec(FieldConst.Asset.DURATION_MS)),
       sizeBytes = getLongField(rec(FieldConst.Asset.SIZE_BYTES)).get,
-      // The bulky JSON column a hand-written read may leave out of its select (`assetWithoutBulkyMetadata`) reads as empty
       extractedMetadata = getJsonFromColumn(rec.get(FieldConst.Asset.EXTRACTED_METADATA).orNull): ExtractedMetadata,
       publicMetadata = getJsonFromColumn(rec(FieldConst.Asset.PUBLIC_METADATA)): PublicMetadata,
-      // NULL for a triaged asset (in no folder), empty in the model
       folderId = Option(rec(FieldConst.Asset.FOLDER_ID)).fold("")(_.toString.trim),
       externalFolderId = Option(rec(FieldConst.Asset.EXTERNAL_FOLDER_ID)).map(_.toString),
       isRecycled = getBooleanField(rec(FieldConst.Asset.IS_RECYCLED)),
@@ -131,7 +125,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         score = getLongField(rec(FieldConst.Asset.IMAGE_QUALITY)).map(_.toInt)
       ),
       perceptualHash = getLongField(rec(FieldConst.Asset.PERCEPTUAL_HASH)).map(PerceptualHash(_)),
-      // Absent unless the read selected `candidateColumns`
       sceneEmbeddings = SceneEmbeddings(
         dinov2 = rec.get(SceneModel.Dinov2.column).flatMap(getVectorField),
         siglip2 = rec.get(SceneModel.Siglip2.column).flatMap(getVectorField)),
@@ -151,7 +144,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def queryAll(q: Query): QueryResult[Asset] =
     queryRecords(q)
 
-  // A Recoverable asset is marked for purging too
   override def getById(id: String): Asset =
     getOneByQuery(new Query().add(FieldConst.ID -> id).add(FieldConst.Asset.IS_PURGED -> false))
 
@@ -208,7 +200,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       case Some(id) => id
       case None => BaseDao.genId
 
-    // Unknown values bind as SQL NULL; resolving the capture date is the pipeline's job
     val capture: Any = asset.originalCreatedAt.map(nativeLocalDateTime).orNull
     val captureSource: Any = asset.originalCreatedAtSource.map(_.dbValue).orNull
     val latitude: Any = asset.latitude.map(Double.box).orNull
@@ -227,15 +218,13 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       asset.assetType.mediaType,
       asset.assetType.mediaSubtype,
       asset.assetType.mime,
-      // A triaged asset is in no folder: NULL, which the folder key does not check
       Option(asset.folderId).filter(_.nonEmpty).orNull,
       asset.isTriaged,
       capture,
       captureSource,
       latitude,
       longitude,
-      // Bound explicitly in UTC rather than left to the engine default, whose value depends on the server zone, and to the
-      // microsecond, the precision PostgreSQL keeps, so SQLite's text stores the same value
+      // The column's default on SQLite has whole seconds, so assets imported within one second would lose their order
       nativeUtcTimestamp(Util.utcNow),
       asset.width,
       asset.height,
@@ -248,10 +237,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     addRecord(sql, sqlVals)
     asset.copy(id = Some(id))
 
-  /** The row's columns without the bulky metadata JSON; the Scene embeddings are not among them either */
   private val assetWithoutBulkyMetadata: String = AssetRow.columnList(BulkyMetadata.Omitted)
 
-  /** For the Sequence candidates statements alone: the embeddings are a few KB a row, toasted out of line on PostgreSQL */
   private val candidateColumns: String =
     s"$assetWithoutBulkyMetadata, ${SceneModel.values.map(model => s"asset.${model.column}").mkString(", ")}"
 
@@ -329,13 +316,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     )
     updateByBySql(sql, ofFile ::: measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
 
-  // In 64 bits: an image over 2^31 pixels (46,341 × 46,341) overflows an Int
   private def areaOf(asset: Asset): Long = asset.width.toLong * asset.height
 
-  /**
-   * The assignments of what the pipeline measured of the asset's file, each absent one as NULL, and their values. Whether faces
-   * were looked for in it is among them, where the pipeline says so.
-   */
   private def measurementsOf(asset: Asset): (String, List[Any]) =
     SceneModel.values.foreach {
       model =>
@@ -366,10 +348,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       FieldConst.Asset.IMAGE_QUALITY -> quality.map(q => Int.box(q.score)).orNull
     )
 
-  /**
-   * What takes those `leavingStack` out of their Stacks in an update of assets: an assignment that ends its `SET`, and its bind
-   * values; nothing where none leaves
-   */
   private def unstacking(leavingStack: Set[String]): (String, List[Any]) =
     val primary = FieldConst.Asset.STACK_PRIMARY_ID
     if leavingStack.isEmpty then ("", Nil)
@@ -392,7 +370,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if assetIds.isEmpty then return 0
 
     val date = FieldConst.Asset.ORIGINAL_CREATED_AT
-    // `asset_updated_at` leaves the date out, as a refresh writes it too
     val sql = s"""
       UPDATE asset
          SET $date = ${plusMinutes(date)}, ${FieldConst.Asset.ORIGINAL_CREATED_AT_SOURCE} = ?, ${FieldConst.UPDATED_AT} = ?
@@ -568,7 +545,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if isRecycled.contains(false) then return getAssetsToRecycle(assetIds)
     if assetIds.isEmpty then return List.empty[Asset]
 
-    // With the primaries that those in the Trash name, which are none of the move's unless it names them or hides them too
     val (stacks, values) = withStacks(assetIds, besides = primariesOf(assetIds))
     lockWhere(ofOriginals((stacks, values), areExternal = false), isRecycled = None, triagedOnly = false).filter {
       asset =>
@@ -585,7 +561,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if assetIds.isEmpty then return Set.empty
     changeableIds(withStacks(assetIds), isRecycled = false)
 
-  // By `asset_stack` alone
+  // PostgreSQL's FOR UPDATE misses rows that came to match while it waited for its locks, so a second read has to find them
   override def getHiddenMeanwhile(locked: Set[String]): Set[String] =
     if locked.isEmpty || forUpdate.isEmpty then return Set.empty
 
@@ -671,7 +647,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       .map(_(FieldConst.ID).asInstanceOf[String])
       .toSet
 
-  // By `asset_external`
   override def getIdsOfExternalFolder(externalFolderId: String, liveOnly: Boolean): Set[String] =
     val live = if liveOnly then s"AND ${FieldConst.Asset.IS_RECYCLED} = FALSE" else ""
     val sql = s"""
@@ -681,7 +656,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     idsOf(sql, List(RequestContext.getRepository.persistedId, externalFolderId))
 
-  // By `asset_external`, counted where they are read rather than read, as a deleted External folder may have a great many
   override def countOfExternalFolder(externalFolderId: String): (Int, Int) =
     val sql = s"""
       SELECT ${FieldConst.Asset.IS_RECOVERABLE}, COUNT(*) AS n
@@ -694,7 +668,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       .toMap
     (counts.getOrElse(true, 0), counts.getOrElse(false, 0))
 
-  // Each by the index that leads with the asset, as the purge's cascade reads them
   override def getWork(assetIds: Set[String]): AssetWork =
     if assetIds.isEmpty then return AssetWork(0, 0, 0, 0, 0)
 
@@ -702,7 +675,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val (named, isNamed) = ("person p", s"p.${FieldConst.ID} = t.${F.PERSON_ID} AND p.${FieldConst.Person.IS_NAMED} = TRUE")
     def countOf(column: String, table: String, where: String = "TRUE") =
       s"(SELECT COUNT(DISTINCT t.$column) FROM $table t WHERE t.${FieldConst.REPO_ID} = ? AND t.asset_id $inIdSet AND $where)"
-    // The assets that are members, or whose removal kept the membership aside as they became recoverable
     def membersOf(table: String, kept: String) = s"""
       (SELECT COUNT(*) FROM (
          SELECT asset_id FROM $table WHERE ${FieldConst.REPO_ID} = ? AND asset_id $inIdSet
@@ -720,11 +692,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     def count(column: String): Int = getIntField(rec(column))
     AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("edited"), count("people"))
 
-  /**
-   * Share-locks the albums, and then the Locations, whose IDs each of the subselects names, in ID order, before rows that refer
-   * to them are written: a delete of one that commits meanwhile would fail the write at its key. Each takes `values`. SQLite has
-   * no row locks, and its one write connection already holds off a delete.
-   */
   private def shareLockGroups(albumIds: String, locationIds: String, values: List[Any]): Unit =
     if forKeyShare.nonEmpty then
       for (table, ids) <- List("album" -> albumIds, "location" -> locationIds) do
@@ -738,8 +705,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         """
         manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values): Unit
 
-  // One statement whatever the number of assets, each read by the index that leads with the asset. The albums and Locations are
-  // locked first, so the rows of one that is deleted meanwhile are gone by the time they are read
   override def keepMemberships(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
@@ -765,7 +730,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, values ::: values)
 
-  // What was kept of the assets by the index that leads with the asset, each album and Location by its key
   override def returnMemberships(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
@@ -778,8 +742,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     def groupsKept(column: String): String = s"SELECT $column $kept AND $column IS NOT NULL"
     shareLockGroups(groupsKept(M.ALBUM_ID), groupsKept(M.LOCATION_ID), values)
 
-    // Each group's rows in asset ID order, and each asset's in ID order, as an add writes them. The `WHERE` stays ahead of the
-    // `ORDER BY`: SQLite reads an upsert after a `SELECT` with none as a join's `ON`
     val returned = groups.map {
       (membershipTable, keptColumn, column) =>
         val sql = s"""
@@ -794,7 +756,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     updateByBySql(s"DELETE $kept", values): Unit
     returned
 
-  // Streamed straight into the map, as the other reads of a whole Library's assets are
   override def getSizes(assetIds: Set[String]): Map[String, Long] =
     if assetIds.isEmpty then return Map.empty
 
@@ -841,7 +802,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
           ))
     }.kept
 
-  // By `asset_01`
   override def getContentHolders(checksums: Set[String]): List[ContentHolder] =
     if checksums.isEmpty then return List.empty
 
@@ -864,9 +824,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
           ))
     }.kept
 
-  // Only a recycled asset is ever marked for purging, so the recycled flag adds nothing to the match, but it narrows the read to
-  // the Trash through the indexes led by (repository_id, is_recycled)
   override def getPurgePending(among: Option[Set[String]]): List[Asset] =
+    // The purge mark implies is_recycled, but the planner cannot know: without that test, no index narrows the read to the Trash
     val sql = s"""
       SELECT $assetWithoutBulkyMetadata
         FROM asset
@@ -909,12 +868,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val (sql, values) = lockPurgedStatement(assetId)
     manyBySqlQuery(sql, values).exists(_(FieldConst.ID).toString == assetId)
 
-  /**
-   * Public so the query-plan test can explain it. The `IN` finds the rows through their indexes: with the `OR` alone, SQLite
-   * reads every asset of the Library when it has no statistics. PostgreSQL tests the `OR` again on a row that it waited for.
-   */
   def lockPurgedStatement(assetId: String): (String, List[Any]) =
     val primary = FieldConst.Asset.STACK_PRIMARY_ID
+    // With the OR alone, SQLite reads every asset of the Library when it has no statistics. With the IN alone, PostgreSQL would
+    // not test again a row that changed while it waited for the lock.
     val sql = s"""
       SELECT id
         FROM asset
@@ -956,7 +913,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     ORDER BY ${FieldConst.ID}
          $forUpdate
     """
-    // Each row's map goes as its asset is built: a deleted External folder may have as many as its directory had files
     collectBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))(rec => Some(makeModel(rec))).kept
 
   override def endRecovery(assetIds: Set[String]): Int =
@@ -989,9 +945,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def lockInAnyState(assetIds: Set[String]): Unit = lockRows(assetIds, forNoKeyUpdate, "")
 
-  /** Takes `lock`, in ID order, on those of the assets that pass `test`, or on all of them if it is empty */
   private def lockRows(assetIds: Set[String], lock: String, test: String): Unit =
-    // SQLite has no row locks, and its one write connection already holds off every other writer
     if assetIds.isEmpty || lock.isEmpty then return
 
     val sql = s"""
@@ -1021,7 +975,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def lockSequenceFrames(assetIds: Set[String], sequenceIds: Set[String]): List[Asset] =
     if assetIds.isEmpty && sequenceIds.isEmpty then return List.empty[Asset]
 
-    // Both tests in one statement, so the rows are locked in one pass in ID order
     val (inSequences, sequenceValues) =
       if sequenceIds.isEmpty then ("", Nil) else (s" OR ${FieldConst.Asset.SEQUENCE_ID} $inIdSet", List(idSet(sequenceIds)))
     lockWhere(
@@ -1035,10 +988,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def lockWithPrimaries(assetIds: Set[String]): List[Asset] = lockCompleted(assetIds ++ primariesOf(assetIds))
 
-  /**
-   * Locks the repository's completed, unpurged assets ([[changeable]]) that `selection` picks, a test, empty for every row, and
-   * its bind values, in ID order
-   */
   private def lockWhere(selection: (String, List[Any]), isRecycled: Option[Boolean], triagedOnly: Boolean): List[Asset] =
     val (condition, values) = changeable(selection, isRecycled, triagedOnly)
     val sql = s"""
@@ -1048,27 +997,17 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     ORDER BY ${FieldConst.ID}
          $forUpdate
     """
-    // Each row's map goes as its asset is built: a whole search can match every asset of the Library
     collectBySqlQuery(sql, values)(rec => Some(makeModel(rec))).kept
 
-  /** The selection of these assets alone, for [[lockWhere]] and [[changeable]] */
   private def among(assetIds: Set[String]): (String, List[Any]) = (s"AND id $inIdSet", List(idSet(assetIds)))
 
-  /**
-   * The selection of these assets, and of `besides`, with the live ones that name one of these as their Stack's primary, or with
-   * `ofTrash` those in the Trash too. One statement reads them all, by the key and by `asset_stack`, so a lock of them is one
-   * pass in ID order.
-   */
   private def withStacks(assetIds: Set[String], ofTrash: Boolean = false, besides: Set[String] = Set.empty): (String, List[Any]) =
     val live = if ofTrash then "" else s" AND ${FieldConst.Asset.IS_RECYCLED} = FALSE"
     (
       s"AND (id $inIdSet OR (${FieldConst.Asset.STACK_PRIMARY_ID} $inIdSet$live))",
       List(idSet(assetIds ++ besides), idSet(assetIds)))
 
-  /**
-   * The primaries that these assets name, read ahead of the statement that locks them: a subquery in its `OR` would have
-   * PostgreSQL read every asset. What an asset names changes under the tree's turn alone, which the callers that go by it hold.
-   */
+  // A statement of its own: as a subquery in the OR of the locking select, it would make PostgreSQL read every asset
   private def primariesOf(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
 
@@ -1077,15 +1016,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       s"SELECT DISTINCT $primary FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet AND $primary IS NOT NULL"
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))).map(_(primary).toString).toSet
 
-  /** Of a selection, the assets whose original the Library keeps, which are all that a user moves or recycles, or the others */
   private def ofOriginals(selection: (String, List[Any]), areExternal: Boolean): (String, List[Any]) =
     (s"${selection._1} AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS ${if areExternal then "NOT NULL" else "NULL"}", selection._2)
 
-  /**
-   * Which rows a library operation may change: the repository's completed, unpurged assets that `selection` picks, in the state
-   * asked for; the condition and its bind values. What an operation locks and what is read of it beforehand are told by this one
-   * condition. The flags are SQL literals, which each engine reads as its own boolean, so no bind value differs by engine.
-   */
   private def changeable(selection: (String, List[Any]), isRecycled: Option[Boolean], triagedOnly: Boolean): (String, List[Any]) =
     val recycledFilter = isRecycled.fold("")(flag => s"AND ${FieldConst.Asset.IS_RECYCLED} = ${if flag then "TRUE" else "FALSE"}")
     val triagedFilter = if triagedOnly then s"AND ${FieldConst.Asset.IS_TRIAGED} = TRUE" else ""
@@ -1109,12 +1042,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       (sql, values) => collectBySqlQuery(sql, values)(rec => Some(makeModel(rec)).filter(keep))
     }
 
-  /**
-   * Binds the repository, the asset's owner, then the asset's ID. A copy of what `SequenceRule.isDated` and `isUndated` share,
-   * with the owner `SequenceRule.matches` requires, to spare reading full rows; the rule stays the authority, so change both
-   * together. The flags are literals so the partial triage index is read. `is_recycled` is left to each statement, as only the
-   * dated one's index holds it.
-   */
   private val sequenceCandidatesWhere: String = s"""
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Asset.OWNER_USER_ID} = ?
@@ -1126,14 +1053,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
          AND ${FieldConst.Asset.DURATION_MS} IS NULL
          AND ${FieldConst.Asset.PERCEPTUAL_HASH} IS NOT NULL"""
 
-  /**
-   * Public so the query-plan tests can explain it. Each calendar day of the window leads the triage capture-day index and the
-   * timestamp seeks within it. `is_recycled` is probed for both values: an asset recycled from triage keeps its Sequence, so a
-   * burst frame imported meanwhile still joins it. Not locked, as the undated statement is not: the matches are locked through
-   * [[lockSequenceFrames]] before they are stamped. The source test completes the copy of `SequenceRule.isDated`; the size and
-   * camera tests copy `SequenceRule.matches`, so a window of a wide gap holds only the frames that could pair, not every one shot
-   * meanwhile, nor another account's. The caller streams the rows, so only the matches' embeddings are held.
-   */
   def sequenceCandidatesStatement(asset: Asset, gapMs: Int): Option[(String, List[Any])] =
     asset.originalCreatedAt.map {
       capturedAt =>
@@ -1142,11 +1061,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         val days = Iterator.iterate(from.toLocalDate)(_.plusDays(1)).takeWhile(!_.isAfter(to.toLocalDate)).toList
         val sources = SequenceRule.CameraClockSources.map(_.dbValue).toList.sorted
         def placeholders(values: List[?]): String = values.map(_ => "?").mkString(", ")
-        // The same camera model, or both naming none
         val deviceModel = jsonText(FieldConst.Asset.PUBLIC_METADATA, FieldConst.PublicMetadata.DEVICE_MODEL)
         val (sameCamera, cameraValues) =
           asset.publicMetadata.deviceModel.fold((s"$deviceModel IS NULL", Nil))(model => (s"$deviceModel = ?", List(model)))
 
+        // `IN (FALSE, TRUE)` drops no row: is_recycled comes before the day in the index, which cannot seek to the day without it
         val sql = s"""
           SELECT $candidateColumns
             FROM asset
@@ -1172,14 +1091,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val (sql, values) = undatedSequenceCandidatesStatement(asset, limit)
     collectBySqlQuery(sql, values)(rec => Some(makeModel(rec)).filter(keep))
 
-  /**
-   * Public so the query-plan tests can explain it. The asset's owner and size are one run of the partial index
-   * `asset_triage_undated`, walked from the newest and stopped at the limit, so an undated import's cost is bounded by the limit
-   * whatever else triage holds, another account's frames included (below the limit PostgreSQL may bitmap-scan and sort instead,
-   * at the same cost). The capture-time and size tests complete the copy of `SequenceRule.isUndated`. Not locked: Sequence
-   * writers take turns through [[lockSequences]], and the matches are re-read locked through [[lockSequenceFrames]] before they
-   * are stamped. The caller streams the rows, so only the matches' embeddings are held.
-   */
   def undatedSequenceCandidatesStatement(asset: Asset, limit: Int): (String, List[Any]) =
     val sql = s"""
       SELECT $candidateColumns
@@ -1242,17 +1153,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       rec => rec(FieldConst.Asset.SEQUENCE_ID).toString.trim -> getLongField(rec("frames")).get.toInt
     }.toMap
 
-  /** The first capture of a Sequence's frames, which the queue is ordered by; none for an undated Sequence */
   private val firstCapture = s"MIN(${FieldConst.Asset.ORIGINAL_CREATED_AT})"
 
-  /** Keeps `owner`'s frames alone, for an account that curates only its own; `table` is the alias `asset` is read under */
   private def ownerTest(owner: Option[String], table: String = "asset"): (String, List[Any]) =
     owner.fold(("", Nil))(id => (s"AND $table.${FieldConst.Asset.OWNER_USER_ID} = ?", List(id)))
 
-  /**
-   * Counted over the live frames alone. `sequence_id IS NOT NULL` lets the partial index `asset_sequence` answer it, so the cost
-   * scales with the rows that have a Sequence, not with the library.
-   */
   private def sequencesToCurate(owner: Option[String]): (String, List[Any]) =
     val (byOwner, ownerValues) = ownerTest(owner)
     val sql = s"""
@@ -1271,11 +1176,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     (sql, RequestContext.getRepository.persistedId :: ownerValues)
 
-  /**
-   * Public so the query-plan tests can explain it. NULL sorts first on SQLite and last on PostgreSQL, so `IS NULL` puts undated
-   * Sequences last on both. The cover, the first live frame in [[sequenceFramesStatement]]'s order, is a correlated subquery read
-   * once per queued Sequence; the count statement leaves it out, as the toolbar reads the count after every mutation.
-   */
   def sequencesToCurateStatement(owner: Option[String] = None): (String, List[Any]) =
     val capturedAt = FieldConst.Asset.ORIGINAL_CREATED_AT
     val (coverByOwner, coverOwnerValues) = ownerTest(owner, "cover")
@@ -1297,18 +1197,12 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         FROM ($toCurate) AS to_curate
        ORDER BY first_captured_at IS NULL, first_captured_at, ${FieldConst.Asset.SEQUENCE_ID}
     """
-    // The cover's placeholders come first in the text
     (sql, (RequestContext.getRepository.persistedId :: coverOwnerValues) ++ toCurateValues)
 
-  /** Public so the query-plan tests can explain it */
   def countSequencesToCurateStatement(owner: Option[String] = None): (String, List[Any]) =
     val (toCurate, values) = sequencesToCurate(owner)
     (s"SELECT COUNT(*) AS sequences FROM ($toCurate) AS to_curate", values)
 
-  /**
-   * The `FROM` of the live frames whose Sequence passes `sequenceTest`, which may go on with `OR` (it is parenthesized); its
-   * values follow the test's
-   */
   private def liveFramesOfSequences(sequenceTest: String, owner: Option[String] = None): (String, List[Any]) =
     val (byOwner, ownerValues) = ownerTest(owner)
     val sql = s"""
@@ -1322,10 +1216,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     (sql, RequestContext.getRepository.persistedId :: ownerValues)
 
-  /**
-   * Public so the query-plan tests can explain it. The order is `CurationRule.captureOrder`'s; the import time breaks ties ahead
-   * of the random ID, so undated frames come in upload order.
-   */
   def sequenceFramesStatement(sequenceId: String, limit: Int, owner: Option[String] = None): (String, List[Any]) =
     val capturedAt = FieldConst.Asset.ORIGINAL_CREATED_AT
     val (frames, values) = liveFramesOfSequences("= ?", owner)
@@ -1336,7 +1226,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     (sql, sequenceId :: values)
 
-  /** Public so the query-plan tests can explain it */
   def countSequenceFramesStatement(sequenceId: String, owner: Option[String] = None): (String, List[Any]) =
     val (frames, values) = liveFramesOfSequences("= ?", owner)
     (s"SELECT COUNT(*) AS frames $frames", sequenceId :: values)
@@ -1349,11 +1238,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val (sql, values) = liveSequenceMembersStatement(sequenceIds, assetIds)
     manyBySqlQuery(sql, values).map(makeModel)
 
-  /**
-   * Public so the query-plan tests can explain it. The live frames of the Sequences and those among `assetIds`, in one pass in ID
-   * order, as the library operations' locking select is, so a resolve that locks its whole set with its Picks' Sequences here
-   * cannot deadlock with them.
-   */
   def liveSequenceMembersStatement(sequenceIds: Set[String], assetIds: Set[String] = Set.empty): (String, List[Any]) =
     val ofTheSet = s"$inIdSet OR ${FieldConst.ID} $inIdSet OR ${FieldConst.Asset.STACK_PRIMARY_ID} $inIdSet"
     val (frames, values) = liveFramesOfSequences(if assetIds.isEmpty then inIdSet else ofTheSet)
@@ -1373,7 +1257,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def setSequence(assetIds: Set[String], sequenceId: String): Int =
     if assetIds.isEmpty then return 0
 
-    // Only a row still in triage takes a Sequence: a candidate sorted out of triage meanwhile is left as it is
     val sql = s"""
       UPDATE asset
          SET ${FieldConst.Asset.SEQUENCE_ID} = ?
@@ -1384,7 +1267,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def repointSequences(fromIds: Set[String], toId: String): Int =
     if fromIds.isEmpty then return 0
 
-    // A row marked for purging is left as it is: it is in no locking select, and its delete is under way
     val sql = s"""
       UPDATE asset
          SET ${FieldConst.Asset.SEQUENCE_ID} = ?
@@ -1392,7 +1274,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, List(toId, RequestContext.getRepository.persistedId, idSet(fromIds)))
 
-  // Not by `changeable`, as a Recoverable asset is marked for purging
   override def lockStacks(assetIds: Set[String]): List[Asset] =
     if assetIds.isEmpty then return List.empty[Asset]
 
@@ -1409,7 +1290,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     collectBySqlQuery(sql, RequestContext.getRepository.persistedId :: values)(rec => Some(makeModel(rec))).kept
 
-  /** An ID in a row of [[jsonRows]]. Without the cast PostgreSQL would compare it as text, not by the assets' key. */
+  // Without the cast PostgreSQL compares the ID as text, which the primary key's index cannot serve
   private def jsonRowId(alias: String, column: String): String = s"CAST(${jsonRowColumn(alias, column)} AS CHAR(36))"
 
   override def setStackPrimaries(primaryOf: Map[String, Option[String]], sequenceOf: Map[String, Option[String]]): Int =
@@ -1451,7 +1332,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values).map(_(FieldConst.ID).toString)
 
-  // By `asset_stack` alone
   override def countHiddenBy(primaryIds: Set[String]): Map[String, Int] =
     if primaryIds.isEmpty then return Map.empty
 
@@ -1466,7 +1346,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       .map(rec => rec(primary).toString -> getIntField(rec("n")))
       .toMap
 
-  // The only asset statements without repository_id: these three act on an account across every Library
   override def countOwnedBy(accountId: String): Int =
     val sql = s"SELECT COUNT(*) AS assets FROM asset WHERE ${FieldConst.Asset.OWNER_USER_ID} = ?"
     getLongField(executeAndGetOne(sql, List(accountId))("assets")).get.toInt
@@ -1483,7 +1362,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val (sql, values) = rewriteImporterRecordsStatement(snapshot)
     updateByBySql(sql, values)
 
-  /** Public so the query-plan tests can explain it: it finds the account's assets through `asset_importer` */
   def rewriteImporterRecordsStatement(snapshot: AccountSnapshot): (String, List[Any]) =
     val sql = s"""
       UPDATE asset
@@ -1492,10 +1370,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     (sql, List(ujson.write(snapshot.toJson), snapshot.id))
 
-  /**
-   * The rows passing `test`, locked in ID order by a subquery before the update writes them, as a library operation locks its
-   * rows: an update's own scan would lock them in its scan's order, and two writers of the same rows in different orders can
-   * deadlock
-   */
+  // PostgreSQL's UPDATE locks rows in the order it scans them, so without the ordered subquery it can deadlock with another
+  // writer of the same rows
   private def inIdOrder(test: String): String =
     s"${FieldConst.ID} IN (SELECT ${FieldConst.ID} FROM asset WHERE $test ORDER BY ${FieldConst.ID} $forNoKeyUpdate)"

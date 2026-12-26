@@ -15,18 +15,10 @@
 @import play.twirl.api.StringInterpolation
 @import scala.util.Try
 
-@* The dialog that changes the values of picked assets, or of everything a search matches but its Exclusions, which `assets` and
-   `exceptIds` say as in htmx/batch_confirm_dialog; its attributes for the request are explained there too. It has a row for each
-   field: what the assets have now, an action, and what goes with the action. js/fragments/edit-fields.js shows the part of the
-   action chosen, and writes the rows that change something into the one field that is submitted (`FieldChangeForm`). `rows`
-   fills the form in: with what was submitted, where it is answered again with `errors` by the field's ID, or with the field and
-   the value of a drop. *@
 @(toEdit: FieldsToEdit, assets: Seq[(String, String)], exceptIds: Set[String], rows: Map[String, Row], errors: Map[String, String])
 
 @addsPresets = @{ RequestContext.holds(Permission.ManageMetadata) }
 @offersNothing = @{ toEdit.count == 0 || toEdit.fields.isEmpty }
-@* The first value refused; else, of one field, the control to fill in, unless a drop has filled it in: then no key may press
-   Apply *@
 @autofocus = @{
   val part = "[data-app-edit-part]:not([hidden])"
   toEdit.fields.map(_.field.persistedId).find(errors.contains) match {
@@ -37,7 +29,6 @@
   }
 }
 
-@* A field whose values its text field finds, by the options route *@
 @isSearched(it: FieldToEdit) = @{
   it.options.size == Const.Search.MAX_FILTER_OPTIONS || (it.field.fieldType == CustomFieldType.Keyword && !it.field.hasPresets)
 }
@@ -64,7 +55,6 @@
 <button type="button" class="custom-field-value" data-option-id="@id" aria-pressed="@isChosen"@for(color <- field.color) { data-field-color="@{ color.dbValue }"}><span class="name">@label</span></button>
 }
 
-@* The values to pick from, those chosen first where the list does not have them *@
 @choices(field: CustomField, options: List[FieldValue], chosen: Seq[String]) = {
 <div class="choices" data-app-choices@if(field.isMultiple) { data-multiple}>
     @for(text <- chosen if !options.exists(_.plain == text)) {
@@ -77,7 +67,6 @@
 <template>@choice(field, "", "", isChosen = false)</template>
 }
 
-@* `kind` says what the text is: a `value`, a new `preset`, or only a `search` for a value to pick, which is never submitted *@
 @typed(field: CustomField, text: String, placeholder: String, kind: String = "value") = {
 @if(field.fieldType == CustomFieldType.Text) {
 <textarea rows="3" data-app-typed="@kind" aria-label="@{ field.name }" placeholder="@placeholder" maxlength="@{ Api.Constraints.MAX_TEXT_LENGTH }"@if(errors.contains(field.persistedId) && !text.isBlank) { class="error"}>@text</textarea>

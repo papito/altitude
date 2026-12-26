@@ -11,19 +11,11 @@ import altitude.core.models.AuditEventType
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
 
-/**
- * The audit log of account events. An event is written in the caller's transaction, so it commits or rolls back with the change
- * it records, and is logged only after commit. The table is append-only, so the service has no generic writes.
- */
 class AuditService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   private val dao: AuditEventDao = app.DAO.auditEvent
   private val txManager: TransactionManager = app.txManager
 
-  /**
-   * `actor` is None for a failed login, which names no account. Actor and target are snapshotted, since either may change or be
-   * deleted later.
-   */
   def record(
       event: AuditEventType,
       actor: Option[User],

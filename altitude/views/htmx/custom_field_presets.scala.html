@@ -1,7 +1,6 @@
 @import altitude.core.models.CustomFieldForm
 @import altitude.core.util.Util
 
-@* The values in use that become Presets, or only how many they are if there are too many (`unlisted`) *@
 @(rows: List[CustomFieldForm.Row], unlisted: Int)
 
 @for(row <- rows) {@includes.html.custom_field_preset(row)}

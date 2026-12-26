@@ -5,13 +5,10 @@ import altitude.core.routes.decorators.cachedForever
 import altitude.core.routes.decorators.revalidated
 
 class StaticController extends cask.Routes:
-  // Vendored libraries, fonts and the JS modules, under names that stay when their content changes
   @revalidated()
   @cask.staticResources("/static/")
   def staticFileRoutes() = "static"
 
-  // The stylesheet bundle, named by its content hash (`cssBundle` in build.mill). Only this build's name is served, whatever
-  // else the classpath holds under the prefix
   @cachedForever()
   @cask.get("/assets/:name")
   def assetRoutes(name: String): cask.Response.Raw =

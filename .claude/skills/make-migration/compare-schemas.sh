@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Compares a database upgraded by a version's scripts with a fresh one, on both engines, and fails if they differ.
-# The old schema is that of the merge base with BASE (origin/trunk). ROWS names a file of inserts to run before the scripts.
 set -euo pipefail
 
 [ $# -ge 2 ] || { echo "Usage: [BASE=<ref>] [ROWS=<file.sql>] $0 <version> <key>..." >&2; exit 2; }
@@ -16,7 +14,7 @@ container=make-migration-$$
 work=$(mktemp -d)
 trap 'docker rm -fv "$container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
-# One name, type or clause on a line, sorted, as an added column comes last in its table. A row stays whole.
+# ADD COLUMN puts a column last, so equal schemas can dump their columns in different orders
 normalize() {
   perl -ne 'next if /^\\/; unless (/^INSERT/) { s/--.*//; tr/(),;"/\n/ } print' |
     sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//' | { grep -v '^$' || true; } | LC_ALL=C sort
@@ -33,7 +31,7 @@ for engine in sqlite postgres; do
 done
 
 docker run -d --name "$container" -e POSTGRES_PASSWORD=scratch "$image" >/dev/null
-# Over TCP, as the server that sets the image up listens on the socket alone
+# Over TCP: the image's setup runs a temporary server that answers on the socket alone
 until docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -q; do sleep 1; done
 
 for kind in upgraded fresh; do

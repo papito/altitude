@@ -4,19 +4,12 @@
 
 @(summary: TriageSummary)
 
-@* The Triage summary: the items in triage, then a sentence for each Triage to-do in their order (TriageSummary.todos). A
-   count above zero is a search trigger for its Triage subset, named by its aria-label since its text is a bare number. The
-   counts are TriageService.triageSummary's. *@
-
 @count(n: Int) = @{ Util.count(n) }
 
 @items(n: Int) = @{ if (n == 1) "1 item" else s"${count(n)} items" }
 
-@* A to-do's sentence from its words: `none` alone at zero, else its count, linked, then `one` or `many`. `shows` ends the
-   link's name, as in "Show the 40 items in triage with no folder". *@
 @worded(subset: TriageSubset, n: Int, none: String, one: String, many: String, shows: String) = {@if(n == 0) {@none} else {<a href="#" data-app-search="click" data-app-search-subset="@{subset.apiValue}" aria-label="Show the @items(n) in triage @shows">@count(n)</a> @{if (n == 1) one else many}}}
 
-@* Each Triage to-do's words, by count; a new to-do is a case here *@
 @sentence(subset: TriageSubset, n: Int) = @{
   subset match {
     case TriageSubset.NoFolder =>

@@ -1,14 +1,9 @@
-/* The toolbar sticks under the results title, so its spacing is padding painted with the pane's background (its tint over
-   the page's) and the grid does not show through */
 #searchControl {
   position: sticky;
   top: var(--results-title-height, 0);
   z-index: 2;
-  /* The view band's top edge (pages/index.css) */
   anchor-name: --results-toolbar;
   padding: var(--space-6) var(--space-8);
-  /* The lead takes what the controls leave. Once the two no longer fit one row the controls wrap under it, still at the
-     right edge */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -16,8 +11,6 @@
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-/* The lead holds the total, then the actions on the center of what is left. Each is at least as wide as its content, up
-   to the bar: `min-width: auto` would let it wrap while the controls still could */
 #searchControl :is(.lead, .action-groups) {
   flex: 1 1 0;
   min-width: fit-content;
@@ -38,7 +31,6 @@
   gap: var(--space-6);
 }
 
-/* `hidden` keeps the group away until one of its buttons shows */
 #searchControl .triage-actions:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
@@ -46,8 +38,6 @@
   gap: var(--space-4) var(--space-8);
 }
 
-/* The line between the Triage actions and the Batch ops, in the middle of the space between them. It hangs outside the
-   Batch ops' box, whose left edge places their copy in the footer (includes/batch_ops.css) */
 #searchControl .triage-actions:not([hidden]) + .batch-ops {
   position: relative;
   margin-left: var(--space-9);
@@ -60,7 +50,6 @@
   border-left: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
 }
 
-/* Both solid, or the outlined one looks shorter. `.small` would replace their fills */
 #sortOutOfTriage {
   --button-fill: var(--success-color);
   color: var(--theme-on-primary);
@@ -75,8 +64,6 @@
   white-space: nowrap;
 }
 
-/* THE NARROW PANE. The body lists what the toolbar gives up (js/search-results/toolbar-steps.js). Hidden words stay in the
-   buttons' names, hidden as `.visually-hidden` hides them */
 body[data-toolbar-shrunk~="controls"] #searchControl .controls :is(.choice-menu-ctrl, .dialog-trigger-ctrl) > .action-button > :not(:first-child),
 body[data-toolbar-shrunk~="batch-ops"] .batch-ops .label,
 body[data-toolbar-shrunk~="lead"] #searchControl :is(.total, .triage-actions) .label,
@@ -108,10 +95,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   display: none;
 }
 
-/* Triage's row sticks under the toolbar, at the title's and the toolbar's heights together (--results-toolbar-bottom,
-   js/search-results/sticky-offsets.js): below the toolbar in the stack, above the grid and its group headers. As the
-   toolbar does, it paints the pane's background and takes padding at its sides, not a margin, so the grid does not show
-   through. The Triage summary or the Triage-only notice sits on its center */
 #triageRow {
   position: sticky;
   top: var(--results-toolbar-bottom, 0);
@@ -122,23 +105,18 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-/* The way to more results in the text's own color, as the summary's links: "Show all results (in new tab)" in the notice
-   and Triage's empty state, "Show triaged items" in Browse's */
 .triage-only-notice a,
 #emptyResults .more-results a {
   color: inherit;
   font-weight: var(--font-weight-semibold);
 }
 
-/* Results that find nothing: a row across the grid's columns, as a subgrid, so the ghost cells sit where cells would.
-   The message is laid over them, centered on their two rows, which puts it a cell's height down, in the upper third */
 #emptyResults {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: subgrid;
 }
 
-/* Two rows of ghost cells, those past them clipped, fading out from the message */
 #emptyResults .ghost-cells {
   grid-area: 1 / 1 / 2 / -1;
   display: grid;
@@ -149,7 +127,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   mask-image: radial-gradient(closest-side, var(--shadow-color) 30%, transparent);
 }
 
-/* A cell's box and margin, outlined only */
 #emptyResults .ghost-cells div {
   width: var(--cell-box);
   height: var(--cell-box);
@@ -158,10 +135,8 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   border-radius: var(--radius);
 }
 
-/* The icon and the headline faint, in the empty state's size, with no text shadow, which would make them stand out; the
-   link's line below them at the body's. The ghost cells' mask paints them as a layer above what is not positioned, where
-   they would take the link's pointer, so the message is positioned and, later in the tree, paints and is hit above them */
 #emptyResults .message {
+  /* The ghost cells' mask makes them paint above an unpositioned message and take its link's clicks */
   position: relative;
   grid-area: 1 / 1 / 2 / -1;
   place-self: center;
@@ -180,7 +155,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   font-size: 1.4em;
 }
 
-/* The eye of an External folder, as faint as the folder */
 #emptyResults .message .external-icon::after {
   color: hsl(from var(--info-color) h s l / 0.5);
 }
@@ -209,8 +183,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   white-space: nowrap;
 }
 
-/* The "Total:" and "Triage" labels are eyebrows before what they name; tabular digits keep the count's width steady as
-   assets leave the grid */
 #searchControl :is(.total, .triage-actions) strong {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
@@ -225,25 +197,20 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   font-variant-numeric: tabular-nums;
 }
 
-/* In map layout the fragment is a column that hands the map everything under the controls */
 [data-app-fragment="search-results"].map-layout {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
-/* What follows the count: the "Map area" chip, the crowded-pin panel's bbox scope, and Select all */
 #searchControl .total button {
   margin-left: var(--space-5);
 }
 
-/* Select all with nothing left to select keeps its place, so the actions after it do not move as it comes and goes */
 #searchControl .total .invisible {
   visibility: hidden;
 }
 
-/* Direct children only: a descendant selector would also match the View control's popover panel, and this ID selector
-   outranks `.context-menu:popover-open`, so the closed panel would stay on screen. The layout toggle keeps its flex row */
 #searchControl .controls > div:not(.toggle-group) {
   display: grid;
   place-items: center;
@@ -253,7 +220,7 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   margin: var(--space-2);
   border: var(--border-hairline);
   border-radius: var(--radius);
-  border-color: rgb(from var(--theme-neutral-3) r g b / 40%);
+  border-color: hsl(from var(--theme-neutral-3) h s l / 40%);
   box-shadow: var(--soft-shadow);
   touch-action: none;
 }
@@ -263,13 +230,10 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   cursor: pointer;
 }
 
-/* Hidden until a field is shown: the grid carries a `show-<field>` class per visible field, so these rules reach every
-   cell, loaded or not. At the top of its place in the cell, which centers the thumbnail: a strip with fewer rows than its
-   neighbor's, as one with no folder path, starts level with it */
 #assets .cell .metadata {
   display: none;
   align-self: start;
-  background-color: rgb(from var(--theme-secondary) r g b / 40%);
+  background-color: hsl(from var(--theme-secondary) h s l / 40%);
   width: 100%;
   padding-top: var(--space-3);
   padding-bottom: var(--space-3);
@@ -280,29 +244,22 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   color: var(--theme-neutral-4);
 }
 
-/* Shrink-wrapped and centered by the cell's grid, so its box is exactly the rendered thumbnail, which a box selection
-   hit-tests against */
 #assets .drag-drop {
   position: relative;
   cursor: pointer;
 }
 
-/* A value of the Fields tab is held over this thumbnail, or over one of the selected ones: then it is for them all */
 #assets .drag-drop.drop-target,
 #assets.takes-value .drag-drop.selected {
   outline: var(--space-1) solid var(--theme-primary);
   background: none;
 }
 
-/* The box-selection rectangle; Viselect places it in a container of its own, so only its look is styled here */
 .selection-area {
   border: var(--border-hairline) var(--theme-neutral-3);
   pointer-events: none;
 }
 
-/* A selected cell's check and an excluded cell's minus, one disc in one place: ::before is the disc, ::after the sign,
-   drawn in --theme-on-primary through a mask, since a data URI cannot read a token but a mask's fill can be one. The
-   minus has a contrast of 4.9:1 on its disc in the light theme and 9.5:1 in the dark one */
 #assets .cell :is(.selected, .excluded) .checkmark::before,
 #assets .cell :is(.selected, .excluded) .checkmark::after {
   content: '';
@@ -341,9 +298,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 11h14v2H5z'/%3E%3C/svg%3E");
 }
 
-/* A field shown opens every cell's strip, but for the TODO, folder path and Location rows, which open only the strips with
-   such a row to show: an asset with no Triage to-do has none, one in no folder or Location has a `hidden` one, and their
-   strips would be left empty */
 #assets:is(.show-fileName, .show-originalCreatedAt, .show-importedAt, .show-dimensions, .show-duration, .show-fileSize) .cell .metadata,
 #assets.show-triageTodos .cell .metadata:has(> .triageTodos),
 #assets.show-folderPath .cell .metadata:has(> .folderPath:not([hidden])),
@@ -361,8 +315,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   display: block;
 }
 
-/* The folder path row (includes/folder_path_row): the icon where the other rows have a label, then the path. The row of an
-   asset in no folder is `hidden` and stays so */
 #assets.show-folderPath .metadata > .folderPath:not([hidden]) {
   display: flex;
   align-items: baseline;
@@ -373,32 +325,26 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   color: var(--theme-neutral-3);
 }
 
-/* A margin, not the folder path row's flex gap: the ellipsis cuts only a block's text. The folder glyph's width, so both
-   rows' text starts level */
 #assets .location > i {
   width: 1em;
+  /* Not a flex row's gap: `text-overflow` does not cut the text of a flex container */
   margin-right: var(--space-2);
   text-align: center;
 }
 
-/* The eye reaches past the folder, over the gap: the path starts as far from it as from a plain folder */
 #assets .folderPath > .external-icon {
   margin-right: var(--space-2);
 }
 
-/* The path as it is seen. `pre` keeps the space before the separator the folder's name opens with, which a flex item would
-   lose. It is neither selected nor copied: the row has the same text for that. Its own baseline keeps the icon in line under
-   a top-level folder too, whose `.ancestors` are empty and have none */
 #assets .folderPath > .path {
   display: flex;
   align-items: baseline;
   min-width: 0;
+  /* `nowrap` would drop the space that opens the name, as at the start of any flex item */
   white-space: pre;
   user-select: none;
 }
 
-/* The folders above take the labels' color, as the search panel's options set them back, and shrink to nothing before the
-   folder's own name is cut, which is only once it does not fit the row alone */
 #assets .cell .folderPath .ancestors,
 #assets .cell .folderPath .name {
   overflow: hidden;
@@ -412,19 +358,12 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   color: var(--theme-neutral-4);
 }
 
-/* The TODO row (includes/todo_row), first in a Triage cell's strip: a badge per Triage to-do, with no label, from the
-   left edge the other rows' labels start at. A flex row that wraps its badges, where every other row is one ellipsized
-   line; each badge keeps its name on one line (the rows' nowrap) */
 #assets.show-triageTodos .metadata > .triageTodos {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-/* A Triage to-do's badge: its color at 18% behind its name in the color itself, darker in the light theme and lighter in
-   the dark one by its HSL lightness steps, since the plain color reads 3.0 to 3.6:1 over the tint, the strip and
-   Triage's stripes. HSL keeps the color's hue and stays in sRGB, so no step clips it. A static badge, not a chip: a
-   badge's radius, and none of the labels' tracking */
 #assets .cell .metadata .todo-badge {
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-small);
@@ -433,12 +372,8 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   background-color: hsl(from var(--todo-color) h s l / 0.18);
 }
 
-/* Each Triage to-do's color, scoped to its badges, and the two steps its name takes, in whole points of HSL lightness:
-   each the least that keeps the name at 4.6:1 or more in its theme, a margin over AA's 4.5:1 that
-   covers what the browser's rounding of blended colors moves a ratio (about 0.04). They are measured against
-   the fill composited over the strip (--theme-secondary at 40%) on each of Triage's stripes (--theme-accent at 0.14 and
-   0.11 over --theme-neutral-2), so a change to any of those colors or the to-do's own is measured again. The steps are
-   written here alone */
+/* Each step is the least that keeps the name at 4.6:1, just over WCAG AA's 4.5:1, on the badge's tint over the cell's
+   strip and Triage's stripes. Measure again when any of those colors changes */
 #assets .todo-badge[data-triage-todo="noFolder"] {
   --todo-color: var(--info-color);
   --todo-step-light: 6;
@@ -482,26 +417,17 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   --cell-box: calc(var(--preview-box) + 10px);
   padding: 0 var(--space-5) var(--space-5);
   display: grid;
-  /* As many columns as fit, the remainder split between the edges, so the grid stays centered. Cells fill from the
-     left, so a group's short last row lines up under the rest; auto-fill keeps a short result's empty columns, so the
-     left edge does not move with the count */
   grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-2) * 2));
   justify-content: center;
-  /* Keeps the date headers' z-index inside the grid, so the drag stand-in and other overlays still paint above them */
   isolation: isolate;
-  /* The page window folds and reloads pages off screen and corrects the scroll position itself, so the browser's
-     anchoring must not correct it a second time */
+  /* The script corrects the scroll position as pages fold; the browser's scroll anchoring would correct it twice */
   overflow-anchor: none;
 }
 
-/* A folded page: a full row of about the page's height */
 #assets .page-spacer {
   grid-column: 1 / -1;
 }
 
-/* A group header spans a row of the grid and sticks below the results title, the toolbar and, in Triage, Triage's row.
-   Every header sticks at the same offset, so the next one paints over the previous as it arrives, which reads as a
-   replacement only because the background is opaque */
 #assets .result-group {
   grid-column: 1 / -1;
   position: sticky;
@@ -516,19 +442,14 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-/* The gap between groups hangs off the header rather than the cells above it, so the first group starts flush against
-   what sticks above it, and a group continued onto the next page, which repeats no header, gains no gap in its
-   middle */
 #assets .result-group:not(:first-child) {
   margin-top: var(--space-7);
 }
 
-/* No gap between the weaker matches' header and the first group under it */
 #assets .weaker-matches + .result-group {
   margin-top: 0;
 }
 
-/* A Location group's category, dimmed before the › */
 #assets .result-group .category {
   color: var(--theme-neutral-3);
   font-weight: normal;
@@ -540,7 +461,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   font-size: var(--font-size-small);
 }
 
-/* Selects the group's loaded cells as a set */
 #assets .result-group .group-checkmark {
   width: var(--marker-size-small);
   height: var(--marker-size-small);
@@ -564,7 +484,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   color: var(--theme-neutral-3);
 }
 
-/* The play badge of an asset that plays (a Video, an animated GIF) */
 #assets .cell .drag-drop .play-badge {
   position: absolute;
   top: 50%;
@@ -581,8 +500,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   pointer-events: none;
 }
 
-/* The badge of an External asset, in the one corner the other markers leave. Its ground is solid, so the eye reads over a light
-   picture and over a dark one. It takes no pointer: a click there is one on the image */
 #assets .cell .external-badge {
   position: absolute;
   top: var(--space-4);
@@ -599,7 +516,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   box-shadow: var(--drop-shadow);
 }
 
-/* The badge of a Stack's primary, on the same ground, beside the eye of an External asset where the cell has both */
 #assets .cell .stack-badge:not([hidden]) {
   position: absolute;
   top: var(--space-4);
@@ -622,8 +538,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   left: calc(var(--space-4) + var(--marker-size) + var(--space-2));
 }
 
-/* Over the grey tile of a Preview that is still to be made, in place of the play badge. It is not scoped to `#assets`, as the
-   stand-in of a dragged thumbnail is outside it. It takes no pointer: a click there is one on the image */
 .preview-pending {
   display: none;
 }
@@ -665,14 +579,10 @@ img[data-app-image-failed] + .preview-pending {
   background-color: var(--warning-background-color);
 }
 
-/* Every asset in the Triage view is triaged, so the "TRIAGE" marker says nothing there, and the TODO row's No Date Taken
-   says what "NO DATE" would */
 #content.triage #assets .cell .drag-drop :is(.triage-marker, .no-date-marker) {
   display: none;
 }
 
-/* Hidden while the cell is dragged and while its move is in flight, or the badge blinks back on a successful drop. The
-   check is hidden by the drag alone */
 #assets .cell .drag-drop.dragging .checkmark,
 #assets .cell.move-pending .drag-drop.excluded .checkmark,
 #assets .cell .drag-drop.dragging .triage-marker,

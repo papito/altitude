@@ -3,7 +3,6 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `location_asset` link table. Like [[AlbumAssetRow]]: no model, read only as a search filter. */
 case class LocationAssetRow[T[_]](
     repositoryId: T[String],
     locationId: T[String],

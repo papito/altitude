@@ -3,10 +3,6 @@ const FORMATS = {
     datetime: { dateStyle: "medium", timeStyle: "short" },
 }
 
-/**
- * Rewrites a server-rendered `<time datetime>` (UTC text) in the viewer's zone and locale, per
- * `data-app-time-style`. A `datetime` the browser cannot parse keeps the UTC text.
- */
 export function localTime() {
     return {
         init() {

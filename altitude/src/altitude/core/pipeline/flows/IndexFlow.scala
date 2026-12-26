@@ -16,6 +16,5 @@ object IndexFlow:
     stage("Indexing", parallelism = 1) {
       dataAsset =>
         debugInfo(s"\tPersisting and indexing asset ${dataAsset.asset.fileName}")
-        // The same content imported twice at once is a DuplicateException here, from the checksum's unique index
         Left(dataAsset.copy(asset = app.service.intake.persistAndIndex(dataAsset.asset)))
     }

@@ -4,10 +4,6 @@
 
 @(people: List[Person], suggested: List[Person] = Nil)
 
-@* The options of a Face's Change combobox. `data-person-named` decides whether a pick merges into the Person or moves the
-   Face alone. Asked with a Face, the Suggested group (people with the nearest Faces, closest first) comes first and its
-   people are left out of the list after it, so a Person is one option. *@
-
 @option(person: Person, isSuggested: Boolean) = {
     <li role="option"
         data-person-id="@{person.persistedId}"

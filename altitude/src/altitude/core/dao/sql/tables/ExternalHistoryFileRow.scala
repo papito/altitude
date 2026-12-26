@@ -3,7 +3,6 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `external_history_file` table: the files of each entry of the External folder history. `params` is JSON text. */
 case class ExternalHistoryFileRow[T[_]](
     id: T[String],
     repositoryId: T[String],

@@ -9,10 +9,6 @@
 
 @(history: ImportHistory, shown: Int)
 
-@* The Import history: the Imports in progress pinned above the earlier ones, the newest first in each. The page reads it
-   again by `data-app-view-url` when an Import opens or closes and when the status feed reconnects; each `<details>` is
-   `hx-preserve`, so an expanded Import keeps its filter and files across that. *@
-
 @historyUrl(number: Int) = @{ Urls.withQuery(Urls.Import.history(), "shown" -> number.toString) }
 @sizes = @{ Const.ImportHistory }
 @count(n: Int) = @{ Util.count(n) }

@@ -1,4 +1,3 @@
-/* The editor needs room for the map: widen the general modal for this dialog only */
 #modalContent:has(.location-editor) {
   --modal-content-width: 45rem;
 }
@@ -29,7 +28,6 @@
   align-items: center;
 }
 
-/* Place-name results: one button per place, like a menu's actions */
 #locationGeocodeResults {
   display: grid;
 }

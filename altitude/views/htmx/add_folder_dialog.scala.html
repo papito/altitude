@@ -1,21 +1,10 @@
 @import altitude.core.Api
 @import altitude.core.Urls
 
-@* The dialog that adds folders in the folder `parentId`. It opens with the field of one name, and the link under that brings the
-   additional ones, by which several folders are added at once, all or none. Its title says "Add folders" from then on; its
-   main action reads "Add" with one field or several.
-
-   A validation response replaces this form, keeping its values and errors. `formJson` is the form as it was sent, so it says
-   whether that had the additional fields: all of them then come back, filled or not. The focus goes to the first refused name.
-
-   While an add is out the link and the band's buttons are disabled (`hx-disable`), since the answer would replace the fields
-   that the link brings and what was typed in them. Return submits nothing more (`hx-sync`): htmx would otherwise queue it, and
-   send it once the add had failed. *@
 @(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), parentId: String, fromTriage: Boolean = false)
 
 @hasAdditional = @{ Api.Field.Folder.ADDITIONAL_NAMES.exists(formJson.value.contains) }
 
-@* The title of the dialog with one field and with several *@
 @oneTitle = @{ "Add folder" }
 @severalTitle = @{ "Add folders" }
 
@@ -23,8 +12,6 @@
   (Api.Field.Folder.NAME :: Api.Field.Folder.ADDITIONAL_NAMES).find(fieldErrors.contains).getOrElse(Api.Field.Folder.NAME)
 }
 
-@* The field of one name, and its error under it. Every field keeps a placeholder: the styles and the component tell an
-   empty one by `:placeholder-shown` *@
 @nameField(field: String, label: String) = {
         <div class="name">
             <input type="text"
@@ -43,8 +30,6 @@
         </div>
 }
 
-@* What comes with the additional fields: in the form from the start where it was sent with them, else once the link brings it.
-   Until then it is no part of the form, which sends none of those fields *@
 @withAdditional(part: Html) = {
     @if(hasAdditional) { @part } else { <template x-if="hasAdditional">@part</template> }
 }
@@ -77,7 +62,6 @@
 
         <input type="hidden" name="@{ Api.Field.Folder.PARENT_ID }" value="@{ parentId }">
         @includes.html.view_field(fromTriage)
-        @* A parent that is no folder of the repository cannot be fixed in the form, so its error shows once, under the names *@
         @for(why <- fieldErrors.get(Api.Field.Folder.PARENT_ID)) {<div class="error">@why</div>}
 
         @if(!hasAdditional) {

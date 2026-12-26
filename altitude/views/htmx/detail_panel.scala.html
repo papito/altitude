@@ -10,10 +10,6 @@
 @import altitude.core.models.DetailPanelData
 @import altitude.core.service.AssetRules
 
-@* The Detail panel's sections, from one read of the asset (AssetService.detailOf). The client replaces Dimensions with the
-   shown element's size, since the browser turns an image upright by its EXIF orientation. Links open in a new tab so Asset
-   detail stays open; a plain click on the Curation row opens Curation over it instead. The Curation row follows the Curate
-   Permissions, as every way into Curation does. The Stack row's actions are js/search-results/detail-stack.js's. *@
 @(detail: DetailPanelData)
 
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }

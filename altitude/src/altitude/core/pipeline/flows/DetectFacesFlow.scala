@@ -11,11 +11,6 @@ import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
 import altitude.core.pipeline.PipelineUtils.stage
 
-/**
- * Finds the asset's faces, several assets at once: no database is touched until `RecognizeFacesFlow`. An asset that is refreshed
- * and keeps its Faces passes through, and so does any asset of a Library with People off, unmarked (`Asset.isFaceScanned`), for
- * `FaceScanService` to find once People is on.
- */
 object DetectFacesFlow:
   def apply(app: Altitude): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     given ExecutionContext = app.importDispatcher

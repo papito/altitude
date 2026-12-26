@@ -17,7 +17,6 @@ import altitude.core.routes.decorators.requirePermission
 class FolderActionController extends BaseController:
   private val prefix = "htmx/folder"
 
-  /** The explorer requests the dialog with its view, which the form carries back to the add: Triage's adds a Triaged folder */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-folder")
@@ -40,7 +39,6 @@ class FolderActionController extends BaseController:
         ))
     }
 
-  /** The Delete confirmation warns of the Watch folders that sort files into the folder or below it */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/delete-folder")
@@ -55,12 +53,6 @@ class FolderActionController extends BaseController:
           watchFolders = App.altitude.service.watchFolder.targeting(folder.persistedId)))
     }
 
-  /**
-   * The Move to folder dialog in its form of picked assets; over a whole search `BatchController.confirmDialog` answers it. It
-   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]), and never
-   * an External folder, which nothing is moved into. Its form carries the view back to the move: a new folder made in Triage is a
-   * Triaged folder.
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/move-to-folder")
@@ -78,12 +70,6 @@ class FolderActionController extends BaseController:
   def showFoldersTab(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.folders())
 
-  /**
-   * Adds the folder the form names, or with its additional fields several, all or none (`FolderForm.addedAll`). A parent that is
-   * no folder of the repository, one in the Trash, or one of an External folder is a form error, as a refused name is, not a 404
-   * or 409. The folders are Triaged folders when the form's view is Triage's. In any other view a name a Triaged folder holds
-   * there adds nothing and takes that folder into Browse, which the success detail says (`FolderForm.adoptedNames`).
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Folder.add.path)
@@ -99,14 +85,12 @@ class FolderActionController extends BaseController:
           val payload = htmx.html.add_folder_dialog(
             fieldErrors = errors,
             formJson = form,
-            // The form names its parent, but for a request that no page made
             parentId = fieldText(form, Api.Field.Folder.PARENT_ID),
             fromTriage = fromTriage
           )
           dialogFormValidationResponse(payload)
     }
 
-  /** The root folder and a folder of an External folder are a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Folder.rename.path)
@@ -131,10 +115,6 @@ class FolderActionController extends BaseController:
       }
     }
 
-  /**
-   * Answers JSON with the Undo of the move. A destination that is not the repository's is a 400, not a 404. A folder of an
-   * External folder at either end is a 409.
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/move")
@@ -150,7 +130,6 @@ class FolderActionController extends BaseController:
           cask.Response(FolderForm.nameTaken(ex), 409, Seq(("Content-Type", "text/html")))
     }
 
-  /** The root folder and a folder of an External folder are a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(Urls.Folder.delete.path)

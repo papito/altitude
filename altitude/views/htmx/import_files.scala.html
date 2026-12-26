@@ -5,16 +5,11 @@
 
 @(listed: ImportFiles, shown: Int)
 
-@* The Import files of an expanded Import in the Import history. An imported file links to its asset in a new tab, since
-   leaving the page ends an upload. The root's `data-app-view-url` is the view shown and a control's `data-app-view` the one
-   it asks for; js/import-status.js reads the view again as the Import changes. *@
-
 @importId = @{ listed.anImport.persistedId }
 @import altitude.core.util.Util
 @sizes = @{ Const.ImportHistory }
 @count(n: Int) = @{ Util.count(n) }
 
-@* The URL of the Import's first `number` files, those of one outcome when one is given *@
 @view(outcome: Option[ImportOutcome], number: Int) = @{
     Urls.withQuery(Urls.Import.files(importId), (outcome.toList.map("outcome" -> _.dbValue) :+ ("shown" -> number.toString))*)
 }
@@ -33,6 +28,7 @@
         @for(file <- listed.files) {
         <li class="@file.outcome.dbValue">
             <span class="path">@file.relPath</span>
+            @* A new tab, as leaving the page would abort a running upload *@
             <span class="outcome">@((file.outcome, file.assetId)) match {
                 case (ImportOutcome.Imported, Some(assetId)) => {<a href="@Urls.Page.asset(assetId)" target="_blank" rel="noopener">@file.outcome.label <i class="fas fa-external-link-alt" aria-hidden="true"></i><span class="visually-hidden"> (opens in a new tab)</span></a>}
                 case _ => {@file.outcome.label}

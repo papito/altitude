@@ -43,60 +43,36 @@ object FaceDetectionService:
 
   val faceDetectionBoxPx = 80
 
-  /** `debug/` under the root, which the service empties as it starts and writes debug images into, where face debug is on */
   def debugDir(config: Config): Option[Path] =
     Option.when(config.getBoolean(Const.Conf.FACE_DEBUG_ENABLED))(Path.of(Environment.ROOT_PATH, "debug"))
 
-  /** Dimensionality of the ArcFace (w600k_r50) embedding vector. */
   val EMBEDDING_DIMENSIONS = 512
 
-  /**
-   * An ArcFace embedding: the L2-normalized features, compared by cosine distance, and the raw output's norm. Under the ArcFace
-   * loss the norm tracks how recognizable the face was (AdaFace, Kim et al. 2022, uses it as a quality proxy), so it is the
-   * Face's quality. It drops with occlusion and heavy blur but not with slight blur or low resolution, and sharp faces differ by
-   * identity. Blur counts relative to the face: the 112 px alignment hides any that is small against a large one.
-   */
   case class Embedding(features: Array[Float], norm: Float)
 
-  /**
-   * The ArcFace 112x112 reference landmarks, the destination of the 5-point alignment warp. The base coordinates assume a 96-wide
-   * region; the +8 x-offset centers it in the 112 canvas, as w600k_r50 was trained.
-   */
   val ARCFACE_REF_LANDMARKS_112: Array[Point] = Array(
-    new Point(38.2946 + 8.0, 51.6963), // left eye (in image)
-    new Point(73.5318 + 8.0, 51.5014), // right eye (in image)
-    new Point(56.0252 + 8.0, 71.7366), // nose tip
-    new Point(41.5493 + 8.0, 92.3655), // left mouth corner (in image)
-    new Point(70.7299 + 8.0, 92.2041) // right mouth corner (in image)
+    new Point(38.2946 + 8.0, 51.6963),
+    new Point(73.5318 + 8.0, 51.5014),
+    new Point(56.0252 + 8.0, 71.7366),
+    new Point(41.5493 + 8.0, 92.3655),
+    new Point(70.7299 + 8.0, 92.2041)
   )
 
-  /**
-   * The face mesh's outputs that are read: the landmarks, then the logit of a face being in the region. An `ArrayList`, as
-   * OpenCV's binding reads the names by that class's methods and crashes the JVM on any other list.
-   */
+  // OpenCV's binding crashes the JVM on any list but an `ArrayList`
   private val FACE_MESH_OUTPUTS = new java.util.ArrayList(java.util.List.of("Identity", "Identity_1"))
 
-  /** Farther than any landmark can be from its place on the 112 px template, so that none counts as an outlier */
+  // OpenCV's default of 3 px drops landmarks of most faces as outliers, and the fit is to use all of them
   private val NO_OUTLIERS_PX = 1e6
 
-  /**
-   * The 5 landmarks of a YuNet detection row (columns 0-3 bbox, 4-13 landmarks, 14 confidence), in the reference's order. YuNet
-   * names them from the subject's side (right eye first), which is left to right in the image.
-   */
   def extractLandmarksFromDetection(detection: Mat): Array[Point] =
     Array(
-      new Point(detection.get(0, 4)(0), detection.get(0, 5)(0)), // left eye (in image)
-      new Point(detection.get(0, 6)(0), detection.get(0, 7)(0)), // right eye (in image)
-      new Point(detection.get(0, 8)(0), detection.get(0, 9)(0)), // nose tip
-      new Point(detection.get(0, 10)(0), detection.get(0, 11)(0)), // left mouth corner (in image)
-      new Point(detection.get(0, 12)(0), detection.get(0, 13)(0)) // right mouth corner (in image)
+      new Point(detection.get(0, 4)(0), detection.get(0, 5)(0)),
+      new Point(detection.get(0, 6)(0), detection.get(0, 7)(0)),
+      new Point(detection.get(0, 8)(0), detection.get(0, 9)(0)),
+      new Point(detection.get(0, 10)(0), detection.get(0, 11)(0)),
+      new Point(detection.get(0, 12)(0), detection.get(0, 13)(0))
     )
 
-  /**
-   * The 2x3 similarity transform (rotation, uniform scale, translation) from `src` to `dst`, for [[Imgproc.warpAffine]]: a
-   * least-squares fit to all the points, as in ArcFace's training. With OpenCV's default threshold of 3 px, most faces would lose
-   * landmarks as outliers, since few are shaped and turned like the template.
-   */
   def estimateSimilarityTransform(src: Array[Point], dst: Array[Point]): Mat =
     require(src.length == dst.length && src.length >= 2, "Need at least 2 matching point pairs")
 
@@ -116,7 +92,6 @@ object FaceDetectionService:
       inliers.release()
     }
 
-  /** A YuNet detection row as a [[Rect]], clamped to the image, since a detected face can extend past its edge */
   def faceDetectToRect(detectedFace: Mat, imageWidth: Int, imageHeight: Int): Rect =
     val origX = detectedFace.get(0, 0)(0).toInt
     val origY = detectedFace.get(0, 1)(0).toInt
@@ -130,12 +105,6 @@ object FaceDetectionService:
 
     new Rect(x, y, Math.max(0, w), Math.max(0, h))
 
-  /**
-   * Writes face detection debug images into the existing `debugDir`: `{baseName}-annotated.jpg`, the image with every detection's
-   * box, landmarks, quality, score and eye openness, and per face `{baseName}-{N}-q{quality}-aligned.png`, the exact ArcFace
-   * input, so a quality can be read against its crop when calibrating the quality thresholds. `faceData` holds (Face, detection
-   * row, aligned crop) per face.
-   */
   def dumpDebugArtifacts(
       imageMat: Mat,
       faceData: List[(Face, Mat, Mat)],
@@ -167,10 +136,7 @@ object FaceDetectionService:
 
 class FaceDetectionService(app: Altitude):
 
-  /**
-   * The org.opencv API is used, but its native library is loaded through org.bytedeco: the usual
-   * `System.loadLibrary(Core.NATIVE_LIBRARY_NAME)` does not work here. https://stackoverflow.com/a/58064096/53687
-   */
+  // Not OpenCV's own `System.loadLibrary(Core.NATIVE_LIBRARY_NAME)`, which does not work with the Bytedeco natives
   Loader.load(classOf[opencv_java])
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -183,45 +149,29 @@ class FaceDetectionService(app: Altitude):
       logger.debug(s"Cleared debug directory: $dir")
   }
 
-  // Model files, in place before any service is built (`Altitude.models`); OpenCV reads them by their path
   private val YUNET_MODEL_PATH = app.models.path(ModelFile.YuNet).toString
   private val ARCFACE_MODEL_PATH = app.models.path(ModelFile.ArcFace).toString
   private val FACE_MESH_MODEL_PATH = app.models.path(ModelFile.FaceMesh).toString
 
-  /**
-   * ArcFace (InsightFace w600k_r50) nets, `ImportParallelism.ARCFACE_NETS` of them, shared by every thread that detects faces. A
-   * Net's forward-pass buffers are not thread-safe, so a borrower has it to itself, and one per thread is too costly: about 370
-   * MB resident with Winograd off (a convolution algorithm, not a model change), about 780 MB with it on.
-   *
-   * Measured on 24-megapixel JPEGs, 12 threads on 24 cores: a forward pass takes 40 to 52 ms; one net tops out at about 24
-   * embeddings a second, twelve at about 38. Each face borrows again, so on 20-face photos with every thread busy a borrow waits
-   * about 400 ms and a photo holds its thread and decoded image for about 9 s. A second net cuts import wall time about 3% on
-   * photos of three faces and 7% on twenty, for roughly 350 MB. A borrow never nests another, so it cannot deadlock.
-   */
   private val arcFaceNets: NetPool[Net] = new NetPool[Net](
     ImportParallelism.ARCFACE_NETS,
     () => {
       logger.debug("Loading an ArcFace net")
       val net = readNetFromONNX(ARCFACE_MODEL_PATH)
+      // OpenCV's Winograd convolution doubles the memory a net keeps, from about 370 to 780 MB
       net.enableWinograd(false)
       net
     })
 
-  /**
-   * One YuNet detector per thread: its native object holds mutable state and must not be shared, and at about 70 MB it is cheap
-   * to copy. The score and NMS thresholds are Settings, set before each detection, so a saved value applies to the next one.
-   */
   private val yuNetLocal: ThreadLocal[FaceDetectorYN] =
     ThreadLocal.withInitial(() => FaceDetectorYN.create(YUNET_MODEL_PATH, "", new Size()))
 
-  /** One face mesh net per thread, as a Net's forward-pass buffers are not thread-safe */
   private val faceMeshLocal: ThreadLocal[Net] = ThreadLocal.withInitial {
     () =>
       logger.debug("Loading a face mesh net")
       readNetFromONNX(FACE_MESH_MODEL_PATH)
   }
 
-  /** The YuNet detections in an image, one row each, with the context Library's detection Settings as they stand now */
   def detectFacesWithYunet(image: Mat): List[Mat] = detectFacesWithYunet(image, app.settings.library)
 
   private def detectFacesWithYunet(image: Mat, settings: LibrarySettings): List[Mat] =
@@ -262,7 +212,6 @@ class FaceDetectionService(app: Altitude):
     val ret: List[Option[Mat]] = (for (idx <- 0 until numOfFaces) yield {
       val detection = detectionResults.row(idx)
 
-      // Rescale the bbox and landmark columns (0-13) to the original image; column 14 is the confidence
       if scaleFactor < 1.0 then
         for (col <- 0 until (detection.cols() - 1)) {
           val originalValue = detection.get(0, col)(0)
@@ -275,36 +224,24 @@ class FaceDetectionService(app: Altitude):
         logger.warn(s"Face region too small (${detectionRect.width}x${detectionRect.height} px)")
         None
       else
-        // Clone the row so detectionResults can be released independently
         Option(detection.clone())
     }).toList
 
     detectionResults.release()
     ret.flatten
 
-  /**
-   * Extracts faces, each with its display crop, from encoded image bytes; with a `fileName` and face debug on, debug images go to
-   * `debug/` under the root
-   */
   def extractFaces(data: Array[Byte], fileName: Option[String] = None): List[(Face, Array[Byte])] =
     val imageMat: Mat = matFromBytes(data)
     try extractFaces(imageMat, fileName, measuresEyes = true)
     finally imageMat.release()
 
-  /**
-   * Extract faces from a decoded BGR image. The caller keeps ownership of the image. `measuresEyes` is false for a Sampled frame
-   * of a Video: its Faces are clustered into one, which no single frame's eyes describe.
-   */
   def extractFaces(imageMat: Mat, fileName: Option[String], measuresEyes: Boolean): List[(Face, Array[Byte])] =
-    // One snapshot per extraction: the detection and the two quality tiers (on the embedding norm: at least enroll to start a
-    // Person, at least keep to be stored at all) read the same Settings
     val settings = app.settings.library
     val results: List[Mat] = detectFacesWithYunet(imageMat, settings)
 
     val enrollThreshold = settings.faceQualityEnrollThreshold
     val keepThreshold = settings.faceQualityKeepThreshold
 
-    // Accumulate both the public result and the intermediate Mats needed for debug output in one pass
     case class FaceEntry(face: Face, displayCrop: Array[Byte], detectionRow: Mat, alignedColor: Mat)
 
     val entries: List[FaceEntry] = results.map {
@@ -346,15 +283,10 @@ class FaceDetectionService(app: Altitude):
         e.detectionRow.release()
     }
 
-    // Dropped after the debug dump, so a face below the floor can still be looked at when calibrating the thresholds
     val (kept, dropped) = entries.partition(_.face.quality >= keepThreshold)
     dropped.foreach(e => logger.trace(s"Dropped below the quality floor $keepThreshold: ${e.face}"))
     kept.map(e => (e.face, e.displayCrop))
 
-  /**
-   * The eye openness of a detected face (`EyeOpenness`), by two passes of the face mesh. None where the mesh finds no face, the
-   * eyes are too small, the face is turned away, or a pass fails (logged at WARN). The Face is kept without it.
-   */
   private def eyeOpenness(image: Mat, detection: Mat): Option[Double] =
     val points = FaceDetectionService.extractLandmarksFromDetection(detection)
     val box = FaceDetectionService.faceDetectToRect(detection, image.cols(), image.rows())
@@ -369,7 +301,6 @@ class FaceDetectionService(app: Altitude):
         logger.warn("The face mesh could not read a face. The Face is kept with no eye openness", e)
         None
 
-  /** The mesh's landmarks of the face in the region, in the image's pixels; None where it sees no face there */
   private def faceLandmarks(image: Mat, region: EyeOpenness.Region): Option[IndexedSeq[Point]] =
     val crop = EyeOpenness.crop(image, region)
     val outputs = new java.util.ArrayList[Mat]()
@@ -377,7 +308,6 @@ class FaceDetectionService(app: Altitude):
     try
       if crop.image.channels() == 1 then Imgproc.cvtColor(crop.image, crop.image, Imgproc.COLOR_GRAY2BGR)
       val side = EyeOpenness.INPUT_SIZE
-      // The mesh takes RGB from 0 to 1
       blob = blobFromImage(crop.image, 1.0 / 255, new Size(side, side), Scalar.all(0), true, false)
       val net = faceMeshLocal.get()
       net.setInput(blob)
@@ -390,7 +320,6 @@ class FaceDetectionService(app: Altitude):
       if blob != null then blob.release()
       outputs.forEach(_.release())
 
-  /** The values of a net's output, whatever its shape */
   private def floatsOf(output: Mat, count: Int): Array[Float] =
     val row = output.reshape(1, 1)
     try
@@ -400,7 +329,6 @@ class FaceDetectionService(app: Altitude):
       values
     finally row.release()
 
-  /** The face warped by its 5 landmarks onto the ArcFace 112x112 reference template, the crop the embedding model expects */
   def alignCropFaceFromDetection(image: Mat, detection: Mat): Mat =
     val srcLandmarks = FaceDetectionService.extractLandmarksFromDetection(detection)
     val dstLandmarks = FaceDetectionService.ARCFACE_REF_LANDMARKS_112
@@ -420,17 +348,13 @@ class FaceDetectionService(app: Altitude):
     transformMatrix.release()
     aligned
 
-  /**
-   * The [[FaceDetectionService.Embedding]] of a 112x112 BGR aligned face ([[alignCropFaceFromDetection]]); no resize is done. The
-   * net expects RGB values from -1 to 1. Another range raises no error, but makes people harder to tell apart.
-   */
   def getArcFaceEmbedding(alignedFaceImage: Mat): FaceDetectionService.Embedding =
     val blob = blobFromImage(
       alignedFaceImage,
       1.0 / 127.5,
       new Size(112, 112),
       Scalar.all(127.5),
-      true, // swapRB: BGR -> RGB
+      true,
       false
     )
 
@@ -440,7 +364,7 @@ class FaceDetectionService(app: Altitude):
         net =>
           net.setInput(blob)
           val output = net.forward()
-          // Copied in the borrow: the output shares its data with the net, and the next borrower's forward pass overwrites it
+          // The output shares its data with the net: outside the borrow, the next forward pass would overwrite it
           output.get(0, 0, embedding)
           output.release()
       }

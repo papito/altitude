@@ -40,14 +40,9 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
   override protected val txManager: TransactionManager = app.txManager
 
-  /** What a new Library can have for its Storage, as its forms list them */
   val storages: List[Storage] =
     Storage.ThisServer :: app.objectStores.keys.toList.sortBy(SortKey.of(_)).map(Storage.OnObjectStore(_))
 
-  /**
-   * The Storage that a form names for a new Library called `name`, or a `ValidationException` with an error for each of the two
-   * that is refused. Where This server is all there is, a form asks for no Storage and names none.
-   */
   def validStorage(storage: String, name: String): Storage =
     val refusal = ValidationException()
     try Repository.validName(name): Unit
@@ -62,11 +57,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     refusal.trigger()
     named.get
 
-  /**
-   * Adds a Library with its root folder, stats and new-Library grants ([[grantNewLibrary]]). A Library has no owner: an Admin
-   * reaches it by type, anyone else by a grant. `repository_01` decides a name-key clash, so of two adds racing on one name, one
-   * fails with a `DuplicateException`. `features` are those chosen for it; it follows the Defaults in the others.
-   */
   def addRepository(
       name: String,
       storage: Storage,
@@ -74,11 +64,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       features: Map[Feature, Boolean] = Map.empty): Repository =
     preparing(name, storage)(addPrepared(_, creatorId, features))
 
-  /**
-   * Makes the Library, has its Object store checked and marked, and runs `add`, which stores it by [[addPrepared]] in a
-   * transaction of its own: the check takes as long as the Object store does, and holds none open. An Object store that fails the
-   * check is a `ValidationException` at the Storage, and `add` does not run. Where `add` is refused, the mark is taken back.
-   */
   def preparing[A](name: String, storage: Storage)(add: Repository => A): A =
     val library = Repository(
       id = Some(BaseDao.genId),
@@ -97,20 +82,17 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
     try add(library)
     catch
-      // The refusals, all from before the commit. After any other failure the Library may be stored, or be about to be, as where
-      // the answer to the commit was lost. It would never be Reachable without its mark, and a mark without a Library harms nothing
+      // After any other failure the Library may be stored, as when the connection drops before the commit's answer arrives, and
+      // it would be unusable without what `prepare` made for it
       case refusal: (ValidationException | DuplicateException | ForbiddenException | IllegalOperationException |
             AlreadyInitializedException) =>
         app.service.fileStores.discard(library)
         throw refusal
 
-  /** Stores the Library that [[preparing]] made: see [[addRepository]] */
   def addPrepared(
       repoToSave: Repository,
       creatorId: Option[String] = None,
       features: Map[Feature, Boolean] = Map.empty): Repository =
-    // The add switches the request's Library to the new one; a refusal puts the caller's back, so the error response still names
-    // the Library it came from
     val previousContext = RequestContext.repository.value
     try addRepositoryInContext(repoToSave, creatorId, features)
     catch
@@ -132,7 +114,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
               throw DuplicateException(Some(C.Msg.Err.LIBRARY_NAME_TAKEN.format(repoToSave.name)))
             throw newDuplicateExceptionOrRethrow(e)
 
-      // The folder and stats writes below act in the context Library
       switchContextToRepository(repo)
 
       logger.debug(s"Creating repository [$repo] system folders")
@@ -160,18 +141,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       repo
     }
 
-  /**
-   * Grants a new Library: their new-Library Permissions to accounts whose switch is on, and every Permission to a non-Admin
-   * creator (by stored type). Each grant is audited as the creator's act (no actor at setup).
-   *
-   * The creator is read as its lock finds it, as `UserService.create` reads its creator: one deactivated or deleted since the
-   * request's login was read is refused (`FORBIDDEN_INACTIVE`), and so is one that is no Admin and has lost the Create Libraries
-   * flag (`FORBIDDEN_LIBRARY_CREATOR`), failing the add.
-   */
   private def grantNewLibrary(repo: Repository, creatorId: Option[String]): Unit =
-    // Rows are locked in the order of every account write, so none deadlocks with this: the active Admins first (an Admin's
-    // account write takes them), then every grantee in ID order, before any grant is written. An Admin creator is among the
-    // grantees, so without the Admins first it could hold a grantee's row that an Admin's edit of that grantee waits on.
     app.DAO.user.lockActiveAdmins()
     val locked = app.DAO.user.lockGrantees(creatorId)
     val actor = creatorId.map {
@@ -200,10 +170,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
     creator.foreach(grant(_, Permissions.all))
 
-  /**
-   * The Libraries `account` can see, by name: case-insensitive and natural ("Client 2" before "Client 10"). Every Library for an
-   * Admin; for anyone else, those it holds a grant in.
-   */
   def getAccessibleTo(account: User): List[Repository] =
     txManager
       .asReadOnly {
@@ -211,10 +177,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       }
       .sortBy(repository => (SortKey.of(repository.name), repository.persistedId))
 
-  /**
-   * Gives the account `permissions` in the Library, replacing what it held there. The account's type is read under its row lock,
-   * not taken from a caller's model. The account's sessions pick the grant up at their next request.
-   */
   def setGrant(accountId: String, repositoryId: String, permissions: Permissions): Unit =
     txManager.withTransaction {
       val account = app.DAO.user.lockById(accountId)
@@ -227,7 +189,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       }
     }
 
-  /** Replaces all the account's grants (Library ID to Permissions) under the rules of [[setGrant]]; a refusal writes nothing */
   def replaceGrants(accountId: String, grants: Map[String, Permissions]): Unit =
     txManager.withTransaction {
       val account = app.DAO.user.lockById(accountId)
@@ -242,7 +203,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       }
     }
 
-  // `getById` refuses an unknown Library; an Admin holds every Permission without grants, a Guest holds none
   private def checkGrant(account: User, repositoryId: String, permissions: Permissions): Unit =
     dao.getById(repositoryId)
     account.accountType match
@@ -251,16 +211,11 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       case AccountType.Guest if !permissions.isEmpty => throw IllegalOperationException("A Guest holds no Permission")
       case _ =>
 
-  /** The account's grants, Library ID to its Permissions there: what it may pass on to an account it creates */
   def getGrants(account: User): Map[String, Permissions] =
     txManager.asReadOnly {
       grantDao.getByAccount(account.persistedId).map(grant => grant.repositoryId -> grant.permissions).toMap
     }
 
-  /**
-   * The Library login and `/` open: the last active one while `user` can still see it, else the first they can see by name,
-   * recorded as the new last active one; None when they can see none
-   */
   def landingRepositoryOf(user: User): Option[Repository] =
     val (lastActiveId, accessible) = txManager.asReadOnly {
       (app.service.user.getById(user.persistedId).lastActiveRepoId, getAccessibleTo(user))
@@ -290,7 +245,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     app.repositoriesById += (id -> repo)
     repo
 
-  /** [[forEachRepository]], where a failure is logged by what the operation does, and the next repository still has its turn */
   private[service] def forEachRepositoryOrLog(what: String)(operation: Repository => Unit): Unit =
     try
       forEachRepository {
@@ -298,17 +252,11 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
           try operation(repository)
           catch case NonFatal(e) => logger.error(s"$what failed. Repo: ${repository.name}", e)
       }
-    // What is left to fail is the read of the repositories
     catch case NonFatal(e) => logger.error(s"$what failed for every repository", e)
 
-  /**
-   * Runs the operation in each repository's context, restoring the caller's after. The operation opens its own transactions, so
-   * work it does after a commit, such as deleting files, follows that commit.
-   */
   def forEachRepository(operation: Repository => Unit): Unit =
     getAll.foreach(repository => RequestContext.repository.withValue(Some(repository))(operation(repository)))
 
-  /** As [[forEachRepository]], for one repository alone */
   def inRepository(repositoryId: String)(operation: Repository => Unit): Unit =
     val repository = getById(repositoryId)
     RequestContext.repository.withValue(Some(repository))(operation(repository))
@@ -317,14 +265,11 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     logger.trace(s"Switching the repository context to [${repo.persistedId}]")
     RequestContext.repository.value = Some(repo)
 
-  /**
-   * Sets the Library a request's path names as the repository context, or none for an unknown one. An ID that is no UUID is
-   * refused before any read: PostgreSQL compares a text parameter with a `CHAR(36)` ID as `bpchar`, ignoring trailing spaces, so
-   * an ID padded with them would find its Library, and each such spelling would cost a read and a place in the cache.
-   */
   def setContextFromRequest(repoId: Option[String]): Unit =
     repoId.foreach {
       id =>
+        // PostgreSQL ignores trailing spaces when it compares a CHAR(36), so an ID padded with them would find its Library and be
+        // cached once for each spelling
         if !Validators.isUuid(id) then
           logger.debug(s"Repository [${Util.printable(id, 64)}] from the request is no ID; no context set")
         else

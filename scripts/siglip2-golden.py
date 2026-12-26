@@ -16,29 +16,6 @@
 # [tool.uv.sources]
 # torch = { index = "pytorch-cpu" }
 # ///
-"""Writes the golden files SigLIP 2's text side is tested against, from the reference implementation: the processor and
-PyTorch model of `google/siglip2-base-patch16-256`, the checkpoint that `export-models.py` of
-`renegade-otter/altitude-models` exports.
-
-    altitude/test/resources/siglip2/tokens.json      {"description", "ids"}: the 64 token IDs the reference processor
-                                                     gives each description, for `Siglip2TokenizerTests`
-    altitude/test/resources/siglip2/embeddings.json  {"description", "embedding"}: the 768 floats of each description's
-                                                     L2-normalized embedding, for `DescribeEmbedderTests`
-
-The IDs are of the description in lowercase, padded and truncated to 64 tokens as the model was trained. The lowercasing
-is done here: SigLIP 2 was trained on lowercased text, but the checkpoint's tokenizer (`GemmaTokenizer`) keeps the case.
-A golden description is stored as written, since the application's tokenizer lowercases it and its embedder collapses
-its whitespace (`normalized`).
-
-The descriptions cover what a description can hold, from plain words to other scripts, emoji, byte fallbacks, the pieces
-the tokenizer matches whole and descriptions past 64 tokens; the run fails if a kind the tests rely on is gone
-(`check_coverage`). Both files are tracked. Run from the repository root after a change to the descriptions or to the
-checkpoint:
-
-    uv run scripts/siglip2-golden.py
-
-The versions pinned above are those of `export-models.py`.
-"""
 
 from __future__ import annotations
 
@@ -55,7 +32,6 @@ CHECKPOINT = "google/siglip2-base-patch16-256"
 MAX_TOKENS = 64
 PAD_ID = 0
 EOS_ID = 1
-# The IDs of the byte-fallback pieces <0x00>..<0xFF>, in the checkpoint's vocabulary.
 BYTE_IDS = range(217, 473)
 EMBEDDING_DECIMALS = 7
 
@@ -281,14 +257,11 @@ CASE = [
     "ÜBER",
     "МОСКВА",
     "ΑΘΗΝΑ",
-    # A capital sigma lowercases by its place: final at a word's end, medial elsewhere.
     "ΟΔΟΣ",
     "ΟΔΟΣ ΟΔΟΣ",
     "ΣΊΣΥΦΟΣ",
     "Σ",
     "ΑΣ.",
-    # The place is read by Unicode's rule, which looks at the nearest character that is not case-ignorable on each side
-    # and at nothing beyond it: a digit before the sigma makes it medial, and a digit after it leaves it final.
     "ΣΑΣ17037woman",
     "YOUNG60946Σ",
     "ΣΑΣ...park",
@@ -299,7 +272,6 @@ CASE = [
     "Α\u0301Σ\u0301",
     "1Σ",
     "ΑΣ1Σ",
-    # The dotted capital I lowercases to two characters, an i and a combining dot.
     "İstanbul",
     "IŞIK",
     "I",
@@ -347,7 +319,6 @@ EMOJI = [
     "🫎",
 ]
 
-# Characters the vocabulary has no piece for: each becomes the pieces of its UTF-8 bytes.
 BYTE_FALLBACK = [
     "\U00013000",
     "a\U00013000b",
@@ -363,11 +334,9 @@ BYTE_FALLBACK = [
     "\U00016800",
     "a\u0000b",
     "\u0000",
-    # A capital with a piece whose lowercase has none
     "\U00010400",
 ]
 
-# Rare characters that do have a piece: private use, noncharacters, controls, separators.
 RARE = [
     "\ue000",
     "a\ue000b",
@@ -381,7 +350,6 @@ RARE = [
     "\U0001f9ff\U0001fa70\U0001fa80",
 ]
 
-# What the tokenizer matches whole in the text, before anything else, and near misses of it.
 WHOLE_PIECES = [
     "<b>bold</b>",
     "<i>a</i> <u>b</u> <s>c</s>",
@@ -485,7 +453,6 @@ LONG = [
     "word" + " " * 200 + "word",
 ]
 
-# The descriptions the embeddings are checked on: a dozen, of every length the model sees.
 EMBEDDED = [
     "woman in a park",
     "a man in a suit",
@@ -503,14 +470,10 @@ EMBEDDED = [
 
 
 def normalized(description: str) -> str:
-    """A description as the application's embedder hands it to its tokenizer: each run of whitespace one space and none
-    at the ends. `EMBEDDED` holds no whitespace but spaces and a line feed, which Python and the JVM both count as
-    whitespace."""
     return " ".join(description.split())
 
 
 def padded_to(count: int, token_count) -> str:
-    """A description of plain words whose tokens, the <eos> not among them, number exactly `count`."""
     words = ["tree", "river", "stone", "cloud", "bird", "road", "house", "field"]
     text = ""
     at = 0
@@ -523,7 +486,6 @@ def padded_to(count: int, token_count) -> str:
 
 
 def check_coverage(entries: list[dict]) -> None:
-    """Fails unless the golden descriptions still hold the cases the tests rely on."""
     by_text = {entry["description"]: entry["ids"] for entry in entries}
     if len(by_text) != len(entries):
         raise SystemExit("A description is listed twice")
@@ -545,7 +507,6 @@ def check_coverage(entries: list[dict]) -> None:
 
 
 def write_entries(path: Path, entries: list[dict]) -> None:
-    """A JSON list with an entry a line, in ASCII, so a diff shows the entries that changed."""
     lines = ",\n".join(json.dumps(entry, ensure_ascii=True, separators=(",", ":")) for entry in entries)
     path.write_text(f"[\n{lines}\n]\n", encoding="ascii", newline="\n")
     print(f"wrote {path.relative_to(REPO_ROOT)}: {len(entries)} descriptions, {path.stat().st_size / 1000:.0f} kB")
@@ -555,17 +516,15 @@ def main() -> None:
     processor = AutoProcessor.from_pretrained(CHECKPOINT)
 
     def token_ids(descriptions: list[str]) -> torch.Tensor:
-        # Lowercased here: the tokenizer the checkpoint names does not, and the model was trained on lowercase text.
+        # SigLIP 2 was trained on lowercase text, but the checkpoint's tokenizer keeps the case
         lowered = [description.lower() for description in descriptions]
         return processor(
             text=lowered, padding="max_length", max_length=MAX_TOKENS, truncation=True, return_tensors="pt"
         )["input_ids"]
 
     def token_count(description: str) -> int:
-        # The tokenizer alone, uncut, without the <eos>
         return len(processor.tokenizer(description.lower(), add_special_tokens=False)["input_ids"])
 
-    # One token short of full, exactly full with its <eos>, and one over, which loses its last token to the <eos>.
     at_the_limit = [padded_to(count, token_count) for count in (MAX_TOKENS - 2, MAX_TOKENS - 1, MAX_TOKENS)]
     descriptions = (
         [""]
@@ -592,7 +551,6 @@ def main() -> None:
     model = SiglipModel.from_pretrained(CHECKPOINT).eval()
     with torch.no_grad():
         pooled = model.get_text_features(input_ids=token_ids([normalized(text) for text in EMBEDDED])).pooler_output
-    # Unit length, as `SiglipModel.forward` normalizes the text embeddings it compares and as the application stores them
     unit = pooled / pooled.norm(p=2, dim=-1, keepdim=True)
     embeddings = [
         {"description": text, "embedding": [round(value, EMBEDDING_DECIMALS) for value in row]}

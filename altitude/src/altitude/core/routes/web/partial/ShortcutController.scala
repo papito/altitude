@@ -14,11 +14,6 @@ import altitude.core.models.Shortcuts
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 
-/**
- * The account's keyboard shortcuts on User Preferences: the list, the Change shortcut dialog, a change, a reset, and Reset all.
- * The routes name no Library, since the shortcuts are the account's. A success answers the snackbar's words, and the page reads
- * the list again.
- */
 class ShortcutController extends BaseController:
   private def service = App.altitude.service.shortcuts
   private def accountId = RequestContext.getAccount.persistedId
@@ -28,7 +23,6 @@ class ShortcutController extends BaseController:
   def showList()(using request: Request): Response[String] =
     htmlResponse(htmx.html.shortcut_list(service.keysOf(accountId)))
 
-  /** The editor; `keys` opens it on those keys as pressed, as a reset of a default another shortcut has by now does */
   @requireLogin()
   @cask.get(Urls.Account.shortcutDialog.path)
   def showDialog(shortcut: String, keys: Option[String] = None)(using request: Request): Response[String] =
@@ -36,13 +30,11 @@ class ShortcutController extends BaseController:
       htmlResponse(htmx.html.change_shortcut_dialog(shortcutOf(shortcut), service.keysOf(accountId), keys, None))
     }
 
-  /** A refusal answers the editor again on the keys sent, with what has them now */
   @requireLogin()
   @cask.put(Urls.Account.changeShortcut.path)
   def htmxChange()(using request: Request): Response[String] =
     answering {
       val (shortcut, keys) = (shortcutOf(field(Api.Field.Shortcut.SHORTCUT)), field(Api.Field.Shortcut.KEYS))
-      // The editor's one field shows every reason
       submitting(
         errors =>
           htmx.html.change_shortcut_dialog(shortcut, service.keysOf(accountId), Some(keys), Some(errors.values.mkString(" ")))) {
@@ -50,7 +42,6 @@ class ShortcutController extends BaseController:
       }
     }
 
-  /** A default another shortcut has by now is refused with a 409 that names it */
   @requireLogin()
   @cask.put(Urls.Account.resetShortcut.path)
   def htmxReset()(using request: Request): Response[String] =

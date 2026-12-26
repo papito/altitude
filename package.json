@@ -4,9 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "lint": "eslint \"altitude/static/js/**/*.{js,css}\"",
-    "lint:fix": "eslint --fix \"altitude/static/js/**/*.{js,css}\"",
-    "format": "prettier --write \"altitude/static/js/**/*.{js,css}\" --config ./.prettierrc.json --ignore-path .prettierignore"
+    "lint": "eslint \"altitude/static/js/**/*.js\" && stylelint \"altitude/static/css/**/*.css\"",
+    "lint:fix": "eslint --fix \"altitude/static/js/**/*.js\" && stylelint --fix \"altitude/static/css/**/*.css\"",
+    "format": "prettier --write \"altitude/static/js/**/*.js\" --config ./.prettierrc.json --ignore-path .prettierignore"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -14,6 +14,7 @@
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-prettier": "^5.2.1",
-    "prettier": "^3.9.6"
+    "prettier": "^3.9.6",
+    "stylelint": "^18.3.0"
   }
 }

@@ -3,8 +3,6 @@
 
 @(people: List[ListedPerson])
 
-@* The People combobox's options: the people a Search text finds by name whose search finds something. The count is
-   `ListedPerson.visibleCount`, the People tab's number. The combobox gives each option its element ID. *@
 @for(ListedPerson(person, visibleCount) <- people) {
 <li role="option"
     data-option-id="@{person.persistedId}"

@@ -11,19 +11,17 @@ steps. This skill is only the order of work.
 
 ## 1. Settle the version
 
-- The new number is one higher than the last in `Migrations.VERSIONS`
-  (`altitude/src/altitude/core/service/migration/Migrations.scala`), or 2 if the list is empty.
-- A version on `origin/trunk` has shipped: never change it. If this branch already adds a version that is not there, put the
-  steps into that one. Run `git fetch` before you compare.
-- If trunk has taken the number in the meantime, renumber this branch's version, its script folders and the test versions.
+If this branch already adds a version that is not on `origin/trunk` (`git fetch` first), put the steps into that one.
+Otherwise the number is one higher than the last in `Migrations.VERSIONS`
+(`altitude/src/altitude/core/service/migration/Migrations.scala`). If trunk has taken it in the meantime, renumber this
+branch's version, its script folders and the test versions.
 
 Ask the user only what the request leaves open and the data depends on, such as the value that existing rows get.
 
 ## 2. Change the schema twice
 
-1. Edit both `altitude/resources/migrations/<engine>/all.sql` files as if the change had always been there.
-2. Write the same change for existing databases, in a script for each engine:
-   `altitude/resources/migrations/<engine>/<version>/<key>.sql`. The key says what the step does, such as `add-rating`.
+Edit both `all.sql` files as if the change had always been there, then write each engine's script. The key says what the step
+does, such as `add-rating`.
 
 If SQL cannot do it, such as when files are read or a value is computed in Scala, add a `DataStep`. Write its integration test
 first. If the new column must be `NOT NULL` in the end, use three steps: add it as nullable, fill it, add the constraint.
@@ -32,18 +30,19 @@ first. If the new column must be `NOT NULL` in the end, use three steps: add it 
 
 ```scala
 val VERSIONS: List[MigrationVersion] = List(
-  MigrationVersion(2, List(ScriptStep("add-rating", StepMessage("Add ratings"))))
+  …,
+  MigrationVersion(3, List(ScriptStep("add-rating", StepMessage("Add ratings"))))
 )
 ```
 
-Anyone can read the message on the upgrade page. Run the `fix-english` skill on it if you have it.
+Run the `fix-english` skill on the message if you have it.
 
 ## 4. Update what depends on it
 
 - The models, DAOs and other code that use the change. For a Setting or a Feature, follow `docs/runtime.md`.
 - The statements in **What must stay readable** (`docs/migrations.md`), if the change touches a column they use.
-- The test versions, which are always the two after the app's. Renumber `TestMigrations`, the folders in
-  `altitude/test/resources/schema-scripts/`, and the numbers in `MigrationTests`, `StartupTests` and `MigrationServerTests`.
+- The test versions (**Trying a Migration**, `docs/migrations.md`): renumber `TestMigrations`, its script folders, and the
+  numbers in `MigrationTests`, `StartupTests` and `MigrationServerTests`.
 - `docs/READINESS.md`, if an item there is no longer true.
 
 ## 5. Check it

@@ -1,9 +1,6 @@
 @import altitude.core.Api
 @import altitude.core.App
 
-@* Where the new Library keeps its files, in the New library dialog and Setup alike: nothing is chosen for the user. A server
-   with no Object store has nothing to choose, so its forms leave the field out, but for a refusal of an Object store that it
-   had as the form was opened. *@
 @(formJson: ujson.Obj, fieldErrors: Map[String, String])
 
 @storages = @{ App.altitude.service.repository.storages }

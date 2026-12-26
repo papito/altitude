@@ -1,16 +1,7 @@
-/**
- * A folder-tree node (`#folder-<id>`) and the single owner of its expansion state.
- *
- * Only a branch (a non-root folder with child folders) carries `data-expanded`: root is always
- * expanded, and a leaf has nothing to expand even when it holds assets. Collapsing a branch also
- * collapses every descendant branch (the reset invariant), so a reopened branch never shows a stale
- * deeper expansion: `expand()` reveals the direct children only, `expandAll()` every level.
- */
 import { closeOpenContextMenu } from "../alpine/components/context-menu.js"
 import { Const } from "../constants.js"
 
 export class Folder {
-    /** Null when the tree holds no such node, e.g. one a rebuild removed mid-interaction */
     static find(id) {
         const element = id ? document.getElementById(`folder-${id}`) : null
 
@@ -22,7 +13,6 @@ export class Folder {
         this.id = element.dataset.folderId
         this.iconEl = htmx.find("#folder-icon-" + this.id)
         this.childrenEl = htmx.find("#children-" + this.id)
-        // The branch control wrapping the icon; root has none
         this.expandCtrlEl = htmx.find("#expand-folder-children-" + this.id)
         this.isRoot = element.dataset.isRoot === "true"
     }
@@ -45,11 +35,6 @@ export class Folder {
         )
     }
 
-    /**
-     * No assets in the folder or in any below it, as the tree last counted them. The count is written on
-     * the node by the tree's render and by every refresh of the counts, even where the row shows no
-     * number: in Triage, and on the root's.
-     */
     isEmpty() {
         return this.element.getAttribute(Const.attributes.numOfAssets) === "0"
     }
@@ -62,7 +47,6 @@ export class Folder {
         return Folder.find(this.element.dataset.parentFolderId)
     }
 
-    /** Descendant branches stay collapsed, as the reset invariant left them */
     expand() {
         if (!this.isBranch()) {
             return
@@ -85,21 +69,16 @@ export class Folder {
         )
     }
 
-    /** Also collapses every descendant branch (the reset invariant) */
     collapse() {
         if (!this.isBranch()) {
             return
         }
 
-        // Hiding the descendants hides their menu triggers, and the open menu must not outlive its
-        // trigger
         closeOpenContextMenu({
             reason: `ancestor ${this.name()} collapsed`,
             within: this.childrenEl,
         })
 
-        // Focus must not be left in hidden content (the closed menu returns it to its trigger, about to
-        // be hidden too); this branch's control takes it
         const focusWasInside = this.childrenEl.contains(document.activeElement)
 
         const descendants = this._descendantBranches()
@@ -115,12 +94,10 @@ export class Folder {
         )
     }
 
-    /** The IDs of the folders from the root folder's down to this one's */
     path() {
         return [...(this.parent()?.path() ?? []), this.id]
     }
 
-    /** Nodes are the `.folder` elements with a folder ID; controls and children containers carry the ID too */
     _descendantBranches() {
         return Array.from(
             this.childrenEl.querySelectorAll(
@@ -131,7 +108,6 @@ export class Folder {
             .filter((folder) => folder.isBranch())
     }
 
-    /** The one place a branch's state changes: flag, children, glyph and `aria-expanded` move together */
     _setExpanded(expanded) {
         if (expanded) {
             this.element.setAttribute(Const.attributes.expanded, "true")

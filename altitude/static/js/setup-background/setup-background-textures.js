@@ -1,28 +1,17 @@
-/**
- * The textures of the farmland's fields in the setup page's background scene: ten ways a field is worked, painted
- * over a cell's color in translucent dark and light ink. Most are tiles repeated by a pattern anchored to the cell's
- * corner, so a texture scrolls with its cell; the strip crops' headland and the centre pivot are drawn to the cell,
- * since they are edged or centred on it.
- */
-
 const TAU = 2 * Math.PI
-// A tile's side in CSS px: every period below divides it, so a tile repeats without a seam
 const TILE = 128
 
-/** A tile `draw`n at CSS px, as a repeating pattern of `ctx` */
 function tilePattern(ctx, draw) {
     const tile = new OffscreenCanvas(TILE, TILE)
     draw(tile.getContext("2d"))
     return ctx.createPattern(tile, "repeat")
 }
 
-/** Fills the cell of w × h px at the origin with `pattern`; the origin is the cell's corner, so the tile starts there */
 function fillCell(c, pattern, w, h) {
     c.fillStyle = pattern
     c.fillRect(0, 0, w, h)
 }
 
-/** Straight lines over a tile every `step` px from `offset`: across it, or down it when `down` */
 function rules(c, step, offset, color, width, down = false) {
     c.strokeStyle = color
     c.lineWidth = width
@@ -39,7 +28,6 @@ function rules(c, step, offset, color, width, down = false) {
     c.stroke()
 }
 
-/** Lines at 45° over a tile, `step` px apart along x: the lines x − y = k · step, so the tile repeats */
 function diagonals(c, step, color, width) {
     c.strokeStyle = color
     c.lineWidth = width
@@ -58,7 +46,6 @@ function dot(c, x, y, radius, color) {
     c.fill()
 }
 
-/** Strip crops: bands of two crops 16 px wide across the field, inside a lighter headland 6 px wide round its edge */
 function stripCrops(ctx, ink) {
     const bands = tilePattern(ctx, (c) => {
         c.fillStyle = ink.dark(0.1)
@@ -78,10 +65,6 @@ function stripCrops(ctx, ink) {
     }
 }
 
-/**
- * A centre pivot: the circle its arm sweeps, inscribed in the cell and lighter than the dry corners, ringed by the
- * wheel tracks every 8 px, the arm pointing where the cell's `seed` says
- */
 function centrePivot(ink) {
     const corners = ink.dark(0.12)
     const circle = ink.light(0.05)
@@ -93,7 +76,6 @@ function centrePivot(ink) {
             const cx = w / 2
             const cy = h / 2
             const radius = Math.min(w, h) * 0.47
-            // The corners the arm never reaches: the cell less the circle, by the even-odd rule
             c.fillStyle = corners
             c.beginPath()
             c.rect(0, 0, w, h)
@@ -126,29 +108,21 @@ function centrePivot(ink) {
     }
 }
 
-/**
- * The ten textures, each a `name` and a `paint(c, w, h, seed)` that paints a cell of w × h px at the origin of `c`,
- * `seed` constant for the cell. `ink.dark(alpha)` and `ink.light(alpha)` are the scene's shadow and cloud colors.
- */
 export function buildFieldTextures(ctx, ink) {
     const tiled = (name, draw) => {
         const pattern = tilePattern(ctx, draw)
         return { name, paint: (c, w, h) => fillCell(c, pattern, w, h) }
     }
     return [
-        // 1: furrows running across the field, a dark furrow and a lighter ridge every 8 px
         tiled("furrows across", (c) => {
             rules(c, 8, 0, ink.dark(0.16), 1)
             rules(c, 8, 4, ink.light(0.08), 1)
         }),
-        // 2: the same furrows running down the field
         tiled("furrows down", (c) => {
             rules(c, 8, 0, ink.dark(0.16), 1, true)
             rules(c, 8, 4, ink.light(0.08), 1, true)
         }),
-        // 3: furrows on the diagonal
         tiled("furrows diagonal", (c) => diagonals(c, 8, ink.dark(0.14), 1)),
-        // 4: crop rows, a plant every 4 px in rows 8 px apart
         tiled("crop rows", (c) => {
             for (let y = 4; y < TILE; y += 8) {
                 for (let x = 2; x < TILE; x += 4) {
@@ -156,15 +130,12 @@ export function buildFieldTextures(ctx, ink) {
                 }
             }
         }),
-        // 5: tramlines, fine drill rows down the field and the sprayer's twin tracks every 64 px
         tiled("tramlines", (c) => {
             rules(c, 4, 0, ink.dark(0.06), 1, true)
             rules(c, 64, 20, ink.dark(0.22), 1, true)
             rules(c, 64, 23, ink.dark(0.22), 1, true)
         }),
-        // 6: strip crops inside a headland
         stripCrops(ctx, ink),
-        // 7: an orchard, trees 16 px apart in rows, each with its shadow to the lower left
         tiled("orchard", (c) => {
             for (let y = 8; y < TILE; y += 16) {
                 for (let x = 8; x < TILE; x += 16) {
@@ -173,8 +144,6 @@ export function buildFieldTextures(ctx, ink) {
                 }
             }
         }),
-        // 8: pasture, soft blotches of wetter and drier grass; each blotch is drawn at the nine offsets of a tile
-        // round itself, so one crossing the tile's edge continues on the other side when the tile repeats
         tiled("pasture", (c) => {
             for (let i = 0; i < 24; i++) {
                 const x = Math.random() * TILE
@@ -191,7 +160,6 @@ export function buildFieldTextures(ctx, ink) {
                 }
             }
         }),
-        // 9: contour strips, rows following the lie of the land: waves 64 px long, 16 px apart
         tiled("contours", (c) => {
             c.strokeStyle = ink.dark(0.14)
             c.lineWidth = 1.5
@@ -204,7 +172,6 @@ export function buildFieldTextures(ctx, ink) {
             }
             c.stroke()
         }),
-        // 10: a centre pivot
         centrePivot(ink),
     ]
 }

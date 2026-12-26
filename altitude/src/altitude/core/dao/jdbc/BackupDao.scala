@@ -22,7 +22,6 @@ abstract class BackupDao(override val config: Config) extends BaseDao[BackupStat
 
   override val tableName = "backup"
 
-  // The table has no repository_id
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = BackupRow[T]
@@ -83,7 +82,6 @@ abstract class BackupDao(override val config: Config) extends BaseDao[BackupStat
   private def scheduleOf(kind: String, weekday: Int, minute: Int): BackupSchedule =
     BackupSchedule(BackupScheduleKind.fromDbValue(kind), DayOfWeek.of(weekday), LocalTime.MIDNIGHT.plusMinutes(minute))
 
-  // The table's one row
   override def get: BackupState = getOneByQuery(new Query())
 
   override def save(
@@ -143,7 +141,6 @@ abstract class BackupDao(override val config: Config) extends BaseDao[BackupStat
 
   override def failRun(error: String): Boolean = endRun(BackupOutcome.Failed, FieldConst.Backup.LAST_ERROR, error)
 
-  /** Ends the run under way, if there is one, with what its outcome tells in `column` */
   private def endRun(outcome: BackupOutcome, column: String, value: Any): Boolean =
     val sql = s"""
       UPDATE $tableName

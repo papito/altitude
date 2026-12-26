@@ -4,7 +4,6 @@
 
 @(title: String, categories: List[Location], tileUrl: String, attribution: String, geocoderEnabled: Boolean, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false, offersTriaged: Boolean = false)
 
-@* The coordinates travel in the hidden inputs, so a validation response re-renders the pin where it was. *@
 <form id="addLocation" class="location-editor" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-autofocus-selector="#field-name"
@@ -39,9 +38,7 @@
           <div id="locationGeocodeResults"></div>
         </div>
       }
-      @* tabindex keeps Alpine's focus trap from fighting Leaflet's own keyboard handling on the container *@
       <div id="locationEditorMap" tabindex="-1"></div>
-      @* The two coordinates fail together (there is one pin), so the controller reports one of them *@
       @for(pinError <- fieldErrors.get(Api.Field.Location.LATITUDE).orElse(fieldErrors.get(Api.Field.Location.LONGITUDE))) {
         <div class="error">@{pinError}</div>
       }

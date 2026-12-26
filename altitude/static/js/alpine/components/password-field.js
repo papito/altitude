@@ -1,14 +1,7 @@
-/** 20 characters of a 57-character alphabet: about 117 bits */
 const GENERATED_LENGTH = 20
 
-// Letters and digits that no font confuses with one another (no 0/O, 1/l/I)
 const ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-/**
- * A new password's field with Generate and Show, plus an optional confirmation field
- * (`x-ref="repeat"`) that both buttons also act on. Generate shows the password, so it can be copied
- * and passed on.
- */
 export function passwordField() {
     return {
         shown: false,
@@ -26,7 +19,6 @@ export function passwordField() {
         },
 
         generate() {
-            // Rejection sampling, so every character is equally likely
             const limit = 256 - (256 % ALPHABET.length)
             let password = ""
             while (password.length < GENERATED_LENGTH) {

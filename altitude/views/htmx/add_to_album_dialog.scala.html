@@ -6,12 +6,6 @@
 
 @(title: String, albums: List[Album], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), over: Option[CountedSearch] = None)
 
-@* The form of picked assets, whose IDs js/fragments/add-to-album.js writes into the hidden assetIds from the selection, or,
-   with `over`, of everything a search matches but its Exclusions. That one states how many assets it adds and carries the
-   search instead, and its album is `targetId`, as `albumId` is a filter of the search. A submit made while one is out is
-   dropped there (`hx-sync`), its button disabled meanwhile, as in htmx/batch_confirm_dialog, and over nothing to add its
-   close searches again, as there, with no band. "New album…" has an empty value: an empty album ID with a name creates the
-   album. The bare x-data serves Cancel's Alpine handler. *@
 @isOfNone = @{ over.exists(_.count == 0) }
 @albumField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Album.ALBUM_ID }
 @chosenId = @{ formJson.obj.get(albumField).flatMap(_.strOpt) }
@@ -28,9 +22,7 @@
   <div class="dialog-body">
   @over.map(includes.html.added_assets(_, "the album"))
   @if(!isOfNone) {
-  @* The client fills the selection, so its error is a general one *@
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
-  @* The title names the album, so the select has only an aria-label *@
   <div>
     <select id="field-@albumField" name="@albumField" aria-label="Album">
       @for(album <- albums) {

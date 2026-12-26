@@ -16,7 +16,6 @@ import { searchPanel } from "./search-panel.js"
 import { sortOutOfTriage } from "./sort-out-of-triage.js"
 import { viewSettings } from "./view-settings.js"
 
-// Referenced by name from Twirl templates
 window.initDateGroupSelectable = initDateGroupSelectable
 
 Alpine.data("contextMenu", contextMenu)
@@ -43,8 +42,6 @@ Alpine.data("externalFolderForm", externalFolderForm)
 
 Alpine.data("externalHistory", externalHistory)
 
-// The advanced search panel's, which the nav loads on every page; nav-page.js registers them
-// for the pages outside the app
 Alpine.data("searchPanel", searchPanel)
 Alpine.data("filterCombobox", filterCombobox)
 Alpine.data("dateRange", dateRange)

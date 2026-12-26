@@ -4,21 +4,12 @@ import {
     keysText,
 } from "../../common/shortcut-keys.js"
 
-/**
- * The Change shortcut dialog's field (`htmx/change_shortcut_dialog`): it records a press, which the keys taken
- * where the shortcut is live, each a template of the dialog with its words, turn into a swap or a refusal.
- * Esc closes the dialog and Tab moves on, so the field takes neither. Enter saves, so no shortcut can be
- * given it here, and Backspace clears the press for another. A modifier alone shows while it is held, and the
- * repeats of a held key are dropped.
- */
 export function shortcutEditor() {
     return {
         now: "",
         defaultKeys: "",
-        // The keys pressed, null until a press
         pressed: null,
         held: [],
-        // Keys another shortcut has here, to `{ swap, html }`
         taken: {},
 
         init() {
@@ -36,7 +27,6 @@ export function shortcutEditor() {
                 })
         },
 
-        /** idle (no press yet), same (its keys now), free, swap or refused */
         get verdict() {
             if (this.pressed === null) {
                 return "idle"
@@ -70,7 +60,6 @@ export function shortcutEditor() {
             if (event.key === "Escape" || event.key === "Tab") {
                 return
             }
-            // Keeps the press from the page's own shortcuts and Enter from sending keys the dialog refuses
             event.preventDefault()
             event.stopPropagation()
             if (event.repeat) {
@@ -102,7 +91,6 @@ export function shortcutEditor() {
             }
         },
 
-        /** Reset's link while another shortcut has the default: the field shows what pressing it comes to */
         pressDefault() {
             this.pressed = this.defaultKeys
             this.held = []

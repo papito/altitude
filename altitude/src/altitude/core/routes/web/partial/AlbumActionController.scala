@@ -19,7 +19,6 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
-/** The Albums tab shell and the album dialogs. The list itself is rendered client-side from `AlbumController.getAlbumList`. */
 class AlbumActionController extends BaseController:
   private val prefix = "htmx/album"
 
@@ -31,7 +30,6 @@ class AlbumActionController extends BaseController:
     minLengths = Map(Api.Field.Album.NAME -> Api.Constraints.MIN_ALBUM_NAME_LENGTH)
   )
 
-  /** The field at which a form shows a duplicate album name, and the message it shows when the refusal has none */
   private val albumNameTaken = Some(Api.Field.Album.NAME -> "Album already exists")
 
   @requireLogin()
@@ -107,12 +105,6 @@ class AlbumActionController extends BaseController:
   def showAddToAlbumDialog(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, App.altitude.service.album.getAll))
 
-  /**
-   * Adds the picked assets, or everything a search matches but its Exclusions (`BatchOpForm.namesPickedAssets`), to the chosen
-   * album or, when none is chosen, to a new album by the submitted name, created in the same transaction. `added` counts only
-   * assets that were not already members. A field error answers the form that was sent, one over a search with the search's count
-   * as it is by then. An unknown album, or another Library's, is an error at the album's field rather than a 404.
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Album.assets.path)
@@ -151,7 +143,6 @@ class AlbumActionController extends BaseController:
         case None => addedResponse(albums.addMatchingToNewAlbum(newAlbumName(json), query, description))
     }
 
-  /** The album `field` names; none when it names none, which asks for a new one */
   private def chosenAlbum(json: ujson.Obj, field: String): Option[Album] =
     json.obj.get(field).flatMap(_.strOpt).filter(_.nonEmpty).map {
       id =>

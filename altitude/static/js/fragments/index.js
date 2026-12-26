@@ -25,7 +25,6 @@ export function hydrateAppFragments({ root, app }) {
         hydrateCurationFragment()
     })
 
-    // After the modal hydrator: the editor's map is sized once its host is displayed
     findFragmentRoots(root, "location-editor").forEach((fragmentEl) => {
         hydrateLocationEditorFragment({ fragmentEl })
     })
@@ -49,7 +48,6 @@ export function hydrateAppFragments({ root, app }) {
         hydrateSearchResultsFragment({ fragmentEl })
     })
 
-    // After the results hydrator, which disposed of the previous map with the previous fragment
     findFragmentRoots(root, "map-view").forEach((fragmentEl) => {
         hydrateMapViewFragment({ fragmentEl })
     })

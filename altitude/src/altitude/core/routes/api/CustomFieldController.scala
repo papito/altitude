@@ -15,7 +15,6 @@ import altitude.core.routes.decorators.requirePermission
 class CustomFieldController extends BaseController:
   private val prefix = "api/custom-field"
 
-  /** The rows of the explorer's Fields tab. Only `triaged=true` counts triaged assets, as it lists the Triaged Locations. */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.get(f"/$prefix/r/:repoId/list")
@@ -23,7 +22,6 @@ class CustomFieldController extends BaseController:
     val fields = App.altitude.service.customFieldValue.getOffered(countTriaged = triaged.contains(true))
     jsonResponse(ujson.Arr.from(fields.map(toJson)))
 
-  /** Gives one value to assets: a Preset where the field uses Presets, never a new one */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.put(f"/$prefix/r/:repoId/values")

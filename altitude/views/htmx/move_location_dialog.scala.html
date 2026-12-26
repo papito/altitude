@@ -4,7 +4,6 @@
 
 @(location: Location, categories: List[Location], title: String, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false)
 
-@* The title does not name the Location, so the body does. The bare x-data serves Cancel's Alpine handler *@
 <form id="moveLocation" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-autofocus-selector="#field-categoryId"

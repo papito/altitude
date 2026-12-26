@@ -9,10 +9,8 @@ import {
 } from "../../import/chosen-files.js"
 import { runUpload } from "../../import/upload-run.js"
 
-// Each 1024 of the one before
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"]
 
-/** `sent` and `total` bytes in the unit that suits the total: "12.3 of 61.4 GB" */
 function bytesOf(sent, total) {
     const unit = Math.min(
         BYTE_UNITS.length - 1,
@@ -32,37 +30,26 @@ function filesOf(count) {
 
 function newSection() {
     return {
-        // Skip Triage, or Keep folder structure, into `destination`
         sorting: false,
-        // `{ id, label }`, the label being the folder's path
         destination: null,
-        // An upload was asked for with `sorting` on and no destination
         lacksDestination: false,
         over: false,
-        // What the last upload came to, or why none started; `warns` when files failed or were not sent
         notice: "",
         warns: false,
     }
 }
 
-/**
- * The Import page's File upload and Folder upload sections (`kind` is `file` or `folder`), each
- * uploading what its picker or drop zone takes. One upload runs at a time, and both sections take
- * nothing more until it ends.
- */
 export function importUploads() {
     let canceller = null
 
     return {
         sections: { file: newSection(), folder: newSection() },
-        // The upload, or the reading of what was picked before it; null while none runs
         running: null,
 
         get importsUrl() {
             return this.$root.dataset.appImportsUrl
         },
 
-        /** The file names imports ignore, the server's list */
         get ignored() {
             return JSON.parse(this.$root.dataset.appIgnoredFiles)
         },
@@ -71,7 +58,6 @@ export function importUploads() {
             return this.running !== null
         },
 
-        /** While an upload runs, or on a page of a Library whose files could not be reached as it loaded */
         get takesNone() {
             return this.isBusy || "appUploadsClosed" in this.$root.dataset
         },
@@ -105,7 +91,6 @@ export function importUploads() {
             return this.sections[kind].lacksDestination
         },
 
-        /** The Folder field's chip, if it has one, is the destination */
         onDestination(event, kind) {
             const chipEl = event.currentTarget.querySelector(
                 `[${Const.attributes.optionId}]`,
@@ -123,7 +108,6 @@ export function importUploads() {
             }
         },
 
-        /** Also flags a missing destination, so the field says one is needed */
         isReady(kind) {
             const section = this.sections[kind]
             if (this.takesNone) {
@@ -146,7 +130,6 @@ export function importUploads() {
             }
         },
 
-        /** Ignores a move onto something inside the zone */
         onDragLeave(event, kind) {
             if (!event.currentTarget.contains(event.relatedTarget)) {
                 this.sections[kind].over = false
@@ -157,7 +140,7 @@ export function importUploads() {
             event.preventDefault()
             this.sections[kind].over = false
 
-            // Read now: the entries are gone once this handler returns
+            // The browser empties `dataTransfer` once this handler returns
             const entries = entriesOfDrop(event.dataTransfer)
             if (entries.length > 0 && this.isReady(kind)) {
                 this.upload(kind, () => filesOfEntries(entries, this.ignored))
@@ -170,10 +153,10 @@ export function importUploads() {
             }
         },
 
-        /** The picker is emptied, so the same choice can be made again */
         onChosen(event, kind) {
             const inputEl = event.currentTarget
             const picked = filesOfInput(inputEl, this.ignored)
+            // Otherwise picking the same files again fires no `change`
             inputEl.value = ""
 
             if (this.isReady(kind)) {
@@ -181,7 +164,6 @@ export function importUploads() {
             }
         },
 
-        /** The section is busy from the gathering by `pick` on, which for a dropped tree takes a while */
         async upload(kind, pick) {
             const section = this.sections[kind]
             const destination = section.sorting ? section.destination : null
@@ -204,7 +186,6 @@ export function importUploads() {
                     this.say(kind, "No importable files selected.", true)
                     return
                 }
-                // Cancelled while the tree was read: no Import is opened
                 if (canceller.signal.aborted) {
                     this.say(kind, "The upload was cancelled.", true)
                     return
@@ -239,7 +220,6 @@ export function importUploads() {
             }
         },
 
-        /** Stops the sending; the upload ends once the Import is closed */
         cancel() {
             if (this.running) {
                 this.running.cancelled = true
@@ -252,7 +232,6 @@ export function importUploads() {
             return bytes > 0 ? Math.min(100, (sent / bytes) * 100) : 0
         },
 
-        /** "1,204 of 4,812 files · 12.3 of 61.4 GB", plus the failed count when there are any */
         get progressText() {
             const upload = this.running
             if (!upload) {

@@ -25,7 +25,6 @@ abstract class CustomFieldValueDao(override val config: Config)
 
   private val V = FieldConst.CustomFieldValue
 
-  /** The columns that hold the value of a Preset, whatever its type */
   private val OF_PRESET = List(V.VALUE_TEXT, V.VALUE_NUMBER, V.VALUE_DATE)
 
   private def repositoryId: String = RequestContext.getRepository.persistedId
@@ -33,7 +32,6 @@ abstract class CustomFieldValueDao(override val config: Config)
   override protected def toModel(row: CustomFieldValueRow[Sc]): CustomFieldValue =
     throw NotImplementedError("A row does not tell its value without its field and its Preset: read it by getOf")
 
-  /** Of a row that also has the type of its field, and the value of its Preset in place of one of its own */
   override protected def makeModel(rec: Map[String, AnyRef]): CustomFieldValue =
     CustomFieldValue(
       assetId = rec(V.ASSET_ID).toString,
@@ -61,7 +59,6 @@ abstract class CustomFieldValueDao(override val config: Config)
          AND asset.${FieldConst.Asset.IS_PURGED} = FALSE
     ORDER BY preset.${FieldConst.CustomFieldPreset.POSITION}
     """
-    // Many assets can have the same long text, which is then kept once
     val kept = mutable.Map.empty[FieldValue, FieldValue]
     collectBySqlQuery(sql, List(repositoryId, idSet(assetIds)) ++ fieldIds.map(idSet)) {
       rec =>
@@ -110,7 +107,6 @@ abstract class CustomFieldValueDao(override val config: Config)
 
   override def countShown(countTriaged: Boolean): Map[(String, String), Int] =
     val A = FieldConst.Asset
-    // Neither column is shared by two values of a field: a Yes or a No has no Preset
     def isSame(column: String) = s"beside.$column IS NOT DISTINCT FROM given.$column"
     val sql = s"""
       SELECT given.${V.FIELD_ID}, given.${V.PRESET_ID}, given.${V.VALUE_BOOLEAN}, COUNT(*) AS assets
@@ -177,8 +173,6 @@ abstract class CustomFieldValueDao(override val config: Config)
 
   override def add(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String] =
     val (columns, values) = presetId.fold(columnsOf(value))(id => List(V.PRESET_ID -> id)).unzip
-    // A value that the asset has is skipped by the unique indexes. The `WHERE` has to stay: without one,
-    // SQLite reads the `ON` of `ON CONFLICT` after a `SELECT` as a join's.
     val sql = s"""
       INSERT INTO $tableName (${FieldConst.REPO_ID}, ${V.ASSET_ID}, ${V.FIELD_ID}, ${columns.mkString(", ")})
       SELECT asset.${FieldConst.REPO_ID}, asset.${FieldConst.ID}, ?, ${columns.map(_ => "?").mkString(", ")}
@@ -236,10 +230,9 @@ abstract class CustomFieldValueDao(override val config: Config)
     manyBySqlQuery(sql, List(repositoryId, field.persistedId))
       .map(rec => valueOf(field.fieldType, rec) -> getIntField(rec("assets")))
 
-  // Here and in the next statement each value looks up its Preset by a key. A join could compare every value with every Preset.
-
   override def linkToPresets(fieldId: String): Unit =
     val P = FieldConst.CustomFieldPreset
+    // The database could run a join here by comparing every value with every Preset.
     val sql = s"""
       UPDATE $tableName
          SET ${V.PRESET_ID} = (SELECT preset.${FieldConst.ID}
@@ -254,6 +247,7 @@ abstract class CustomFieldValueDao(override val config: Config)
 
   override def unlinkFromPresets(fieldId: String): Unit =
     val columns = OF_PRESET :+ V.VALUE_KEY
+    // The database could run a join here by comparing every value with every Preset.
     val sql = s"""
       UPDATE $tableName
          SET (${columns.mkString(", ")}) = (SELECT ${columns.map(column => s"preset.$column").mkString(", ")}
@@ -265,7 +259,6 @@ abstract class CustomFieldValueDao(override val config: Config)
     """
     updateByBySql(sql, List(repositoryId, fieldId)): Unit
 
-  /** The column that tells the value from the others of its field, with what it has there */
   private def identityOf(value: FieldValue, presetId: Option[String]): (String, String) =
     presetId.map(V.PRESET_ID -> _).orElse(value.key.map(V.VALUE_KEY -> _)).getOrElse(V.VALUE_TEXT -> value.plain)
 

@@ -1,22 +1,14 @@
-/**
- * What a figure has to be before it is written: one self-contained file an <img> can show, and a picture of the app as it is.
- */
 import { DEVICE_SCALE } from "./stage.mjs"
 
-// The app serves a figure to every reader of the guide, in both themes
 const MAX_BYTES = 300_000
 
-// The figure and the page are compared by the difference of their color channels, of 255, in two ways. By the most different
-// square of BLOCK_PX CSS pixels, which finds a small thing missing or wrong; text, which the two draw a little differently, is
-// what the limit leaves room for. And by the mean of the whole picture, which finds a tint too faint for any one square
 const BLOCK_PX = 8
 const MAX_BLOCK_DIFFERENCE = 30
 const MAX_MEAN_DIFFERENCE = 2
-// A square counts by its best fit at these offsets, in device pixels: the page and the figure can place a line of text up to a
-// CSS pixel apart
+// The browser can place a line of text up to a CSS pixel apart in the page and
+// in the figure
 const SHIFTS = [-2, -1, 0, 1, 2]
 
-/** What is wrong with the file itself, a line each */
 export function problemsOf(svg) {
     const problems = []
     const bytes = Buffer.byteLength(svg)
@@ -31,7 +23,8 @@ export function problemsOf(svg) {
         }
     }
 
-    // An <img> loads nothing a figure points at. A namespace is a name, not an address
+    // An SVG in an <img> loads no other file. The comparison would not
+    // show one missing, as it inlines the SVG
     const references = [
         ...svg.matchAll(/(?:href|src)="([^"]*)"/g),
         ...svg.matchAll(/url\(\s*["']?([^"')]*)/g),
@@ -45,11 +38,6 @@ export function problemsOf(svg) {
     return problems
 }
 
-/**
- * Shows the figure at each of its moments, without the overlay, and compares it with the page's screenshot of that moment:
- * `{ at, mean, worst: { difference, x, y }, isAlike, drawn }`, where `worst` is the most different square and `drawn` the
- * figure's own picture
- */
 export async function compareWithPage(browser, { svg, moments, clip }) {
     const page = await openFigure(browser, svg, clip)
     await page.addStyleTag({ content: ".overlay { display: none; }" })
@@ -69,7 +57,6 @@ export async function compareWithPage(browser, { svg, moments, clip }) {
     return results
 }
 
-/** The figure as a reader sees it at the given times: a PNG each */
 export async function picturesAt(browser, { svg, times, clip }) {
     const page = await openFigure(browser, svg, clip)
     const pictures = []
@@ -136,7 +123,6 @@ function difference(page, expected, actual) {
             }
 
             const rounded = (number) => Math.round(number * 10) / 10
-            // How much a square of the page differs from the same square of the figure, moved by an offset
             const distance = (left, top, right, bottom, dx, dy) => {
                 let sum = 0
                 for (let y = top; y < bottom; y++) {

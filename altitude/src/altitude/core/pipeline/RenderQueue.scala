@@ -18,7 +18,6 @@ import scala.jdk.CollectionConverters._
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils.withContext
 
-/** The few threads that all render queues share, and how each such queue stops and recovers */
 final class RenderPool(
     val system: ActorSystem[?],
     val dispatcher: ExecutionContextExecutor,
@@ -26,11 +25,6 @@ final class RenderPool(
     val shutdownTimeout: () => FiniteDuration,
     val restartOnFailure: Boolean)
 
-/**
- * A queue of assets, by their IDs, whose images `work` makes in the context that each was offered with. All such queues share the
- * few threads of the [[RenderPool]], as each work decodes a whole original. `work` handles its own failures but the fatal ones,
- * `describe` names what it makes of an asset in the log, and `whenFailed` is [[QueuedPipeline]]'s.
- */
 class RenderQueue(
     pool: RenderPool,
     name: String,
@@ -41,7 +35,6 @@ class RenderQueue(
 
   private given system: ActorSystem[?] = pool.system
 
-  // The work under way, which `stop` waits for
   private val underWay = ConcurrentHashMap.newKeySet[Future[Unit]]()
 
   private val queue = QueuedPipeline[(String, PipelineContext)](
@@ -54,7 +47,6 @@ class RenderQueue(
         done
     },
     describe = (assetId, _) => describe(assetId),
-    // What the queue holds is dropped at shutdown and found again at startup, so it need hold no more than is worked on at once
     bufferSize = pool.parallelism,
     shutdownTimeout = pool.shutdownTimeout,
     restartOnFailure = pool.restartOnFailure,
@@ -63,19 +55,15 @@ class RenderQueue(
 
   export queue.{ offer, offerAll }
 
-  /** Drops what is queued and waits up to the shutdown timeout for the work under way */
   def stop(): Unit =
     queue.stop()
     val timeout = pool.shutdownTimeout()
     try Await.ready(Future.sequence(underWay.asScala.toList)(using implicitly, system.executionContext), timeout): Unit
     catch case _: TimeoutException => logger.warn(s"Work of the $name queue still under way after $timeout is left as it is")
 
-  /**
-   * Runs the work on the dispatcher, returning a future that completes whatever it throws. Under `Future.apply` a fatal error (an
-   * `OutOfMemoryError` decoding a huge original) would leave the future pending, losing the queue's slot for good, and Pekko's
-   * handler of an uncaught fatal error would stop the JVM. So any `Throwable` is logged and the asset left for the next startup.
-   */
   private def onDispatcher(assetId: String, context: PipelineContext): Future[Unit] =
+    // `Future.apply` never completes on a fatal error, such as an OutOfMemoryError while decoding, which would hold the queue's
+    // slot for good, and Pekko's handler of an uncaught one stops the JVM
     val done = Promise[Unit]()
     pool.dispatcher.execute {
       () =>

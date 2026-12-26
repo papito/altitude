@@ -1,7 +1,3 @@
-/**
- * The Library in the figures: the sample photos, and the calls that take a blank Altitude to a Library that holds them. The calls
- * are the Import page's own, in the order scripts/smoke-common.sh makes them.
- */
 import { execFile } from "node:child_process"
 import { mkdir, readFile, readdir } from "node:fs/promises"
 import path from "node:path"
@@ -14,16 +10,13 @@ const run = promisify(execFile)
 
 const PHOTOS_REPOSITORY =
     "https://github.com/renegade-otter/altitude-doc-images.git"
-// Git checks what it fetches against the commit's hash, so the photos are these or none
 export const PHOTOS_COMMIT = "23fba28dd032262b5cf4432230de9ebc21aa7f6f"
 const PHOTOS_FOLDER = "images"
 const CARS_FOLDER = "vintage-cars"
-// Three people photographed many times, some twice within a moment: left in Triage, they provide Sequences and People to merge
 const TRIAGED_FOLDERS = ["people/keanu", "people/sam", "people/sandra"]
 
 const IMPORT_TIMEOUT_MS = 600_000
 
-// Made up, and known to nobody but a server that listens on localhost for as long as a run lasts
 export const ADMIN = {
     name: "Sam Rivera",
     username: "sam",
@@ -32,7 +25,6 @@ export const ADMIN = {
 }
 const LIBRARY_NAME = "Personal"
 
-/** Changes whenever the seeded Library would: part of what names a seeded Data directory (build.mjs) */
 export const LIBRARY_KEY = JSON.stringify([
     PHOTOS_COMMIT,
     PHOTOS_FOLDER,
@@ -44,15 +36,10 @@ export const LIBRARY_KEY = JSON.stringify([
     ALBUMS,
 ])
 
-/**
- * The sample photos in the order to import them, each `{ file, relPath }`: those that stay in Triage first, their `relPath` the
- * file's name alone, then the others, which `relPath` puts in one of `FOLDERS`; fetched once into `folder`
- */
 export async function fetchPhotos(folder) {
     await mkdir(folder, { recursive: true })
     const git = (...args) => run("git", ["-C", folder, ...args])
 
-    // A repository of its own, or git would answer for Altitude's, which the folder is inside
     await git("init", "--quiet", ".")
     const head = await git("rev-parse", "--verify", "--quiet", "HEAD").catch(
         () => ({ stdout: "" }),
@@ -84,7 +71,6 @@ export async function fetchPhotos(folder) {
     const inOrder = names.sort(byImportOrder)
 
     return [
-        // Reversed: an unnamed Person is numbered when its first photo arrives, so the first two are the same woman
         ...inOrder
             .filter(isTriaged)
             .reverse()
@@ -95,7 +81,6 @@ export async function fetchPhotos(folder) {
     ]
 }
 
-/** The cars go on the road trip, and the other sorted photos evenly into the other folders */
 function folderOf(name, index) {
     if (path.posix.dirname(name) === CARS_FOLDER) {
         return ROAD_TRIP
@@ -105,10 +90,6 @@ function folderOf(name, index) {
     return others[index % others.length]
 }
 
-/**
- * The sample photos' own folders in order, the photos of each from the last to the first. The results open with the newest
- * import, so a figure opens with the first photos of the last folder, the vintage cars.
- */
 function byImportOrder(a, b) {
     const [folderA, folderB] = [a, b].map((name) => path.posix.dirname(name))
 
@@ -119,7 +100,6 @@ function byImportOrder(a, b) {
     return a < b ? 1 : -1
 }
 
-/** Runs Setup on a blank Altitude: the Admin, and an empty Library */
 export async function setUp(url) {
     const response = await post(`${url}/htmx/setup`, {
         repositoryName: LIBRARY_NAME,
@@ -140,7 +120,6 @@ export async function setUp(url) {
     return { url, libraryId, token: tokenOf(response) }
 }
 
-/** Signs the Admin in to an Altitude that has been set up */
 export async function signIn(url) {
     const response = await fetch(`${url}/login`, {
         method: "POST",
@@ -154,10 +133,6 @@ export async function signIn(url) {
     return tokenOf(response)
 }
 
-/**
- * Imports the photos in their order and waits until the Library holds every one: first those that stay in Triage, then the
- * others into their folders, so that Browse opens with the others
- */
 export async function importPhotos(session, photos) {
     const { url, libraryId, token } = session
     const tree = async () =>
@@ -182,7 +157,6 @@ export async function importPhotos(session, photos) {
     }
 }
 
-/** Runs one Import, as the Import page does, until its last file is done: into the folder of `destination`, or into Triage */
 async function runImport(session, photos, destination) {
     const { url, libraryId, token } = session
     const imports = `${url}/import/r/${libraryId}/imports`
@@ -194,7 +168,6 @@ async function runImport(session, photos, destination) {
         )
     ).json()
 
-    // One at a time, so the photos are imported, and then shown, in one order on every run
     for (const { file, relPath } of photos) {
         const query = new URLSearchParams({ relPath })
         await post(
@@ -217,7 +190,6 @@ async function runImport(session, photos, destination) {
     }
 }
 
-/** How many assets are in Triage, as the nav says: no API counts them */
 async function triageCount({ url, libraryId, token }) {
     const page = await (await get(`${url}/r/${libraryId}`, token)).text()
     const count = page.match(
@@ -231,7 +203,6 @@ async function triageCount({ url, libraryId, token }) {
     return Number(count)
 }
 
-/** Makes the Locations and the albums, and adds to each the photos of its folder */
 export async function organizePhotos({ url, libraryId, token }) {
     const { children: folders } = await (
         await get(`${url}/api/folder/r/${libraryId}/tree`, token)
@@ -258,7 +229,6 @@ export async function organizePhotos({ url, libraryId, token }) {
             )
         }
 
-        // A form that is refused answers 200 too
         const listed = await list()
         for (const { name, folder } of items) {
             const { numOfAssets } = named(listed, name)
@@ -282,7 +252,6 @@ function named(rows, name) {
     return row
 }
 
-/** Whether the Import history, as the Import page shows it, has the Import as one that still runs */
 async function isInProgress({ url, libraryId, token }, importId) {
     const history = await (
         await get(`${url}/htmx/import/r/${libraryId}/history`, token)
@@ -297,7 +266,6 @@ async function isInProgress({ url, libraryId, token }, importId) {
     )
 }
 
-// The session cookie's value, sent back as a Bearer token: the cookie is Secure, which a plain HTTP client would not send
 function tokenOf(response) {
     const token = response.headers
         .getSetCookie()
@@ -323,7 +291,6 @@ function put(url, body, token) {
     return send("PUT", url, body, token)
 }
 
-/** Sends bytes as they are, and anything else as JSON */
 function send(method, url, body, token) {
     const isFile = Buffer.isBuffer(body)
 

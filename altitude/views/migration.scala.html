@@ -3,10 +3,6 @@
 @import altitude.core.models.MigrationState.*
 @import altitude.core.util.Util
 
-@* The migration page, which `MigrationApp` answers while the database is behind: neither it nor what it includes may ask for
-   `App.altitude`. The server renders what the state decides. The steps and all that changes come with the feed
-   (js/migration-page.js). A refused start comes back with its error, which for the login is the same whatever refused it, and
-   with the form as filled in, but for the password. *@
 @(state: MigrationState, assets: Long, needsBackup: Boolean, login: String = "", hasBackup: Boolean = false, error: Option[String] = None)
 
 @shownIn(states: MigrationState*) = {x-show="@{states.map(state => s"'${state.apiValue}'").mkString("[", ", ", "]")}.includes(view.state)"@if(!states.contains(state)) { style="display: none"}}
@@ -21,7 +17,6 @@
   </head>
 
   <body class="migration">
-    @* A hidden tab stays connected, as its title shows the progress *@
     <main x-data="migrationPage"
           :class="{ ready: isReady }"
           data-app-state="@state.apiValue"
@@ -95,7 +90,7 @@
 
           <form id="startForm" action="@Urls.Migration.start()" method="post" @shownIn(Waiting, Failed)>
             @if(needsBackup && state == Waiting) {
-            @* Disabled once the upgrade has begun, or the hidden box would be required to try again *@
+            @* A required checkbox blocks the submit even while hidden, so "Try again" would do nothing *@
             <fieldset @shownIn(Waiting) :disabled="view.state !== 'waiting'">
               <p>For example, with this command:</p>
               <div class="command">

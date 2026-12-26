@@ -1,11 +1,3 @@
-/**
- * Writes the Dock side and the explorer's share on <html> before the first paint, from what this
- * browser remembers, so the modules, which run later, never move the explorer under the user. With
- * nothing remembered a portrait viewport docks it at the bottom, any other on the left.
- *
- * A plain blocking script imports nothing, so the sides and default shares mirror `Const.dockSides`
- * and `common/explorer-dock.js`'s `DEFAULT_WIDTH_SHARE` / `DEFAULT_HEIGHT_SHARE`.
- */
 ;(() => {
     "use strict"
 
@@ -21,7 +13,7 @@
             remembered = parsed
         }
     } catch {
-        // Storage unavailable or unreadable: the defaults below
+        // Storage can be blocked or hold bad JSON: the defaults apply
     }
 
     const side = SIDES.includes(remembered.side)

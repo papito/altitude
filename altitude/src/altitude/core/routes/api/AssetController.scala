@@ -15,8 +15,6 @@ import altitude.core.util.BatchOp
 class AssetController extends BaseController:
   private val prefix = "api/asset"
 
-  // Each body is parsed inside `answeringJson`, so a malformed one, or an ID that is no UUID, is a JSON 400 and reaches no
-  // statement
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/move")
@@ -28,15 +26,11 @@ class AssetController extends BaseController:
       val assetIdSet = uuidsOf(jsonIn, Api.Field.ASSET_IDS)
       logger.trace(s"Moving assets ${assetIdSet.mkString(", ")} to $folderId")
 
-      // A move out of the trash leaves an asset whose content is live again, as a restore does, and any move the External ones. It
-      // names both, so the page follows up the others alone, which need not have a cell in its grid
       val result = App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId)
       val more = ujson.Obj(Api.Field.Asset.MOVED -> result.moved.size, Api.Field.Asset.EXTERNAL -> result.external.toSeq)
       restoreResponse(result.fromTrash, withUndo(more, result.change))
     }
 
-  // A selection is sorted out of Triage as it is sent, with no confirmation. An ID that names no live triaged asset of the
-  // Library is left out, so the answer says how many were sorted
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/sort")
@@ -64,8 +58,6 @@ class AssetController extends BaseController:
       jsonResponse(withUndo(answer, result.change))
     }
 
-  // For API clients, as the purge below is: the page confirms a restore of picked assets first, whose dialog submits to
-  // `BatchController.restore`
   @requireLogin()
   @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
   @cask.put(f"/$prefix/r/:repoId/restore")
@@ -77,8 +69,6 @@ class AssetController extends BaseController:
       restoreResponse(App.altitude.service.library.restoreRecycledAssets(assetIdSet))
     }
 
-  // For API clients: the page does not call it, but confirms a purge of picked assets first, whose dialog submits to
-  // `BatchController.purge`. Nothing is asked here, and an ID that is not in the Trash of the Library is left out
   @requireLogin()
   @requirePermission(Permission.Purge)
   @cask.delete(f"/$prefix/r/:repoId/purge")

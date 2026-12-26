@@ -8,38 +8,27 @@ import altitude.core.models.ScannedFile
 import altitude.core.util.ServerPath
 
 object ScannedFileDao:
-  // How many rows one statement inserts: 9 values a row at most, well within what either engine binds
+  // PostgreSQL takes at most 65,535 bound values in a statement, and a row binds up to 9.
   private val CHUNK = 500
 
-/** The statements every kind of scanned directory's files share, written once over the table of each */
 trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.core.dao.ScannedFileDao[File]:
   private val C = FieldConst.ScannedFile
 
-  /** The column of the Watch folder or the External folder the file is of */
   protected def directoryColumn: String
 
-  /** The column of when a scan saw the file as it is remembered, which a file found changed or for the first time is stamped in */
   protected def seenColumn: String
 
-  /** The columns that a file of the kind has beside the shared ones as a scan first finds it, each with its value */
   protected def ownColumns: List[(String, File => Any)] = Nil
 
-  /**
-   * What else a file found changed becomes, its state with it, as SQL assignments, written with the rest of its row in one
-   * statement: a second write of the row in the transaction would share-lock every row its foreign keys name (**Lock order**)
-   */
   protected def changedFile: String
 
-  /** The values that [[changedFile]] binds, in order, for the file as it is now and the scan's stamp `seen` */
   protected def changedValues(file: File, seen: Any): List[Any] = Nil
 
-  /** The states of a file whose import failed: to be read again, and out of attempts */
   protected def retryState: String
   protected def parkedState: String
 
   protected def repositoryId: String = RequestContext.getRepository.persistedId
 
-  /** A file only as it is remembered, with this size and modified time: its values are [[valuesOfAsIs]] */
   protected def asIs: String = s"""
        WHERE ${FieldConst.REPO_ID} = ?
          AND $directoryColumn = ?
@@ -51,7 +40,6 @@ trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.co
   protected def valuesOfAsIs(directoryId: String, relPath: String, sizeBytes: Long, modifiedAt: Long): List[Any] =
     List(repositoryId, directoryId, relPath, sizeBytes, modifiedAt)
 
-  // Streamed, each row straight into the map, so a memory of many files is never also held as a list of rows
   override def memoryOf(directoryId: String): Map[String, File] =
     val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND $directoryColumn = ?"
     val memory = Map.newBuilder[String, File]
@@ -62,10 +50,7 @@ trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.co
     }: Unit
     memory.result()
 
-  // A new file is `seen` and never tried, by the columns' defaults; several rows a statement, since a first scan may find many.
-  // The row is stamped as the file is, so that what the same scan stamps otherwise compares with it
   override def addAll(files: Seq[File], seenAt: OffsetDateTime): Unit =
-    // A scan skips such a file (`DirectoryWalk.walk`); PostgreSQL's index would refuse the whole statement
     require(!files.exists(file => ServerPath.isTooLong(file.relPath)), "A file path too long for the memory")
     files.grouped(ScannedFileDao.CHUNK).foreach {
       chunk =>
@@ -103,7 +88,6 @@ trait ScannedFileDao[File <: ScannedFile] extends BaseDao[File] with altitude.co
     }
     batchBySql(sql, values): Unit
 
-  // The right-hand sides read the row as it is before this update, so the file that failed `maxAttempts - 1` times is parked
   override def failed(directoryId: String, relPath: String, sizeBytes: Long, modifiedAt: Long, maxAttempts: Int): Int =
     val sql = s"""
       UPDATE $tableName

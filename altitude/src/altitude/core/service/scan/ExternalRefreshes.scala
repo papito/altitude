@@ -27,22 +27,9 @@ import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.util.Query
 import altitude.core.util.Util
 
-/**
- * Hands the assets of External folders whose originals were rewritten to the refresh queue, and records what came of each. One
- * that is refreshed is recorded by its completion (`ExternalAssetService.completeRefresh`), so what is left to count are the
- * failures.
- */
 class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /**
-   * Offers the originals to the refresh queue, one after another, each once there is room in it, which is waited for with no
-   * thread held. They are in no Import. It ends at the first that the queue refuses, as it is closed or down then.
-   *
-   * They all join the External folder's refresh, a Background task, before the first is offered (**A refresh**,
-   * `docs/progress.md`). One that is passed over counts as done. If the queue refuses one or this fails, that one and those after
-   * it are taken off the task.
-   */
   def offerAll(run: ExternalRun, files: List[ExternalFile])(using ExecutionContext): Future[Unit] =
     if files.nonEmpty then logger.info(s"Refreshing ${files.size} assets of ${run.read.named}, whose files were rewritten")
     val tally = app.service.refreshPipeline.tally
@@ -71,11 +58,6 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
           }
     next(files)
 
-  /**
-   * The asset of an original that was rewritten as the refresh queue takes it, with the file as it was read: nothing of the asset
-   * that is read off a file, and all the rest. None for one that has been changed or removed meanwhile, or that is in the queue
-   * from an earlier scan. The Faces are kept where the file has the same picture, but for a Video's.
-   */
   private def toRefresh(run: ExternalRun, file: ExternalFile): Option[AssetWithData] =
     val assetId = file.assetId.get
     val isOurs = !inFlight.containsKey(assetId) && run.goesOnReading
@@ -87,7 +69,6 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
       val source = sourceOf(run.externalFolder, found, described.path)
       val keepsFaces = file.isSamePicture.contains(true) && asset.isStillImage
       val refresh = AssetRefresh(source, Option.when(keepsFaces)(app.service.person.getAllAssetFaces(assetId)))
-      // Nothing after this fails before the queue has it, or it would count as there for good
       inFlight.put(assetId, source): Unit
       described.copy(
         asset = described.asset.copy(
@@ -103,7 +84,6 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
         refresh = Some(refresh)
       )
 
-  // The file described, as this scan has read it or else anew; none where it cannot be read, or reads as another content
   private def readFor(run: ExternalRun, file: ExternalFile, found: Found): Option[AssetWithData] =
     try
       val described = run.take(found)
@@ -115,12 +95,7 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
         if found.isAsFound then failed(sourceOf(run.externalFolder, found, found.path), file.assetId.get, DropCause.of(failure))
         None
 
-  /**
-   * Records what came of the refresh of an asset, called by the last stage of the refresh queue once it has committed or was
-   * dropped (`cause` is why). A complete one has nothing left to record (`ExternalOriginals.setRefreshed`).
-   */
   def ended(file: ImportOrigin.Source.External, asset: Asset, cause: Option[DropCause]): Unit =
-    // The file is in the queue until all of this is done
     try
       cause match
         case None =>
@@ -130,14 +105,6 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
         case Some(failure) => failed(file, asset.persistedId, failure)
     finally inFlight.remove(asset.persistedId): Unit
 
-  /**
-   * Counts a failed attempt to read an asset's original again, which changed. The asset is as it was, and stays so. What is no
-   * image and no video is not read again until it changes, and neither is one that failed `Const.ExternalFolder.MAX_ATTEMPTS`
-   * times ([[ExternalFile.isGivenUp]]); the next scan's note says which. What is no fault of the file's counts for nothing, as in
-   * [[ExternalScan.settled]], so each scan tries again: a full disk is not to have the assets given up. Nor does a content that
-   * another asset has come to have: the next scan judges that ([[Losses]]). A write that the database refuses for what the file
-   * has counts as an attempt.
-   */
   def failed(file: ImportOrigin.Source.External, assetId: String, cause: DropCause): Unit =
     val named = s"${DirectoryWalk.logged(file.relPath)} of External folder [${file.externalFolderId}]"
     val why = Util.printable(cause.failure)

@@ -1,11 +1,3 @@
-/**
- * Fullscreen for Asset detail: `f`, the toolbar's toggle and the player's own button all put the Asset
- * detail container in fullscreen, image or Video, so the Detail panel, the Face highlights and the
- * player's bar come along. It is never remembered and survives stepping; Escape, the browser's, leaves
- * it before a second Escape closes Asset detail. The toggles are removed where fullscreen is not
- * allowed. Entering raises the snackbar, a popover outside the container that would otherwise
- * sit under the fullscreen element in the top layer.
- */
 import { Const } from "../constants.js"
 import { raiseSnackbar } from "../common/snackbar.js"
 
@@ -38,17 +30,13 @@ export function createDetailFullscreen() {
         document.addEventListener("fullscreenchange", () => {
             syncToggleButtons()
             if (isFullscreen()) {
+                // The fullscreen element covers the popovers open before it
                 raiseSnackbar()
             }
         })
     }
 
-    /**
-     * Points the player's fullscreen button at the container, once media-chrome has defined the
-     * element: a property set before the upgrade would shadow the class's accessor.
-     */
     function attach(fragmentEl) {
-        // The key legend comes with each fragment, so its fullscreen entry is removed here
         if (!document.fullscreenEnabled) {
             document
                 .querySelectorAll(`[${Const.attributes.fullscreenKey}]`)
@@ -60,6 +48,7 @@ export function createDetailFullscreen() {
             return
         }
 
+        // Set before the element is defined, this would shadow its setter
         customElements.whenDefined("media-controller").then(() => {
             if (playerEl.isConnected) {
                 playerEl.fullscreenElement = containerEl()
@@ -67,7 +56,6 @@ export function createDetailFullscreen() {
         })
     }
 
-    /** A refused request (no user gesture) is logged and nothing changes */
     function toggle() {
         if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {})

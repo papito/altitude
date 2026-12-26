@@ -23,37 +23,22 @@ import altitude.core.VideoException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.service.ImportService
 
-/**
- * What the failure of an import or a refresh means for its file. `kind` is what each asker maps to a state of its own, and
- * `reason` is what the Import history shows: a fixed text of ours, never a message that can hold a path or SQL. An expected cause
- * is logged in one line, any other with its stack trace. Neither follows from the kind.
- */
 final case class DropCause private (failure: Throwable, kind: DropCause.Kind, reason: String, isExpected: Boolean)
 
 object DropCause:
   enum Kind:
-    /** The Library has the file's content */
     case Duplicate
 
-    /** The importer does not support this media type */
     case Unsupported
 
-    /** The importer supports the type but cannot decode the file */
     case Undecodable
 
-    /** Its folder would have the name of an External folder */
     case ExternalInTheWay
 
-    /**
-     * Says nothing of the file: a stop, the app's own store or database, the importer, the External folder, a destination in the
-     * Trash, a file that changed while it was read
-     */
     case NoFaultOfFile
 
-    /** Held against the file: any other cause, one with no row too */
     case FaultOfFile
 
-  // Reasons as the Import history shows them, beside those that are an exception's own fixed text
   val DUPLICATE = "Duplicate asset"
   val UNSUPPORTED = "Unsupported media type"
   val UNDECODABLE_IMAGE = "Cannot decode image"
@@ -61,11 +46,9 @@ object DropCause:
   val STORAGE = "Storage error"
   val QUEUE_UNAVAILABLE = "Import queue unavailable"
 
-  /** The one table of causes. A cause with no row is the file's fault and an unknown error, logged with its stack trace */
   def of(failure: Throwable): DropCause =
     def expected(kind: Kind, reason: String) = DropCause(failure, kind, reason, isExpected = true)
     def unexpected(kind: Kind, reason: String) = DropCause(failure, kind, reason, isExpected = false)
-    // Only for a message that is a fixed text of ours, or one around the folder rule's, which names a length at most
     def inItsWords(kind: Kind) = expected(kind, failure.getMessage)
 
     failure match
@@ -77,28 +60,20 @@ object DropCause:
       case _: ImporterUnavailableException | _: ExternalFolderClosedException | _: FileChangedException =>
         inItsWords(Kind.NoFaultOfFile)
       case destination: ImportDestinationException =>
-        // No default: a new `Why` that is not named here fails the build
         val kind = destination.why match
           case Why.InTrash => Kind.NoFaultOfFile
           case Why.ExternalInTheWay => Kind.ExternalInTheWay
           case Why.Uncreatable => Kind.FaultOfFile
         inItsWords(kind)
-      // The server stopped under the file: it reads as the files that the stop left pending do after the next start
       case _: SceneEmbedderClosedException => expected(Kind.NoFaultOfFile, ImportService.INTERRUPTED)
-      // The queue has logged its refusal
       case _: QueueRefusedException => expected(Kind.NoFaultOfFile, QUEUE_UNAVAILABLE)
-      // A disk or a share may give the file again a moment later, so it is tried again
       case _: UnreadableFileException => unexpected(Kind.FaultOfFile, failure.getMessage)
       case _: StorageException => unexpected(Kind.NoFaultOfFile, STORAGE)
       case _: QueryTimeoutException => unexpected(Kind.NoFaultOfFile, Const.Msg.Err.UNKNOWN_FAILURE)
-      // What the database refuses of the file, it would refuse again on every scan. Any other failure is the database's own
       case refused: SQLException if isRefusal(refused) => unexpected(Kind.FaultOfFile, Const.Msg.Err.UNKNOWN_FAILURE)
       case _: SQLException => unexpected(Kind.NoFaultOfFile, Const.Msg.Err.UNKNOWN_FAILURE)
-      // Its class and message say nothing that a person can act on, and may name the database or a path
       case _ => unexpected(Kind.FaultOfFile, Const.Msg.Err.UNKNOWN_FAILURE)
 
-  // SQLite's primary result codes, and the classes of PostgreSQL's SQLStates, of a statement refused for what it says: a value too
-  // long, malformed or of a wrong type, a constraint, a trigger, or a statement the schema has no sense for
   private val SqliteRefusals = Set(
     SQLiteErrorCode.SQLITE_ERROR,
     SQLiteErrorCode.SQLITE_TOOBIG,
@@ -106,12 +81,8 @@ object DropCause:
     SQLiteErrorCode.SQLITE_MISMATCH).map(_.code)
   private val PostgresRefusals = Set("21", "22", "23", "42", "P0")
 
-  /**
-   * Whether the database refused the statement for what it says, and so would again. Any other failure is the database's own: it
-   * cannot be reached, is full, stopping or too busy, or ended the statement in favor of another.
-   */
   private def isRefusal(e: SQLException): Boolean =
     BaseDao.driverException(e) match
-      // The primary code is the low byte of an extended one
+      // SQLite can report an extended code, whose low byte is the primary one
       case Some(sqlite: SQLiteException) => SqliteRefusals.contains(sqlite.getResultCode.code & 0xff)
       case other => Option(other.getOrElse(e).getSQLState).exists(state => PostgresRefusals.contains(state.take(2)))

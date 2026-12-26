@@ -15,11 +15,8 @@ object User:
   given JsonCodec.ReadWriter[User] = JsonCodec.macroRW
   given Conversion[ujson.Value, User] = json => JsonCodec.read[User](json)
 
-  // ASCII letters, digits, dots, underscores and hyphens: never an "@", so a login with one is an email address and any other a
-  // username, and never a character whose case or form folds
   private val USERNAME = s"[A-Za-z0-9._-]{${Api.Constraints.MIN_USERNAME_LENGTH},${Api.Constraints.MAX_USERNAME_LENGTH}}".r
 
-  /** The account with its name normalized, or a `ValidationException` with the error of every field that fails */
   def valid(account: User): User =
     val errors = scala.collection.mutable.LinkedHashMap[String, String]()
     def check[A](rule: => A): Option[A] =
@@ -61,10 +58,6 @@ object User:
 
     error.foreach(message => throw Validators.refusal(FieldConst.User.USERNAME, message))
 
-/**
- * An account. `grantsNewLibraries` and `newLibraryPermissions` are the new-Library grant: with the switch on, a Library created
- * later grants the account those Permissions.
- */
 case class User(
     id: Option[String] = None,
     email: String,
@@ -81,10 +74,8 @@ case class User(
     createdAt: Option[LocalDateTime] = None)
   extends BaseModel:
 
-  /** The name key `account_01` keeps unique, and a login by email compares */
   lazy val emailKey: String = NameKey.of(email)
 
-  /** The name key `account_02` keeps unique, and a login by username compares */
   lazy val usernameKey: String = NameKey.of(username)
 
   override def toString: String = s"<user> ${id.getOrElse("NO ID")}, @$username, accountType: $accountType"

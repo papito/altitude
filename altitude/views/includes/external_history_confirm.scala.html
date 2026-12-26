@@ -1,7 +1,5 @@
 @import altitude.core.Urls
 
-@* The component sends the rendered history state so the confirmation can return to the same view. `ofWhat` gives
-   screen reader users the subject of the action when several controls share its label. *@
 @(route: Urls.InLibrary, values: ujson.Obj, label: String, ofWhat: String, color: String = "")
 
 <button type="button" class="action-button small@if(color.nonEmpty) { @color}" data-app-confirm-url="@route()" data-app-confirm='@ujson.write(values)' @@click="confirm($el)">@label<span class="visually-hidden"> @ofWhat</span>…</button>

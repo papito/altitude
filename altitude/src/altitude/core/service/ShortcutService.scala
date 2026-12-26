@@ -16,11 +16,6 @@ import altitude.core.models.ShortcutKeys
 import altitude.core.models.Shortcuts
 import altitude.core.transactions.TransactionManager
 
-/**
- * An account's keyboard shortcuts, each account its own: the changes it made to the defaults of the registry
- * (`models/Shortcuts.scala`). A change writes the account's row alone, which it locks first, so that two changes at once both
- * hold.
- */
 class ShortcutService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   private val dao: UserDao = app.DAO.user
@@ -31,7 +26,6 @@ class ShortcutService(val app: Altitude):
       ShortcutKeys.parse(dao.getShortcuts(accountId).getOrElse(throw NotFoundException(s"No account [$accountId]")))
     }
 
-  /** The keys of the request's account, read once for the request, as its templates write each hint of a key */
   def ofRequest: ShortcutKeys =
     RequestContext.shortcutKeys.value.getOrElse {
       val keys = keysOf(RequestContext.getAccount.persistedId)
@@ -39,10 +33,6 @@ class ShortcutService(val app: Altitude):
       keys
     }
 
-  /**
-   * Gives the shortcut `keys`, swapping with the shortcut that has them where they may. A refusal is a `ValidationException` in
-   * the editor's words, under the keys' field.
-   */
   def change(accountId: String, shortcutId: String, keys: String): ShortcutChange =
     val shortcut = shortcutOf(shortcutId)
     write(accountId, shortcut) {
@@ -52,7 +42,6 @@ class ShortcutService(val app: Altitude):
           case Left(why) => throw Validators.refusal(Api.Field.Shortcut.KEYS, why)
     }
 
-  /** Gives the shortcut its default keys back; an `IllegalOperationException` says which shortcut has them or their alias */
   def reset(accountId: String, shortcutId: String): ShortcutChange =
     val shortcut = shortcutOf(shortcutId)
     write(accountId, shortcut) {

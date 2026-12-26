@@ -6,17 +6,11 @@
 @import altitude.core.models.Shortcuts
 @()
 
-@* The snackbar: the message on show, in the footer's lower left corner, and the list of all messages that its More button
-   opens. The box is
-   `popover="manual"`, so it paints in the top layer, above the modal hosts and the map. Screen readers hear a message through
-   visually hidden announcers, not the box: `x-trap.inert` hides everything outside an active modal host, so each trapped
-   `.modal-box` holds announcers of its own, and the ones below serve the page and the popover dialog. *@
-
-@* The icon gives the type along with the color *@
 @snackbarIcon = {
 <i class="fas" :class="$store.snackbar.iconOf(item)" aria-hidden="true"></i>
 }
 
+@* `hidden`, as Alpine's `x-show` hides a frame late: the previous message's button would flash beside the next message *@
 @snackbarCountAndAction = {
 <span class="snackbar-count" :hidden="!$store.snackbar.isRepeated(item)" x-text="$store.snackbar.countOf(item)"></span>
 <button type="button"
@@ -36,14 +30,12 @@
         x-on:click="$store.snackbar.dismiss(item.id)">&times;</button>
 }
 
-@* The announcers of one place: two sibling live regions, never nested, assertive for errors and polite for the
-   rest *@
+@* `x-trap.inert` hides all outside an open modal from screen readers, so each modal needs announcers of its own *@
 @snackbarAnnouncers() = {
     <div class="visually-hidden" role="status" data-app-snackbar-announcer="polite"></div>
     <div class="visually-hidden" role="alert" data-app-snackbar-announcer="assertive"></div>
 }
 
-@* The account's keys, by a shortcut's ID, for the page's key handlers (`js/common/shortcuts.js`) *@
 <script type="application/json" id="shortcutKeys">@ShortcutHints.pageJson</script>
 
 <div id="snackbar"
@@ -54,8 +46,7 @@
      x-on:pointerleave="$store.snackbar.resume('pointer')"
      x-on:focusin="$store.snackbar.onFocusIn($event)"
      x-on:focusout="$store.snackbar.onFocusOut($event)">
-    @* Every message has the same key, so that the buttons and their focus stay when the next one takes its place. Only the
-       text is made anew, to fade in. The buttons use `hidden`, as `x-show` would keep the previous message's a frame longer *@
+    @* Alpine rebuilds an element whose key changes: a key per message would drop the focus from the buttons *@
     <template x-for="item in $store.snackbar.shown" :key="0">
         <div class="snackbar" :class="$store.snackbar.classesOf(item)">
             @snackbarIcon
@@ -98,13 +89,6 @@
 
 @snackbarAnnouncers()
 
-@* Dialog hosts, owned by static/js/common/modal.js through the Alpine `modal` store. The general modal and Curation
-   ignore backdrop clicks; asset detail closes on them. The popover dialog is a native `<dialog popover="auto">` with no
-   scrim and no trap, which the browser dismisses on an outside click. Its tabindex has a click on its title or its
-   padding focus the host, not the body, so the focus counts as inside it. The modal hosts' traps neither place the focus nor
-   restore it (`noautofocus`, `noreturn`): modal.js does. A dialog that names no field opens with the focus on its box, the
-   popover host or the general modal's box (`data-app-dialog-box`), which their tabindex lets take it. *@
-
 <div id="modalContainer"
      x-data
      x-show="$store.modal.isActive('general')"
@@ -118,7 +102,6 @@
          x-trap.inert.noscroll.noreturn.noautofocus="$store.modal.isActive('general')">
         <div class="modal-toolbar">
             <div class="modal-title" id="modalTitle" x-text="$store.modal.title"></div>
-            @* What the dialog submitted has been out a second; the form's `aria-busy` says so to assistive technology *@
             <i class="fas fa-spinner fa-spin busy" aria-hidden="true"></i>
             <button type="button"
                     class="close-modal"
@@ -152,10 +135,7 @@
     <div class="modal-box"
          x-trap.inert.noscroll.noreturn.noautofocus="$store.modal.isActive('assetDetail')">
         <div class="modal-toolbar">
-            @* The title, and an edited asset's badge, which reads "Edited" or "Original" by what the stage shows *@
             <div class="modal-title" id="imageDetailModalTitle"><span x-text="$store.modal.title"></span><span class="edit-badge" data-app-edit-badge hidden>Edited</span></div>
-            @* The Edit toggle is for a holder of Edit images alone; Show original's is every viewer's, shown on an edited asset
-               alone; fullscreen's is removed where the browser allows no fullscreen. Scripts keep each toggle's pressed state. *@
             @if(RequestContext.holds(Permission.EditImages)) {
             <button type="button"
                     class="toolbar-toggle"

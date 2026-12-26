@@ -15,25 +15,14 @@ import {
 const { repository, triage } = Const.views
 import { runSearch } from "./search.js"
 
-/**
- * The nav's advanced search panel: a native popover holding a server-rendered form, plus the
- * filter count on its button. The panel and the quick search form are `hx-preserve`, so they are
- * bound once and survive a nav reload. The form is read through `http/client.js` rather than htmx so only the
- * latest opening's answer is shown; the panel is emptied as it closes.
- */
-
 const PANEL_ID = "searchPanel"
 
-// Focused once the form loads
 const DESCRIBE_ID = "searchPanelDescribe"
 
-// The latest load of the form; an earlier one's answer is dropped
 let loadToken = 0
 
-// Filters the next opening shows over the ones in force
 let openingFilters = null
 
-/** Binds once; a page without the nav binds nothing */
 export function bindSearchPanel() {
     const panelEl = document.getElementById(PANEL_ID)
 
@@ -43,7 +32,8 @@ export function bindSearchPanel() {
 
     let opening = null
 
-    // `beforetoggle` fires on every opening, while a fast close and reopen make a single `toggle`
+    // Browsers merge the `toggle` events of a fast close and reopen into one,
+    // which would miss the opening
     panelEl.addEventListener("beforetoggle", (event) => {
         if (event.newState === "open") {
             opening = {
@@ -52,12 +42,12 @@ export function bindSearchPanel() {
             }
             loadForm(panelEl)
         } else if (panelEl.contains(document.activeElement)) {
-            // Before the browser's own return of the focus, which would draw the ring after any key
+            // The browser would return the focus by itself, but with a focus
+            // ring after any key press, even if a pointer opened the panel
             focusBack(opening?.el, opening?.byPointer)
         }
     })
 
-    // Closing drops unsearched changes, so the button counts the search in force again
     panelEl.addEventListener("toggle", () => {
         if (!panelEl.matches(":popover-open")) {
             emptyPanel(panelEl)
@@ -71,17 +61,14 @@ export function bindSearchPanel() {
     }
 }
 
-/** 0 on a page with no search of its own */
 function filterCountInForce() {
     return Alpine.store(Const.state.searchParams)?.filterCount() ?? 0
 }
 
-/** The search the form's entries make */
 export function searchOfForm(formEl) {
     return Object.fromEntries(new FormData(formEl))
 }
 
-/** Counts the filled fields as the store counts a search's; a form outside the panel counts nothing */
 export function showFormFilterCount(formEl) {
     if (!formEl.closest(`#${PANEL_ID}`)) {
         return
@@ -96,11 +83,6 @@ export function showFormFilterCount(formEl) {
     showFilterCount(countSearchFilters(filled))
 }
 
-/**
- * Opens the panel on the search in force with `filters` over it; an open panel reloads. A closing
- * panel returns focus to what had it on opening, and a menu entry is gone by then, so from inside
- * another popover focus moves to the filter button first.
- */
 export function openSearchPanel(filters = {}) {
     const panelEl = document.getElementById(PANEL_ID)
     openingFilters = filters
@@ -111,14 +93,14 @@ export function openSearchPanel(filters = {}) {
     }
 
     const buttonEl = filterButtonEl()
+    // A closing popover gives the focus back to what had it on opening, and an
+    // entry of another popover's menu is gone by then
     if (document.activeElement?.closest(":popover-open")) {
         buttonEl.focus()
     }
-    // The button as the source, so Tab goes on from it
     panelEl.showPopover({ source: buttonEl })
 }
 
-/** Returns whether the panel was open */
 export function closeOpenSearchPanel() {
     const panelEl = document.getElementById(PANEL_ID)
 
@@ -130,10 +112,6 @@ export function closeOpenSearchPanel() {
     return true
 }
 
-/**
- * Runs a search with `filters` replacing the ones in force: in place on the page's own view,
- * otherwise by navigating there. Filters without `view` (a removed chip) keep the view.
- */
 export function searchByFilters(filters) {
     const searchParams = Alpine.store(Const.state.searchParams)
     const params = applySearchFilters(
@@ -145,8 +123,6 @@ export function searchByFilters(filters) {
 
     if (params.view === pageView()) {
         searchParams.replaceFilters(filters)
-        // The store writes its text into the input only when the text changes, and the input may
-        // hold text that was typed and never searched
         quickSearchFormEl().elements.q.value = searchParams.q ?? ""
         closeOpenSearchPanel()
         runSearch()
@@ -158,16 +134,10 @@ export function searchByFilters(filters) {
     )
 }
 
-/** The view the page is laid out for; null on a page with no search of its own */
 function pageView() {
     return Alpine.store(Const.state.currentView)?.view ?? null
 }
 
-/**
- * The view and triage filter the panel opens on: Triage's from Triage, a folder's Search here
- * included. Off Browse, the triage filter is the one remembered (the tab's, else this browser's), as
- * Browse will be seeded with it.
- */
 function pickOfPanelSearch() {
     const view = pageView()
 
@@ -195,7 +165,6 @@ function filterButtonEl() {
     return document.querySelector(`[popovertarget="${PANEL_ID}"]`)
 }
 
-/** The server fills the form and names its chips; the panel is empty meanwhile, and a failure closes it */
 async function loadForm(panelEl) {
     const token = ++loadToken
     const searchParams = Alpine.store(Const.state.searchParams)
@@ -217,7 +186,6 @@ async function loadForm(panelEl) {
             return
         }
 
-        // Alpine's mutation observer initializes the form's components
         panelEl.innerHTML = response.data
         focusAtEnd(document.getElementById(DESCRIBE_ID))
     } catch (error) {
@@ -231,7 +199,6 @@ async function loadForm(panelEl) {
     }
 }
 
-/** A prefilled field otherwise gets the caret first, so typing would go ahead of its text */
 function focusAtEnd(fieldEl) {
     if (!fieldEl) {
         return
@@ -241,7 +208,6 @@ function focusAtEnd(fieldEl) {
     fieldEl.setSelectionRange(fieldEl.value.length, fieldEl.value.length)
 }
 
-/** Its components go with the form, and a load still out is dropped */
 function emptyPanel(panelEl) {
     loadToken++
     panelEl.replaceChildren()
@@ -255,7 +221,6 @@ function withoutEmpty(filters) {
     )
 }
 
-/** The badge shows from one up; the accessible name carries the count too */
 function showFilterCount(count) {
     const buttonEl = filterButtonEl()
     const name = buttonEl.title

@@ -22,19 +22,10 @@ object BackupRetention:
   private val SHARED_DIRECTORY = "[0-9a-f]{2}".r
   private val SHA256 = "[0-9a-f]{64}".r
 
-  // In bytes, as the hashes of all the lists are held in memory
   private type Hash = ArraySeq[Byte]
 
   private object Stopped extends Exception with NoStackTrace
 
-  /**
-   * Deletes the oldest Backups of `destination` until `keep` are left, the latest of them `made`, the one just made. Beyond
-   * `keep` stays one that lacks fewer originals ([[moreComplete]]). Then deletes the shared files that none of those lists. No
-   * backup may write there meanwhile.
-   *
-   * A failure is logged as a warning and not thrown, as `made` is complete whatever happens here. After a failure or a stop, the
-   * next run deletes the rest. `isStopped` is asked before each deletion.
-   */
   def run(destination: Path, made: Backup, keep: Int, isStopped: () => Boolean): Unit =
     try deleteOld(destination, made, keep, () => if isStopped() then throw Stopped)
     catch
@@ -52,7 +43,6 @@ object BackupRetention:
       .foreach(backup => logger.info(s"Keeping the Backup ${backup.name} too, as it lacks fewer originals than ${made.name}"))
     val old = past.filterNot(spared.contains).filter(isOurs)
 
-    // Read before any deletion, so that nothing goes if one cannot be read
     val listed = mutable.HashSet[Hash]()
     backups.diff(old).filter(_.format == BackupFormat.Incremental).foreach {
       backup =>
@@ -71,7 +61,6 @@ object BackupRetention:
     }
     deleteUnlisted(destination.resolve(Backup.SHARED), listed, failIfStopped)
 
-  /** The newest of the Backups that lack the fewest originals, if `made` lacks more */
   private def moreComplete(backups: List[Backup], made: Backup): Option[Backup] =
     def lackedBy(backup: Backup) = Backup.read(backup.path)(_.manifest.lackedOriginals)
     val lacked = lackedBy(made)
@@ -80,14 +69,12 @@ object BackupRetention:
       val (fewest, best) = backups.map(backup => (lackedBy(backup), backup)).minBy(_._1)
       Option.when(fewest < lacked)(best)
 
-  /** Whether the disk has what the name says. A symbolic link was made by someone else, so it stays. */
   private def isOurs(backup: Backup): Boolean = backup.format match
     case BackupFormat.Incremental => Files.isDirectory(backup.path, NOFOLLOW_LINKS)
     case BackupFormat.Archive => Files.isRegularFile(backup.path, NOFOLLOW_LINKS)
 
   private def delete(backup: Backup): Unit = backup.format match
     case BackupFormat.Incremental =>
-      // First, so that what a crash leaves is an unfinished Backup, which the next run deletes
       Files.delete(backup.path.resolve(Backup.MANIFEST))
       Backup.flushDirectory(backup.path)
       FileUtils.deleteDirectory(backup.path.toFile)

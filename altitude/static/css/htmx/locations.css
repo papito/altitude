@@ -1,31 +1,23 @@
-/* One row gap between sibling rows and between a category's own row and its Locations, so nesting never tightens the
-   spacing */
 #locationList {
     display: grid;
     grid-auto-rows: auto;
     grid-row-gap: var(--list-row-gap);
 }
 
-/* A collapsed children container is `display: none`, so it is not a grid item and adds no gap */
 #locationList .location.category, #locationList .children {
     display: grid;
     grid-auto-rows: auto;
     grid-row-gap: var(--list-row-gap);
 }
 
-/* An expanded category and its Locations form a group, set off by twice the row gap: the list's
-   gap plus this margin. Grid items do not collapse margins, so the rules below cancel it where it
-   would triple the gap */
 #locationList .location.category[data-expanded] {
     margin-block: var(--list-row-gap);
 }
 
-/* After an expanded category, whose bottom margin already doubles the gap */
 #locationList .location[data-expanded] + .location[data-expanded] {
     margin-top: 0;
 }
 
-/* The list has no root row, so no extra space at the list's top or bottom */
 #locationList .location.category[data-expanded]:first-child {
     margin-top: 0;
 }
@@ -42,30 +34,22 @@
 }
 
 #locationList .location.category > .controls {
-    /* ⋯ menu button | icon | name (grows). A category holds no assets, so it shows no count; one
-       without Locations has no expand button */
     grid-template-columns: max-content max-content 1fr;
 }
 
 #locationList .location.category > .controls:has(> .expand-ctrl) {
-    /* ⋯ menu button | expand button, which lays out the icon and name itself (below) */
     grid-template-columns: max-content 1fr;
 }
 
 #locationList .location.top-level > .controls {
-    /* ⋯ menu button | icon | name | asset count. The count track takes the remaining width, so
-       the count follows the name directly */
     grid-template-columns: max-content max-content auto 1fr;
 }
 
 #locationList .location.child > .controls {
-    /* ⋯ menu button | trace (= indent) | icon | name | asset count */
     grid-template-columns: max-content max-content max-content auto 1fr;
 }
 
 #locationList .trace {
-    /* Spans the indent minus the grid gap on its icon side, so the icon/name sit where a plain
-       margin-left indent would put them while the ⋯ stays flush left */
     width: calc(var(--depth) * var(--list-indent) - var(--list-control-gap));
     border-top: var(--border-double) var(--theme-secondary);
 }
@@ -75,10 +59,6 @@
     color: var(--theme-neutral-4);
 }
 
-/* A real button (Enter/Space work, no page jump) wrapping the icon and name, laid out with the
-   row's columns and gap so the icon lines up with a top-level Location's. Unlike the ⋯ trigger it
-   keeps the focus ring: focus lands here from the keyboard and after a collapse hides the focused
-   control */
 #locationList .location.category .expand-ctrl {
     display: grid;
     grid-template-columns: max-content auto;
@@ -94,8 +74,6 @@
     cursor: pointer;
 }
 
-/* The +/− badge (fa-plus / fa-minus) at an expandable category icon's corner, out of flow so the
-   icon stays in line with top-level Location icons */
 #locationList .location.category .expand-ctrl .location-icon {
     position: relative;
 }
@@ -122,21 +100,14 @@
     cursor: pointer;
 }
 
-/* Triage's accent marks a Triaged Location or a triaged Category, on its own row's icon: the child combinator keeps a
-   Category's marker off its Locations. Before the viewed Location's rule and less specific, so the viewed Location's
-   green wins on a row that is both */
 #locationList [data-is-triaged] > .controls .location-icon {
     color: var(--theme-accent);
 }
 
-/* Green marks the Location whose results are displayed, on that row's own icon only: a category
-   is never colored for a Location inside it */
 #locationList .location[data-viewed-scope] > .controls .location-icon {
     color: var(--success-color);
 }
 
-/* Both rules are scoped to the shown state, since a display of their own would override the `hidden` the renderer toggles,
-   and to a non-empty host: an account without Organize gets empty controls, which take no room */
 #locationActions:not([hidden], :empty) {
     display: flex;
     justify-content: center;
@@ -144,7 +115,6 @@
     margin-bottom: var(--control-vertical-space);
 }
 
-/* Empty state: the one control, centered in the explorer */
 #noLocations:not([hidden], :empty) {
     display: grid;
     place-items: center;
@@ -155,13 +125,11 @@
     margin-left: var(--space-3);
 }
 
-/* Move to category's sentence over its select */
 #moveLocation .dialog-body {
     display: grid;
     row-gap: var(--control-vertical-space);
 }
 
-/* The sentence of the Delete confirmation and of Move to category */
 :is(#deleteLocation, #moveLocation) p {
     max-width: var(--popover-form-width);
     margin: 0;

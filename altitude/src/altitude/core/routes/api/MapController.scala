@@ -16,23 +16,14 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BoundingBox
 
-/**
- * Viewport aggregates and place-name lookup; no route sends the map a library's asset rows.
- *
- * Cells and bounds read the search scope as the grid does in the map layout, so the client sends its search parameters verbatim:
- * the grid-only ones (`sort`, `layout`, grouping, paging) are accepted and ignored, and so is the `bbox` filter, which scopes the
- * crowded-pin panel while the map behind it keeps showing the whole search. A description is refused, as the grid refuses one in
- * the map layout. `viewport` is the map's own clipping box. A visible Location keeps its full matching count even when a member's
- * own GPS point is outside the viewport.
- */
 class MapController extends BaseController:
   private val prefix = "api/map"
 
-  // viewport and zoom are strings, so a missing or bad value (a non-integer zoom too) gets our JSON error
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/cells")
   def cells(
       repoId: String,
+      // Strings, since cask answers a missing or unreadable typed parameter with an error of its own that is not JSON
       viewport: Option[String] = None,
       zoom: Option[String] = None,
       params: cask.QueryParams): Response[String] =
@@ -98,7 +89,6 @@ class MapController extends BaseController:
             "east" -> bounds.east,
             "count" -> bounds.count)))
 
-  /** The search the map plots: the page's own, read as the results read it in the map layout, without the `bbox` filter */
   private def plottedSearchIn(params: cask.QueryParams): Either[Response[String], SearchRequestParser.Scope] =
     searchNamedIn(params, Some(Const.Search.Layout.MAP), json = true, _.copy(bbox = None))
 

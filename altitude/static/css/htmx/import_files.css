@@ -1,5 +1,3 @@
-/* The Import files of an expanded Import. Outcome colors are set in pages/pipeline.css, the count line in
-   import_history.css */
 #importHistory .files {
   display: grid;
   gap: var(--space-4);
@@ -9,12 +7,10 @@
   background-color: hsl(from var(--theme-neutral-3) h s l / 0.08);
 }
 
-/* The host until the list loads into it */
 #importHistory [data-app-view-url]:empty {
   display: none;
 }
 
-/* The outcome filter: an all-files chip in the text's color and one per outcome in its own; the shown one is filled */
 #importHistory .filters {
   --outcome-color: var(--theme-neutral-4);
   --outcome-fill: hsl(from var(--theme-neutral-4) h s l / 0.16);
@@ -46,7 +42,6 @@
   list-style: none;
 }
 
-/* A file: its path and, at the right, its outcome; its reason on a line of its own under them */
 #importHistory .files li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

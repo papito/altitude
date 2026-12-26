@@ -21,21 +21,15 @@ object GeocoderService:
   private val TIMEOUT: Duration = Duration.ofSeconds(5)
   private val RESULT_LIMIT = 5
 
-  /** The Nominatim usage policy asks every client to identify itself; the public service refuses a generic agent */
+  // Nominatim's usage policy requires a client to identify itself; the public service refuses a generic agent
   private val USER_AGENT = "Altitude (+https://github.com/papito/altitude)"
 
-/**
- * Place-name search, proxied through the server so the browser never talks to the geocoder and the identifying `User-Agent` is
- * set in one place. Off unless `map.geocoder.enabled`, since every query goes to a third party. The endpoint (`map.geocoder.url`)
- * must be Nominatim-compatible.
- */
 class GeocoderService(settings: () => ServerSettings):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private lazy val client: HttpClient =
     HttpClient.newBuilder().connectTimeout(GeocoderService.TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL).build()
 
-  /** The places matching the text, best first; nothing for blank text. Refused when the geocoder is disabled. */
   def search(text: String): List[GeocoderResult] =
     val current = settings()
     if !current.mapGeocoderEnabled then throw IllegalOperationException("The geocoder is disabled (map.geocoder.enabled)")
@@ -54,8 +48,8 @@ class GeocoderService(settings: () => ServerSettings):
       .GET()
       .build()
 
-    // Logged by the host alone, as a provider's URL may hold its key
     def failed(what: String, cause: Option[Throwable] = None): GeocoderException =
+      // The host alone, as a provider's URL may hold its API key
       logger.warn(s"Place search at [${uri.getHost}] failed: $what", cause.orNull)
       GeocoderException(what)
 
@@ -69,7 +63,6 @@ class GeocoderService(settings: () => ServerSettings):
     val places = Try(ujson.read(response.body).arr.toList)
       .getOrElse(throw failed("The geocoder did not answer with a list of places"))
 
-    // A place without coordinates cannot be pinned; skip it rather than fail the search
     val results = places.flatMap {
       place =>
         for

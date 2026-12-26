@@ -2,7 +2,6 @@ package altitude.core.models
 
 import altitude.core.util.JsonCodec
 
-/** The kind of an account, stored by its name. `description` is its one-line summary in the UI. */
 enum AccountType(val description: String):
   case Admin extends AccountType("Full access to all Libraries, accounts and Settings")
   case User extends AccountType("Access based on the Permissions assigned in each Library")

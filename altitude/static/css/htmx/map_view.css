@@ -1,4 +1,3 @@
-/* The map fills the results column under the controls; the panel lies over its right edge */
 #mapView {
   position: relative;
   flex: 1;
@@ -7,15 +6,14 @@
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-/* Its own stacking context: Leaflet's panes carry z-indexes in the hundreds, which must stay below the modals */
 #map {
   height: 100%;
+  /* Leaflet's panes have z-indexes in the hundreds, which would put them over the modals */
   isolation: isolate;
-  /* Tiles that never arrive leave the canvas blank; pins still render on it */
+  /* Leaflet's stylesheet paints the map grey */
   background: none;
 }
 
-/* `hidden` keeps it away until a crowded pin opens it */
 #mapPanel:not([hidden]) {
   position: absolute;
   top: 0;
@@ -49,9 +47,6 @@
   overflow-y: auto;
 }
 
-/* The panel's header names what it holds and closes it, so the loaded fragment's title, toolbar, Triage row and map area
-   chip are hidden: in Triage its map area makes the row the Triage-only notice, which the results behind the panel already
-   answer for */
 #mapPanel .results-title,
 #mapPanel #searchControl,
 #mapPanel #triageRow,
@@ -59,7 +54,6 @@
   display: none;
 }
 
-/* Leaflet's div icon carries the class and the size; the pin's markup is the div inside it */
 .asset-pin {
   box-sizing: border-box;
   border: 2px solid var(--theme-neutral-4);
@@ -83,7 +77,6 @@
   border-radius: var(--radius-small);
 }
 
-/* A pin standing for several plotted points: the count badge over the representative thumbnail */
 .asset-pin .drag-count-badge {
   top: 0;
   left: 0;
@@ -94,8 +87,8 @@
   text-shadow: var(--drop-shadow);
 }
 
-/* A Location's pin: the glyph with its path beside it, wider than the size Leaflet writes inline */
 .location-pin.on-map {
+  /* Leaflet writes the icon's width inline */
   width: max-content !important;
   cursor: pointer;
 }

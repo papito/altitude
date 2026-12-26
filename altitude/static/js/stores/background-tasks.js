@@ -1,9 +1,3 @@
-/**
- * The Background tasks in the footer: the one on the line, the panel's rows, and the outcome once nothing is under way.
- * Each message of the progress feed is its whole state, so the latest replaces the one before. DOM-free, so the tests run
- * it under Node.
- */
-
 const COMPLETION_MS = 5000
 
 export const ALL_DONE = "All done"
@@ -19,7 +13,6 @@ const VERBS = {
     finding_faces: "Finding faces in",
 }
 
-// What a task without a label works on, where that is not files
 const UNNAMED = {
     purging: "assets",
     backing_up: "the server",
@@ -49,16 +42,13 @@ const STATE_NOTES = {
 export function createBackgroundTasksStore() {
     let completionTimer = null
 
-    // The tasks that finished since nothing was last under way
     let finished = []
 
     return {
-        // The feed's latest message, or null while nothing is known
         message: null,
 
         shownId: null,
 
-        // "All done" or "Scanned {name}" while it shows
         completion: "",
 
         receive(message) {
@@ -67,7 +57,6 @@ export function createBackgroundTasksStore() {
 
             const turns = turnsOf(now)
             if (!turns.includes(this.shownId)) {
-                // The new message may not list the task shown, so the one before gives the order
                 this.shownId = nextAfter(this.shownId, idsOf(before), turns)
             }
             this.message = message
@@ -85,7 +74,6 @@ export function createBackgroundTasksStore() {
                 return
             }
 
-            // Beside a failure nothing is "All done", even once the failure leaves the list
             if (justFinished.length && !this.failed) {
                 this.completion = completionOf(finished)
                 completionTimer = setTimeout(() => {
@@ -95,7 +83,6 @@ export function createBackgroundTasksStore() {
             finished = []
         },
 
-        /** For a lost connection, as what is known may be out of date */
         forget() {
             clearTimeout(completionTimer)
             finished = []
@@ -104,7 +91,6 @@ export function createBackgroundTasksStore() {
             this.completion = ""
         },
 
-        /** Puts the next task on the line */
         turn() {
             const listed = listedIn(this.message)
             this.shownId = nextAfter(
@@ -114,14 +100,12 @@ export function createBackgroundTasksStore() {
             )
         },
 
-        /** The panel's rows. The work that a finished scan or check found is a task of its own */
         get tasks() {
             return listedIn(this.message).filter(
                 (task) => task.state !== "finished" || !looksForWork(task),
             )
         },
 
-        /** The task on the line, as a list of one or none for `x-for` */
         get shown() {
             return this.tasks.filter(({ id }) => id === this.shownId)
         },
@@ -130,19 +114,16 @@ export function createBackgroundTasksStore() {
             return this.tasks.filter(({ state }) => state === "failed").length
         },
 
-        /** How the work ended, or "" while a task is under way or there is nothing to say */
         get outcome() {
             return this.failed && !this.shown.length
                 ? this.failedLabel
                 : this.completion
         },
 
-        /** Whether the line has no task and no outcome to show */
         get isIdle() {
             return !this.shown.length && !this.outcome
         },
 
-        // Template bindings, so its expressions stay single calls
         get outcomeIcon() {
             return this.failed ? END_ICONS.failed : END_ICONS.finished
         },
@@ -171,12 +152,10 @@ export function createBackgroundTasksStore() {
             )
         },
 
-        /** The percentage done, for the text and the bar's width, or "" without a total */
         shareOf(task) {
             if (!hasTotal(task)) {
                 return ""
             }
-            // `done` can equal `total` before the task ends
             const percent = Math.floor((100 * task.done) / task.total)
             return `${Math.min(99, percent)}%`
         },
@@ -195,7 +174,6 @@ export function createBackgroundTasksStore() {
     }
 }
 
-/** Every task that a message lists, each with its class */
 function listedIn(message) {
     return (message?.classes ?? []).flatMap((group) =>
         group.tasks.map((task) => ({ ...task, class: group.class })),
@@ -214,7 +192,6 @@ function looksForWork({ phase }) {
     return phase === "scanning" || phase === "checking"
 }
 
-// A total can be 0 while the task runs
 function hasTotal({ total }) {
     return total > 0
 }
@@ -224,20 +201,17 @@ function countOf(task) {
     if (hasTotal(task)) {
         return `${done} of ${task.total.toLocaleString()}`
     }
-    // A backup knows its total once it has copied the database
     if (task.phase === "backing_up" && task.total === null) {
         return isUnderWay(task) ? "Copying the database" : ""
     }
     return task.phase === "scanning" ? `${done} found` : `${done} processed`
 }
 
-/** The IDs of the tasks that take turns on the line: stalled ones only if nothing else is under way */
 function turnsOf(tasks) {
     const running = tasks.filter(({ state }) => state === "running")
     return idsOf(running.length ? running : tasks.filter(isUnderWay))
 }
 
-/** The ID in `turns` that follows `id` in `order`, which wraps around, or else the first of `turns` */
 function nextAfter(id, order, turns) {
     const next = order.indexOf(id) + 1
     const inTurn = [...order.slice(next), ...order.slice(0, next)]

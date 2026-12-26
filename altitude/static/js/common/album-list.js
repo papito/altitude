@@ -1,7 +1,3 @@
-/**
- * The album list, rendered from JSON: the flat counterpart of the folder tree. Albums only point at
- * assets, so nothing here moves or changes an asset.
- */
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { http } from "../http/client.js"
@@ -17,9 +13,6 @@ import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
 const SCOPE_MARKER = Const.attributes.viewedScope
 
-// ─── public ─────────────────────────────────────────────────────────────────
-
-// A reload started while a fetch is in flight discards the older response, so a stale list never renders
 let _reloadSeq = 0
 
 export async function reloadAlbumList(repoId) {
@@ -31,7 +24,6 @@ export async function reloadAlbumList(repoId) {
 
         _render(response.data, repoId)
     } catch (error) {
-        // Superseded: the newer reload reports its own outcome
         if (seq !== _reloadSeq) return
 
         console.error("Failed to load albums", error)
@@ -39,14 +31,8 @@ export async function reloadAlbumList(repoId) {
     }
 }
 
-// Same guard for count refreshes, which never replace the DOM unless they have to
 let _countsSeq = 0
 
-/**
- * Patches the counts in place, so focus and open menus are untouched. A list that differs in more than its
- * counts is rendered in full. Skipped under another explorer tab, whose switch back renders fresh counts;
- * stands down for a full reload started meanwhile.
- */
 export async function refreshAlbumCounts(repoId) {
     if (!document.getElementById("albumList")) return
 
@@ -76,15 +62,11 @@ export async function refreshAlbumCounts(repoId) {
 
 let _viewedAlbumId = null
 
-/** Like the viewed folder scope, this follows the displayed results, never the search parameters */
 export function setViewedAlbum(albumId) {
     _viewedAlbumId = albumId || null
     _applyViewedAlbum()
 }
 
-// ─── rendering ──────────────────────────────────────────────────────────────
-
-// What the rendered list was rendered from, counts aside (`shapeOf`)
 let _renderedShape = null
 
 function _render(albums, repoId) {
@@ -93,8 +75,6 @@ function _render(albums, repoId) {
 
     _renderedShape = shapeOf(albums)
 
-    // Snapshot focus only now, immediately before the DOM is replaced: a dialog may have returned
-    // it to a menu or an add control while the fetch was in flight
     const refocus = keepFocusWithin(container, [
         document.getElementById("albumActions"),
         document.getElementById("noAlbums"),
@@ -106,13 +86,10 @@ function _render(albums, repoId) {
     _ensureAddControls(repoId)
     _showAddControl(albums.length === 0)
 
-    // Alpine's mutation observer initializes the appended rows; an explicit `initTree` would
-    // initialize every component a second time
     if (window.htmx) {
         htmx.process(container)
     }
 
-    // Built after the tab settled, so the fragment hydration that binds other search triggers missed it
     bindSearchTriggers(container)
 
     _applyViewedAlbum()
@@ -120,11 +97,9 @@ function _render(albums, repoId) {
     refocus()
 }
 
-/** Built once, on the first render after the tab loads; `_showAddControl` decides which one shows */
 function _ensureAddControls(repoId) {
     const actionsEl = document.getElementById("albumActions")
     if (actionsEl.childElementCount > 0) return
-    // Adding an album is Organize's: without it both hosts stay empty
     if (!context.holds(Const.permission.organize)) return
 
     const url = `/htmx/album/r/${repoId}/dialogs/add-album`
@@ -161,7 +136,6 @@ function _showAddControl(isEmpty) {
     document.getElementById("noAlbums").hidden = !isEmpty
 }
 
-/** False as soon as an album has no row, as when the reopened tab has not rendered yet */
 function _patchAssetCounts(albums) {
     return albums.every((album) => {
         const el = document.getElementById(`album-count-${album.id}`)
@@ -187,15 +161,12 @@ function _applyViewedAlbum() {
         ?.setAttribute(SCOPE_MARKER, "true")
 }
 
-// ─── DOM builders ────────────────────────────────────────────────────────────
-
 function _buildAlbumRow(album, repoId) {
     const albumEl = document.createElement("div")
     albumEl.className = "album"
     albumEl.id = `album-${album.id}`
     albumEl.setAttribute(Const.attributes.albumId, album.id)
 
-    // The assets' drop target
     const controlsEl = document.createElement("div")
     controlsEl.classList.add("controls", "dropzone")
     controlsEl.setAttribute(Const.attributes.albumId, album.id)
@@ -222,16 +193,11 @@ function _buildAlbumRow(album, repoId) {
     return albumEl
 }
 
-/** The element declares its one parameter; `search-triggers.js` combines it with the current search */
 function _makeSearchTrigger(el, albumId) {
     el.setAttribute("data-app-search", "click")
     el.setAttribute("data-app-search-album-id", albumId)
 }
 
-/**
- * `albumMenuCtrl-<id>` is the trigger the rename dialog returns focus to. Both actions are
- * Organize's, so an account without it gets the empty cell.
- */
 function _buildMenuCtrl(album, repoId) {
     if (!context.holds(Const.permission.organize)) {
         return buildNoMenuCell()

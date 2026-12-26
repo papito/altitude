@@ -1,25 +1,7 @@
-/**
- * The layer over a figure's captured frames: the pointer, the ring that says its button is held, and the selection box, moving as
- * the stage recorded them. Pure functions of the record, so `make test-js` covers them without a browser. All positions are the
- * figure's own pixels and all times milliseconds of its loop.
- *
- * Everything moves by CSS `transform` and `opacity` alone, which every browser animates inside an <img>. The layer's animations
- * last as long as the frames' and start with them, at the image's load, so the two keep together.
- */
-
 const FADE_MS = 200
 
-// An arrow whose tip is at 0,0
 const ARROW = "M0 0V17.2L4.1 13.4L6.8 19.6L9.9 18.2L7.2 12.2H12.7Z"
 
-/**
- * - `pointer`: `{ at, x, y }`, in the order of time
- * - `holds`: `{ from, to }`, when the button was held
- * - `boxes`: `{ at, rect }`, in the order of time, `rect` null from the moment the box goes
- * - `carried`: what the pointer drags, each `{ picture, places }`: its SVG, and where it is, in the form of `boxes` but with a
- *   `rect` one pixel in size
- * - `frameCount`: how many frames the figure has (the classes f-0, f-1, … of the composer)
- */
 export function overlay({
     pointer,
     holds,
@@ -41,6 +23,8 @@ export function overlay({
 
     if (lastBox) {
         layers.push(
+            // Scaled from one pixel: inside an <img>, only `transform` and
+            // `opacity` animate in every browser
             `<rect class="box" width="1" height="1" fill="none" stroke="${colors.box}" vector-effect="non-scaling-stroke"/>`,
         )
         styles.push(
@@ -55,7 +39,6 @@ export function overlay({
         styles.push(
             animation(name, boxKeyframes(places, duration), duration, "linear"),
         )
-        // Dropped by the last frame
         still.push(`.${name} { animation: none; opacity: 0; }`)
     })
 
@@ -70,7 +53,6 @@ export function overlay({
             "linear",
         ),
         animation("held", heldKeyframes(holds, duration), duration, "step-end"),
-        // The pointer is back at its start when the loop begins again: it fades rather than jumps
         animation(
             "pointer-fade",
             [
@@ -88,7 +70,6 @@ export function overlay({
         '<g class="overlay">',
         "<style>",
         ...styles,
-        // With motion turned off: how it ends, with the box that led to it
         `@media (prefers-reduced-motion: reduce) { ${still.join(" ")} }`,
         "</style>",
         ...layers,
@@ -117,10 +98,6 @@ export function heldKeyframes(holds, duration) {
     return held(keyframes, duration)
 }
 
-/**
- * The box is a rectangle of one pixel, moved and scaled. It comes and goes at once, by two keyframes of one moment, which is what
- * the app does
- */
 export function boxKeyframes(boxes, duration) {
     const keyframes = []
     let shown = null
@@ -140,7 +117,6 @@ export function boxKeyframes(boxes, duration) {
                 style: `opacity: 1; transform: ${placed(rect)}`,
             })
         } else if (shown) {
-            // It has not changed since its last sample
             keyframes.push(
                 { at, style: `opacity: 1; transform: ${placed(shown)}` },
                 { at, style: `opacity: 0; transform: ${placed(shown)}` },
@@ -153,7 +129,6 @@ export function boxKeyframes(boxes, duration) {
     return held(keyframes, duration)
 }
 
-/** Keyframes that reach the loop's two ends, as they are at their own first and last */
 function held(keyframes, duration) {
     const first = keyframes[0]
     const last = keyframes.at(-1)
@@ -165,11 +140,9 @@ function held(keyframes, duration) {
     ]
 }
 
-/**
- * One class's animation. Two keyframes of one moment are a jump: CSS would merge them into one, so the first is put a hair before
- * the second
- */
 export function animation(name, keyframes, duration, timing) {
+    // CSS merges two keyframes of the same percentage into one, which would
+    // turn a jump into a slow change
     const JUMP = 0.001
     const lines = keyframes.map(({ at, style }, index) => {
         const percent = (100 * at) / duration

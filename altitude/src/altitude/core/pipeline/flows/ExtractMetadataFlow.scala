@@ -22,7 +22,6 @@ object ExtractMetadataFlow:
     stage("Metadata extraction", app.importParallelism) {
       dataAsset =>
         debugInfo(s"\tExtracting metadata for asset: ${dataAsset.asset.fileName}")
-        // Merge upstream synthetic metadata so every resolver input remains available for a later replay.
         val extractedMetadata = dataAsset.asset.extractedMetadata.merge(app.service.metadataExtractor.extract(dataAsset.path))
         val capture = CaptureDateResolver.resolve(
           CaptureDateInputs(extractedMetadata, dataAsset.asset.fileName),
@@ -34,8 +33,6 @@ object ExtractMetadataFlow:
           s"\tCoordinates for ${dataAsset.asset.fileName}: ${point.map(p => s"${p.latitude}, ${p.longitude}").getOrElse("none")}")
         val publicMetadata = Asset.getPublicMetadata(extractedMetadata)
 
-        // A file whose type claims an image or a video its decoder cannot read is dropped here, as an ImageException or a
-        // VideoException
         val (width, height, durationMs) = app.service.asset.getDimensionsAndDuration(dataAsset)
 
         val asset: Asset = dataAsset.asset.copy(

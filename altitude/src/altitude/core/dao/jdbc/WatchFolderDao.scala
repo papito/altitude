@@ -21,7 +21,6 @@ abstract class WatchFolderDao(override val config: Config)
 
   private val F = FieldConst.WatchFolder
 
-  // `update` binds the key itself; a generic write of the name writes it too
   override protected val sortKeyColumns: Map[String, String] = Map(F.NAME -> F.NAME_SORT)
 
   override protected def nameSql: String = s"d.${F.NAME}"

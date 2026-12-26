@@ -28,32 +28,20 @@ import altitude.core.util.Util
 
 object UserActionController:
 
-  /** A Permission matrix row: whether the creator may give a User or a Guest access to the Library, and what Permissions */
   final case class LibraryCeiling(library: Repository, users: Boolean, guests: Boolean, permissions: Permissions)
 
-  /**
-   * What a creator may give an account: everything for an Admin; for anyone else, a User where it holds Create Users and a Guest
-   * where it holds Create Guests, each with the Permissions it holds there, and never an Admin. The form renders nothing above
-   * it.
-   */
   final case class Ceiling(isAdmin: Boolean, libraries: List[LibraryCeiling]):
-    /** In the order of the form's cards */
     def types: List[AccountType] =
       if isAdmin then List(AccountType.Admin, AccountType.User, AccountType.Guest)
       else
         List(AccountType.User -> libraries.exists(_.users), AccountType.Guest -> libraries.exists(_.guests))
           .collect { case (accountType, true) => accountType }
 
-    /** The matrix's columns: the Permissions the creator may give a User in some Library */
     def columns: List[Permission] =
       Permission.values.toList.filter(permission => libraries.exists(row => row.users && row.permissions.has(permission)))
 
   private def names(permissions: Permissions): ujson.Arr = ujson.Arr.from(permissions.toList.map(_.toString))
 
-  /**
-   * An account's values as stored or as submitted. `storedName` is what an edit's title names, whatever name is typed;
-   * `openedState` is the state an edit was opened over (`UserService.editState`).
-   */
   final case class AccountForm(
       accountId: Option[String] = None,
       name: String = "",
@@ -69,7 +57,6 @@ object UserActionController:
       openedState: Option[String] = None,
       storedName: Option[String] = None):
 
-    /** A type is chosen by now */
     def toUser: User =
       User(
         id = accountId,
@@ -82,10 +69,6 @@ object UserActionController:
         newLibraryPermissions = newLibraryPermissions
       )
 
-    /**
-     * The form component's starting state (`js/alpine/components/account-form.js`). With the new-Library switch off the form
-     * submits no Permissions for it, so its chips show the preset for the switch to turn on with.
-     */
     def stateJson(ceiling: Ceiling): String =
       ujson.write(
         ujson.Obj(
@@ -107,7 +90,6 @@ object UserActionController:
 
   object AccountForm:
 
-    /** What a User given a Library holds there to start with, and a new-Library grant's start */
     val PRESET: Permissions = Permissions.of(Permission.Import, Permission.CurateOwn)
 
     def ofAccount(opened: UserService.EditForm): AccountForm =
@@ -126,13 +108,10 @@ object UserActionController:
         newLibraryPermissions = account.newLibraryPermissions
       )
 
-    /**
-     * The form as `json-enc` writes it: a field checked once is a string, several times an array. A Permission given in a Library
-     * gives access to it too, as the matrix does. An unchosen type is left for `submitted` to refuse.
-     */
     def submittedIn(json: ujson.Obj): AccountForm =
       def text(field: String): String = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
       def texts(field: String): List[String] = json.obj.get(field) match
+        // htmx's json-enc sends a field as an array only when it has several values
         case Some(ujson.Str(value)) => List(value)
         case Some(ujson.Arr(values)) => values.toList.flatMap(_.strOpt)
         case _ => Nil
@@ -167,7 +146,6 @@ object UserActionController:
         openedState = Option(text(Api.Field.User.OPENED_STATE)).filter(_.nonEmpty)
       )
 
-  /** The form field of each key the account rules name an error by */
   val FIELD_OF_ERROR: Map[String, String] = Map(
     FieldConst.User.NAME -> Api.Field.User.NAME,
     FieldConst.User.USERNAME -> Api.Field.User.USERNAME,
@@ -178,16 +156,13 @@ object UserActionController:
     FieldConst.User.OPENED_STATE -> Api.Field.User.OPENED_STATE
   )
 
-  /** The account and its grants in the Libraries the viewer sees, by name */
   final case class AccountCard(account: User, libraries: List[(Repository, Permissions)])
 
-  /** The first tab that holds a card; with none, Users, or Guests for a viewer who may create Guests alone */
   def startTab(cards: List[AccountCard]): AccountType =
     List(AccountType.Admin, AccountType.User, AccountType.Guest)
       .find(accountType => cards.exists(_.account.accountType == accountType))
       .getOrElse(if RequestContext.holdsAnywhere(Permission.CreateUsers) then AccountType.User else AccountType.Guest)
 
-  /** The account cards `viewer` sees: every account for an Admin, the ones it created for anyone else */
   def accounts(viewer: User): Html =
     val libraries = App.altitude.service.repository.getAccessibleTo(viewer).map(library => library.persistedId -> library).toMap
     val cards = App.altitude.service.user.accountsVisibleTo(viewer).map {
@@ -214,10 +189,6 @@ object UserActionController:
         }
       )
 
-/**
- * The Users page's dialogs and writes. The account rules and the ceiling are `UserService`'s; a refused field comes back as the
- * form with the error under it, a refusal above the ceiling as a 403.
- */
 class UserActionController extends BaseController:
   import UserActionController.*
 
@@ -234,8 +205,6 @@ class UserActionController extends BaseController:
   @cask.get(Urls.User.addDialog.path)
   def showAddDialog(repoId: String)(using request: Request): Response[String] =
     val ceiling = ceilingOf(RequestContext.getAccount)
-    // A new account starts as the first type the creator may create, with access to this Library where it may give it and the
-    // preset Permissions for a User, as far as the creator holds them
     val accountType = ceiling.types.find(_ != AccountType.Admin)
     val here = ceiling.libraries.find(_.library.persistedId == repoId).filter {
       row => accountType.contains(AccountType.User) && row.users || accountType.contains(AccountType.Guest) && row.guests
@@ -249,7 +218,6 @@ class UserActionController extends BaseController:
     }.toMap
     htmlResponse(htmx.html.account_form(AccountForm(accountType = accountType, grants = grants), ceiling))
 
-  /** `UserService.create` holds the account to the creator's ceiling */
   @requireLogin()
   @requireAccountCreator()
   @cask.post(Urls.User.add.path)
@@ -274,7 +242,6 @@ class UserActionController extends BaseController:
       htmlResponse(htmx.html.account_form(opened, ceilingOf(RequestContext.getAccount)))
     }
 
-  /** The same form as Add User, its password aside */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.User.edit.path)
@@ -285,7 +252,6 @@ class UserActionController extends BaseController:
       val accountId = form.accountId.getOrElse(throw ValidationException(C.Msg.Err.VALUE_REQUIRED))
       submitted(form.copy(storedName = Some(users.getById(accountId).name)), ceilingOf(admin)) {
         val account = form.toUser.copy(id = Some(accountId))
-        // A form with no opened state matches no account's state, so its save is refused as stale
         val updated =
           users.update(
             admin.persistedId,
@@ -305,7 +271,6 @@ class UserActionController extends BaseController:
       htmlResponse(htmx.html.set_password_dialog(users.getById(uuid(accountId))))
     }
 
-  /** Ends every session of the account; when it is the Admin's own, the browser goes on in a new one */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.User.password.path)
@@ -316,7 +281,6 @@ class UserActionController extends BaseController:
       val accountId = accountIdOf(json)
       val password = fieldText(json, Api.Field.User.PASSWORD)
       val account = users.getById(accountId)
-      // The dialog's one field shows every reason
       submitting(errors => htmx.html.set_password_dialog(account, errors.values.mkString(" "))) {
         val session = users.setPassword(admin.persistedId, accountId, password, BaseController.clientIpOf(request))
         dialogSuccessResponse(ujson.Obj("message" -> s"Password set for ${account.name}"))
@@ -344,7 +308,6 @@ class UserActionController extends BaseController:
       noContentResponse
     }
 
-  /** Names how many assets of the account, in every Library, move to the Admin */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.User.deleteDialog.path)
@@ -370,10 +333,6 @@ class UserActionController extends BaseController:
   private def accountIdOf(json: ujson.Obj): String =
     uuid(json.obj.get(Api.Field.User.ACCOUNT_ID).flatMap(_.strOpt).getOrElse(throw ValidationException(C.Msg.Err.VALUE_REQUIRED)))
 
-  /**
-   * Runs the form's write, or answers the form again with every field's error. An unchosen type and an add's mismatched password
-   * are refused here before the service, and come back beside every other error the rules give (`UserService.fieldErrors`).
-   */
   private def submitted(form: AccountForm, ceiling: Ceiling)(write: => Response[String]): Response[String] =
     submitting(htmx.html.account_form(form, ceiling, _), fieldOf = FIELD_OF_ERROR) {
       val adding = form.accountId.isEmpty

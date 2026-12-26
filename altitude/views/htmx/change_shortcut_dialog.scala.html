@@ -6,11 +6,6 @@
 @import altitude.core.models.Shortcuts
 @import play.twirl.api.Html
 
-@* The Change shortcut dialog, a popover anchored to the shortcut's keys. Its one field records a press
-   (`js/alpine/components/shortcut-editor.js`), which the keys taken where the shortcut is live, each a template with its
-   words, turn into a swap or a refusal. Nothing changes until Save, or Swap. `pressed` opens it on keys as pressed: a reset of
-   a default another shortcut has by now, or a change the server refused, answered again with what has the keys now and
-   `refusal`, its words for keys the dialog cannot judge. *@
 @(shortcut: Shortcut, keys: ShortcutKeys, pressed: Option[String], refusal: Option[String])
 
 <form id="shortcutDialog"

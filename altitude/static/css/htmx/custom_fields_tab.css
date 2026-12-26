@@ -12,7 +12,6 @@
   gap: var(--list-control-gap);
 }
 
-/* A real button (Enter/Space work) that looks like the row's name */
 #fieldList .expand-ctrl {
   display: flex;
   align-items: center;
@@ -42,7 +41,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* In line with the fields that fold */
 #fieldList .controls:not(:has(.expand-ctrl)) {
   padding-left: calc(var(--caret-width) + var(--list-control-gap));
 }
@@ -70,7 +68,6 @@
   user-select: none;
 }
 
-/* Over the results, their toolbar included */
 #fieldList .lifted {
   z-index: 3;
   background-color: var(--status-color);

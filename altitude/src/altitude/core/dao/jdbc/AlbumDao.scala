@@ -20,7 +20,6 @@ abstract class AlbumDao(override val config: Config) extends MembershipDao[Album
 
   override protected val sortKeyColumns: Map[String, String] = Map(FieldConst.Album.NAME -> FieldConst.Album.NAME_SORT)
 
-  // `numOfAssets` is counted only by `getAll`'s hand-written query
   override protected def toModel(row: AlbumRow[Sc]): Album =
     Album(id = Option(row.id), name = row.name, createdAt = row.createdAt.map(toLocalDateTime))
 

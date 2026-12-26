@@ -1,6 +1,5 @@
 import { Const } from "../constants.js"
 
-/** Asset detail's key events from `global.js`, and the press of the primary's thumbnail in the Stack row */
 export function registerSearchListeners(app) {
     document.body.addEventListener(Const.events.showNext, () => {
         app.searchDetailCoordinator.handleShowNext()

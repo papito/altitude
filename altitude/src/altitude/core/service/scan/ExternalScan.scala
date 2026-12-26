@@ -47,11 +47,6 @@ class ExternalScan(
   private val fileDao: ExternalFileDao = app.DAO.externalFile
   private given ExecutionContext = threads
 
-  /**
-   * Scans an External folder in the context Library. The future covers the scan through refresh queue handoff. Imports and
-   * refreshes settle independently in their queues. `whereOneRuns` runs when the scan cannot start. The walk of a scan that
-   * somebody asked for (`isAskedFor`), never a round's, shows as a Background task (**A scan**, `docs/progress.md`).
-   */
   def scan(
       id: String,
       pipeline: ImportPipelineService = app.service.importPipeline,
@@ -86,11 +81,6 @@ class ExternalScan(
         whereOneRuns
         Future.successful(ScanResult.NotStarted)
 
-  /**
-   * A file that changed since the walk waits for another scan, and so does one that cannot be compared with a stored Preview. An
-   * unreadable file that still matches the walk uses an attempt. A name that cannot be represented as text is final because a
-   * retry will resolve the same unusable path.
-   */
   private def take(run: ExternalRun, file: Found): Taken =
     if !run.goesOnReading then Taken.Stop
     else if !file.isAsFound then Taken.Skipped
@@ -103,7 +93,6 @@ class ExternalScan(
         case _ if !file.isAsFound =>
           logger.debug(s"${file.logged} changed or went while it was read: left for a later scan")
           Taken.Skipped
-        // Importing first would claim the content and prevent the existing asset from refreshing to it.
         case Right((dataAsset, _)) if run.awaited.contains(dataAsset.asset.checksum) =>
           run.expectedFiles.decrementAndGet(): Unit
           Taken.Skipped
@@ -112,7 +101,6 @@ class ExternalScan(
         case Left(_: NoSuchFileException) if DirectoryWalk.readsAsNoText(file.relPath) =>
           unread(run, file, Const.ExternalFolder.UNREADABLE_NAME)(
             fileDao.setState(_, _, _, _, ExternalFileState.Final, checksum = None))
-        // The store's fault. An import would claim the content of an asset that may be the file's
         case Left(failure: StorageException) =>
           logger.warn(
             s"${file.logged} of External folder [${run.read.id}] is left for a later scan, as it cannot be compared with a " +
@@ -122,7 +110,6 @@ class ExternalScan(
           logger.warn(s"Cannot read ${file.logged} of External folder [${run.read.id}]: ${Util.printable(failure)}")
           unread(run, file, Const.ExternalFolder.UNREADABLE_FILE)(fileDao.failed(_, _, _, _, Const.ExternalFolder.MAX_ATTEMPTS))
 
-  // A decoding failure counts as a file failure. Database errors propagate without using a file attempt.
   private def whoseFile(
       run: ExternalRun,
       file: Found,
@@ -132,7 +119,6 @@ class ExternalScan(
       try Right(dataAsset -> run.reading(file)(run.recoverable.find(dataAsset)))
       catch case unreadable @ (_: IOException | _: StorageException) => Left(unreadable)
 
-  /** If a return fails, leave the file for a later scan. Importing it now would claim the Recoverable asset's content. */
   private def returnedOrOffered(run: ExternalRun, file: Found, described: AssetWithData, found: ExternalReturns.Match): Taken =
     val outcome =
       try Right(returns.take(run, file, described, found))
@@ -153,7 +139,6 @@ class ExternalScan(
             Util.printable(failure))
         Taken.Skipped
 
-  // Remember the checksum before queueing so the same scan can distinguish this file from a missing original.
   private def offered(run: ExternalRun, file: Found, described: AssetWithData): Taken =
     try
       val anImport = run.scan.importOfScan
@@ -166,7 +151,6 @@ class ExternalScan(
       Taken.Described(dataAsset, importFile.persistedId)
     catch case _: ExternalFolderClosedException => Taken.Stop
 
-  // Write the External file before the Import to match import completion (**Lock order** in `docs/concurrency.md`).
   private def unread(run: ExternalRun, file: Found, reason: String)(remember: (String, String, Long, Long) => Int): Taken =
     try
       run.scan.importOfScan: Unit
@@ -177,9 +161,7 @@ class ExternalScan(
       Taken.Skipped
     catch case _: ExternalFolderClosedException => Taken.Stop
 
-  /** The pipeline calls this after the import or drop has committed. A successful import already linked the original. */
   def settled(origin: ImportOrigin, asset: Asset, cause: Option[DropCause]): Unit =
-    // Keep the file in flight until its outcome is recorded so another scan cannot offer it twice.
     try
       for
         file <- origin.external
@@ -199,7 +181,6 @@ class ExternalScan(
 
     txManager.withTransaction {
       cause.kind match
-        // An unfinished duplicate may still fail, so only a completed import can stand in for the file.
         case Kind.Duplicate =>
           if app.service.asset.getByChecksum(asset.checksum).exists(_.isPipelineProcessed) then read(ExternalFileState.Duplicate)
         case Kind.Unsupported | Kind.Undecodable => read(ExternalFileState.Final)

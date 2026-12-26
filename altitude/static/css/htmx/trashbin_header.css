@@ -1,10 +1,7 @@
-/* Set apart from the view controls beside it */
 #purgeRecycleBin {
     margin-left: var(--space-6);
 }
 
-/* The small action button's size, so the toolbar's height holds; the `small` class itself would also replace the
-   error fill with the neutral one */
 #purgeRecycleBin .action-button {
     padding: var(--space-4) var(--space-5);
     font-size: var(--font-size-small);

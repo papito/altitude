@@ -8,20 +8,11 @@ import { readStoredObject, writeStoredFields } from "./stored-state.js"
 
 const EXPANDED = Const.attributes.expanded
 
-/**
- * The explorer's Fields tab: each Custom field with the values that a drop gives. A field is open unless this browser has closed
- * it (`Const.localStore.closedFields`). A field whose values are typed has none, and takes the drop itself.
- */
-
-// The fields as the server last listed them, which the rows were built from
 let _fields = []
 
-// What a later one has overtaken is dropped. A refresh stands down for a reload, and never the other way round: only a reload
-// builds the rows of a tab just opened
 let _latestReload = 0
 let _latestRefresh = 0
 
-/** Fetches nothing while another explorer tab is active: the Fields tab fetches its list when shown */
 export async function reloadFieldList(repoId) {
     const reload = ++_latestReload
     await _read(repoId, {
@@ -31,7 +22,6 @@ export async function reloadFieldList(repoId) {
     })
 }
 
-/** Patches the counts in place. A list that differs in more, as after a change on another page, is rendered in full. */
 export async function refreshFieldCounts(repoId) {
     const reload = _latestReload
     const refresh = ++_latestRefresh
@@ -47,7 +37,6 @@ export async function refreshFieldCounts(repoId) {
     })
 }
 
-/** What a drop on or of an element of the tab gives: its field, and its value if it is in a value's row */
 export function offeredBy(el) {
     const fieldId = el
         .closest(`[${Const.attributes.customFieldId}]`)
@@ -60,7 +49,6 @@ export function offeredBy(el) {
     return { field, value: field.values.find(({ id }) => id === valueId) }
 }
 
-/** Opens a closed field for as long as the tab is shown, and leaves it closed for the next time */
 export function openField(fieldEl) {
     _setExpanded(fieldEl, true)
 }
@@ -99,7 +87,6 @@ function _render(fields, repoId) {
 
 const _countId = (field, value) => `fieldValueCount-${field.id}-${value.id}`
 
-/** Returns false as soon as a value has no row, as when the tab was opened again and its first render is still to come */
 function _patchCounts(fields) {
     return fields.every((field) =>
         field.values.every((value) => {
@@ -192,7 +179,6 @@ function _buildValue(field, value) {
     return rowEl
 }
 
-/** What a drop on the row would do, shown while a drag is over it */
 const _verbEl = (field, after) =>
     _build("span", "verb", `${field.isMultiple ? "Add" : "Set"}${after}`)
 

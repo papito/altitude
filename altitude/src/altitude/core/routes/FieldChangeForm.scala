@@ -5,11 +5,6 @@ import altitude.core.ValidationException
 import altitude.core.models.FieldChange
 import altitude.core.models.FieldChange.Action
 
-/**
- * The rows of the dialog that changes Custom fields, as its form sends them: `Api.Field.CustomField.CHANGES`, the text of a JSON
- * array with an object for each field that is changed. A row's `typed` is what its text field has, which can be a new Preset,
- * apart from the values that were picked.
- */
 object FieldChangeForm:
   case class Row(fieldId: String, action: Action, values: Seq[String] = Nil, typed: String = ""):
     def change: FieldChange =
@@ -17,10 +12,6 @@ object FieldChangeForm:
       if action == Action.Add then FieldChange(fieldId, action, values, newPresets = more)
       else FieldChange(fieldId, action, values ++ more)
 
-  /**
-   * The rows of a submitted form: at least one, and each of a different field. The dialog sends nothing else, so the rest is
-   * refused.
-   */
   def rowsIn(form: ujson.Obj): List[Row] =
     val name = Api.Field.CustomField.CHANGES
     def refuse() = throw ValidationException(s"$name is missing or malformed")

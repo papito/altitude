@@ -1,9 +1,5 @@
 import { Const } from "../constants.js"
 
-/**
- * Keep serialization order stable. Always send view, whose default must match
- * `Const.Search.View.DEFAULT` on the server.
- */
 const DEFAULTS = {
     view: Const.views.repository,
     folderId: null,
@@ -29,7 +25,6 @@ const DEFAULTS = {
 
 const PLACES = ["folderId", "personId", "albumId", "locationId", "subset"]
 
-/** The parameters only the advanced search panel sets */
 const PANEL_FILTERS = [
     "describe",
     "peopleMatch",
@@ -43,7 +38,6 @@ const FILTERS = ["q", "folderId", "personId", "locationId", ...PANEL_FILTERS]
 
 const FILTER_RESETS = ["albumId", "subset", "bbox"]
 
-/** The server refuses the map layout beside a description; the store keeps it for the search after */
 const DESCRIBED_UNSENT = ["layout"]
 
 const elsewhere = (place) => [
@@ -63,15 +57,12 @@ const CLEARS = {
     q: [...PLACES, ...PANEL_FILTERS, "bbox"],
 }
 
-// These limits mirror the whole numbers the server accepts.
 const NUMBER_RANGES = {
     rpp: { min: 1, max: Const.search.maxRpp },
 }
 
-/** The repository view with its triaged assets beside the sorted ones, or without them */
 const TRIAGED = { shown: "true", hidden: "false" }
 
-// Keep the allowed values in sync with SearchRequestParser.
 const ALLOWED_VALUES = {
     subset: Object.values(Const.search.subsets),
     peopleMatch: Object.values(Const.search.peopleMatch),
@@ -82,7 +73,6 @@ const TEXT_LENGTHS = {
     describe: Const.search.maxDescriptionLength,
 }
 
-/** ISO dates (`2024-06-01`) */
 const DATE_PARAMS = ["takenFrom", "takenTo", "importedFrom", "importedTo"]
 
 const DATE_RANGES = [
@@ -90,15 +80,10 @@ const DATE_RANGES = [
     ["importedFrom", "importedTo"],
 ]
 
-/** One ID or several, separated by commas, at most `Const.search.maxIds` of them */
 export const ID_LISTS = ["personId", "locationId"]
 
 const PARAM_NAMES = Object.keys(DEFAULTS)
 
-/**
- * What names something of a Feature, which the server refuses while the Library has that Feature off
- * (`SearchRequestParser.featuresOf`): the Feature, the parameter, and its value where that alone does
- */
 const FEATURE_PARAMS = [
     [Const.features.triage, "view", Const.views.triage],
     [Const.features.triage, "subset"],
@@ -111,10 +96,6 @@ const FEATURE_PARAMS = [
     [Const.features.people, "subset", Const.search.subsets.unknownPeople],
 ]
 
-/**
- * URL values override stored preferences for this search. Seeding leaves those preferences intact. A link from before a
- * Feature was turned off opens without what it named of it.
- */
 export function seedSearchParams(
     search,
     { seesTriaged = false, hasFeature = () => true } = {},
@@ -141,7 +122,6 @@ export function seedSearchParams(
     return withoutRefusedCombinations(seeded)
 }
 
-// Apply the refusals in SearchRequestParser to URL and widget input before sending a request.
 function withoutRefusedCombinations(params) {
     DATE_RANGES.forEach(([from, to]) => {
         if (
@@ -190,7 +170,6 @@ function searchesOutsideTrash(params) {
     return params.q !== null || hasPanelFilter(params)
 }
 
-/** What only the advanced search panel sets */
 function hasPanelFilter(params) {
     return (
         params.describe !== null ||
@@ -199,7 +178,6 @@ function hasPanelFilter(params) {
     )
 }
 
-// Match the server's combined-filter rules in SearchRequestParser and SearchResultsController.isFiltered.
 function combinesFilters(params) {
     const places = [
         params.q,
@@ -228,7 +206,6 @@ function rememberedLayout() {
         : DEFAULTS.layout
 }
 
-/** Use the tab's filter first. Browse shows triaged items when there is no stored choice. */
 export function rememberedTriaged() {
     const triaged = localStorage.getItem(Const.localStore.showTriaged)
 
@@ -238,7 +215,6 @@ export function rememberedTriaged() {
     )
 }
 
-// Remember when the tab has already adopted the browser preference.
 const TAB_FOLLOWS_BROWSER = "browser"
 
 function tabTriaged() {
@@ -247,7 +223,6 @@ function tabTriaged() {
     return ALLOWED_VALUES.triaged.includes(triaged) ? triaged : null
 }
 
-// A URL can set the tab preference on its first page only.
 function adoptTabTriaged(search, seeded) {
     if (sessionStorage.getItem(Const.sessionStore.showTriaged) !== null) {
         return
@@ -257,21 +232,18 @@ function adoptTabTriaged(search, seeded) {
         "triaged",
         new URLSearchParams(search || "").get("triaged"),
     )
-    // A filter named in another view is dropped from the seeded search, so it is no choice
     const adopted =
         named !== null && seeded.triaged === named ? named : TAB_FOLLOWS_BROWSER
 
     sessionStorage.setItem(Const.sessionStore.showTriaged, adopted)
 }
 
-// Leave an unset filter alone so Guests and views outside Browse can omit it.
 function withRememberedTriaged(params) {
     return params.triaged === null
         ? params
         : { ...params, triaged: rememberedTriaged() }
 }
 
-// A change of place drops the temporary triage filter unless the change explicitly supplies one.
 export function applySearchParamChanges(current, changes) {
     const changed = Object.keys(changes).filter((name) =>
         PARAM_NAMES.includes(name),
@@ -297,10 +269,6 @@ export function applySearchParamChanges(current, changes) {
     return looksElsewhere ? withRememberedTriaged(settled) : settled
 }
 
-/**
- * A panel submission keeps its own triage choice for the search. Removing the last filter without
- * a new choice restores the remembered setting. Keep the sort when the description stays the same.
- */
 export function applySearchFilters(current, filters) {
     const next = { ...current }
     const picks = "view" in filters
@@ -333,7 +301,6 @@ export function searchFiltersOf(params) {
     return Object.fromEntries(FILTERS.map((name) => [name, params[name]]))
 }
 
-/** Each date range counts once, and so do the people and the Locations however many are chosen */
 export function countSearchFilters(params) {
     return [
         params.describe,
@@ -345,7 +312,6 @@ export function countSearchFilters(params) {
     ].filter((value) => value !== null).length
 }
 
-/** Transient overrides such as the page cursor belong to this request alone. */
 export function serializeSearchParams(params, overrides = {}) {
     const query = new URLSearchParams()
     const effective = (name) =>
@@ -380,7 +346,6 @@ export function serializeSearchParams(params, overrides = {}) {
     return query.toString()
 }
 
-// A map total covers the entire search. The bounding box only limits the crowded-pin panel.
 function shownParamsOf(query) {
     const params = Object.fromEntries(new URLSearchParams(query))
 
@@ -403,7 +368,6 @@ export function createSearchParamsStore() {
 
         shown: {},
 
-        // Read the URL once on page load. Later it bookmarks the store.
         seedFromLocation(search = window.location.search, options = {}) {
             const seeded = seedSearchParams(search, options)
 
@@ -447,7 +411,6 @@ export function createSearchParamsStore() {
             return idsOf(this[param]).includes(id)
         },
 
-        /** A null destination removes the ID. The map area belongs to the original search. */
         replaceId(param, fromId, toId) {
             const ids = idsOf(this[param])
                 .map((id) => (id === fromId ? toId : id))
@@ -467,12 +430,10 @@ export function createSearchParamsStore() {
             return searchFiltersOf(this.snapshot())
         },
 
-        /** None for a search of several people, whose assets a correction of one Face does not sort */
         viewedPersonId() {
             return oneIdOf(this.personId)
         },
 
-        /** A described search is on the grid, whatever layout the store keeps for the search after it */
         showsMap() {
             return (
                 this.describe === null &&
@@ -496,17 +457,14 @@ export function createSearchParamsStore() {
             return serializeSearchParams(this.snapshot(), overrides)
         },
 
-        // Use the fragment's query because the store can already hold a newer search.
         resultsLanded(query) {
             this.shown = shownParamsOf(query)
         },
 
-        /** Parameters behind the visible total, including while a newer request is pending or has failed. */
         shownParams() {
             return { ...this.shown }
         },
 
-        /** The query of a request about the visible results: their search, then what the request adds to it */
         shownQueryString(additions = {}) {
             return new URLSearchParams({
                 ...this.shown,
@@ -514,17 +472,14 @@ export function createSearchParamsStore() {
             }).toString()
         },
 
-        // The same search always serializes its parameters in the same order.
         shows(search) {
             return JSON.stringify(search) === JSON.stringify(this.shown)
         },
 
-        /** Tree counts apply only to a Browse grid narrowed at most to a folder and using the same triage setting. */
         showsWholeFolder() {
             const shown = paramsOf(this.shown)
 
             return (
-                // Before the first results it has none, which its default would hide
                 this.shown.view === Const.views.repository &&
                 shown.layout === Const.search.layout.grid &&
                 shown.triaged === this.triaged &&
@@ -534,7 +489,6 @@ export function createSearchParamsStore() {
             )
         },
 
-        // Compare the queries before resetting so an open crowded-pin panel can keep its area.
         returnToShown() {
             const shown = paramsOf(this.shown)
             const asked = paramsOf(shownParamsOf(this.toQueryString()))
@@ -548,12 +502,10 @@ export function createSearchParamsStore() {
             return this.shown.albumId ?? null
         },
 
-        /** Removal needs a single Location from the visible results. */
         shownLocationId() {
             return oneIdOf(this.shown.locationId)
         },
 
-        // Sequence grouping is only available in Triage. The new tab adopts triaged=true.
         allResultsQueryString() {
             return this.toQueryString({
                 view: Const.views.repository,
@@ -563,7 +515,6 @@ export function createSearchParamsStore() {
             })
         },
 
-        // Keep the flag in sync with the server, which shows triaged items only for triaged=true.
         showsTriaged() {
             return this.triaged === TRIAGED.shown
         },
@@ -578,7 +529,6 @@ function isOmitted(name, value) {
     return name !== "view" && value === DEFAULTS[name]
 }
 
-// Normalize supported inputs from hand-edited URLs. Sort, layout, grouping and bbox still rely on server validation.
 function normalize(name, value) {
     if (value === null || value === undefined || value === "") {
         return DEFAULTS[name]

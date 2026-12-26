@@ -22,21 +22,9 @@ import {
 } from "../../edit/recipe.js"
 import { curveLut } from "../../edit/tone.js"
 
-/**
- * The Edit panel's controls: tabs, sliders, aspect chips, the curve editor, section resets, Undo and Redo,
- * and the Histogram. The Edit, its session and the stage live in the coordinator (`edit/edit-panel.js`),
- * which syncs a snapshot into this component; every change is asked of the coordinator, and the
- * component holds only what its bindings read.
- *
- * A slider counts as one change on release or on Enter in its number field, a curve point on release.
- */
-
-// The tab shown, kept for the page's life so each asset's panel opens on the last one
 let shownTab = SECTIONS[0].id
 
-// How near a curve point a press must be to take it, in CSS pixels
 const CURVE_HIT_RADIUS = 12
-// In CSS pixels
 const CURVE_POINT_RADIUS = 4.5
 
 const STATUS_TEXT = {
@@ -47,7 +35,6 @@ const STATUS_TEXT = {
     conflict: "Another save came first. Showing the latest Edit.",
 }
 
-// The keys that step an `input[type=range]`; they make one change once the key rests
 const RANGE_KEYS = [
     "ArrowLeft",
     "ArrowRight",
@@ -59,22 +46,16 @@ const RANGE_KEYS = [
     "End",
 ]
 
-// An arrow key's step of a curve point, plain and with Shift
 const CURVE_KEY_STEP = 0.01
 const CURVE_KEY_STEP_LARGE = 0.05
 
 export function editPanel() {
-    // The coordinator's actions, out of the reactive object
     let panel = null
-    // The luminance bins the curve's backdrop draws, and the curve's drag in progress
     let luminanceBins = null
     let curveDrag = null
     let themeListener = null
-    // Paints the curve once its canvas gets a size: Alpine shows a tab a frame after the change that selects it
     let curveObserver = null
-    // The last Histogram synced, so a sync that brings the same one redraws nothing
     let lastHistogram = null
-    // A slider's drag (each value applied to the Edit it started on) and whether it moves by "pointer" or "key"
     let slideDrag = null
     let slideVia = "pointer"
     let slideKeyTimer = 0
@@ -93,13 +74,10 @@ export function editPanel() {
         splitOn: false,
         clippingBlink: false,
         autoBusy: false,
-        // The edited image's Histogram paths by channel, and its corner labels
         histogram: NO_PATHS,
         crushedLabel: "",
         blownLabel: "",
-        // Bumped as the curve's backdrop changes, to redraw the curve
         histogramVersion: 0,
-        // The curve point the keys act on, and whether the curve editor has focus, which rings that point
         curveIndex: 0,
         curveFocused: false,
         tab: shownTab,
@@ -110,6 +88,8 @@ export function editPanel() {
             panel = connectEditPanelView(this)
             this.$nextTick(() => {
                 const canvas = this.$refs.curve
+                // `x-show` shows a tab a frame after the effects run, so they
+                // find the canvas with no width and draw nothing
                 if (canvas && "ResizeObserver" in window) {
                     curveObserver = new ResizeObserver(() =>
                         this.paintCurve(this.recipe.curve),
@@ -134,7 +114,6 @@ export function editPanel() {
             )
         },
 
-        /** Writes each field only when it changed, so a field being typed in keeps its text */
         sync(snapshot) {
             const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
             for (const key of [
@@ -154,6 +133,8 @@ export function editPanel() {
                     this[key] = snapshot[key]
                 }
             }
+            // An equal but new object would make Alpine rewrite the number
+            // field being typed in
             if (snapshot.recipe && !same(this.recipe, snapshot.recipe)) {
                 this.recipe = snapshot.recipe
             }
@@ -172,8 +153,6 @@ export function editPanel() {
             this.blownLabel = percentLabel(snapshot.fractions?.blown)
         },
 
-        // The tabs
-
         isTab(id) {
             return this.tab === id
         },
@@ -187,7 +166,6 @@ export function editPanel() {
             shownTab = id
         },
 
-        /** Arrows, Home and End move between the tabs, per the ARIA tabs pattern */
         tabKey(event) {
             const ids = this.sections.map((section) => section.id)
             const index = ids.indexOf(this.tab)
@@ -233,9 +211,6 @@ export function editPanel() {
             panel?.revert()
         },
 
-        // The sliders
-
-        /** The specs of the space-separated slider keys, in order */
         slidersOf(keys) {
             return keys.split(" ").map((key) => SLIDERS[key])
         },
@@ -256,7 +231,6 @@ export function editPanel() {
             return this.isChanged(key) ? "changed" : ""
         },
 
-        /** The track's fill to the thumb and, for a slider with a gradient track, the track's token */
         sliderStyle(key) {
             const { min, max, track } = SLIDERS[key]
             const fill = ((this.recipe[key] - min) / (max - min)) * 100
@@ -266,7 +240,6 @@ export function editPanel() {
             return `--edit-slider-fill: ${fill}%;${gradient}`
         },
 
-        /** Previews each value applied to the Edit the drag started from, so a crop shrunk on the way grows back */
         slide(key, event) {
             if (!panel?.recipe()) {
                 return
@@ -290,10 +263,6 @@ export function editPanel() {
             }
         },
 
-        /**
-         * One change a moment later: once the keys rest, so a held key is one step, or, from the pointer, past a
-         * double-click's reset. A drag by the keys keeps its start Edit until they rest.
-         */
         endSlide() {
             const recipe = panel?.recipe()
             if (!recipe) {
@@ -322,7 +291,6 @@ export function editPanel() {
             event.target.value = this.fieldValue(key)
         },
 
-        /** A value left unentered goes back to the slider's, on blur or Escape */
         revertField(key, event) {
             event.target.value = this.fieldValue(key)
             if (event.type === "keydown") {
@@ -334,13 +302,10 @@ export function editPanel() {
             panel?.autoStraighten()
         },
 
-        // Crop & rotate
-
         isAspect(aspect) {
             return this.recipe.aspect === aspect
         },
 
-        /** A chip's label in the lock's orientation: "3:2" or "2:3" */
         aspectLabelOf(aspect) {
             if (!this.upright) {
                 return aspectLabel(aspect, false)
@@ -373,7 +338,6 @@ export function editPanel() {
             panel?.change("keepInside", on)
         },
 
-        /** The crop's size in the original's pixels */
         cropSizeText() {
             if (!this.upright) {
                 return ""
@@ -394,8 +358,6 @@ export function editPanel() {
             panel?.toggleLevel()
         },
 
-        // The header
-
         undo() {
             panel?.undo()
         },
@@ -412,13 +374,9 @@ export function editPanel() {
             return STATUS_TEXT[this.status] ?? ""
         },
 
-        // The Histogram's click
-
         toggleClippingBlink() {
             panel?.toggleClippingBlink()
         },
-
-        // The curve editor
 
         curveChanged() {
             return !isIdentityCurve(this.recipe.curve)
@@ -436,13 +394,10 @@ export function editPanel() {
             }
         },
 
-        /**
-         * Draws the curve over the luminance Histogram. Colors come from the canvas's stylesheet (`color` the curve,
-         * `border-color` the grid, `outline-color` the Histogram), so the script holds no literal.
-         */
         drawCurve() {
-            // Read here so the effect follows them; a tab not shown yet is painted by `curveObserver`
             const points = this.recipe.curve
+            // Alpine tracks only what an effect reads, and `paintCurve` can
+            // return before it reads these
             void this.histogramVersion
             void this.curveIndex
             void this.curveFocused
@@ -515,7 +470,6 @@ export function editPanel() {
                     2 * Math.PI,
                 )
                 context.fill()
-                // The point the keys act on, while the editor has focus
                 if (this.curveFocused && index === this.selectedCurvePoint()) {
                     context.lineWidth = ratio
                     context.beginPath()
@@ -535,7 +489,6 @@ export function editPanel() {
             return Math.min(this.curveIndex, this.recipe.curve.length - 1)
         },
 
-        /** The curve editor's screen reader name: the point the keys act on, where it is, and the keys */
         curveLabel() {
             const index = this.selectedCurvePoint()
             const [x, y] = this.recipe.curve[index]
@@ -545,19 +498,15 @@ export function editPanel() {
             )
         },
 
-        /**
-         * Arrows move the point, one change once they rest; + (or Insert) adds one on the curve, halfway to
-         * the next
-         */
         curveKey(event) {
             const recipe = panel?.recipe()
-            // AltGr is reported as Ctrl+Alt
+            // Many layouts type `[`, `]` and `+` with AltGr, which Windows
+            // reports as Ctrl+Alt, or with Option
             const altGraph = event.getModifierState("AltGraph")
             if (
                 !recipe ||
                 !this.ready ||
                 ((event.ctrlKey || event.metaKey) && !altGraph) ||
-                // A layout may need Option or AltGr to type `[`, `]` or `+`
                 ((event.altKey || altGraph) && event.key.length > 1)
             ) {
                 return
@@ -611,7 +560,6 @@ export function editPanel() {
             event.preventDefault()
         },
 
-        /** The pointer over the curve's box, x right and y up, in fractions of it, and the box's width */
         curvePoint(event) {
             const box = this.$refs.curve.getBoundingClientRect()
             return {
@@ -621,7 +569,6 @@ export function editPanel() {
             }
         },
 
-        /** The index of the point within reach of the pointer, or -1 */
         nearestCurvePoint({ x, y, width }) {
             let nearest = -1
             let distance = CURVE_HIT_RADIUS / width
@@ -657,7 +604,6 @@ export function editPanel() {
             event.target.setPointerCapture(event.pointerId)
         },
 
-        /** Well off the box, an inner point being dragged is marked to go on release */
         curveMove(event) {
             const recipe = panel?.recipe()
             if (!curveDrag || !recipe) {

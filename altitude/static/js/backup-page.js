@@ -8,10 +8,6 @@ import { Const } from "./constants.js"
 import { registerSettingsListeners } from "./listeners/settings.js"
 import { startNavPage } from "./nav-page.js"
 
-/**
- * The Backup page. Its form, its status and its list are htmx's alone, and the status is read again by itself while a
- * backup runs (`htmx/backup_status`).
- */
 startNavPage()
 registerSettingsListeners()
 

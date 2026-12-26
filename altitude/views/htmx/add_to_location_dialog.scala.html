@@ -5,12 +5,6 @@
 
 @(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, over: Option[CountedSearch] = None)
 
-@* The form of picked assets, whose IDs js/fragments/add-to-location.js writes into the hidden assetIds from the selection, or,
-   with `over`, of everything a search matches but its Exclusions. That one states how many assets it adds and carries the
-   search instead, and its Location is `targetId`, as `locationId` is a filter of the search. The search says by itself
-   whether the Triaged Locations are offered, so only the form of picked assets carries the triaged field. A submit made while
-   one is out is dropped over a search (`hx-sync`), its button disabled meanwhile, as in htmx/batch_confirm_dialog, and over
-   nothing to add its close searches again, as there, with no band. The bare x-data serves Cancel's Alpine handler. *@
 @isOfNone = @{ over.exists(_.count == 0) }
 @locationField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Location.LOCATION_ID }
 @chosenId = @{ formJson.obj.get(locationField).flatMap(_.strOpt) }
@@ -26,9 +20,7 @@
   <div class="dialog-body">
   @over.map(includes.html.added_assets(_, "the Location"))
   @if(!isOfNone) {
-  @* The client fills the selection, so its error is a general one *@
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
-  @* The title names the Location, so the select has only an aria-label *@
   <div>
     <select id="field-@locationField" name="@locationField" aria-label="Location">
       @for(location <- locations) {

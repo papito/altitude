@@ -9,16 +9,12 @@ import java.nio.channels.FileChannel
 
 import altitude.core.StorageException
 
-/** An asset's original, open to read. Whoever opens it closes each stream they take from it, and then the original. */
 trait OpenOriginal extends AutoCloseable:
-  /** In bytes, as the original was opened */
   def size: Long
 
-  /** The `length` bytes from `start` on, all of them within [[size]]. A read that fails is a `StorageException`. */
   def stream(start: Long, length: Long): InputStream
 
 object LocalOriginal:
-  /** Takes over the channel, which is closed here if the file's size cannot be read */
   def apply(channel: FileChannel): LocalOriginal =
     try new LocalOriginal(channel, channel.size())
     catch
@@ -26,7 +22,6 @@ object LocalOriginal:
         channel.close()
         throw unreadable
 
-/** A file on a disk of the server, read as it was opened, whatever is at its path by then */
 class LocalOriginal private (channel: FileChannel, override val size: Long) extends OpenOriginal:
   override def stream(start: Long, length: Long): InputStream = Window(start, start + length)
 
@@ -48,7 +43,6 @@ class LocalOriginal private (channel: FileChannel, override val size: Long) exte
         advance(read)
         read
 
-    // An `IOException` is passed on as it is: it may be a failure to write to `out`, which only the caller can tell
     override def transferTo(out: OutputStream): Long =
       val start = position
       val target = Channels.newChannel(out)

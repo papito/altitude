@@ -1,9 +1,3 @@
-/**
- * The Location pin editor in the Add location dialog: a Leaflet map where a click places the pin and
- * a drag moves it, writing the form's hidden `latitude` / `longitude` inputs (the coordinates are
- * never typed), and, when the server enabled the geocoder, a place-name search. One editor exists at
- * a time: hydrating a new one (a fresh dialog, or a validation re-render) disposes of the previous map.
- */
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
 import { getDisplayedMapView } from "../map/map-state.js"
@@ -14,7 +8,6 @@ const WORLD_VIEW = { center: [20, 0], zoom: 2 }
 const HIDDEN_DECIMALS = 6
 const READOUT_DECIMALS = 4
 
-// The editor on screen, disposed of before the next one is created
 let current = null
 
 export async function hydrateLocationEditorFragment({ fragmentEl }) {
@@ -28,7 +21,6 @@ export async function hydrateLocationEditorFragment({ fragmentEl }) {
         return
     }
 
-    // A validation replacement or a closed dialog removed the editor while Leaflet loaded
     if (!fragmentEl.isConnected) {
         return
     }
@@ -53,14 +45,12 @@ export async function hydrateLocationEditorFragment({ fragmentEl }) {
         className: "location-pin",
         html: '<i class="fas fa-map-marker-alt" aria-hidden="true"></i>',
         iconSize: [28, 28],
-        // The glyph's tip is its bottom centre
         iconAnchor: [14, 28],
     })
     let marker = null
 
-    /** Places or moves the pin and writes it into the hidden inputs and the readout */
     function setPin(latlng) {
-        // A click past the antimeridian, after panning around the world, is folded back into -180..180
+        // Leaflet gives longitudes beyond ±180 past the antimeridian
         const point = latlng.wrap()
 
         if (marker) {
@@ -79,8 +69,6 @@ export async function hydrateLocationEditorFragment({ fragmentEl }) {
 
     map.on("click", (event) => setPin(event.latlng))
 
-    // A validation replacement carries the submitted pin: show it where it was. Otherwise the
-    // editor opens where the results map is looking, if one is displayed, and on the world if not
     const initialPin = parsePin(latitudeEl.value, longitudeEl.value)
     const displayedView = getDisplayedMapView()
     if (initialPin) {
@@ -92,8 +80,8 @@ export async function hydrateLocationEditorFragment({ fragmentEl }) {
         map.setView(WORLD_VIEW.center, WORLD_VIEW.zoom)
     }
 
-    // Leaflet measures the container when the map is created; inside a modal that is still
-    // `display: none` that measurement is zero, so it is repeated once the host is displayed
+    // Leaflet measures its container on creation, when the modal can still be
+    // hidden: without a new measure the map keeps a size of zero
     const resizeObserver = new ResizeObserver(() => map.invalidateSize())
     resizeObserver.observe(mapEl)
     whenDisplayed(mapEl, () => map.invalidateSize())
@@ -103,10 +91,6 @@ export async function hydrateLocationEditorFragment({ fragmentEl }) {
     current = { map, resizeObserver }
 }
 
-/**
- * The previous map's container may already have left the DOM, so a failing removal is logged, not
- * raised: the new dialog must still get its map.
- */
 function disposeCurrentEditor() {
     if (!current) {
         return
@@ -142,7 +126,6 @@ function parsePin(latitude, longitude) {
     return [lat, lng]
 }
 
-/** Runs `callback` once `el` is displayed (the modal's `x-show` reveals it in a later task), giving up if it never is */
 function whenDisplayed(el, callback, attempt = 0) {
     if (!el.isConnected || attempt > 100) {
         return
@@ -156,11 +139,6 @@ function whenDisplayed(el, callback, attempt = 0) {
     callback()
 }
 
-/**
- * The place-name search, rendered only when the geocoder is enabled. A result jumps the map there,
- * places the pin and fills an empty name with the label's first segment (Nominatim writes "Name,
- * Street, City, Country"). The newest search wins: a slower earlier response is dropped.
- */
 function bindGeocoder(fragmentEl, { map, setPin, nameEl }) {
     const inputEl = fragmentEl.querySelector("#locationGeocode")
     if (!inputEl) {
@@ -229,7 +207,6 @@ function bindGeocoder(fragmentEl, { map, setPin, nameEl }) {
         )
     }
 
-    // Enter in the box searches rather than submitting the form
     inputEl.addEventListener("keydown", (event) => {
         if (event.key === "Enter") {
             event.preventDefault()

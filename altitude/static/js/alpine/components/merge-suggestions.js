@@ -12,20 +12,15 @@ import {
 import { http, readPartial } from "../../http/client.js"
 import { keepingGridViewport } from "../../search-results/page-window.js"
 
-/**
- * The merge suggestions of the person whose results are shown, on their host between the results title and the toolbar. The
- * server renders them all (`htmx/merge_suggestions`), and this shows one. They are read again after a "Not the same person", its
- * Undo and any change to a person.
- */
 export function mergeSuggestions() {
-    // The host is saved in `init`: `$root` is found from the pressed button, which an answer removes
+    // Alpine looks up `$root` from the pressed button, and finds none once an
+    // answer has removed that button
     let hostEl = null
     let listeners = null
     let lastRead = 0
     let isAnswering = false
 
     return {
-        // Of the suggestion shown
         index: 0,
 
         init() {
@@ -35,7 +30,6 @@ export function mergeSuggestions() {
             document.body.addEventListener(
                 Const.events.peopleChanged,
                 ({ detail }) => {
-                    // A change to assets announces this too, with `countsOnly`: it changes no suggestion
                     if (!detail?.countsOnly) {
                         this.load()
                     }
@@ -59,7 +53,6 @@ export function mergeSuggestions() {
             listeners.abort()
         },
 
-        /** Reads the suggestions again and shows the person's, or the one now in its place */
         async load(
             personId = this.suggestions()[this.index]?.dataset.personId,
         ) {
@@ -74,7 +67,6 @@ export function mergeSuggestions() {
             if (read !== lastRead || !hostEl.isConnected) {
                 return
             }
-            // On a 404 the viewed person was merged into another, whose results the merge shows
             if (failure && failure.response?.status !== 404) {
                 reportUnaskedReadFailure(failure)
                 return
@@ -125,10 +117,6 @@ export function mergeSuggestions() {
             this.focusOn(control, byPointer)
         },
 
-        /**
-         * Keeps the two people as different and shows the next suggestion in the same place. The later clicks of a double
-         * click are dropped, as they would answer the next one, and so is a press while an answer is out.
-         */
         async keepDifferent(event) {
             if (event.detail > 1 || isAnswering) {
                 return
@@ -167,7 +155,6 @@ export function mergeSuggestions() {
             this.focusOn("different", byPointer)
         },
 
-        /** Focuses that control of the shown suggestion, else the results pane, unless focus has moved elsewhere */
         focusOn(control, byPointer) {
             const focusedEl = document.activeElement
             const hasMoved =
@@ -188,7 +175,6 @@ export function mergeSuggestions() {
     }
 }
 
-/** Shows the suggestion again where the page still has the viewed person's results */
 async function undo({ appDistinctUrl, hostId, personId }) {
     try {
         await http.delete(appDistinctUrl)
@@ -203,7 +189,6 @@ async function undo({ appDistinctUrl, hostId, personId }) {
     )
 }
 
-/** On a 404 either person was merged away or deleted */
 function reportAnswerFailure(error) {
     if (error?.response?.status === 404) {
         showWarningSnackBar("One of these people is no longer available")
@@ -212,7 +197,6 @@ function reportAnswerFailure(error) {
     }
 }
 
-/** Runs a change of the panel's height. In a scrolled pane the photos on screen stay where they are */
 function keepingScrolledGrid(change) {
     if (document.getElementById("content").scrollTop > 0) {
         keepingGridViewport(document.getElementById("assets"), change)
@@ -221,9 +205,10 @@ function keepingScrolledGrid(change) {
     }
 }
 
-// Focusable only this once, or every click between the photos would focus the pane
 function focusableResultsPane() {
     const contentEl = document.getElementById("content")
+    // With a permanent tabindex, the browser would focus the pane on every
+    // click between the photos
     contentEl.tabIndex = -1
     contentEl.addEventListener(
         "blur",

@@ -14,25 +14,15 @@ import scalasql.dialects.TableOps
 
 import altitude.core.dao.sqlite.SqliteOverrides
 
-/**
- * ScalaSql's stock SQLite temporal mappers do not read this schema's format: timestamps are `yyyy-MM-dd HH:mm:ss[.fraction]`
- * wall-clock text (camera-local capture times, UTC import times) and a day is ISO text. They go through [[SqliteOverrides]]'
- * formatter, so a value never round-trips through an instant in the JVM zone.
- */
 object AltitudeSqliteDialect extends SqliteDialect:
 
-  /** A wall-clock timestamp: the stored text, with no zone */
   implicit override def LocalDateTimeType: TypeMapper[LocalDateTime] = localDateTimeType
 
-  /** An instant: stored as its UTC wall clock, read back at UTC */
   implicit override def OffsetDateTimeType: TypeMapper[OffsetDateTime] = offsetDateTimeType
 
   implicit override def LocalDateType: TypeMapper[LocalDate] = localDateType
 
-  /**
-   * ScalaSql's `SqliteDialect.TableOps` takes its dialect from the library's `SqliteDialect` object, not the one in scope, so it
-   * would silently use the stock mappers instead of the ones above. The base `TableOps` threads the dialect it is given.
-   */
+  // ScalaSql's `SqliteDialect.TableOps` uses the library's own dialect object, and so would bypass the type mappers here
   implicit override def TableOpsConv[V[_[_]]](t: Table[V]): TableOps[V] = new TableOps(t)(using this)
 
   private val localDateTimeType: TypeMapper[LocalDateTime] = new TypeMapper[LocalDateTime]:

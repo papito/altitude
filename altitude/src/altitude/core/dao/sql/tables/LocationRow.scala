@@ -4,7 +4,6 @@ import java.time.OffsetDateTime
 import scalasql.Bytes
 import scalasql.Table
 
-/** The `location` table: a category (a named container, no pin) or a Location (a pin), as `kind` says */
 case class LocationRow[T[_]](
     id: T[String],
     repositoryId: T[String],

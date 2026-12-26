@@ -15,17 +15,12 @@ object Repository:
   given JsonCodec.ReadWriter[Repository] = JsonCodec.macroRW
   given Conversion[ujson.Value, Repository] = json => JsonCodec.read[Repository](json)
 
-  // Unicode-aware, so a no-break space collapses like a space
+  // Without (?U), Java's \s does not match a no-break space
   private val WHITESPACE = "(?U)\\s+".r
 
-  /** Trimmed, whitespace runs collapsed to one space, and in NFC so a combining accent and its precomposed form are one name */
   def normalizedName(name: String): String =
     NameKey.normalized(WHITESPACE.split(name).filter(_.nonEmpty).mkString(" "))
 
-  /**
-   * The Library name rule: the normalized name, or a `ValidationException` on the name field with the first rule broken. Length
-   * is counted in code points, so an emoji is one.
-   */
   def validName(name: String): String =
     val normalized = normalizedName(name)
     val length = normalized.codePointCount(0, normalized.length)
@@ -51,10 +46,8 @@ case class Repository(
     createdAt: Option[LocalDateTime] = None)
   extends BaseModel:
 
-  /** The name key `repository_01` keeps unique instance-wide (see [[NameKey]]) */
   val nameKey: String = NameKey.of(name)
 
-  /** None where the row is malformed, so that nothing of the Library may be stored */
   def storage: Option[Storage] = Storage.of(fileStoreType, fileStoreConfig)
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]

@@ -5,11 +5,7 @@
 @(person: Person, title: String, pane: Option[String], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), conflictingPerson: Option[Person] = None)
 @defining(formJson.obj.get(Api.Field.Person.NAME).flatMap(_.strOpt)) { newName =>
 
-@* `pane` is the People tab pencil's: focus returns to the pencil by its ID, so the copy the list renders after the rename takes
-   it, and the form sends `pane` back so an error's form names the same pencil; the Merge people modal that may take this
-   dialog's place gets it too. The bare x-data is the scope that the name-taken row's Alpine button and Cancel need: the popover
-   host has none.
-   hx-target="this" lets the server's "HX-Retarget: this" on a validation error replace this form in place *@
+@* Without hx-target, htmx cannot resolve the "HX-Retarget: this" of a refused form, and its errors never show *@
 <form action="#"
       id="renamePerson"
       x-data

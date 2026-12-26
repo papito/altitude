@@ -1,6 +1,3 @@
-/* The setup form takes the `--setup-form-*` tokens of pages/setup.css, a palette of its own apart from the app's
-   theme */
-
 #setupForm {
     display: grid;
     grid-auto-rows: min-content;
@@ -30,7 +27,6 @@
     color: var(--setup-form-placeholder-color);
 }
 
-/* Before the focus rule, so a focused field under the pointer keeps its accent edge */
 #setupForm :is(input, select):hover {
     border-color: var(--setup-form-field-hover-border-color);
 }
@@ -50,18 +46,15 @@
     background: var(--setup-form-field-color);
 }
 
-/* The database type is information, not a field */
 #dbEngine, #setupForm #storageHint {
     color: var(--setup-form-placeholder-color);
 }
 
-/* After the focus rule, so a field in error keeps its error edge while focused (equal specificity) */
 #setupForm :is(input, select).error, #setupForm :is(input, select).error:focus {
     border-color: var(--error-color);
     box-shadow: none;
 }
 
-/* A grid cell stretches the submit button to the card's width. The spinner lies over its end */
 #setupForm .submit {
     margin-top: var(--control-vertical-space);
     display: grid;

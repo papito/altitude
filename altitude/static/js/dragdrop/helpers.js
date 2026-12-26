@@ -5,7 +5,6 @@ export function dragged(event) {
     target.style.left = "auto"
     event.target.style.transform = "translate(0px, 0px)"
 
-    // Without this reset, the next drag would resume from where this one ended
     event.target.removeAttribute("data-x")
     event.target.removeAttribute("data-y")
 
@@ -27,7 +26,6 @@ export function dragMoveListener(event) {
     target.setAttribute("data-y", y)
 }
 
-// Fixed, the element can be dragged out of its container (between panels); a placeholder holds its place
 export function setFixedPositionWhileDragging(event) {
     let target = event.target
     let position = target.getBoundingClientRect()
@@ -45,11 +43,6 @@ export function setFixedPositionWhileDragging(event) {
     target.parentNode.insertBefore(placeholder, target)
 }
 
-/**
- * The drop-target highlighting every dropzone shares: `drop-active` on the zone during a compatible
- * drag, `drop-target` on it and `can-drop` on the dragged element while it hovers. `ondrop` runs after
- * the classes are cleared.
- */
 export function dropzoneListeners(ondrop) {
     return {
         ondropactivate: (event) => {

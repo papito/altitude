@@ -1,8 +1,3 @@
-/**
- * The example Library's folders, Locations and albums, the same in every figure. A Location or an album holds the photos of its
- * `folder`.
- */
-
 export const ROAD_TRIP = "Family Road Trip"
 
 export const FOLDERS = [

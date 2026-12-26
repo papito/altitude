@@ -14,7 +14,6 @@ abstract class RepositoryDao(override val config: Config) extends BaseDao[Reposi
 
   final override val tableName = "repository"
 
-  // The table has no repository_id
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = RepositoryRow[T]
@@ -30,8 +29,6 @@ abstract class RepositoryDao(override val config: Config) extends BaseDao[Reposi
       createdAt = row.createdAt.map(toLocalDateTime)
     )
 
-  // `jsonb` reads as a PGobject on the raw path, whose text is the JSON. What is malformed is left out: it stops the use of that
-  // Library's files (`FileStores.of`), where a throw would stop every list of Libraries
   private def fileStoreConfigOf(column: AnyRef): Map[String, String] =
     val entries = Try(ujson.read(column.toString)).toOption.flatMap(_.objOpt).getOrElse(Map.empty)
     entries.collect { case (key, ujson.Str(value)) => key -> value }.toMap
@@ -48,7 +45,6 @@ abstract class RepositoryDao(override val config: Config) extends BaseDao[Reposi
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
-  /** A name key `repository_01` already holds fails with the engine's unique violation, which the service reports */
   override def add(repo: Repository): Repository =
     val sql = s"""
         INSERT INTO repository (

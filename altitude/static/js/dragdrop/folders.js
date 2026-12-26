@@ -4,8 +4,6 @@ import { dragged, dragMoveListener, dropzoneListeners } from "./helpers.js"
 
 export function bindFolderDragDrop({ dispatch }) {
     interact("#rootFolderList .drag-drop").draggable({
-        // The ⋯ trigger with its menu and the icon control are controls, not drag handles; a
-        // drag starting on the icon would break its single/double-click expansion gestures
         ignoreFrom: ".menu-ctrl, .expand-ctrl",
         inertia: true,
         autoScroll: {
@@ -14,8 +12,8 @@ export function bindFolderDragDrop({ dispatch }) {
 
         listeners: {
             move: dragMoveListener,
-            // The release's click lands on the folder's name, now under the pointer, and would act as a
-            // click on the row. Armed at start: with inertia, a flick's `end` fires after the browser's click.
+            // Not at `end`: with inertia, interact.js fires it after the
+            // browser's click, which would then act on the row.
             start: suppressClickAfterRelease,
             end: dragged,
         },

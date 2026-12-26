@@ -1,6 +1,3 @@
-/* The dev-only style guide. The bundle applies on every page, so rules on bare elements are scoped to the body's class;
-   :where() adds no specificity */
-
 :where(body.style-guide) main {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -16,7 +13,6 @@
   row-gap: var(--control-vertical-space);
 }
 
-/* The theme switch's track hugs its buttons rather than the column */
 #styleGuideTheme {
   justify-self: start;
 }
@@ -26,14 +22,12 @@
   text-decoration: none;
 }
 
-/* The page's own sections: a dialog opens inside main too, and one of its own can have a section */
 :where(body.style-guide) main > :where(div) > section {
   display: grid;
   row-gap: var(--control-vertical-space);
   padding-bottom: var(--section-vertical-space);
   margin-bottom: var(--section-vertical-space);
   border-bottom: 1px solid var(--theme-secondary);
-  /* A deep link lands the heading below the top edge, not against it */
   scroll-margin-top: var(--section-vertical-space);
 }
 
@@ -41,12 +35,10 @@
   margin: 0;
 }
 
-/* Usage notes */
 :where(body.style-guide) main > :where(div) > section p {
   color: var(--theme-neutral-3);
 }
 
-/* A row of specimens */
 .sg-row {
   display: flex;
   flex-wrap: wrap;
@@ -54,7 +46,6 @@
   gap: var(--control-vertical-space) var(--control-horizontal-space);
 }
 
-/* The dialog specimens, each as wide as its dialog, its button under it */
 .sg-dialogs {
   display: flex;
   flex-wrap: wrap;
@@ -68,8 +59,6 @@
   justify-items: start;
 }
 
-/* Inside a specimen's shadow root, whose body element lets the form rules, scoped by the body, apply. The copy of a host
-   lies in the flow, where the real general modal is fixed over the window and the popover dialog is in the top layer */
 body.sg-specimen {
   display: block;
   min-height: 0;
@@ -93,17 +82,14 @@ body.sg-specimen {
 
 .sg-tokens {
   display: grid;
-  /* auto-fit, so a kind with fewer cards than tracks (shadows) still spans the width */
   grid-template-columns: repeat(auto-fit, minmax(calc(var(--modal-content-width) * 0.7), 1fr));
   gap: var(--control-vertical-space);
 }
 
-/* One font token, one column: a text specimen wants the width. The type scale's cards keep the grid */
 #typography .sg-tokens:has(.sg-sample.font) {
   grid-template-columns: 1fr;
 }
 
-/* The one column never grows past the card, however wide its content */
 .sg-token, .sg-token > button {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -117,7 +103,6 @@ body.sg-specimen {
   overflow-wrap: anywhere;
 }
 
-/* A shadow's card clips it: the crop's dimming shadow spreads 200vmax and would darken the whole page */
 .sg-token:has(.sg-sample.shadow) {
   overflow: clip;
 }
@@ -144,7 +129,6 @@ body.sg-specimen {
   background-color: var(--theme-primary);
 }
 
-/* Several lengths (a padding) pad the sample's text instead of setting its width, so it hugs the text */
 .sg-sample.length:not(:empty) {
   width: fit-content;
   height: auto;
@@ -156,7 +140,6 @@ body.sg-specimen {
   padding: 0 var(--panel-padding);
 }
 
-/* As tall as the line of text drawn in it */
 .sg-sample.font, .sg-sample.typography {
   height: auto;
 }
@@ -194,7 +177,6 @@ body.sg-specimen {
 }
 
 
-/* The drag count badge positions itself absolutely over the dragged thumbnail */
 .sg-badge-host {
   position: relative;
   width: var(--section-vertical-space);

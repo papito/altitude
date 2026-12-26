@@ -6,20 +6,15 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.models.BaseModel
 
-/** The statements that albums and Locations share, each over its own membership table */
 abstract class MembershipDao[Model <: BaseModel] extends BaseDao[Model] with altitude.core.dao.MembershipDao[Model]:
   protected val membershipTable: String
 
-  /** The column of a membership that names the album or the Location */
   protected val groupColumn: String
 
-  // The same in every membership table
   private val assetColumn = FieldConst.RecoverableMembership.ASSET_ID
 
-  // Has the same `groupColumn` as the membership table
   final protected val keptTable = "recoverable_membership"
 
-  /** The creation date of a row to add, bound by [[createdAtOf]]: its own where an Undo adds it again, else the database's default */
   final protected val createdAtOrNow = "COALESCE(?, CURRENT_TIMESTAMP)"
 
   final protected def createdAtOf(row: Model): Any =
@@ -37,13 +32,8 @@ abstract class MembershipDao[Model <: BaseModel] extends BaseDao[Model] with alt
         s"AND (asset.${FieldConst.Asset.IS_PURGED} = FALSE OR asset.${FieldConst.Asset.IS_RECOVERABLE} = TRUE)"
     )
 
-  /** Adds the assets that pass the test and are not members in the table already, and returns them */
   private def addTo(table: String, groupId: String, assetIds: Set[String], test: String): Set[String] =
-    // Selected from `asset` to drop unknown and foreign IDs too. A member is skipped by the unique index rather than by a
-    // test of the table, which cannot see a concurrent add's uncommitted row: that add's row is waited for, then skipped. The
-    // rows are written in ID order, so two adds of the same assets wait on each other's rows in one order whatever each reads
-    // them by. The rows returned are those that were new. The `WHERE` stays ahead of the `ORDER BY`: SQLite reads an upsert after
-    // a `SELECT` with none as a join's `ON`.
+    // Without the `ORDER BY`, two adds of the same assets could wait for each other's rows and deadlock on PostgreSQL.
     val sql = s"""
       INSERT INTO $table (${FieldConst.REPO_ID}, $groupColumn, $assetColumn)
       SELECT asset.${FieldConst.REPO_ID}, ?, asset.${FieldConst.ID}

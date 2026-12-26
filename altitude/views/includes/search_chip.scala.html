@@ -1,9 +1,5 @@
 @(kind: String, label: String, lead: Option[Html] = None, attributes: Seq[(String, String)] = Nil, removes: Option[String] = None)
 
-@* A chosen filter's chip: `kind` is its class, `lead` what comes before its label (a kind's icon, a person's cover Face),
-   and `attributes` what it carries of the filter it stands for. The scripts find the label by `data-option-name` and the
-   remove button by `data-chip-remove`; the button names what it removes, the label unless `removes` says otherwise. With
-   no label it is a combobox template's chip, which the component fills in for a new choice. *@
 @removed = @{ removes.getOrElse(label) }
 <li class="chip @kind"@for((name, value) <- attributes) { @name="@value"}>
     @for(html <- lead) {@html}

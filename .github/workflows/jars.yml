@@ -1,18 +1,5 @@
-# The native jars, each built and tested on its own system: the Unit and SQLite suites and the JS tests run there, and
-# scripts/smoke-jar.sh starts the jar as a person would and imports into it. A run keeps no jar: the jars are published by
-# release.yml alone, which calls this workflow for its version and has each job hand its jar over as a workflow artifact.
-#
-# Every step runs in bash (Git Bash on Windows) and calls Mill itself with the arguments and environment of the Makefile's
-# targets, since Windows has no make and the Makefile calls ./mill, whose launcher has no Windows build: matrix.mill is ./mill
-# on Linux and macOS and ./mill.bat on Windows. Both run with --no-daemon: each step calls Mill once, so a background server buys
-# nothing, and its launch wait is a fixed 10 s (MillServerLauncher.serverInitWaitMillis, not configurable in Mill 1.0.6) that a
-# cold Windows runner can miss.
-
 name: Native jars
 
-# On every push to a pull request into trunk, and by hand on any branch (Actions > Native jars > Run workflow, or gh workflow run
-# jars.yml --ref <branch>); not on a push to trunk. A pull request's caches serve it alone, and only trunk's serve every branch:
-# a run by hand on trunk fills those. And as the build of a release, called by release.yml with the two inputs.
 on:
   pull_request:
     branches: [trunk]
@@ -31,10 +18,9 @@ on:
 permissions:
   contents: read
 
-# One run at a time per pull request, or per branch for runs by hand: a new one cancels the one before it, whose result it
-# replaces. A release's build, whose event is the push of its tag, is in the group of that tag and is never cancelled.
 concurrency:
   group: jars-${{ github.ref }}-${{ github.event_name }}
+  # A called workflow sees its caller's event: a release's run, from the push of its tag, must not be cancelled
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
@@ -43,13 +29,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
-      # Each system's result is worth having when another fails
       fail-fast: false
       matrix:
         include:
           - runner: ubuntu-24.04
             platform: linux-x86_64
             mill: ./mill --no-daemon
+            controllers: "'*ControllerSuiteBundle'"
           - runner: ubuntu-24.04-arm
             platform: linux-arm64
             mill: ./mill --no-daemon
@@ -58,39 +44,31 @@ jobs:
             mill: ./mill --no-daemon
           - runner: windows-2025
             platform: windows-x86_64
+            # Mill 1.0.6 waits a fixed 10 s for its daemon to start, which a cold Windows runner can exceed
             mill: ./mill.bat --no-daemon
     defaults:
       run:
         shell: bash
     env:
-      # Builds the jar of the machine's own platform; set here so that nothing in the runner's environment picks another
       ALTITUDE_PLATFORM: ${{ matrix.platform }}
-      # The version a release's jars carry. Empty on a push and on a run by hand, which the build takes as none
       ALTITUDE_VERSION: ${{ inputs.version }}
 
     steps:
-      # Git for Windows checks text out with CRLF (core.autocrlf), and tests compare multi-line literals of the sources with what
-      # the code writes, \n alone. .gitattributes pins mill.bat to CRLF and the scripts to LF whatever this says.
+      # Git for Windows checks text out with CRLF, which breaks the tests that compare multi-line literals
       - name: Line endings as committed
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v5
 
-      # The model files' folder, for the suites and the smoke run alike, which the cache keeps (in a step: a job's env cannot read
-      # the runner context), and the model set's cache key. The key is a hash of the set's pins as ModelFiles.scala holds them:
-      # every string and number literal from `enum ModelFile` to `final class ModelFiles`, that is the tag, the faceX revision,
-      # the URLs' templates and each file's name, size and SHA-256, and none of the comments. A new tag or pin is a new key, and
-      # an edit elsewhere in the file keeps the 1.6 GB entry. Each file's name and size go to model-files, for the check before
-      # the save. Read by grep rather than by compiling ModelFiles: it runs before the build, and fails when it finds no pins.
       - name: Models folder and the model set's key
         id: model-set
         run: |
+          # Set here because a job's env cannot read the runner context
           echo "ALTITUDE_MODELS_DIR=$RUNNER_TEMP/altitude-models" >>"$GITHUB_ENV"
           source=altitude/src/altitude/core/util/ModelFiles.scala
           sed -n '/^enum ModelFile(/,/^final class ModelFiles(/p' "$source" | tr -d '\r' |
             grep -oE '"[^"]*"|[0-9]+L' >"$RUNNER_TEMP/model-pins"
-          # A file's name is the string before its size
           awk '/^"/ { name = $0; next } /^[0-9]+L$/ { gsub(/"/, "", name); sub(/L$/, ""); print name, $0 }' \
             "$RUNNER_TEMP/model-pins" >"$RUNNER_TEMP/model-files"
           tag="$(tr -d '\r' <"$source" | sed -n 's/^ *inline val TAG = "\([^"]*\)".*/\1/p')"
@@ -109,12 +87,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # The JS tests run under Node's built-in runner with no dependency installed
       - uses: actions/setup-node@v5
         with:
           node-version: "26"
 
-      # OpenCV and FFmpeg's libraries link GTK 2, ALSA and XCB on Linux, as in the image; ffmpeg makes the smoke run's video
+      # bytedeco's OpenCV links GTK 2, and its FFmpeg ALSA and XCB: they do not load without them
       - name: System packages
         run: |
           case "$RUNNER_OS" in
@@ -128,9 +105,7 @@ jobs:
           esac
           ffmpeg -version | head -n 1
 
-      # Restored here and saved after the smoke run, whatever the job's outcome, so a download that a failing test followed is
-      # kept. The files are the same on every system, but the path differs, so each system keeps its own entry; the two Linux
-      # runners share theirs.
+      # Not actions/cache, which saves only when the job passes: a failing test would lose the 1.6 GB download
       - name: Restore the model files
         id: models
         uses: actions/cache/restore@v6
@@ -138,9 +113,6 @@ jobs:
           path: ${{ env.ALTITUDE_MODELS_DIR }}
           key: ${{ steps.model-set.outputs.key }}
 
-      # Coursier's downloads, which Mill resolves the dependencies and its own jars into, and the Mill launcher's, per system and
-      # architecture (bytedeco's natives differ between them). build.mill's header names the Mill version; mill and mill.bat
-      # are the launchers. A missed key starts from the latest entry of the system and saves a new one when the job passes.
       - name: Dependency downloads
         uses: actions/cache@v6
         with:
@@ -156,22 +128,18 @@ jobs:
       - name: Build the jar
         run: ${{ matrix.mill }} altitude.platformJar
 
-      # make test-unit and make test-sqlite, at once, without the tests tagged SkipCi, which run on a developer's machine alone
-      - name: Unit and SQLite suites
+      - name: Scala suites
         env:
           ALTITUDE_ENV: test
-        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' -- -l skipci -l flaky
+        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' ${{ matrix.controllers }} -- -l skipci -l flaky
 
-      # make test-js
       - name: JS tests
         run: node --no-experimental-webstorage --test 'scripts/test-js/*.test.mjs'
 
-      # make smoke-jar: the jar the build step wrote, started from a scratch folder
       - name: Smoke run
         run: bash scripts/smoke-jar.sh
 
-      # Whether every file of the set is in the folder at its pinned size. A folder a download left short is not saved: the key
-      # would then be an exact hit, which restores it and never saves it again.
+      # A cache entry is never overwritten, so a partial download saved under this key would stay
       - name: Whether the model files are whole
         id: models-whole
         if: always() && steps.model-set.outcome == 'success' && steps.models.outputs.cache-hit != 'true'
@@ -195,8 +163,6 @@ jobs:
           path: ${{ env.ALTITUDE_MODELS_DIR }}
           key: ${{ steps.model-set.outputs.key }}
 
-      # For a release alone, whose last job attaches the jar to it; kept for the days a release that failed there may take
-      # to be run again
       - name: Upload the jar
         if: inputs.upload-jars
         uses: actions/upload-artifact@v7
@@ -205,10 +171,8 @@ jobs:
           path: out/altitude/platformJar.dest/altitude-*-${{ matrix.platform }}.jar
           if-no-files-found: error
           retention-days: 5
-          # Already compressed
           compression-level: 0
 
-      # The log of each bundle and the merged report of the suites, for a look at a failure
       - name: Upload the test reports
         if: failure()
         uses: actions/upload-artifact@v7

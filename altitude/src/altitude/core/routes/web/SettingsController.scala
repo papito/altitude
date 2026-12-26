@@ -14,10 +14,6 @@ import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.SettingsFormController
 
-/**
- * The settings pages: Defaults, the Settings of the whole server; Library overrides, the current Library's own values of some of
- * them; Library statistics, every member's; Backup; and User Preferences, every account's own
- */
 class SettingsController extends BaseController:
 
   @requireLogin()

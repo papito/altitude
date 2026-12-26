@@ -5,21 +5,12 @@ import scala.util.Try
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.GeoPoint
 
-/**
- * Where an asset was captured, from its persisted metadata alone, so resolution can be replayed without the file.
- *
- * metadata-extractor describes the GPS coordinates as signed degrees-minutes-seconds strings, already converted through the ref
- * (`-33° 51' 25.2"`). The degree part is an integer, so a value between -1 and 0 loses its sign; the stored ref tags therefore
- * decide the hemisphere whenever present.
- */
 object GeoLocationResolver:
-  // Degrees, minutes and seconds in the extractor's own format; the decimal separator follows the JVM's formatting locale
+  // metadata-extractor writes the decimal separator of the JVM's locale
   private val Dms = """^(-?)(\d+(?:[.,]\d+)?)°\s*(\d+(?:[.,]\d+)?)'\s*(\d+(?:[.,]\d+)?)"$""".r
 
-  // ISO 6709 as a phone writes it, `+37.3318-122.0312+015.000/`: a signed latitude, a signed longitude, an optional altitude
   private val Iso6709 = """^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)(?:[+-]\d+(?:\.\d+)?)?/?$""".r
 
-  /** Decimal degrees, or None when no source has both coordinates in range, or both are 0 (no fix) */
   def resolve(extractedMetadata: ExtractedMetadata): Option[GeoPoint] =
     gps(extractedMetadata).orElse(iso6709(extractedMetadata)).orElse(mp4(extractedMetadata))
 
@@ -52,15 +43,11 @@ object GeoLocationResolver:
     description.map(_.trim).collect {
       case Dms(sign, degrees, minutes, seconds) =>
         val magnitude = decimal(degrees) + decimal(minutes) / 60 + decimal(seconds) / 3600
-        // Like the extractor itself: the ref is negative only when it names the southern / western hemisphere
+        // metadata-extractor writes whole degrees, which lose their sign between -1 and 0, so the ref tag decides first
         val negative = ref.map(_.trim.equalsIgnoreCase(negativeRef)).getOrElse(sign == "-")
         if negative then -magnitude else magnitude
     }
 
-  /**
-   * Degrees, degrees and minutes, or degrees, minutes and seconds, told apart by the integer digits past the degrees: `+4012.22`
-   * is 40° 12.22'
-   */
   private def sexagesimal(raw: String, degreeDigits: Int): Double =
     val sign = if raw.startsWith("-") then -1 else 1
     val unsigned = raw.drop(1)

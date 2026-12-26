@@ -1,7 +1,6 @@
 @import altitude.core.ObjectStoreException.Reason
 @import altitude.core.Urls
 
-@* Why a Library's files cannot be reached, for an Admin alone, and the way on where another server uses them *@
 @(why: Reason)
 Reason: @{why.cause}. @if(why == Reason.OtherServer) {This is expected after a Server restore. <button type="button"
         id="takeOverFilesBtn"

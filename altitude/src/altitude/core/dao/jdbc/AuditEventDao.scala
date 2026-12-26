@@ -16,7 +16,6 @@ abstract class AuditEventDao(override val config: Config) extends BaseDao[AuditE
 
   final override val tableName = "audit_event"
 
-  // An event is written with or without a Library in the context: a login has none
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = AuditEventRow[T]
@@ -57,7 +56,6 @@ abstract class AuditEventDao(override val config: Config) extends BaseDao[AuditE
     """
 
     val id = event.id.getOrElse(BaseDao.genId)
-    // Bound in UTC to the microsecond rather than left to the engine default, as `AssetDao.add` binds an asset's
     val createdAt = Util.utcNow
 
     addRecord(

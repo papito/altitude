@@ -13,14 +13,12 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.SessionController
 
-/** Changing one's own password. The routes name no Library, since a password is the account's. */
 class OwnPasswordController extends BaseController:
   @requireLogin()
   @cask.get(Urls.Account.passwordDialog.path)
   def showDialog()(using request: Request): Response[String] =
     htmlResponse(htmx.html.own_password_dialog())
 
-  /** Ends every session of the account; the browser that made the change goes on in a new one */
   @requireLogin()
   @cask.put(Urls.Account.password.path)
   def htmxChange()(using request: Request): Response[String] =

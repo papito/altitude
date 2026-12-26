@@ -25,7 +25,6 @@ import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
-/** Location dialogs use the shared operation lifecycle: a field error replaces the submitting form with its values intact. */
 class LocationActionController extends BaseController:
   private val prefix = "htmx/location"
   private val fields = Api.Field.Location
@@ -35,11 +34,9 @@ class LocationActionController extends BaseController:
   private val numeric = List(fields.LATITUDE, fields.LONGITUDE)
   private val optionalFields = List(fields.CATEGORY_ID)
 
-  /** The Categories a dialog offers, the triaged ones among them only for a dialog that offers those ([[offersTriaged]]) */
   private def categories(showTriaged: Boolean): List[Location] =
     App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Category)
 
-  /** As [[categories]], the Locations a dialog offers */
   private def locations(showTriaged: Boolean): List[Location] =
     App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Location)
 
@@ -53,10 +50,6 @@ class LocationActionController extends BaseController:
   @cask.get(Urls.Location.tab.path)
   def tab(repoId: String)(using request: Request): Response[String] = htmlResponse(htmx.html.locations())
 
-  /**
-   * The Location row of each asset asked for, read again after a change. A Guest is refused, as one changes no Location and the
-   * answer does not hide triaged assets.
-   */
   @requireLogin()
   @requireMember()
   @cask.post(f"/$prefix/r/:repoId/rows")
@@ -69,10 +62,6 @@ class LocationActionController extends BaseController:
       catch case _: QueryTimeoutException => timedOut(Const.Msg.Err.LOCATIONS_TIMED_OUT)
     }
 
-  /**
-   * The explorer requests the dialog with its view, which the form carries back to the add: Triage's adds a Triaged Location. The
-   * triaged Categories are among those offered when it is opened in Triage or with `triaged=true` ([[offersTriaged]]).
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-location")
@@ -80,7 +69,6 @@ class LocationActionController extends BaseController:
       request: Request): Response[String] =
     htmlResponse(addForm(fromTriage = openedInTriage(view), showTriaged = offersTriaged(view, triaged)))
 
-  /** As [[addLocationDialog]]: the form carries the view it was requested with */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-category")
@@ -124,7 +112,6 @@ class LocationActionController extends BaseController:
         ))
     }
 
-  /** Offers the Triaged Locations with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]) */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-to-location")
@@ -135,10 +122,6 @@ class LocationActionController extends BaseController:
       htmx.html
         .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), offersTriaged = showTriaged))
 
-  /**
-   * The Location is a Triaged Location when the form's view is Triage's. In any other view a name a Triaged Location holds adds
-   * nothing and takes that Location into Browse with its own pin and Category, which the success detail says (`addedDetail`).
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Location.add.path)
@@ -156,7 +139,6 @@ class LocationActionController extends BaseController:
           optional(json, fields.CATEGORY_ID),
           fromTriage
         )
-        // The client expands the category the Location is in (null at the top level): an adopted Location's own
         val categoryId = added.row.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_))
         val detail = addedDetail(added.adopted, added.row.name)
         detail(fields.CATEGORY_ID) = categoryId
@@ -164,7 +146,6 @@ class LocationActionController extends BaseController:
       }
     }
 
-  /** As [[add]], for a Category: triaged when added in Triage, and in any other view a triaged one of the name is adopted */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Location.addCategory.path)
@@ -220,10 +201,6 @@ class LocationActionController extends BaseController:
       }
     }
 
-  /**
-   * Adds the picked assets, or everything a search matches but its Exclusions (`BatchOpForm.namesPickedAssets`), to the chosen
-   * Location. A field error answers the form that was sent, one over a search with the search's count as it is by then.
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Location.assets.path)
@@ -264,7 +241,6 @@ class LocationActionController extends BaseController:
       addedResponse(App.altitude.service.location.addMatching(json(target).str, search.query, search.scope.description))
     }
 
-  /** Assets already in the Location are skipped, so the dialog reports this count rather than how many it was to add */
   private def addedResponse(change: LibraryChange.AddToLocation): Response[String] =
     dialogSuccessResponse(withUndo(ujson.Obj("added" -> change.assetIds.size), change))
 
@@ -276,10 +252,6 @@ class LocationActionController extends BaseController:
       dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.location.delete(locationOf(id).persistedId)))
     }
 
-  /**
-   * The Location a route acts on. The user cannot correct its ID in a dialog, so a route reads it before its form's write: an ID
-   * that is not a UUID is a 400, and an ID of no Location in the Library is a 404.
-   */
   private def locationOf(id: String): Location = App.altitude.service.location.getById(uuid(id))
 
   private def addForm(
@@ -300,7 +272,6 @@ class LocationActionController extends BaseController:
       showTriaged
     )
 
-  /** Only a success completes the dialog */
   private def submit(render: Map[String, String] => Html, operationField: Option[String] = None)(
       action: => Any): Response[String] =
     respond(render, operationField) {
@@ -308,10 +279,6 @@ class LocationActionController extends BaseController:
       empty
     }
 
-  /**
-   * `submit` for an operation whose success response is its own (`dialogSuccessResponse`). A missing row and a refused operation
-   * are errors at `operationField`, for a form that has one.
-   */
   private def respond(render: Map[String, String] => Html, operationField: Option[String] = None)(
       action: => Response[String]): Response[String] =
     submitting(
@@ -319,10 +286,6 @@ class LocationActionController extends BaseController:
       taken = Some(fields.NAME -> "A Location or Category with this name already exists"),
       refusedAt = operationField)(action)
 
-  /**
-   * Forms submit strings; API callers may use JSON numbers for the pin, and an empty or null optional field means no Category.
-   * Rewrites `json` in place so the validation and the re-rendered form see one shape.
-   */
   private def normalize(json: ujson.Obj): Unit =
     val errors = ValidationException()
     for ((field, value) <- json.obj.toList) do
@@ -332,10 +295,8 @@ class LocationActionController extends BaseController:
         case _: ujson.Str =>
         case _ => errors.errors += field -> Const.Msg.Err.INCORRECT_VALUE_TYPE
     errors.trigger()
-    // Absent optional inputs must not reach UUID or integer validation
     optionalFields.foreach(field => if optional(json, field).isEmpty then json.obj.remove(field))
 
-  /** Field checks on a normalized payload; every failing field is reported at once. */
   private def validate(json: ujson.Obj, required: List[String], uuid: List[String] = Nil, coordinates: Boolean = false): Unit =
     val errors = ValidationException()
     try
@@ -348,7 +309,6 @@ class LocationActionController extends BaseController:
     catch case ex: ValidationException => errors.errors ++= ex.errors
 
     if coordinates then
-      // The pin is placed on a map, so a missing or out-of-range coordinate is one problem: "no pin", reported once
       val badCoordinate = List((fields.LATITUDE, -90, 90), (fields.LONGITUDE, -180, 180)).find {
         (field, min, max) => !optional(json, field).flatMap(_.toDoubleOption).exists(n => n >= min && n <= max)
       }

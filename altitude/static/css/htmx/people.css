@@ -1,5 +1,3 @@
-/* The tab fills the explorer so Split.js has a box to divide: the panes stack under a left or right dock, where the
-   explorer is tall, and sit side by side under a top or bottom one */
 #people {
     display: flex;
     flex-direction: column;
@@ -11,8 +9,6 @@ html[data-dock-side="bottom"] #people {
     flex-direction: row;
 }
 
-/* The buckets row stays put while the list scrolls. Both minimums are reset so Split.js may size a pane below its
-   content */
 #people .pane {
     display: grid;
     grid-template-rows: auto 1fr;
@@ -21,7 +17,6 @@ html[data-dock-side="bottom"] #people {
     overflow: hidden;
 }
 
-/* One pane, no Split view: it fills the tab. With two, Split.js sizes each pane inline */
 #people .pane:only-of-type {
     flex: 1;
 }
@@ -55,7 +50,6 @@ html[data-dock-side="bottom"] #people {
     border: var(--border-hairline) var(--theme-neutral-3);
     border-radius: var(--radius);
     display: grid;
-    /* --face-box: the face detection box size, set on #people */
     width: calc(var(--face-box) + 60px);
     height: calc(var(--face-box) + 40px);
     place-items: center;
@@ -68,14 +62,12 @@ html[data-dock-side="bottom"] #people {
     border-radius: 25%;
 }
 
-/* A person with no cover: the placeholder takes the face's box and shape */
 #people .cell .no-cover {
     width: var(--face-box);
     height: var(--face-box);
     border-radius: 25%;
 }
 
-/* The image is the badge's containing block */
 #people .cell .image {
     position: relative;
 }
@@ -96,7 +88,6 @@ html[data-dock-side="bottom"] #people {
     justify-content: center;
 }
 
-/* The name row is the rename pencil's containing block. A name that wraps is centered line by line */
 #people .name {
     position: relative;
     display: grid;
@@ -123,10 +114,6 @@ html[data-dock-side="bottom"] #people {
     color: var(--warning-color);
 }
 
-/* The rename pencil is out of the name row's flow so the name stays centered, and filled with the row's color so a long
-   name does not show through. --space-8 is the least pointer target width (24 px). It shows on hover or keyboard focus: :focus-visible, not
-   :focus-within, so focus a click left in a cell shows no second pencil beside the hovered one. On a touch screen it
-   always shows */
 #people .cell .rename {
     position: absolute;
     inset-block: 0;
@@ -157,7 +144,6 @@ html[data-dock-side="bottom"] #people {
     color: var(--theme-neutral-4);
 }
 
-/* A pane with no one in its buckets */
 #people .empty {
     text-align: center;
     color: var(--theme-neutral-3);

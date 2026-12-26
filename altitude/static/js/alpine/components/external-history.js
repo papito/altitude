@@ -3,12 +3,10 @@ import { announcePolitely } from "../../common/snackbar.js"
 import { readPartial } from "../../http/client.js"
 
 export function externalHistory() {
-    // Kept outside Alpine data because the pending read has no UI binding.
     let reading = null
 
     return {
         init() {
-            // An entry rendered open, as the dialog comes back after Purge now, has its files read at once
             this.$root
                 .querySelectorAll("details[open][data-app-files-url]")
                 .forEach((entry) => this.readFiles(entry))
@@ -32,7 +30,6 @@ export function externalHistory() {
             this.applyFilters()
         },
 
-        /** On failure, restore the filters that produced the visible list. */
         async applyFilters() {
             const filters = this.$root.querySelector(
                 "[data-app-history-filters]",
@@ -43,7 +40,6 @@ export function externalHistory() {
             reading = asked
             let answer
             try {
-                // An htmx request would close the dialog once it succeeded
                 answer = await readPartial(url, asked.signal)
             } catch (error) {
                 if (!asked.signal.aborted) {
@@ -105,7 +101,6 @@ export function externalHistory() {
             })
         },
 
-        /** The first page of an entry's files, as it opens: once, unless that read failed */
         async readFiles(entry) {
             if (!entry.open || entry.dataset.appRead) {
                 return
@@ -139,14 +134,13 @@ export function externalHistory() {
             })
         },
 
-        // Carry the visible list's filters through the confirmation. The query string preserves
-        // repeated kinds that htmx would encode as a single value.
         confirm(button) {
             const asked = new URLSearchParams(
                 JSON.parse(button.dataset.appConfirm),
             )
             const state = button.closest("[data-app-history-state]").dataset
                 .appHistoryState
+            // htmx's `values` would join a repeated parameter into one value
             htmx.ajax(
                 "GET",
                 `${button.dataset.appConfirmUrl}?${asked}&${state}`,
@@ -154,11 +148,6 @@ export function externalHistory() {
             )
         },
 
-        /**
-         * After a "Show more" added to the list: it asks for the page after that one where there is one, and keeps the focus,
-         * which is told what came. Where there is none it goes, and the focus goes to the first that it added, or else the
-         * list's last
-         */
         follow(button, list, added, { next, url, said }) {
             if (next) {
                 button.dataset[url] = next.dataset[url]
@@ -169,7 +158,6 @@ export function externalHistory() {
             ;(added[0] ?? list.lastElementChild)?.focus()
         },
 
-        // A filter change can replace the source while its read is in flight.
         async read(source, url) {
             if (source.getAttribute("aria-busy") === "true") {
                 return null
@@ -220,7 +208,6 @@ function pressScope(toggle, all) {
     toggle.querySelector("input[name]").value = all
 }
 
-// History reads require at least one kind.
 function disableLastOn(changes) {
     const chips = [...changes.querySelectorAll("[data-app-history-kinds]")]
     const on = chips.filter((chip) => chip.checked)
@@ -244,7 +231,6 @@ function putBack(filters, list) {
             .every((kind) => kinds.has(kind))
     })
     disableLastOn(changes)
-    // Dates are restored as settled values to avoid triggering another read.
     filters
         .querySelectorAll("[x-data]")
         .forEach((field) =>

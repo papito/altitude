@@ -11,18 +11,12 @@ import {
 const VALUES = "#fieldList .drag-drop"
 const THUMBNAILS = "#assets .drag-drop"
 
-/**
- * A thumbnail dropped on a value of the Fields tab gets it, and so does one that the value is dropped on. Both are one event, for
- * the whole Selection where the asset is in it (`startBatchOp` decides). A field whose values are typed takes a thumbnail too,
- * and its dialog asks for the value.
- */
 export function bindFieldDragDrop({ dispatch }) {
     const give = (offered, thumbnailEl) =>
         dispatch(Const.events.fieldValueDropped, {
             ...offered,
             assetId: thumbnailEl.getAttribute(Const.attributes.assetId),
         })
-    // What the value being dragged was at the start: its row can go meanwhile, and then the server refuses it
     let lifted = null
 
     interact("#fieldList .dropzone").dropzone({
@@ -57,7 +51,6 @@ export function bindFieldDragDrop({ dispatch }) {
         give(lifted, event.target)
     })
 
-    // The thumbnails are draggable too (assets.js), and `interact` answers the same object for the same selector
     interact(THUMBNAILS).dropzone({
         accept: VALUES,
         overlap: "pointer",
@@ -77,7 +70,6 @@ export function bindFieldDragDrop({ dispatch }) {
     })
 }
 
-/** Shows that a value over one selected thumbnail is for all of them */
 function markSelection(isMarked) {
     document.getElementById("assets")?.classList.toggle("takes-value", isMarked)
 }

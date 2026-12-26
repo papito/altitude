@@ -6,10 +6,6 @@ import scalasql.dialects.Dialect
 
 import altitude.core.util.Query
 
-/**
- * A `Query`'s string-keyed parameters as one typed predicate. An `IN` of strings (the IDs of every caller) binds its set as one
- * parameter (`Columns.isInSet`), so a selection of any size runs on either engine; an `IN` of other values binds each one.
- */
 object DynamicFilter:
 
   def apply(table: Table.Base, columns: Map[String, Expr[?]], query: Query, dialect: Dialect): Expr[Boolean] =
@@ -17,7 +13,6 @@ object DynamicFilter:
 
     val predicates = query.params.toList.map((name, value) => predicate(table, columns, name, value, dialect))
 
-    // A literal true is dropped when the query is rendered, leaving no WHERE clause at all
     if predicates.isEmpty then dialect.from(true) else predicates.reduce(_ && _)
 
   private def predicate(

@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<!--
-    The dev configuration. Nothing finds it by its name: `run`, `runBackground` and `runMain` name it with
-    -Dlogback.configurationFile (`forkArgs` in build.mill), and a dev start without that flag logs by logback.xml, the prod
-    configuration. ALTITUDE_LOG_FORMAT and ALTITUDE_LOG_LEVEL change nothing here.
--->
 <configuration>
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
@@ -17,12 +12,11 @@
     </root>
 
     <logger name="altitude.core" level="INFO" />
-    <!-- Request START/END lines; the trailing $ names the Scala object -->
     <logger name="altitude.core.routes.decorators$" level="DEBUG" />
     <logger name="org.xnio" level="WARN" />
     <logger name="com.zaxxer.hikari" level="WARN" />
     <logger name="io.undertow" level="INFO" />
-    <!-- The client of the Object stores: below WARN it writes headers with the access key and the signature -->
+    <!-- Below WARN, the AWS client logs headers with the access key and the signature -->
     <logger name="org.apache.hc" level="WARN" />
     <logger name="software.amazon.awssdk" level="WARN" />
     <logger name="org.apache.tika.config.TikaConfig" level="ERROR" />

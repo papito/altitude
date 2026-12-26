@@ -52,7 +52,6 @@ object FieldConst:
     val ROOT_FOLDER_ID = "root_folder_id"
     val FILE_STORE_TYPE = "file_store_type"
     val FILES_STORE_CONFIG = "file_store_config"
-    // In the `file_store_config` of a Library on an Object store: that one's name in the config file
     val OBJECT_STORE = "store"
 
   object User:
@@ -71,11 +70,9 @@ object FieldConst:
     val CREATED_BY_ACCOUNT_ID = "created_by_account_id"
     val LAST_LOGIN_AT = "last_login_at"
     val SHORTCUTS = "shortcuts"
-    // Error keys of the account rules for what has no column: the password, the current one given to change it, and the grants
     val PASSWORD = "password"
     val CURRENT_PASSWORD = "current_password"
     val GRANTS = "grants"
-    // The error key of an Admin's edit of an account changed since its form was opened
     val OPENED_STATE = "opened_state"
 
   object RepositoryGrant:
@@ -156,7 +153,6 @@ object FieldConst:
     val IMAGE_QUALITY = "image_quality"
     val PERCEPTUAL_HASH = "perceptual_hash"
     val HISTOGRAM = "histogram"
-    // The Scene embeddings, one column per Scene model (`SceneModel.column`)
     val DINOV2_EMBEDDING = "dinov2_embedding"
     val SIGLIP2_EMBEDDING = "siglip2_embedding"
     val SEQUENCE_ID = "sequence_id"
@@ -226,7 +222,6 @@ object FieldConst:
     val FIELD_ID = "field_id"
     val POSITION = "position"
 
-  // `custom_field_preset` has the columns of a value too, but for the boolean
   object CustomFieldValue:
     val ASSET_ID = "asset_id"
     val FIELD_ID = "field_id"
@@ -237,7 +232,6 @@ object FieldConst:
     val VALUE_BOOLEAN = "value_boolean"
     val VALUE_KEY = "value_key"
 
-  // An Import's five counters are columns named by the outcome they count (`ImportOutcome.dbValue`)
   object Import:
     val SOURCE = "source"
     val NAME = "name"
@@ -273,7 +267,6 @@ object FieldConst:
     val DEST_FOLDER_ID = "dest_folder_id"
     val DELETES_IMPORTED = "deletes_imported"
 
-  /** The columns of the memory of every kind of scanned directory, a Watch folder's and an External folder's */
   object ScannedFile:
     val REL_PATH = "rel_path"
     val SIZE_BYTES = "size_bytes"
@@ -288,7 +281,6 @@ object FieldConst:
 
   object ExternalFolder:
     export ScannedDirectory.*
-    // No column of it: its top folder has the name. It is the field a refused one is named by
     val NAME = "name"
     val FOLDER_ID = "folder_id"
     val SCAN_NOTE = "scan_note"

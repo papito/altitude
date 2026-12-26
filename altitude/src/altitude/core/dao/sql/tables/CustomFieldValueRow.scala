@@ -4,10 +4,6 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/**
- * The `custom_field_value` table: the values that assets have in the Custom fields, each a Preset or a value of the asset's own
- * in the column of its field's type
- */
 case class CustomFieldValueRow[T[_]](
     repositoryId: T[String],
     assetId: T[String],

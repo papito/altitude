@@ -27,13 +27,8 @@ import altitude.core.service.CustomFieldService.EditForm
 object CustomFieldActionController:
   private val F = Api.Field.CustomField
 
-  /** The most values in use that the form lists. Every save sends its rows, and those left out become Presets all the same. */
   private val MAX_VALUES_LISTED = 1000
 
-  /**
-   * The dialog of a new field, or of an edit of `opened`. `form` is as stored or as it was sent, and `openedState` is the field's
-   * state when the form was opened.
-   */
   final case class Dialog(
       fieldType: CustomFieldType,
       form: CustomFieldForm,
@@ -42,7 +37,6 @@ object CustomFieldActionController:
       choseMultiple: Boolean = false,
       loss: Option[FieldLossException] = None):
 
-    /** What the form's script starts from (`js/alpine/components/custom-field-form.js`), but for the rows */
     def stateJson: String =
       val types = CustomFieldType.values.map {
         fieldType =>
@@ -66,14 +60,11 @@ object CustomFieldActionController:
 
     def hadPresets: Boolean = opened.exists(_.field.hasPresets)
 
-    /** Each stored Preset with how many assets have it, by its ID */
     private lazy val stored: Map[String, (Preset, Int)] =
       opened.toList.flatMap(_.presets).map((preset, count) => preset.persistedId -> (preset, count)).toMap
 
-    /** How many assets have the Preset, where the row is of a stored one */
     def assetsOf(row: CustomFieldForm.Row): Option[Int] = row.presetId.flatMap(stored.get).map((_, count) => count)
 
-    /** The values that the save would take from assets, each with the number of assets */
     def lostValues: List[(FieldValue, Int)] =
       loss.toList.flatMap(_.assetCounts.toList.sortBy(_._1)).map {
         (place, count) =>
@@ -89,7 +80,6 @@ object CustomFieldActionController:
       val form = CustomFieldForm(field.name, field.color.map(_.dbValue), field.isMultiple, field.hasPresets, rows)
       Dialog(field.fieldType, form, Some(opened), opened.state)
 
-  /** The form as its script sends it: each switch as the text "true" or "false", and the rows as the text of a JSON array */
   private def formSentIn(json: ujson.Obj): CustomFieldForm =
     def text(obj: ujson.Obj, field: String): Option[String] = obj.value.get(field).flatMap(_.strOpt).filter(_.nonEmpty)
     def isOn(field: String): Boolean = text(json, field).contains("true")
@@ -119,23 +109,17 @@ object CustomFieldActionController:
 
   def list: Html = htmx.html.custom_field_list(App.altitude.service.customField.getOverview)
 
-/**
- * The dialogs and the list of the Custom fields page, the explorer's Fields tab, the values of one asset, and the values to pick
- * from in a field elsewhere
- */
 class CustomFieldActionController extends BaseController:
   import CustomFieldActionController.*
 
   private def fields = App.altitude.service.customField
 
-  /** The explorer's Fields tab, which only gives values */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.get(Urls.CustomField.tab.path)
   def showFieldsTab(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.custom_fields_tab())
 
-  /** The values to pick from in the field, narrowed to those that match `q` */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.get(Urls.CustomField.options.path)
@@ -180,7 +164,6 @@ class CustomFieldActionController extends BaseController:
       htmlResponse(htmx.html.custom_field_form(Dialog.ofField(fields.openForEdit(uuid(id)))))
     }
 
-  /** The rows that the form gets as its switch turns Presets on: one for each value that would become a Preset, or their number */
   @requireLogin()
   @requirePermission(Permission.ManageMetadata)
   @cask.get(Urls.CustomField.valuesInUse.path)
@@ -215,7 +198,6 @@ class CustomFieldActionController extends BaseController:
       htmlResponse(deleteDialog(fields.openForEdit(uuid(id)), fields.countAssets(id)))
     }
 
-  /** Answers the dialog again if the number of assets is no longer the one that it showed */
   @requireLogin()
   @requirePermission(Permission.ManageMetadata)
   @cask.delete(Urls.CustomField.delete.path)
@@ -236,7 +218,6 @@ class CustomFieldActionController extends BaseController:
   private def saved(field: CustomField, what: String): Response[String] =
     dialogSuccessResponse(ujson.Obj("message" -> s"Custom field ${field.name} $what"))
 
-  /** Runs the save, or answers the form again: with the reasons it was refused for, or with what it would lose */
   private def saving(dialog: Dialog)(save: => Response[String]): Response[String] =
     submitting(
       htmx.html.custom_field_form(dialog, _),
@@ -248,10 +229,6 @@ class CustomFieldActionController extends BaseController:
           dialogFormValidationResponse(htmx.html.custom_field_form(dialog.copy(loss = Some(loss))))
     }
 
-  /**
-   * Gives the asset the value: in a field of one value in place of the old one, else beside the others. Answers the Fields
-   * section, with the reason at the field if the value is refused. An asset in the Trash is a 409.
-   */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.put(Urls.CustomField.valueOfAsset.path)
@@ -268,7 +245,6 @@ class CustomFieldActionController extends BaseController:
           fieldsSection(assetId, Some(fieldId -> ex.errors(F.VALUE)))
     }
 
-  /** Removes the value. A request that names none is a 400, and never clears the field */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.delete(Urls.CustomField.valueOfAsset.path)
@@ -280,7 +256,6 @@ class CustomFieldActionController extends BaseController:
       fieldsSection(assetId)
     }
 
-  /** Removes every value that the asset has in the field */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.delete(Urls.CustomField.valuesOfAsset.path)

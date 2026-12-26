@@ -9,23 +9,9 @@
 
 @(isClosed: Boolean)
 
-@* The Import page's two upload sections. File upload sends every file under its bare name, a dropped folder's files
-   too; Folder upload sends each file under its path in the tree. One upload runs at a time, and the other section is
-   disabled until it ends. The names imports ignore (`data-app-ignored-files`) are left out before anything is sent, and
-   the root takes every `dragover` and `drop` of the window, so a file dropped beside a zone does not open in the tab.
-
-   The destination option is rendered for a holder of Organize alone, in a Library with Folders; without it both sections
-   upload to Triage, or with Triage off to the root folder. Its folder field sits in an element of the advanced search
-   panel's class because its rules are scoped by it, and says in its options' URL that it picks a destination, so an empty
-   folder is an option. The option and its field take no change while an upload runs. `isClosed` takes no upload, as while
-   the Library's files cannot be reached. *@
-
-
 @hasTriage = @{ App.altitude.settings.library.has(Feature.Triage) }
 @asksForDestination = @{ RequestContext.holds(Permission.Organize) && App.altitude.settings.library.has(Feature.Folders) }
 
-@* One section; `kind` is the component's name for it (`file` or `folder`), `sorted` the label of the option's second
-   choice *@
 @uploadSection(kind: String, title: String, prompt: String, choose: String, icon: String, sorted: String, mapping: Html = Html(""))(picker: Html) = {
 <section aria-labelledby="@{kind}UploadTitle">
     <h2 id="@{kind}UploadTitle">@title</h2>
@@ -67,13 +53,13 @@
 </section>
 }
 
-@* The mapping's example, once a destination is chosen: the uploaded tree's top folder lands on the destination itself *@
 @folderMapping = {
 <p class="mapping" x-show="hasDestination('folder')" style="display: none">
     Wedding 2026/Ceremony/DSC_0412.jpg <span aria-label="lands in">→</span> <span x-text="destinationLabel('folder')"></span>@{NamedPath.SEPARATOR}Ceremony
 </p>
 }
 
+@* A browser opens a file dropped beside a drop zone, which would leave the page *@
 <div id="importUploads"
      x-data="importUploads"
      x-on:dragover.window.prevent

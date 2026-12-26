@@ -11,7 +11,6 @@ import {
     showPeople,
 } from "../helpers.mjs"
 
-// The hash of the merge-people.md this was written from: the build fails once that file changes
 export const proseHash = "62142fd349b2"
 
 export async function play(stage) {

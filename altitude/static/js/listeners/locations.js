@@ -10,10 +10,6 @@ import { showSuccessSnackBar } from "../common/snackbar.js"
 import { reloadLocationRows } from "../search-results/location-rows.js"
 import { runSearch } from "../search-results/search.js"
 
-/**
- * A list reload restores the expanded categories; an add also reveals the new Location's category,
- * while a move leaves a collapsed category collapsed.
- */
 export function registerLocationListeners(app) {
     const repoId = () => app.context.getRepoId()
 
@@ -21,11 +17,8 @@ export function registerLocationListeners(app) {
         Const.events.locationAdded,
         async (event) => {
             await reloadLocationList(repoId())
-            // The server names the category in the success detail (null at the top level)
             expandLocationCategory(event.detail?.categoryId)
 
-            // In Browse, a name a Triaged Location holds adds nothing: that Location enters Browse
-            // instead, where it was, so the pin and the Category the form asked for are dropped
             if (event.detail?.adopted) {
                 const name = `“${event.detail.name}”`
                 showSuccessSnackBar(
@@ -42,7 +35,6 @@ export function registerLocationListeners(app) {
         async (event) => {
             await reloadLocationList(repoId())
 
-            // As a Location's add: a triaged Category of the name enters Browse instead
             if (event.detail?.adopted) {
                 showSuccessSnackBar(
                     `“${event.detail.name}” is now available in Browse.`,
@@ -51,8 +43,6 @@ export function registerLocationListeners(app) {
         },
     )
 
-    // Which cells name the Location or Category is not known here, so every loaded cell's Location
-    // row is read again
     document.body.addEventListener(Const.events.locationRenamed, async () => {
         reloadLocationRows()
         await reloadLocationList(repoId())
@@ -66,12 +56,9 @@ export function registerLocationListeners(app) {
     document.body.addEventListener(
         Const.events.locationDeleted,
         async (event) => {
-            // Capture the name before the list is rebuilt
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets lose it, and which they were is not known here. Called before the list's reload,
-            // for which the Location counts' read stands down
             app.afterChange({ only: LOCATIONS })
 
             await reloadLocationList(repoId())
@@ -80,7 +67,6 @@ export function registerLocationListeners(app) {
                 app.undoAction(event.detail.undo),
             )
 
-            // The search goes on without the deleted Location, keeping its other filters
             const searchParams = Alpine.store(Const.state.searchParams)
             if (searchParams.names("locationId", id)) {
                 searchParams.replaceId("locationId", id, null)
@@ -123,8 +109,6 @@ export function registerLocationListeners(app) {
         },
     )
 
-    // The dialog of picked assets has its selection field filled when it is hydrated
-    // (fragments/add-to-location.js). It offers the Triaged Locations where triaged assets are in scope
     document.body.addEventListener(
         Const.events.batchAddToLocationRequested,
         () => {
@@ -139,7 +123,6 @@ export function registerLocationListeners(app) {
         },
     )
 
-    // What the dialog added, picked assets or a whole search: `added` is the server's count
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {
@@ -148,7 +131,6 @@ export function registerLocationListeners(app) {
     )
 }
 
-/** Falls back to the ID when the Locations tab is not shown */
 function locationName(id) {
     return document.getElementById(`locationName-${id}`)?.textContent ?? id
 }

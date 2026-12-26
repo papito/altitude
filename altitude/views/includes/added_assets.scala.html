@@ -1,8 +1,6 @@
 @import altitude.core.routes.BatchOpForm.CountedSearch
 @import play.twirl.api.StringInterpolation
 
-@* What an add's dialog over a whole search asks of the assets it adds, to `target` ("the album", "the Location"), with the
-   fields that carry the search. Over none it is one sentence, and the dialog has no field and no action beside it. *@
 @(over: CountedSearch, target: String)
 
 @if(over.count == 0) {

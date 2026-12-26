@@ -1,22 +1,5 @@
-# A release: the four native jars of a version tag, attached to a GitHub Release of that tag with their SHA-256 sums and a build
-# provenance attestation of each. No other workflow keeps a jar.
-#
-#   git tag v0.2.0 && git push origin v0.2.0
-#
-# The version is the tag without its v, and the build takes it from ALTITUDE_VERSION (publishVersion in build.mill), so a
-# release needs no commit that changes a version. The jars are built by jars.yml, called from here: each on its own system,
-# with the Unit and SQLite suites, the JS tests and the smoke run, so a jar that is attached passed them in this run.
-#
-# The release is left a draft, with notes GitHub writes from the commits since the release before it: it is public once it is
-# published by hand (Releases > the draft > Publish release, or gh release edit <tag> --draft=false). A version with a suffix,
-# as v0.2.0-rc.1, is marked a pre-release.
-#
-# GitHub starts no workflow for a push whose commit's message holds [skip ci], and the push of a tag is one: tag a commit
-# without it.
-
 name: Release
 
-# Tags of v and three numbers, with or without a suffix; the first job checks the rest of the tag's form
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
@@ -24,7 +7,6 @@ on:
 permissions:
   contents: read
 
-# One run at a time per tag: a tag pushed again waits for the run before it
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -34,7 +16,6 @@ defaults:
     shell: bash
 
 jobs:
-  # Before four systems start: the same form as publishVersion accepts, which would fail each of them otherwise
   version:
     name: Version
     runs-on: ubuntu-24.04
@@ -74,9 +55,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      # Creates the release and uploads its files
       contents: write
-      # Signs each attestation as this run of this workflow, and stores it with the repository
       id-token: write
       attestations: write
     env:
@@ -84,7 +63,6 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
-      # The four jobs' artifacts, altitude-<platform>, into one folder; a failed job's test-reports-<platform> is no match
       - name: Download the jars
         uses: actions/download-artifact@v8
         with:
@@ -92,7 +70,6 @@ jobs:
           path: release
           merge-multiple: true
 
-      # Read by sha256sum -c SHA256SUMS (shasum -a 256 -c on macOS) beside the downloaded jars
       - name: SHA-256 sums
         working-directory: release
         run: |
@@ -103,13 +80,11 @@ jobs:
           fi
           sha256sum "${jars[@]}" | tee SHA256SUMS
 
-      # Checked by gh attestation verify <jar> --repo <owner>/<repository>
       - name: Attest the jars' provenance
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: release/altitude-*.jar
 
-      # A run again after a release was drafted replaces its files and leaves its notes and its state as they are
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}

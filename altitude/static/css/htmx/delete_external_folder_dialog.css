@@ -1,5 +1,5 @@
-/* A long name in its title wraps to the text's width rather than widening the dialog */
 #popoverDialog:has(#deleteExternalFolder) .modal-title {
+  /* `overflow-wrap` does not lower the max-content width, by which a long name would widen the dialog */
   contain: inline-size;
   overflow-wrap: anywhere;
 }

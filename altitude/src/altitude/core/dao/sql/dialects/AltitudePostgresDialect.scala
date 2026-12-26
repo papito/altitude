@@ -7,10 +7,6 @@ import java.time.OffsetDateTime
 import scalasql.core.TypeMapper
 import scalasql.dialects.PostgresDialect
 
-/**
- * The stock mappers already read `timestamp` and `date` as java.time types. Only `timestamptz` is pinned here, so an instant is
- * read as the stored moment rather than through `java.sql.Timestamp` in the JVM zone.
- */
 object AltitudePostgresDialect extends PostgresDialect:
 
   implicit override def OffsetDateTimeType: TypeMapper[OffsetDateTime] = offsetDateTimeType

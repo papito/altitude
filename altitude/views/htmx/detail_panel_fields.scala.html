@@ -8,12 +8,6 @@
 
 @(asset: Asset, fields: List[AssetField], refusal: Option[(String, String)] = None)
 
-@* The Fields section of the Detail panel: a form for each Custom field of the Library, or for an account that may not change the
-   asset's values only the fields that have one, as text. `refusal` is the ID of the field whose new value was refused, and why.
-   js/search-results/detail-fields.js sends the forms and takes the answered field from the section. A date, number, URL or
-   text field of one value without Presets has it in its input; the others have their values as chips before an empty one. The
-   script replaces the content of the parts (`data-app-custom-field-part`), so each is there even while it is empty. *@
-
 @dotAndName(shown: AssetField) = {@includes.html.custom_field_dot(shown.field.color)<span>@{shown.field.name}</span>}
 
 @openLink(value: FieldValue) = {@for(address <- value.href) {<a href="@address" target="_blank" rel="noreferrer" aria-label="Open @{value.shown}" title="Open"><i class="fas fa-external-link-alt" aria-hidden="true"></i></a>}}
@@ -139,7 +133,6 @@
          data-app-value-url="@{Urls.CustomField.valueOfAsset(asset.persistedId)}"
          data-app-values-url="@{Urls.CustomField.valuesOfAsset(asset.persistedId)}">
     <h3>Fields</h3>
-    @* The class brings the rules of a combobox and its box (search_panel.css) *@
     <div class="search-panel">
         @for(shown <- fields) {
         @form(shown)

@@ -2,9 +2,6 @@
 
 @(option: NamedPath)
 
-@* An option of the Folder or Locations combobox: a folder or a Location by its path, carrying the ID and label its chip
-   needs. The names above its own are in `.ancestors`, so the stylesheet can set them back. It has no element ID: the
-   combobox whose listbox takes it gives it one, since one page can hold several comboboxes offering the same folder. *@
 <li role="option"
     data-option-id="@{option.id}"
     data-option-label="@{option.label}">

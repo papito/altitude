@@ -3,7 +3,6 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `external_closed_directory` table, which the DAO of the External folders reads and writes beside theirs */
 case class ExternalClosedDirectoryRow[T[_]](
     repositoryId: T[String],
     externalFolderId: T[String],

@@ -56,20 +56,9 @@ class ImportPipelineService(app: Altitude):
   private val stripBinaryDataFlow = StripBinaryDataFlow()
   private val errorLoggingSink = AssetErrorLoggingSink()
 
-  /**
-   * One pipeline for both engines. Stage work runs on the import dispatcher, whose `importParallelism` threads bound every import
-   * at once; the stream only routes, and runs the three stages that touch neither disk nor database (the media type check, the
-   * ID, the strip). The stages that work on files alone (metadata, face detection, image measurement, the preview, the file
-   * store) take up to `importParallelism` assets of a repository at once, every other stage one, and all keep upload order, so
-   * faces are matched one asset at a time in upload order. Each stage commits its own short transaction before the next reads the
-   * asset. An Import's file rides along (`AssetWithData.origin`): the completion settles an imported one in its transaction, the
-   * last stage a dropped one after the discard.
-   */
   private val combinedFlow: Flow[TDataAssetWithContext, TAssetOrInvalidWithContext, NotUsed] = Flow[TDataAssetWithContext]
-    // One substream per repository, run in parallel
     .groupBy(Int.MaxValue, _._2.repository.id)
-    // Room for what the queue holds. A repository whose stages are full, as while its Object store is out, would otherwise keep
-    // the files of every other repository waiting behind its own
+    // Pekko's `groupBy` holds up every substream while one is full, as a repository's is while its Object store is out
     .buffer(app.parallelism * 2, OverflowStrategy.backpressure)
     .via(checkMediaTypeFlow)
     .via(checkDuplicateFlow)
@@ -105,10 +94,6 @@ class ImportPipelineService(app: Altitude):
       .via(combinedFlow)
       .runWith(outputSink)
 
-  /**
-   * Offers a file to the import queue. One the queue refuses fails with `QueueRefusedException`, its staged file deleted, since
-   * nothing else would before the next startup; a file of an External folder has none.
-   */
   def addToQueue(asset: TDataAssetWithContext): Future[Unit] =
     val (dataAsset, _) = asset
     queue

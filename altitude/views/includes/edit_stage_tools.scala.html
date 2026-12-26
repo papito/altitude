@@ -2,12 +2,6 @@
 @import altitude.core.models.Shortcuts
 @()
 
-@* The Edit's tools over Asset detail's stage, driven by js/edit/edit-panel.js and js/edit/crop-tool.js since they sit
-   outside the panel's Alpine component. #editSplit (Before/after) lies over the media box as the canvas does. #cropLayer
-   covers the stage, so a drag outside the crop turns the image (Straighten); #cropFrame is the whole warped frame and
-   #cropRect the crop in it. The layer also draws the Level tool's line with the Crop tool closed (`data-level-only`, no
-   frame). #editBar shows while changes are held or the Crop tool is open. *@
-
 <div id="editSplit" hidden>
     <span class="edit-split-label before">Before</span>
     <span class="edit-split-label after">After</span>

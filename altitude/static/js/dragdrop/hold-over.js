@@ -2,10 +2,6 @@ import { openField } from "../common/field-list.js"
 
 const HOLD_MS = 500
 
-/**
- * Opens what a dragged thumbnail is held over, so that the drop can go to a row that was not on show: an explorer tab of
- * `tabIds`, or a closed field of the Fields tab. `interact` looks the dropzones up on every move, so the new rows take the drop.
- */
 export function bindHoldOver({ tabIds }) {
     bindHold(tabIds.map((id) => `#${id}`).join(", "), (tabEl) => {
         if (tabEl.getAttribute("aria-selected") !== "true") {
@@ -40,10 +36,8 @@ function bindHold(selector, open) {
     })
 }
 
-/**
- * Marks the rows that come while the drag is on as its targets, as `dropzoneListeners` does with those there at its start:
- * `interact` fires `dropactivate` for these alone. It fires `dropdeactivate` for all, which takes the mark away.
- */
+// interact.js fires `dropactivate` only for the dropzones present as the drag
+// starts, so rows that come later would not show as targets.
 function markNewRows() {
     const panelEl = document.getElementById("explorerPanelContent")
     const observer = new MutationObserver(() =>
@@ -53,7 +47,6 @@ function markNewRows() {
     )
     observer.observe(panelEl, { childList: true, subtree: true })
 
-    // Not `pointerup` alone: the system can take the pointer away
     for (const type of ["pointerup", "pointercancel"]) {
         window.addEventListener(type, () => observer.disconnect(), {
             once: true,

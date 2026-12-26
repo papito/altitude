@@ -1,10 +1,3 @@
-/**
- * The advanced search panel's form. Every filter is an input under its search parameter's name, so
- * the form's entries are the search.
- *
- * The "Search in" row's pick (Library, Triage or All) is the search's `view` and `triaged`, held in
- * two hidden inputs. A Guest's form has no row.
- */
 import { Const } from "../../constants.js"
 import {
     searchByFilters,
@@ -16,14 +9,12 @@ import { idsOf } from "../../stores/search-params.js"
 const { all, any } = Const.search.peopleMatch
 
 export function searchPanel() {
-    // Not `$root`: the switch calls `toggleMatch` from inside the People field, a component of its own,
-    // where `$root` is that field
+    // In a call from a nested component, Alpine's `$root` is that component's
+    // root, not the form
     let formEl = null
 
     return {
-        // Several people match with all of them; off, with any
         matchesAll: true,
-        // Mirror the "Search in" row's hidden inputs; null in a Guest's form, which has no row
         view: null,
         triaged: null,
 
@@ -45,7 +36,6 @@ export function searchPanel() {
             this.countFilters()
         },
 
-        /** The nav's filter button counts the fields the form fills */
         countFilters() {
             showFormFilterCount(formEl)
         },
@@ -56,13 +46,11 @@ export function searchPanel() {
 
         setMatch(matchesAll) {
             this.matchesAll = matchesAll
-            // Absent with People off
             if (formEl.elements.peopleMatch) {
                 formEl.elements.peopleMatch.value = matchesAll ? all : any
             }
         },
 
-        /** Enter in the Describe textarea searches; Shift+Enter breaks the line, and an IME composition keeps its Enter */
         searchOnEnter(event) {
             if (event.shiftKey || event.isComposing) {
                 return
@@ -72,7 +60,6 @@ export function searchPanel() {
             formEl.requestSubmit()
         },
 
-        /** The "Search in" pick is not a field, so it stays */
         clear() {
             const describeEl = formEl.elements.describe
 
@@ -90,7 +77,6 @@ export function searchPanel() {
             describeEl.focus()
         },
 
-        /** The people match goes out only as "any" with two people or more: "all" is the server's default */
         search() {
             const filters = searchOfForm(formEl)
 

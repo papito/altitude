@@ -1,10 +1,3 @@
-/* The bundle applies on every page, so these rules are scoped to the body's class, at zero specificity, and to IDs only
-   this page renders */
-
-/* Two columns, the sources and the wider Import history, 5 : 7, each growing from a least width; they stack, sources
-   first, once the page is narrower than both. The page is at most the window's width and centered in it, even under a
-   nav wider than the window (which widens the body's column), so the columns stack by the window's width. max() takes
-   a zero only with a unit, hence 0px */
 :where(body.pipeline) main {
   display: flex;
   flex-wrap: wrap;
@@ -13,6 +6,7 @@
   gap: var(--space-9);
   width: min(100%, 100vw);
   max-width: var(--import-page-max-width);
+  /* A zero without a unit in max() makes the whole declaration invalid */
   margin: 0 max(0px, calc((min(100%, 100vw) - var(--import-page-max-width)) / 2));
   padding: var(--space-8) var(--space-6);
 }
@@ -30,18 +24,15 @@
   min-width: 0;
 }
 
-/* A section's heading, the upload sections' included */
 :where(body.pipeline) main h2 {
   margin: 0 0 var(--space-5);
   font-size: var(--font-size-medium);
 }
 
-/* The notice that the status feed stopped, above the history */
 #importStatusLost {
   margin-bottom: var(--space-6);
 }
 
-/* An outcome's color, and a tint of it as a chip's fill, for its bar segment, count, filter chip and file */
 #importHistory :is(.imported, .duplicate, .unsupported, .failed, .pending) {
   --outcome-fill: hsl(from var(--outcome-color) h s l / 0.16);
 }

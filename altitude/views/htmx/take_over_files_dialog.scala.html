@@ -2,8 +2,6 @@
 @import altitude.core.ObjectStoreException.Reason
 @import altitude.core.Urls
 
-@* Has this server use a Library's files in place of the server that uses them. Both would otherwise delete what the other one
-   shows, so it says to stop that one first. A refusal comes back over the button, which keeps the focus to be pressed again. *@
 @(name: String, refused: Option[Reason] = None)
 
 <form id="takeOverFiles"

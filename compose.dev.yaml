@@ -1,10 +1,5 @@
-# The dev database, for a server run from the sources (make run). `make db` starts it with what compose.test.yaml holds.
-# Running Altitude itself under Docker is compose.yaml's.
-
-# The project these containers were made under, and so the one compose finds them by: under any other name it would
-# try to create a second container of the same container_name. It is named here, and not left to the folder's name,
-# so `make db` finds them from a worktree in another folder too, and compose.yaml's project (altitude-app) never
-# takes them for its orphans.
+# Compose finds containers by project name, by default the folder's: from a worktree it would try to create these
+# again and fail on their container_name
 name: altitude
 
 services:

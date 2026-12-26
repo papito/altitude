@@ -26,31 +26,23 @@ import altitude.core.service.filestore.FileStoreService.deleteOrLog
 object FileSystemStoreService:
   private val TEMPORARY = ".tmp"
 
-  /** Whether the file of the store is one that an image is written to before it gets its name, which a crash may have left */
   def isTemporary(file: Path): Boolean = file.getFileName.toString.endsWith(TEMPORARY)
 
-/** The store on the server's own disk */
 class FileSystemStoreService(app: Altitude) extends FileStoreService:
   import FileSystemStoreService.TEMPORARY
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /**
-   * Makes the directory of a Library that is being created, so that a store with no file yet can be told from one whose disk is
-   * away
-   */
   def prepare(libraryId: String): Unit =
     val directory = pathOf(libraryId)
     try Files.createDirectories(directory): Unit
     catch case ex: IOException => throw StorageException(s"Error creating the directory $directory: $ex")
 
-  /** Deletes the directory that [[prepare]] made */
   def discard(libraryId: String): Unit =
     val directory = pathOf(libraryId)
     try Files.deleteIfExists(directory): Unit
     catch case ex: IOException => logger.warn(s"Could not delete the directory $directory of a Library that was not created: $ex")
 
-  /** Where the asset's original is, for a decoder that opens the file itself. It may not be there. */
   def pathOfOriginal(assetId: String): Path = pathOf(originalOf(assetId))
 
   override def openOriginal(assetId: String): OpenOriginal =
@@ -70,7 +62,6 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
     val destFile = pathOf(name)
     try
       Files.createDirectories(destFile.getParent)
-      // Staging is on this filesystem, so this is a rename
       Files.move(dataAsset.path, destFile, StandardCopyOption.REPLACE_EXISTING)
       logger.trace(s"Stored ${dataAsset.path} as $destFile")
     catch
@@ -86,7 +77,6 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
 
   override protected def storeImage(name: String, data: Array[Byte]): Unit =
     val destination = pathOf(name)
-    // Its name begins with the asset's ID too, so that a purge finds one that a crash left
     val temporary = destination.resolveSibling(s"${destination.getFileName}$TEMPORARY")
     logger.trace(s"Storing $destination")
     try
@@ -96,7 +86,7 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
         channel =>
           val buffer = ByteBuffer.wrap(data)
           while buffer.hasRemaining do channel.write(buffer): Unit
-          // On the disk before the rename, so that a crash never leaves a truncated image under its name
+          // The rename can reach the disk before the content does, so a crash could leave a truncated image under its name
           channel.force(true)
       }
       Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING): Unit

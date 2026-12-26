@@ -6,24 +6,14 @@ import java.nio.file.Path
 import scala.jdk.CollectionConverters._
 import scala.util.matching.Regex
 
-/**
- * Scans the style sources for the dev-only style guide and the design tweaks panel: the design tokens (CSS custom properties) and
- * where they are declared and referenced, and the color and length literals written instead of tokens.
- *
- * A location is `<root directory name>/<path under the root>:<line>`.
- */
 object StyleGuideScan:
 
-  /** A token declared in CSS. `note` is the comment directly above the declaration. */
   case class Declaration(name: String, value: String, location: String, note: Option[String])
 
-  /** A token set from JavaScript (`setProperty`) and declared nowhere in CSS */
   case class RuntimeToken(name: String, locations: Seq[String])
 
-  /** A color literal, as spelled, outside any token declaration */
   case class Literal(value: String, locations: Seq[String])
 
-  /** A length literal (px, rem or em), as spelled, in a sizing property (`SIZING_PROPERTY`) outside any token declaration */
   case class LengthLiteral(property: String, value: String, locations: Seq[String])
 
   case class Result(
@@ -46,7 +36,7 @@ object StyleGuideScan:
       }
 
       ujson.Obj(
-        // The sources schema version the vendored tokentweak package reads
+        // The schema version that the vendored tokentweak package reads
         "version" -> 1,
         "rootTokens" -> declarations(rootTokens),
         "scopedTokens" -> declarations(scopedTokens),
@@ -62,37 +52,27 @@ object StyleGuideScan:
   private val LIB_DIR = "lib"
 
   private val BLOCK_COMMENTS = Seq("""(?s)/\*.*?\*/""".r, """(?s)<!--.*?-->""".r, """(?s)@\*.*?\*@""".r)
-  // Only at the start of a line or after whitespace, which leaves the `//` of a URL alone
   private val LINE_COMMENT = """(?m)(?<=^|\s)//.*$""".r
 
   private val ROOT_RULE = """:root\s*\{[^}]*\}""".r
-  // A declaration starts a line, follows another declaration or opens a rule or an inline style
   private val DECLARATION = """(?<=^|[;{"'\s])(--[a-zA-Z][\w-]*)\s*:\s*([^;}]+)""".r
   private val TOKEN_NAME = """(?<![\w-])--[a-zA-Z][\w-]*""".r
   private val SET_OR_REMOVE = """(?:set|remove)Property\(\s*["'](--[a-zA-Z][\w-]*)["']""".r
   private val SET_PROPERTY = """setProperty\(\s*["'](--[a-zA-Z][\w-]*)["']""".r
-  // A named color and an `hsl()` written out pass unseen. `rgb(from var(…) …)` is no literal and is found, cut at its first `)`,
-  // so the stylesheets write a relative color as `hsl(from …)`
   private val COLOR_LITERAL = """#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|rgba?\([^)]*\)""".r
-  // The properties whose px, rem and em values should be tokens. The lookbehind keeps `-width` inside `border-width` or a
-  // token name from matching
   private val SIZING_PROPERTY = "font-size|width|height|min-[a-z-]+|max-[a-z-]+|grid-template-[a-z-]+|top|left|right|bottom"
   private val SIZING_DECLARATION = s"""(?<=^|[;{"'\\s])($SIZING_PROPERTY)\\s*:\\s*([^;}]+)""".r
-  // A length with a unit a token could hold; `0` has none, and a number inside a name or a decimal is no length
   private val LENGTH_LITERAL = """(?<![\w.-])\d*\.?\d+(?:px|rem|em)(?![\w-])""".r
 
-  /** One scanned file: its text with the comments blanked out (offsets and lines kept), and what locates a match in it */
   private case class Source(label: String, original: String, text: String):
     val isStylesheet: Boolean = label.endsWith(".css")
     val isScript: Boolean = label.endsWith(".js")
 
     def location(offset: Int): String = s"$label:${text.substring(0, offset).count(_ == '\n') + 1}"
 
-  /** Scans the `*.css`, `*.js` and `*.html` files under `roots`, skipping `lib` directories, `excludedFiles` and missing roots */
   def scan(roots: Seq[Path], excludedFiles: Set[String] = Set.empty): Result =
     val sources = roots.filter(Files.isDirectory(_)).flatMap(root => readSources(root, excludedFiles))
 
-    // Per source: (declaration, whether a `:root` rule holds it, its span)
     val declared = sources.map(source => source -> declarationsOf(source))
     val declarations = declared.flatMap((_, found) => found.map((declaration, isRoot, _) => declaration -> isRoot))
     val declaredNames = declarations.map((declaration, _) => declaration.name).toSet
@@ -150,17 +130,14 @@ object StyleGuideScan:
           file =>
             val label = s"${root.getFileName}/${root.relativize(file).iterator.asScala.mkString("/")}"
             val original = Files.readString(file)
-            // A stylesheet has no line comments, and `//` may start a protocol-relative URL there
             val comments = if label.endsWith(".css") then BLOCK_COMMENTS else BLOCK_COMMENTS :+ LINE_COMMENT
             Source(label, original, comments.foldLeft(original)(blank))
         }
     finally stream.close()
 
-  /** Replaces every match with spaces, keeping line breaks, so offsets and line numbers stay those of the file */
   private def blank(text: String, pattern: Regex): String =
     pattern.replaceAllIn(text, m => Regex.quoteReplacement(m.matched.map(c => if c == '\n' then '\n' else ' ')))
 
-  /** The token declarations of a stylesheet or a template: the declaration, whether a `:root` rule holds it, and its span */
   private def declarationsOf(source: Source): Seq[(Declaration, Boolean, Range)] =
     if source.isScript then Seq.empty
     else
@@ -180,7 +157,6 @@ object StyleGuideScan:
         }
         .toSeq
 
-  /** The comment that ends on the line directly above the one holding `offset` and starts a line of its own */
   private def noteAbove(original: String, offset: Int): Option[String] =
     val lineStart = original.lastIndexOf('\n', offset - 1) + 1
     val above = original.substring(0, math.max(lineStart - 1, 0))
@@ -195,16 +171,11 @@ object StyleGuideScan:
         above.substring(commentStart + 2, above.lastIndexOf("*/")).trim.replaceAll("""\s+""", " ")
       }
 
-  /** The token names in `source` that neither declare a token (in CSS, or from JavaScript) nor remove one */
   private def referencesIn(source: Source, declarationSpans: Seq[Range]): Seq[String] =
     val notReferences = declarationSpans.map(_.start) ++ SET_OR_REMOVE.findAllMatchIn(source.text).map(_.start(1))
 
     TOKEN_NAME.findAllMatchIn(source.text).filterNot(m => notReferences.contains(m.start)).map(_.matched).toSeq
 
-  /**
-   * The color literals outside token declarations, with their locations. A hex literal counts only after a colon on its line and
-   * with no `{` after it, which leaves out ID selectors and fragment links.
-   */
   private def literalsIn(source: Source, declarationSpans: Seq[Range]): Seq[(String, String)] =
     if source.isScript then Seq.empty
     else
@@ -224,7 +195,6 @@ object StyleGuideScan:
         .map(m => m.matched -> source.location(m.start))
         .toSeq
 
-  /** The px, rem and em values of sizing properties outside token declarations, as (property, literal, location) */
   private def lengthLiteralsIn(source: Source, declarationSpans: Seq[Range]): Seq[(String, String, String)] =
     if source.isScript then Seq.empty
     else

@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# PostToolUse hook: in a Read of more than 80 lines of a Scala test, show each test comment as a marker and blank lines,
-# so that the line numbers still match the file. PreToolUse hook: deny an edit that would write the marker to a file.
 set -euo pipefail
 
 jq -c '
   "/** hidden */" as $marker
   | select(.tool_input.file_path // "" | test("/altitude/test/src/.*\\.scala$"))
   | if .hook_event_name == "PreToolUse" then
-      select(.tool_input | .new_string // .content // "" | contains($marker))
+      select([.tool_input | .new_string, .content, .edits[]?.new_string | strings | contains($marker)] | any)
       | {hookSpecificOutput: {
           hookEventName: "PreToolUse",
           permissionDecision: "deny",

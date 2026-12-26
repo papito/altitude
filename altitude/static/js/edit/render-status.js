@@ -1,25 +1,13 @@
-/**
- * After a save the server renders the Edit in the background (debounced 1.5 s after the last save)
- * and stores the edited Preview and Display image under a new revision. This module waits for that
- * render and then points the asset's grid cells at the new Preview. The status route needs the Edit
- * images Permission.
- */
 import { cellsOf } from "../search-results/cells.js"
 import { previewUrl, repointImage } from "../common/content-urls.js"
 import { http } from "../http/client.js"
 
 export const POLL_INTERVAL_MS = 1000
 export const POLL_TIMEOUT_MS = 60000
-// Status reads in a row that may fail (a network blip, a restart) before the wait gives up
 export const MAX_FAILED_READS = 3
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/**
- * Resolves to the render status once `editVersion` is rendered, or to null on the timeout, on
- * `isCancelled()`, when the Edit was saved again, or after `MAX_FAILED_READS` failed reads in a row.
- * The first poll is immediate.
- */
 export async function waitForRender({
     repoId,
     assetId,
@@ -53,7 +41,6 @@ export async function waitForRender({
             return null
         }
         if (status) {
-            // A later edit version is another save's to wait for
             if (status.editVersion !== editVersion) {
                 return null
             }
@@ -72,7 +59,6 @@ export async function waitForRender({
     return null
 }
 
-/** Points every grid cell of `assetId` at its Preview of revision `rev`; answers how many cells changed */
 export function swapGridPreviews({ repoId, assetId, rev }) {
     return cellsOf(assetId)
         .map((cellEl) => cellEl.querySelector("img[data-asset-id]"))
@@ -86,7 +72,6 @@ export function swapGridPreviews({ repoId, assetId, rev }) {
         ).length
 }
 
-/** Waits for the render of `editVersion` and swaps the grid's Previews to it; resolves as `waitForRender` does */
 export async function refreshAfterRender({
     repoId,
     assetId,

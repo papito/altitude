@@ -2,9 +2,6 @@
 @import altitude.core.models.GuideFigures
 @(name: String)
 
-@* A figure of the user guide, made by scripts/guide-figures (its README): an image per theme, only the page theme's shown
-   (css/includes/guide_figure.css), under a shortcut hint in the account's keys *@
-
 @defining(GuideFigures.of(name)) { figure =>
 <figure class="guide-figure">
     @for(theme <- Seq("light", "dark")) {

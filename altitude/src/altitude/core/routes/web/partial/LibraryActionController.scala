@@ -16,12 +16,7 @@ import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLibraryCreator
 import altitude.core.routes.decorators.requireLogin
 
-/**
- * The New library dialog, and what an Admin sees and does where the Library's files cannot be reached. A creator who is not an
- * Admin reaches the new Library by a grant of every Permission (`RepositoryService.addRepository`).
- */
 class LibraryActionController extends BaseController:
-  /** For the notice of an Admin's open page. Nothing to swap in where the files can be reached by now. */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.Library.unreachableReason.path)
@@ -31,17 +26,12 @@ class LibraryActionController extends BaseController:
       .whyUnreachable
       .fold(noContentResponse)(why => htmlResponse(includes.html.unreachable_reason(why)))
 
-  /** The confirmation of [[takeOverFiles]] */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.Library.takeOverFilesDialog.path)
   def showTakeOverFilesDialog(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.take_over_files_dialog(RequestContext.getRepository.name))
 
-  /**
-   * Has this server use the files of a Library on an Object store that another server uses, as after a Server restore, and opens
-   * the Library. A failure of the Object store answers the confirmation again with why.
-   */
   @requireLogin()
   @requireAdmin()
   @cask.post(Urls.Library.takeOverFiles.path)
@@ -62,10 +52,6 @@ class LibraryActionController extends BaseController:
   def showNewLibraryDialog(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.new_library_dialog())
 
-  /**
-   * The name is not scrubbed here: the Library name rule normalizes and checks it in `addRepository`, and a trim would hide the
-   * control characters at its ends that the rule refuses. A created Library redirects to its Import page.
-   */
   @requireLogin()
   @requireLibraryCreator()
   @cask.post(Urls.Library.create.path)
@@ -92,7 +78,6 @@ class LibraryActionController extends BaseController:
       }
     }
 
-  /** The Features chosen in the New library dialog, none where the body does not say that it showed them */
   private def chosenFeatures(json: ujson.Obj): Map[Feature, Boolean] =
     if fieldText(json, Api.Field.FLAGS_SHOWN).isEmpty then Map.empty
     else Feature.values.map(feature => feature -> (fieldText(json, feature.setting) == true.toString)).toMap

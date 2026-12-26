@@ -5,7 +5,6 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.Form
 @import altitude.core.util.Util
 
-@* The name defaults to the last path component until the user types a name. `scanInterval` is in minutes. *@
 @(form: Form, scanInterval: Int, errors: Map[String, String] = Map.empty)
 
 @editing = @{ form.externalFolderId.isDefined }

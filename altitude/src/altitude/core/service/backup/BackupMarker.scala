@@ -11,10 +11,6 @@ import scala.util.control.NonFatal
 import altitude.core.BackupException
 import altitude.core.util.JsonCodec
 
-/**
- * The file in a destination that names the server whose Backups go there. While a drive is not connected its directory may still
- * be there, on another disk, and has no marker.
- */
 object BackupMarker:
   val FILE = "altitude-backups.json"
 
@@ -23,17 +19,12 @@ object BackupMarker:
   private object Marker:
     given JsonCodec.ReadWriter[Marker] = JsonCodec.macroRW
 
-  /** Fails with a [[BackupException]] unless the marker is there and names this server */
   def check(destination: Path, serverId: String): Unit =
     if !isOurs(destination, serverId) then
       throw BackupException(
         s"$FILE is not in $destination. The backup drive may not be connected. If this is the right directory, save the " +
           "Backup page again.")
 
-  /**
-   * Has the marker name this server, and answers whether there was none before. One that names another, or that cannot be read,
-   * stays, and is a [[BackupException]].
-   */
   def write(destination: Path, serverId: String): Boolean =
     val isNew = !isOurs(destination, serverId)
     if isNew then
@@ -43,7 +34,6 @@ object BackupMarker:
 
   def delete(destination: Path): Unit = Files.deleteIfExists(destination.resolve(FILE)): Unit
 
-  /** Whether the marker is there and names this server. One that names another, or cannot be read, is a [[BackupException]]. */
   def isOurs(destination: Path, serverId: String): Boolean =
     val found = serverIn(destination)
     if found.exists(_ != serverId) then
@@ -52,7 +42,6 @@ object BackupMarker:
           s"If that server has been retired, you can delete $FILE and save again.")
     found.isDefined
 
-  /** The ID in the marker; None if there is no marker */
   private def serverIn(destination: Path): Option[String] =
     try Some(JsonCodec.read[Marker](Files.readString(destination.resolve(FILE))).serverId)
     catch

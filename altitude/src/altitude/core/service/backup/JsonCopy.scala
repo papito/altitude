@@ -39,24 +39,20 @@ import altitude.core.util.DateRange.ISO_DAY
 
 object JsonCopy:
 
-  /** The entry with the `all.sql` of an engine, a `Const.DbEngineName`. Those of both come first. */
   def schemaEntry(engine: String): String = s"schema/$engine.sql"
 
-  /** What the name of a table's entry ends in. It has a JSON object on each line, which is a row with all of its columns. */
   val TABLE_SUFFIX = ".jsonl"
 
-  /** The last entry: the last number that each sequence gave, or null if it gave none */
   val COUNTERS = "counters.json"
 
-  // Few enough for the memory: a row of `asset` has two vectors and all metadata of the file
   private val ROWS_AT_ONCE = 200
 
-  // Each column with its type, and whether SQLite numbers it by itself, as it does a key that is a single INTEGER
   private val COLUMNS = Map(
     POSTGRES ->
       s"""SELECT c.relname, a.attname, (SELECT typname FROM pg_type WHERE oid = a.atttypid), FALSE
             FROM ${DatabaseCopy.STORED_COLUMNS}
            ORDER BY c.relname, a.attnum""",
+    // SQLite numbers a key by itself only if it is a single INTEGER column of a table with a rowid
     SQLITE ->
       s"""SELECT t.name, c.name, lower(c.type),
                  c.pk = 1 AND lower(c.type) = 'integer' AND t.wr = 0
@@ -71,7 +67,6 @@ object JsonCopy:
   private val POSTGRES_COUNTERS =
     s"SELECT c.relname, pg_sequence_last_value(s.seqrelid) FROM ${DatabaseCopy.STORED_SEQUENCES} ORDER BY c.relname"
 
-  /** How the values of a column are written in JSON and read back, by its type */
   private enum Form:
     case Flag, Whole, Fraction, Decimal, Text, PaddedText, Bytes, Instant, WallTime, TimeText, Day, Json, Vector
 
@@ -92,7 +87,6 @@ object JsonCopy:
       "jsonb" -> Form.Json,
       "vector" -> Form.Vector
     ),
-    // It stores a time, a day and a vector in the very form that they have in the JSON
     SQLITE -> Map(
       "boolean" -> Form.Flag,
       "tinyint" -> Form.Flag,
@@ -113,7 +107,6 @@ object JsonCopy:
 
   final private case class Column(name: String, form: Form):
 
-    /** The value at `at` as JSON */
     def toJson(rows: ResultSet, at: Int): String =
       def inBase64(bytes: Array[Byte]): String = quoted(Base64.getEncoder.encodeToString(bytes))
       def ofTime(time: LocalDateTime): String = quoted(time.format(DATETIME_FORMATTER))
@@ -121,8 +114,6 @@ object JsonCopy:
         try parse
         catch case _: DateTimeParseException => throw IllegalArgumentException(s"expected $expected")
 
-      // SQLite stores any value in any column, and PostgreSQL some that SQLite cannot. What the load would refuse is refused here,
-      // while the original server is still there.
       val json = form match
         case Form.Flag =>
           Option[Any](rows.getObject(at)).map {
@@ -137,17 +128,15 @@ object JsonCopy:
           }
         case Form.Fraction | Form.Decimal =>
           Option(rows.getObject(at)).map {
-            // JSON has no such number
             case number: java.lang.Double if number.isInfinite && form == Form.Fraction => quoted(number.toString)
             case number: java.lang.Double if number.isInfinite || number.isNaN =>
               throw IllegalArgumentException("expected a finite number")
-            // PostgreSQL keeps the zeros at the end, and SQLite reads 0.00001 as 1.0E-5, which would load as 0.000010
+            // PostgreSQL keeps trailing zeros, and SQLite reads 0.00001 as 1.0E-5, which would load as 0.000010
             case number: java.lang.Number if form == Form.Decimal => SettingType.plain(BigDecimal(number.toString))
             case number: java.lang.Number => number.toString
             case _ => throw IllegalArgumentException("expected a number")
           }
         case Form.Text | Form.Json => Option(rows.getString(at)).map(quoted)
-        // PostgreSQL fills a CHAR up with spaces that are no part of the value
         case Form.PaddedText => Option(rows.getString(at)).map(text => quoted(text.take(text.lastIndexWhere(_ != ' ') + 1)))
         case Form.Bytes => Option(rows.getBytes(at)).map(inBase64)
         case Form.Instant =>
@@ -166,7 +155,6 @@ object JsonCopy:
           Option(rows.getString(at)).map(literal => inBase64(SqliteOverrides.vectorBytes(PostgresOverrides.floatsOf(literal))))
       json.getOrElse("null")
 
-    /** Binds a value that [[toJson]] wrote, less the quotes of a string */
     def bind(statement: PreparedStatement, at: Int, value: String): Unit =
       def bytes: Array[Byte] = Base64.getDecoder.decode(value)
       def time: LocalDateTime = LocalDateTime.parse(value, DATETIME_FORMATTER)
@@ -176,7 +164,7 @@ object JsonCopy:
         case Form.Whole => statement.setLong(at, value.toLong)
         case Form.Fraction =>
           val number = value.toDouble
-          // PostgreSQL can hold it, and SQLite would store a NULL in its place
+          // SQLite would silently store a NULL in its place
           if number.isNaN then throw IllegalArgumentException("not a number")
           statement.setDouble(at, number)
         case Form.Decimal => statement.setBigDecimal(at, java.math.BigDecimal(value))
@@ -184,9 +172,8 @@ object JsonCopy:
         case Form.Bytes => statement.setBytes(at, bytes)
         case Form.Instant => statement.setObject(at, time.atOffset(ZoneOffset.UTC))
         case Form.WallTime => statement.setObject(at, time)
-        // SQLite's driver stores its ISO text
         case Form.Day => statement.setObject(at, LocalDate.parse(value, ISO_DAY))
-        // Untyped, so that PostgreSQL takes the text for the column's own type
+        // PostgreSQL refuses a parameter of a text type for a jsonb or a vector column
         case Form.Json => statement.setObject(at, value, Types.OTHER)
         case Form.Vector =>
           statement.setObject(at, PostgresOverrides.vectorLiteral(SqliteOverrides.floatsOf(bytes)), Types.OTHER)
@@ -198,13 +185,6 @@ object JsonCopy:
 
   private def identifier(name: String): String = s"\"${name.replace("\"", "\"\"")}\""
 
-/**
- * The JSON copy of a database, from which either engine can be loaded: the schema scripts of both, the rows of each table, and
- * the last numbers of the sequences, in a zip. `conn` is to a database of `engine`, a `Const.DbEngineName`.
- *
- * The tables and columns are those of the catalog, less what a database makes by itself: a generated column, a key that SQLite
- * numbers, and the tables of its full-text index. A table that has nothing but such a key is SQLite's stand-in for a sequence.
- */
 class JsonCopy(conn: Connection, engine: String):
   import JsonCopy.*
 
@@ -220,7 +200,6 @@ class JsonCopy(conn: Connection, engine: String):
           Table(table, columns.collect { case (_, column, typeName, false) => Column(column, formOf(table, column, typeName)) })
       })
 
-  /** The table's own rows: a parent table on PostgreSQL would answer for the tables that inherit it too */
   private def ownRowsOf(table: Table): String =
     val only = if engine == POSTGRES then "ONLY " else ""
     s"$only${identifier(table.name)}"
@@ -230,10 +209,6 @@ class JsonCopy(conn: Connection, engine: String):
       typeName.takeWhile(_ != '('),
       throw BackupException(s"The JSON copy can’t include $table.$column: columns of type $typeName are not supported."))
 
-  /**
-   * Writes the entries of the zip. `schemaScript` answers the script of an engine. `carryOn` is called before each row, and fails
-   * to end the copy.
-   */
   def write(zip: ZipOutputStream, schemaScript: String => String, carryOn: () => Unit): Unit =
     val writer = OutputStreamWriter(zip, UTF_8)
     def entry(name: String)(content: => Unit): Unit =
@@ -252,7 +227,7 @@ class JsonCopy(conn: Connection, engine: String):
     val keys = table.columns.map(column => quoted(column.name))
     Using.resource(conn.createStatement()) {
       statement =>
-        // PostgreSQL's driver would read the whole table into memory otherwise
+        // Without it, PostgreSQL's driver reads the whole table into memory
         statement.setFetchSize(ROWS_AT_ONCE)
         val rows = statement.executeQuery(s"SELECT ${table.columnNames} FROM ${ownRowsOf(table)}")
         while rows.next() do
@@ -261,7 +236,6 @@ class JsonCopy(conn: Connection, engine: String):
             (column, index) =>
               try column.toJson(rows, index + 1)
               catch
-                // The value is at fault: a failure of the database is a SQLException
                 case e: RuntimeException =>
                   throw BackupException(
                     s"The JSON copy can’t include a value in ${table.name}.${column.name}: ${e.getMessage}.",
@@ -270,7 +244,6 @@ class JsonCopy(conn: Connection, engine: String):
           writer.write(keys.zip(values).map((key, value) => s"$key:$value").mkString("{", ",", "}\n"))
     }
 
-  /** The last number that each sequence gave, by its name */
   private def lastNumbers: List[(String, Option[Long])] =
     if engine == POSTGRES then
       rowsOf(conn, POSTGRES_COUNTERS)(row => (row.getString(1), Option(row.getObject(2)).map(_ => row.getLong(2))))
@@ -278,10 +251,6 @@ class JsonCopy(conn: Connection, engine: String):
       val used = rowsOf(conn, "SELECT name, seq FROM sqlite_sequence")(row => row.getString(1) -> row.getLong(2)).toMap
       sequences.map(name => name -> used.get(name))
 
-  /**
-   * Loads the rows and the numbers of the sequences into the tables, which must have their schema and no references that are
-   * checked at once. `zip` is past the script of the schema. What does not fit is a [[BackupException]] that names the table.
-   */
   def load(zip: ZipInputStream): Unit =
     val left = mutable.Map.from(tables.map(table => table.name + TABLE_SUFFIX -> table))
     Backup.entriesOf(zip).foreach {
@@ -293,7 +262,6 @@ class JsonCopy(conn: Connection, engine: String):
         }
       case COUNTERS =>
         loading(COUNTERS)(upickle.default.read[Map[String, String]](zip.readAllBytes()).foreach(setLastNumber))
-      // The script of the other engine
       case _ => ()
     }
     left.keys.foreach(loading(_)(throw IllegalArgumentException("the file is missing")))
@@ -301,7 +269,6 @@ class JsonCopy(conn: Connection, engine: String):
   private def loadRows(table: Table, zip: ZipInputStream): Int =
     val names = table.columns.map(_.name).toSet
     val marks = table.columns.map(_ => "?").mkString(", ")
-    // The schema's script seeds some tables
     execute(conn, s"DELETE FROM ${ownRowsOf(table)}")
     Using.resource(conn.prepareStatement(s"INSERT INTO ${identifier(table.name)} (${table.columnNames}) VALUES ($marks)")) {
       statement =>
@@ -314,7 +281,7 @@ class JsonCopy(conn: Connection, engine: String):
             rows =>
               rows.foreach {
                 line =>
-                  // As text, whatever the value is: a JSON number would else be read as a `Double`, which cannot hold every Long
+                  // As strings, since upickle would otherwise read a number as a Double, which cannot hold every Long
                   val row = upickle.default.read[Map[String, String]](line)
                   if row.keySet != names then
                     val others = row.keySet.diff(names) ++ names.diff(row.keySet)
@@ -334,7 +301,6 @@ class JsonCopy(conn: Connection, engine: String):
           .sum
     }
 
-  /** `last` is null for a sequence that gave no number */
   private def setLastNumber(name: String, last: String): Unit =
     if last != null then
       val number = last.toLong
@@ -344,15 +310,12 @@ class JsonCopy(conn: Connection, engine: String):
         else s"INSERT INTO ${identifier(name)} VALUES ($number)"
       )
 
-  /** Does the part of the load that is of the entry, whose name is in the message of a failure */
   private def loading[A](entry: String)(work: => A): A =
     try work
     catch
-      // The Backup's drive failed
       case e: BackupException => throw e
       case NonFatal(e) =>
         val failure = e match
-          // Its own message is of the batch, and says less
           case batch: BatchUpdateException if batch.getCause != null => batch.getCause
           case _ => e
         val reason = Option(failure.getMessage).getOrElse(failure.toString)

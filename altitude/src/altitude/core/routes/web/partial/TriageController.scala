@@ -24,10 +24,6 @@ class TriageController extends BaseController:
   def summary(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.triage_summary(App.altitude.service.triage.triageSummary()))
 
-  /**
-   * Returns one entry per requested asset ID, including an empty entry when the asset has no Triage to-dos or falls outside
-   * Triage. A read timeout returns a 503 specific to TODO rows.
-   */
   @requireLogin()
   @requireMember()
   @cask.post(f"/$prefix/r/:repoId/todos")
@@ -38,10 +34,6 @@ class TriageController extends BaseController:
       catch case _: QueryTimeoutException => timedOut(Const.Msg.Err.TODOS_TIMED_OUT)
     }
 
-  /**
-   * Sorts the live Triage search with its Exclusions, so the final count can differ from the confirmation. Require the Triage
-   * view to prevent a request that lost its search from sorting everything. Describe searches support sorting a selection only.
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Triage.sort.path)

@@ -13,7 +13,6 @@ export function initializeFrontendStores() {
 
     Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
 
-    // The results total in the toolbar; a capped one was counted only up to the server's cap
     Alpine.store(Const.state.resultsTotal, {
         count: 0,
         isCapped: false,
@@ -23,7 +22,6 @@ export function initializeFrontendStores() {
             this.isCapped = isCapped
         },
 
-        // A capped total says only that there are more than the cap, which removing assets does not change
         decrement(n = 1) {
             if (!this.isCapped) {
                 this.count = Math.max(0, this.count - n)
@@ -35,14 +33,12 @@ export function initializeFrontendStores() {
         },
     })
 
-    // Every search request is built from it
     Alpine.store(Const.state.searchParams, createSearchParamsStore())
 
     Alpine.store(Const.state.sequencesToCurate, createSequencesToCurateStore())
 
     Alpine.store(Const.state.backgroundTasks, createBackgroundTasksStore())
 
-    // Written once at page load from `searchParams.view`: the view changes only by navigating to a new page
     Alpine.store(Const.state.currentView, {
         view: null,
 

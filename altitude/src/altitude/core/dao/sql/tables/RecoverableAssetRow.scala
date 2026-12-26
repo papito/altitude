@@ -3,7 +3,6 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `recoverable_asset` table: where the file of each Recoverable asset was, one row for each */
 case class RecoverableAssetRow[T[_]](
     repositoryId: T[String],
     assetId: T[String],

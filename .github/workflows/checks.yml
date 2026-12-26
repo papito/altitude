@@ -1,0 +1,51 @@
+name: Checks
+
+on:
+  pull_request:
+    branches: [trunk]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Rules, lint and format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The default is one commit, and the schema checks skip themselves without trunk to compare with
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Rules
+        run: make check
+
+      - name: ESLint and Stylelint
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run lint
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Dependency downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/.cache/mill/download
+          key: scalafmt-${{ runner.os }}-${{ hashFiles('build.mill', 'mill', '.scalafmt.conf') }}
+
+      - name: Scala format
+        run: ./mill --no-daemon mill.scalalib.scalafmt/checkFormatAll

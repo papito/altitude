@@ -2,8 +2,6 @@
 @import altitude.core.App
 @import altitude.core.models.Feature
 
-@* Which Features the new Library has, in the New library dialog: a checkbox for each, as the Defaults have it, or in a refused
-   form (`formJson`) as it was submitted *@
 @(formJson: ujson.Obj)
 
 @asked = @{ formJson.obj.contains(Api.Field.FLAGS_SHOWN) }

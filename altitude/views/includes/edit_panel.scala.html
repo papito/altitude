@@ -2,13 +2,6 @@
 @import altitude.core.models.Shortcuts
 @()
 
-@* The Edit panel, docked opposite the Detail panel. Its state is the `editPanel` Alpine component over the coordinator
-   js/edit/edit-panel.js, which keeps the Edit, its session and the stage. Every change is held until Done or Cancel on the
-   stage's bar. Docked top or bottom, the section flows into columns, the Histogram sits at the left, the status row joins
-   the header and the keys are left out. *@
-
-@* A section's sliders, by the keys of its specs in js/edit/recipe.js. Enter sets the value's field, a range counts as one
-   change on release, and a double-click on the label or the track resets it *@
 @sliders(keys: String) = {
 <template x-for="spec in slidersOf('@keys')" x-bind:key="spec.key">
     <div class="edit-slider" x-bind:class="sliderClass(spec.key)" x-bind:style="sliderStyle(spec.key)">
@@ -39,7 +32,6 @@
 </template>
 }
 
-@* A section's heading, with its reset while the section changes the picture *@
 @sectionHead(id: String, label: String) = {
 <div class="edit-section-head">
     <h3>@label</h3>

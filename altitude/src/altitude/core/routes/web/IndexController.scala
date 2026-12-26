@@ -34,7 +34,6 @@ class IndexController extends cask.Routes:
         landing(login.account)
       case None => Response("", 302, Seq("Location" -> Urls.Session.login()), Nil)
 
-  /** Redirects to the Library `user` lands in; a user who can see none gets a plain-text 404, as for a foreign Library */
   private def landing(user: User): cask.Response[String] =
     App.altitude.service.repository.landingRepositoryOf(user) match
       case Some(repo) => Response("", 302, Seq("Location" -> Urls.Page.library(repo.persistedId)), Nil)
@@ -50,7 +49,7 @@ class IndexController extends cask.Routes:
       view: Option[String] = None,
       personId: Option[String] = None,
       folderId: Option[String] = None,
-      params: cask.QueryParams /* allow unknown params */ ): cask.Response[String] =
+      params: cask.QueryParams): cask.Response[String] =
     if !App.altitude.isInitialized then
       logger.warn("App is not initialized, redirecting to setup")
       Response("", 302, Seq("Location" -> Urls.Page.setup()), Nil)
@@ -58,18 +57,14 @@ class IndexController extends cask.Routes:
       val shown = view.getOrElse(Const.Search.View.DEFAULT)
       if shown == Const.Search.View.TRIAGE && !App.altitude.settings.library.has(Feature.Triage) then
         return Response("", 302, Seq("Location" -> Urls.Page.library()), Nil)
-      // The client seeds its search from the address, so a view the account may not see is refused here
       val triaged = params.value.get(Api.Field.Search.TRIAGED).flatMap(_.headOption).flatMap(_.toBooleanOption)
       refusedView(shown, triaged).getOrElse(mainPage(shown))
 
-  /**
-   * The address of one asset: the main page, on which the client opens Asset detail for the asset in the path
-   * (js/search-results/detail-url.js). An asset the account may not open is a 404 before any page is rendered.
-   */
   @requireLogin()
   @rememberRepository()
   @cask.get(Urls.Page.asset.path)
-  def assetView(repoId: String, assetId: String, params: cask.QueryParams /* allow unknown params */ ): cask.Response[String] =
+  // Without `params`, which nothing reads, Cask answers a URL that has any query parameter with a 400
+  def assetView(repoId: String, assetId: String, params: cask.QueryParams): cask.Response[String] =
     val visible =
       try
         visibleOnly(App.altitude.service.asset.getById(assetId)): Unit

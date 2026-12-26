@@ -1,5 +1,3 @@
-/* The dialog of a date shift. The text about its assets is styled in batch_confirm_dialog.css */
-
 #shiftDate .dialog-body {
     display: grid;
     gap: var(--control-vertical-space);
@@ -22,7 +20,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* Empty for one asset with none skipped */
 #shiftDate p:empty {
     display: none;
 }

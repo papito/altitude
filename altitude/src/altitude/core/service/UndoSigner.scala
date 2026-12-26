@@ -16,7 +16,6 @@ import altitude.core.models.Stacking
 object UndoSigner:
   private val ALGORITHM = "HmacSHA256"
 
-  // Derives this signer's key from the instance's, so a token's signature is never a content URL's, nor the reverse
   private val PURPOSE = "curation-undo"
 
   private val REPOSITORY_ID = "repositoryId"
@@ -28,13 +27,6 @@ object UndoSigner:
   private val STACKED_UNDER = "stackedUnder"
   private val STACKED_BEFORE = "stackedBefore"
 
-/**
- * Seals a [[Restoration]] into a token the client holds as its Undo and posts back to the reopen, so the reopen puts back what
- * the resolve, the stacking or the recycling did and nothing a client adds: no frame that was in the trash before it, no Sequence
- * it did not clear. The token is `<payload>.<signature>`, both Base64url: the payload is JSON naming the Library, the account and
- * the moment it expires beside the Restoration, and the signature is HMAC-SHA256 of the payload's text under a key derived from
- * the instance's signing key, persisted, so a token survives a restart.
- */
 class UndoSigner(signingKey: Array[Byte]):
   import UndoSigner.*
 
@@ -64,10 +56,6 @@ class UndoSigner(signingKey: Array[Byte]):
     val encoded = Base64.getUrlEncoder.withoutPadding.encodeToString(ujson.write(payload).getBytes(StandardCharsets.UTF_8))
     s"$encoded.${signature(encoded)}"
 
-  /**
-   * The Restoration the token seals, when this signer sealed it for this Library and account and it has not expired. The
-   * signature is checked before the payload is read, and compared in constant time, as a content URL's is.
-   */
   def open(token: String, repositoryId: String, accountId: String, now: Instant): Option[Restoration] =
     token.split('.') match
       case Array(encoded, sig)
@@ -89,7 +77,7 @@ class UndoSigner(signingKey: Array[Byte]):
         }.toOption.flatten
       case _ => None
 
-  // A Mac is not thread-safe, so every call gets its own
+  // A Mac is not thread-safe, so sharing one between calls would give wrong signatures
   private def signature(encoded: String): String =
     val mac = Mac.getInstance(ALGORITHM)
     mac.init(keySpec)

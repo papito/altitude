@@ -17,7 +17,6 @@ import altitude.core.routes.decorators.requireLogin
 
 object SettingsFormController:
 
-  /** The Defaults form over the saved values, or over `submitted` with its `errors`; only this database engine's Settings */
   def form(submitted: Map[String, String] = Map.empty, errors: Map[String, String] = Map.empty): Html =
     val saved = App.altitude.settings.defaults
     render(
@@ -29,10 +28,6 @@ object SettingsFormController:
       App.altitude.service.triage.triagedCountByDefault(),
       overrides = None)
 
-  /**
-   * The context Library's form: its values over the Defaults, or over `submitted` with its `errors`, a Setting submitted as None
-   * showing the Default. Its Settings are those it may override, and what it reverts to is the Default.
-   */
   def overridesForm(submitted: Map[String, Option[String]] = Map.empty, errors: Map[String, String] = Map.empty): Html =
     val settings = App.altitude.settings
     val own = settings.overrides
@@ -80,7 +75,6 @@ class SettingsFormController extends BaseController:
   @cask.post(Urls.Settings.saveOverrides.path)
   def saveOverrides(repoId: String)(using request: Request): Response[String] =
     val settings = App.altitude.settings
-    // A null follows the Default as it is at the save, which may have changed since the page showed it
     val textOrNull: PartialFunction[ujson.Value, Option[String]] = text.andThen(Some(_)).orElse { case ujson.Null => None }
     saveAndAnswer(
       settings.overridable,
@@ -89,18 +83,12 @@ class SettingsFormController extends BaseController:
       settings.saveOverrides,
       SettingsFormController.overridesForm)
 
-  // A flag or a number may arrive typed
   private val text: PartialFunction[ujson.Value, String] = {
     case ujson.Str(value) => value
     case ujson.Bool(value) => value.toString
     case ujson.Num(number) => SettingType.plain(number)
   }
 
-  /**
-   * Saves the values of `fields` that the request submits, as `read` takes them, over `unsubmitted`, and answers the form that
-   * `render` draws: over the saved values, or over the submitted ones with the errors of those refused, a value of a type `read`
-   * does not take among them.
-   */
   private def saveAndAnswer[V](
       fields: List[SettingDef],
       unsubmitted: (ujson.Obj, List[SettingDef]) => Map[String, V],
@@ -118,7 +106,6 @@ class SettingsFormController extends BaseController:
         typeErrors.errors ++= mistyped.map((name, _) => name -> C.Msg.Err.INCORRECT_VALUE_TYPE)
         typeErrors.trigger()
         save(submitted)
-        // Where the sort of an earlier save has failed, this is the next try, as the notice under the switch says
         App.altitude.service.triage.endTriageWhereOff()
         htmlResponse(render(Map.empty, Map.empty))
       }

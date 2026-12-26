@@ -1,4 +1,3 @@
-/* The dialog of a Custom field */
 #modalContent:has(#customFieldForm) {
   --modal-content-width: var(--custom-field-form-width);
 }
@@ -51,7 +50,6 @@
   }
 }
 
-/* Each color is a radio drawn as a disk of it, and none as a hollow one */
 #customFieldForm .colors input {
   appearance: none;
   width: var(--custom-field-swatch-size);
@@ -91,7 +89,6 @@
   row-gap: var(--space-4);
 }
 
-/* The Presets, which scroll over the field that adds one */
 #customFieldPresets {
   border: var(--border-hairline) var(--panel-border-color);
   border-radius: var(--radius-large);
@@ -136,7 +133,6 @@
   margin-top: 0;
 }
 
-/* A row's field shows its edge only as it is used, or with an error */
 #customFieldPresets li input:not(.error, :focus-visible) {
   border-color: transparent;
   background: none;
@@ -165,7 +161,6 @@
   }
 }
 
-/* The finger's moves drag the row, and would otherwise scroll the list */
 #customFieldPresets .grip {
   cursor: grab;
   touch-action: none;

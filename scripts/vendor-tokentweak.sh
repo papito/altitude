@@ -1,16 +1,4 @@
 #!/bin/sh
-# Vendors the tokentweak package into altitude/static/js/lib: the built files copied byte for byte out of the npm
-# tarball, the license beside them. Run as `make vendor-tokentweak`.
-#
-#   sh scripts/vendor-tokentweak.sh [spec]
-#
-# The spec is what to vendor:
-#   a version             0.2.0 (the default is `latest`): the registry tarball, fetched with `npm pack`
-#   a tarball             ../tokentweak/tokentweak-0.2.0.tgz: an `npm pack` output
-#   a checkout            ../tokentweak: packed as it stands, so build it first (`npm run build` there)
-#
-# Nothing is installed: the tarball is unpacked in a temporary directory. The version table in lib/README.md is not
-# edited; the script says when its rows need the new version.
 set -eu
 
 spec=${1:-latest}
@@ -35,7 +23,6 @@ case "$spec" in
       what="tokentweak@$spec"
       echo "Fetching $what from the npm registry"
     fi
-    # `npm pack` prints the tarball's file name on stdout and its summary on stderr, which is shown only on a failure
     name=$(cd "$tmp" && npm pack --pack-destination "$tmp" "$what" 2>"$tmp/npm.err") || {
       cat "$tmp/npm.err" >&2; echo "vendor-tokentweak: npm pack failed for $what" >&2; exit 1; }
     tgz="$tmp/$name"
@@ -49,7 +36,6 @@ pkg="$tmp/unpacked/package"
   echo "vendor-tokentweak: $tgz is not a tokentweak tarball" >&2; exit 1; }
 version=$(node -p "require('$pkg/package.json').version")
 
-# tarball path → vendored name; a file already identical is left alone
 vendor() {
   src="$pkg/$1"
   dest="$lib/$2"

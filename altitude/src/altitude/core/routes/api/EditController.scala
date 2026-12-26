@@ -22,17 +22,12 @@ object EditController:
 
   private def orNull(value: Option[Int]): ujson.Value = value.fold(ujson.Null: ujson.Value)(ujson.Num(_))
 
-  /** Where the render stands: `renderedVersion` is the edit version whose edited images are stored, `rev` their revision */
   def statusJson(state: EditState): ujson.Obj =
     ujson.Obj(
       fields.EDIT_VERSION -> state.editVersion,
       fields.RENDERED_VERSION -> orNull(state.renderedVersion),
       fields.REV -> state.rev)
 
-  /**
-   * The upright size is that of the original the geometry is in, which the client cannot tell from the stored size: a browser
-   * turns the original by its EXIF orientation
-   */
   def stateJson(state: EditState): ujson.Obj =
     val json = statusJson(state)
     json(fields.EDITED) = state.edited
@@ -47,17 +42,12 @@ class EditController extends BaseController:
   private val prefix = "api/edit"
   private val fields = Api.Field.Edit
 
-  /** The asset's Edit; version 0 and the identity for an asset never edited */
   @requireLogin()
   @requirePermission(Permission.EditImages)
   @cask.get(f"/$prefix/r/:repoId/asset/:assetId")
   def state(repoId: String, assetId: String)(using request: Request): Response[String] =
     answeringJson(jsonResponse(EditController.stateJson(App.altitude.service.assetEdit.get(assetId))))
 
-  /**
-   * `base` is the version the client saw; when the Edit has moved on since, a 409 carries the current state, which the client
-   * adopts
-   */
   @requireLogin()
   @requirePermission(Permission.EditImages)
   @cask.put(f"/$prefix/r/:repoId/asset/:assetId")
@@ -76,17 +66,12 @@ class EditController extends BaseController:
             409)
     }
 
-  /** The client polls this until the Edit is rendered */
   @requireLogin()
   @requirePermission(Permission.EditImages)
   @cask.get(f"/$prefix/r/:repoId/asset/:assetId/status")
   def status(repoId: String, assetId: String)(using request: Request): Response[String] =
     answeringJson(jsonResponse(EditController.statusJson(App.altitude.service.assetEdit.status(assetId))))
 
-  /**
-   * The Straighten that levels the original's lines as `recipe` turns and mirrors it, null when no lines agree on one. Nothing is
-   * stored.
-   */
   @requireLogin()
   @requirePermission(Permission.EditImages)
   @cask.get(f"/$prefix/r/:repoId/asset/:assetId/auto-straighten")

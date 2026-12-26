@@ -15,7 +15,6 @@ import altitude.core.util.Util
 abstract class UserDao(override val config: Config) extends BaseDao[User] with altitude.core.dao.UserDao:
   final override val tableName = "account"
 
-  // The table has no repository_id
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = AccountRow[T]
@@ -41,7 +40,6 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
   override def getWithPasswordHash(key: String, byEmail: Boolean): Option[(User, String)] =
     import dialect.*
 
-    // The key column the unique index is declared on, so the lookup and the index cannot differ
     Db.read(dialect)(_.run(AccountRow.select.filter(row => (if byEmail then row.emailKey else row.usernameKey) === key)))
       .headOption
       .map(row => (toModel(row), row.passwordHash))
@@ -118,7 +116,6 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
 
   override def lockShortcuts(id: String): Option[String] = shortcutsOf(id, lock = forNoKeyUpdate)
 
-  // jsonb on PostgreSQL, read back as text
   private def shortcutsOf(id: String, lock: String): Option[String] =
     manyBySqlQuery(s"SELECT ${FieldConst.User.SHORTCUTS} FROM account WHERE ${FieldConst.ID} = ? $lock", List(id)).headOption
       .map(_(FieldConst.User.SHORTCUTS).toString)
@@ -148,7 +145,6 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
-  /** The email address and the username are written beside their name keys; a key another account holds fails the insert */
   override def addUser(user: User, passwordHash: String): User =
     val sql = s"""
         INSERT INTO account (${FieldConst.ID}, ${FieldConst.User.EMAIL}, ${FieldConst.User.EMAIL_KEY},
@@ -182,7 +178,6 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
     addRecord(sql, sqlVals)
     user.copy(id = Some(id))
 
-  // One conditional statement, so a load of the Library recorded already matches no row; SQLite reads IS DISTINCT FROM too
   override def rememberLastActiveRepository(userId: String, repoId: String): Boolean =
     val sql = s"""
         UPDATE account

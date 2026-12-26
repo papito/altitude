@@ -1,6 +1,3 @@
-/* The Settings form, the Backup page (pages/backup.css) and User Preferences' list of shortcuts (pages/preferences.css)
-   share their layout: groups one under another, each a heading, then a row to a field, its label and its control on the
-   group's two tracks */
 :is(#settingsForm, #backup, #backupForm, #shortcuts) {
   display: grid;
   row-gap: var(--section-vertical-space);
@@ -13,8 +10,6 @@
   align-items: baseline;
 }
 
-/* A hairline above every group shown but the first, the gap between groups repeated under it. With Show only overridden
-   on, the groups shown are those with an override or an error */
 #shortcuts > section + section,
 #backupForm > section,
 #backupForm + section,
@@ -28,7 +23,6 @@
   grid-column: 1 / -1;
 }
 
-/* A heading or a label and the marks after it; a mark that wraps starts its line */
 #settingsForm :is(section h2, .setting > label) {
   display: flex;
   flex-wrap: wrap;
@@ -36,15 +30,14 @@
   gap: var(--space-2) var(--space-3);
 }
 
-/* Library overrides' heading, the Library's Storage and the filter */
 #settingsForm header {
   display: grid;
   justify-items: start;
   row-gap: var(--space-3);
 }
 
-/* The Library's name is a flex item, so a right-to-left name reorders nothing beside it */
 #settingsForm header h1 {
+  /* Inline, a right-to-left Library name would reorder the words beside it; a flex item is laid out apart */
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--space-3);
@@ -64,7 +57,6 @@
   font-size: var(--font-size-base);
 }
 
-/* Show only overridden hides the other Settings, but one with an error, and a group left with none */
 #settingsForm:has(#onlyOverridden:checked)
   :is(.setting:not([data-setting-overridden], :has(.error)), section:not(:has([data-setting-overridden], .error))) {
   display: none;
@@ -83,7 +75,6 @@
   display: none;
 }
 
-/* After the label of a system-wide Setting, or the heading of a group of them */
 #settingsForm .system-wide {
   padding: var(--chip-padding);
   border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
@@ -96,7 +87,6 @@
   white-space: nowrap;
 }
 
-/* After the label of an overridden Setting */
 #settingsForm .overridden {
   --status-color: var(--theme-accent);
   padding: var(--space-1) var(--space-3);
@@ -104,7 +94,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* Right of an overridden Setting's reset button: the Default it reverts to */
 #settingsForm .default-chip {
   justify-self: start;
   padding: var(--chip-padding);
@@ -115,7 +104,6 @@
   white-space: nowrap;
 }
 
-/* A field's label and its control sit on one row of the group's grid, so the labels line up */
 .form-group > div {
   display: contents;
 }
@@ -130,8 +118,6 @@
   align-items: center;
 }
 
-/* The field, its reset button and an overridden Setting's Default share the first row; the lines after them span the
-   control */
 .form-group .control > :not(input, select, button, .default-chip) {
   grid-column: 1 / -1;
 }
@@ -140,24 +126,20 @@
   grid-template-columns: minmax(0, var(--settings-wide-field-width)) max-content 1fr;
 }
 
-/* A number's field, sized apart from a text or URL field */
 :is(#settingsForm, #backupForm) .number .control {
   grid-template-columns: minmax(0, var(--settings-field-width)) max-content 1fr;
 }
 
-/* A control focused by the keyboard scrolls clear of the Save bar, which is less than three of these steps tall */
 :is(#settingsForm, #backupForm) .control :is(input, select, button) {
   scroll-margin-bottom: calc(3 * var(--space-9));
 }
 
-/* A Flag's checkbox starts its row: stretched across the field's track, the box is drawn at its middle */
 #settingsForm input[type="checkbox"] {
   justify-self: start;
   margin: 0;
   accent-color: var(--theme-accent);
 }
 
-/* The lines under a field; a default with no place to break (the Tile attribution's) wraps in a narrow window */
 #settingsForm .help,
 #backup .help,
 #settingsForm .note,
@@ -186,12 +168,10 @@
   color: var(--warning-color);
 }
 
-/* What a save would do that is not undone, shown under a Flag's box while it is not checked */
 #settingsForm .control:has(input:checked) .while-unchecked {
   display: none;
 }
 
-/* Save stays in view, centered at the bottom of the window; the grid's one column is its width */
 :is(#settingsForm, #backupForm) .actions {
   position: sticky;
   bottom: 0;

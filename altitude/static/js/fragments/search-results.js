@@ -16,7 +16,6 @@ import { bindStickyOffsets } from "../search-results/sticky-offsets.js"
 import { bindAssetSelection } from "../search-results/selection.js"
 import { ensureViewSettingsControl } from "../search-results/view-settings-control.js"
 
-// The crowded-pin panel reuses the fragment but has its own count and scroll pane.
 export function hydrateSearchResultsFragment({ fragmentEl }) {
     const contentElement = document.getElementById("content")
     const assetsElement = fragmentEl.querySelector("#assets")
@@ -53,7 +52,6 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
             Alpine.store(Const.state.sequencesToCurate).refresh()
         }
 
-        // Also discards the previous grid's controller, and any box it was still drawing
         bindBoxSelection({ assetsElement, contentElement })
     }
 
@@ -68,7 +66,6 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
     bindMetadataVisibility({ assetsElement })
 }
 
-// Use the fragment so a pending or failed search cannot move the explorer highlight.
 function syncViewedScope(fragmentEl) {
     const {
         resultsRepoId,

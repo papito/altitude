@@ -13,20 +13,8 @@ import {
     setDisplayedMapView,
 } from "./map-state.js"
 
-/**
- * The map layout: the current search plotted on a Leaflet map. The browser never gets a result set:
- * on each settled move it asks for aggregates in its viewport at its zoom (cells with a count, a
- * centroid and a representative asset, plus the Locations pinned there), which supercluster merges
- * where they would overlap on screen. A single-point pin opens the asset's detail; a crowded pin zooms
- * in until it splits, and at the deepest zoom opens the crowded-pin panel for its area; a Location's
- * pin scopes the search to it. The first view is the one last looked at in this scope, else the
- * server's bounds, else the world. One map exists at a time.
- */
-
-// The tile layer's maximum, and the deepest zoom the cells are asked at
 const MAX_ZOOM = 19
 const WORLD_VIEW = { center: [20, 0], zoom: 2 }
-// Fitting the server's bounds never zooms past this: a single point still shows its surroundings
 const FIT_MAX_ZOOM = 15
 const FIT_PADDING_PX = 40
 const CLUSTER_RADIUS_PX = 60
@@ -34,7 +22,6 @@ const CELLS_DEBOUNCE_MS = 150
 const PIN_SIZE_PX = 56
 const COORDINATE_DECIMALS = 6
 
-// The map on screen, disposed of before the next one is created
 let current = null
 
 export async function hydrateMapViewFragment({ fragmentEl }) {
@@ -48,7 +35,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         return
     }
 
-    // A newer search replaced the fragment while the libraries loaded: its own hydration has the map
     if (!fragmentEl.isConnected) {
         return
     }
@@ -65,7 +51,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
     }).addTo(map)
     const pinsLayer = L.layerGroup().addTo(map)
 
-    // Superseded responses are dropped: only the request for the latest settled view may render
     let cellsSequence = 0
     let cellsTimer = null
 
@@ -78,8 +63,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         const sequence = ++cellsSequence
         const zoom = Math.round(map.getZoom())
         const viewport = viewportOf(map)
-        // The search this map plots: the store can hold a newer one, whose results have yet to land
-        // or never did
         const query = Alpine.store(Const.state.searchParams).shownQueryString({
             viewport,
             zoom,
@@ -110,11 +93,10 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         cellsTimer = setTimeout(requestCells, CELLS_DEBOUNCE_MS)
     }
 
-    /** A cluster's count is the sum of its cells', and its largest cell's asset represents it */
     function renderPins({ cells, locations }, { zoom, viewport }) {
         const index = new Supercluster({
             radius: CLUSTER_RADIUS_PX,
-            // Leaflet's tiles are 256 px, so the radius is in screen pixels
+            // Leaflet's tile size: the default, 512, would halve the radius
             extent: 256,
             maxZoom: MAX_ZOOM,
             map: (props) => ({
@@ -186,8 +168,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                             return
                         }
 
-                        // A cell of several points splits into finer cells at a deeper zoom, until the
-                        // deepest, where only the panel can show what is there
                         if (zoom < MAX_ZOOM) {
                             map.flyTo(point, Math.min(zoom + 2, MAX_ZOOM))
                             return
@@ -215,10 +195,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         })
     }
 
-    /**
-     * Without `onClick` the pin is a single asset, whose click opens its detail. An edited asset shows
-     * its edited Preview by `editRev`, as the grid does, and an External one its own by its `contentKey`.
-     */
     function addAssetPin({
         point,
         assetId,
@@ -255,14 +231,12 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                 iconSize: [PIN_SIZE_PX, PIN_SIZE_PX],
                 iconAnchor: [PIN_SIZE_PX / 2, PIN_SIZE_PX / 2],
             }),
-            // The count is what a screen reader gets; the thumbnail stands for the area
             title: count > 1 ? `${count} items` : "",
         }).addTo(pinsLayer)
 
         if (onClick) {
             marker.on("click", onClick)
         } else {
-            // The icon's markup is in the DOM only now
             htmx.process(marker.getElement())
         }
     }
@@ -289,7 +263,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                 className: "location-pin on-map",
                 html: iconEl,
                 iconSize: [28, 28],
-                // The glyph's tip is its bottom centre
                 iconAnchor: [14, 28],
             }),
             title: `${location.count} ${location.count === 1 ? "item" : "items"}`,
@@ -323,7 +296,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         scheduleCells()
     })
 
-    // The results column resizes with the explorer split and the window; Leaflet has to be told
     const resizeObserver = new ResizeObserver(() => map.invalidateSize())
     resizeObserver.observe(fragmentEl)
 
@@ -335,7 +307,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
     setDisplayedMapView(currentView())
     scheduleCells()
 
-    // A bookmarked or re-rendered map search with a map area reopens the panel for it
     const bbox = fragmentEl.closest('[data-app-fragment="search-results"]')
         ?.dataset.resultsBbox
     if (bbox) {
@@ -343,10 +314,6 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
     }
 }
 
-/**
- * Runs for every new results fragment outside the crowded-pin panel, map or not; the panel's fragments
- * leave the map on screen. The container may be gone already, so a failing removal is only logged.
- */
 export function disposeMapView() {
     if (!current) {
         return
@@ -381,7 +348,6 @@ function cellFeature(cell) {
     }
 }
 
-/** `[[south, west], [north, east]]` from the fragment's `s,w,n,e`, or null when nothing is plotted */
 function parseBounds(value) {
     if (!value) {
         return null
@@ -395,11 +361,6 @@ function parseBounds(value) {
     ]
 }
 
-/**
- * The map's viewport in the server's form, `s,w,n,e`: latitudes clamped to the poles, longitudes
- * wrapped into -180..180 with `west > east` across the antimeridian, and the whole world once the
- * view spans it.
- */
 function viewportOf(map) {
     const bounds = map.getBounds()
     const south = Math.max(-90, bounds.getSouth())
@@ -424,15 +385,12 @@ function wrapLongitude(longitude) {
     return L.Util.wrapNum(longitude, [-180, 180], true)
 }
 
-/** The size of a server cell at `zoom` (`SearchService.cellDegrees`: a quarter tile) */
 function cellDegreesAt(zoom) {
     return 360 / 2 ** Math.max(0, Math.min(20, zoom)) / 4
 }
 
-/**
- * The copy of `longitude` nearest the map's centre. Leaflet draws a marker in one world copy only,
- * so a view straddling the antimeridian would otherwise miss the pins on the other side of it.
- */
+// Leaflet draws a marker in one copy of the world only, so a view across the
+// antimeridian would miss the pins on its other side
 function nearestCopyOf(longitude, centerLongitude) {
     let nearest = longitude
 
@@ -446,11 +404,6 @@ function nearestCopyOf(longitude, centerLongitude) {
     return nearest
 }
 
-/**
- * The `bbox` (`s,w,n,e`) covering `cells`: the union of their extents, since a cell's assets can lie
- * anywhere in it. Longitudes are taken nearest the centre, so a box across the antimeridian comes out
- * with `west > east`, as the server reads it.
- */
 function bboxOfCells(cells, cellDegrees, centerLongitude) {
     let south = Infinity
     let north = -Infinity

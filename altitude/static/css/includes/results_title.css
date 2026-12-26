@@ -1,11 +1,7 @@
-/* The scope of the results shown, above the toolbar. It sticks to the top of the scrolling pane, so it paints the pane's
-   background (its tint over the page's) rather than letting the grid show through. Its height, written to
-   --results-title-height by js/search-results/sticky-offsets.js, is the offset the toolbar sticks at */
 .results-title {
   position: sticky;
   top: 0;
   z-index: 2;
-  /* The view band's top edge where no toolbar follows (pages/index.css) */
   anchor-name: --results-title;
   display: flex;
   align-items: center;
@@ -32,24 +28,21 @@
   color: var(--theme-primary-text);
 }
 
-/* The kind's icon, a step below the title */
 .results-title .kind-icon {
   flex: none;
   font-size: var(--font-size-xl);
 }
 
-/* The eye of an External folder reaches past the folder, over the gap: the name starts as far from it as from a plain folder */
 .results-title .kind-icon.external-icon {
   margin-right: var(--space-4);
 }
 
-/* A kind's icon struck through (No folder, No Location), here and over empty results: Font Awesome 5 Free has no
-   slashed folder or marker, so its slash glyph (fa-slash) is centered over the plain glyph */
 .results-title .kind-icon.slashed,
 #emptyResults .slashed {
   position: relative;
 }
 
+/* Font Awesome 5 Free has no slashed folder or map marker, so its slash glyph lies over the plain icon */
 .results-title .kind-icon.slashed::after,
 #emptyResults .slashed::after {
   content: "\f715";
@@ -59,7 +52,6 @@
   translate: -50% 0;
 }
 
-/* A long title truncates rather than wrapping; the folder path (`.crumbs`, core.css) is the exception */
 .results-title .name,
 .results-title .query,
 .results-title #personName {
@@ -68,7 +60,6 @@
   white-space: nowrap;
 }
 
-/* The way back to the whole result set */
 .results-title .clear-scope {
   flex: none;
   display: grid;
@@ -89,14 +80,12 @@
   background: hsl(from var(--theme-neutral-3) h s l / 0.15);
 }
 
-/* The subtitle, and in its place the line a described search that found nothing shows after Edit */
 .results-title .subtitle,
 .results-title .filters .empty {
   font-size: var(--font-size-small);
   color: var(--theme-neutral-3);
 }
 
-/* The Search text in curly quotes, as the title and as a filtered search's chip */
 .results-title .query::before,
 .results-title .query::after,
 .results-title .chip.search-text .name::before,
@@ -114,7 +103,6 @@
   content: "\201D";
 }
 
-/* A filtered search's filters under its title: the chips, then Edit */
 .results-title .filters {
   display: flex;
   flex-wrap: wrap;
@@ -143,7 +131,6 @@
   margin-right: var(--space-2);
 }
 
-/* How several people combine, before their chips */
 .results-title .chips .match {
   color: var(--theme-neutral-3);
   font-size: var(--font-size-small);

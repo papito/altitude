@@ -1,10 +1,3 @@
-/* The date range field (includes/date_range_field), of the advanced search panel and of the History dialog, scoped by
-   `.date-range`: what is its own, the same in either: the anchor that its calendar is placed by, its read-only input, its
-   clear control and the calendar. Its box wears the field style of the panel's boxes (search_panel.css), and its label is
-   its host's */
-
-/* Its box names the anchor of its calendar, scoped to the field, so each calendar finds its own box. The name is the one
-   the advanced search panel gives every field's box, which its listboxes are placed by (search_panel.css) */
 .date-range {
     anchor-scope: --search-field-box;
 }
@@ -13,12 +6,10 @@
     anchor-name: --search-field-box;
 }
 
-/* The input opens the calendar on a press, and takes no typing */
 .date-range input[readonly] {
     cursor: pointer;
 }
 
-/* Clears the range, at the box's end while there is one */
 .date-range .box > button {
     padding: 0;
     border: 0;
@@ -32,16 +23,13 @@
     color: var(--theme-neutral-4);
 }
 
-/* Flatpickr's calendar in the theme's tokens. flatpickr.css sits in a cascade layer of its own, so every rule here
-   outranks it whatever its selector. A manual top-layer popover from the left edge of its field's box, flipped to end at
-   its right edge or to sit above when there is no room. Flatpickr writes the width of its months (from the month width
-   token) as the content's, hence content-box */
 .date-range .flatpickr-calendar {
     position: fixed;
     inset: auto;
     position-anchor: --search-field-box;
     position-area: bottom span-right;
     position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    /* Flatpickr sets the width of the months alone, which the border would otherwise cut into */
     box-sizing: content-box;
     margin: var(--space-1) 0;
     padding: var(--space-4) 0;
@@ -56,13 +44,11 @@
     overflow: visible;
 }
 
-/* Flatpickr's arrows pointing toward its field */
 .date-range .flatpickr-calendar::before,
 .date-range .flatpickr-calendar::after {
     display: none;
 }
 
-/* A month's name and year, and the two arrows that turn the months */
 .date-range .flatpickr-months .flatpickr-month {
     color: inherit;
     fill: currentColor;
@@ -92,7 +78,6 @@
     font: inherit;
 }
 
-/* The year's two steppers */
 .date-range .numInputWrapper span {
     border-color: var(--popover-border-color);
 }
@@ -121,7 +106,6 @@
     fill: currentColor;
 }
 
-/* Each month carries its own inset, since Flatpickr sizes the calendar from a month's width */
 .date-range .flatpickr-weekdays .flatpickr-weekdaycontainer,
 .date-range .dayContainer {
     padding: 0 var(--space-4);
@@ -143,7 +127,6 @@
     font-weight: var(--font-weight-medium);
 }
 
-/* A day: a seventh of its month, a tinted pill under the pointer or with focus */
 .date-range .flatpickr-day {
     max-width: none;
     height: auto;
@@ -164,8 +147,6 @@
     border-color: hsl(from var(--theme-neutral-3) h s l / 0.45);
 }
 
-/* The range: a tinted accent band between its two ends, which are solid accent and rounded outward; a day picked alone
-   is solid accent too */
 .date-range .flatpickr-day.inRange {
     border-color: hsl(from var(--theme-accent) h s l / 0);
     border-radius: 0;

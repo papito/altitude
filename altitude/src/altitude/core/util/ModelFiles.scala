@@ -30,17 +30,10 @@ import altitude.core.Const
 import altitude.core.Environment
 import altitude.core.ModelFilesException
 
-/** One file the downloader puts in place, with its pinned size and SHA-256 */
 final case class ModelFileSpec(name: String, url: URI, size: Long, sha256: String)
 
-/**
- * The pinned model files: release `TAG` of `renegade-otter/altitude-models`, and ArcFace from the revision of `maze/faceX` the
- * face code was tuned with (its licence forbids re-hosting it). These URLs, sizes and SHA-256s are the trust anchor: a new set is
- * a new tag and new pins.
- */
 enum ModelFile(val spec: ModelFileSpec):
 
-  /** DINOv2 ViT-B/14, a Scene model */
   case Dinov2
     extends ModelFile(
       ModelFile.release(
@@ -50,7 +43,6 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
-  /** SigLIP 2's image tower, a Scene model */
   case Siglip2Image
     extends ModelFile(
       ModelFile.release(
@@ -60,7 +52,6 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
-  /** SigLIP 2's text tower, the Describe model */
   case Siglip2Text
     extends ModelFile(
       ModelFile.release(
@@ -70,7 +61,6 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
-  /** The token table the text tower reads its input from */
   case Siglip2TokenEmbeddings
     extends ModelFile(
       ModelFile.release(
@@ -80,7 +70,6 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
-  /** The text tower's vocabulary */
   case Siglip2Tokenizer
     extends ModelFile(
       ModelFile.release(
@@ -90,7 +79,6 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
-  /** The face detector */
   case YuNet
     extends ModelFile(
       ModelFile.release(
@@ -100,7 +88,6 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
-  /** MediaPipe's Face Mesh V2, whose landmarks place a face's eyelids (`EyeOpenness`) */
   case FaceMesh
     extends ModelFile(
       ModelFile.release(
@@ -110,7 +97,7 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
-  /** The face recognition net */
+  // ArcFace's licence forbids re-hosting it, so it cannot be in our release with the others
   case ArcFace
     extends ModelFile(
       ModelFile.faceX(
@@ -122,17 +109,9 @@ enum ModelFile(val spec: ModelFileSpec):
 
 object ModelFile:
 
-  // The enum's cases, URLs included, are built while this object initializes, before a plain `val` here would be set; the two
-  // constants are `inline`, so they are never read as null.
-  //
-  // The jars workflow (`jars.yml`) keys its cache of these files by the pins as it reads them from this source's text: `TAG` on a
-  // line of its own, and from `enum ModelFile` to `final class ModelFiles` each file's name, its size as a Long literal and its
-  // SHA-256, in that order, with no other Long literal between. It fails when it does not find them so
-
-  /** The release tag of the set, and the name of its directory under `models.dir` */
+  // `inline`, because the enum's cases are built before a plain `val` here is set and would read null
   inline val TAG = "v1"
 
-  /** The revision of `maze/faceX` on Hugging Face that ArcFace is downloaded from */
   inline val FACEX_REVISION = "e010b5098c3685fd00b22dd2aec6f37320e3d850"
 
   private def release(name: String, size: Long, sha256: String): ModelFileSpec =
@@ -145,10 +124,6 @@ object ModelFile:
   private def faceX(name: String, size: Long, sha256: String): ModelFileSpec =
     ModelFileSpec(name, URI.create(s"https://huggingface.co/maze/faceX/resolve/$FACEX_REVISION/$name"), size, sha256)
 
-/**
- * The pinned set's files sit under the root, the Models directory, in a directory named by its tag, so two sets never mix and an
- * older set's directory is left alone. The lock file is the root's, shared by every set.
- */
 final class ModelFiles(val root: Path):
   val directory: Path = root.resolve(ModelFile.TAG)
   val lockFile: Path = root.resolve(".lock")
@@ -158,21 +133,12 @@ final class ModelFiles(val root: Path):
 object ModelFiles:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** The instance's model files, the missing ones downloaded first */
   def ensure(config: Config): ModelFiles =
     val models = ModelFiles(root(config.getString(Const.Conf.MODELS_DIR), sys.env.get, System.getProperty("user.home")))
     logger.info(s"Model files: ${models.directory}")
     ModelDownloader(models).ensure(ModelFile.values.toSeq.map(_.spec))
     models
 
-  /**
-   * `models.dir`, with `~` as the home directory and a relative one under the application's root path, as the data directory is.
-   * Empty, `models/` in the per-user cache (`UserCache.folder`): `$XDG_CACHE_HOME/altitude/models`, else
-   * `~/.cache/altitude/models`.
-   *
-   * Throws `ModelFilesException` when the root needs the home directory and the JVM has no absolute one (`user.home` is `?` for a
-   * user with no passwd entry, as in some containers), rather than resolve under whatever the working directory is.
-   */
   def root(configured: String, env: String => Option[String], home: String): Path =
     def unknown(why: String): Nothing =
       throw ModelFilesException(
@@ -188,23 +154,6 @@ object ModelFiles:
         .getOrElse(unknown(s"${Const.Conf.MODELS_DIR} is empty and XDG_CACHE_HOME is not an absolute path"))
         .resolve("models")
 
-/**
- * Puts a set's files in place, downloading the missing ones. A file is in place when its name holds its pinned size, so a start
- * never hashes a file. A download holds the lock file against every other process and thread, checks the free space, streams each
- * file to `<name>.part` hashing as it writes, resumes a `.part` with a `Range` request, retries an I/O error, a 5xx, a 429 or a
- * 408 after each retry delay (or the answer's `Retry-After`), checks the size and SHA-256, and moves the file to its name. A size
- * or SHA-256 off the pin fails at once, as does a body declared other than the missing bytes or running past the pin, before a
- * byte past it is written.
- *
- * The client's timeout covers the headers alone, so a connection that stops delivering without closing would hold the start
- * forever. A watchdog therefore closes a body that delivers nothing for `stallTimeout`; the read sees an I/O error, retried and
- * resumed as any other.
- *
- * @param retryDelays
- *   as many retries of a file as there are delays
- * @param sleep
- *   which a test records instead
- */
 final class ModelDownloader(
     models: ModelFiles,
     newClient: () => HttpClient = ModelDownloader.newClient,
@@ -216,8 +165,6 @@ final class ModelDownloader(
 
   private val directory = models.directory
 
-  // Built at the first request and shut down after the downloads, so an ensure that finds every file in place (every start but
-  // the first) builds no client, nor the selector thread it starts
   private var client: Option[HttpClient] = None
 
   private def http: HttpClient =
@@ -227,10 +174,6 @@ final class ModelDownloader(
       built
     }
 
-  /**
-   * Throws `ModelFilesException`, naming the missing files, their URLs and the directory, when they cannot be put in place; an
-   * I/O error anywhere on the way is its cause.
-   */
   def ensure(files: Seq[ModelFileSpec]): Unit =
     if files.forall(inPlace) then logger.debug(s"The model files are in place in $directory")
     else
@@ -238,7 +181,6 @@ final class ModelDownloader(
         Files.createDirectories(directory)
         Files.createDirectories(models.lockFile.getParent)
         LockFile.locked(models.lockFile, "putting the model files in place") {
-          // Whoever held the lock before may have put them in place meanwhile
           val missing = files.filterNot(inPlace)
           if missing.isEmpty then logger.info(s"The model files were put in place in $directory while this one waited")
           else downloadAll(missing)
@@ -248,7 +190,6 @@ final class ModelDownloader(
       }
 
   private def downloadAll(missing: Seq[ModelFileSpec]): Unit =
-    // What a `.part` holds is not downloaded again
     val needed = missing.map(spec => spec.size - resumable(spec)).sum
     logger.info(
       s"Model files missing in $directory: ${missing.map(_.name).mkString(", ")}, " +
@@ -262,7 +203,6 @@ final class ModelDownloader(
     catch {
       case e: ModelFilesException => throw ModelFilesException(failure(e.getMessage, missing.filterNot(inPlace)), e.cause)
     } finally
-      // Every body is closed by now, so nothing is cut short; `close` would wait on whatever the client still holds
       client.foreach(_.shutdownNow())
       client = None
 
@@ -277,20 +217,14 @@ final class ModelDownloader(
     val part = partOf(spec)
     if Files.isRegularFile(part) then Files.size(part) else 0L
 
-  /** None of a `.part` longer than the pin, which `transfer` starts over */
   private def resumable(spec: ModelFileSpec): Long =
     val held = partSize(spec)
     if held > spec.size then 0L else held
 
-  /** With what an instance with no route to the files needs to put them in place by hand */
   private def failure(reason: String, missing: Seq[ModelFileSpec]): String =
     val files = missing.map(spec => s"  ${spec.name} (${spec.size} bytes, SHA-256 ${spec.sha256}): ${spec.url}")
     (s"The model files could not be put in place: $reason. Download them by hand into $directory:" +: files).mkString("\n")
 
-  /**
-   * Retried after each retry delay, or after the wait a `Retry-After` names, each try resuming what the last one wrote. An I/O
-   * error after the last retry becomes a `ModelFilesException`.
-   */
   private def download(spec: ModelFileSpec, attempt: Int = 0): Unit =
     try transfer(spec)
     catch {
@@ -307,23 +241,16 @@ final class ModelDownloader(
     }
 
   private def transfer(spec: ModelFileSpec): Unit =
-    // A `.part` longer than the pin holds no file to resume, whatever left it
     if partSize(spec) > spec.size then
       logger.info(s"${spec.name}.part holds ${partSize(spec)} bytes, more than its pinned ${spec.size}: starting it over")
       Files.delete(partOf(spec))
     val held = partSize(spec)
-    // The bytes already on disk are hashed first, so the digest covers the whole file once the rest is appended
     val digest = Sha256.Digest()
     if held > 0 then digest.update(partOf(spec))
-    // A `.part` already whole (cut off between its last byte and its move) needs no request, which the server would refuse
     val (fileDigest, size) = if held < spec.size then receive(spec, digest, held) else (digest, held)
     verify(spec, size, fileDigest.hex())
     Files.move(partOf(spec), fileOf(spec), StandardCopyOption.ATOMIC_MOVE)
 
-  /**
-   * A 206 is the rest, appended to the `held` bytes that `digest` covers; a 200 is the whole file from a server that ignores the
-   * range, so the `.part` starts over with a new digest. Returns the `.part`'s digest and size.
-   */
   private def receive(spec: ModelFileSpec, digest: Sha256.Digest, held: Long): (Sha256.Digest, Long) =
     val response = send(spec, held)
     val body = response.body()
@@ -338,7 +265,6 @@ final class ModelDownloader(
       (partDigest, from + write(spec, body, partDigest, from))
     finally body.close()
 
-  /** Any status but 200 and 206 fails here */
   private def send(spec: ModelFileSpec, from: Long): HttpResponse[InputStream] =
     val request = HttpRequest.newBuilder(spec.url).header("User-Agent", "Altitude").timeout(ModelDownloader.HEADERS_TIMEOUT)
     if from > 0 then request.header("Range", s"bytes=$from-")
@@ -346,29 +272,22 @@ final class ModelDownloader(
     val status = response.statusCode()
     if status != 200 && status != 206 then
       response.body().close()
-      // The URL a redirect ended at carries a CDN's signature in its path and query, so only its host is named
+      // A redirect can end at a CDN URL that carries a signature, so only its host is named
       val answered = response.uri()
       val by =
         if answered == spec.url then ""
         else s" (answered by ${answered.getHost}${Option(answered.getPort).filter(_ != -1).fold("")(p => s":$p")})"
       val reason = s"HTTP $status for ${spec.url}$by"
-      // A server error, a rate limit (429) or a request timeout (408) is the host's passing trouble, retried as an I/O error is
       if status >= 500 || status == 429 || status == 408 then
         throw ModelDownloader.Unavailable(reason, ModelDownloader.retryAfter(response))
-      // Anything else that is not the file will not become it by asking again
       throw ModelFilesException(reason)
     response
 
-  /**
-   * A body declared other than the file's bytes from `from` on fails before it is read. A header the answer leaves out is not
-   * checked (an HTTP/2 answer may declare no length); `write` bounds the body by the pin anyway.
-   */
   private def checkDeclared(spec: ModelFileSpec, response: HttpResponse[?], from: Long): Unit =
     val headers = response.headers()
     if response.statusCode() == 206 then
       val expected = s"bytes $from-${spec.size - 1}/${spec.size}"
       val range = headers.firstValue("Content-Range")
-      // A total of `*` is a server that does not say it, which the pin then decides
       if range.isPresent && range.get.trim != expected && range.get.trim != s"bytes $from-${spec.size - 1}/*" then
         throw ModelFilesException(s"${spec.name} was answered with Content-Range ${range.get}, not $expected")
     val length = headers.firstValueAsLong("Content-Length")
@@ -376,10 +295,6 @@ final class ModelDownloader(
       throw ModelFilesException(
         s"${spec.name} was answered with Content-Length ${length.getAsLong}, not the ${spec.size - from} bytes expected")
 
-  /**
-   * Appends past the `.part`'s first `from` bytes, or writes it anew at 0, under the stall watchdog; returns the bytes written. A
-   * body running past the pin fails with no byte past it written: a CDN or a proxy streaming more would otherwise fill the disk.
-   */
   private def write(spec: ModelFileSpec, body: InputStream, digest: Sha256.Digest, from: Long): Long =
     val part = partOf(spec)
     val out =
@@ -400,10 +315,9 @@ final class ModelDownloader(
           while buffer.hasRemaining do out.write(buffer)
           progress.add(read)
           read = body.read(chunk)
-      // The whole body on the disk before the move gives the file its name, so a crash cannot leave a short file named whole
+      // The system can write the move to disk before the data, so a crash could leave a damaged file under the final name
       if !overlong then out.force(true)
     catch {
-      // The read failed because the watchdog closed the stream: the stall is the cause, not the closed stream, which is left out
       case _: IOException if watchdog.fired => throw IOException(s"No byte of ${spec.name} came for $stallTimeout")
     } finally
       watchdog.cancel()
@@ -412,14 +326,12 @@ final class ModelDownloader(
     progress.done()
     progress.transferred
 
-  /** A file whose size or SHA-256 is not its pin will not become it by asking again */
   private def verify(spec: ModelFileSpec, size: Long, sha256: String): Unit =
     if size != spec.size || sha256 != spec.sha256 then
       throw rejected(
         spec,
         s"${spec.name} came as $size bytes with SHA-256 $sha256, not its pinned ${spec.size} bytes with ${spec.sha256}")
 
-  /** Its `.part` holds no file to resume, so it is deleted */
   private def rejected(spec: ModelFileSpec, reason: String): ModelFilesException =
     Files.deleteIfExists(partOf(spec))
     ModelFilesException(reason)
@@ -427,7 +339,6 @@ final class ModelDownloader(
   private class Progress(spec: ModelFileSpec, from: Long):
     private val started = System.nanoTime()
     var transferred = 0L
-    // The next tenth to log; a resumed file starts past the tenths it already holds
     private var tenth = (from * 10 / spec.size).toInt + 1
 
     def add(bytes: Int): Unit =
@@ -446,24 +357,16 @@ final class ModelDownloader(
 object ModelDownloader:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /**
-   * HTTP/1.1, so a body cancelled mid-file (a stall, a body past its pin) closes its connection rather than staying pooled, dead,
-   * for the retry. Redirects are followed: the release host and Hugging Face both redirect to a CDN of another origin, and
-   * `Redirect.NORMAL` refuses only HTTPS to HTTP.
-   */
+  // With HTTP/2, the connection of a stalled body would stay pooled for the retry. HTTP/1.1 closes it with the body
   def newClient(): HttpClient =
     HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).followRedirects(HttpClient.Redirect.NORMAL).build()
 
-  /** How long a request waits for the answer's headers; the body, which may take minutes, has a watchdog instead (`Watchdog`) */
   private val HEADERS_TIMEOUT: Duration = Duration.ofMinutes(1)
 
-  /** The longest wait a `Retry-After` is followed for: a host that asks for more is asked again after this */
   private val MAX_RETRY_AFTER: FiniteDuration = 60.seconds
 
-  /** The host's passing trouble (a 5xx, a 429, a 408), with the wait it asks for, if any */
   final private class Unavailable(message: String, val retryAfter: Option[FiniteDuration]) extends IOException(message)
 
-  /** In seconds or until an HTTP-date, at most `MAX_RETRY_AFTER`; none when the header is absent or reads as neither */
   private def retryAfter(response: HttpResponse[?]): Option[FiniteDuration] =
     val header = Option(response.headers().firstValue("Retry-After").orElse(null)).map(_.trim)
     val wait = header.flatMap {
@@ -475,17 +378,13 @@ object ModelDownloader:
     }
     wait.map(_.min(MAX_RETRY_AFTER))
 
-  /**
-   * The error and the root of its cause chain. The JDK's client reports a refused connection or an unresolved name as a
-   * `ConnectException` with no message, what went wrong only in the root it wraps, so the error alone would say nothing.
-   */
   private def describe(e: Throwable): String =
     def named(t: Throwable) =
       Option(t.getMessage).filter(_.nonEmpty).fold(t.getClass.getSimpleName)(m => s"${t.getClass.getSimpleName}: $m")
+    // HttpClient reports a refused connection or an unknown host with no message: only the root cause says what went wrong
     val root = Iterator.iterate(e)(_.getCause).takeWhile(_ != null).toSeq.last
     if root eq e then named(e) else s"${named(e)} (${named(root)})"
 
-  /** A daemon, so it never keeps the process up; a cancelled check leaves its queue at once */
   private lazy val watchdogs: ScheduledExecutorService =
     val executor = ScheduledThreadPoolExecutor(
       1,
@@ -497,10 +396,7 @@ object ModelDownloader:
     executor.setRemoveOnCancelPolicy(true)
     executor
 
-  /**
-   * Checked ten times a stall timeout, it closes the stream once no byte has come for the stall timeout, which fails the read
-   * blocked on it with an I/O error.
-   */
+  // HttpClient's timeout covers the headers only: a body that stalls would block the start forever
   private class Watchdog(stream: InputStream, stallTimeout: FiniteDuration):
     @volatile private var lastDelivery = System.nanoTime()
 
@@ -516,6 +412,5 @@ object ModelDownloader:
     private def checkStall(): Unit =
       if !fired && System.nanoTime() - lastDelivery >= stallTimeout.toNanos then
         fired = true
-        // A check that throws is never run again, and the stream is the reader's to close as well
         try stream.close()
         catch { case e: IOException => logger.debug(s"Closing a stalled body failed: $e") }

@@ -15,7 +15,6 @@ object FileStoreFlow:
     given ExecutionContext = app.importDispatcher
     storingStage(app, "File storage", app.importParallelism) {
       dataAsset =>
-        // A file of an External folder stays where it is
         if dataAsset.ownFile.isDefined then
           debugInfo(s"\tStoring asset ${dataAsset.asset.fileName}")
           app.service.fileStore.addAsset(dataAsset)

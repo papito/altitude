@@ -14,7 +14,6 @@ abstract class SystemMetadataDao(override val config: Config)
 
   override val tableName = "system"
 
-  // The table has no repository_id
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = SystemRow[T]
@@ -40,8 +39,6 @@ abstract class SystemMetadataDao(override val config: Config)
     val sql = s"UPDATE system SET ${FieldConst.SystemMetadata.UPGRADING_TO} = ? WHERE id = ?"
     updateByBySql(sql, List(version, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID)): Unit
 
-  // Only while the instance is not set up, so of two setups at once the second waits on the row (PostgreSQL) and then matches
-  // nothing; SQLite runs writers one at a time
   def setInitialized(): Boolean =
     val column = FieldConst.SystemMetadata.IS_INITIALIZED
     val sql = s"UPDATE system SET $column = ? WHERE id = ? AND $column = ?"
@@ -64,15 +61,12 @@ abstract class SystemMetadataDao(override val config: Config)
       executeAndGetOne(s"SELECT $column FROM system WHERE id = ?", List(altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID))
     Option(rec(column).asInstanceOf[String])
 
-  // Only while the column is NULL, so of two instances starting at once the second writes nothing and adopts the first one's
-  // value
   private def setOnce(column: String, value: String): Boolean =
     val sql = s"UPDATE system SET $column = ? WHERE id = ? AND $column IS NULL"
     updateByBySql(sql, List(value, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID)) == 1
 
-  // The one row's ID is an integer, bound as one. A Migration can add a column to the table, and PostgreSQL then fails a
-  // `SELECT *` that a connection has cached.
   override def getById(id: String): SystemMetadata =
+    // Not `SELECT *`: once a Migration adds a column, PostgreSQL fails one that a connection has cached
     val sql: String = s"""
       SELECT ${FieldConst.SystemMetadata.VERSION}, ${FieldConst.SystemMetadata.IS_INITIALIZED},
              ${FieldConst.SystemMetadata.UPGRADING_TO}

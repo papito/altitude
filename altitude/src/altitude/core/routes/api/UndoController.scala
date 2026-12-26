@@ -15,10 +15,6 @@ class UndoController extends BaseController:
   private val prefix = "api/undo"
   private val fields = Api.Field.Undo
 
-  /**
-   * Takes back the change that the body's Undo names. No decorator can know that change's Permissions and Feature, so they are
-   * checked here, before the change is undone.
-   */
   @requireLogin()
   @requireMember()
   @cask.post(f"/$prefix/r/:repoId")

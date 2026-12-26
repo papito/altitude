@@ -9,10 +9,6 @@ import scala.concurrent.Future
 
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
 
-/**
- * Logs each dropped asset whose cause was expected, in one line. Any other cause was logged with its stack trace by the stage
- * that threw it (`PipelineUtils.guarded`), so it is not logged again.
- */
 object AssetErrorLoggingSink:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 

@@ -1,7 +1,3 @@
-/* The line in the footer and the panel it opens */
-
-/* With the footer's padding, the margin keeps the line and the panel --viewport-gap from the window's edge. The line
-   grows wider than its token rather than shrink the name, as far as the window allows */
 .background-tasks {
     --window-room: calc(100vw - 2 * var(--viewport-gap));
     anchor-name: --background-tasks;
@@ -14,7 +10,6 @@
     white-space: nowrap;
 }
 
-/* An open panel keeps its line, even a `hidden` one */
 .background-tasks:has(:popover-open) {
     display: block;
 }
@@ -42,14 +37,13 @@
     gap: var(--space-4);
 }
 
-/* The same width for every name, so that the bar and the numbers stay in place from one task to the next. The name and
-   the bar take a `width`: a flex-basis does not count towards the line's own width */
 .background-tasks > button .name {
     width: var(--background-tasks-name-width);
 }
 
 .background-tasks > button .bar {
     flex: none;
+    /* Not a flex-basis, which browsers leave out of the line's intrinsic width */
     width: var(--background-tasks-bar-width);
 }
 
@@ -64,7 +58,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* --theme-secondary would not show on the hovered line */
 .background-tasks :is(.bar, .others) {
     border-radius: var(--chip-border-radius);
     background: hsl(from var(--theme-neutral-3) h s l / 0.25);
@@ -80,7 +73,6 @@
     color: var(--theme-accent);
 }
 
-/* The width is for a task with no total. A known share replaces it */
 .background-tasks .bar > span {
     display: block;
     width: 30%;
@@ -105,14 +97,12 @@
     color: var(--success-color);
 }
 
-/* A message (#snackbar) covers the line, but a short one would leave the line's end showing, so the line is hidden. Opacity
-   hides it, so that it can still take the focus, as when its panel closes, and it shows while the keyboard has it there */
 body:has(#snackbar > .snackbar:not(.leaving)) .background-tasks > button:not(:focus-visible) {
+    /* `visibility: hidden` would make the button unfocusable, so its closing panel could not give the focus back */
     opacity: 0;
     pointer-events: none;
 }
 
-/* The rest of its look is the footer panels' (core.css) */
 #backgroundTasksPanel {
     position-anchor: --background-tasks;
     position-area: top span-right;
@@ -159,7 +149,6 @@ body:has(#snackbar > .snackbar:not(.leaving)) .background-tasks > button:not(:fo
     }
 }
 
-/* To the bar's end, as a percentage of the moving 30% */
 @keyframes background-tasks-search {
     to {
         translate: calc(70% / 0.3);

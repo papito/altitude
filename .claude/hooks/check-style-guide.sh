@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stop hook: when the style guide page is over its line limit or has a section that HEAD does not, block the stop once.
-# A fingerprint of the problem is kept in the git dir, so the same one is reported only once.
 set -euo pipefail
 
 input=$(cat)
@@ -8,7 +6,6 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 [ "$(jq -r '.stop_hook_active // false' <<<"$input")" = true ] && exit 0
 
 page=altitude/views/style_guide.scala.html
-# Keep in step with "What earns a place on the page" in docs/ui/themes.md
 limit=450
 state="$(git rev-parse --git-dir)/claude-style-guide-check"
 [ -f "$page" ] || exit 0

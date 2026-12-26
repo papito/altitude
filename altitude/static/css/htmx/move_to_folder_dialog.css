@@ -1,15 +1,3 @@
-/* The tree of the Move to folder dialog, and its height bound. Its frame, its band and its color are the base of every dialog
-   (core.css), and what it says of its assets is the Batch op confirmation's (batch_confirm_dialog.css). A row's icon and branch
-   button are the explorer's (folders.css), and the filter box and the line that says nothing matches are the advanced search
-   panel's (search_panel.css). The Recent destinations' chips are also the Changes chips of the History dialog
-   (htmx/external_history_dialog), each a checkbox where a Recent destination is a radio */
-
-/* This dialog hangs from the top of the window, where other dialogs are centered, so the filter box stays in place under what is
-   typed while the tree changes its height. Its box is no taller than the window has room for, so the buttons stay in
-   sight: the tree, which scrolls by itself, gives its rows up first, and once it has none left to give the body scrolls
-   between the title bar and the buttons. An External folder's dialogs hang and are bounded so too
-   (external_folder_dialog.css). The host's one row is as tall as the window less its gaps, which the box's height bound
-   needs: the row would otherwise grow with the box */
 #modalContainer:has(#moveToFolder, .external-folder) {
     grid-template-rows: minmax(0, 1fr);
 }
@@ -45,8 +33,6 @@
     flex: 1;
 }
 
-/* Scrolls past about eleven rows, fewer in a short window, down to about three, and sideways where a branch is so deep that its
-   names have no room left */
 #moveToFolder .tree {
     min-height: 5rem;
     max-height: 19rem;
@@ -54,12 +40,10 @@
     line-height: var(--line-height-text);
 }
 
-/* The gap between two rows is inside the node of the lower one, so the hairline beside it has no break */
 #moveToFolder .folder:not(.root) {
     padding-top: var(--space-2);
 }
 
-/* What is in a folder is a level deeper, along a hairline from under the middle of the folder's icon */
 #moveToFolder :is(.children, .pending) {
     position: relative;
     padding-left: var(--list-indent);
@@ -89,13 +73,11 @@
     cursor: pointer;
 }
 
-/* The label of a folder's name, and the field of a new one's, go up to the row's end, and keep a least width in a deep branch */
 #moveToFolder .controls :is(label:has(.name), [type="text"]) {
     flex: 1;
     min-width: calc(6 * var(--list-indent));
 }
 
-/* The name has a column of its own, as wide as it needs. A long one is cut, and not the "(triage)" after a Triaged folder's */
 #moveToFolder .controls label:has(.name) {
     display: grid;
     grid-template-columns: minmax(0, auto) auto;
@@ -113,8 +95,6 @@
     white-space: nowrap;
 }
 
-/* Not drawn, but as large as its label: the focus ring then goes around it, and one the arrow keys reach scrolls into view
-   whole */
 #moveToFolder [type="radio"],
 #externalHistoryDialog .changes [type="checkbox"] {
     appearance: none;
@@ -127,19 +107,16 @@
     cursor: pointer;
 }
 
-/* In the tree, as large as the name alone, with the ring inside it, since the tree clips its rows */
 #moveToFolder .controls label:has(.name) [type="radio"] {
     grid-column: 1 / 2;
     outline-offset: -2px;
 }
 
-/* Under the pointer: the name, from anywhere in its label, since a press there chooses it, or the chip */
 #moveToFolder :is(.controls label:hover .name, .recents label:hover),
 #externalHistoryDialog .changes label:hover {
     background: hsl(from var(--theme-neutral-3) h s l / 0.14);
 }
 
-/* What is chosen, or a Changes chip that is on, under the pointer too */
 #moveToFolder :is(.controls label:has(:checked) .name, .recents label:has(:checked)),
 #externalHistoryDialog .changes label:has(:checked) {
     background: hsl(from var(--theme-accent) h s l / 0.18);
@@ -150,12 +127,10 @@
     font-weight: var(--font-weight-semibold);
 }
 
-/* The one icon in color: a Triaged folder's has none here, unlike in the explorer, so that the choice stands out */
 #moveToFolder .controls:has(:checked) .folder-icon {
     color: var(--theme-accent);
 }
 
-/* At the row's end. Not of a new folder's row, where a check beside the × would read as a pair of buttons */
 #moveToFolder :not(.pending) > .controls:has(:checked)::after {
     content: "✓" / "";
     color: var(--theme-accent);
@@ -163,8 +138,6 @@
     line-height: 1;
 }
 
-/* The Recent destinations: chips over the filter box, each the folder's name after the folders above it. The Changes chips
-   wrap so too */
 #moveToFolder .recents,
 #externalHistoryDialog .changes {
     display: flex;
@@ -184,15 +157,13 @@
     line-height: var(--line-height-text);
 }
 
-/* Cut first, down to its first letter. It shrinks by so much more than the name that the name does not lose the fraction of a
-   pixel that would cut it too */
 #moveToFolder .folders-above {
+    /* With a smaller factor the name shrinks by a fraction of a pixel too, and the browser cuts it with an ellipsis */
     flex-shrink: 100000;
     min-width: 1.5em;
     color: var(--theme-neutral-3);
 }
 
-/* Keeps the room the name takes once chosen, in semibold, so that a choice does not widen its chip and wrap the others anew */
 #moveToFolder .recents .name::after,
 #externalHistoryDialog .changes .name::after {
     content: attr(data-name) / "";
@@ -202,7 +173,6 @@
     font-weight: var(--font-weight-semibold);
 }
 
-/* Under a filter: the part of a name that matches, and the folders above a match that are none themselves */
 #moveToFolder mark {
     background: none;
     color: var(--theme-accent);
@@ -213,14 +183,12 @@
     color: var(--theme-neutral-3);
 }
 
-/* At the size of the names, its row little taller than theirs */
 #moveToFolder [type="text"] {
     padding: var(--space-1) var(--space-3);
     font-size: inherit;
     line-height: inherit;
 }
 
-/* As the filter box's. The browser's own gray is too faint on a field in the light theme */
 #moveToFolder [type="text"]::placeholder {
     color: var(--theme-neutral-3);
 }
@@ -232,13 +200,11 @@
     cursor: pointer;
 }
 
-/* Under the name that is refused, past the row's icon. It can quote a long one */
 #moveToFolder .pending > .error {
     margin-left: calc(var(--space-3) + var(--font-size-medium) + var(--list-control-gap));
     overflow-wrap: anywhere;
 }
 
-/* The chosen folder stands out from the folders above it, and from what is said while none is chosen */
 #moveToFolder output {
     color: var(--theme-neutral-3);
     line-height: var(--line-height-text);

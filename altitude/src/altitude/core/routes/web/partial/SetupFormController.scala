@@ -20,8 +20,6 @@ import altitude.core.routes.decorators.smallBody
 import altitude.core.routes.web.SessionController
 
 class SetupFormController extends BaseController:
-  // The Library name is not scrubbed: its rule (Repository.validName) normalizes and checks it, and a trim would hide the
-  // control characters at its ends that the rule refuses
   private val dataScrubber = DataScrubber(
     trim = List(
       Api.Field.Setup.ADMIN_EMAIL,
@@ -33,7 +31,6 @@ class SetupFormController extends BaseController:
     lower = List(Api.Field.Setup.ADMIN_EMAIL)
   )
 
-  /** The account rules' fields (`User.valid`), each with the setup form's field its error shows under */
   private val ACCOUNT_FIELDS = List(
     FieldConst.User.USERNAME -> Api.Field.Setup.ADMIN_USERNAME,
     FieldConst.User.NAME -> Api.Field.Setup.ADMIN_NAME,
@@ -65,7 +62,6 @@ class SetupFormController extends BaseController:
     logger.warn("Setup refused: the instance is set up already")
     cask.Response(data = C.Msg.Err.ALREADY_INITIALIZED, statusCode = 400)
 
-  // Anyone can post here, before Setup and after, and the body is read whole before the instance's state is asked
   @smallBody()
   @cask.route(Urls.Setup.submit.path, methods = Seq("post"))
   def htmxAdminSetup(using request: Request): Response[String] =
@@ -96,9 +92,6 @@ class SetupFormController extends BaseController:
           Api.Field.Setup.PASSWORD -> C.Msg.Err.PASSWORDS_DO_NOT_MATCH
         )
 
-    // The account rules (User.valid: the username rule, the name rule, the email address), checked here too so each error shows
-    // beside the others under its field rather than fail Setup; UserService.add applies them again. A field the request
-    // validator refused keeps that error.
     val userModel = User(email = email, username = username, name = name, accountType = AccountType.Admin)
     try User.valid(userModel): Unit
     catch
@@ -110,7 +103,6 @@ class SetupFormController extends BaseController:
             }
         }
 
-    // The Library's rules, likewise; initializeSystem applies the name's again
     val storage =
       try Some(App.altitude.service.repository.validStorage(fieldText(jsonIn, Api.Field.STORAGE), repositoryName))
       catch
@@ -124,9 +116,6 @@ class SetupFormController extends BaseController:
 
     if validationException.errors.nonEmpty then refused(validationException.errors.toMap)
     else
-      // The Library is recorded as the Admin's last active one when the redirect loads its page
-      // The flag is set once a Setup commits, so a submission racing one that has not yet is refused by the system row. That
-      // refusal means a Setup has committed: the flag is set here too, should this request come before the other's flag is.
       val (_, repo) =
         try
           App.altitude.service.system.initializeSystem(
@@ -140,7 +129,6 @@ class SetupFormController extends BaseController:
           case _: AlreadyInitializedException =>
             App.altitude.isInitialized = true
             return alreadyInitialized
-          // An Object store that failed its check, the one thing not known before
           case ex: ValidationException if ex.errors.contains(Api.Field.STORAGE) => return refused(ex.errors.toMap)
 
       val (token, expiresAt) = App.altitude.service.user.startSession(RequestContext.getAccount.persistedId)

@@ -1,30 +1,23 @@
 @import altitude.core.Environment
 
-@* `themed` pages follow the theme the nav's switch remembers; the setup page, with no nav and a palette of its own, does not *@
 @(themed: Boolean = true)
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
-@* Blocking, to declare the theme before the first paint. The key is `Const.localStore.theme` *@
+@* Not deferred: the page would first paint without the remembered theme *@
 @if(themed) {
 <script src="/static/js/theme-boot.js" data-key="theme"></script>
 }
 <link rel="stylesheet" href="@altitude.core.Assets.appCss">
 <link rel="stylesheet" href="/static/css/font-awesome.min.css">
-<!-- defaultTimeout and noSwap keep htmx 2's behavior: no timeout (htmx 4 aborts after 60 s) for long actions such as
-     purging the recycle bin, and no swap of 4xx/5xx bodies, which JS listeners report by snackbar. No settle: it would copy each old element's
-     attributes onto the new one with its ID after Alpine has initialized it, undoing what Alpine set (the Edit panel's
-     tabs share IDs from one asset to the next). reconnectCodes is hx-ws's default list plus 1000: the close of a
-     hidden tab's socket has that code, and can arrive after the tab's return. -->
+@* By default htmx 4 aborts a request after 60 s, too soon for a large purge, and swaps error pages into the target. *@
+@* Its settle step copies an old element's attributes onto the new one of the same ID, undoing what Alpine set there. *@
+@* By default hx-ws does not reconnect after code 1000, which a hidden tab's socket may report only once the tab is back. *@
 <meta name="htmx-config" content='{"defaultTimeout": 0, "noSwap": [204, 304, "4xx", "5xx"], "defaultSettleDelay": 0, "ws": {"reconnectCodes": [1000, 1001, 1005, 1006, 1011, 1012, 1013, 1014]}}'>
-@* htmx alone is not deferred: run during parsing, it starts on DOMContentLoaded, after every deferred script (its
-   extensions) and module has run; deferred, it would start before them *@
+@* Not deferred: htmx would then start before its deferred extensions and the modules have run *@
 <script src="/static/js/lib/htmx.min.js"></script>
 <script type="module" src="/static/js/global.js"></script>
-@* Dev only: the design tweaks panel (the vendored tokentweak, configured by js/design-tweaks.js). The boot script adopts
-   the stored tweaks' stylesheet before the first paint, so a page never flashes the untweaked look; its `data-key` is
-   `Const.localStore.designTweaks`. Both tags are commented out, so no page loads the panel; uncomment them to enable it. *@
 @if(Environment.isDev) {
 @*<script src="/static/js/lib/tokentweak-boot.js" data-key="designTweaks"></script>*@
 @*<script type="module" src="/static/js/design-tweaks.js"></script>*@

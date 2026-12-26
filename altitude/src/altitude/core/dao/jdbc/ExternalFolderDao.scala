@@ -29,16 +29,13 @@ abstract class ExternalFolderDao(override val config: Config)
 
   private val F = FieldConst.ExternalFolder
 
-  // Two tables of what the scans keep of an External folder beside its row, which are written through it alone
   private val CLOSED = "external_closed_directory"
   private val D = FieldConst.ExternalClosedDirectory
   private val REMOVALS = "external_removal"
   private val R = FieldConst.ExternalRemoval
 
-  // Its top folder has the name
   override protected def nameSql: String =
     s"(SELECT f.${FieldConst.Folder.NAME} FROM folder f WHERE f.${FieldConst.ID} = d.${F.FOLDER_ID})"
-  // `removed_at` is set exactly while `is_removed` is, by a CHECK
   override protected def removedAtSql: String = s"d.${F.REMOVED_AT}"
   override protected def isPurgedSql: String = s"d.${F.IS_PURGED}"
 
@@ -126,7 +123,6 @@ abstract class ExternalFolderDao(override val config: Config)
     val sql = s"SELECT d.${FieldConst.ID} FROM $tableName d WHERE $isClearedSql AND d.${FieldConst.ID} = ?"
     manyBySqlQuery(sql, List(repositoryId, nativeUtcTimestamp(latestEnded.atOffset(ZoneOffset.UTC)), id)).nonEmpty
 
-  // Of the row `d`, by `asset_external` and `import_06`: the context repository and the latest end are its parameters
   private def isClearedSql: String = s"""
          d.${FieldConst.REPO_ID} = ?
      AND d.${F.IS_REMOVED} = TRUE
@@ -138,7 +134,6 @@ abstract class ExternalFolderDao(override val config: Config)
               AND i.${FieldConst.Import.CLOSED_AT} IS NULL)
   """
 
-  // The right-hand sides read the row as it is before this update, so the path compared is the one it had
   override def update(externalFolder: ExternalFolder): Int =
     val sql = s"""
       UPDATE $tableName
@@ -205,7 +200,6 @@ abstract class ExternalFolderDao(override val config: Config)
 
     updateByBySql(sql, List(path, id, repositoryId))
 
-  // By `external_closed_directory_01`
   override def closedDirectories(id: String): List[ClosedDirectory] =
     import dialect.*
     val rows =
@@ -226,7 +220,6 @@ abstract class ExternalFolderDao(override val config: Config)
         one => List(repositoryId, id, one.relPath, one.look, nativeUtcTimestamp(one.foundAt.atOffset(ZoneOffset.UTC))))
     ): Unit
 
-  // By `external_removal_01`. They are few: one a scan at most, and none older than a day once another is added
   override def removalsSince(id: String, since: OffsetDateTime): Removals =
     import dialect.*
     val rows = ExternalRemovalRow.select.filter(row => row.repositoryId === repositoryId && row.externalFolderId === id)

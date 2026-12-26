@@ -37,7 +37,6 @@
   grid-column: 2;
 }
 
-/* The day counts only in a weekly schedule, and the time in any but Off */
 #backupForm:not(:has(option[value="weekly"]:checked)) .weekday,
 #backupForm:has(option[value="off"]:checked) .time {
   display: none;

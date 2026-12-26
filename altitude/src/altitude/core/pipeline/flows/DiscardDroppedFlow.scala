@@ -15,17 +15,12 @@ import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
 import altitude.core.pipeline.PipelineUtils.withContext
 
-/**
- * A dropped asset leaves nothing behind. Its staged file, if it has one, is deleted and whatever its import wrote is undone
- * (`PurgeService.discardImport`), so the same file can be imported again at once.
- */
 object DiscardDroppedFlow:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   def apply(app: Altitude): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     given ExecutionContext = app.importDispatcher
     Flow[TDataAssetOrInvalidWithContext].mapAsync(1) {
-      // Not under the guard, which would report the discard's failure in place of the drop's cause
       case dropped @ (Right(invalid), ctx) =>
         Future {
           withContext(ctx) {
@@ -35,7 +30,6 @@ object DiscardDroppedFlow:
               val hasFailedUpload = invalid.cause.failure.isInstanceOf[ObjectStoreException]
               app.service.purge.discardImport(invalid.payload, mayStillArrive = hasFailedUpload)
             catch
-              // The drop is still reported with its own cause, and the next startup's prune discards what is left
               case NonFatal(e) => logger.error(s"Discarding the dropped import of ${invalid.payload.fileName} failed", e)
           }
           dropped

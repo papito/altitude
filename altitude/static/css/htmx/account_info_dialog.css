@@ -1,11 +1,8 @@
-/* The account info popover, right-aligned below the nav's account trigger and banded in the account type's color. Its lists
-   share one label column (subgrid), so the values line up across sections */
 #popoverDialog:has(#accountInfo) {
   position-area: bottom span-left;
   border-top: var(--border-band) var(--account-type-color);
 }
 
-/* Its body, padded on its own, has the width of the account info; its band (core.css) is outside the grid, edge to edge */
 #accountInfo {
   width: calc(var(--account-info-width) + 2 * var(--modal-content-padding));
   max-width: 100%;
@@ -34,7 +31,6 @@
   gap: var(--space-6);
 }
 
-/* As large as an account card's avatar */
 #accountInfo .avatar {
   font-size: 2.5em;
   color: var(--account-type-color);
@@ -56,7 +52,6 @@
   border-top: var(--border-hairline) var(--popover-border-color);
 }
 
-/* In the small caps of a dialog's labels */
 #accountInfo h3 {
   grid-column: 1 / -1;
   margin: 0;
@@ -96,7 +91,6 @@
   color: var(--theme-neutral-3);
 }
 
-/* The Permissions held in the page's Library, as the Add User form's checked chips */
 #accountInfo .permission-chips {
   display: flex;
   flex-wrap: wrap;

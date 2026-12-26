@@ -30,44 +30,24 @@ object SqliteSearchDialect extends SearchDialect:
 
   import dialect.*
 
-  // The stored text is already the camera's wall-clock time: no modifier
   override val dayWrapper: (String, String) = ("date(", ")")
 
-  /**
-   * `search_document_fts`'s `rowid` is the document's declared `id`, which is not in the row class (PostgreSQL's table has no
-   * such column), so it is named directly: in the enclosing subquery it resolves to `search_document`'s.
-   *
-   * The term's words are letters and digits only, so they are safe to join into one quoted FTS5 phrase; a trailing `*` makes the
-   * last word a prefix, and a term's readings are joined by `OR` (`"mc donald" * OR "mcdonald" *`).
-   */
   override def textMatch(document: SearchDocumentRow[Expr], term: SearchTerm): Expr[Boolean] =
     val ftsQuery = term.variants.map(_.mkString("\"", " ", "\"") + (if term.isPhrase then "" else " *")).mkString(" OR ")
     Expr[Boolean](implicit ctx => sql"id IN (SELECT rowid FROM search_document_fts WHERE search_document_fts MATCH $ftsQuery)")
 
-  /**
-   * A sort term SQLite can match against an index tempts its planner away from the grouping day index, which then has to sort
-   * every matching row; the unary plus keeps any term but the grouping date from being matched. A Location or Sequence grouping
-   * has no such index, so every sort term of one gets the plus.
-   */
+  // Without the unary plus SQLite can choose an index on this term over the day index, and then has to sort every match
   override def secondarySort(column: Expr[?], sort: SearchSort, grouping: SearchGrouping): Expr[?] =
     if grouping.by.dateField.contains(sort.field) then column else Expr[Any](implicit ctx => sql"+$column")
 
-  // NOT IN over a CTE builds an index of the set once; NOT EXISTS would scan the CTE, which has no index, for every asset
+  // SQLite indexes the set of a `NOT IN` once; for a `NOT EXISTS` it would scan the CTE, which has no index, for every asset
   override def excludes(assetId: Expr[String], relation: String): Expr[Boolean] =
     Expr[Boolean](implicit ctx => sql"($assetId NOT IN (SELECT asset_id FROM ${SqlStr.raw(relation)}))")
 
-  // The primary is looked for as each match is read, so the test of the name spares all but the hidden ones that
   override def standsForItself(primaryId: Expr[Option[String]], isFound: Expr[Boolean]): Expr[Boolean] =
+    // SQLite looks for the primary as it reads each match; the NULL test avoids that for a match that names none
     primaryId.isEmpty || !isFound
 
-  /**
-   * `vector_full_scan` is sqlite-vector's exact scan of every repository's SigLIP 2 embeddings in `asset`, yielding rowid and
-   * cosine distance (rows without an embedding are absent). The matching assets join this `scanned` CTE by rowid, so the search's
-   * filters, cutoff, order and limit apply to the scan's output. The column is registered with the extension on every new
-   * connection (`TransactionManager.setUpSqliteConnection`). SQLite has no vector index, so the scan reads every embedding
-   * whatever the filters leave. `MATERIALIZED` has it run once: as the inner loop of the join, which stale statistics can make
-   * the planner choose, it would read every embedding again for each matching asset.
-   */
   override def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows =
     val rowid = SearchQueries.assetColumn(matching, "rowid")
     val scannedAssets =
@@ -84,6 +64,7 @@ object SqliteSearchDialect extends SearchDialect:
     val vector = scalasql.Bytes(SqliteOverrides.vectorBytes(ranking.embedding.values))
     RankedRows(
       rows = nearest,
+      // Without `MATERIALIZED` SQLite can make the scan the inner loop of the join, and read every embedding again for each asset
       sources = Seq(sql"""scanned (asset_rowid, distance) AS MATERIALIZED (
         SELECT rowid, distance FROM vector_full_scan('asset', '${SqlStr.raw(SceneModel.Siglip2.column)}', $vector))""")
     )
@@ -91,20 +72,16 @@ object SqliteSearchDialect extends SearchDialect:
   override def pathKey(categorySort: Expr[?], locationSort: Expr[?]): Expr[String] =
     Expr[String](implicit ctx => sql"(COALESCE(hex($categorySort), '') || hex($locationSort))")
 
-  // SQLite orders NULL before every value
   override def nullsFirst(direction: SortDirection): Boolean = direction == SortDirection.ASC
 
-  // Each is stored as text, read as it is
   override protected def readsTimestampAs(field: String, value: SortValue): Boolean = value.isInstanceOf[SortValue.Text]
 
-  /** Timestamps stay in their stored text form so a cursor compares them exactly as the column stores them */
   override val sortValueMapper: TypeMapper[SortValue] = new TypeMapper[SortValue]:
     def jdbcType: JDBCType = JDBCType.OTHER
 
     def get(r: ResultSet, idx: Int): SortValue = r.getObject(idx) match
       case null => SortValue.Null
       case text: String => SortValue.Text(text)
-      // A similarity; every other number a search sorts by is whole
       case real: java.lang.Double => SortValue.Real(real)
       case number: java.lang.Number => SortValue.Num(number.longValue)
       case bytes: Array[Byte] => SortValue.Bytes(bytes)
@@ -115,7 +92,6 @@ object SqliteSearchDialect extends SearchDialect:
       case SortValue.Num(number) => r.setLong(idx, number)
       case SortValue.Real(number) => r.setDouble(idx, number)
       case SortValue.Bytes(bytes) => r.setBytes(idx, bytes)
-      // A SQLite cursor never carries a typed timestamp (the engine hands them back as text), but bind one as stored anyway
       case SortValue.LocalTimestamp(dateTime) => r.setString(idx, dateTime.format(SqliteOverrides.DATETIME_FORMATTER))
       case SortValue.UtcInstant(instant) =>
         r.setString(idx, instant.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime.format(SqliteOverrides.DATETIME_FORMATTER))

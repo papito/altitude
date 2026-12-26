@@ -13,7 +13,6 @@ import {
     showCurationStage,
 } from "../helpers.mjs"
 
-// The hash of the curate-sequence.md this was written from: the build fails once that file changes
 export const proseHash = "6918d3c936fa"
 
 export const view = "?view=triage"

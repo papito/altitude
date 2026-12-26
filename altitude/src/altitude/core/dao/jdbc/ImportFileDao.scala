@@ -49,7 +49,6 @@ abstract class ImportFileDao(override val config: Config) extends BaseDao[Import
   override protected val sortKeyColumns: Map[String, String] =
     Map(FieldConst.ImportFile.REL_PATH -> FieldConst.ImportFile.REL_PATH_SORT)
 
-  // With its outcome and reason: pending, or failed before it got to the pipeline
   override def add(file: ImportFile): ImportFile =
     val sql = s"""
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.ImportFile.IMPORT_ID},
@@ -86,7 +85,6 @@ abstract class ImportFileDao(override val config: Config) extends BaseDao[Import
 
     manyBySqlQuery(sql, List(repositoryId, importId) ++ outcome.map(_.dbValue) :+ limit).map(makeModel)
 
-  // Reads only the files of that outcome, by `import_file_01`
   override def havingReason(importIds: Set[String], outcome: ImportOutcome, reason: String): Set[String] =
     if importIds.isEmpty then return Set.empty
 
@@ -103,7 +101,6 @@ abstract class ImportFileDao(override val config: Config) extends BaseDao[Import
       .map(_(FieldConst.ImportFile.IMPORT_ID).asInstanceOf[String])
       .toSet
 
-  // Only a pending file takes an outcome, so of two writers settling one file the second changes nothing
   override def settle(fileId: String, outcome: ImportOutcome, reason: Option[String], assetId: Option[String]): Int =
     val sql = s"""
       UPDATE $tableName
@@ -117,7 +114,6 @@ abstract class ImportFileDao(override val config: Config) extends BaseDao[Import
 
     updateByBySql(sql, List(outcome.dbValue, reason.orNull, assetId.orNull, fileId, repositoryId, ImportOutcome.Pending.dbValue))
 
-  // Reaches the pending files through the few Imports in progress, by `import_file_01`
   override def failPending(reason: String): Int =
     val sql = s"""
       UPDATE $tableName

@@ -1,7 +1,3 @@
-@* A menu of actions rendered by the server, the markup `buildContextMenuCtrl` (js/common/context-menu-markup.js) builds on
-   the client. The trigger is named as an anchor after its ID, so a popover dialog its actions request opens below it.
-   `label` names a trigger that shows ⋯ alone. One that shows what it opens in words takes no `label`, `triggerClass`
-   is that of the button it looks like, and `title` shows its words where a narrow pane hides them. `align` "center" centers the panel under its trigger. *@
 @(triggerId: String, panelId: String, label: String = "", title: String = "", triggerClass: String = "menu-trigger", align: Option[String] = None)(trigger: Html)(actions: Html)
 
 <div class="menu-ctrl" x-data="contextMenu" x-on:focusout="handleFocusOut"@for(a <- align){ data-menu-align="@a"}>

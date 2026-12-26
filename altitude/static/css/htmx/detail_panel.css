@@ -1,4 +1,3 @@
-/* The Detail panel's People, Fields and Details sections */
 .detail-panel {
     display: grid;
     row-gap: var(--space-8);
@@ -19,7 +18,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* Tighter than the explorer's list rows; a row is tinted on hover as a menu option is */
 .detail-panel .people {
     margin: 0;
     padding: 0;
@@ -68,7 +66,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* The Fields: the host of the forms wears `.search-panel` for the rules of a combobox and its box, but draws no panel */
 #detailPanelFields .search-panel {
     display: grid;
     row-gap: var(--space-6);
@@ -112,7 +109,6 @@
     cursor: pointer;
 }
 
-/* A pointer makes no option of a field that takes any text the active one, as Enter would then save it */
 #detailPanelFields .listbox [role="option"]:hover {
     background: hsl(from var(--theme-neutral-4) h s l / 0.08);
 }
@@ -125,14 +121,12 @@
     border-color: var(--error-color);
 }
 
-/* The buttons that save or drop what is typed */
 #detailPanelFields div.typed-only {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-3);
 }
 
-/* `.small` removes the variant's fill */
 #detailPanelFields .typed-only .primary {
     --button-fill: var(--theme-accent);
 }
@@ -145,7 +139,6 @@
     flex: 1;
 }
 
-/* A field's name can be as long as a sentence, and a text has line breaks */
 #detailPanelFields .detail-rows {
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
 }
@@ -154,7 +147,6 @@
     white-space: pre-line;
 }
 
-/* Values wrap anywhere, since a file name can be one long word */
 .detail-panel .detail-rows {
     margin: 0;
     display: grid;
@@ -200,7 +192,6 @@
     cursor: pointer;
 }
 
-/* A Preview is a square with the picture fitted into it, so covering a box of the picture's ratio shows the picture alone */
 .detail-panel .stack-primary img {
     width: min(100%, var(--detail-stack-primary-height) * var(--shown-width) / var(--shown-height));
     aspect-ratio: var(--shown-width) / var(--shown-height);
@@ -214,7 +205,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* Where the Date Taken came from */
 .detail-panel .source {
     color: var(--theme-neutral-3);
 }
@@ -240,8 +230,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* A key legend: Asset detail's bar, and the Edit panel's under its scrolling content. Entries are spaced rather than
-   punctuated so one can drop out (fullscreen) */
 .panel-keys {
     padding: var(--space-2) var(--panel-padding);
     border-top: var(--border-hairline) var(--panel-border-color);
@@ -270,8 +258,6 @@
     font-size: var(--font-size-small);
 }
 
-/* A selected row's actions, shown by the row's own state so no script toggles them. A container, so the buttons answer
-   to the panel's width */
 .detail-panel .people .face-actions {
     display: none;
     container-type: inline-size;
@@ -288,13 +274,10 @@
     gap: var(--space-3);
 }
 
-/* The destructive Remove apart, on the right */
 .detail-panel .people .face-buttons .warning {
     margin-inline-start: auto;
 }
 
-/* Stack rather than let Remove wrap alone. The width is literal (a container query takes no custom property): what the
-   three need at Remove's longer label */
 @container (width < 17.6rem) {
     .detail-panel .people .face-buttons > * {
         flex-basis: 100%;
@@ -302,7 +285,6 @@
     }
 }
 
-/* Wraps only where the container query below moves the switch to its own line */
 .detail-panel .people .face-combobox {
     display: flex;
     flex-wrap: wrap;
@@ -318,8 +300,6 @@
     font-size: var(--font-size-small);
 }
 
-/* The switch moves above the input, so the listbox opening under it never covers the switch. Literal width: the switch,
-   its label and the X beside a dozen-character input */
 @container (width < 20rem) {
     .detail-panel .people .face-combobox .face-only {
         order: -1;
@@ -349,7 +329,6 @@
     color: var(--theme-neutral-4);
 }
 
-/* A manual top-layer popover, so the panel's scrolling never clips it; the component sets its anchor per row */
 .face-listbox {
     margin: 0;
     padding: var(--space-2);
@@ -405,7 +384,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* The active option, which Enter picks */
 .face-listbox [role="option"][aria-selected="true"] {
     background: hsl(from var(--theme-neutral-4) h s l / 0.08);
 }
@@ -428,7 +406,6 @@
     color: var(--theme-neutral-3);
 }
 
-/* What a pick does, after the name */
 .face-listbox .suffix {
     color: var(--theme-neutral-3);
 }

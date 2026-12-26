@@ -3,11 +3,6 @@ import { isUnavailable } from "../common/external-row.js"
 import { cellsOf, loadedThumbnails } from "./cells.js"
 import { keepingGridViewport } from "./page-window.js"
 
-/**
- * FOLDER PATHS
- */
-
-// Record the destination before the next tree read resolves the path.
 export function setFolderOf(assetIds, folderId) {
     for (const assetId of assetIds) {
         for (const cellEl of cellsOf(assetId)) {
@@ -16,12 +11,10 @@ export function setFolderOf(assetIds, folderId) {
     }
 }
 
-/** Use the latest tree. Cells whose folder is absent keep their previous path. */
 export function showFolderPaths(tree) {
     const folders = foldersOf(tree)
     writeScopeEyes(folders)
 
-    // A path row can change the height of a cell above the viewport.
     keepingGridViewport(document.getElementById("assets"), () => {
         for (const thumbnailEl of loadedThumbnails()) {
             const cellEl = thumbnailEl.closest(".cell")
@@ -36,7 +29,6 @@ export function showFolderPaths(tree) {
     })
 }
 
-/** The root has an empty path. Descendants inherit the status of their top External folder. */
 export function foldersOf(tree) {
     const folders = new Map()
 
@@ -52,16 +44,13 @@ export function foldersOf(tree) {
     return folders
 }
 
-// Match includes/folder_path_row so the separator stays with the name when ancestors are clipped.
 function writeRow(rowEl, { path }) {
     const label = path.join(Const.pathSeparator)
     const ancestors = path.slice(0, -1).join(Const.pathSeparator)
     const ancestorsEl = rowEl.querySelector(".ancestors")
 
-    // The names above are compared too: a folder's own name can hold the separator
     if (rowEl.title === label && ancestorsEl.textContent === ancestors) return
 
-    // As text, since a name can hold markup
     rowEl.title = label
     rowEl.querySelector(".spoken").textContent = label
     ancestorsEl.textContent = ancestors
@@ -69,7 +58,6 @@ function writeRow(rowEl, { path }) {
     rowEl.hidden = path.length === 0
 }
 
-// Match UnreadableOriginals. The tree knows directory status only, so keep a missing file marked.
 function writeEyes(cellEl, { isAway }) {
     const isGone = Boolean(cellEl.dataset.isOriginalGone)
 

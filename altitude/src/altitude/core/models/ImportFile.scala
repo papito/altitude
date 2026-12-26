@@ -4,7 +4,6 @@ import java.time.LocalDateTime
 
 import altitude.core.Const
 
-/** What became of an Import file. Persist `dbValue`, never the enum name; it also names the Import's counter of the outcome. */
 enum ImportOutcome(val dbValue: String, val label: String):
   case Pending extends ImportOutcome("pending", "pending")
   case Imported extends ImportOutcome("imported", "imported")
@@ -13,17 +12,11 @@ enum ImportOutcome(val dbValue: String, val label: String):
   case Failed extends ImportOutcome("failed", "failed")
 
 object ImportOutcome:
-  /** The outcomes a file settles with, in the order the Import history shows them */
   val settled: List[ImportOutcome] = List(Imported, Duplicate, Unsupported, Failed)
 
   def fromDbValue(value: String): ImportOutcome =
     values.find(_.dbValue == value).getOrElse(throw IllegalArgumentException(s"Unknown Import outcome: $value"))
 
-/**
- * One file of an Import with its outcome. `relPath` is its path as delivered (its name for an upload of files). `reason` explains
- * the outcome where there is something to say. `assetId` is the asset an imported file became, or the one a duplicate matches,
- * until that asset is purged.
- */
 case class ImportFile(
     id: Option[String] = None,
     importId: String,

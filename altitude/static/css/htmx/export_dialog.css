@@ -34,7 +34,6 @@
   border-color: var(--popover-border-color);
 }
 
-/* Narrower than the dialog's whole width */
 @media (width < 36rem) {
   #exportAssets .choice-cards {
     grid-auto-flow: row;
@@ -54,7 +53,6 @@
   margin-top: var(--space-3);
 }
 
-/* A folder's name can be long with nowhere to break */
 #exportAssets .saves-as {
   overflow-wrap: anywhere;
 }

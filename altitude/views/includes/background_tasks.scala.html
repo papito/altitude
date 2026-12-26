@@ -1,15 +1,10 @@
 @()
 
-@* The Background tasks' line in the footer and the panel it opens, worded by js/stores/background-tasks.js *@
-
-@* The text beside it says the same to screen readers *@
 @bar = {
 <span class="bar" aria-hidden="true"><span :class="{ unmeasured: !$store.backgroundTasks.shareOf(task) }" :style="{ width: $store.backgroundTasks.shareOf(task) }"></span></span>
 }
 
 <div class="background-tasks" hidden :hidden="$store.backgroundTasks.isIdle">
-    @* Named by the panel's title and its own text, without the progress: a screen reader may read out each change of a focused
-       button's name *@
     <button type="button"
             id="backgroundTasksLine"
             popovertarget="backgroundTasksPanel"
@@ -18,6 +13,7 @@
             <span :class="task.state">
                 <span class="name" x-text="$store.backgroundTasks.nameOf(task)" :title="$store.backgroundTasks.nameOf(task)"></span>
                 @bar
+                @* A screen reader may read out each change of a focused button's name, which this text is part of *@
                 <span class="progress" aria-hidden="true" x-text="$store.backgroundTasks.lineProgressOf(task)"></span>
                 <span class="others" x-show="$store.backgroundTasks.othersLabel" x-text="$store.backgroundTasks.othersLabel"></span>
                 <span class="failures"

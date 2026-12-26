@@ -3,12 +3,6 @@ package altitude.core.models
 import altitude.core.{ Const => C }
 import altitude.core.FieldConst
 
-/**
- * Where a Library keeps its files, chosen as it is created and fixed after that
- *
- * @param name
- *   What people see, and what a form sends: no Object store of the config may be called [[ThisServer]]'s
- */
 enum Storage(val name: String):
   case ThisServer extends Storage(C.UI.THIS_SERVER)
   case OnObjectStore(objectStore: String) extends Storage(objectStore)
@@ -22,7 +16,6 @@ enum Storage(val name: String):
     case OnObjectStore(objectStore) => Map(FieldConst.Repository.OBJECT_STORE -> objectStore)
 
 object Storage:
-  /** The Storage as a Library's row has it, or None where the row names none */
   def of(fileStoreType: String, fileStoreConfig: Map[String, String]): Option[Storage] =
     fileStoreType match
       case C.StorageEngineName.FS => Some(ThisServer)

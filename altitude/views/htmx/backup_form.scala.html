@@ -10,8 +10,6 @@
 @import java.time.format.TextStyle
 @import java.util.Locale
 
-@* The Backup page's form, over the saved values, or over the submitted ones with their errors. The weekday and the time are
-   always sent, and hidden by the schedule chosen in CSS alone (css/htmx/backup_form.css). *@
 @(entered: BackupSpec, serverZone: String, errors: Map[String, String] = Map.empty)
 
 @F = @{ FieldConst.Backup }

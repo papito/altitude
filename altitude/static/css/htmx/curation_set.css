@@ -1,5 +1,3 @@
-/* A Curation set: the Bundle rail in a column that scrolls by itself, and to its right the stage above the face strip and the
-   footer */
 #curationSetView {
   display: grid;
   grid-template-columns: var(--curation-rail-width) minmax(0, 1fr);
@@ -15,7 +13,6 @@
   border-right: var(--border-hairline) var(--panel-border-color);
 }
 
-/* A Bundle in the rail, the Contenders too */
 .curation-bundle {
   display: grid;
   row-gap: var(--space-4);
@@ -35,7 +32,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* Beside the name while the Bundle holds a Pick */
 .curation-bundle h3 .fa-check-circle {
   color: var(--success-color);
 }
@@ -67,7 +63,6 @@
   column-gap: var(--space-4);
 }
 
-/* A frame's Preview, a button that focuses it, in the rail and atop its face strip column */
 .curation-preview {
   position: relative;
   width: var(--curation-preview-size);
@@ -138,7 +133,6 @@
   list-style: none;
 }
 
-/* A frame's problem, the sole Contender's marker (.sole), or on a pane's tag that it is kept (.keep) */
 .curation-chip {
   padding: var(--chip-padding);
   color: var(--warning-color);
@@ -153,7 +147,6 @@
   border-color: var(--success-color);
 }
 
-/* The stage, the face strip and the footer */
 #curationCompare {
   container: curation-compare / inline-size;
   display: flex;
@@ -161,8 +154,6 @@
   min-height: 0;
 }
 
-/* One pane or two, sharing the width, and the rows too, so that both photos keep one height: the pane, the Histogram strip and
-   the caption. A hidden strip leaves its row empty, so the rows are set apart by margins, not by a gap */
 #curationStage {
   flex: 1 1 min(28rem, 62cqh);
   display: grid;
@@ -195,12 +186,10 @@
   border-radius: var(--radius);
 }
 
-/* Both panes carry the edge, so the images stay the same height as it moves to the focused frame */
 #curationStage .pane.focused {
   border-bottom-color: var(--theme-accent);
 }
 
-/* The zoom's transform works from the image's top left corner */
 #curationStage img {
   display: block;
   width: 100%;
@@ -209,11 +198,6 @@
   transform-origin: 0 0;
 }
 
-/* The Clipping blink's canvas, laid out as the image is: its bitmap is the sampled size, so under `contain` it lies over the
-   picture pixel for pixel, and `applyZoom` gives it the image's transform. The script reads the mask colors from computed `color`
-   (blown) and `border-color` (crushed), since a custom property comes back unresolved and these resolve `light-dark()`;
-   `border-style` stays none, so nothing paints, and the dark pane takes the dark side. `steps(1)` holds each half second's
-   starting opacity, so the marks flash rather than fade. No display here: `hidden` hides it */
 #curationStage .clipping {
   position: absolute;
   inset: 0;
@@ -222,6 +206,7 @@
   object-fit: contain;
   transform-origin: 0 0;
   pointer-events: none;
+  /* Read by a script: a custom property would come back with its `light-dark()` unresolved */
   color: var(--error-color);
   border-color: var(--info-color);
   color-scheme: dark;
@@ -234,14 +219,12 @@
   }
 }
 
-/* The marks hold steady instead of flashing */
 @media (prefers-reduced-motion: reduce) {
   #curationStage .clipping {
     animation: none;
   }
 }
 
-/* A pane hides its image until a new frame has loaded. The spinner waits a moment, so a cached frame does not flash it */
 #curationStage .pane.loading img {
   visibility: hidden;
 }
@@ -255,8 +238,6 @@
   transition: visibility 0s 150ms;
 }
 
-/* The frame's chips over the pane's corner, painted above the spinner and a zoomed image by DOM order. The pane is dark in either
-   theme, so the tag takes the dark side of every token */
 #curationStage .pane-tag {
   position: absolute;
   inset: var(--space-4) var(--space-4) auto;
@@ -277,9 +258,6 @@
   border-color: var(--success-color);
 }
 
-/* The Loupe, a square lens a third of the pane wide drawn with the original as its background; the pane clips it. Last in the
-   pane, so it paints above the image, spinner and tag with no z-index. The backdrop fills where the original's pixels do not
-   reach at the image's edges, so the pane's picture never shows through. No display here: `hidden` hides it */
 #curationStage .loupe {
   position: absolute;
   width: min(calc(100% / 3), var(--curation-loupe-max-size));
@@ -292,7 +270,6 @@
   color-scheme: dark;
 }
 
-/* The zoom level as a chip in the lens's bottom right corner */
 #curationStage .loupe::after {
   content: attr(data-level);
   position: absolute;
@@ -305,19 +282,14 @@
   border-radius: var(--chip-border-radius);
 }
 
-/* A pane loading a new frame shows no lens: the lens holds the frame before it until the Loupe redraws it on the new one's load,
-   so it would show the old frame's pixels under the new one's name and Histogram */
 #curationStage .pane.loading .loupe {
   visibility: hidden;
 }
 
-/* The lens stands in for the pointer, so the pointer never covers the detail */
 #curationStage .pane:has(> .loupe:not([hidden])) img {
   cursor: none;
 }
 
-/* The buttons wrap under the file name when it would get less than its flex basis. The length of the name does not matter, so the
-   layout stays the same from frame to frame */
 #curationStage figcaption {
   grid-row: 3;
   display: flex;
@@ -358,21 +330,16 @@
   }
 }
 
-/* A small action button's span is the label after its icon; here it is the label alone, or the keys */
 #curationStage .action-button.small > span {
   margin-left: 0;
 }
 
-/* A pressed button on the stage or a Bundle's header. The Histogram strip has its own matching rule in
-   includes/histogram.css */
 #curationStage button[aria-pressed="true"],
 .curation-bundle header button[aria-pressed="true"] {
   border-color: var(--success-color);
   color: var(--success-color);
 }
 
-/* The face strip: one row per Person and one column per frame. It shrinks, and scrolls, all the way before the stage gives any
-   of its height, or its photos would be left too short to compare */
 #curationFaces {
   flex: 0 999 auto;
   max-height: var(--curation-strip-max-height);
@@ -397,7 +364,6 @@
   background-color: hsl(from var(--theme-neutral-3) h s l / 0.2);
 }
 
-/* A column's Preview is the size of its crops */
 #curationFaces .curation-preview {
   display: block;
   width: var(--curation-crop-size);
@@ -440,7 +406,6 @@
   color: var(--theme-neutral-3);
 }
 
-/* The keep hint or Resolve, centered in the room beside the buttons, or in a row of its own where they do not fit */
 #curationCompare footer {
   flex: none;
   display: flex;
@@ -451,7 +416,6 @@
   border-top: var(--border-hairline) var(--panel-border-color);
 }
 
-/* Holds its line while empty, so a Pick does not shrink the panes mid-comparison */
 #curationCompare .note {
   flex-basis: 100%;
   min-height: 1lh;
@@ -460,7 +424,6 @@
   font-size: var(--font-size-small);
 }
 
-/* One cell, in which the keep hint and Resolve both hold their room */
 #curationCompare .resolve {
   flex: auto;
   display: grid;

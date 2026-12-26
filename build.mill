@@ -27,18 +27,11 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
 
   def mainClass: T[Option[String]] = Some("altitude.core.App")
 
-  /** The version of a build that is no release's */
   private val snapshotVersion = "0.1.0-SNAPSHOT"
 
-  /**
-   * The version a jar's manifest carries (`Implementation-Version`), and a native jar's name: `ALTITUDE_VERSION`, which the
-   * release workflow sets from its tag, or the snapshot's when it is unset or empty. An input, so the Mill daemon reads each
-   * call's value. Nothing that `compile` depends on reads it.
-   */
   def publishVersion: T[String] = Task.Input {
     Task.env.get("ALTITUDE_VERSION").map(_.trim).filter(_.nonEmpty) match {
       case None => snapshotVersion
-      // It is part of a file's name, so three numbers and at most a suffix of letters, digits and dots
       case Some(version) if version.matches("""\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?""") => version
       case Some(other) =>
         Task.fail(
@@ -56,24 +49,15 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     "-encoding", "UTF-8",
     "-unchecked",
     "-Wconf:msg=.*E198.*&src=.*/out/altitude/compileTwirl.dest/.*:s",
-    // A match that misses a case fails the build (E029): whatever maps a `DropCause.Kind` to a state names every kind. Not in
-    // the tests, where a match may name only the shape that it expects
     "-Wconf:id=E029&src=.*/altitude/src/.*:e",
-    // Java 21 is the floor the jar runs on: the compiler refuses an API newer than it, whatever JDK builds
     "-release", "21"
   )
 
   def javacOptions: Task.Simple[Seq[String]] = Seq("--release", "21")
 
-  // What Mill starts (run, runBackground, runMain) is a dev run and logs by logback-dev.xml. Mill also writes these arguments
-  // into the start script of `./mill altitude.assembly`'s jar, which is no supported artifact. The supported jars, the platform
-  // jars (platformJar) and the image's thin jars (dist), carry no start script and no flag: they are started by `java` and log
-  // by logback.xml, the prod configuration.
   def forkArgs: T[Seq[String]] = Task { super.forkArgs() ++ Seq("-Dlogback.configurationFile=logback-dev.xml") }
 
-  // ONNX Runtime's official builds send usage telemetry to Microsoft unless this variable is set before the native library
-  // initializes; nothing in the JVM can switch all of it off afterwards (OnnxEnvironment in SceneEmbedder.scala). Every JVM
-  // Mill forks gets it: run, runBackground and runMain here, and the test workers through the test module's forkEnv.
+  // Nothing in the JVM can switch all of ONNX Runtime's telemetry off once its native library has loaded
   private val onnxRuntimeTelemetryOff = Map("ORT_DISABLE_TELEMETRY" -> "1")
 
   def forkEnv: T[Map[String, String]] = Task { super.forkEnv() ++ onnxRuntimeTelemetryOff }
@@ -107,12 +91,10 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     mvn"org.xerial:sqlite-jdbc:3.51.2.0",
     mvn"com.zaxxer:HikariCP:7.1.0",
 
-    // The client of the Object stores. Without the HTTP client of its asynchronous API, which nothing here uses
     mvn"software.amazon.awssdk:s3:$awsSdkVersion".exclude("software.amazon.awssdk" -> "netty-nio-client"),
     mvn"software.amazon.awssdk:apache5-client:$awsSdkVersion",
 
-    // ICU's root collation behind SortKey, the stored order of every list of names: a new version can reorder names, and a
-    // stored key is then stale until a Migration writes it again (SortKey's scaladoc)
+    // A new version can sort names differently, which makes the stored sort keys stale until a Migration rewrites them
     mvn"com.ibm.icu:icu4j:79.1",
 
     mvn"com.drewnoakes:metadata-extractor:2.19.0",
@@ -123,12 +105,8 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     mvn"org.apache.pekko::pekko-actor-typed:$pekkoVersion",
     mvn"org.apache.pekko::pekko-stream-typed:$pekkoVersion",
 
-    // ONNX Runtime runs the Scene models (OnnxSceneEmbedder) and SigLIP 2's text tower (OnnxDescribeEmbedder). The CPU
-    // artifact bundles its natives for Linux x64 and aarch64, macOS and Windows in the one jar.
     mvn"com.microsoft.onnxruntime:onnxruntime:1.31.1",
 
-    // The file events of the External folders' directories (TreeWatch). On Linux and Windows it listens to the JDK's own watch
-    // service, and on macOS, where the JDK's polls, to FSEvents through JNA, which nothing else here uses.
     mvn"io.methvin:directory-watcher:0.19.1",
   )
 
@@ -137,12 +115,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     mvn"ch.qos.logback:logback-classic:1.5.14",
   )
 
-  /**
-   * A platform the native libraries are packaged for. `name` is bytedeco's classifier and a value of `ALTITUDE_PLATFORM`; the
-   * rest is where that platform's libraries are in ONNX Runtime's jar (`ai/onnxruntime/native/<folder>/`), in sqlite-jdbc's
-   * (`org/sqlite/native/<file>`), in the sqlite-vector resources (`sqlite-vector/<file>`) and in JNA's jar
-   * (`com/sun/jna/<folder>/`), for macOS alone: nothing loads JNA elsewhere.
-   */
   private case class NativePlatform(
       name: String,
       onnxRuntime: String,
@@ -151,21 +123,18 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       jna: Option[String] = None) {
     private val family = name.takeWhile(_ != '-')
 
-    /** Whether a file of a bytedeco jar is a shared library, by its name */
     def isSharedLibrary(file: String): Boolean = family match {
       case "linux" => file.matches("""lib.+\.so(\.\d+)*""")
       case "macosx" => file.matches("""lib.+\.dylib""")
       case _ => file.toLowerCase.endsWith(".dll")
     }
 
-    /** A versioned library's name without its version (`libavcodec.so.60` is `libavcodec.so`); None for any other, and on Windows */
     def unversioned(file: String): Option[String] = family match {
       case "linux" => """(lib.+\.so)(\.\d+)+""".r.unapplySeq(file).map(_.head)
       case "macosx" => """(lib.+?)(\.\d+)+\.dylib""".r.unapplySeq(file).map(_.head + ".dylib")
       case _ => None
     }
 
-    /** Whether a folder of libraries can hold links. One for Windows cannot: javacpp itself copies there */
     def hasLinks: Boolean = family != "windows"
   }
 
@@ -181,7 +150,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     NativePlatform("windows-x86_64", "win-x64", "Windows/x86_64/sqlitejdbc.dll", "windows-x86/vector.dll"),
   )
 
-  /** The build machine's platform. An Intel Mac has none: ONNX Runtime ships no natives for it, so Altitude runs there in Docker */
   private def detectPlatform(): String = {
     val os = sys.props("os.name").toLowerCase
     val arch = sys.props("os.arch").toLowerCase
@@ -204,7 +172,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     }
   }
 
-  // Compile, run and test take the build machine's natives, whatever ALTITUDE_PLATFORM says
   private val platform: String = detectPlatform()
 
   private val bytedecoPresets = Seq(
@@ -213,21 +180,15 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     "openblas" -> "0.3.26",
   )
 
-  /** The jars holding one platform's bytedeco native libraries: one per preset, and javacpp's own */
   private def bytedecoNativeDeps(platform: String): Seq[Dep] =
     bytedecoPresets.map { case (lib, ver) => mvn"org.bytedeco:$lib:$ver-$javacppVersion;classifier=$platform" } :+
       mvn"org.bytedeco:javacpp:$javacppVersion;classifier=$platform"
 
-  /** Whether a dependency jar is one of a platform's bytedeco native jars, by the classifier its name ends with */
   private def isNativeJarOf(platform: String)(jar: os.Path): Boolean = jar.last.endsWith(s"-$platform.jar")
 
-  // Each bytedeco preset is a Java stub jar plus a classifier jar holding the native libraries of one platform. The
-  // classifier attribute is what selects the natives: appending the platform to the version resolves nothing.
   private val bytedecoPresetLibs =
     bytedecoPresets.map { case (lib, ver) => mvn"org.bytedeco:$lib:$ver-$javacppVersion" } ++
       bytedecoNativeDeps(platform) ++ Seq(
-        // FFmpegFrameGrabber / FFmpegFrameRecorder and the Frame <-> Mat converters over the presets above; its other
-        // presets (cameras, OCR) are stubs we never call
         mvn"org.bytedeco:javacv:$javacppVersion".exclude(
           "org.bytedeco" -> "flycapture",
           "org.bytedeco" -> "libdc1394",
@@ -251,8 +212,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
 
   case class CssBundle(root: PathRef, name: String) derives upickle.default.ReadWriter
 
-  /** The application stylesheet: `app.css` with its imports inlined, under a content-hashed name the browser may cache
-    * forever. Vendored stylesheets are not imported and stay under /static/ */
   def cssBundle: T[CssBundle] = Task {
     val root = cssSources().path
     val css = inlineImports(root, root / "app.css") + "\n"
@@ -261,7 +220,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     CssBundle(PathRef(Task.dest), name)
   }
 
-  /** Lets templates link the hashed bundle without knowing its hash */
   def assetManifest: T[PathRef] = Task {
     os.write(
       Task.dest / "altitude" / "core" / "Assets.scala",
@@ -277,10 +235,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
 
   private val cssImport = """@import "([^"]+)";""".r
 
-  /** The stylesheet with each `@import "relative/path";` line replaced by the imported file's text, recursively and in
-    * order. Only that form, alone on its line, is an import: any other line starting with `@import` fails the build, as
-    * does a missing file, a file outside `root` (the build would not see it change), or an import cycle, so a typo
-    * cannot silently drop rules */
   private def inlineImports(root: os.Path, file: os.Path, chain: Seq[os.Path] = Nil): String = {
     if (!file.startsWith(root)) throw new Exception(s"Stylesheet outside $root: $file")
     if (chain.contains(file)) throw new Exception(s"Stylesheet import cycle: ${(chain :+ file).mkString(" -> ")}")
@@ -310,14 +264,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     super.resources() ++ Seq(PathRef(destDir), cssBundle().root)
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
-  // The Docker image's contents: thin jars, and the native libraries of one platform in a folder, so a start unpacks nothing
-  // and the image's root filesystem can be read-only. `distLib` is the same for every platform; `distNative` is one platform's.
-
-  /**
-   * The platform the packaging tasks take the native libraries of: `ALTITUDE_PLATFORM`, or the build machine's when it is unset
-   * or empty. An input, so the Mill daemon reads each call's value. Nothing that `compile` depends on reads it.
-   */
   private def targetPlatform: T[String] = Task.Input {
     Task.env.get("ALTITUDE_PLATFORM").map(_.trim).filter(_.nonEmpty) match {
       case None => platform
@@ -329,7 +275,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     }
   }
 
-  /** The bytedeco classifier jars of the target platform, resolved here: the module's own dependencies hold the build machine's */
   private def targetNativeJars: T[Seq[PathRef]] = Task {
     val wanted = bytedecoNativeDeps(targetPlatform())
     val jars = defaultResolver().classpath(wanted).filter(jar => isNativeJarOf(targetPlatform())(jar.path))
@@ -339,30 +284,19 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
 
   private def vectorExtensions: T[PathRef] = Task.Source(moduleDir / "resources" / "sqlite-vector")
 
-  // The dependency jars that carry native libraries for every platform: the start of the jar's file name, and the folder
-  // inside it that holds them. A new one needs more than its line here, and the build does not notice all of what is missing:
-  // **A dependency with native libraries** (docs/packaging.md)
   private val onnxRuntimeNatives = "onnxruntime-" -> "ai/onnxruntime/native/"
   private val sqliteJdbcNatives = "sqlite-jdbc-" -> "org/sqlite/native/"
   private val jnaNatives = "jna-" -> "com/sun/jna/"
   private val nativesInJars = Seq(onnxRuntimeNatives, sqliteJdbcNatives, jnaNatives)
 
-  // JNA has each system's library in a folder of its own beside its packages: `darwin-aarch64/`, where a package has no hyphen
   private val jnaPlatformEntry = """com/sun/jna/[^/]+-[^/]+/.*""".r
 
-  /** Which entries of a dependency jar are its native libraries and their folders; None for a jar that carries none */
   private def nativesIn(jar: os.Path): Option[String => Boolean] =
     nativesInJars.collectFirst {
       case `jnaNatives` if jar.last.startsWith(jnaNatives._1) => jnaPlatformEntry.matches(_: String)
       case (jarName, folder) if jar.last.startsWith(jarName) => (_: String).startsWith(folder)
     }
 
-  /**
-   * Where the target platform's libraries are among the dependency jars that carry every platform's: each jar, the folder of it
-   * that holds them, and which files directly in that folder they are. ONNX Runtime's are every file of the platform's folder,
-   * two libraries and a third on Windows (its debug symbols are in folders below); sqlite-jdbc's is the one library, and so is
-   * JNA's, where the platform has any use for it.
-   */
   private def dependencyNatives(target: NativePlatform, dependencies: Seq[os.Path])(using
       mill.api.TaskCtx): Seq[(os.Path, String, String => Boolean)] = {
     def jarOf(jarName: String): os.Path = {
@@ -378,14 +312,11 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     ) ++ target.jna.map(folder => (jarOf(jnaNatives._1), s"${jnaNatives._2}$folder/", everyFile))
   }
 
-  /** Where the image keeps `distNative`'s `native/`: the Dockerfile copies it there and sets `LD_LIBRARY_PATH` to it */
   private val imageNativeDir = "/app/native"
 
-  // A zip entry's time is a local time with no zone. One fixed time for every entry gives a jar the same bytes whenever and
-  // wherever it is written, so a rebuilt image reuses the layer of a jar whose content did not change.
+  // With the build's time in its entries, an unchanged jar would differ on each build and lose its Docker layer
   private val jarEntryTime = java.time.LocalDateTime.of(1980, 2, 1, 0, 0)
 
-  /** Writes a jar of the entries in their order; an entry with no content is a folder, its name ending in a slash */
   private def writeJar(jar: os.Path, entries: IterableOnce[(String, Option[() => java.io.InputStream])]): Unit = {
     val out = new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(java.nio.file.Files.newOutputStream(jar.toNIO)))
     try entries.iterator.foreach { case (name, content) =>
@@ -413,7 +344,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     finally zip.close()
   }
 
-  /** Copies out of a jar the files directly in a folder of it that `wanted` takes by name; a name already there fails the build */
   private def extractFrom(jar: os.Path, folder: String, into: os.Path)(wanted: String => Boolean): Seq[String] = {
     val zip = new java.util.zip.ZipFile(jar.toIO)
     try
@@ -421,7 +351,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
         val name = entry.getName.stripPrefix(folder)
         if (entry.isDirectory || !entry.getName.startsWith(folder) || name.contains("/") || !wanted(name)) None
         else {
-          // os.write refuses a name already there, so of two jars carrying one name neither silently wins
           os.write(into / name, zip.getInputStream(entry), createFolders = true)
           Some(name)
         }
@@ -431,15 +360,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
 
   private val nativeLibraryName = """(?i).+\.(so(\.\d+)*|dylib|jnilib|dll)""".r
 
-  /**
-   * `lib/` and `altitude.jar`, the image's classpath, with no native library in either: the same bytes whatever the target
-   * platform and the build machine, so an image for two architectures compiles and packages them once.
-   *
-   * `lib/` is the dependency jars without bytedeco's classifier jars, and with ONNX Runtime's, sqlite-jdbc's and JNA's jars
-   * rewritten without their natives (ONNX Runtime's macOS debug symbols among them). `altitude.jar` is the application's classes
-   * and resources without the sqlite-vector builds. `distNative` puts all of those in a folder. A dependency jar still holding a
-   * native library fails the build: it would be unpacked at runtime, for whatever platform the jar happens to carry.
-   */
   def distLib: T[PathRef] = Task {
     val lib = Task.dest / "lib"
     os.makeDir.all(lib)
@@ -470,7 +390,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
         "Dependency jars carry native libraries, which distLib must strip and distNative must put in native/ " +
           s"(see nativesInJars): ${natives.mkString(", ")}")
 
-    // The application's classes and resources, the first of a name winning as on a classpath, in name order
     val files = scala.collection.mutable.TreeMap.empty[String, Option[os.Path]]
     for {
       root <- localClasspath().map(_.path) if os.isDir(root)
@@ -493,24 +412,12 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     PathRef(Task.dest)
   }
 
-  /**
-   * `native/`, the target platform's native libraries in one flat folder, and `jvm-options`, the JVM flags that make every
-   * library load from it (`java @jvm-options`), naming the folder as the image has it. The image also sets `LD_LIBRARY_PATH`
-   * to the folder, since bytedeco's libraries name each other with no path of their own.
-   *
-   * The folder holds bytedeco's shared libraries (not its executables, headers or build files), ONNX Runtime's, sqlite-jdbc's,
-   * sqlite-vector's, and JNA's for macOS. It also holds what javacpp adds when it unpacks its jars and then loads through:
-   * OpenBLAS under the name its `openblas_nolapack` preset links against, and each versioned library under its name without the
-   * version, which is what `System.loadLibrary` looks for in `java.library.path`. They are links, or copies in a folder for
-   * Windows.
-   */
   def distNative: T[PathRef] = Task {
     val target = nativePlatforms.find(_.name == targetPlatform()).get
     val native = Task.dest / "native"
     os.makeDir.all(native)
 
     val bytedeco = targetNativeJars().map(_.path).flatMap { jar =>
-      // org/bytedeco/<preset>/<platform>/, the one folder of the jar's that holds libraries
       val folders = entryNamesOf(jar).filter(_.matches(s"org/bytedeco/[^/]+/${target.name}/"))
       val libraries = folders.flatMap(extractFrom(jar, _, native)(target.isSharedLibrary))
       if (libraries.isEmpty) Task.fail(s"No native library for ${target.name} in $jar")
@@ -520,13 +427,14 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     def alias(name: String, of: String): Unit =
       if (target.hasLinks) os.symlink(native / name, os.rel / of) else os.copy(native / of, native / name)
 
-    // javacpp's `openblas@.0#openblas_nolapack@.0`: the JNI library of openblas_nolapack names OpenBLAS by the second name
+    // The JNI library of javacpp's openblas_nolapack links OpenBLAS under this second name
     val renamed = bytedeco.filter(_.startsWith("libopenblas.")).map { openblas =>
       val name = openblas.replaceFirst("libopenblas", "libopenblas_nolapack")
       alias(name, openblas)
       name
     }
     for {
+      // System.loadLibrary finds a library only under its name without the version
       library <- bytedeco ++ renamed
       name <- target.unversioned(library) if !os.exists(native / name, followLinks = false)
     } alias(name, library)
@@ -540,18 +448,16 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       Task.dest / "jvm-options",
       Seq(
         s"-Djava.library.path=$imageNativeDir",
-        // Without it javacpp makes a cache folder in the home or temp folder, copies OpenBLAS there under its second name
-        // and loads the copy as well
+        // Otherwise javacpp copies OpenBLAS to a cache in the home or temp folder and loads it a second time
         "-Dorg.bytedeco.javacpp.cacheLibraries=false",
-        // Without it javacpp replaces a library in a writable native/ with a link to the system's copy, where one of the
-        // system folders its presets name holds one (libgcc_s on Linux arm64)
+        // Otherwise javacpp can replace a library in a writable native/ with a link to the system's copy
         "-Dorg.bytedeco.javacpp.canCreateSymbolicLink=false",
         s"-Donnxruntime.native.path=$imageNativeDir",
         s"-Dorg.sqlite.lib.path=$imageNativeDir",
         s"-Dorg.sqlite.lib.name=${sqliteJdbcFile.last}",
         s"-Daltitude.native.dir=$imageNativeDir",
       ).concat(
-        // Without the second, JNA makes a folder in the home folder to unpack into, whether or not it unpacks anything
+        // Without nounpack, JNA makes a folder in the home folder even when it unpacks nothing
         target.jna.toSeq.flatMap(_ => Seq(s"-Djna.boot.library.path=$imageNativeDir", "-Djna.nounpack=true"))
       ).mkString("", "\n", "\n")
     )
@@ -559,25 +465,12 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     PathRef(Task.dest)
   }
 
-  /** `distLib` and `distNative` together, as the image's `/app` holds them: `lib/`, `altitude.jar`, `native/`, `jvm-options` */
   def dist: T[PathRef] = Task {
     for (part <- Seq(distLib(), distNative()); item <- os.list(part.path))
       os.copy.into(item, Task.dest, followLinks = false)
     PathRef(Task.dest)
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
-  // The native jars: one fat jar per platform, started with `java -jar`, holding the natives of that platform alone. A start
-  // unpacks ONNX Runtime's, sqlite-jdbc's, sqlite-vector's and, on macOS, JNA's once into the per-user cache (`NativeLibraries`),
-  // and javacpp bytedeco's into a cache of its own.
-
-  /**
-   * The target platform's libraries of ONNX Runtime, sqlite-jdbc, sqlite-vector and, for macOS, JNA, and no other platform's,
-   * each under the path its loader looks for it on the classpath: `ai/onnxruntime/native/<folder>/`,
-   * `org/sqlite/native/<OS>/<arch>/`, `sqlite-vector/<folder>/` and `com/sun/jna/<folder>/`. `NativeLibraries` unpacks what is
-   * under those folders. Bytedeco's need no such folder: each
-   * platform's are a classifier jar of their own.
-   */
   private def platformNatives: T[PathRef] = Task {
     val target = nativePlatforms.find(_.name == targetPlatform()).get
     for ((jar, folder, wanted) <- dependencyNatives(target, resolvedRunMvnDeps().map(_.path)))
@@ -588,57 +481,30 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     PathRef(Task.dest)
   }
 
-  /** Whether an entry of a platform jar is one of the platform's native files, which `Altitude-Build` is the hash of */
   private def isPlatformNative(name: String, platform: String): Boolean =
     name.matches(s"org/bytedeco/[^/]+/$platform/.+") || name.startsWith(onnxRuntimeNatives._2) ||
       name.startsWith(sqliteJdbcNatives._2) || name.startsWith("sqlite-vector/") || jnaPlatformEntry.matches(name)
 
-  // A bytedeco platform folder, `org/bytedeco/<preset>/<os>-<arch>/`: an entry of another platform's fails the platform jar
   private val bytedecoPlatformEntry = """org/bytedeco/[^/]+/((linux|macosx|windows|android|ios)-[^/]+)/.*""".r
 
-  /**
-   * How the platform jar merges entries that several of its inputs hold, the first of a name winning otherwise. Pekko's and the
-   * application's `reference.conf` are concatenated, and so are the service files (`java.sql.Driver` names both database drivers).
-   * So are the dependencies' licence and notice files (`META-INF/LICENSE.txt`, `META-INF/NOTICE` and the like, `LICENSE` and
-   * `NOTICE` at the root), each name's from every jar that has one, a line apart: an Apache-licensed jar's `NOTICE` must travel
-   * with its code, and about twenty jars hold one of the same few names. A licence under a name of its own
-   * (`META-INF/licenses/<artifact>/`, bytedeco's `share/licenses/`) is kept as it is.
-   * The inputs' manifests, signatures and jar indexes are dropped, since they describe a jar that is not this one: a JVM refuses a
-   * jar whose signatures do not match its entries. So are their module descriptors, which differ and mean nothing on a classpath.
-   */
   private val platformJarRules: Seq[mill.javalib.Assembly.Rule] = {
     import mill.javalib.Assembly.Rule
     Seq(
       Rule.Append("reference.conf", separator = "\n"),
       Rule.AppendPattern("^META-INF/services/[^/]+$", separator = "\n"),
+      // The Apache License requires a jar's NOTICE to travel with its code, and many jars use the same file name
       Rule.AppendPattern("^(META-INF/)?(?i:LICENSE|NOTICE)[^/]*$", separator = "\n\n" + "=" * 80 + "\n\n"),
       Rule.Exclude(java.util.jar.JarFile.MANIFEST_NAME),
       Rule.Exclude("META-INF/INDEX.LIST"),
+      // The JVM refuses a jar whose signatures do not match its entries
       Rule.ExcludePattern("^META-INF/[^/]+\\.(?i:SF|DSA|RSA|EC)$"),
       Rule.ExcludePattern("^(META-INF/versions/\\d+/)?module-info\\.class$")
     )
   }
 
-  /**
-   * `altitude-<version>-<platform>.jar`, the native jar of `ALTITUDE_PLATFORM`: the launcher's classes, `distLib`'s application
-   * jar and dependency jars, the platform's bytedeco classifier jars and `platformNatives`, merged by `platformJarRules`. Its
-   * natives are that platform's alone, so a jar runs on its platform only; the launcher, its `Main-Class`, says so on any other.
-   *
-   * Its manifest adds to the application's:
-   *   - `Altitude-Platform`, the platform, which the launcher checks against the machine's.
-   *   - `Altitude-Build`, a hash of the jar's native files (their names and bytes, in name order): the same natives give the same
-   *     hash, so a rebuilt jar of the same version and other natives never reuses what another build unpacked.
-   *   - `Enable-Native-Access: ALL-UNNAMED`, which lets a Java 22 or later load the native libraries without a warning. It applies
-   *     to a `java -jar` start alone, which is why the launcher's second JVM is started with `-jar` too.
-   *   - `Multi-Release: true`, so the classes some dependencies hold for newer Java versions are loaded as from their own jars.
-   *
-   * No start script is prepended: the jar is started with `java -jar`. Every entry has one fixed time and the entries are in name
-   * order, so the same inputs give the same bytes.
-   */
   def platformJar: T[PathRef] = Task {
     val target = targetPlatform()
     val lib = distLib().path
-    // distLib's dependency jars in the classpath's order: of two entries of one name, the earlier jar's wins, as on a classpath
     val dependencies = resolvedRunMvnDeps().map(_.path).filterNot(isNativeJarOf(platform)).map(jar => lib / "lib" / jar.last)
     val inputs = build.launcher.localClasspath().map(_.path) ++ Seq(lib / "altitude.jar") ++ dependencies ++
       targetNativeJars().map(_.path) :+ platformNatives().path
@@ -667,7 +533,6 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       if (natives.isEmpty) Task.fail(s"The $target jar holds no native library")
       val digest = java.security.MessageDigest.getInstance("SHA-256")
       natives.foreach { entry =>
-        // The name, then the length, then the bytes: no two sets of files hash the same bytes
         digest.update(entry.getName.getBytes("UTF-8"))
         digest.update(0.toByte)
         digest.update(java.nio.ByteBuffer.allocate(java.lang.Long.BYTES).putLong(entry.getSize).array())
@@ -704,10 +569,8 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   }
 
   object test extends ScalaTests with TestModule.ScalaTest {
-    // What `altitude.test.launcher` starts (make migration-demo)
     def mainClass: T[Option[String]] = Some("altitude.core.controller.MigrationDemo")
 
-    // The launcher's tests start it as the native jar does, from a classpath that holds it
     def moduleDeps: Seq[JavaModule] = super.moduleDeps ++ Seq(build.launcher)
 
     def mvnDeps: Task.Simple[Seq[Dep]] = Seq(
@@ -717,33 +580,24 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       mvn"org.scalatest::scalatest:3.2.19",
       mvn"org.mockito:mockito-core:5.25.0",
       mvn"commons-dbutils:commons-dbutils:1.8.1",
-      // For the architecture tests
       mvn"org.scalameta::scalameta:4.17.4"
     )
 
-    // A group for each bundle, as the workers of a group race for its bundles. On Windows two can win the same one, which then
-    // runs twice: Mill claims a bundle by an atomic file move, and there both moves succeed.
+    // On Windows two workers of one group can claim the same bundle and run it twice: Mill claims by an atomic file move,
+    // and there both moves succeed
     def testForkGrouping: T[Seq[Seq[String]]] = Task { discoveredTestClasses().map(Seq(_)) }
 
-    // Named, though logback would find the file first by itself: a test run never logs by the dev or prod configuration
     def forkArgs: T[Seq[String]] = Task { super.forkArgs() ++ Seq("-Dlogback.configurationFile=logback-test.xml") }
 
-    // Tests run in a sandbox directory: the architecture tests find the application's sources through this
     def forkEnv: T[Map[String, String]] = Task {
       super.forkEnv() ++ onnxRuntimeTelemetryOff ++ Map("ALTITUDE_SOURCE_DIR" -> (moduleDir / os.up / "src").toString)
     }
   }
 }
 
-/**
- * The native jar's `Main-Class`: one Java class, compiled for Java 8 and with nothing on its classpath, so that an older Java
- * than the application's runs it and reads its message instead of an `UnsupportedClassVersionError`. It checks the Java version
- * and the jar's platform against the machine's, starts the JVM once more with ONNX Runtime's telemetry off where the variable is
- * missing, and then calls `altitude.core.App` by reflection, never linking against it (`Launcher.java`).
- */
 object launcher extends JavaModule {
   def mainClass: T[Option[String]] = Some("altitude.launcher.Launcher")
 
-  // Java 8 is deprecated as a target from JDK 21 on: the warning says nothing the launcher does not mean
+  // An older Java then runs the launcher and prints its message, not an UnsupportedClassVersionError
   def javacOptions: Task.Simple[Seq[String]] = Seq("--release", "8", "-Xlint:-options")
 }

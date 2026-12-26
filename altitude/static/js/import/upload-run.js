@@ -1,12 +1,3 @@
-/**
- * One upload of the Import page, from opening its Import to closing it, through
- * `http/client.js` (not htmx). Each file is its own request, `CONCURRENCY` at a time. A file that gets no answer
- * or a 5xx is retried `RETRIES` times, then recorded failed on the server, and the rest go on; a 400
- * refuses that file alone. Any other refusal ends the upload, since no later file would fare better:
- * the Import is gone or closed (404, 409), the account may no longer import (401, 403), or the Library's
- * files cannot be reached (a 503 with a reason). Cancelling, or leaving the page (by a beacon), closes
- * the Import, which the server sees as one with fewer files.
- */
 import { getHttpErrorMessage, http } from "../http/client.js"
 
 const CONCURRENCY = 3
@@ -27,21 +18,12 @@ function pause(ms, signal) {
     })
 }
 
-/**
- * No answer at all, or a 5xx, but not the server's own 503 (`{"error": …}`): the Library's files are then out of reach for
- * longer than the retries take, each of which would send the whole file
- */
 function isTransient(error) {
     const { status, data } = error?.response ?? {}
     const isOutage = status === 503 && data?.error
     return !status || (status >= 500 && !isOutage)
 }
 
-/**
- * `onProgress` gets the files done (sent, failed or refused), how many of them failed, and the bytes
- * sent. Resolves after closing with the counts, `stopped` (the server's words for what ended it early)
- * and whether the Import closed. Rejects, with nothing sent, when the Import cannot be opened.
- */
 export async function runUpload({
     importsUrl,
     name,
@@ -53,7 +35,6 @@ export async function runUpload({
     const opened = await http.post(importsUrl, {
         ...(name ? { name } : {}),
         ...(destFolderId ? { destFolderId } : {}),
-        // Ignored files are already left out; the history counts these as remaining
         expectedFiles: files.length,
     })
     const importUrl = `${importsUrl}/${opened.data.id}`
@@ -63,7 +44,6 @@ export async function runUpload({
     let failed = 0
     let doneBytes = 0
     let stopped = null
-    // Bytes sent of each request in flight, by file index
     const inFlight = new Map()
 
     const report = () => {
@@ -133,7 +113,6 @@ export async function runUpload({
             const index = next++
             const sent = await send(files[index], index)
 
-            // A file cut off by Cancel, or by the refusal that ended the upload, is not counted
             if (!signal.aborted && !stopped) {
                 done++
                 doneBytes += files[index].file.size
@@ -145,7 +124,6 @@ export async function runUpload({
         }
     }
 
-    /** Retries like a file's request; resolves whether the Import closed */
     async function close() {
         for (let attempt = 0; ; attempt++) {
             try {

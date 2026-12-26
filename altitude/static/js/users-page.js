@@ -5,7 +5,6 @@ import { usersPage } from "./alpine/components/users-page.js"
 import { registerUsersListeners } from "./listeners/account.js"
 import { startNavPage } from "./nav-page.js"
 
-/** The Users page: its components registered before `startNavPage()`. */
 Alpine.data("usersPage", usersPage)
 Alpine.data("accountForm", accountForm)
 Alpine.data("passwordField", passwordField)

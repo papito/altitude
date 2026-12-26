@@ -15,17 +15,16 @@
     height: auto;
 }
 
-/* The app is dark until someone chooses a theme, and has no `data-theme` until then. The image of the other theme is
-   lazy, so it is not downloaded */
+/* stylelint-disable-next-line selector-disallowed-list -- Switches an image, not a color */
 .guide-figure .light, :root[data-theme="light"] .guide-figure .dark {
     display: none;
 }
 
+/* stylelint-disable-next-line selector-disallowed-list -- Switches an image, not a color */
 :root[data-theme="light"] .guide-figure .light {
     display: revert;
 }
 
-/* The hint of a shortcut, over the figure's bottom edge */
 .guide-figure figcaption {
     align-self: end;
     display: flex;
@@ -49,18 +48,15 @@
     padding: 0 var(--space-5);
     border-color: var(--theme-magenta);
     border-radius: var(--radius);
-    /* Opaque under its tint, so the pulse shows around the key alone */
     background: linear-gradient(hsl(from var(--theme-magenta) h s l / 0.18), hsl(from var(--theme-magenta) h s l / 0.18)) var(--theme-neutral-2);
     font-size: inherit;
     font-weight: var(--font-weight-semibold);
 }
 
-/* Spaced by the hint's `gap` */
 .guide-figure .key-plus {
     margin: 0;
 }
 
-/* A pulse without end is motion, unlike a shadow that changes once */
 @media (prefers-reduced-motion: no-preference) {
     .guide-figure kbd {
         animation: guide-figure-key 3s ease-in-out infinite;

@@ -5,50 +5,12 @@
 @import altitude.core.util.BatchOp
 @import play.twirl.api.StringInterpolation
 
-@* The dialog a move's folder is chosen in, from the tree of the folders that take assets (`FolderService.getDestinationTree`,
-   `root` being the root folder), so no External folder is in it. It has two forms: of picked assets, whose IDs the page writes
-   into the hidden assetIds from the Selection as the dialog opens, or, with `over`, of everything a search matches but its
-   Exclusions. That one is the move's confirmation as well, so it asks how many assets to move and carries the search instead.
-   They are all of the results only where no External asset is among those, which the move leaves where they are: over nothing
-   else to move it says how many.
-   Both submit to the same route, the folder as `targetId`, since `folderId` is a filter of the search. The search says by itself
-   whether the Triaged folders are listed and whether a new folder is one, so only the form of picked assets carries the view and
-   the triaged field.
-
-   A folder is chosen by its name, the label of a radio that is not drawn: the form submits the one chosen, the arrow keys go
-   from one name on show to the next, and the stylesheet highlights the name by the radio's checked state. Every branch is
-   rendered closed, its subfolders `hidden` inside its own node, which takes their radios and buttons out of the keys' reach.
-   js/fragments/move-to-folder.js opens and closes them by the branch's button, whose up and down keys lead to a name: Tab stops
-   at the chosen one alone, and can pass every name by while a closed branch hides it. Enter on a name they lead to chooses it,
-   and only on the chosen one submits the form. The script also writes the chosen folder's path into the Destination and enables
-   Move with it. The Destination is there because the highlight can be scrolled out of sight or closed into a branch. No ID here
-   is one of the explorer's, which can list the same folders on the same page.
-
-   A form that sends a folder's name too asks for a new folder, in the one of `targetId`. Its row (`newFolder`) is one more choice
-   of the tree, first in its parent, whose ID its radio submits. The New folder button beside the filter box has the script put
-   one there, a copy of what the template element holds, which is no part of the form, and the script leaves the name out of the
-   form while the row is not the choice. Only a new folder that is refused answers a form again: `formJson` is then what was sent
-   and `fieldErrors` says why, and the row is rendered with them, chosen, every branch down to it open.
-
-   The filter box over the tree narrows it to the folders whose name holds what is typed and those above them, which is the
-   script's work alone (js/fragments/folders-on-show.js). It has no name, so it is no part of what the form submits, and it is
-   the field the dialog opens on, which chooses nothing. The box is the label of the field in it, so that a click on its icon or
-   its padding goes to the field.
-
-   The Recent destinations above the box are not in this template: the browser remembers them, so the script lists those the tree
-   has (js/fragments/recent-destinations-list.js), each a radio of the tree's own group named by the folder's path.
-
-   As in htmx/batch_confirm_dialog, a submit made while one is out is dropped and the buttons are disabled meanwhile, and over
-   nothing to move there is no tree, no filter box and no action, and closing the dialog searches again, but not where External
-   assets are what the results hold. The bare x-data serves Cancel's Alpine handler. *@
 @(root: Folder, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, fromTriage: Boolean = false, over: Option[CountedSearch] = None)
 
 @isOfNone = @{ over.exists(_.count == 0) }
 
-@* What the new folder was to be called, where its form is answered again *@
 @newName = @{ formJson.obj.get(Api.Field.Folder.NAME).map(_.strOpt.getOrElse("")) }
 
-@* The folders from the root folder down to the one it was to go in; none where the tree does not list that, or with no new one *@
 @parentPath = @{
   def pathTo(id: String, from: Folder): Option[List[Folder]] =
     if (from.persistedId == id) Some(List(from))
@@ -56,29 +18,24 @@
   newName.flatMap(_ => formJson.obj.get(Api.Field.TARGET_ID)).flatMap(_.strOpt).flatMap(pathTo(_, root)).getOrElse(Nil)
 }
 
-@* A parent the tree does not list leaves the new folder no row, and an error of its name no field *@
 @parentError = @{
   fieldErrors
     .get(Api.Field.TARGET_ID)
     .orElse(Option.when(newName.isDefined && parentPath.isEmpty)(Const.Msg.Err.PARENT_FOLDER_NOT_FOUND))
 }
 
-@* The field the dialog opens on: the filter box, and where a form is answered again the one in error, the new folder's name, or
-   with no row for it the tree's first choice *@
 @focusSelector = @{
   if (isOfNone) None
   else if (newName.isEmpty) Some("[type=search]")
   else Some(if (parentPath.isEmpty) s".tree [name=${Api.Field.TARGET_ID}]" else ".pending [type=text]")
 }
 
-@* The folder moved to, in words. The script writes the same markup: the folders above it as text, and itself in the `strong` *@
 @destination = @{ newName.filter(_ => parentPath.nonEmpty) match {
   case None => html"Choose a folder"
   case Some("") => html"Name the new folder"
   case Some(name) => html"${parentPath.tail.map(_.name + " › ").mkString}<strong>$name</strong>"
 } }
 
-@* The row a new folder is named in, in the node of the folder `parentId` *@
 @newFolder(parentId: String, name: String, error: Option[String]) = {
   <div class="folder pending">
     <div class="controls">
@@ -90,9 +47,6 @@
   </div>
 }
 
-@* A folder's row and, below it, its subfolders', inside its node, by which the stylesheet indents them. The root folder is "/" and
-   always open, with no button, and the folders on the way to a new one (`path`, their IDs) are open too. That one's row follows
-   its parent's, outside the subfolders, so a parent needs none in it to have the row *@
 @node(folder: Folder, isRoot: Boolean, path: List[String]) = {
   <div class="folder@if(isRoot) { root}" data-folder-id="@folder.persistedId" @if(folder.isTriaged) {data-is-triaged="true"}>
     <div class="controls">

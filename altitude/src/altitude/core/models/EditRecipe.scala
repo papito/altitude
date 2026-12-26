@@ -5,36 +5,27 @@ import scala.util.Try
 import altitude.core.ValidationException
 import altitude.core.util.JsonCodec
 
-/** A crop rectangle as fractions of the frame (the turned and mirrored image) */
 final case class EditCrop(x: Double, y: Double, w: Double, h: Double)
 
 object EditRecipe:
   val VERSION = 1
 
-  // Initialize this before `Identity`, which uses it during construction.
   val IDENTITY_CURVE: List[(Double, Double)] = List((0.0, 0.0), (1.0, 1.0))
 
-  /** The Edit that changes nothing, with the Crop tool's default settings; reverting to the original saves it */
   val Identity: EditRecipe = EditRecipe()
 
-  /** The Crop tool's aspect locks, as the Edit stores them; a ratio is written landscape, `portrait` turns it */
   val ASPECTS: List[String] = List("original", "free", "1:1", "5:4", "7:5", "3:2", "16:9")
 
   val MIN_CURVE_POINTS = 2
   val MAX_CURVE_POINTS = 16
-  // The narrowest and shortest crop, as a fraction of the frame
   val MIN_CROP = 0.01
 
   private val ROTATIONS = Set(0, 90, 180, 270)
-  // Steps per unit of a crop edge (4 decimals) and of a curve coordinate (3 decimals)
   private val CROP_STEPS = 10000
   private val CURVE_STEPS = 1000
-  // The closest two curve points may be in x: one step of a curve coordinate
   val MIN_CURVE_SPACING = 0.001
-  // What a difference of coordinates may stray below a step by in floating point
   private val EPSILON = 1e-9
 
-  /** A slider of the Edit panel: its range, and how many steps it has per unit (1 for whole numbers, 20 for Exposure's 0.05) */
   private case class Slider(key: String, min: Double, max: Double, stepsPerUnit: Int = 1)
 
   private val SLIDERS: Map[String, Slider] = List(
@@ -56,7 +47,6 @@ object EditRecipe:
     Slider("grain", 0, 100)
   ).map(slider => slider.key -> slider).toMap
 
-  // Every key of a stored Edit, in the order its JSON is written
   private val KEYS: List[String] = "version" :: Identity.productElementNames.toList
 
   private val CROP_KEYS = List("x", "y", "w", "h")
@@ -67,11 +57,6 @@ object EditRecipe:
     val json = Try(ujson.read(text)).getOrElse(invalid("The Edit is not JSON"))
     parse(json)
 
-  /**
-   * The Edit a client sent, normalized: every number rounded to its step, ranges checked on the rounded values. A missing key is
-   * refused, never defaulted. Whether a crop stays inside the image's outline is the client's concern: the renderer draws what
-   * lies outside as transparent.
-   */
   def parse(json: ujson.Value): EditRecipe =
     val obj = json.objOpt.getOrElse(invalid("The Edit is not a JSON object"))
     val unknown = obj.keys.toList.filterNot(KEYS.contains)
@@ -134,7 +119,6 @@ object EditRecipe:
   private def bool(obj: collection.Map[String, ujson.Value], key: String): Boolean =
     obj(key).boolOpt.getOrElse(invalid(s"$key must be true or false"))
 
-  // The nearest step; Math.round, as the browser's, takes a half up
   private def rounded(value: Double, stepsPerUnit: Int): Double = Math.round(value * stepsPerUnit).toDouble / stepsPerUnit
 
   private def cropOf(json: ujson.Value): Option[EditCrop] = json match
@@ -142,8 +126,6 @@ object EditRecipe:
     case ujson.Obj(fields) =>
       if fields.keySet != CROP_KEYS.toSet then invalid("crop must be null or {x, y, w, h}")
       val raw = CROP_KEYS.map(key => key -> number(fields, key, Some(s"crop.$key"))).toMap
-      // The edges are rounded, and the width and height are what lies between them, so a crop that reaches the frame's edge
-      // keeps reaching it exactly, however its left or top rounds
       val (x, y) = (rounded(raw("x"), CROP_STEPS), rounded(raw("y"), CROP_STEPS))
       val (right, bottom) = (rounded(raw("x") + raw("w"), CROP_STEPS), rounded(raw("y") + raw("h"), CROP_STEPS))
       val (w, h) = (rounded(right - x, CROP_STEPS), rounded(bottom - y, CROP_STEPS))
@@ -161,17 +143,12 @@ object EditRecipe:
     }
     if raw.size < MIN_CURVE_POINTS || raw.size > MAX_CURVE_POINTS then
       invalid(s"curve must have $MIN_CURVE_POINTS to $MAX_CURVE_POINTS points")
-    // Spaced as sent, so that rounding never puts two points on one x: points at least a step apart round to distinct steps
     if raw.zip(raw.tail).exists((a, b) => b._1 - a._1 < MIN_CURVE_SPACING - EPSILON) then
       invalid(s"curve points must increase in x, each at least $MIN_CURVE_SPACING after the one before")
     val points = raw.map((x, y) => (rounded(x, CURVE_STEPS), rounded(y, CURVE_STEPS)))
     if points.exists((x, y) => x < 0 || x > 1 || y < 0 || y > 1) then invalid("curve points must lie in [0, 1]")
     points
 
-/**
- * An asset's Edit: every control's value, as `asset_edit.recipe` stores it and the client sends it, every key present. Its
- * geometry is in the upright original: the original turned by its EXIF orientation.
- */
 final case class EditRecipe(
     rotate: Int = 0,
     flipH: Boolean = false,
@@ -199,11 +176,9 @@ final case class EditRecipe(
     vignette: Int = 0,
     grain: Int = 0):
 
-  /** Whether the Edit changes no pixel; the Crop tool's settings (aspect, orientation, keep inside, fitted) do not count */
   def isIdentity: Boolean =
     copy(aspect = "original", portrait = None, keepInside = true, cropFitted = true) == EditRecipe.Identity
 
-  /** The edited image's size: the upright frame (swapped for a quarter turn), then the crop's share, rounded and at least 1 px */
   def editedSize(uprightWidth: Int, uprightHeight: Int): (Int, Int) =
     val (frameWidth, frameHeight) =
       if rotate == 90 || rotate == 270 then (uprightHeight, uprightWidth) else (uprightWidth, uprightHeight)

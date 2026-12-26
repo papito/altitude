@@ -1,8 +1,4 @@
 #!/bin/sh
-# Sets up a fresh worktree: writes application-dev.conf from application-dev.conf.example, with the worktree's dev
-# settings. Overwrites an existing application-dev.conf. Run it from inside the worktree; any copy of the script works.
-#
-#   sh scripts/worktree.sh
 set -eu
 
 if [ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
@@ -14,7 +10,6 @@ cd "$(git rev-parse --show-toplevel)"
 conf=application-dev.conf
 cp application-dev.conf.example "$conf"
 
-# Replaces the key's line, commented out or not, or appends one when the example has none.
 set_key() {
   if grep -Eq "^#? *$1=" "$conf"; then
     sed -E "s|^#? *$1=.*|$1=$2|" "$conf" > "$conf.tmp"

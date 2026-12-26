@@ -1,8 +1,6 @@
 @import altitude.core.models.CustomFieldForm
 @import altitude.core.util.Util
 
-@* A row of the Presets in a Custom field's form (js/alpine/components/custom-field-form.js). `assets` is how many assets
-   have the row's stored Preset, and `confirmed` how many the user is asked to confirm will lose it. The script names the buttons. *@
 @(row: CustomFieldForm.Row, assets: Option[Int] = None, confirmed: Int = 0, error: Option[String] = None)
 
 <li data-app-preset="@row.presetId.getOrElse("")" data-app-value-in-use="@row.valueInUse.getOrElse("")" data-app-confirmed="@confirmed"@if(row.isDeleted) { data-app-deleted}>

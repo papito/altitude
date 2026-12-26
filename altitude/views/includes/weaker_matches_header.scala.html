@@ -1,9 +1,5 @@
 @import altitude.core.util.Util
 
-@* The header before a Describe search's first weaker match, on the one page that holds it, with their count across
-   every page. It is a group header (`.result-group`), so it sticks and the page window treats it as one; the client
-   counts `.count`'s number down. It has no checkbox: the weaker matches are no group to select. On a grouped grid they
-   are the groups after it, each under its own header. *@
 @(count: Int)
 
 <div class="result-group weaker-matches">

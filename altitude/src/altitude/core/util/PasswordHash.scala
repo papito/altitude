@@ -10,12 +10,8 @@ import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.generators.OpenBSDBCrypt
 import org.bouncycastle.crypto.params.Argon2Parameters
 
-/**
- * The hash an account's password is stored as: Argon2id, written as `$argon2id$v=19$m=…,t=…,p=…$salt$hash`. It carries its cost,
- * so a hash of another cost still matches. So does a bcrypt hash, which older accounts have.
- */
 object PasswordHash:
-  // The minimum that OWASP's Password Storage Cheat Sheet asks of Argon2id: 19 MiB of memory, 2 passes, 1 lane
+  // The minimum that OWASP asks of Argon2id
   private val MEMORY_KIB = 19456
   private val ITERATIONS = 2
   private val PARALLELISM = 1
@@ -27,11 +23,8 @@ object PasswordHash:
 
   private val random = SecureRandom()
 
-  // Anyone can have a password hashed by trying to log in. Without a limit, a flood of logins would take 19 MiB for each request
-  // thread
   private val slots = Semaphore(math.min(4, Runtime.getRuntime.availableProcessors), true)
 
-  /** The hash of a password nobody has, for a check that takes as long as an account's */
   val OF_NOBODY: String = of(UUID.randomUUID.toString)
 
   def of(password: String): String =
@@ -49,7 +42,6 @@ object PasswordHash:
       MessageDigest.isEqual(expected, actual)
     case bcrypt => OpenBSDBCrypt.checkPassword(bcrypt, password.getBytes(StandardCharsets.UTF_8))
 
-  /** Whether the algorithm or the cost of `stored` is not the one that [[of]] uses */
   def isOutdated(stored: String): Boolean = !stored.startsWith(CURRENT_PREFIX)
 
   private def argon2id(

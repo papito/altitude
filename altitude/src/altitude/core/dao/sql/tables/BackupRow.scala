@@ -3,7 +3,6 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `backup` table: exactly one row, whose ID is an integer rather than a UUID string. */
 case class BackupRow[T[_]](
     id: T[Int],
     destination: T[Option[String]],

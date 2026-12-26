@@ -28,7 +28,6 @@ import { initializeFrontendStores } from "./stores/app-stores.js"
 import { createEditPanel } from "./edit/edit-panel.js"
 import { createEditStage } from "./edit/edit-stage.js"
 
-/** The composition root; feature logic lives in the modules it composes. */
 export class FrontendApp {
     constructor({ context }) {
         this.context = context
@@ -115,8 +114,6 @@ export class FrontendApp {
         bindSearchInput()
         bindSearchPanel()
 
-        // The initial page's fragments; later swaps hydrate their own nodes on `htmx:after:settle`.
-        // Hydrators are idempotent, so overlapping DOM is harmless.
         this.hydrateFragments(document)
 
         return this

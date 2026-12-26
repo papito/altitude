@@ -15,7 +15,6 @@ export function registerAlbumListeners(app) {
     })
 
     document.body.addEventListener(Const.events.albumDeleted, async (event) => {
-        // Capture the name before the list is rebuilt
         const id = event.detail.id
         const name =
             document.getElementById(`albumName-${id}`)?.textContent ?? id
@@ -26,7 +25,6 @@ export function registerAlbumListeners(app) {
             app.undoAction(event.detail.undo),
         )
 
-        // The results shown were the deleted album's
         if (app.context.getCurrentAlbumId() === id) {
             runSearch({ params: { albumId: null } })
         }
@@ -60,8 +58,6 @@ export function registerAlbumListeners(app) {
         },
     )
 
-    // The dialog of picked assets has its selection field filled when it is hydrated
-    // (fragments/add-to-album.js)
     document.body.addEventListener(
         Const.events.batchAddToAlbumRequested,
         () => {
@@ -75,8 +71,6 @@ export function registerAlbumListeners(app) {
         },
     )
 
-    // What the dialog added, picked assets or a whole search: `added` is the server's count. A new album
-    // (`created`) needs its row: the list is reloaded after the follow-up, whose count read stands down for it
     document.body.addEventListener(Const.events.assetsAddedToAlbum, (event) => {
         app.assetActions.assetsAddedToAlbum(event.detail)
 

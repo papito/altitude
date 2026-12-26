@@ -1,10 +1,6 @@
 import { Const } from "../constants.js"
 import { showSuccessSnackBar } from "../common/snackbar.js"
 
-/**
- * A password change revoked the account's sessions, closing their sockets with 1008, which `hx-ws` does
- * not reconnect on; the new cookie is set by now, so the page's sockets reconnect here.
- */
 export function registerAccountListeners() {
     document.body.addEventListener(Const.events.passwordChanged, (event) => {
         showSuccessSnackBar(
@@ -14,7 +10,8 @@ export function registerAccountListeners() {
     })
 }
 
-/** Swapping an `hx-ws:connect` element for a copy of itself closes the old socket and connects the copy */
+// A password change closes the account's sockets with code 1008, after which
+// hx-ws does not reconnect. A copy of the element opens a new socket.
 function reconnectSockets() {
     document.querySelectorAll("[hx-ws\\:connect]").forEach((el) => {
         htmx.swap({
@@ -27,7 +24,6 @@ function reconnectSockets() {
     })
 }
 
-/** The Users page's cards are read again under the tab and filter shown */
 export function registerUsersListeners() {
     document.body.addEventListener(Const.events.accountsChanged, (event) => {
         if (event.detail?.message) {
@@ -41,11 +37,6 @@ export function registerUsersListeners() {
     })
 }
 
-/**
- * User Preferences' list of shortcuts is read again after a change. A morph keeps the focused keys in place, where
- * replacing the list would let the browser's scroll anchoring follow them to the bottom of the page. Focus lost with
- * a row's Reset goes to the keys of the shortcut changed, or after Reset all to the first's.
- */
 export function registerShortcutListeners() {
     document.body.addEventListener(
         Const.events.shortcutsChanged,
@@ -57,6 +48,8 @@ export function registerShortcutListeners() {
                 return
             }
             const hadFocus = target.contains(document.activeElement)
+            // With `outerHTML`, the browser's scroll anchoring would jump to
+            // the bottom of the page
             await htmx.ajax("GET", url, { target, swap: "outerMorph" })
             if (hadFocus || document.activeElement === document.body) {
                 const keysEl = event.detail.shortcut

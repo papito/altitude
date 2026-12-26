@@ -1,7 +1,6 @@
 @import altitude.core.util.Util
 @(fileCount: Option[Int])
 
-@* A missing count means the path is not usable yet. Keep the deletion warning and let Save report the path error. *@
 @count(n: Int) = @{ Util.count(n) }
 
 <div class="notice error" role="alert">

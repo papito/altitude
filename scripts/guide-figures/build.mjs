@@ -1,12 +1,3 @@
-/**
- * Makes the user guide's figures (`make guide-figures`; README.md): starts Altitude on a copy of a seeded Library, performs each
- * scene of scenes/ in a browser, once per theme, and writes it as one animated SVG per theme. figures.json, beside them, gives
- * the server each figure's description, size and hint.
- *
- *   SCENE  the one scene to make, by its file's name without the extension; every scene when unset
- *   FRESH  set to 1 to seed the Library anew rather than take the one an earlier run left
- *   JAR    the platform jar to run, instead of the one ./mill altitude.platformJar built
- */
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
@@ -35,7 +26,6 @@ const reviewFolder = path.join(outFolder, "review")
 const figuresFolder = path.join(repoRoot, "altitude/static/images/guide")
 const manifestFile = path.join(figuresFolder, "figures.json")
 
-/** A Data directory that holds the imported photos, made once and never run on again: `{ dataDir, libraryId }` */
 async function seededLibrary(jar) {
     const schema = await readFile(
         path.join(repoRoot, "altitude/resources/migrations/sqlite/all.sql"),
@@ -50,7 +40,6 @@ async function seededLibrary(jar) {
     const stamp = path.join(folder, "seeded.json")
 
     if (process.env.FRESH !== "1") {
-        // Written last, so a seeding that was cut short is done again
         const seeded = await readFile(stamp, "utf8").catch(() => null)
         if (seeded) {
             return { dataDir, ...JSON.parse(seeded) }
@@ -97,13 +86,11 @@ async function scenesToMake() {
     )
 }
 
-/** Performs a scene and writes its figure in one theme, once it passes every check; the pictures to review come first */
 async function makeFigure(browser, { session, scene, theme }) {
     const name = `${scene.name}.${theme}`
     const { title, description, play, view } = scene
 
     const stage = await openStage(browser, { session, theme, path: view })
-    // A hint that names no shortcut ends the build here, before the figure is made
     const hint =
         scene.hint && hintMarkup(scene.hint, await stage.shortcutKeys())
     await writeFile(
@@ -168,7 +155,6 @@ async function makeFigure(browser, { session, scene, theme }) {
     }
 }
 
-/** Lists a scene in figures.json once its figures are written. Every theme's <img> gets the same size, so the figures must match */
 async function listFigures({ name, description, hint }, figures) {
     const [{ width, height }] = figures
     if (
@@ -190,10 +176,6 @@ async function listFigures({ name, description, hint }, figures) {
     await writeFile(manifestFile, `${JSON.stringify(listed, null, 4)}\n`)
 }
 
-/**
- * Every figure made, each in its theme, as the app shows it (`includes/guide_figure`): through an <img>, its hint over it in the
- * default keys, styled by the app's stylesheet
- */
 function previewPage(figures) {
     const items = figures.map(
         ({ name, theme, title, hint, width, height }) =>
@@ -242,7 +224,6 @@ async function main() {
     console.log(`To review: ${path.join(reviewFolder, "preview.html")}`)
 }
 
-/** Runs Altitude on a copy of the seeded Library, since a scene may change what it holds */
 async function withLibrary(jar, { dataDir, libraryId }, work) {
     const folder = path.join(outFolder, "run")
     const copy = path.join(folder, "data")

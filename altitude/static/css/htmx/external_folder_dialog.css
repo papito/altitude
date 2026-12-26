@@ -1,7 +1,5 @@
-/* Share a width across the External folder dialogs so a confirmation or History can replace one in place. */
 #modalContent:has(.external-folder) {
   --modal-content-width: var(--watch-folder-form-width);
-  /* Keep the title bar visible when a long Removal hold needs to scroll. */
   overflow-y: auto;
 }
 
@@ -99,7 +97,6 @@
   text-transform: uppercase;
 }
 
-/* The dialog band uses the more specific .actions rule in core.css. */
 .external-folder .actions {
   display: flex;
   flex-wrap: wrap;

@@ -1,6 +1,3 @@
-/* The Users page and its account dialogs. The bundle applies on every page, so the page's rules are scoped to its body's
-   class and the dialogs' to their IDs. */
-
 :where(body.users) main {
   display: grid;
   align-content: start;
@@ -11,7 +8,6 @@
   padding: var(--space-8) var(--space-6);
 }
 
-/* Title, filter box filling the row, Add User at the right */
 #users > header {
   display: grid;
   grid-template-columns: max-content 1fr max-content;
@@ -35,7 +31,6 @@
   color: hsl(from currentColor h s l / 0.6);
 }
 
-/* Cards of about --account-card-width, as many as fill the row */
 #accounts .account-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--account-card-width), 1fr));
@@ -113,7 +108,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The Add User modal, widened; its body scrolls while the band stays in view */
 #modalContent:has(#accountForm) {
   --modal-content-width: var(--account-form-width);
 }
@@ -148,7 +142,6 @@
   margin-bottom: var(--space-4);
 }
 
-/* The Library switches (Admin only), boxed like a choice card */
 #accountForm .admin-only {
   display: grid;
   row-gap: var(--space-5);
@@ -199,7 +192,6 @@
   }
 }
 
-/* The Permission matrix's header stays in view as the form body scrolls */
 #accountForm .permission-matrix {
   border-collapse: collapse;
 }
@@ -235,7 +227,6 @@
   text-align: center;
 }
 
-/* A column's header is the button that toggles that column */
 #accountForm .permission-matrix th.permission button {
   padding: var(--space-2);
   border: none;
@@ -251,17 +242,14 @@
   }
 }
 
-/* A Guest gets the access column alone */
 #accountForm .permission-matrix.guest :is(.permission, .all) {
   display: none;
 }
 
-/* The password and its confirmation share one component element; each field stays a row of the identity's grid */
 #accountForm .password-fields {
   display: contents;
 }
 
-/* The password field, with Generate and Show after it */
 .password-field {
   display: grid;
   grid-template-columns: 1fr max-content max-content;
@@ -273,7 +261,6 @@
   row-gap: var(--space-5);
 }
 
-/* The Delete confirmation's sentence, as wide as a popover form */
 #deleteAccount p {
   margin: 0;
   max-width: var(--popover-form-width);

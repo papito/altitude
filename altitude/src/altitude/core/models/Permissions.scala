@@ -11,13 +11,8 @@ object Permissions:
 
   def of(permissions: Permission*): Permissions = Permissions(permissions.map(_.mask).foldLeft(0)(_ | _))
 
-  // Stored and sent as the bare mask
   given JsonCodec.ReadWriter[Permissions] = JsonCodec.readwriter[Int].bimap(_.mask, Permissions(_))
 
-/**
- * A set of [[Permission]]s as the bitmask that is stored. A mask with an unknown bit is refused, so a stored value never passes
- * for a Permission that does not exist.
- */
 final case class Permissions(mask: Int):
   require((mask & ~Permissions.KNOWN_BITS) == 0, s"Unknown Permission bits in [$mask]")
 
@@ -28,14 +23,9 @@ final case class Permissions(mask: Int):
   def mayCurate(asset: Asset, accountId: String): Boolean =
     has(Permission.CurateAll) || (has(Permission.CurateOwn) && asset.ownerUserId == accountId)
 
-  /**
-   * Also decides restoring. A triaged asset (one recycled from Triage still is) takes a Curate Permission, a sorted one takes
-   * Recycle.
-   */
   def mayRecycle(asset: Asset, accountId: String): Boolean =
     if asset.isTriaged then mayCurate(asset, accountId) else has(Permission.Recycle)
 
-  /** Making or changing a Stack is arranging the Library, or curating what is in Triage */
   def mayStack(asset: Asset, accountId: String): Boolean =
     has(Permission.Organize) || (asset.isTriaged && mayCurate(asset, accountId))
 

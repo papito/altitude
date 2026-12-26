@@ -3,13 +3,6 @@ import importPlugin from "eslint-plugin-import"
 import prettierRecommended from "eslint-plugin-prettier/recommended"
 import globals from "globals"
 
-/**
- * ESLint flat config for the front-end modules; the vendored libraries are not linted. The page
- * modules see the browser's globals plus the libraries loaded as plain scripts (Leaflet,
- * supercluster and Flatpickr by js/common/vendor-loader.js); a Worker (`*-worker.js`) sees the
- * Worker scope's and no `document`.
- */
-
 const language = { ecmaVersion: 2023, sourceType: "module" }
 
 const settings = {
@@ -19,6 +12,29 @@ const settings = {
         },
     },
 }
+
+const HTTP_CLIENT = {
+    selector:
+        ":matches(CallExpression[callee.name='fetch'], CallExpression[callee.object.name='window'][callee.property.name='fetch'])",
+    message:
+        "Send it through js/http/client.js: a raw fetch() misses the login redirect.",
+}
+
+const ALPINE = [
+    {
+        selector:
+            "CallExpression[callee.object.name='Alpine'][callee.property.name='initTree']",
+        message:
+            "Alpine's mutation observer initializes new markup, and a second init doubles every listener.",
+    },
+    {
+        selector:
+            "CallExpression[callee.object.name='Alpine'][callee.property.name='store'] > Literal.arguments:first-child",
+        message: "Name the store by Const.state or Const.context.",
+    },
+]
+
+const DOM = ["document", "window", "Alpine", "htmx", "HTMLElement", "Element"]
 
 const rules = {
     "prettier/prettier": ["error", { endOfLine: "auto" }],
@@ -31,6 +47,7 @@ const rules = {
     "import/no-cycle": "error",
     "max-len": ["warn", { code: 160, ignoreComments: true, ignoreUrls: true }],
     semi: ["error", "never"],
+    "no-restricted-syntax": ["error", HTTP_CLIENT, ...ALPINE],
 }
 
 export default [
@@ -61,8 +78,6 @@ export default [
         files: ["altitude/static/js/**/*-worker.js"],
         languageOptions: {
             ...language,
-            // The worker set of globals (v14) stops at the classic Worker scope: what a Worker
-            // that owns an OffscreenCanvas also has is listed by hand
             globals: {
                 ...globals.worker,
                 OffscreenCanvas: "readonly",
@@ -73,5 +88,34 @@ export default [
         },
         settings,
         rules,
+    },
+    {
+        files: [
+            "altitude/static/js/common/content-urls.js",
+            "altitude/static/js/edit/edit-stage.js",
+        ],
+        rules: { "no-restricted-syntax": ["error", ...ALPINE] },
+    },
+    {
+        files: [
+            "altitude/static/js/alpine/components/curation-{input,read-ahead,stage,writes}.js",
+            "altitude/static/js/assets/recent-destinations.js",
+            "altitude/static/js/common/{folder-filter,histogram,shortcut-keys}.js",
+            "altitude/static/js/edit/{adjust,edit-session,geometry,recipe,tone}.js",
+            "altitude/static/js/migration/status-view.js",
+            "altitude/static/js/search-results/{metadata-fields,row-refresh,stack-walk}.js",
+            "altitude/static/js/assets/after-change.js",
+            "altitude/static/js/stores/background-tasks.js",
+        ],
+        rules: {
+            "no-restricted-globals": [
+                "error",
+                ...DOM.map((name) => ({
+                    name,
+                    message:
+                        "The tests run this module under Node, with no DOM.",
+                })),
+            ],
+        },
     },
 ]

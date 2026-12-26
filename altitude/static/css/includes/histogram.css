@@ -1,6 +1,3 @@
-/* A button that switches the Clipping blink. The backdrop is the dark side's neutral in either theme (`color-scheme:
-   dark`), since the channels add as light; `color` is the luminance line's. The transparent hairline is there for the
-   pressed rule to color */
 .histogram {
     position: relative;
     width: 100%;
@@ -20,13 +17,11 @@
         color: var(--success-color);
     }
 
-    /* A failed image leaves the strip empty, and there is nothing to press for */
     &:disabled {
         cursor: default;
     }
 }
 
-/* Isolated, so the channels blend among themselves alone and their sum then lies over the strip's backdrop */
 .histogram svg {
     display: block;
     width: 100%;
@@ -34,8 +29,6 @@
     isolation: isolate;
 }
 
-/* The channels add as light (`screen`): where two overlap the strip reads yellow, cyan or magenta, and where the three
-   do, a neutral */
 .histogram :is(.red, .green, .blue) {
     fill-opacity: 0.6;
     mix-blend-mode: screen;
@@ -53,8 +46,6 @@
     fill: var(--histogram-blue);
 }
 
-/* The luminance line takes the strip's color at full alpha, so the pressed rule colors it; it keeps its width however
-   the viewBox stretches */
 .histogram .luminance {
     fill: none;
     stroke: hsl(from currentColor h s l / 1);
@@ -62,8 +53,6 @@
     vector-effect: non-scaling-stroke;
 }
 
-/* The fractions of pixels crushed (left) and blown (right) in the top corners, each with a triangle pointing to its end
-   of the range; empty while there is nothing to read */
 .histogram :is(.crushed, .blown) {
     position: absolute;
     top: var(--space-2);
@@ -103,7 +92,6 @@
     clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
-/* While the blink is on, each label takes the color the blink marks its side with */
 .histogram[aria-pressed="true"] .crushed {
     color: var(--info-color);
 }

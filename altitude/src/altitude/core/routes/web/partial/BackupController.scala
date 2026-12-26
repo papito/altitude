@@ -27,21 +27,15 @@ object BackupController:
 
   private def backups: BackupService = App.altitude.service.backup
 
-  /** The form over the saved values */
   def form: Html = render(BackupSpec.of(backups.saved), Map.empty)
 
   private def render(entered: BackupSpec, errors: Map[String, String]): Html =
     htmx.html.backup_form(entered, ZoneId.systemDefault.getId, errors)
 
-  /** `isReadAgain` is whether it takes the place of the one that came with the page */
   def status(isReadAgain: Boolean = false): Html =
     val saved = backups.saved
     htmx.html.backup_status(saved, backups.status, backups.nextRun(saved), isReadAgain)
 
-  /**
-   * The commands that restore the Backup, each with what it is for. The jar has the name that it has here, or the one in the
-   * image, as the server to restore may have another.
-   */
   def restoreCommands(backup: Backup): List[(String, String)] =
     val path = shellWord(backup.path.toString)
     val jar = NativeLibraries.ownJar.fold("altitude.jar")(_.getFileName.toString)
@@ -49,17 +43,14 @@ object BackupController:
       "Native" -> s"java -jar ${shellWord(jar)} --restore $path",
       "Docker" -> s"docker compose run --rm altitude --restore $path")
 
-  /** The display name of the database engine that is not `engine`, a `Const.DbEngineName` */
   def otherEngine(engine: String): String =
     C.DbEngineName.displayName(if engine == C.DbEngineName.SQLITE then C.DbEngineName.POSTGRES else C.DbEngineName.SQLITE)
 
-  /** The file name or path as one word of a command line of the server's system */
   private def shellWord(path: String): String =
     if File.separatorChar == '\\' then s"\"$path\""
     else if PLAIN_WORD.matches(path) then path
     else s"'${path.replace("'", "'\\''")}'"
 
-/** The parts of the Backup page, whose routes are all an Admin's */
 class BackupController extends BaseController:
   import BackupController.*
 
@@ -86,7 +77,6 @@ class BackupController extends BaseController:
       }
     }
 
-  /** Starts a backup and answers at once, or with a 409 that says why none starts */
   @requireLogin()
   @requireAdmin()
   @cask.post(Urls.Backup.start.path)
@@ -108,7 +98,6 @@ class BackupController extends BaseController:
   def showStatus(repoId: String): Response[String] =
     htmlResponse(status(isReadAgain = true))
 
-  /** May wait for the drive as long as `BackupService.DESTINATION_LIMIT` */
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.Backup.list.path)

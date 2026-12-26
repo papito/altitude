@@ -2,7 +2,6 @@
 @import altitude.core.models.Stats
 @import play.twirl.api.Html
 
-@* Defaults and Library overrides, each around its form; `current` is its `Const.NavEntry` key *@
 @(stats: Stats, title: String, current: String, form: Html)
 
 <!DOCTYPE html>
@@ -28,7 +27,6 @@
 
     @includes.html.html_common()
 
-    @* A save can turn Triage off or on, and with it its entry *@
     <div hx-get="@{Urls.withQuery(Urls.Nav.reload(), "current" -> current)}"
          hx-trigger="SETTINGS_SAVED_EVENT from:body"
          hx-target="nav"

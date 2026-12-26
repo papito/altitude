@@ -7,8 +7,6 @@
 @import altitude.core.service.ImportService
 @import altitude.core.util.Util
 
-@* The destination host takes the advanced search panel's class to reuse its Folder field rules.
-   `scanInterval` is in minutes. With Folders off the form has no field of a destination, and an edit keeps the one there is. *@
 @(form: Form, fileCount: Option[Int], scanInterval: Int, errors: Map[String, String] = Map.empty)
 
 @editing = @{ form.watchFolderId.isDefined }

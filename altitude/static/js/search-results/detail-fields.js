@@ -1,14 +1,3 @@
-/**
- * The Fields section of the Detail panel (`htmx/detail_panel_fields`), where each Custom field is a form of its own. A press
- * of a button, a pick in a combobox (which submits its form) and a submit each save the field at once. The saves of one field
- * take turns, in the order they were made, and its input can be typed in all the while.
- *
- * Where the values of a field are chips, a submit takes the text out of the input, which is then free for the next one. A text
- * that could not be saved is put back, or named in the snackbar where another has been typed by then.
- *
- * The answer is the whole section, of which the saved field alone is taken, and its parts replaced around the input. What is
- * not saved is asked about before it would be lost (`beforeLeave`).
- */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
@@ -20,22 +9,16 @@ import { askToLeave, LeaveChoice } from "./leave-dialog.js"
 const SECTION_ID = "detailPanelFields"
 const FIELD = `[${Const.attributes.customFieldId}]`
 
-// The field was deleted, or the asset went to the Trash, since the section was read
 const STALE = [404, 409]
 
-// How long a leave waits for the saves on their way before it asks about them
 const SAVE_SETTLE_MS = 1000
 
-// The most of a text that a message quotes
 const MAX_QUOTED_LENGTH = 60
 
-/** `reload` reads the sections of the Detail panel again, and `onSaved` is called after each save, on show by then or not */
 export function createDetailFields({ reload, onSaved }) {
-    // The saves on their way or waiting for their turn, in the order they were made (`save`)
     const saves = new Set()
     let isLeaving = false
 
-    /** Binds the page-wide listeners once */
     function start() {
         document.addEventListener("click", (event) => {
             const fieldEl = fieldOf(event)
@@ -62,7 +45,7 @@ export function createDetailFields({ reload, onSaved }) {
         document.addEventListener("reset", (event) => {
             const fieldEl = fieldOf(event)
             if (fieldEl) {
-                // The event comes before the text is put back
+                // `reset` fires before the browser puts the text back
                 setTimeout(() => markTyped(fieldEl))
             }
         })
@@ -73,7 +56,6 @@ export function createDetailFields({ reload, onSaved }) {
             }
         })
 
-        // Another dialog in Asset detail's place, as Curation, asks nothing: what is typed is saved, as an Edit is
         Alpine.effect(() => {
             if (!isOpen()) {
                 queueMicrotask(saveLeft)
@@ -81,7 +63,6 @@ export function createDetailFields({ reload, onSaved }) {
         })
     }
 
-    /** What fails to be saved is told in the snackbar. Reset, as the page would ask about a field that is out of sight */
     function saveLeft() {
         typedEls().forEach((fieldEl) => {
             submit(fieldEl)
@@ -119,17 +100,16 @@ export function createDetailFields({ reload, onSaved }) {
         )
     }
 
-    /** Null for a field of buttons */
     function inputOf(fieldEl) {
         return fieldEl.querySelector("input, textarea")
     }
 
     function isTyped(fieldEl) {
         const inputEl = inputOf(fieldEl)
-        // A day that is half typed has no value yet
         return Boolean(
             inputEl &&
             (inputEl.value !== inputEl.defaultValue ||
+                // The `value` of a half-typed date is empty
                 inputEl.validity.badInput),
         )
     }
@@ -138,7 +118,6 @@ export function createDetailFields({ reload, onSaved }) {
         return [...(sectionEl()?.querySelectorAll(FIELD) ?? [])].filter(isTyped)
     }
 
-    /** The texts of the asset on show that were sent, or are to be, and not answered yet */
     function textsOnTheirWay() {
         return [...saves].filter(
             (save) =>
@@ -152,7 +131,6 @@ export function createDetailFields({ reload, onSaved }) {
         return typedEls().length > 0 || textsOnTheirWay().length > 0
     }
 
-    /** The stylesheet shows the buttons of a field with something typed. One that hides with the focus gives it to the input */
     function markTyped(fieldEl) {
         fieldEl.toggleAttribute(
             Const.attributes.customFieldTyped,
@@ -166,7 +144,6 @@ export function createDetailFields({ reload, onSaved }) {
         }
     }
 
-    /** The part of the field that an answer replaces: `values`, `buttons`, `link` or `refusal` */
     function partOf(fieldEl, name) {
         return fieldEl.querySelector(
             `[${Const.attributes.customFieldPart}="${name}"]`,
@@ -178,7 +155,6 @@ export function createDetailFields({ reload, onSaved }) {
         markTyped(fieldEl)
     }
 
-    /** A second press clears the field, as the field is when the press has its turn */
     function press(fieldEl, buttonEl) {
         const value = buttonEl.getAttribute(Const.attributes.customFieldValue)
         const wasPressed = buttonEl.getAttribute("aria-pressed") === "true"
@@ -222,7 +198,6 @@ export function createDetailFields({ reload, onSaved }) {
         return sectionEl().getAttribute(attribute)
     }
 
-    /** Saves what is typed; a field emptied of its value is cleared */
     function submit(fieldEl) {
         if (!isTyped(fieldEl) || !fieldEl.reportValidity()) {
             return
@@ -242,24 +217,19 @@ export function createDetailFields({ reload, onSaved }) {
     function empty(fieldEl) {
         type(fieldEl, "")
         const inputEl = inputOf(fieldEl)
-        // The next day is typed from its first part again
         if (inputEl.type === "date" && inputEl === document.activeElement) {
+            // The browser would keep the focus on the last part of the date
             inputEl.blur()
             inputEl.focus({ preventScroll: true })
         }
     }
 
-    /**
-     * Has `request` sent once the field's earlier saves are answered. It is called with the HTTP client's config and the field
-     * as it is on show then, if it is. `text` is what was typed, for a submit alone.
-     */
     function save(fieldEl, request, text = null) {
         const made = {
             assetId: assetIdOf(sectionEl()),
             fieldId: idOf(fieldEl),
             name: nameOf(fieldEl),
             text,
-            // The user discarded it: it is not sent if it still waits, and a failure is not told
             isDropped: false,
         }
         const earlier = [...saves].findLast(
@@ -283,7 +253,6 @@ export function createDetailFields({ reload, onSaved }) {
             }
             const { status, data } = await request(config, shownElOf(made))
             if (STALE.includes(status)) {
-                // A gate's 404, such as for a Library the account lost, is JSON
                 reportFailure(made, data?.error ?? data)
                 if (shownElOf(made)) {
                     reload()
@@ -296,7 +265,6 @@ export function createDetailFields({ reload, onSaved }) {
         }
     }
 
-    /** The field on show that the save is of: none once Asset detail closed or shows another asset */
     function shownElOf({ assetId, fieldId }) {
         return isOpen() && assetIdOf(sectionEl()) === assetId
             ? fieldElOf(fieldId)
@@ -318,7 +286,6 @@ export function createDetailFields({ reload, onSaved }) {
             : text
     }
 
-    /** Answers whether the input has the text that was not saved: it is put back unless another is typed by now */
     function putBack(made) {
         const fieldEl = shownElOf(made)
         if (fieldEl && partOf(fieldEl, "values") && !isTyped(fieldEl)) {
@@ -327,7 +294,6 @@ export function createDetailFields({ reload, onSaved }) {
         return Boolean(fieldEl) && inputOf(fieldEl)?.value === made.text
     }
 
-    /** Takes the answered field over into the one on show */
     function showAnswer(made, html) {
         const answerEl = new DOMParser()
             .parseFromString(html, "text/html")
@@ -351,7 +317,6 @@ export function createDetailFields({ reload, onSaved }) {
         }
         const kind = Const.attributes.customFieldKind
         if (newEl?.getAttribute(kind) !== shownEl.getAttribute(kind)) {
-            // The field's switches or Presets were changed elsewhere
             reload()
             return
         }
@@ -390,7 +355,6 @@ export function createDetailFields({ reload, onSaved }) {
         }
     }
 
-    /** `saved` is the text that the save stored, which the input shows as the server reads it unless more is typed by now */
     function settleInput(shownEl, newEl, saved) {
         const inputEl = inputOf(shownEl)
         if (!inputEl) {
@@ -425,10 +389,6 @@ export function createDetailFields({ reload, onSaved }) {
         )
     }
 
-    /**
-     * Asked before the asset or the Detail panel leaves the screen: resolves true to go on. The warning asks about a text that
-     * is typed and not saved, or not answered within a moment. A second leave meanwhile resolves false.
-     */
     async function beforeLeave() {
         if (isLeaving) {
             return false
@@ -451,7 +411,6 @@ export function createDetailFields({ reload, onSaved }) {
         }
 
         const choice = await askToLeave({ message: question() })
-        // An answer that came while it asked may have put a text back, or read the section again
         if (choice === LeaveChoice.discard) {
             textsOnTheirWay().forEach((made) => (made.isDropped = true))
             typedEls().forEach((fieldEl) => fieldEl.reset())
@@ -483,7 +442,6 @@ export function createDetailFields({ reload, onSaved }) {
         return `Save what you typed in ${where}?`
     }
 
-    /** Called before the sections of the same asset are read in again: the function it returns puts what is typed back */
     function keepTyped() {
         const typed = typedEls().map((fieldEl) => [
             idOf(fieldEl),

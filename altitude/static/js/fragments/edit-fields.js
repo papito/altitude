@@ -18,11 +18,9 @@ const choose = (choiceEl, on) =>
 
 const choicesIn = (el) => [...(el?.querySelectorAll(CHOICE) ?? [])]
 
-/** The part of the row that goes with the action chosen in it; none while its field is left as it is */
 const shownPart = (rowEl) =>
     rowEl.querySelector("[data-app-edit-part]:not([hidden])")
 
-/** What the row changes in its field, or null where it changes nothing yet */
 function changeOf(rowEl) {
     const partEl = shownPart(rowEl)
     if (!partEl) {
@@ -42,13 +40,6 @@ function changeOf(rowEl) {
         : null
 }
 
-/**
- * The dialog that changes the values of many assets. A row shows the part of the action chosen in it, whose values are toggles
- * and one text field. The rows that change something are written into the one field that the form submits, and the action is
- * enabled once there is one. The success detail names their fields, for the snackbar, and the assets or the search changed.
- *
- * Where a field has more values than the row lists, its text field also searches them.
- */
 export function hydrateEditFieldsFragment({ fragmentEl }) {
     const rowEls = [...fragmentEl.querySelectorAll(ROW)]
     if (rowEls.length === 0) {
@@ -60,7 +51,6 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
     const detail = {
         ...parseFragmentDetail(fragmentEl.dataset.appSuccessDetail),
         ...dialogSubject(fragmentEl),
-        // A drop can be of an asset outside the Selection
         ...(assetIdsEl && { assetIds: assetIdsEl.value.split(",") }),
     }
 
@@ -88,7 +78,6 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
     for (const rowEl of rowEls) {
         const loadOptions = createOptionsLoader(rowEl)
 
-        // The values of a field without Presets come only once they are to be picked from
         function loadFirstOptions() {
             const partEl = shownPart(rowEl)
             if (loadOptions && partEl && choicesIn(partEl).every(isChosen)) {
@@ -123,7 +112,6 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
                 choicesIn(partEl).forEach((el) => choose(el, false))
             }
             choose(choiceEl, !wasChosen)
-            // What was typed found the value, or gives way to it
             if (
                 !wasChosen &&
                 typedEl?.value &&
@@ -148,7 +136,6 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
             refresh()
         })
 
-        // Enter must not submit: only the Apply button does. In a field of several values it finishes the one being typed
         rowEl.addEventListener("keydown", (event) => {
             const typedEl = event.target
             if (
@@ -175,7 +162,8 @@ export function hydrateEditFieldsFragment({ fragmentEl }) {
         })
     }
 
-    // Once a submit is over htmx enables every button, right after it tells of it here
+    // htmx enables every button right after this event, even an Apply with
+    // nothing to submit
     fragmentEl.addEventListener("htmx:finally:request", () =>
         queueMicrotask(refresh),
     )
@@ -188,7 +176,6 @@ const isMultiple = (partEl) =>
     partEl.querySelector(CHOICES)?.hasAttribute(Const.attributes.multiple) ??
     false
 
-/** Chooses the value typed, as a choice of its own where the row does not list it */
 function chooseTyped(partEl, text) {
     const listedEl = choicesIn(partEl).find(
         (el) => el.getAttribute(Const.attributes.optionId) === text,
@@ -209,7 +196,6 @@ function buildChoice(partEl, { id, label }) {
     return choiceEl
 }
 
-/** Lists the values of the row's field that match a text, beside those chosen; null for a row that has them all from the start */
 function createOptionsLoader(rowEl) {
     const url = rowEl
         .querySelector(`[${Const.attributes.optionsUrl}]`)
@@ -222,7 +208,6 @@ function createOptionsLoader(rowEl) {
     let timer = null
 
     return (partEl, text, delay = LOAD_DELAY_MS) => {
-        // Only Add picks from all the field's values. Remove picks from those that the assets have
         if (!isAdd(partEl)) {
             return
         }
@@ -269,7 +254,6 @@ function showOptions(partEl, html) {
     refocus()
 }
 
-/** Focuses the same value again once the list is built anew, or the text field where that value is gone */
 function keepFocusOnChoice(listEl, typedEl) {
     const focusedEl = document.activeElement
     if (!listEl.contains(focusedEl)) {

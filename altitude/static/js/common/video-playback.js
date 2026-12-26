@@ -1,9 +1,3 @@
-/**
- * Video playback beyond the element: unloading it, and describing it to the OS media controls (media
- * keys, browser and system overlays) through the Media Session API.
- */
-
-// The OS controls' skip step, the same as the player's `j` / `l`
 const SEEK_OFFSET_SECONDS = 10
 const ACTIONS = [
     "play",
@@ -15,20 +9,16 @@ const ACTIONS = [
     "nexttrack",
 ]
 
-// Aborts the `timeupdate` listener of the Video the session describes
 let positionUpdates = null
 
-/** Stops and unloads a video, so nothing keeps playing, downloading, or holding the OS media controls */
 export function unloadVideo(videoEl) {
     videoEl.pause()
+    // Paused with its source, a video keeps the browser's media overlay, whose
+    // play button would resume it.
     videoEl.removeAttribute("src")
     videoEl.load()
 }
 
-/**
- * Describes the shown Video to the OS; previous/next only when given (a detail opened from a map pin
- * cannot step).
- */
 export function describeInMediaSession({
     videoEl,
     title,
@@ -64,15 +54,12 @@ export function describeInMediaSession({
         nexttrack: next,
     })
 
-    // The OS seek bar extrapolates from the last position it was given; `timeupdate` also fires on
-    // seeking and pausing
     positionUpdates = new AbortController()
     videoEl.addEventListener("timeupdate", () => updatePositionState(videoEl), {
         signal: positionUpdates.signal,
     })
 }
 
-/** Clears everything the session told the OS */
 export function clearMediaSession() {
     if (!("mediaSession" in navigator)) {
         return

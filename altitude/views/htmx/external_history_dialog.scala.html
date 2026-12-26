@@ -20,7 +20,6 @@
 
 @F = @{ Api.Field.ExternalFolder }
 
-@* Focus the Restore outcome when present. A refusal lives by the affected entry so it can be read in place. *@
 @focus = @{
   val now = Util.utcNow.toLocalDateTime
   def ofEntry(id: String) =
@@ -29,7 +28,6 @@
   restored.map(_ => "externalRestored").orElse(opened.map(ofEntry))
 }
 
-@* Show the notice above the list if its entry was pruned or is outside the returned page. *@
 @isInEntry = @{ opened.exists(page.shows) }
 
 @outcomeOf(back: Restored) = {

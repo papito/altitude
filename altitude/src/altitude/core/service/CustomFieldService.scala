@@ -34,17 +34,8 @@ object CustomFieldService:
 
   final case class FieldOverview(field: CustomField, presets: List[Preset], assetCount: Int)
 
-  /**
-   * A field as its form opens, each Preset with how many assets have it (`countAssets`), and the state that the save has to send
-   * back
-   */
   final case class EditForm(field: CustomField, presets: List[(Preset, Int)], state: String)
 
-/**
- * The Custom fields of the context Library, and their Presets. Every change of a field or of its Presets locks the field, so two
- * changes of one field take turns. One that writes the values that assets have in it locks those assets before the field, and
- * writes their Search documents where these hold the values.
- */
 class CustomFieldService(
     txManager: TransactionManager,
     assetDao: AssetDao,
@@ -55,7 +46,6 @@ class CustomFieldService(
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** `isMultiple` is the type's default where it is not given */
   def add(
       name: String,
       fieldType: CustomFieldType,
@@ -80,7 +70,6 @@ class CustomFieldService(
       customFieldDao.getAll
     }
 
-  /** Every field with its Presets and how many assets have a value in it, as [[countAssets]] counts them */
   def getOverview: List[FieldOverview] =
     txManager.asReadOnly {
       val fields = customFieldDao.getAll
@@ -105,13 +94,6 @@ class CustomFieldService(
       EditForm(field, presets.map(preset => preset -> counts.getOrElse(preset.persistedId, 0)), stateOf(field, presets))
     }
 
-  /**
-   * Saves the whole form of a field, or changes nothing. It is refused if the field or its Presets have changed since
-   * `openedState` ([[EditForm]]), and if it would lose something that the form does not confirm ([[FieldLossException]]). A
-   * Preset that the form does not list stays, after the others, unless a new row equals it. As Presets are turned on, that is a
-   * value that an asset got since the form showed the ones in use, or each of them if it only counted them. As they are turned
-   * off, each asset keeps its values as its own.
-   */
   def saveForm(id: String, openedState: String, form: CustomFieldForm): CustomField =
     txManager.withTransaction {
       val opened = customFieldDao.getById(id)
@@ -158,11 +140,6 @@ class CustomFieldService(
       saved
     }
 
-  /**
-   * The first `Const.Search.MAX_FILTER_OPTIONS` values to pick from in the field that match the typed text: its Presets in their
-   * order or, in a keyword field without Presets, the values that assets have, in natural order. A field of another type without
-   * Presets has none. A value matches if it starts with the text or, unless it is a number, as a name matches a Search text.
-   */
   def getOptions(fieldId: String, typed: String): List[FieldValue] =
     txManager.asReadOnly {
       val field = customFieldDao.getById(fieldId)
@@ -172,23 +149,17 @@ class CustomFieldService(
           commonestSpellings(valueDao.getSpellings(field, withPurged = false))
         else Nil
       val start = Util.withoutBlanksAround(typed)
-      // A Search text would read the minus of a number as an exclusion
       val expression = if field.fieldType == CustomFieldType.Number then None else SearchText.parse(typed)
       values
         .filter(value => value.plain.startsWith(start) || expression.exists(_.isIn(value.shown)))
         .take(Const.Search.MAX_FILTER_OPTIONS)
     }
 
-  /**
-   * The values that would become the field's Presets if Presets were turned on, in the order they would have. Values that are the
-   * same become one Preset ([[commonestSpellings]]). None for a field that has Presets on.
-   */
   def getValuesInUse(fieldId: String): List[FieldValue] =
     txManager.asReadOnly {
       commonestSpellings(valueDao.getSpellings(customFieldDao.getById(fieldId), withPurged = true))
     }
 
-  /** Reads the text as a value and adds it after the field's other Presets */
   def addPreset(fieldId: String, text: String): Preset =
     txManager.withTransaction {
       val field = locked(fieldId)
@@ -199,20 +170,12 @@ class CustomFieldService(
       preset
     }
 
-  /**
-   * How many assets have a value in the field. A [[delete]] takes it from them, and has to be given this number as confirmed.
-   * Assets in the Trash and Recoverable assets count, as they would come back without it. Those waiting to be purged do not.
-   */
   def countAssets(fieldId: String): Int =
     txManager.asReadOnly {
       customFieldDao.getById(fieldId): Unit
       countOf(valueDao.getAssetIds(fieldId, None))
     }
 
-  /**
-   * Deletes the field with its Presets and every value in it, which nothing brings back. `confirmed` is the number of assets that
-   * the caller was shown ([[countAssets]]). If it is no longer right, the delete is refused ([[FieldAssetsChangedException]]).
-   */
   def delete(id: String, confirmed: Int): Unit =
     txManager.withTransaction {
       val (field, assetIds) = lockedWithAssets(id)
@@ -222,10 +185,8 @@ class CustomFieldService(
       txManager.afterCommit(logger.info(s"Deleted Custom field [$id], in which $confirmed asset(s) had a value"))
     }
 
-  /** The texts of a form, read. `values` has each Preset that the form does not delete, by its place in the form. */
   private case class FormParts(name: String, color: Option[FieldColor], values: Map[Int, FieldValue])
 
-  /** Reads the texts of a form, or refuses it with the reason at each part that is wrong */
   private def readForm(fieldType: CustomFieldType, form: CustomFieldForm): FormParts =
     val refused = ValidationException()
     def read[T](part: String, reading: => T): Option[T] =
@@ -246,17 +207,12 @@ class CustomFieldService(
     refused.trigger()
     FormParts(name.get, color.get, values.toMap)
 
-  /** An error for each of the form's Presets that repeats an earlier one, or whose key is in `taken` */
   private def repeatsIn(values: Seq[(Int, FieldValue)], taken: Set[Option[String]] = Set.empty): Map[String, String] =
     val repeated = values.groupBy((_, value) => value.key).toList.flatMap {
       (key, equal) => equal.map(_._1).sorted.drop(if taken.contains(key) then 0 else 1)
     }
     repeated.map(Api.Field.CustomField.presetAt(_) -> Const.Msg.Err.PRESET_REPEATED).toMap
 
-  /**
-   * Makes the field's Presets those that the form lists, in its order, then any that it does not list. `values` has those that it
-   * keeps or adds, by place.
-   */
   private def writePresets(field: CustomField, rows: List[CustomFieldForm.Row], values: Map[Int, FieldValue]): Unit =
     val fieldId = field.persistedId
     val presets = customFieldDao.getPresets(field)
@@ -268,7 +224,6 @@ class CustomFieldService(
         val made = row.valueInUse.flatMap(text => byKey.get(FieldValue.read(field.fieldType, text).key))
         stored.orElse(made).map(place -> _)
     }.toMap
-    // An asset can have got the value of a new row since the form was opened: the row is then that Preset
     val unnamed = presets.filterNot(named.values.toSet).map(preset => preset.value.key -> preset).toMap
     val listed = named ++ values.flatMap {
       (place, value) => Option.unless(named.contains(place))(value.key).flatMap(unnamed.get).map(place -> _)
@@ -282,7 +237,7 @@ class CustomFieldService(
 
     deleted.values.foreach(preset => customFieldDao.deletePreset(fieldId, preset.persistedId))
     val changed = kept.filter((place, preset) => values(place) != preset.value)
-    // Two Presets can swap values, and one can take a value that another gives up
+    // Both databases check a unique index at each update, so two Presets that swap values would fail as duplicates
     customFieldDao.freePresetKeys(fieldId, changed.values.map(_.persistedId).toSet)
     changed.foreach((place, preset) => customFieldDao.setPresetValue(field, preset.persistedId, values(place)): Unit)
     val inOrder =
@@ -295,11 +250,9 @@ class CustomFieldService(
       val lost = deleted.flatMap((place, preset) => counts.get(preset.persistedId).map(place -> _))
       if lost.exists((place, count) => rows(place).confirmed != count) then throw FieldLossException(lost, 0)
 
-  /** A hash that changes with anything that the field's form shows */
   private def stateOf(field: CustomField, presets: List[Preset]): String =
     val parts = List(field.name, field.color.fold("")(_.dbValue), field.isMultiple.toString, field.hasPresets.toString) ++
       presets.flatMap(preset => List(preset.persistedId, preset.value.plain))
-    // A NUL separates the parts, as none of them holds one
     Sha256.hex(parts.mkString("\u0000").getBytes(StandardCharsets.UTF_8))
 
   private def requireOpened(field: CustomField, openedState: String): Unit =
@@ -307,31 +260,18 @@ class CustomFieldService(
       logger.info(s"Refused a save of Custom field [${field.persistedId}], which has changed since its form was opened")
       throw Validators.refusal(Api.Field.CustomField.OPENED_STATE, Const.Msg.Err.FIELD_CHANGED)
 
-  /** Makes a Preset of each value that assets have in the field, and links the values to them */
   private def valuesToPresets(field: CustomField): Unit =
     customFieldDao.addPresets(field.persistedId, commonestSpellings(valueDao.getSpellings(field, withPurged = true)))
     valueDao.linkToPresets(field.persistedId)
 
-  /** Gives each asset its values in the field as its own, and deletes the field's Presets */
   private def presetsToValues(fieldId: String): Unit =
     valueDao.unlinkFromPresets(fieldId)
     customFieldDao.deletePresets(fieldId)
 
-  /**
-   * One spelling of each value, the one that most assets have, in natural order. Among spellings that equally many assets have,
-   * the first in that order is kept.
-   */
   private def commonestSpellings(spellings: List[(FieldValue, Int)]): List[FieldValue] =
-    // Sorted first, as `maxBy` answers the first of equals
     val ofEachValue = spellings.sortBy((value, _) => value).groupBy((value, _) => value.key).values
     ofEachValue.map(_.maxBy((_, assets) => assets)._1).toList.sorted
 
-  /**
-   * Locks the assets that have a value in the field, or have one of the Presets, and then the field, in the order of a write of
-   * values. Answers the field and the IDs of those assets, whose values stay as they are until the transaction ends. Only the
-   * lock on the field keeps other assets from getting one, so the assets are read again under it. The change is refused if one of
-   * them is not locked: a lock taken now would be out of order.
-   */
   private def lockedWithAssets(fieldId: String, presetIds: Option[Set[String]] = None): (CustomField, Set[String]) =
     val expected = valueDao.getAssetIds(fieldId, presetIds)
     assetDao.lockInAnyState(expected)
@@ -360,7 +300,6 @@ class CustomFieldService(
 
   private def countOf(assetIds: Set[String]): Int = counted(assetIds).size
 
-  /** Those of the assets that are not waiting to be purged */
   private def counted(assetIds: Set[String]): Set[String] =
     assetDao.standingOf(assetIds).collect { case (id, standing) if standing != AssetDao.Standing.Purging => id }.toSet
 

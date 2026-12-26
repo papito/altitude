@@ -1,11 +1,8 @@
-/* Library statistics: a tile to each kept number, then a card to each breakdown, two to a row where they fit. A tile and a
-   row have a color by what they count */
 #statistics {
   --tally-color: var(--theme-accent);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--statistics-card-min-width)), 1fr));
   gap: var(--space-8);
-  /* Or the page is never narrower than two cards */
   min-width: 0;
   align-content: start;
   align-items: start;
@@ -78,7 +75,6 @@
   line-height: var(--line-height-tight);
 }
 
-/* The number of assets leads, so the sizes and what stands beside a number are quieter */
 #statistics :is(dt, dd, td, .empty, .years-chart) {
   color: var(--theme-neutral-3);
 }
@@ -91,7 +87,6 @@
   color: var(--theme-accent);
 }
 
-/* The column headings are a screen reader's alone, and their row takes no room */
 #statistics thead th {
   padding: 0;
   border: 0;
@@ -105,7 +100,6 @@
   border-bottom: 0;
 }
 
-/* The row's name and its bar take what the numbers leave, so the bars of all the cards line up */
 #statistics tbody th {
   width: 100%;
   color: inherit;
@@ -140,7 +134,6 @@
   background-color: hsl(from var(--theme-neutral-3) h s l / 0.2);
 }
 
-/* The least share still shows */
 #statistics .share::before {
   content: "";
   display: block;
@@ -155,7 +148,6 @@
   gap: var(--space-2);
   height: var(--statistics-chart-height);
   margin: 0 0 var(--space-6);
-  /* Room for the number over the tallest column */
   padding: var(--space-7) 0 0;
   list-style: none;
   font-size: var(--font-size-small);
@@ -172,7 +164,6 @@
   min-width: 0;
 }
 
-/* A year's name may be wider than its column */
 .years-chart li > span:last-child {
   display: grid;
   justify-content: center;
@@ -192,7 +183,6 @@
   color: var(--theme-neutral-4);
 }
 
-/* Too many columns for a number over each: the tooltip has it */
 .years-chart.crowded .column > span {
   display: none;
 }

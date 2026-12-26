@@ -13,16 +13,11 @@ import altitude.core.util.SearchQuery
 class SearchDao(override val config: Config) extends altitude.core.dao.jdbc.SearchDao(config) with PostgresOverrides:
   override protected val searchDialect: SearchDialect = PostgresSearchDialect
 
-  /** Exact for the searches that leave few assets to rank, through the vector index for the rest */
   override def rankingFor(query: SearchQuery, ranking: DescribeRanking): DescribeRanking =
     ranking.copy(throughIndex = !ranksExactly(query))
 
-  /**
-   * Counts the view's matches that carry an embedding, up to one past `SearchQuery.describeExactLimit`. Few are ranked exactly,
-   * since the index would walk far past them to find them; many go through the index, which reaches enough soon. A description
-   * with no filter is counted too: the index holds every repository's embeddings, so a small Library beside a large one, or one
-   * mostly in triage or the trash, would walk the whole index for its few rows.
-   */
+  // The vector index holds the embeddings of every Library, so a search with few matches, even one with no filter, would read
+  // nearly all of it to find them
   private def ranksExactly(query: SearchQuery): Boolean =
     import dialect.*
 

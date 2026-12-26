@@ -11,26 +11,12 @@
 
 @(text: String, names: SearchFilterNames, peopleMatch: PeopleMatch, takenRange: Option[DateRange], importedRange: Option[DateRange], showTriaged: Boolean = false, description: String = "", view: String = Const.Search.View.DEFAULT)
 
-@* The advanced search panel's form, filled in from a search's parameters; each filter is a field under its parameter's
-   name (`Api.Field.Search`).
-
-   "Search in" adds no parameter: a pick is the search's `view` and `triaged`, held in two hidden inputs. A Guest sees no
-   triaged asset, so its form has neither.
-
-   The server names the chips: an ID that names nothing in the Library gets neither a chip nor a place in its input. The
-   Folder, People and Locations fields ask for their options with the form's `view` and `triaged` as they stand, so a
-   Person's number of assets is what the search will find, and a folder or a Location it would find nothing of is no
-   option. *@
-
-
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
 @seesTriaged = @{ RequestContext.isMember && has(Feature.Triage) }
 
-@* The form's inputs an options request carries: the form of a Guest, or of a Library with Triage off, has neither *@
 @scopeParams = @{ if (seesTriaged) Seq(Api.Field.Search.VIEW, Api.Field.Search.TRIAGED) else Nil }
 
-@* The triage filter the form opens on: none in the Triage view *@
 @triaged = @{ if (view == Const.Search.View.TRIAGE) "" else showTriaged.toString }
 
 @searchIn(label: String, pickView: String, pickTriaged: String) = {

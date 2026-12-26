@@ -1,10 +1,5 @@
 @import play.twirl.api.HtmlFormat
 
-@* A dialog's band, the row of buttons at its bottom, written here alone so that every dialog's keeps one order: Cancel, then
-   `others`, then `main`, the main action, last on the right. Cancel is rendered only beside a main action, so a dialog that
-   confirms nothing passes `others` alone and has none. The popover dialog hides Cancel in CSS, as its ×, Escape and a click
-   outside close it, so no dialog says which host it opens in. The caller writes each button whole, its type, class, label and
-   request, and gives the dialog's root `x-data`, which Cancel's Alpine handler needs. *@
 @(others: Html = HtmlFormat.empty)(main: Html = HtmlFormat.empty)
 
 <div class="actions">

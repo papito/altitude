@@ -5,8 +5,6 @@
 
 @(folder: Folder, title: String, watchFolders: List[WatchFolder] = Nil)
 
-@* `watchFolders` are the Watch folders whose destination is the folder or one below it; the delete pauses them. Focus returns
-   to the parent's menu control, which survives the deletion. The bare x-data serves Cancel's Alpine handler *@
 <div id="deleteFolder"
      x-data
      data-app-fragment="modal"

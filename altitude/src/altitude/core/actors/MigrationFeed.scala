@@ -20,14 +20,12 @@ import altitude.core.service.TaskOf
 import altitude.core.service.migration.Migrations
 import altitude.core.service.migration.StepReporter
 
-/** Tells the actor of the migration feed how the steps go. `system` is the Migration's own, with that actor alone. */
 class MigrationFeed(system: ActorSystem[MigrationWsActor.Command]) extends StepReporter:
   import MigrationWsActor.*
 
   private val progress = ProgressService(system)
   progress.onReport {
     report =>
-      // `MigrationService` sets the total last, so only a report with a total has all the counts
       report.total.foreach(total => tell((status, _) => status.counted(report.done.toInt, total.toInt)))
   }
 
@@ -41,7 +39,6 @@ class MigrationFeed(system: ActorSystem[MigrationWsActor.Command]) extends StepR
     progress.track(TaskOf(TaskClass.Migration, TaskPhase.Migrating, TaskScope.Server, label = None))(run)
     tell(_.finished(snapshot = None, _))
 
-  /** Sends every page the last status and closes its socket. Returns once that is handed to the HTTP server. */
   def close(): Unit =
     given ActorSystem[?] = system
     given Timeout = 5.seconds

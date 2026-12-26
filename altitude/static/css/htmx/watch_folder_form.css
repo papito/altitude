@@ -1,4 +1,3 @@
-/* Match the External folder form width so both path fields have the same room. */
 #modalContent:has(#watchFolderForm) {
   --modal-content-width: var(--watch-folder-form-width);
 }
@@ -68,7 +67,6 @@
   text-transform: none;
 }
 
-/* The destination reuses the advanced search panel's Folder field. Its host supplies the .search-panel scope only. */
 #watchFolderForm .destination {
   display: contents;
 }

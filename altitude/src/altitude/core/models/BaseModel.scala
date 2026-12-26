@@ -6,7 +6,6 @@ abstract class BaseModel:
   val id: Option[String]
   val createdAt: Option[LocalDateTime]
 
-  // The ID of a stored model; throws for one not saved yet
   def persistedId: String =
     id match
       case None => throw RuntimeException("Cannot get persisted ID for a model that has not been saved yet")

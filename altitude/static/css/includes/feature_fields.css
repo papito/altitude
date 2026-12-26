@@ -1,4 +1,3 @@
-/* The Features in the New library dialog: a box with its label, and what the Feature is under the label */
 .feature-fields {
   display: grid;
   row-gap: var(--space-5);

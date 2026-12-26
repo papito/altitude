@@ -1,15 +1,8 @@
-/**
- * The explorer's dock on the main page, written on <html> as `data-dock-side` and
- * `--explorer-share`; `explorer-dock-boot.js` writes them first, before the first paint, from the
- * same remembered state. Until a pick, the side follows the viewport (bottom in portrait, else
- * left) and a rotation re-docks it. Across the width the explorer is never narrower than its header.
- */
 import { Const } from "../constants.js"
 import { createDock, isVerticalAxis } from "./dock.js"
 
 export { isVerticalAxis }
 
-// The default shares; static/js/explorer-dock-boot.js, which cannot import, repeats both
 export const DEFAULT_WIDTH_SHARE = 25
 export const DEFAULT_HEIGHT_SHARE = 35
 
@@ -42,7 +35,6 @@ const dock = createDock({
         ),
 })
 
-/** The trash bin shows no explorer, and a view with no tab for it has none */
 export function initExplorerDock(view) {
     if (view === Const.views.trashbin || !document.getElementById("explorer")) {
         return
@@ -57,12 +49,10 @@ export function setDockSide(side) {
     dock.setSide(side)
 }
 
-/** Picked or by the viewport */
 export function effectiveSide() {
     return dock.side()
 }
 
-/** False in the trash bin and on a page without the explorer */
 export function hasExplorerDock() {
     return dock.isActive()
 }
@@ -75,10 +65,6 @@ export function setExplorerShare(percent) {
     dock.setShare(percent)
 }
 
-/**
- * The `core.css` tokens, registered as lengths so their computed values are in px; across the width,
- * at least the header's natural width
- */
 function explorerMinimums(vertical) {
     const styles = getComputedStyle(html)
     const token = (name) => parseFloat(styles.getPropertyValue(name))
@@ -93,7 +79,6 @@ function explorerMinimums(vertical) {
     }
 }
 
-/** Measured by sizing the header to min-content for the read, which costs a layout */
 function headerMinContentWidth() {
     const headerEl = document.getElementById("explorerHeader")
     if (!headerEl) {

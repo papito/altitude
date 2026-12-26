@@ -35,66 +35,34 @@ import altitude.core.util.ImageUtil
 
 object EditRenderService:
 
-  /** How long after the last save of an Edit its render is offered to the queue */
   val DEBOUNCE: FiniteDuration = C.Edit.RENDER_DEBOUNCE_MS.millis
 
-  /**
-   * Retries of a failed render, the delay doubling from twice the debounce. After the last, the next startup tries again, or the
-   * end of an outage of the Library's Object store.
-   */
   val MAX_RETRIES = 5
 
   enum Outcome:
-    /** The edited images are stored under revision `rev` */
     case Rendered(editVersion: Int, rev: Int)
 
-    /** The Edit is the identity: the asset shows its original again and has no edited images */
     case Original(editVersion: Int)
 
-    /** The Edit was saved again while the render ran, or the original replaced: its images go, and the asset is queued again */
     case Discarded
 
-    /**
-     * Nothing is stored, and the asset shows what it did. Either the Library is not Reachable, and its pending Edits are queued
-     * once it is ([[EditRenderService.requeuePendingRenders]]). Or the original of the External asset is away, as on a drive that
-     * is, or was rewritten and the asset is not of what it has now yet: the Edit is rendered once a scan finds the original as
-     * the asset was made from it ([[EditRenderService.enqueueWaiting]]), or the asset is refreshed
-     * (`ExternalAssetService.completeRefresh`).
-     */
     case Waiting
 
     case UpToDate
 
-    /** The asset or its Edit is gone (purged, or being purged) */
     case Gone
 
-    /**
-     * The original cannot be decoded, or is missing where the Library keeps it. The Edit is recorded rendered with no edited
-     * images, so the asset shows its original and the next startup does not retry it; a later save is rendered anew.
-     */
     case Unrenderable(editVersion: Int)
 
   private[service] enum Made:
-    /** The edited Preview and the Display image, as WebP bytes */
     case Images(preview: Array[Byte], display: Array[Byte])
 
-    /** Nothing: the Edit is the identity */
     case Original
 
-    /** Nothing: the Edit cannot be rendered, why, and the failure that says so, where one does */
     case Failed(why: String, cause: Option[Throwable] = None)
 
-    /** Nothing yet: the original of the External asset is away, or is not the one that the asset was made from */
     case AwaitsOriginal
 
-/**
- * Renders an asset's Edit into its edited Preview and Display image on the `edit-render` queue. [[enqueue]] is debounced, so a
- * run of saves is rendered once, at the edit version it ends on. A render works outside any transaction, and its images are shown
- * only if the Edit is still at the edit version it read; otherwise the asset is queued again. The queue runs one render of an
- * asset at a time. Each render stores its edited images under a revision (`asset.edit_rev`) never reused for the asset, so their
- * names in the store and a content URL naming it are new for each render. What was pending at shutdown is queued again at startup
- * ([[requeuePendingRenders]]).
- */
 class EditRenderService(app: Altitude):
   import EditRenderService.Made
   import EditRenderService.Outcome
@@ -106,34 +74,25 @@ class EditRenderService(app: Altitude):
 
   private given system: ActorSystem[AltitudeActorSystem.Command] = app.actorSystem
 
-  /** A render scheduled by [[enqueue]], offered once its delay is over unless a later call replaced it */
   final private class Scheduled(val context: PipelineContext):
     @volatile var timer: Option[Cancellable] = None
 
-  /** The delay of [[enqueue]]; a test that renders an Edit itself lengthens it, so the queue never races it */
   @volatile var debounce: FiniteDuration = EditRenderService.DEBOUNCE
 
-  /** Test hook run before each queued render, with the asset's ID; a test throws there to make the render fail */
   @volatile private[core] var beforeQueuedRender: String => Unit = _ => ()
 
-  // Set by shutdown, after which no render is queued: the next startup queues what is left
   @volatile private var stopping = false
 
   private val scheduled = ConcurrentHashMap[String, Scheduled]()
 
-  // The assets being rendered by the queue: one render of an asset at a time, as only the latest one's images are kept
   private val rendering = ConcurrentHashMap.newKeySet[String]()
 
-  // By asset: how many renders in a row have failed, which sets the retry delay
   private val failures = ConcurrentHashMap[String, Int]()
 
-  // The assets whose last render waits for an original that is away, each with its External folder. In memory, as the startup
-  // renders every Edit that is left
   private val waiting = ConcurrentHashMap[String, String]()
 
   private val queue = RenderQueue(app.renderPool, "edit-render", assetId => s"the Edit of asset [$assetId]", renderOrLog)
 
-  /** Queues the asset's Edit, in the context repository, to render after `delay`; each call restarts a waiting render's delay */
   def enqueue(assetId: String, delay: FiniteDuration = debounce): Unit =
     if stopping then
       logger.debug(s"Render of the Edit of asset [$assetId] not queued: the server is stopping")
@@ -149,11 +108,6 @@ class EditRenderService(app: Altitude):
     ): Unit
     logger.debug(s"Render of the Edit of asset [$assetId] queued in $delay")
 
-  /**
-   * Queues the Edits of the External folder's assets whose render waits for the original ([[Outcome.Waiting]]), where a scan has
-   * found the originals there as the assets were made from them. Each scan that could look into the directory calls it: the
-   * originals may be back with a drive, and then nothing of them has changed. The others go on waiting.
-   */
   def enqueueWaiting(externalFolderId: String): Unit =
     val assetIds = waiting.asScala.collect { case (assetId, `externalFolderId`) => assetId }.toSet
     if assetIds.nonEmpty then
@@ -163,22 +117,14 @@ class EditRenderService(app: Altitude):
           enqueue(assetId)
       }
 
-  /**
-   * Queues the Edits of Recoverable assets that have come back, with their files or with their External folder's Restore, where
-   * their edit versions are not rendered: read in one statement, however many the assets are. A render of one while the asset was
-   * hidden ended waiting for the original ([[Outcome.Waiting]]), which a later scan alone would queue again ([[enqueueWaiting]]),
-   * or found no asset to write to ([[Outcome.Gone]]), which nothing but the next start would.
-   */
   def enqueueUnrendered(assetIds: Set[String]): Unit =
     assetIds.foreach(assetId => waiting.remove(assetId): Unit)
     txManager.asReadOnly(dao.pendingRendersOf(assetIds)).foreach(enqueue(_))
 
-  /** Forgets what is kept of the asset between its renders, as it is gone for good */
   def forget(assetId: String): Unit =
     failures.remove(assetId)
     waiting.remove(assetId): Unit
 
-  // The delay is over: the render is offered unless a later call replaced it, whose own delay runs on
   private def fire(assetId: String, mine: Scheduled): Unit =
     if scheduled.remove(assetId, mine) && !stopping then offer(assetId, mine.context): Unit
 
@@ -187,21 +133,11 @@ class EditRenderService(app: Altitude):
     queue
       .offer((assetId, context))
       .recover {
-        // The queue logged why; the edit version stays unrendered, which the next startup queues again
         case NonFatal(_) => logger.warn(s"The Edit of asset [$assetId] is not rendered until the next start")
       }
 
-  /**
-   * Queues, in every repository, the Edits whose edit version is not rendered (the server stopped first, or the render failed),
-   * one after another under the queue's backpressure, with no account since no request queued them. The first that the queue
-   * refuses ends it, as the server is stopping then (`QueuedPipeline.offerAll`).
-   */
   def requeuePendingRenders(): Unit = app.service.repository.forEachRepository(queuePendingRenders)
 
-  /**
-   * [[requeuePendingRenders]] for one Library, as its files can be reached again. An Edit that is queued already is up to date
-   * the second time.
-   */
   def requeuePendingRenders(repositoryId: String): Unit = app.service.repository.inRepository(repositoryId)(queuePendingRenders)
 
   private def queuePendingRenders(repository: Repository): Unit =
@@ -213,17 +149,12 @@ class EditRenderService(app: Altitude):
         pending.map((_, context)),
         left = s"their Edits are not rendered until the next start. Repo: ${repository.name}"): Unit
 
-  /** Takes no more renders, drops the queued ones and waits up to the shutdown timeout for those under way */
   def shutdown(): Unit =
     stopping = true
     scheduled.values.forEach(_.timer.foreach(_.cancel()))
     scheduled.clear()
     queue.stop()
 
-  /**
-   * Renders the asset, or queues it again when a render of it is under way. A render that throws is retried with a doubling delay
-   * up to [[EditRenderService.MAX_RETRIES]] times; until one succeeds the asset shows what it did.
-   */
   private def renderOrLog(assetId: String): Unit =
     if !rendering.add(assetId) then
       logger.debug(s"The Edit of asset [$assetId] is being rendered already: queued again")
@@ -247,18 +178,8 @@ class EditRenderService(app: Altitude):
             ex)
     finally rendering.remove(assetId): Unit
 
-  /**
-   * Renders the asset's Edit in three steps: reads the Edit in a read transaction; renders and stores the edited images outside
-   * any transaction ([[storeImages]]); then has the asset show them ([[record]]) if the Edit is still at the edit version read.
-   * An Edit saved again meanwhile discards the result, the stored images included, and queues the asset again.
-   *
-   * `beforeWrite` (between the store of the images and the write of the rows) and `beforeDelete` (between the commit and the
-   * delete of the images shown until then) let a test save the Edit there.
-   */
   def render(assetId: String, beforeWrite: () => Unit = () => (), beforeDelete: () => Unit = () => ()): Outcome =
     val started = System.nanoTime()
-    // None once the asset is gone (its Edit goes with it); Some(None) when the Edit is rendered at its edit version already. A
-    // Recoverable asset's Edit is read too: its original is gone, so its render waits for it as for any original that is away
     val read = txManager.asReadOnly {
       dao
         .get(assetId)
@@ -275,15 +196,12 @@ class EditRenderService(app: Altitude):
       case Some(None) =>
         logger.debug(s"The Edit of asset [$assetId] is rendered at its edit version already")
         Outcome.UpToDate
-      // Asked first, as a request would hold a thread that all Libraries share while this one is not checked. A render that an
-      // outage cuts off fails, and its retry ends here.
       case Some(Some(_)) if !app.service.fileStores.isReachable(RequestContext.getRepository) =>
         logger.debug(s"The Edit of asset [$assetId] waits until the files of its Library can be reached")
         Outcome.Waiting
       case Some(Some((editVersion, recipe, asset))) =>
         val made =
           if recipe.isIdentity then Made.Original
-          // An External asset's file can come to be a Video, which is not read into memory
           else if !asset.isStillImage then Made.Failed("its original is no still image any more")
           else
             originalFor(asset).fold(
@@ -325,18 +243,12 @@ class EditRenderService(app: Altitude):
           case other => logger.debug(s"Edit of asset [$assetId]: $other")
         outcome
 
-  /**
-   * The bytes of the original that the asset was made from, or what the render makes without them. A `StorageException` of an
-   * original that the Library keeps is thrown on, for the render to be tried again: it says nothing of the original.
-   */
   private def originalFor(asset: Asset): Either[Made, Array[Byte]] =
     try app.service.asset.bytesOfItsOriginal(asset).toRight(Made.AwaitsOriginal)
     catch
-      // The file, the drive that has it, or the leave to read it may be back
       case _: IllegalOperationException | _: StorageException if asset.isExternal => Left(Made.AwaitsOriginal)
       case _: IllegalOperationException => Left(Made.Failed("its original is missing"))
 
-  /** The edited Preview and the Display image of the Edit, as WebP bytes */
   private def editedImagesOf(original: Array[Byte], recipe: EditRecipe): (Array[Byte], Array[Byte]) =
     val image: Mat = EditRenderer.render(original, recipe, Some(C.Edit.DISPLAY_LONG_EDGE))
     try
@@ -345,11 +257,6 @@ class EditRenderService(app: Altitude):
         ImageUtil.encodeWebp(image, C.Edit.DISPLAY_WEBP_QUALITY))
     finally image.release()
 
-  /**
-   * Stores the images under a revision taken for them alone, and then has the asset show them (`record`). Where that comes to
-   * another outcome, or fails, they are deleted again. No other render writes under their names, not even a retry, so a write
-   * that a store still carries out after it has failed cannot replace an image that is shown.
-   */
   private def storeImages(assetId: String, editVersion: Int, images: Made.Images)(record: Outcome => Outcome): Outcome =
     txManager.withTransaction(dao.takeRev(assetId)) match
       case None => Outcome.Gone
@@ -364,12 +271,6 @@ class EditRenderService(app: Altitude):
           outcome
         finally if !isShown then app.service.asset.discardImages(assetId, AssetImage.editedAt(rev))
 
-  /**
-   * Records what a render has made (`made`: its images are stored, or there are none to show) if the Edit is still at
-   * `editVersion` and the asset still of the content it was read with, under the locks of the asset and its Edit (in that order,
-   * as a purge's delete takes them). The commit has the asset show the images of the new revision, or with `edit_rev` 0 its
-   * original. The images it showed are deleted after that: their revision is never used again, so none that is shown is hit.
-   */
   private def record(asset: Asset, editVersion: Int, made: Outcome, beforeDelete: () => Unit): Outcome =
     val assetId = asset.persistedId
     txManager.withTransaction {

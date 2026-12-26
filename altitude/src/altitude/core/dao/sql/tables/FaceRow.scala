@@ -3,10 +3,6 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/**
- * The `face` table without `features`: the model never carries the vector, and the column's type differs by engine (pgvector
- * `vector`, SQLite `BLOB`). Face vector search uses hand-written engine SQL.
- */
 case class FaceRow[T[_]](
     id: T[String],
     repositoryId: T[String],

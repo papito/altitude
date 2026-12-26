@@ -5,8 +5,6 @@
 @import altitude.core.models.Stats
 @import altitude.core.util.Util
 
-@* Library statistics, a member's page: the kept numbers, then the breakdowns, which are read after the page, as every asset
-   is counted for them *@
 @(stats: Stats)
 
 @tile(kind: String, name: String, assets: Long, bytes: Long) = {

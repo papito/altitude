@@ -27,10 +27,9 @@ import altitude.core.service.scan.PathRules
 object BackupForm:
   private val KEEP_COUNT = SettingType.Integer(min = 1, max = Api.Constraints.MAX_BACKUPS_KEPT)
 
-  // Strict, or "24:00" would be midnight
+  // The default resolver reads 24:00 as 00:00
   private val HOUR_AND_MINUTE = DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT)
 
-/** Checks and stores what an Admin enters on the Backup page, for [[BackupService.save]] */
 private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
   import BackupForm.*
 
@@ -41,20 +40,8 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
   private val F = FieldConst.Backup
   private val E = Const.Msg.Err
 
-  // One for the process, so that two first saves at once do not each take the other for another server's
   private lazy val newMarkerId = BaseDao.genId
 
-  /**
-   * Stores the spec, and has the marker of its destination name this server. A `ValidationException` names every refused field by
-   * its column, and then nothing is stored.
-   *
-   * Turning the schedule off always works: that save neither checks the saved destination nor writes its marker, as the drive may
-   * be gone. The next save does both again.
-   *
-   * After a Server restore the ID in the database is that of the original server, which may still run, so this one gets its own.
-   *
-   * One save at a time, or one that is refused could delete the marker that another relies on.
-   */
   def save(spec: BackupSpec): Unit = synchronized(checkAndStore(spec))
 
   @tailrec private def checkAndStore(spec: BackupSpec): Unit =
@@ -89,7 +76,6 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
     val keepCount = valid(F.KEEP_COUNT, KEEP_COUNT.error(spec.keepCount).toLeft(spec.keepCount.toInt))
 
     val typed = valid(F.DESTINATION, PathRules.parsed(spec.destination))
-    // Never so on a restored server, which needs its new marker: its schedule is off already
     val isTurnedOff = kind.contains(BackupScheduleKind.Off) && state.schedule.kind != BackupScheduleKind.Off &&
       typed.map(_.toString) == state.destination
     val checked = typed.filterNot(_ => isTurnedOff).map(destinations.check(_, markerId, inUse))
@@ -104,7 +90,6 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
     try
       isStored = txManager.withTransaction {
         app.DAO.watchFolder.lockPaths()
-        // A directory added since the check may overlap this one, and no transaction may wait for a disk to tell
         val isStillValid = checked.forall(_.inUse == inUse)
         if isStillValid then
           dao.save(
@@ -124,6 +109,5 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
           s"JSON copy included: ${spec.includesJsonCopy}, schedule ${kind.get}, ${keepCount.get} to keep")
     else checkAndStore(spec)
 
-  // None names the context's Library, as the page belongs to none
   private def inUse: List[PathRules.InUse] =
     RequestContext.repository.withValue(None)(app.service.watchFolder.inUse())

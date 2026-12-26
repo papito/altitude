@@ -1,5 +1,3 @@
-/* The two people, centered in the body over the band. Every row fills the one column, as wide as the widest, so the name
-   choice lines up under the people */
 #mergePeople .dialog-body {
     display: grid;
     justify-content: center;
@@ -30,19 +28,16 @@
     color: var(--theme-neutral-3);
 }
 
-/* A person with no cover: the placeholder takes the face box size */
 #mergePeople .no-cover {
     width: var(--face-box);
     height: var(--face-box);
 }
 
-/* Left-aligned out of the centered body, so a wrapped line keeps in line with the glyph */
 #mergePeople .notice {
     margin: var(--space-6) 0 0;
     text-align: left;
 }
 
-/* The name to keep: each name under its person, the legend above both */
 #mergePeople .merged-name {
     display: grid;
     grid-template-columns: 1fr var(--merge-arrow-column) 1fr;

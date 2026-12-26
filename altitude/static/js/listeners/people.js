@@ -7,13 +7,7 @@ import { searchAgainForPersonChip } from "../search-results/filtered-title.js"
 import { reloadPersonTitle } from "../search-results/person-title.js"
 import { runSearch } from "../search-results/search.js"
 
-/**
- * A person's cell may be in both of the People tab's panes, so a cover face change patches every cell
- * of the person. A merge, a discard or a rename can move people between buckets (a rename makes an
- * Unmatched person Matched), so those announce `peopleChanged` and the panes reload instead.
- */
 export function registerPeopleListeners(app) {
-    // The whole detail goes out as the modal's request values
     document.body.addEventListener(Const.events.confirmPersonMerge, (event) => {
         const mergeSourceId = event.detail.mergeSourceId
         const mergeDestId = event.detail.mergeDestId
@@ -29,7 +23,6 @@ export function registerPeopleListeners(app) {
                 swap: "innerHTML",
                 target: "#modalContent",
                 values: { ...event.detail },
-                // Closes the dialog that offered the merge, such as Rename's
                 onFailure: (failure) =>
                     settleMergeFailure(app, failure, closeModal),
             },
@@ -47,8 +40,6 @@ export function registerPeopleListeners(app) {
 
         showSuccessSnackBar("People merged")
 
-        // A merge runs no search of its own; only results naming one of the two are stale. The source
-        // is gone, so the destination takes its place in the search
         const searchParams = Alpine.store(Const.state.searchParams)
 
         if (searchParams.names("personId", mergeSourceId)) {
@@ -59,11 +50,6 @@ export function registerPeopleListeners(app) {
         }
     })
 
-    /**
-     * The People tab reloads rather than patching the cell, since a rename can move the person from
-     * Unmatched to Matched. A results title showing the person is read again; a filtered search's
-     * person chip comes from the search, which runs again.
-     */
     document.body.addEventListener(Const.events.personNameEdited, (event) => {
         const { personId } = event.detail
 
@@ -92,10 +78,6 @@ export function registerPeopleListeners(app) {
     )
 }
 
-/**
- * Every stale merge, at the modal's open or its submit, is a 404 whose text is internal. Either person
- * may be the one gone, so every pane reloads.
- */
 function settleMergeFailure(app, failure, close) {
     if (failure.status === 404) {
         showWarningSnackBar(

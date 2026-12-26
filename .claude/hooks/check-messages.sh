@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Stop hook: when the words the app shows changed since the last check and docs/ui/user-facing-messages.md did not, block the
-# stop once.
-# A fingerprint of each is kept in the git dir, so edits made between turns, by hand or by any agent, count too.
 set -euo pipefail
 
 input=$(cat)
@@ -11,8 +8,6 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 state="$(git rev-parse --git-dir)/claude-messages-check"
 paths=(altitude/views altitude/static/js altitude/src)
 
-# Only changed lines that look like words: text in a template, or a quoted string with a space between two words in
-# code. Pure code changes do not trip the check.
 words() {
   awk -v q="'" '
     /^\+\+\+ / { f = $2; next }

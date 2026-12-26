@@ -1,9 +1,3 @@
-/**
- * What the migration page shows of a status, the message of the migration feed. Its times are the server's, so they are
- * compared with its own `now` and never with the browser's clock. DOM-free, so the tests run it under Node.
- */
-
-// Before this the speed of a step says little
 const MEASURED_AFTER_MS = 10_000
 
 const TAB_TITLES = {
@@ -19,10 +13,8 @@ const MARKS = {
     failed: { icon: "fa-exclamation-circle", iconLabel: "Failed" },
 }
 
-/** `waited` is how long ago the status came, in ms */
 export function viewOf(status, { isLost = false, waited = 0 } = {}) {
     const { state, now, steps } = status
-    // The steps run in order. None is left once the app starts, though the last message may have been missed
     const next =
         state === "starting"
             ? -1
@@ -40,19 +32,16 @@ export function viewOf(status, { isLost = false, waited = 0 } = {}) {
         times: timesOf(status),
         failure,
         snapshot: status.snapshot,
-        // Nothing of the database is changed before it is copied
         isUntouched: rows.some(
             ({ version, mark }) => version === null && mark !== "finished",
         ),
         tabTitle: `${isLost ? "Reconnecting" : tabTitleOf(state, rows[next], position)} · Altitude`,
-        // Changes with a step or a state, never with a count
         announcement: isLost
             ? "Connection lost. Reconnecting…"
             : announcementOf(state, rows[next], position, failure),
     }
 }
 
-/** "41 s", "1 min 20 s", "12 min" or "1 h 5 min" */
 function durationText(ms) {
     const seconds = Math.max(1, Math.round(ms / 1000))
     const minutes = Math.floor(seconds / 60)
@@ -67,7 +56,6 @@ function durationText(ms) {
         .join(" ")
 }
 
-/** The next step is the current one whatever its own state: it can be about to begin, or to go on after a failure */
 function markOf(step, i, next, state, isLost) {
     if (next === -1 || i < next) {
         return "finished"
@@ -82,11 +70,9 @@ function markOf(step, i, next, state, isLost) {
 }
 
 function rowOf(step, i, mark, now, waited) {
-    // A step can find more items than it had counted
     const total = Math.max(step.total, step.done)
     const isCurrent = ["running", "lost", "failed"].includes(mark)
     const isCounted = isCurrent && total > 0
-    // False while a failed step is about to go on
     const isUnderWay = isCurrent && step.state === "running"
 
     return {
@@ -110,7 +96,6 @@ function rowOf(step, i, mark, now, waited) {
     }
 }
 
-/** How long the step took or, if it has no count to show, has taken so far */
 function timeOf({ started_at, ended_at }, mark, isTicking, now) {
     if (mark === "failed") {
         return "Failed"
@@ -119,7 +104,6 @@ function timeOf({ started_at, ended_at }, mark, isTicking, now) {
     return started_at && until ? durationText(until - started_at) : ""
 }
 
-/** By the step's average speed since it began or last resumed */
 function timeLeftOf(step, total, now) {
     const elapsed = now - (step.resumed_at ?? step.started_at)
     const saved = step.done - (step.resumed_from ?? 0)
@@ -190,7 +174,6 @@ function timesOf({ state, steps, now }) {
 }
 
 function failureOf(rows, steps) {
-    // There is none if the upgrade stopped between two steps
     const failed = rows.find(({ mark }) => mark === "failed")
     return [
         failed && `Step ${failed.number}, “${failed.title}”, failed.`,

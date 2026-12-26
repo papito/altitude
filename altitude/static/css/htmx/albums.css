@@ -5,8 +5,6 @@
 }
 
 #albumList .album .controls {
-    /* ⋯ menu button | icon | album-name | asset count. The count track takes the remaining width,
-       so the count follows the name directly */
     display: grid;
     grid-template-columns: max-content max-content auto 1fr;
     column-gap: var(--list-control-gap);
@@ -23,20 +21,16 @@
     cursor: pointer;
 }
 
-/* Green marks the album whose results are displayed */
 #albumList .album[data-viewed-scope] .album-icon {
     color: var(--success-color);
 }
 
-/* Both rules are scoped to the shown state, since a display of their own would override the `hidden` the renderer toggles,
-   and to a non-empty host: an account without Organize gets empty controls, which take no room */
 #albumActions:not([hidden], :empty) {
     display: grid;
     justify-items: center;
     margin-bottom: var(--control-vertical-space);
 }
 
-/* Empty state: the one control, centered in the explorer */
 #noAlbums:not([hidden], :empty) {
     display: grid;
     place-items: center;
@@ -47,7 +41,6 @@
     margin-left: var(--space-3);
 }
 
-/* The Delete confirmation's sentence */
 #deleteAlbum p {
     max-width: var(--popover-form-width);
     margin: 0;

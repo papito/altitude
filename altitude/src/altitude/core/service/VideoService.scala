@@ -19,44 +19,28 @@ import altitude.core.models.VideoInfo
 
 object VideoService:
 
-  /** One Sampled frame of a Video: its Frame time and the decoded image, upright, in BGR. The receiver releases the image. */
+  /** The receiver must release `image`, whose pixels are in native memory */
   case class SampledFrame(timeMs: Long, image: Mat)
 
-  /**
-   * Frame times evenly spaced from the start at the longer of `intervalMs` and the duration / `maxFrames`, so never more than
-   * `maxFrames`. A video with no duration yields its first frame.
-   */
   def sampleTimes(durationMs: Long, intervalMs: Long, maxFrames: Int): Seq[Long] =
     if durationMs <= 0 then return Seq(0L)
-    // Rounded up, so a duration just over a multiple of maxFrames does not yield one frame too many
     val interval = Math.max(intervalMs, (durationMs + maxFrames - 1) / maxFrames)
     0L until durationMs by interval
 
-  /** Mean brightness of a BGR image, 0 to 255 */
   def meanLuminance(image: Mat): Double =
     val gray = new Mat()
     Imgproc.cvtColor(image, gray, Imgproc.COLOR_BGR2GRAY)
     try Core.mean(gray).`val`(0)
     finally gray.release()
 
-  /**
-   * The clockwise rotation, 0, 90, 180 or 270, that shows a Video's frames upright. The container's display matrix reports how
-   * far the frames are to be turned counter-clockwise, which is what FFmpeg's own autorotate negates before turning.
-   */
   def uprightRotation(displayRotation: Double): Int =
     val clockwise = Math.round(-displayRotation / 90.0).toInt * 90
     ((clockwise % 360) + 360) % 360
 
-/**
- * Decodes Videos through FFmpeg (javacv): probes size and duration and reads Sampled frames as upright OpenCV images. A grabber
- * is opened per call, so nothing is shared across threads.
- */
 class VideoService(settings: () => LibrarySettings):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  // The org.opencv API is used on the frames, whose natives the bytedeco loader links; see FaceDetectionService
   Loader.load(classOf[opencv_java])
-  // FFmpeg reports every stream it opens on stderr at its default level
   avutil.av_log_set_level(avutil.AV_LOG_ERROR)
 
   def probe(path: Path): VideoInfo = withGrabber(path) {
@@ -76,22 +60,15 @@ class VideoService(settings: () => LibrarySettings):
       info
   }
 
-  /** [[VideoService.sampleTimes]] with the spacing from Settings */
   def sampleTimes(durationMs: Long): Seq[Long] = sampleTimes(durationMs, settings())
 
   private def sampleTimes(durationMs: Long, settings: LibrarySettings): Seq[Long] =
     VideoService.sampleTimes(durationMs, settings.videoFacesSampleIntervalMs, settings.videoFacesMaxSampledFrames)
 
-  /**
-   * Opens the Video once and hands `consume` a lazy decoder of Frame times; a time past the last frame yields nothing, and the
-   * decoder may be called again, seeking either way. Neither the decoder nor its iterators may escape the call. The consumer
-   * releases each frame's image.
-   */
   def withFrames[A](path: Path)(consume: (Seq[Long] => Iterator[VideoService.SampledFrame]) => A): A =
     withGrabber(path) {
       grabber =>
         val rotation = VideoService.uprightRotation(grabber.getDisplayRotation)
-        // The converter hands out one Mat over the grabber's own frame buffer, so every frame is copied out of it
         val converter = new OpenCVFrameConverter.ToOrgOpenCvCoreMat()
 
         def decode(times: Seq[Long]): Iterator[VideoService.SampledFrame] = times.iterator.flatMap {
@@ -108,15 +85,10 @@ class VideoService(settings: () => LibrarySettings):
         finally converter.close()
     }
 
-  /** The frames at the Frame times, decoded by one open of the Video; see [[withFrames]] */
   def sampledFrames[A](path: Path, times: Seq[Long])(consume: Iterator[VideoService.SampledFrame] => A): A =
     logger.trace(s"Decoding ${times.size} frames of $path")
     withFrames(path)(decode => consume(decode(times)))
 
-  /**
-   * The Video's Preview: the first Sampled frame bright enough to skip a black leader (`video.preview.min_luminance`), else the
-   * frame at a tenth of the duration. The duration is passed in so the Video is opened only once.
-   */
   def previewFrame(path: Path, durationMs: Long): VideoService.SampledFrame = withFrames(path) {
     decode =>
       val current = settings()
@@ -138,10 +110,6 @@ class VideoService(settings: () => LibrarySettings):
       }
   }
 
-  /**
-   * Opens the Video for the call and closes it after; a file FFmpeg cannot open or that has no video stream is a
-   * [[VideoException]]
-   */
   private def withGrabber[A](path: Path)(f: FFmpegFrameGrabber => A): A =
     val grabber = new FFmpegFrameGrabber(path.toFile)
     try
@@ -152,22 +120,22 @@ class VideoService(settings: () => LibrarySettings):
       f(grabber)
     finally grabber.release()
 
-  /** Whether any stream is video proper: an audio file's cover art is a one-frame picture stream FFmpeg would otherwise decode */
   private def hasVideoStream(grabber: FFmpegFrameGrabber): Boolean =
     val context = grabber.getFormatContext
     (0 until context.nb_streams()).exists {
       i =>
         val stream = context.streams(i)
         stream.codecpar().codec_type() == avutil.AVMEDIA_TYPE_VIDEO &&
+        // FFmpeg reports an audio file's cover art as a video stream
         (stream.disposition() & avformat.AV_DISPOSITION_ATTACHED_PIC) == 0
     }
 
-  /** A copy of the frame turned clockwise by the rotation; the source stays the converter's */
   private def upright(frame: Mat, rotation: Int): Mat =
     val image = new Mat()
     rotation match
       case 90 => Core.rotate(frame, image, Core.ROTATE_90_CLOCKWISE)
       case 180 => Core.rotate(frame, image, Core.ROTATE_180)
       case 270 => Core.rotate(frame, image, Core.ROTATE_90_COUNTERCLOCKWISE)
+      // Not `frame` itself: it wraps the grabber's buffer, which the next decoded frame overwrites
       case _ => frame.copyTo(image)
     image

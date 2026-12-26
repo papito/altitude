@@ -16,11 +16,6 @@ import altitude.core.routes.decorators.requirePermission
 class LocationController extends BaseController:
   private val prefix = "api/location"
 
-  /**
-   * Categories and Locations in path order. Only `triaged=true` lists the Triaged Locations and the triaged Categories, as the
-   * People list takes it: a client sends it only where triaged assets are in scope, in Triage and with the triaged items shown. A
-   * Guest sees none of those, so its `triaged=true` is a 403.
-   */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/list")
   def getLocationList(repoId: String, triaged: Option[Boolean] = None)(using request: Request): Response[String] =
@@ -53,7 +48,6 @@ class LocationController extends BaseController:
   private def membershipRequest(jsonIn: ujson.Obj): (String, Set[String]) =
     (uuidOf(jsonIn, Api.Field.Location.LOCATION_ID), uuidsOf(jsonIn, Api.Field.ASSET_IDS))
 
-  // Hand-built rather than the model codec: the API is camelCase
   private def toJson(location: Location): ujson.Obj =
     ujson.Obj(
       "id" -> location.persistedId,

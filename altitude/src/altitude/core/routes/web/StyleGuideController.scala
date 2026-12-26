@@ -13,13 +13,9 @@ import altitude.core.util.StyleGuideScan
 
 object StyleGuideController:
 
-  /** Where styles are written, under the `altitude` module directory */
   def scanRoots(moduleDir: Path): Seq[Path] =
     Seq("css", "js").map(moduleDir.resolve("static").resolve(_)) :+ moduleDir.resolve("views")
 
-  // Left out of the scan: vendored stylesheets, whose literals are not the app's; the guide's own files, whose specimens would
-  // count as uses; the setup page's private `--setup-*` palette; and the design tweaks adapter, which names tokens to
-  // configure the panel rather than to use them. Everything under a `lib/` directory is skipped by the scan itself
   val excludedFiles: Set[String] = Set(
     "font-awesome.min.css",
     "leaflet.css",
@@ -31,14 +27,11 @@ object StyleGuideController:
     "design-tweaks.js"
   )
 
-/** The style guide page and the source scan behind it. `App` registers these routes in dev only. */
 class StyleGuideController extends BaseController:
   import StyleGuideController.{ excludedFiles, scanRoots }
 
-  // The working directory of a dev run is the repository root
   private val moduleDir = Path.of(Environment.ROOT_PATH, "altitude")
 
-  /** Scans the source tree on every request, so an edit shows on reload */
   @requireLogin()
   @rememberRepository()
   @cask.get(Urls.Page.styleGuide.path)
@@ -46,15 +39,11 @@ class StyleGuideController extends BaseController:
     val scan = StyleGuideScan.scan(scanRoots(moduleDir), excludedFiles)
     logger.debug(s"Style guide scanned ${scan.filesScanned} source files")
 
-    // Embedded in a script element, which a "</" in a scanned value could otherwise close
+    // The page holds this JSON in a script element, which a `</script` in a scanned value would end
     val scanJson = ujson.write(scan.toJson).replace("</", "<\\/")
     val stats = App.altitude.service.stats.getStats
     htmlResponse(html.style_guide(stats = stats, scanJson = scanJson))
 
-  /**
-   * The source scan for the design tweaks panel (`static/js/lib/tokentweak.js`), which reads its sources schema v1 from it:
-   * `version`, `rootTokens`, `literals` and `lengthLiterals`. The other keys are the style guide's.
-   */
   @requireLogin()
   @cask.get("/style-guide/scan.json")
   def scanJson(): Response[String] =

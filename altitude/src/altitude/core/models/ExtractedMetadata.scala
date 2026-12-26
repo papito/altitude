@@ -30,10 +30,6 @@ object ExtractedMetadata:
 
   given Conversion[ujson.Value, ExtractedMetadata] = json => JsonCodec.read[ExtractedMetadata](json)
 
-/**
- * Raw extracted metadata as metadata-extractor groups it: directory name to field name to value, e.g. `Nikon Maker Note` / `ISO` =
- * `ISO 125`
- */
 case class ExtractedMetadata(var data: ExtractedMetadata.MetadataType = Map[String, ExtractedMetadata.FieldValuesType]())
   extends BaseModel
   with NoId
@@ -46,7 +42,6 @@ case class ExtractedMetadata(var data: ExtractedMetadata.MetadataType = Map[Stri
     val updatedDirectory = directory + (fieldName -> value)
     data = data + (directoryName -> updatedDirectory)
 
-  /** Keeps this metadata's fields (upstream synthetic ones) while `other`'s win within each directory; neither input changes */
   def merge(other: ExtractedMetadata): ExtractedMetadata =
     ExtractedMetadata(other.data.foldLeft(data) {
       case (merged, (directory, fields)) =>

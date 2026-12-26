@@ -19,30 +19,23 @@ import {
     trackDialogOperationRequest,
 } from "../fragments/dialog-operations.js"
 
-/**
- * htmx lifecycle wiring for requests that open a modal and for operations submitted from a dialog.
- * Registered on `document`, not `document.body`: htmx dispatches on the document once the issuing
- * element has left the DOM, as a dialog closed or replaced mid-operation has.
- */
 export function registerDialogListeners(app) {
     bindPopoverHost()
 
-    // What a dialog was asked for can change under it with nobody pressing anything: results that a listener
-    // searched for land, or an action settles that takes an asset away. It closes in the turn of the change,
-    // so no later press confirms it (`trackDialogOperationRequest`); what it had submitted goes on
     Alpine.watch(isOpenStale, (isStale) => {
         if (isStale && closeModal()) {
             showWarningSnackBar("The results changed, so the dialog closed")
         }
     })
 
-    // Enter held since the press that opened a dialog, or that one of its buttons took, presses nothing in it
     document.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && isInDialog(event.target)) {
             dropRepeat(event)
         }
     })
 
+    // Not on the body: htmx dispatches on `document` once the element that sent
+    // the request has left the page, as when its dialog closes meanwhile
     document.addEventListener(
         "htmx:finally:request",
         finalizeDialogOperationRequest,
@@ -58,14 +51,12 @@ export function registerDialogListeners(app) {
 
     document.addEventListener("htmx:after:request", (event) => {
         const handledAsOpen = settleModalOpenRequest(event, {
-            // An `onFailure` option of `htmx.ajax` replaces the shared report
             onFailure: (ctx) => {
                 if (ctx.onFailure) {
                     ctx.onFailure(requestFailureOf(event))
                     return
                 }
                 reportRequestFailure(event)
-                // Asset detail's URL exists on the main page alone
                 app.detailUrl?.openFailed()
             },
         })

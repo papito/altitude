@@ -7,15 +7,12 @@
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* Stored reason codes and parameters can outlive their enum cases. Render unknown codes or parameter shapes as
-   stored. Add display text here when a writer introduces a new reason. *@
 @(reason: ExternalHistoryReason, kind: ExternalHistoryKind)
 
 @at(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim) }
 
 @path(relPath: String) = {<span class="path">@relPath</span>}
 
-@* The asset that has the content, in a tab of its own, as leaving the page would close the dialog *@
 @holder(assetId: String, label: String) = {<a href="@Urls.Page.asset(assetId)" target="_blank" rel="noopener">@label<span class="visually-hidden"> (opens in a new tab)</span></a>}
 
 @counting(removed: Long, noun: String) = @{

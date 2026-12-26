@@ -15,17 +15,10 @@ import scala.concurrent.duration.FiniteDuration
 
 import altitude.core.models.MigrationStatus
 
-/**
- * The migration feed: the status of the Migration, and the sockets of the pages that show it. The sockets belong to no account.
- * Each is sent the whole status as it opens and after a change, so a missed message loses nothing. A step under way can be silent
- * for hours, so it never shows as stalled and is never dropped.
- */
 object MigrationWsActor:
   sealed trait Command
 
-  /** A page's socket. Neither method waits for the page. */
   trait Client:
-    /** Sends `text`, then calls `whenSent`, on any thread, with whether it was sent */
     def send(text: String)(whenSent: Boolean => Unit): Unit
 
     def close(): Unit
@@ -34,21 +27,16 @@ object MigrationWsActor:
 
   final case class RemoveClient(client: Client) extends Command
 
-  /** Changes the status. `change` is given the latest one and the time. */
   final case class Changed(change: (MigrationStatus, Instant) => MigrationStatus) extends Command
 
-  /** Sends every socket the last status, closes them all, and answers */
   final case class CloseAll(replyTo: ActorRef[Done]) extends Command
 
-  // `isSent`: whether the message under way to the client was sent
   final private case class Sent(client: Client, isSent: Boolean) extends Command
 
   private case object PushDue extends Command
 
-  /** The wait from the first unpushed change to the push */
   val PUSH_AFTER: FiniteDuration = 1.second
 
-  /** A failure no handler expects is logged and its message dropped: a restart would forget every socket and the status */
   def apply(status: MigrationStatus, now: () => Instant = () => Instant.now): Behavior[Command] =
     Behaviors
       .supervise(
@@ -64,10 +52,6 @@ class MigrationWsActor(
 
   import MigrationWsActor.*
 
-  /**
-   * An open socket. At most one message is on its way to it, so those to a slow page do not pile up. It is behind while the
-   * status differs from the last one that it was sent.
-   */
   final private class Socket(val client: Client):
     var isSending = false
     var isBehind = false
@@ -121,7 +105,6 @@ class MigrationWsActor(
 
   private def message: String = ujson.write(status.toJson(now()))
 
-  /** A socket with a message on its way is not due: its [[Sent]] calls this again */
   private def pushLater(): Unit =
     if !timers.isTimerActive(PushDue) && sockets.values.exists(_.isDue) then timers.startSingleTimer(PushDue, PUSH_AFTER)
 

@@ -1,19 +1,8 @@
 @import altitude.core.models.NamedPath
 
-@* An asset's folder path row in a cell's metadata (htmx/result_cell). `folderPath` is its metadata field, which
-   `show-folderPath` on #assets shows as it shows the others. The icon stands where the others have a label, and the title has
-   the whole path. What is seen comes in two parts, so the stylesheet can cut `.ancestors`, the folders above, before `.name`,
-   the folder's own name with the separator before it. They are boxes of a flex row, which read and copy as a line each, so
-   `.spoken` has the path in one piece for a screen reader and the clipboard, after "Folder:", and the two parts are kept from
-   both.
-
-   `isExternal` is of an External asset's folder, every one that mirrors a directory below the External folder's own: the icon is
-   then its icon in the explorer, with the eye, slashed while the directory is unavailable (`isUnavailable`), and "External
-   folder:" is spoken.
-
-   An asset in no folder, or at the top level, has the row too, `hidden` and with nothing in those three or in the title. *@
 @(path: Option[NamedPath], isExternal: Boolean = false, isUnavailable: Boolean = false)
 <div class="folderPath" title="@{path.map(_.label)}"@if(path.isEmpty) { hidden}>
     <i class="fas fa-folder@if(isExternal) { external-icon}@if(isExternal && isUnavailable) { unavailable}" aria-hidden="true"></i><span class="visually-hidden">@if(isExternal) {External folder} else {Folder}: <span class="spoken">@{path.map(_.label)}</span></span>
+    @* These flex items would be read out and copied as separate lines, so `.spoken` holds the path in one piece *@
     <span class="path" aria-hidden="true"><span class="ancestors">@{path.map(_.ancestors.mkString(NamedPath.SEPARATOR))}</span><span class="name">@for(folder <- path) {@if(folder.ancestors.nonEmpty) {@{NamedPath.SEPARATOR}}@{folder.name}}</span></span>
 </div>

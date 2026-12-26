@@ -1,11 +1,3 @@
-/**
- * The Stack of the asset that Asset detail shows: the toggle of its members at the foot of the Detail panel, and the actions
- * and the primary's thumbnail of the panel's Stack row (`htmx/detail_panel`). Whether a step goes through the members is
- * remembered for the browser.
- *
- * A change of the Stack leaves the grid as it is, since stepping starts from its cells. The search runs again once Asset
- * detail closes, or at once for an answer that comes later than that.
- */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
@@ -35,16 +27,15 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
     let showsMembers =
         readStoredObject(Const.localStore.assetDetailView).showStackMembers ===
         true
-    // The asset shown or loading, with its Stack, null for one in none and while it is not known yet
     let shown = { assetId: null, stack: null }
     let isChanging = false
     let hasChanged = false
 
-    /** Binds the page-wide controls once */
     function start() {
-        // As the Detail panel flushes its corrections: outside the effect's tracking
         Alpine.effect(() => {
             if (!isOpen()) {
+                // Called directly, Alpine would track all that `flush` reads
+                // and run this effect again whenever any of it changes
                 queueMicrotask(flush)
             }
         })
@@ -79,7 +70,6 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
         syncToggle()
     }
 
-    /** With a member on show and the members turned off it stays: the next step leaves the Stack */
     function toggleMembers() {
         showsMembers = !showsMembers
         writeStoredFields(Const.localStore.assetDetailView, {
@@ -130,7 +120,6 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
         }
     }
 
-    /** `stack` is what the answer left of the Stack that `assetId` was in. By now another asset can be on show, of that Stack or not */
     async function showChanged({ assetId, stack, byPointer }) {
         if (!isOpen()) {
             flush()

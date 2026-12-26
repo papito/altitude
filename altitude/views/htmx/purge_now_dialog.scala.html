@@ -6,8 +6,6 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.PurgeNowAsk
 @import altitude.core.util.Util
 
-@* Submit the fingerprint of the assets shown. A change in which assets are Recoverable invalidates the whole
-   confirmation. Leave initial focus on the dialog to prevent accidental submission. *@
 @(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, state: HistoryState, toPurge: ToPurgeNow)
 
 @F = @{ Api.Field.ExternalFolder }

@@ -4,7 +4,6 @@ import { customFieldsPage } from "./alpine/components/custom-fields-page.js"
 import { registerCustomFieldsListeners } from "./listeners/custom-fields.js"
 import { startNavPage } from "./nav-page.js"
 
-/** The Custom fields page: its components registered before `startNavPage()`. */
 Alpine.data("customFieldsPage", customFieldsPage)
 Alpine.data("customFieldForm", customFieldForm)
 

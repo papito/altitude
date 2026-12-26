@@ -2,9 +2,6 @@
 
 @(kind: String, external: Option[ExternalFolderStatus] = None)
 
-@* The icon of a kind of search filter, leading its field in the advanced search panel and its chip. A person has none:
-   their chip leads with their cover Face. The Search text's leads the Move to folder dialog's filter box too. `external` is of a
-   folder's chip, as `includes/scope_icon` has it. *@
 @name = @{
   kind match {
     case "describe" => "fa-magic"

@@ -9,20 +9,14 @@ import { getHttpErrorMessage, http } from "../http/client.js"
 
 const UNDOING_DELAY_MS = 1000
 
-/** The answer to an Undo that the server no longer has. It keeps one that fails for any other reason. */
 const GONE_STATUS = 410
 
-/**
- * The words have to be true of every kind of change. An asset is `left` only because of something later: another change, a purge,
- * an import of the same content, or its folder's delete.
- */
 function reportUndone({ isUndone, back, left }) {
     if (!isUndone) {
         showWarningSnackBar("Nothing undone because of later changes")
         return
     }
 
-    // The change can be of a folder, an album or a Location alone, with no asset to count
     const undone =
         back > 0 ? `Change undone for ${numberOfAssets(back)}` : "Change undone"
 
@@ -45,17 +39,10 @@ async function sayingUndoing(request) {
         return await request
     } finally {
         clearTimeout(timer)
-        // Before the outcome shows: otherwise this message would return after it, and could push out the oldest message with
-        // its Undo
         dismiss?.()
     }
 }
 
-/**
- * Answers a function that turns the `undo` ID in the server's answer into the action of the change's message. A change of nothing
- * has no ID, so its message has no action. The message of an Undo that failed offers it again, also where the connection was lost,
- * as the server may still have it.
- */
 export function createUndoAction({ context, afterChange }) {
     async function undo(undoId) {
         try {

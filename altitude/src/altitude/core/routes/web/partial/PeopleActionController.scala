@@ -27,13 +27,8 @@ class PeopleActionController extends BaseController:
   @requireLogin()
   @cask.get(Urls.Person.tab.path)
   def showPeopleTab(repoId: String)(using request: Request): Response[String] =
-    // The shell only; each pane's list comes from `listPeople`
     htmlResponse(htmx.html.people())
 
-  /**
-   * The people in the comma-separated People `buckets`. Only `triaged=true` shows triaged items, as in the repository view.
-   * `pane` goes into each rename pencil's ID, since a Person can be listed in both panes.
-   */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/list")
   def listPeople(
@@ -54,10 +49,6 @@ class PeopleActionController extends BaseController:
 
   private def unknownPane(pane: String): Response[String] = textError(s"Unknown People pane: $pane", 400)
 
-  /**
-   * The people a Face can be given to, for the Change combobox. Given `faceId`, the people nearest the Face come first as
-   * Suggested, and the list after it leaves out them and the Face's own Person.
-   */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.get(f"/$prefix/r/:repoId/assignable")
@@ -67,7 +58,6 @@ class PeopleActionController extends BaseController:
       htmlResponse(htmx.html.assignable_people(people = assignable.others, suggested = assignable.suggested))
     }
 
-  /** A person's results title, read again after a Face correction because its Hide and Discard buttons depend on the count */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/p/:personId/title")
   def showPersonTitle(repoId: String, personId: String)(using request: Request): Response[String] =
@@ -76,7 +66,6 @@ class PeopleActionController extends BaseController:
       htmlResponse(htmx.html.person_inner(person = person))
     }
 
-  /** The Faces a cover can be chosen from, best first, leaving out those on an asset in the Trash */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(Urls.Person.chooseCoverModal.path)
@@ -92,7 +81,6 @@ class PeopleActionController extends BaseController:
         ))
     }
 
-  /** A Face of another Person, or on an asset in the Trash, is a plain-text 400 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Person.cover.path)
@@ -104,10 +92,6 @@ class PeopleActionController extends BaseController:
       htmlResponse(htmx.html.person_inner(person = updatedPerson))
     }
 
-  /**
-   * The rename dialog. `pane`, from a People tab pencil, names the pencil that focus returns to on close. A Person merged away or
-   * discarded as a bad match is a 404.
-   */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.get(Urls.Person.renameDialog.path)
@@ -120,7 +104,6 @@ class PeopleActionController extends BaseController:
       htmlResponse(htmx.html.rename_person_dialog(person, C.UI.RENAME_PERSON_DIALOG_TITLE, pane))
     }
 
-  /** A refused name answers the form again, with its error or the offer to merge into the Person holding the name */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.put(Urls.Person.rename.path)
@@ -128,11 +111,9 @@ class PeopleActionController extends BaseController:
     answering {
       val person = App.altitude.service.person.getLiveInRepository(personId)
       val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
-      // The form sends its pane back so the replacement form names the same pencil
       val pane = jsonIn.obj.get(Api.Field.Person.PANE).flatMap(_.strOpt).filter(Const.PeoplePane.ALL.contains)
       val saved = cask.Response("", 200, Seq(("Content-Type", "text/html")))
 
-      // `holder` is the live Person who holds the name, whom the form offers to merge into
       def renameForm(errors: Map[String, String], holder: Option[Person] = None) =
         htmx.html.rename_person_dialog(
           person,
@@ -146,7 +127,6 @@ class PeopleActionController extends BaseController:
         nameValidator.validate(jsonIn)
         val newName = jsonIn(Api.Field.Person.NAME).str
 
-        // Only the exact stored name is no change: a name that differs in case alone is a rename, and saves
         if PersonService.normalizedName(newName) == person.name.get then
           logger.debug("Name has not changed")
           saved
@@ -156,7 +136,6 @@ class PeopleActionController extends BaseController:
             saved
           catch
             case taken: DuplicateException =>
-              // No live holder when it was merged away meanwhile, or the constraint was not the name's: the plain error then
               App.altitude.service.person.getLiveByNameKey(newName) match
                 case Some(holder) =>
                   logger.debug(s"Name [$newName] is held by person [${holder.persistedId}], offering to merge into them")
@@ -173,10 +152,6 @@ class PeopleActionController extends BaseController:
     minLengths = Map(Api.Field.Person.NAME -> Api.Constraints.MIN_NAME_LENGTH)
   )
 
-  /**
-   * `pane` comes only from the rename dialog's offer to merge: the modal takes that dialog's place, so focus returns to the
-   * source's pencil in that pane. Without it, focus returns to the control that opened the modal.
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/modals/merge")
@@ -192,8 +167,6 @@ class PeopleActionController extends BaseController:
       val requestedSourcePerson: Person = App.altitude.service.person.getLiveInRepository(mergeSourceId)
       val requestedDestPerson: Person = App.altitude.service.person.getLiveInRepository(mergeDestId)
 
-      // A drop merges the person with fewer faces into the other, whichever was dropped on which; the name editor's offer keeps
-      // its direction (`keepDirection`), so the person already holding the name stays, and keeps its ID
       val (sourcePerson, destPerson) =
         if keepDirection || requestedSourcePerson.numOfFaces < requestedDestPerson.numOfFaces then
           (requestedSourcePerson, requestedDestPerson)
@@ -204,7 +177,6 @@ class PeopleActionController extends BaseController:
           title = C.UI.MERGE_PEOPLE_DIALOG_TITLE,
           mergeSourcePerson = sourcePerson,
           mergeDestPerson = destPerson,
-          // The rename dialog's offer needs no choice: the name typed is the holder's
           chooseName = !keepDirection && sourcePerson.isNamed && destPerson.isNamed,
           returnFocusPencil = pane.map(_ -> requestedSourcePerson.persistedId)
         ))
@@ -229,7 +201,6 @@ class PeopleActionController extends BaseController:
       noContentResponse
     }
 
-  /** The Person's merge suggestions panel; empty when there are none */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(Urls.Person.mergeSuggestions.path)

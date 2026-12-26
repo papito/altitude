@@ -7,7 +7,6 @@ object SystemMetadata:
   given JsonCodec.ReadWriter[SystemMetadata] = JsonCodec.macroRW
   given Conversion[ujson.Value, SystemMetadata] = json => JsonCodec.read[SystemMetadata](json)
 
-/** `upgradingTo` is the schema version that a Migration under way leads to */
 case class SystemMetadata(version: Int, isInitialized: Boolean, upgradingTo: Option[Int])
   extends BaseModel
   with NoId

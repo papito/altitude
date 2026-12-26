@@ -5,10 +5,6 @@ import { registerImportStatus } from "./import-status.js"
 import { registerWatchFolders } from "./import/watch-folders.js"
 import { startNavPage } from "./nav-page.js"
 
-/**
- * The Import page: its components registered before `startNavPage()`, then what keeps the Import
- * history and the Watch folders' cards live.
- */
 Alpine.data("importUploads", importUploads)
 Alpine.data("watchFolderForm", watchFolderForm)
 

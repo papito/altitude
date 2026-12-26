@@ -1,12 +1,3 @@
-/**
- * The Detail panel of Asset detail (the asset's People, Fields and Details, `htmx/detail_panel`) and the Face
- * highlights drawn from its People rows. The fragment loads only while the panel is open or the
- * highlights are on, and an answer that arrives after a step or a close is dropped.
- *
- * A correction that leaves the viewed Person with no Face on the asset keeps the asset shown; its
- * cells leave the grid on stepping away or closing. A merge involving the viewed Person, or naming a
- * Person the results title shows as a chip, runs the search again on closing, not on a step.
- */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { ensureChoiceMenus } from "../common/choice-menus.js"
@@ -40,30 +31,17 @@ const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
 
 export function createDetailPanel({ context, detailUrl, afterChange }) {
-    // The remembered settings but the dock's, which the dock keeps
     const state = rememberedState()
 
-    // The asset shown or loading, with its request's `isCurrent`
     let subject = null
-    // The shown media's upright size, the Edit the stage shows of it, if any, and whether the Face
-    // highlights may be drawn on it (not on the Crop tool's whole frame)
     let shownSize = null
     let shownEdit = null
     let highlightsShown = true
-    // The asset whose fragment is in the panel, or on its way there
     let loadedAssetId = null
-    // The one state the corrections act on, never remembered
     let selectedFaceId = null
-    // An asset the viewed Person has no Face left on: its cells leave the grid on stepping away or
-    // closing
     let leaving = null
-    // The merge destination of the viewed Person, or the viewed Person when another was merged into
-    // them: their results are searched on closing
     let mergedInto = null
-    // A Person shown as a chip in the results title was named here, so the search runs again on
-    // closing to show the name
     let hasStaleChip = false
-    // Told when the panel's side changes or it opens or closes (the Edit panel, docked opposite)
     const layoutListeners = new Set()
 
     const highlights = createFaceHighlights()
@@ -118,17 +96,14 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             : null
     }
 
-    /** Binds the page-wide controls once */
     function start() {
         dock.start()
         corrections.bind()
         fields.start()
 
-        // Closing Asset detail flushes what the corrections left pending. The flush runs in a
-        // microtask, outside the effect's tracking, so the effect follows the active host alone and
-        // not the stores the flush writes
         Alpine.effect(() => {
             if (getActiveModalHost() !== ModalHost.assetDetail) {
+                // Called directly, the stores it reads would rerun the effect
                 queueMicrotask(() => flushLeaving({ closing: true }))
             }
         })
@@ -165,10 +140,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         syncToggleButtons()
     }
 
-    /**
-     * A new Asset detail fragment arrived. Its choice menus are built first so the dock finds its
-     * trigger; the panel opens as the URL says, else as remembered.
-     */
     function attach(fragmentEl) {
         ensureChoiceMenus(fragmentEl)
         loadedAssetId = null
@@ -184,14 +155,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    /**
-     * Asset detail shows, or starts loading, `assetId`. The panel empties when the asset is another,
-     * so the last asset's details are never read as this one's. With `load` false (a step's first
-     * call, before the asset's fetch has succeeded) nothing loads and the URL stays, so it never
-     * names an asset that could not be read.
-     */
     function showAsset({ assetId, isCurrent, load = true }) {
-        // The step has picked its target by now, so the cells of the asset it left may go
         if (leaving && leaving.assetId !== assetId) {
             flushLeaving()
         }
@@ -215,11 +179,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    /**
-     * The shown media's upright size, which the dimensions row and the Face highlights read. `edit`
-     * is the Edit the stage shows in its place (`{ recipe, width, height }`), or null when it changes
-     * no pixel; `highlights` is false while the stage draws the whole frame (the Crop tool).
-     */
     function setShownSize({ width, height, edit = null, highlights = true }) {
         shownSize = { width, height }
         shownEdit = edit
@@ -228,7 +187,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         drawHighlights()
     }
 
-    /** Closing asks first about text typed in the Fields and not saved. Opening is done as this returns */
     async function toggle() {
         if (state.panelOpen && !(await fields.beforeLeave())) {
             return
@@ -244,7 +202,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
 
         if (state.panelOpen) {
-            // The divider's bounds change with the panel shown
             dock.layOut()
             loadIfWanted()
         }
@@ -262,7 +219,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         drawHighlights()
     }
 
-    /** Selects `faceId`, or clears it; on a Video the player seeks to its Frame time and pauses */
     function selectFace(faceId) {
         selectedFaceId = selectedFaceId === faceId ? null : faceId
         corrections.selectionChanged()
@@ -278,7 +234,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         drawHighlights()
     }
 
-    /** Selects as a row does, then opens the panel and brings the row into view */
     function selectFromHighlight(faceId) {
         selectFace(faceId)
 
@@ -292,7 +247,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         rowOf(faceId)?.scrollIntoView({ block: "nearest" })
     }
 
-    /** The Face highlights read the fragment's rows, so they need it too */
     function wantsFragment() {
         return (
             state.panelOpen ||
@@ -312,7 +266,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
 
         const { assetId, isCurrent } = subject
-        // Claimed before the request, so a second call while it is in flight loads nothing again
         loadedAssetId = assetId
 
         try {
@@ -346,11 +299,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         return contentEl()?.querySelector(`#${PEOPLE_ID}`) ?? null
     }
 
-    /**
-     * A correction answered. A rename or merge of the viewed Person is noted even when the asset is
-     * no longer shown, and searched at once if Asset detail closed while the request was out; the
-     * panel itself changes only while the asset is still shown.
-     */
     function afterEdit({
         sectionEl: newSectionEl,
         message,
@@ -416,7 +364,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         )
     }
 
-    /** A correction found the section stale: shows the server's message and loads the section again */
     function reloadSection(message) {
         showErrorSnackBar(message)
         selectedFaceId = null
@@ -424,13 +371,11 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         reload()
     }
 
-    /** Reads the sections of the shown asset again; what they say stays until the answer is in */
     function reload() {
         loadedAssetId = null
         return loadIfWanted()
     }
 
-    /** The combobox was cancelled: deselects the row and returns focus to it */
     function cancelChange({ faceId, byPointer }) {
         if (selectedFaceId === faceId) {
             selectFace(faceId)
@@ -442,10 +387,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         )
     }
 
-    /**
-     * Marks the asset leaving when the viewed Person (or their merge destination) has no Face left on
-     * it or was deleted. A later correction that gives a Face back keeps it, unless they were deleted.
-     */
     function noteViewedPerson(newSectionEl, deletedPersonId) {
         const personId =
             mergedInto ??
@@ -466,13 +407,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
                 : null
     }
 
-    /**
-     * Removes the cells of the asset the viewed Person left and reads the results title again, since
-     * its links depend on the count; a deleted Person leaves the search, which runs again with its other
-     * filters.
-     * Only on `closing` does a pending merge or stale chip run the search again; until then a pending
-     * merge leaves the title for that search to replace.
-     */
     function flushLeaving({ closing = false } = {}) {
         const left = leaving
         const destinationId = closing ? mergedInto : null
@@ -487,8 +421,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             removeAssetsFromGrid([left.assetId])
         }
 
-        // The search drops the viewed Person, or puts their destination in their place, and keeps
-        // every other filter
         const searchParams = Alpine.store(Const.state.searchParams)
         if (left?.deleted) {
             mergedInto = null
@@ -512,7 +444,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    /** The stylesheet lays the grid out from the fragment's open attribute */
     function applyOpenState() {
         viewEl()?.toggleAttribute(
             Const.attributes.detailPanelOpen,
@@ -535,7 +466,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    /** The server's header size stays until the media is shown; then the upright shown size, plus the edited one */
     function writeDimensions() {
         const dimensionsEl = contentEl()?.querySelector(
             `[${Const.attributes.detailDimensions}]`,
@@ -592,7 +522,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         )
     }
 
-    /** On a Video, a Face is on the frame only while the player is paused within the tolerance of its Frame time */
     function isOnShownFrame(face, videoEl) {
         if (!videoEl) {
             return true
@@ -626,7 +555,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         })
     }
 
-    /** A Face's box in the upright original's pixels as fractions of the shown media, or null when the Edit's crop leaves it out */
     function shownBoxOf(box) {
         if (shownEdit) {
             return mapBox(
@@ -644,10 +572,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    /**
-     * The least the panel and the stage may be squeezed to along the axis, in px, from the `core.css`
-     * tokens; the stage's share also holds the Edit panel and its divider, docked opposite
-     */
     function panelMinimums(vertical) {
         const styles = getComputedStyle(viewEl() ?? document.documentElement)
         const token = (name) => parseFloat(styles.getPropertyValue(name))
@@ -682,7 +606,6 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    /** Writes only the changed fields, keeping the dock's part and a panel state an asset's URL is overriding */
     function remember(fields) {
         writeStoredFields(Const.localStore.assetDetailView, fields)
     }
@@ -699,9 +622,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         hasUnsaved: fields.hasUnsaved,
         dockSide: () => dock.side(),
         isOpen: () => state.panelOpen,
-        /** Calls `listener` after the panel's side changes and after it opens or closes */
         onLayoutChange: (listener) => layoutListeners.add(listener),
-        /** Lays the panel out again within its current bounds, as when the Edit panel opens or closes */
         layOut: () => dock.layOut(),
     }
 }

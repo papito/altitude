@@ -11,17 +11,11 @@ object Album:
   given JsonCodec.ReadWriter[Album] = JsonCodec.macroRW
   given Conversion[ujson.Value, Album] = json => JsonCodec.read[Album](json)
 
-/**
- * A flat, named collection of pointers to assets. Membership lives in `album_asset`, and an asset can be in any number of albums.
- * `numOfAssets` is computed on read and never stored; `createdAt` is set by the database, unless the row is added again by an
- * Undo.
- */
 case class Album(id: Option[String] = None, name: String, numOfAssets: Int = 0, createdAt: Option[LocalDateTime] = None)
   extends BaseModel:
 
   if name.isEmpty then throw ValidationException("Album name cannot be empty")
 
-  /** The key `album_01` keeps unique per repository */
   val nameKey: String = NameKey.of(name)
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]

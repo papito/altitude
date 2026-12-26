@@ -7,11 +7,6 @@
 
 @(listed: ListedPeople, pane: String)
 
-@* One pane's list of the People tab. A person may be in both panes, so a cell is found by `data-person-id` and the name
-   link's and the pencil's IDs carry the pane. The `.count` is the visible count, what opening the person from the repository
-   view finds, never `numOfFaces`; it is not displayed in Triage, so it is no part of the link's name there. The rename
-   pencil, Edit metadata's, sits outside the name link so it is no search trigger. *@
-
 @if(listed.leftOffByTriage) {
 <p class="empty">Turn on Show triaged items to see people who appear only in Triage.</p>
 } else if(listed.people.isEmpty) {

@@ -6,15 +6,9 @@ import { followFilesState, forgetFilesState } from "./library-files.js"
 
 const TURN_MS = 4000
 
-// Not `:focus`, which would hold the turns after a mouse click
 const TURN_HOLD_SELECTOR =
     "#backgroundTasksLine:is(:hover, :focus-visible), #backgroundTasksPanel:popover-open"
 
-/**
- * The progress feed (`hx-ws`): each message goes to the `backgroundTasks` store, its state of the Library's files to
- * `library-files.js`, and nothing is swapped in. "All done" and failures are announced. A finished scan is not, since the
- * work it found is a task of its own. The tasks take turns on the footer's line.
- */
 export function registerBackgroundTaskListeners(app) {
     const onFeed = (type, handler) =>
         document.body.addEventListener(type, (event) => {
@@ -24,7 +18,6 @@ export function registerBackgroundTaskListeners(app) {
         })
 
     onFeed("htmx:ws:before:message:incoming", ({ detail }) => {
-        // `hx-ws` waits for this, and would swap in non-JSON
         detail.waitUntil(
             detail.message.json().then(
                 (message) => {
@@ -41,8 +34,8 @@ export function registerBackgroundTaskListeners(app) {
     onFeed("htmx:ws:after:connection", forgetFilesState)
 
     onFeed("htmx:ws:close", ({ detail }) => {
-        // `hx-ws` itself closes the socket of a hidden tab, which needs the last message to tell the outcome on return.
-        // That close (1000) can arrive after the return
+        // hx-ws itself closes the socket of a hidden tab, and that close (1000)
+        // can arrive after the tab is visible again
         if (!document.hidden && detail.code !== 1000) {
             Alpine.store(Const.state.backgroundTasks).forget()
             forgetFilesState()
@@ -53,7 +46,6 @@ export function registerBackgroundTaskListeners(app) {
     Alpine.watch(
         () => Alpine.store(Const.state.backgroundTasks).shownId,
         () => {
-            // A task that a message puts on the line gets its full time too
             clearInterval(turnTimer)
             turnTimer = setInterval(takeTurn, TURN_MS)
         },
@@ -76,7 +68,6 @@ function receive(message) {
     announceOutcome(store, outcomeBefore)
 }
 
-// Failed tasks stay listed for a while, so their outcome returns after other work
 const announcedFailures = new Set()
 
 function announceOutcome({ outcome, tasks }, outcomeBefore) {

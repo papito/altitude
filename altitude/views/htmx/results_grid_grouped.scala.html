@@ -10,25 +10,8 @@
 @import altitude.core.util.Util
 @import altitude.core.FieldConst
 
-@* The grouped grid. The cursor goes on the page's last cell by position, since a Location grouping can hold the last asset
-   in an earlier cell too, and an asset in two Locations is a cell under each. The first group's header is skipped when it
-   continues the previous page's group (`continuesGroup`). A Describe search's weaker matches' groups come last, so a group
-   with matches in both parts has a header in each.
-
-   The header's checkbox acts on `change` and repaints itself rather than cancelling the click: the browser reverts a
-   cancelled checkbox click after Alpine has run its effects. `data-count` is what the client decrements as cells leave.
-
-   A Sequence's Curate button needs two frames Curation would show the account: with Curate own alone, `curatable` counts
-   its own (`CurationService.curatableFrameCounts`); None counts every account's.
-
-   In Triage, `todos` holds the page's Triage to-dos by asset, read at once for its TODO rows, so each of an asset's cells
-   has the same row; elsewhere it is empty. `folderPaths` holds, in every view, the paths of the folders its assets are in, by
-   folder, read at once too; the root has none. `locations` holds, in every view, its assets' Locations by asset, also read at
-   once, so each of an asset's cells has the same row. `unreadable` says which originals of its External assets cannot be read,
-   and `stackSizes` holds the size of the Stack of each asset that is the primary of one, both read at once as well. *@
 @(results: GroupedSearchResult, isContinuousScroll: Boolean = false, curatable: Option[Map[String, Int]] = None, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, locations: Map[String, List[Location]] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSizes: Map[String, Int] = Map.empty)
 
-@* The position (group, cell) of the page's last cell, found once: a List's size is a walk of the list *@
 @defining(results.groups.lastOption.map(group => (results.groups.size - 1, group.assets.size - 1))) { lastCell =>
 @for((group, groupIdx) <- results.groups.zipWithIndex) {
 @for(weaker <- results.weaker if weaker.index == groupIdx) {
@@ -36,6 +19,7 @@
 }
 @if(!(groupIdx == 0 && results.continuesGroup)) {
 <div class="result-group" data-group-key="@{group.key.cursorGroupId.orElse(group.key.cursorKey).getOrElse("")}" x-data="initDateGroupSelectable()">
+  @* `change`, not a cancelled `click`: the browser reverts a cancelled click's checkbox after Alpine has painted it *@
   <input type="checkbox"
          class="group-checkmark"
          aria-label="Select this group"

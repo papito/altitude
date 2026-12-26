@@ -9,16 +9,6 @@ import java.util.Base64
 import altitude.core.Api
 import altitude.core.SearchCursorException
 
-/**
- * Where a search continues from, never a page number: the last returned image's position and a fingerprint of its search. To the
- * client it is an opaque, versioned token that supplies only a position: every request re-applies authorization and every filter,
- * and the values are bound, never inlined. The page size is not part of it, so a continuation may change it.
- *
- * `key` and `groupId` are the group's (`SearchGroupKey.cursorKey`, `cursorGroupId`); a flat search sorted by capture time is
- * ordered by day first, so its `key` is the image's ISO day. `secondSortValue` is the capture time under a scored sort
- * (`SearchSort.isScored`), [[SortValue.Null]] when there is none. A Describe search in likeness order is positioned by cosine
- * distance, a [[SortValue.Real]]; sorted or grouped, it is read in two parts, and the fingerprint names the part.
- */
 case class SearchCursor(
     key: Option[String],
     groupId: Option[String],
@@ -39,19 +29,15 @@ case class SearchCursor(
     )
     Base64.getUrlEncoder.withoutPadding.encodeToString(ujson.write(json).getBytes(StandardCharsets.UTF_8))
 
-  /** A cursor continues only the search it was issued for */
   def requireScope(currentScope: String): Unit =
     if scope != currentScope then throw SearchCursorException("The cursor does not belong to this search")
 
-  /** A cursor without it cannot continue a search under a scored sort */
   def requireSecondSortValue: SortValue =
     secondSortValue.getOrElse(throw SearchCursor.malformed)
 
 object SearchCursor:
-  // Raised when a token holds something else than before, so an old one is refused and not misread
   private val VERSION = 6
 
-  /** The refusal of a token that does not read as a cursor, or holds values its search could not have written */
   def malformed: SearchCursorException = SearchCursorException("Malformed cursor")
 
   def decode(token: String): SearchCursor =
@@ -70,13 +56,7 @@ object SearchCursor:
       case ex: SearchCursorException => throw ex
       case _: Exception => throw malformed
 
-  /**
-   * A fingerprint of what the query asks (`SearchQuery.asked`), so a new field of the query is in it unless `SearchQuery.BESIDE`
-   * names it. The filters are as requested: a folder filter as given, not its current descendants, and a date range as its days,
-   * not the instants a Date Imported day spans. Not a secret: it only tells searches apart.
-   */
   def scopeFingerprint(query: SearchQuery, repositoryId: String, dbEngine: String): String =
-    // Sorted, so that the order of a filter's IDs is no part of a search
     def canonical(value: Any): String = value match
       case None => ""
       case Some(present) => canonical(present)
@@ -87,10 +67,6 @@ object SearchCursor:
 
     fingerprintOf(dbEngine +: repositoryId +: query.asked.map((name, value) => s"$name=${canonical(value)}")*)
 
-  /**
-   * Marked as a description's, so the same filters without the description have another fingerprint, whatever their Search text.
-   * A cursor of a sorted or grouped Describe search continues one of its two parts, so the `part` is in it too.
-   */
   def describeFingerprint(
       description: String,
       query: SearchQuery,
@@ -100,7 +76,6 @@ object SearchCursor:
     fingerprintOf(
       Seq(Api.Field.Search.DESCRIBE, description) ++ part.map(_.toString) :+ scopeFingerprint(query, repositoryId, dbEngine)*)
 
-  /** The first 16 bytes of the SHA-256, in hex */
   private def fingerprintOf(parts: String*): String =
     MessageDigest
       .getInstance("SHA-256")
@@ -112,7 +87,6 @@ object SearchCursor:
   private def sortValueToJson(value: SortValue): ujson.Obj = value match
     case SortValue.Text(text) => ujson.Obj("t" -> "text", "v" -> text)
     case SortValue.Num(number) => ujson.Obj("t" -> "num", "v" -> number.toString)
-    // A double's text reads back as the same double
     case SortValue.Real(number) => ujson.Obj("t" -> "real", "v" -> number.toString)
     case SortValue.LocalTimestamp(dateTime) => ujson.Obj("t" -> "ts", "v" -> dateTime.toString)
     case SortValue.UtcInstant(instant) => ujson.Obj("t" -> "tsz", "v" -> instant.toString)

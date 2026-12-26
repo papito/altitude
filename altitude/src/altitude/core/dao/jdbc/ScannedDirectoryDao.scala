@@ -7,7 +7,6 @@ import altitude.core.RequestContext
 import altitude.core.dao.ScannedDirectoryDao.Placed
 import altitude.core.models.BaseModel
 
-/** The statements every kind of scanned directory shares, written once over the table of each */
 trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitude.core.dao.ScannedDirectoryDao[Model]:
   private val C = FieldConst.ScannedDirectory
   private val NAME = "name"
@@ -15,13 +14,8 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   private val REMOVED_AT = "removed_at"
   private val IS_PURGED = "is_purged"
 
-  /** The name of a directory of the table as SQL, `d` naming its row */
   protected def nameSql: String
 
-  /**
-   * When a directory of the table was removed, where it is one whose row is still there, and whether it was purged now since, as
-   * SQL; its row is `d`. Only an External folder is either.
-   */
   protected def removedAtSql: String = "NULL"
   protected def isPurgedSql: String = "FALSE"
 
@@ -30,7 +24,6 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   override def lock(id: String, toDelete: Boolean): Option[Model] =
     locked(id, if toDelete then forUpdate else forNoKeyUpdate)
 
-  // Across Libraries: a directory may overlap none of certain others, in any Library
   override def everywhere(): List[Placed] =
     val sql = s"""
       SELECT d.${FieldConst.ID}, d.${C.PATH}, $nameSql AS $NAME, d.${FieldConst.REPO_ID}, r.name AS $REPOSITORY_NAME,
@@ -86,8 +79,6 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
 
     updateByBySql(sql, List(accountId, id, repositoryId))
 
-  // The row decides, not the scan's earlier read of it, so a pause committed since keeps its reason, and a directory that an
-  // edit moved to has none from the one before it
   override def setStatusReason(id: String, path: String, reason: Option[String]): Int =
     val sql = s"""
       UPDATE $tableName
@@ -103,7 +94,6 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
 
   override def scanned(id: String, at: OffsetDateTime, statusReason: Option[String]): Int = scannedWith(id, at, statusReason)
 
-  /** [[scanned]], with the other columns of the table that the scan writes, each with its value */
   protected def scannedWith(id: String, at: OffsetDateTime, statusReason: Option[String], own: (String, Any)*): Int =
     val sql = s"""
       UPDATE $tableName
@@ -114,9 +104,6 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
 
     updateByBySql(sql, List(nativeUtcTimestamp(at), statusReason.orNull) ::: own.map(_._2).toList ::: List(id, repositoryId))
 
-  // Across Libraries, by the account, when it is deactivated or demoted. The rows are written in no order, as in `reassignOwner`:
-  // only an account write takes more than one, and account writes take turns at the active Admins (**Lock order**). One that an
-  // Admin paused has no reason, and keeps that: a reason would make the pause its owner's, which ends with the owner
   override def pauseOwnedBy(accountId: String, reason: String): Int =
     val sql = s"""
       UPDATE $tableName
@@ -127,7 +114,6 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
 
     updateByBySql(sql, List(nativeBool(true), reason, accountId, nativeBool(false)))
 
-  // Across Libraries, by the account, when it is deleted
   override def reassignOwner(fromAccountId: String, toAccountId: String): Int =
     val sql = s"UPDATE $tableName SET ${C.ACCOUNT_ID} = ? WHERE ${C.ACCOUNT_ID} = ?"
     updateByBySql(sql, List(toAccountId, fromAccountId))

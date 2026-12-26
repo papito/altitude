@@ -1,7 +1,5 @@
-/**
- * Use on keydown when a press can move another control under the key. A keyboard click has no click
- * count to distinguish a held repeat from a fresh press.
- */
+// A held Enter clicks a button again and again, and nothing in those clicks
+// tells them from new presses, so they are stopped at `keydown`
 export function dropRepeat(event) {
     if (event.repeat) {
         event.preventDefault()

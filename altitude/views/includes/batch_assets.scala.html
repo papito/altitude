@@ -2,11 +2,6 @@
 @import altitude.core.util.BatchOp
 @import altitude.core.util.Util
 
-@* What the dialog that confirms a Batch op says of the assets it takes: `one` or `many`, by how many they are without the
-   Exclusions (`count`), the question it asks. Where `saysIgnored` is on, as for a move or a recycle, it then names what it
-   leaves beside them: the Exclusions and the `external` ones (`BatchOp.ignored`). Then come those of them that a Stack hides
-   (`hidden`), whose number no cell explains. The two are markup, for what a dialog sets off in its sentence. With it, as hidden fields, what says which assets they are: the fields of `assets`, by name, and the
-   Exclusions (`exceptIds`). *@
 @(count: Int, one: Html, many: Html, assets: Seq[(String, String)], exceptIds: Set[String], saysIgnored: Boolean = false, external: Int = 0, hidden: Int = 0)
 
 @ignored = @{ if (saysIgnored) BatchOp.ignored(exceptIds.size, external) else "" }

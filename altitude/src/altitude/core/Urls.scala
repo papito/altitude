@@ -7,18 +7,10 @@ import scala.util.matching.Regex
 
 import altitude.core.models.Asset
 
-/**
- * Every route the server links to, declared once: its controller's annotation takes the `path`
- * (`@cask.get(Urls.Album.tab.path)`), and a template, a redirect or a header calls it for the URL (`Urls.Album.tab()`). A URL is
- * a path from the root, with no host. A route that only the client modules call is declared by its annotation alone, until the
- * server links to it too.
- */
 object Urls:
   private val pathParam: Regex = ":[A-Za-z]+".r
 
-  /** A route by its path as cask takes it, `:name` standing for a parameter. The cases differ by the parameters a URL needs. */
   sealed abstract class Route(val path: String):
-    /** The path with its parameters replaced by `values`, in order: IDs and names of the app's own, so none is encoded */
     protected def fill(values: String*): String =
       val remaining = values.iterator
       pathParam.replaceAllIn(path, _ => Regex.quoteReplacement(remaining.next()))
@@ -26,24 +18,19 @@ object Urls:
   final class Fixed(path: String) extends Route(path):
     def apply(): String = path
 
-  /** A route of a Library, the request's own unless another is given */
   final class InLibrary(path: String) extends Route(path):
     def apply(repoId: String = currentLibrary): String = fill(repoId)
 
-  /** A route of one thing in the request's Library */
   final class OfItem(path: String) extends Route(path):
     def apply(id: String): String = fill(currentLibrary, id)
 
-  /** A route with two parameters of its own in the request's Library */
   final class OfTwo(path: String) extends Route(path):
     def apply(first: String, second: String): String = fill(currentLibrary, first, second)
 
   private def currentLibrary: String = RequestContext.getRepository.persistedId
 
-  /** `url` with a query string of `params`, in their order, the values encoded */
   def withQuery(url: String, params: (String, String)*): String = if params.isEmpty then url else s"$url?${query(params*)}"
 
-  /** A query string of `params`, in their order, the values encoded, with no `?` */
   def query(params: (String, String)*): String =
     params.map((name, value) => s"$name=${URLEncoder.encode(value, StandardCharsets.UTF_8)}").mkString("&")
 
@@ -62,30 +49,21 @@ object Urls:
     val customFields: InLibrary = InLibrary("/custom-fields/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
 
-    /** The results of a search in the request's Library, by the search's parameters (`Api.Field.Search`) in their order */
     def results(params: (String, String)*): String = withQuery(library(), params*)
 
   object Session:
     val login: Fixed = Fixed("/login")
     val logout: Fixed = Fixed("/logout")
 
-    /** The login, which comes back to `page` (its path and query) */
     def loginFrom(page: String): String = withQuery(login(), "redirect" -> page)
 
   object Content:
-    /** Stored content by its data type (`Const.DataStore`) and ID: a Preview, a file or a Face's crop, unsigned */
     val item: OfTwo = OfTwo("/content/r/:repoId/:dataType/:itemId")
 
-    /**
-     * An asset's Preview: the edited one (`?v=<editRev>`, which a new render changes) for an edited asset, the original's
-     * otherwise. That of an External asset, whose file may be rewritten, carries its content's key (`?c=`, `Asset.contentKey`).
-     * Curation uses the original's ([[item]]): it judges captures, not edits, and shows no External asset.
-     */
     def preview(asset: Asset): String =
       if asset.editRev > 0 then withQuery(item(Const.DataStore.PREVIEW, asset.persistedId), "v" -> asset.editRev.toString)
       else keyed(Const.DataStore.PREVIEW, asset)
 
-    /** An asset's original, an External asset's with its content's key: a page that shows it again then asks for what it is now */
     def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset)
 
     private def keyed(dataType: String, asset: Asset): String =
@@ -95,8 +73,6 @@ object Urls:
     val infoDialog: InLibrary = InLibrary("/htmx/account/r/:repoId/dialogs/info")
     val passwordDialog: Fixed = Fixed("/htmx/account/dialogs/password")
     val password: Fixed = Fixed("/htmx/account/password")
-    // The account's keyboard shortcuts: the list of User Preferences, the editor of one (`?shortcut=<id>`, and `keys` to open
-    // it on as pressed), a change, a reset of one, and Reset all with its dialog
     val shortcuts: Fixed = Fixed("/htmx/account/shortcuts")
     val shortcutDialog: Fixed = Fixed("/htmx/account/dialogs/shortcut")
     val changeShortcut: Fixed = Fixed("/htmx/account/shortcuts/change")
@@ -113,7 +89,6 @@ object Urls:
   object AssetDetail:
     val modal: OfItem = OfItem("/htmx/asset/r/:repoId/modals/asset-detail/:assetId")
 
-  /** Every one an Admin's */
   object Backup:
     val save: InLibrary = InLibrary("/htmx/backup/r/:repoId")
     val start: InLibrary = InLibrary("/htmx/backup/r/:repoId/start")
@@ -139,7 +114,6 @@ object Urls:
     val valueOfAsset: OfItem = OfItem("/htmx/asset/r/:repoId/asset/:assetId/value")
     val valuesOfAsset: OfItem = OfItem("/htmx/asset/r/:repoId/asset/:assetId/values")
 
-    // The Custom fields page: its list, its dialogs, and the requests that they send
     val list: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/list")
     val addDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/add")
     val add: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/add")
@@ -152,14 +126,11 @@ object Urls:
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")
 
-    /** Whether an export can be made, asked right before its download */
     val check: InLibrary = InLibrary("/htmx/export/r/:repoId/check")
     val archive: InLibrary = InLibrary("/export/r/:repoId/archive")
 
-    /** One asset's file: the edited photo of an edited asset, any other's original */
     val file: OfItem = OfItem("/export/r/:repoId/file/:assetId")
 
-  /** Every one an Admin's */
   object ExternalFolder:
     val addDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/add")
     val add: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/add")
@@ -178,22 +149,13 @@ object Urls:
     val deleteDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/delete")
     val delete: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/external-folder")
 
-    /**
-     * A page of its External folder history, or of the whole Library's, newest first, of the kinds and days it is asked for and
-     * from a cursor; a page of the files of an entry; and the History dialog, which an External folder opens on its side
-     */
     val history: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/history")
     val historyFiles: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/history/files")
     val historyDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/history")
 
-    /**
-     * Purge now of what an entry of its history keeps recoverable, of one file's Recoverable asset of it, or of a deleted
-     * External folder
-     */
     val purgeNowDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/purge-now")
     val purgeNow: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/purge-now")
 
-    /** Restore of a deleted External folder, from the entry of its deletion in the History dialog */
     val restoreDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/restore")
     val restore: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/restore")
 
@@ -225,9 +187,7 @@ object Urls:
     val delete: InLibrary = InLibrary("/htmx/location/r/:repoId")
     val assets: InLibrary = InLibrary("/htmx/location/r/:repoId/assets")
 
-  /** What `MigrationApp` alone answers */
   object Migration:
-    /** The Start form's submit */
     val start: Fixed = Fixed("/migration/start")
     val feed: Fixed = Fixed("/migration/feed")
 
@@ -244,13 +204,10 @@ object Urls:
     val show: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/show")
     val delete: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId")
 
-    /** The people who may be the same person as this one */
     val mergeSuggestions: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/merge-suggestions")
 
-    /** Keeps the two people as different, or no longer */
     val distinct: OfTwo = OfTwo("/htmx/people/r/:repoId/p/:personId/distinct/:otherId")
 
-    /** Merges the first Person into the second */
     val merge: OfTwo = OfTwo("/htmx/people/r/:repoId/src/:srcPersonId/dest/:destPersonId")
 
   object Progress:

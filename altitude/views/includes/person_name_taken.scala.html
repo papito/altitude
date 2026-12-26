@@ -5,10 +5,6 @@
 
 @(person: Person, holder: Person, errorId: String, pane: Option[String] = None)
 
-@* The error row of a rename to a name another live person, the holder, has. Its offer merges the renamed person into
-   the holder with the direction kept, so the holder's ID survives; it is Organize's, as merging People is. The button is
-   Alpine's, so the caller renders the row inside an `x-data` scope. A `pane` (the rename dialog's) goes on to the Merge
-   people modal, which replaces the dialog and returns focus to that pane's pencil of the renamed person instead. *@
 <div id="@{ errorId }" class="error">
     @{ (if (holder.isHidden) Const.Msg.Err.PERSON_NAME_TAKEN_BY_HIDDEN else Const.Msg.Err.PERSON_NAME_TAKEN).format(holder.name.get) }
     @if(RequestContext.holds(Permission.Organize)) {

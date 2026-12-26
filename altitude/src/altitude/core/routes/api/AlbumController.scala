@@ -45,7 +45,6 @@ class AlbumController extends BaseController:
   private def membershipRequest(jsonIn: ujson.Obj): (String, Set[String]) =
     (uuidOf(jsonIn, Api.Field.Album.ALBUM_ID), uuidsOf(jsonIn, Api.Field.ASSET_IDS))
 
-  // Hand-built rather than the model codec: the API is camelCase
   private def toJson(album: Album): ujson.Obj =
     ujson.Obj(
       "id" -> album.persistedId,

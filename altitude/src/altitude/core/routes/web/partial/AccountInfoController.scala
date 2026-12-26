@@ -10,10 +10,8 @@ import altitude.core.models.AccountType
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 
-/** The account info dialog, open to every account with access to the Library in the path */
 class AccountInfoController extends BaseController:
 
-  /** Built from the login and the account's Libraries and times. An Admin sees every Library, so none are listed. */
   @requireLogin()
   @cask.get(Urls.Account.infoDialog.path)
   def showDialog(repoId: String)(using request: Request): Response[String] =

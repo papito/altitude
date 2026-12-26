@@ -1,31 +1,11 @@
-/**
- * The markup of the ⋯ menus, the Add buttons, the ⚙ View settings control and the choice menus. A
- * menu is a native `popover="auto"` panel coordinated by the `contextMenu` component; the browser
- * owns its visibility, read from `:popover-open` and changed only through the popover API. Every
- * trigger built here carries `anchor-name: --<its id>`, where its dialog is placed. The server renders the
- * same menu markup in `views/includes/menu_ctrl.scala.html`: change both together.
- */
 import { ModalHost } from "./modal.js"
 
-/** For an account that holds none of the menu's actions: empty, so the row's other cells keep their columns */
 export function buildNoMenuCell() {
     const cellEl = document.createElement("span")
     cellEl.className = "no-menu"
     return cellEl
 }
 
-/**
- * An action requests its dialog (`url`, `vals`, and `liveVals`, a function of the values read as the
- * request is made) into the popover dialog host, anchored to the trigger, or with
- * `host: ModalHost.general` into the general one, or it runs a script (`run`), which closes the menu
- * itself, by opening a popover of its own or with `closeOpenContextMenu`;
- * `{ separator: true }` is a rule. `isDisabled`, a function, says whether the action is disabled. It is
- * asked each time the menu opens, so the answer is right however long ago the menu was built, and what
- * changes it needs no knowledge of menus. An action without one is never disabled. `triggerId` and
- * `panelId` must be stable across rebuilds: focus is restored by ID, and the dialogs return focus to the
- * trigger. The cell is the component's root, so the panel is never a DOM child of another entity's panel
- * (see `contextMenu`).
- */
 export function buildContextMenuCtrl({
     triggerId,
     panelId,
@@ -77,7 +57,6 @@ export function buildContextMenuCtrl({
             })
         }
         if (isDisabled) {
-            // Ahead of the component, which focuses an action that is not disabled once the panel shows
             panelEl.addEventListener("beforetoggle", (event) => {
                 if (event.newState === "open") {
                     actionEl.disabled = isDisabled()
@@ -94,11 +73,6 @@ export function buildContextMenuCtrl({
     return menuCtrlEl
 }
 
-/**
- * The dialog returns focus to the button: anchored below it (`ModalHost.popover`) or centered
- * (`ModalHost.general`). `vals` are the request's values known as the button is built, and
- * `liveVals` a function of those read as the request is made.
- */
 export function buildModalTriggerCtrl({
     triggerId,
     label,
@@ -125,11 +99,6 @@ export function buildModalTriggerCtrl({
     return btnEl
 }
 
-/**
- * A button whose panel holds one inline dialog. The click both toggles the panel and requests the
- * dialog into it; the `dialog-only` panel stays invisible until the dialog arrives, so the click
- * never shows an empty box.
- */
 export function buildDialogTriggerCtrl({
     triggerId,
     panelId,
@@ -154,8 +123,6 @@ export function buildDialogTriggerCtrl({
     btnEl.setAttribute("x-ref", "trigger")
     _requestDialogOnClick(btnEl, { url, target: `#${dialogId}`, vals })
 
-    // On the root, so the component can drop a response the panel no longer waits for: htmx fires the
-    // request events on the button and the settle on the dialog host, and the panel would hear only the settle
     rootEl.setAttribute("x-on:htmx:before:request", "handleBeforeRequest")
     rootEl.setAttribute("x-on:htmx:after:request", "handleAfterRequest")
     rootEl.setAttribute("x-on:htmx:after:settle", "handleAfterSettle")
@@ -175,19 +142,6 @@ export function buildDialogTriggerCtrl({
     return rootEl
 }
 
-/**
- * Turns a server-rendered `[data-choice-menu]` host into the control, in place: a trigger showing
- * the menu's name and current choice, and a `role="menu"` panel of `menuitemradio` options (search
- * triggers or links). Actions after an `hr` are `menuitem`s requesting popover dialogs. The trigger
- * and panel IDs derive from the host's (`fooHost` → `fooBtn`, `foo`), so they are stable across
- * rebuilds.
- *
- * A compact host shows only the checked option's `.glyph`; its pick is applied on the client by
- * whoever takes it. A choice-only host sits beside a label the page shows, so it shows the choice
- * and caret alone. Both name the menu and the choice in `aria-label` and `title`. A nav-entry host is
- * a whole entry of the nav: its icon, the menu's name as the entry's `.label`, the mark of an option
- * that has one (`data-app-attention`), the choice only where one is checked, and the caret.
- */
 export function buildChoiceMenuCtrl(hostEl) {
     const hostId = hostEl.id
     const baseId = hostId.endsWith("Host") ? hostId.slice(0, -4) : hostId
@@ -217,7 +171,6 @@ export function buildChoiceMenuCtrl(hostEl) {
     btnEl.disabled = "choiceMenuDisabled" in hostEl.dataset
 
     if ("choiceMenuCompact" in hostEl.dataset) {
-        // The glyph of the checked option, else of the first, is the trigger's whole content
         btnEl.classList.add("compact")
         const shownEl = checkedEl ?? optionEls[0]
         const label = `${name}: ${shownEl?.textContent.trim() ?? ""}`
@@ -228,13 +181,11 @@ export function buildChoiceMenuCtrl(hostEl) {
             btnEl.append(glyphEl.cloneNode(true))
         }
     } else if ("choiceMenuChoiceOnly" in hostEl.dataset) {
-        // The `aria-label` names the menu, so the trigger reads as more than the choice
         const label = `${name}: ${checkedEl?.title || checkedEl?.textContent.trim() || ""}`
         btnEl.setAttribute("aria-label", label)
         btnEl.title = label
         btnEl.append(_buildChoice(checkedEl), _buildCaret())
     } else if ("choiceMenuNavEntry" in hostEl.dataset) {
-        // The title names the entry where a narrow window hides its label, as every entry's does
         btnEl.title = name
         btnEl.append(_buildIcon(hostEl), _buildName(name, "label"))
         const markEl = hostEl.querySelector("[data-app-attention]")
@@ -246,7 +197,6 @@ export function buildChoiceMenuCtrl(hostEl) {
         }
         btnEl.append(_buildCaret())
     } else {
-        // Shows the words where a narrow pane hides them
         btnEl.title = `${name}: ${checkedEl?.textContent.trim() ?? ""}`
         btnEl.append(
             _buildIcon(hostEl),
@@ -342,10 +292,6 @@ function _buildTrigger({ id, panelId }) {
     return btnEl
 }
 
-/**
- * Named as an anchor after its ID, against which a popover dialog's host is placed; the IDs are
- * stable, so a trigger rendered again anchors an open dialog again
- */
 function _buildButton(id) {
     const btnEl = document.createElement("button")
     btnEl.type = "button"
@@ -354,12 +300,13 @@ function _buildButton(id) {
     return btnEl
 }
 
-/** Focusable, so a click on non-interactive dialog content keeps focus inside, and a dialog can rest on it */
 function _buildPanel({ panelId }) {
     const panelEl = document.createElement("div")
     panelEl.className = "context-menu"
     panelEl.id = panelId
     panelEl.setAttribute("popover", "auto")
+    // Without it, a click on plain text in the panel moves the focus to the
+    // body, which closes the panel
     panelEl.setAttribute("tabindex", "-1")
     panelEl.setAttribute("x-ref", "panel")
     panelEl.setAttribute("x-on:beforetoggle", "handleBeforeToggle")
@@ -375,10 +322,9 @@ function _requestDialogOnClick(el, { url, target, vals = {}, liveVals }) {
     el.setAttribute("hx-trigger", "click")
     el.setAttribute("hx-vals", JSON.stringify(vals))
     if (liveVals) {
-        // `hx-vals` holds what is known as the control is built. These are read as the request is
-        // made, and htmx builds a GET's query from the body after this event
         el.addEventListener("htmx:config:request", (event) => {
             if (event.target !== el) return
+            // htmx builds a GET's query from the body after this event
             Object.entries(liveVals()).forEach(([name, value]) =>
                 event.detail.ctx.request.body.set(name, value),
             )
@@ -386,7 +332,6 @@ function _requestDialogOnClick(el, { url, target, vals = {}, liveVals }) {
     }
 }
 
-/** `triggerId` is the control that a popover dialog is placed below */
 function _requestDialogIntoHostOnClick(
     el,
     { url, vals, liveVals, host, triggerId },
@@ -410,7 +355,6 @@ function _requestDialogIntoHostOnClick(
     }
 }
 
-// A popover dialog's request also names the trigger the dialog is placed below
 function _requestPopoverDialogOnClick(el, { url, vals, liveVals, anchorId }) {
     _requestDialogOnClick(el, {
         url,

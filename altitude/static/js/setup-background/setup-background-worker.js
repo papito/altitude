@@ -1,34 +1,19 @@
-/**
- * The setup page's background scene, drawn by this module Worker on the transferred canvas: a top-down view of a jet over
- * clouds and farmland that scroll down the screen. Sizes are CSS px; the context is scaled by the pixel ratio, capped at 2,
- * so a 3× phone does not triple the fill rate. The scene is random and never repeats: what scrolls off the bottom is
- * dropped, and new ground and clouds are generated above the top edge.
- *
- * Drawing builds no gradient: a cloud's are made with the cloud and the jet's with the jet, at the origin or in units
- * of its length, and are drawn under a translate or a scale. Nor does it use `ctx.filter`, which is slow in Safari.
- */
 import { buildFieldTextures } from "./setup-background-textures.js"
 
 const TAU = 2 * Math.PI
 
 const MAX_DPR = 2
-// In ms: a resumed tab or a stalled frame moves the scene one short step
 const MAX_STEP = 100
 
-// The ground's speed in px/s. EDGE is the line of field-edge color between cells and bands and along each side of a road
 const GROUND_SPEED = 50
 const BAND_HEIGHT = { min: 60, max: 220 }
 const CELL_WIDTH = { min: 60, max: 320 }
 const EDGE = 3
 const ROAD = 10
 
-// A block of ground, from one road across to the next, is BLOCK_BANDS bands tall; the roads down it stand SPAN_FIELDS
-// fields apart
 const BLOCK_BANDS = { min: 2, max: 5 }
 const SPAN_FIELDS = { min: 2, max: 5 }
 
-// Speeds in px/s over the ground. VEHICLE_CHANCE is that of a road down starting with a vehicle, TURN_CHANCE that of
-// turning at a junction passed. A vehicle's road is ACROSS, the block's road across, or the index of a road down it
 const VEHICLE = { length: 5, width: 3 }
 const VEHICLE_SPEED = { min: 15, max: 35 }
 const VEHICLES_ACROSS = { min: 0, max: 2 }
@@ -36,9 +21,6 @@ const VEHICLE_CHANCE = 0.5
 const TURN_CHANCE = 0.35
 const ACROSS = -1
 
-// The clouds move at 1.6 × the ground's speed, so they read as nearer. CLOUD_SPREAD is the half-axes of the ellipse a
-// cloud's circle centres fall in; each cloud is drawn at one of CLOUD_SCALES. A new cloud's top spawns up to CLOUD_GAP
-// above the top edge
 const CLOUD_SPEED = 80
 const CLOUD_COUNT = { min: 4, max: 8 }
 const CLOUD_CIRCLES = { min: 4, max: 8 }
@@ -49,17 +31,12 @@ const CLOUD_ALPHA = 0.6
 const CLOUD_GAP = 400
 const CLOUD_SHADOW = { x: -40, y: 40, alpha: 0.28 }
 
-// The jet's length in px and its anchor's x as a fraction of the width, smaller under NARROW_VIEWPORT. It holds still,
-// the scenery moving under it. The bottom edge cuts it TAIL_CUT of its length behind its centre, so the nose, the wings
-// and the engines show and the tailplane and the fin stay below
 const JET_WIDE = { length: 420, x: 0.18 }
 const JET_NARROW = { length: 270, x: 0.14 }
 const NARROW_VIEWPORT = 600
 const TAIL_CUT = 0.28
 const OUTLINE = 1
 
-// In seconds: the navigation lights are on for `on` of every `period`; the strobe flashes twice every `period`, the
-// second `gap` after the first. LIGHT_RADIUS is a fraction of the jet's length; the glow reaches HALO times it
 const NAV_LIGHT = { period: 1, on: 0.5 }
 const STROBE = { period: 1.2, flash: 0.06, gap: 0.12 }
 const LIGHT_RADIUS = 0.014
@@ -75,24 +52,19 @@ let hidden = false
 let palette = null
 let colors = null
 
-// `frame` is the pending frame's handle (0 when none); `last` is null after a clock reset, so the next frame measures no
-// gap; `t` is the scene's time in seconds, which the lights read
 let frame = 0
 let last = null
 let t = 0
 
-// The ground's blocks, topmost first
 let blocks = []
 let clouds = []
 let jet = null
 let textures = []
 
-/** A random number from `min` up to `max`: the scene's one call of Math.random */
 function between(min, max) {
     return min + Math.random() * (max - min)
 }
 
-/** A random integer from `min` to `max`, both included */
 function integer(min, max) {
     return Math.floor(between(min, max + 1))
 }
@@ -101,12 +73,10 @@ function chance(probability) {
     return between(0, 1) < probability
 }
 
-/** In the comma form every browser parses */
 function rgba([r, g, b], alpha) {
     return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-/** The channels halfway between two colors: an unlit lamp, its color toward the ink */
 function halfway(a, b) {
     return a.map((channel, i) => Math.round((channel + b[i]) / 2))
 }
@@ -126,31 +96,24 @@ function placed(x, y, paint) {
     ctx.restore()
 }
 
-/** Sizing the bitmap clears it and resets the context's state, so the scale and the joins are set after */
 function sizeBitmap() {
     const scale = Math.min(dpr, MAX_DPR)
     canvas.width = Math.round(width * scale)
     canvas.height = Math.round(height * scale)
+    // Setting a canvas's size resets all of its context's state
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
-    // The jet's wingtips are sharp: a mitre there would spike
     ctx.lineJoin = "round"
 }
 
-/** The index of a field color other than `previous` (null for a band's first cell) */
 function pickField(previous) {
     const count = colors.fields.length
     if (previous === null) {
         return integer(0, count - 1)
     }
-    // A pick among one fewer, stepping over the previous color
     const pick = integer(0, count - 2)
     return pick < previous ? pick : pick + 1
 }
 
-/**
- * Every span between a block's roads cut into 2–5 cells within CELL_WIDTH, each the min plus a random share of the slack.
- * A cell's width includes the edge to its right, so a span's last cell ends an edge short of the road.
- */
 function cutCells(spans) {
     const cells = []
     let previous = null
@@ -184,11 +147,6 @@ function cutCells(spans) {
     return cells
 }
 
-/**
- * A block of ground: the road across its top, then bands of cells cut between the roads down it, for the current width.
- * The first span starts up to a field's width left of the edge, so a road can fall anywhere across the viewport; the last
- * runs past the right edge, where no road is kept. The caller sets its top.
- */
 function makeBlock() {
     const roads = []
     const spans = []
@@ -208,7 +166,6 @@ function makeBlock() {
 
     const bands = []
     const count = integer(BLOCK_BANDS.min, BLOCK_BANDS.max)
-    // The first band starts below the road across and its verge
     let top = ROAD + EDGE
     for (let i = 0; i < count; i++) {
         const bottom = top + between(BAND_HEIGHT.min, BAND_HEIGHT.max)
@@ -234,10 +191,6 @@ function bottomOf(block) {
     return block.top + block.height
 }
 
-/**
- * Drops the blocks past the bottom edge and keeps the ground covered: above the topmost (from the bottom edge up when the
- * ground is empty, at init and after the width grows), and below the lowest when a taller viewport uncovers ground.
- */
 function recycleBlocks() {
     while (blocks.length > 0 && blocks[blocks.length - 1].top >= height) {
         blocks.pop()
@@ -255,7 +208,6 @@ function recycleBlocks() {
     }
 }
 
-/** The field-edge color under everything, then each block in its own frame */
 function drawGround() {
     ctx.fillStyle = colors.fieldEdge
     ctx.fillRect(0, 0, width, height)
@@ -268,10 +220,6 @@ function drawGround() {
     }
 }
 
-/**
- * Each cell leaves the edge to its right and below it. Bands and cells wholly outside the viewport are skipped: a block
- * may stand mostly above it, and its last span runs past the right edge.
- */
 function drawCells(block) {
     for (const band of block.bands) {
         if (block.top + band.bottom <= 0 || block.top + band.top >= height) {
@@ -300,7 +248,6 @@ function drawCells(block) {
     }
 }
 
-/** The road across the top, and the roads down to the block's bottom, where each meets the next block's road across */
 function drawRoads(block) {
     ctx.fillStyle = colors.road
     ctx.fillRect(0, 0, width, ROAD)
@@ -309,7 +256,6 @@ function drawRoads(block) {
     }
 }
 
-/** `at` is an x on the road across, or an offset from the block's top on a road down */
 function makeVehicle(road, at) {
     return {
         road,
@@ -320,13 +266,10 @@ function makeVehicle(road, at) {
     }
 }
 
-/** Where a vehicle is in its block's frame, keeping to the right of its road */
 function vehiclePlace(block, { road, at, dir }) {
     if (road === ACROSS) {
-        // Eastbound on the south side, westbound on the north
         return [at, ROAD * (dir === 1 ? 0.75 : 0.25)]
     }
-    // Southbound on the west side, northbound on the east
     return [block.roads[road] + ROAD * (dir === 1 ? 0.25 : 0.75), at]
 }
 
@@ -342,7 +285,6 @@ function drawVehicles(block) {
     }
 }
 
-/** Whether a step from `from` to `to` along a road passes the junction at `centre` */
 function passes(from, to, centre) {
     return from < centre ? to >= centre : from > centre && to <= centre
 }
@@ -359,10 +301,6 @@ function turnDown(vehicle, road, at, dir) {
     vehicle.dir = dir
 }
 
-/**
- * After a step down block `i`, the block the vehicle is in: at either end it turns onto the road across there, the block
- * below's at the bottom. Null when it has left the scene (no block below: that junction is past the bottom edge).
- */
 function driveDown(i, vehicle) {
     const block = blocks[i]
     const x = block.roads[vehicle.road] + ROAD / 2
@@ -380,10 +318,6 @@ function driveDown(i, vehicle) {
     return block
 }
 
-/**
- * After a step across block `i`, the block the vehicle is in: at a junction passed it turns, by TURN_CHANCE, down this
- * block's road or up the block above's; past either side of the viewport it comes round the other.
- */
 function driveAcross(i, vehicle, from) {
     const block = blocks[i]
     const junction = (roads) =>
@@ -407,7 +341,6 @@ function driveAcross(i, vehicle, from) {
     return block
 }
 
-/** A vehicle that turned into another block joins its list once every block has been stepped, so none steps twice */
 function advanceVehicles(dt) {
     const arrivals = []
     blocks.forEach((block, i) => {
@@ -429,7 +362,6 @@ function advanceVehicles(dt) {
     }
 }
 
-/** Fading from CLOUD_ALPHA at the centre to nothing at the rim */
 function cloudGradient(radius) {
     const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius)
     gradient.addColorStop(0, colors.cloudCore)
@@ -437,10 +369,6 @@ function cloudGradient(radius) {
     return gradient
 }
 
-/**
- * Each circle's gradient is built here, so no frame builds one. `outline` is the circles as one path, for the shadow;
- * `up` is the reach from the centre to the cloud's top.
- */
 function makeCloud(x, y) {
     const circles = []
     const outline = new Path2D()
@@ -448,14 +376,12 @@ function makeCloud(x, y) {
     const scale = CLOUD_SCALES[integer(0, CLOUD_SCALES.length - 1)]
     const count = integer(CLOUD_CIRCLES.min, CLOUD_CIRCLES.max)
     for (let i = 0; i < count; i++) {
-        // A uniform angle and a square-rooted distance spread the centres evenly over the ellipse's area
         const angle = between(0, TAU)
         const distance = Math.sqrt(between(0, 1))
         const dx = Math.cos(angle) * CLOUD_SPREAD.x * distance * scale
         const dy = Math.sin(angle) * CLOUD_SPREAD.y * distance * scale
         const radius = between(CLOUD_RADIUS.min, CLOUD_RADIUS.max) * scale
         circles.push({ dx, dy, radius, gradient: cloudGradient(radius) })
-        // moveTo first, so the path joins the circles with no line between them
         outline.moveTo(dx + radius, dy)
         outline.arc(dx, dy, radius, 0, TAU)
         up = Math.max(up, radius - dy)
@@ -463,14 +389,12 @@ function makeCloud(x, y) {
     return { x, y, circles, outline, up }
 }
 
-/** A cloud whose top is up to CLOUD_GAP above the viewport */
 function spawnCloud() {
     const cloud = makeCloud(between(0, width), 0)
     cloud.y = -between(0, CLOUD_GAP) - cloud.up
     return cloud
 }
 
-/** Replaces each cloud whose top has passed the bottom edge */
 function recycleClouds() {
     for (let i = 0; i < clouds.length; i++) {
         if (clouds[i].y - clouds[i].up >= height) {
@@ -510,7 +434,6 @@ function polygon(points) {
     return path
 }
 
-/** The right side's `points` and their mirror on the left, as one path */
 function mirrored(points) {
     const path = polygon(points)
     path.addPath(polygon(points.map(([x, y]) => [-x, y])))
@@ -526,7 +449,6 @@ function roundedRect(path, x, y, w, h, r) {
     path.closePath()
 }
 
-/** Shading that makes a tube from x0 to x1 read as round: dark along both sides, light along the crown */
 function tubeShade(x0, x1, strength) {
     const gradient = ctx.createLinearGradient(x0, 0, x1, 0)
     gradient.addColorStop(0, dark(strength))
@@ -537,7 +459,6 @@ function tubeShade(x0, x1, strength) {
     return gradient
 }
 
-/** The solid dot out to the lamp's radius, then a glow fading to nothing at HALO times it */
 function haloGradient(color) {
     const reach = LIGHT_RADIUS * HALO
     const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, reach)
@@ -548,13 +469,7 @@ function haloGradient(color) {
     return gradient
 }
 
-/**
- * The jet's paths and shading in units of its length (nose at y = -0.5, tail at 0.5), drawn under a scale of the length,
- * so they are built once for both sizes. A twin-engine wide-body from above: a tube a tenth of the length wide, wings
- * spanning the length and swept 32°, their trailing edge kinked inboard.
- */
 function buildJet() {
-    // The right wing's edges as functions of x
     const ROOT = 0.05
     const TIP = 0.5
     const KINK = 0.18
@@ -576,7 +491,6 @@ function buildJet() {
         [-KINK, 0.1],
         [-TIP, 0.185],
     ])
-    // The slats along the leading edge, the flaps along the trailing edge inboard and outboard of the kink
     const slats = mirrored([
         [ROOT, -0.13],
         [TIP, 0.155],
@@ -597,7 +511,6 @@ function buildJet() {
             [KINK, 0.082],
         ]),
     )
-    // The rear spar's panel line, root to tip, and the flap track fairings hanging off the trailing edge
     const spars = new Path2D()
     const fairings = new Path2D()
     for (const side of [-1, 1]) {
@@ -610,8 +523,6 @@ function buildJet() {
         }
     }
 
-    // The pods well ahead of the leading edge, each shaded as a tube; the pylons from inside a pod's tail back over the
-    // wing; the intake lip, the mouth and the exhaust as bands across every pod
     const POD = { x: 0.115, y: -0.175, w: 0.08, h: 0.095, r: 0.022 }
     const pods = [-1, 1].map((side) => {
         const x = side === 1 ? POD.x : -POD.x - POD.w
@@ -640,7 +551,6 @@ function buildJet() {
         )
     }
 
-    // The fuselage, the cockpit glazing, and along each side the doors and a line of windows that gives way at them
     const fuselage = new Path2D()
     fuselage.moveTo(0, -0.5)
     fuselage.bezierCurveTo(0.035, -0.5, 0.05, -0.46, 0.05, -0.4)
@@ -675,7 +585,6 @@ function buildJet() {
         }
     }
 
-    // The fin seen from above is a thin strip on the centreline
     const tailplane = mirrored([
         [0.03, 0.34],
         [0.17, 0.44],
@@ -704,7 +613,6 @@ function buildJet() {
         doors,
         tailplane,
         fin,
-        // The wingtips, where the lamps sit
         left: [-TIP, 0.17],
         right: [TIP, 0.17],
         halos: {
@@ -722,7 +630,6 @@ function placeJet() {
     jet.y = height - TAIL_CUT * size.length
 }
 
-/** Runs `paint` in the jet's frame, (dx, dy) px from its anchor and scaled to its length */
 function inJetFrame(dx, dy, paint) {
     placed(jet.x + dx, jet.y + dy, () => {
         ctx.scale(jet.length, jet.length)
@@ -752,10 +659,8 @@ function line(path, color) {
     ctx.restore()
 }
 
-/** Part over part, so each covers what is under it; the pods' bands are clipped to their rounded corners */
 function drawJet() {
     inJetFrame(0, 0, () => {
-        // The frame is scaled to the length, so the outline is divided by it to stay about a pixel
         ctx.lineWidth = OUTLINE / jet.length
         ctx.strokeStyle = colors.jetOutlineSoft
         skin(jet.wings, jet.wingShade)
@@ -791,7 +696,6 @@ function litLights() {
     return { nav, strobe: flash(0) || flash(STROBE.gap) }
 }
 
-/** Each tip keeps a dimmed lamp between blinks, so the tips keep their shape; a lit lamp glows over it */
 function drawLights() {
     const { nav, strobe } = litLights()
     drawLamp(jet.left, colors.lampLeft)
@@ -822,7 +726,6 @@ function drawGlow([x, y], halo) {
     })
 }
 
-/** The scene from scratch for the current size, the clouds spread over the viewport */
 function generateScene() {
     blocks = []
     recycleBlocks()
@@ -855,15 +758,10 @@ function draw() {
     drawJet()
 }
 
-/** A reduced-motion user gets a still, a hidden tab no frames */
 function animating() {
     return !reduced && !hidden
 }
 
-/**
- * Runs only while the loop is on (a stop cancels the pending frame, and no message runs while a frame does), so it
- * always continues the loop.
- */
 function onFrame(timestamp) {
     const dt = last === null ? 0 : Math.min(timestamp - last, MAX_STEP)
     last = timestamp
@@ -872,7 +770,6 @@ function onFrame(timestamp) {
     frame = requestAnimationFrame(onFrame)
 }
 
-/** A fresh clock, so the first frame measures no gap; nothing when a frame is already pending */
 function startLoop() {
     if (frame !== 0) {
         return
@@ -881,7 +778,6 @@ function startLoop() {
     frame = requestAnimationFrame(onFrame)
 }
 
-/** The frame drawn last stays as the still */
 function stopLoop() {
     if (frame !== 0) {
         cancelAnimationFrame(frame)
@@ -897,13 +793,8 @@ function syncLoop() {
     }
 }
 
-/**
- * Draws the first frame at once rather than in a frame callback: the page fades the canvas in on `ready`, and a hidden
- * document gets no frame callbacks.
- */
 function onInit(message) {
     canvas = message.canvas
-    // Opaque: the field-edge fill covers the bitmap every frame, so the browser composites it without blending
     ctx = canvas.getContext("2d", { alpha: false })
     width = message.width
     height = message.height
@@ -938,16 +829,12 @@ function onInit(message) {
     sizeBitmap()
     textures = buildFieldTextures(ctx, { dark, light })
     generateScene()
+    // A hidden tab gets no animation frames, so the first is drawn directly
     draw()
     self.postMessage({ type: "ready" })
     syncLoop()
 }
 
-/**
- * The observer's first notification repeats init's size: a no-op. The ground is regenerated when the width grows, as its
- * roads and cells are cut for the width. A frame is drawn at once: sizing the bitmap clears it, which would flash blank
- * before the next frame, or stay blank in a still.
- */
 function onResize(message) {
     const sameSize = message.width === width && message.height === height
     if (sameSize && message.dpr === dpr) {
@@ -966,10 +853,11 @@ function onResize(message) {
         recycleClouds()
         placeJet()
     }
+    // Resizing a canvas clears it: it would flash blank until the next frame,
+    // or stay blank while the loop is stopped
     draw()
 }
 
-/** Shown again, the loop resumes with a fresh clock, so nothing jumps */
 function onVisible(message) {
     hidden = message.hidden
     syncLoop()

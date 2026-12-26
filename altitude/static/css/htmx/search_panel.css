@@ -1,10 +1,3 @@
-/* The advanced search panel and the form it loads, scoped by `.search-panel`. Those of a box and of the line in place of
-   the options also draw the filter box of the dialog a move's folder is chosen in, and its tree where nothing matches
-   (htmx/move_to_folder_dialog); those of a box, the box of the History dialog's Dates (htmx/external_history_dialog). The
-   date range field's own rules, its calendar's among them, are in includes/date_range_field.css */
-
-/* Frosted glass of its own, clearer and more blurred than the popover dialog's. Its listboxes and calendars are
-   top-layer popovers of their own, so nothing it holds is clipped */
 .search-panel {
     width: var(--search-panel-width);
     padding: var(--space-5);
@@ -16,7 +9,6 @@
     box-shadow: var(--float-shadow);
 }
 
-/* The nav's panel: under the quick search form and centered on it; the inset and margins replace the UA popover's */
 .search-panel[popover] {
     inset: auto;
     position-anchor: --search-form;
@@ -27,7 +19,6 @@
     overflow: visible;
 }
 
-/* Open, and waiting for its form */
 .search-panel:empty {
     visibility: hidden;
 }
@@ -37,13 +28,10 @@
     gap: var(--space-7);
 }
 
-/* The Search in segments share the form's width equally */
 .search-panel .search-in button {
     flex: 1;
 }
 
-/* Two equal halves while both ranges fit. A wider range (one across two years) takes room from the other, and when
-   the two do not fit one row the second wraps */
 .search-panel .dates {
     display: flex;
     flex-wrap: wrap;
@@ -55,8 +43,6 @@
     min-width: min-content;
 }
 
-/* A date range's box is at least as wide as its range on one line; a range that still does not fit is cut with an
-   ellipsis, and the input's tooltip shows it whole */
 .search-panel .dates .box {
     flex-wrap: nowrap;
     min-width: auto;
@@ -68,7 +54,6 @@
     text-overflow: ellipsis;
 }
 
-/* The anchor name of a field's box is scoped to the field, so a listbox or calendar anchors to its own field's box */
 .search-panel .field {
     display: grid;
     align-content: start;
@@ -83,8 +68,6 @@
     font-weight: var(--font-weight-medium);
 }
 
-/* The People label and, once two people are chosen, the Any / All match beside it, the word in force in the text
-   color. The row is as tall as the switch either way, so the fields below do not move when the match appears */
 .search-panel .label-row {
     display: flex;
     align-items: center;
@@ -107,8 +90,6 @@
     font-weight: var(--font-weight-semibold);
 }
 
-/* The box wears the field style in place of the input or textarea inside it, with the accent edge and ring while
-   focus is anywhere in it. Its icon, chips and input wrap */
 .search-panel .box,
 #moveToFolder .box,
 #externalHistoryDialog .box {
@@ -124,7 +105,6 @@
     cursor: text;
 }
 
-/* What its field's listbox or calendar is placed by */
 .search-panel .box {
     anchor-name: --search-field-box;
 }
@@ -156,10 +136,10 @@
     caret-color: var(--theme-accent);
 }
 
-/* The box draws the focus indicator */
 .search-panel .box :is(input, textarea):focus-visible,
 #moveToFolder .box input:focus-visible,
 #externalHistoryDialog .box input:focus-visible {
+    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- The box draws it */
     outline: none;
 }
 
@@ -169,19 +149,16 @@
     color: var(--theme-neutral-3);
 }
 
-/* The Describe textarea grows with its text, one line while empty like the other fields */
 .search-panel .box textarea {
     field-sizing: content;
     resize: none;
     line-height: var(--line-height-text);
 }
 
-/* The chip list takes no box, so the chips wrap beside the input */
 .search-panel .chips {
     display: contents;
 }
 
-/* A Person's cover, or the no-cover placeholder, in the options: a circle, larger than on a chip */
 .search-panel .cover {
     flex: none;
     width: var(--search-panel-option-cover-size);
@@ -191,8 +168,6 @@
     font-size: var(--font-size-small);
 }
 
-/* A combobox's listbox: a manual top-layer popover under its field's box and as wide as it, flipped above when there
-   is no room below */
 .search-panel .listbox {
     margin: 0;
     padding: var(--space-2);
@@ -216,7 +191,6 @@
     margin: var(--space-1) 0;
 }
 
-/* The active option, the one Enter picks, is tinted */
 .search-panel .listbox [role="option"] {
     display: flex;
     align-items: center;
@@ -236,12 +210,10 @@
     overflow-wrap: anywhere;
 }
 
-/* The ancestors before a folder's or a Location's own name are set back */
 .search-panel .listbox .ancestors {
     color: var(--theme-neutral-3);
 }
 
-/* The start of a word that a typed word matches */
 .search-panel .listbox mark {
     background: none;
     color: var(--theme-accent);
@@ -254,7 +226,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* The line in place of the options: nothing matches, or the field holds as many as a search takes */
 .search-panel .listbox .empty,
 #moveToFolder .empty {
     padding: var(--space-3);

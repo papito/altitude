@@ -52,15 +52,6 @@ export function parseFragmentDetail(jsonValue) {
     }
 }
 
-/**
- * The success event an element declares for the requests issued from it, or null.
- *
- *   data-app-success-event="FOLDER_ADDED_EVENT"          the event name, verbatim (Const.events)
- *   data-app-success-detail='{"parentId": "..."}'         the detail, as JSON
- *   data-app-success-detail-target-attr-face-id="data-face-id"
- *                                                         a detail value read from an attribute of
- *                                                         `sourceEl`, the element that issued the request
- */
 export function readSuccessEvent(el, sourceEl) {
     const name = el?.dataset.appSuccessEvent
     if (!name) {
@@ -88,11 +79,6 @@ export function readSuccessEvent(el, sourceEl) {
     return { name, detail }
 }
 
-/**
- * The literals an element declares under a dataset `prefix`, keyed by what follows it: with prefix
- * `appSearch`, `data-app-search-person-id="abc"` gives `{ personId: "abc" }`. The bare prefix and
- * the `reserved` keys are skipped.
- */
 export function literalsOf(el, prefix, reserved = new Set()) {
     const literals = {}
 

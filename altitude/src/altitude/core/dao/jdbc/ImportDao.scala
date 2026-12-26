@@ -82,7 +82,6 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
     """
 
     val id = model.id.getOrElse(BaseDao.genId)
-    // Bound rather than left to the engine default: the history is listed and pruned by it
     val createdAt = Util.utcNow
 
     addRecord(
@@ -102,11 +101,6 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
     )
     model.copy(id = Some(id), createdAt = Some(toLocalDateTime(createdAt)))
 
-  /**
-   * The statements of [[list]]: the few Imports in progress by `import_03`, the closed ones newest first by `import_01`, and the
-   * count. Each reads in index order, so the listing costs the Imports it shows; one statement ordered by whether an Import is
-   * closed could use neither index and would sort the whole history.
-   */
   def listStatements(shown: Int): List[(String, List[Any])] =
     def newest(closed: String) = s"""
       SELECT *
@@ -127,7 +121,6 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
     val List(inProgress, closed, count) = listStatements(shown).map(manyBySqlQuery(_, _)): @unchecked
 
     QueryResult(
-      // The closed ones fill what the ones in progress leave of `shown`
       records = (inProgress ++ closed).take(shown).map(makeModel),
       total = getIntField(count.head(TOTAL))
     )
@@ -143,7 +136,6 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(importId, repositoryId, nativeBool(false)))
 
-  // The right-hand sides read the row as it is before this update, so the last pending file is the one that finds `pending = 1`
   override def fileSettled(importId: String, outcome: ImportOutcome): Int =
     require(outcome != ImportOutcome.Pending, "A file settles with an outcome other than pending")
     val counter = outcome.dbValue
@@ -160,7 +152,6 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), importId, repositoryId))
 
-  // An Import still taking files is not closing, so nothing else changes
   override def addSettled(importId: String, outcome: ImportOutcome): Int =
     require(outcome != ImportOutcome.Pending, "A file settled has an outcome other than pending")
     val counter = outcome.dbValue
@@ -175,7 +166,6 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(importId, repositoryId, nativeBool(false)))
 
-  // An Import closed already keeps the moment it closed at
   override def markComplete(importId: String): Int =
     val sql = s"""
       UPDATE $tableName
@@ -201,17 +191,11 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), repositoryId))
 
-  /**
-   * Locks the Imports passing `test` in ID order and answers their IDs, for a write of those alone. A write that found them
-   * itself would lock them in its scan's order, and two writers of the same Imports in different orders can deadlock. A statement
-   * of its own, not a subquery of the write, which PostgreSQL may run again for each row when it expects only a few.
-   */
   private def lockInIdOrder(test: String, values: Any*): Set[String] =
+    // Not a subquery of the write: PostgreSQL may run one again for each row when it expects only a few.
     val sql = s"SELECT ${FieldConst.ID} FROM $tableName WHERE $test ORDER BY ${FieldConst.ID} $forUpdate"
     idsOf(sql, values.toList)
 
-  // The Imports are found by `import_05`. The paths are one JSON object, which `->>` reads by the folder of the row, so one
-  // statement writes them all
   override def releaseDestinations(paths: Map[String, String]): Int =
     if paths.isEmpty then return 0
 
@@ -230,15 +214,12 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(ujson.write(paths), repositoryId, idSet(released)))
 
-  // Across Libraries, by `import_04`
   override def lockDeliveredBy(accountId: String): Unit =
     lockInIdOrder(s"${FieldConst.Import.ACCOUNT_ID} = ?", accountId): Unit
 
-  // By `import_02`
   override def lockOfWatchFolder(watchFolderId: String): Unit =
     lockInIdOrder(s"${FieldConst.REPO_ID} = ? AND ${FieldConst.Import.WATCH_FOLDER_ID} = ?", repositoryId, watchFolderId): Unit
 
-  // Watch folder Imports only, by `import_02`
   override def countsByWatchFolder(): Map[String, (Int, Int)] =
     val imported = ImportOutcome.Imported.dbValue
     val sql = s"""

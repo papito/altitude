@@ -15,12 +15,7 @@ import scala.util.Try
 import altitude.core.Const
 import altitude.core.util.NameKey
 
-/**
- * An Object store of the config. Not a case class: its `toString` would put the keys into logs and errors.
- *
- * @param endpoint
- *   None for AWS itself
- */
+// Not a case class, whose `toString` would put the keys into logs and errors
 final class ObjectStore(
     val name: String,
     val endpoint: Option[URI],
@@ -41,18 +36,11 @@ object ObjectStore:
     val PATH_STYLE = "path_style"
     val ALL: Set[String] = Set(ENDPOINT, REGION, BUCKET, ACCESS_KEY, SECRET_KEY, PATH_STYLE)
 
-  /** Services that show a bucket's address with its name in front: `my-photos.nyc3.digitaloceanspaces.com` */
   private val SHOWN_WITH_BUCKET = List("digitaloceanspaces.com", "amazonaws.com")
 
-  // No dot, at which HOCON splits an unquoted name
+  // No dots, as HOCON splits an unquoted name at each
   private val NAME = """[\p{L}\p{M}\p{N}]+([ _-][\p{L}\p{M}\p{N}]+)*""".r
 
-  /**
-   * The config's Object stores by name, or an `IllegalStateException` that names the full key of everything wrong with them, and
-   * no value: a secret may be at the wrong key.
-   *
-   * Two may share an endpoint and a bucket, since a Library's files are all below its ID there.
-   */
   def allOf(config: Config): Map[String, ObjectStore] =
     val entries = valuesOf(config.getObject(Const.Conf.OBJECT_STORES)).getOrElse {
       throw IllegalStateException(
@@ -84,7 +72,6 @@ object ObjectStore:
           "variable that the file uses must be set, and its name must start with ALTITUDE_")
     stores.map(store => store.name -> store).toMap
 
-  /** What is read in place of a refused value never leaves [[allOf]], which throws the problem added for it */
   private def read(name: String, entry: ConfigObject, problems: ListBuffer[String]): ObjectStore =
     val config = entry.toConfig
     val keys = valuesOf(entry).fold(Set.empty)(_.keySet)
@@ -106,7 +93,6 @@ object ObjectStore:
         .filter(uri => Set("http", "https").contains(uri.getScheme) && uri.getHost != null && uri.getUserInfo == null)
       if !value.isBlank && address.isEmpty then
         refuse(Key.ENDPOINT, "must be an http or https URL without a user name, such as https://s3.example.com")
-      // The client names the bucket itself, so it would be named twice
       if address.exists(uri => isBucketsOwn(uri.getHost, bucket)) then
         refuse(
           Key.ENDPOINT,
@@ -125,7 +111,6 @@ object ObjectStore:
     keys.diff(Key.ALL).foreach(refuse(_, "is not a key of an Object store"))
 
     ObjectStore(
-      // An editor may save an accent in another form than the one a Library recorded
       name = NameKey.normalized(name),
       endpoint = if keys(Key.ENDPOINT) then endpoint else None,
       region = text(Key.REGION),
@@ -135,7 +120,6 @@ object ObjectStore:
       isPathStyle = if keys(Key.PATH_STYLE) then pathStyle else keys(Key.ENDPOINT)
     )
 
-  /** Whether the host is a bucket's address as its service shows it. At any other service the name may be the server's. */
   private def isBucketsOwn(host: String, bucket: String): Boolean =
     val shown = host.toLowerCase(Locale.ROOT)
     val rest = shown.stripPrefix(s"${bucket.toLowerCase(Locale.ROOT)}.")
@@ -143,10 +127,7 @@ object ObjectStore:
 
   private def pathOf(keys: String*): String = s"${Const.Conf.OBJECT_STORES}.${ConfigUtil.joinPath(keys*)}"
 
-  /**
-   * None for an object merged with a substitution that nothing sets. The library's exception is dropped, as it quotes the values
-   * beside the substitution.
-   */
   private def valuesOf(read: => ConfigObject): Option[Map[String, ConfigValue]] =
     try Some(read.asScala.toMap)
+    // The exception is dropped, as it quotes the values beside the substitution, which can be secrets
     catch case _: ConfigException.NotResolved => None

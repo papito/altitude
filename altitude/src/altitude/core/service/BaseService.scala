@@ -17,15 +17,10 @@ import altitude.core.util.QueryResult
 
 object BaseService:
 
-  /** A write by ID that changed nothing found nothing, so another repository's ID is answered as an unknown one */
   def requireFound(tableName: String, id: String, count: Int): Int =
     if count == 0 then throw BaseDao.notFound(tableName, id)
     count
 
-/**
- * The generic reads and writes over one DAO, which scopes each to the context repository unless its table has none
- * (`BaseDao.repositoryScoped`), so another repository's ID is not found, exactly as an unknown one.
- */
 abstract class BaseService[Model <: BaseModel]:
   protected val app: Altitude
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)

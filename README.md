@@ -151,11 +151,13 @@ Linting configurations are in:
 * `.scalafix.conf`
 * `.prettierrc.json`
 * `eslint.config.js`
+* `stylelint.config.js`
 * `.prettierignore`
 
-Git runs `scripts/git-hooks/pre-commit` before each commit, once `core.hooksPath` is set ([Worktrees](#worktrees)). If
-JavaScript or Scala files are staged, it checks their formatting, and ESLint's rules for JavaScript. It does not run
-scalafix, and it changes no files: on a failure, run `make lint` and stage the result.
+Git runs `scripts/git-hooks/pre-commit` before each commit, once `core.hooksPath` is set ([Worktrees](#worktrees)). It
+runs `make check`, then ESLint and Stylelint if JavaScript or CSS files are staged, and scalafmt if Scala files are. It
+does not run scalafix, and it changes no files: on a linter's failure, run `make lint` and stage the result. The
+"Checks" GitHub Actions workflow runs the same on each push to a pull request into `trunk`.
  
 ### Testing
 
@@ -177,7 +179,8 @@ The native jars, one per platform:
     make dist-jars
 
 A push to a pull request into `trunk` starts the "Native jars" GitHub Actions workflow (`.github/workflows/jars.yml`).
-On each of the four platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and smoke-tests the jar.
+On each of the four platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and
+smoke-tests the jar. On Linux x86-64 it runs the controller tests too.
 The jars are not kept: the jars are only published with a release ([Releases](#releases)).
 
 To skip the workflow for one push, put `[skip ci]` in the message of the last commit pushed:

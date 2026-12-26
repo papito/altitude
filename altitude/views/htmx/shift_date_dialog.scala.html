@@ -6,11 +6,6 @@
 @import java.time.temporal.ChronoUnit
 @import play.twirl.api.StringInterpolation
 
-@* The dialog of a date shift, of picked assets or of everything a search matches but its Exclusions, which `assets` and
-   `exceptIds` say as in htmx/batch_confirm_dialog; its attributes for the request are explained there too. Its field opens on
-   the earliest capture date, to the minute, and the amount the user changes it by is the shift. js/fragments/shift-date.js
-   shows that amount and enables OK once it is not zero. The date it opened on is submitted too, so the shift applied is the
-   one shown, even if the earliest date has changed by then. *@
 @(dates: DatesToShift, assets: Seq[(String, String)], exceptIds: Set[String])
 
 @skipped = @{ if (dates.undated > 0) s"Altitude will skip ${Util.counted(dates.undated, "asset")} with no created date." else "" }

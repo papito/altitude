@@ -38,7 +38,6 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
     addRecord(sql, values)
     stat
 
-  /** `count` can be negative. Fails for a stat with no row, and for a change below zero, which the table's CHECK refuses. */
   def incrementStat(statName: String, count: Long = 1): Unit =
     val sql = s"""
       UPDATE $tableName
@@ -49,7 +48,6 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
     val updated =
       try updateByBySql(sql, List(count, repositoryId, statName))
       catch
-        // SQLite reports any constraint as 19, PostgreSQL a CHECK as 23514; the CHECK is the one this statement can break
         case ex: SQLException if ex.getErrorCode == 19 || ex.getSQLState == "23514" =>
           throw ConstraintException(
             s"Stat [$statName] of repository [$repositoryId] cannot change by [$count]: it would go below zero")
@@ -57,11 +55,6 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
 
     requireOneRow(statName, updated)
 
-  /**
-   * The stat rows are locked first, in the order every stat write takes them, then the assets counted: an operation yet to write
-   * its stats either committed before the count or adds its change to the values set here. Completed, unpurged assets are
-   * bucketed as `StatsService.transition` buckets them.
-   */
   override def reconcile(): Map[String, Long] =
     val storedSql = s"""
       SELECT *
@@ -87,7 +80,6 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
          AND is_pipeline_processed = TRUE
          AND is_purged = FALSE
       """
-    // PostgreSQL sums a BIGINT as a NUMERIC
     val counted = executeAndGetOne(countsSql, List(repositoryId)).map((dimension, value) => dimension -> getLongField(value).get)
 
     val wrong = counted.filter((dimension, value) => !stored.get(dimension).contains(value))
@@ -126,6 +118,5 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
       """
     requireOneRow(statName, updateByBySql(sql, List(value, repositoryId, statName)))
 
-  /** A stat write updates the one row of its dimension; none means the repository has no such stat */
   private def requireOneRow(statName: String, updated: Int): Unit =
     if updated != 1 then throw ConstraintException(s"Stat [$statName] of repository [$repositoryId] has $updated rows, not one")

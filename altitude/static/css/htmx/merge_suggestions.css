@@ -1,5 +1,3 @@
-/* Two people who may be one, side by side, between a person's results title and the toolbar. It scrolls away with the photos,
-   under the title */
 #mergeSuggestions {
     padding: var(--space-5) var(--space-6);
     border-bottom: var(--border-hairline) var(--panel-border-color);

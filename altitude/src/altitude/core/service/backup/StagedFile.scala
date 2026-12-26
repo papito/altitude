@@ -13,7 +13,6 @@ import altitude.core.Altitude
 object StagedFile:
   private val BUFFER_BYTES = 64 * 1024
 
-  /** Lends `f` a new file in staging, which is deleted afterwards */
   def lend[A](app: Altitude)(f: StagedFile => A): A =
     val file = StagedFile(attempting(app.service.staging.freshPath()))
     try f(file)
@@ -25,10 +24,6 @@ object StagedFile:
       case e: IOException =>
         throw Backup.failure("Couldn’t access temporary backup files in the Data directory", e)
 
-/**
- * A temporary file of a backup, in staging. A failure of its streams is a `BackupException` that names the Data directory, so
- * that it is not taken for one of the destination that the file is copied to.
- */
 class StagedFile(val path: Path):
   import StagedFile.*
 

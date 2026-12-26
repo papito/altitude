@@ -10,21 +10,13 @@ import altitude.core.service.FaceRecognitionService
 
 object FaceDao:
 
-  /**
-   * Candidates asked of the vector index per match wanted: the index is approximate and orders by half-precision vectors, so
-   * exact distances are taken over a few more than the answer needs
-   */
+  // The vector index is approximate and orders by half-precision vectors: read for only the matches wanted, it can miss nearer
+  // Faces
   private val CANDIDATES_PER_MATCH = 4
 
-  /**
-   * The stored Faces within a threshold of a query vector, nearest first, with their exact cosine distance.
-   *
-   * The inner order and `is_enrolled = TRUE` match the half-precision HNSW index, and its filters apply as the index is read
-   * (`TransactionManager.vectorSearchSetup` keeps the scan going until the limit is met). The threshold is applied outside, on
-   * the full-precision distance: inside, a query with nothing near enough would send the index looking for rows that are not
-   * there. `nearest.*` rather than `*`: the join would put the person's ID and dates into the row map under the same keys.
-   */
   def nearestSql(filter: PeopleFilter): String =
+    // The inner order has to use the `halfvec` cast that the HNSW index is built on, or PostgreSQL does not use the index.
+    // With the threshold inside, a query with nothing near enough would make pgvector read on through the index in vain.
     s"""
       SELECT nearest.*, nearest.features <=> ?::vector AS ${altitude.core.dao.jdbc.FaceDao.DISTANCE}
         FROM (SELECT face.*

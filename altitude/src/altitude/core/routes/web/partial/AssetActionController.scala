@@ -30,18 +30,10 @@ import altitude.core.util.JsonCodec.++
 class AssetActionController extends BaseController:
   private val prefix = "htmx/asset"
 
-  // A Person name in a Face correction is trimmed and held to the rename dialog's length rules
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Person.NAME))
   private val nameMaxLength = Map(Api.Field.Person.NAME -> Api.Constraints.MAX_NAME_LENGTH)
   private val nameMinLength = Map(Api.Field.Person.NAME -> Api.Constraints.MIN_NAME_LENGTH)
 
-  /**
-   * The asset's detail modal, or its JSON when asked for. Both carry the asset's Edit when it has one, whether the account may
-   * edit it, and, for a holder of Edit images, why an asset no Edit may change is refused. Both say so of an External asset whose
-   * original cannot be read now, which the page then does not ask for, and which Stack the asset is in. The disk is asked each
-   * time, so once a drive is back the next detail has the original. Everybody is told that much, and nobody here which directory
-   * it is or why.
-   */
   @requireLogin()
   @cask.get(Urls.AssetDetail.modal.path)
   def showAssetDetailModal(repoId: String, assetId: String)(using request: Request): Response[String] =
@@ -76,7 +68,6 @@ class AssetActionController extends BaseController:
             detail.stack))
       }
 
-  /** An asset as its detail shows it. `refusal` is why no Edit may change it, told a holder of Edit images alone */
   private case class ShownAsset(
       asset: Asset,
       edit: Option[ujson.Obj],
@@ -88,7 +79,6 @@ class AssetActionController extends BaseController:
   private def detailOf(assetId: String): ShownAsset =
     val asset = visibleOnly(App.altitude.service.asset.getById(assetId))
     val isUnavailable = App.altitude.service.asset.isOriginalUnavailable(asset)
-    // Without Edit images there is no Edit toggle, so no refusal to explain
     val holdsEdit = RequestContext.holds(Permission.EditImages)
     val whyNot =
       AssetEditService.whyNotEditable(asset).orElse(Option.when(isUnavailable)(C.Msg.Err.ORIGINAL_UNAVAILABLE))
@@ -101,7 +91,6 @@ class AssetActionController extends BaseController:
       stack = App.altitude.service.stack.stackOf(asset)
     )
 
-  /** The Detail panel's sections, read in one snapshot; for an asset in the trash, People and Fields are read-only */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/detail-panel/:assetId")
   def showDetailPanel(repoId: String, assetId: String)(using request: Request): Response[String] =
@@ -111,10 +100,6 @@ class AssetActionController extends BaseController:
       htmlResponse(htmx.html.detail_panel(detail))
     }
 
-  /**
-   * Change: gives the Face to the Person of `personId`, or to the Person named `name` (matched in any case, or created). A Face
-   * gone or moved meanwhile is a 404; a Face of an asset in the trash, a 409.
-   */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person")
@@ -145,10 +130,6 @@ class AssetActionController extends BaseController:
         Option.when(move.sourceDeleted)(move.source))
     }
 
-  /**
-   * Name: names the Face's Person as a whole, `personId` being the Person the panel showed with the Face. A Face given to someone
-   * else meanwhile is a 404; a Person who has a name by now, a 409, as the client's section is stale.
-   */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person/name")
@@ -178,10 +159,6 @@ class AssetActionController extends BaseController:
           textError(C.Msg.Err.PERSON_NAME_ALREADY_EXISTS, 400)
     }
 
-  /**
-   * Merge: merges the Face's Person as a whole into the named Person `destPersonId`, with the same stale-state answers as Name.
-   * It merges People, so it needs Organize rather than Edit metadata as the other corrections do.
-   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person/merge")
@@ -205,7 +182,6 @@ class AssetActionController extends BaseController:
         merge = Some(merge.before -> merge.after))
     }
 
-  /** Remove: deletes the Face and its image */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.delete(f"/$prefix/r/:repoId/face/:faceId")
@@ -223,7 +199,6 @@ class AssetActionController extends BaseController:
         Option.when(removal.personDeleted)(removal.person))
     }
 
-  /** The People section after a correction, carrying its message, any Person it deleted and, after a merge, both People */
   private def peopleSection(
       assetId: String,
       message: String,

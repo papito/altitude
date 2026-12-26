@@ -8,22 +8,13 @@ import {
     setFixedPositionWhileDragging,
 } from "./helpers.js"
 
-/**
- * Thumbnails drag into folders, albums, Locations, Custom fields and the trash; one among the selected drags the
- * whole selection (`startBatchOp` decides, called by the listener of the drop's event). `#trash` takes
- * drops only with `toTrash`: the account may recycle what the view shows.
- */
-
-// The width of the dragged thumbnail's image, shrunk under the pointer
 const GHOST_IMAGE_WIDTH_PX = 45
 
-// The inline size each dragged image had before its drag, restored when the drag ends
 const ghostImageInlineSizes = new WeakMap()
 
 export function bindAssetDragDrop({ dispatch, toTrash }) {
     const assetDraggable = interact("#assets .drag-drop")
 
-    // A Shift-drag is a box selection, whatever is held with it (box-selection.js), so no asset drag starts with Shift
     assetDraggable.actionChecker((pointer, event, action) =>
         pointer.shiftKey ? null : action,
     )
@@ -73,8 +64,6 @@ function onDragStart(event) {
 
     const clone = target.cloneNode(true)
     clone.id = "dragCloneStandIn"
-    // The stand-in lives on <body>, outside `#assets`, where the cell badges lose their pill styling
-    // and would render as stray text
     clone
         .querySelectorAll(
             ".triage-marker, .no-date-marker, .external-badge, .stack-badge",
@@ -89,9 +78,6 @@ function onDragStart(event) {
     clone.style.opacity = "30%"
     document.body.appendChild(clone)
 
-    // Both dimensions are set: lazy-images.js may have fixed the rendered size inline, and with only
-    // the width set the ghost would be a sliver as tall as the thumbnail. The inline size is restored
-    // on drag end.
     ghostImageInlineSizes.set(imgElement, {
         width: imgElement.style.width,
         height: imgElement.style.height,
@@ -99,7 +85,6 @@ function onDragStart(event) {
     imgElement.style.width = `${GHOST_IMAGE_WIDTH_PX}px`
     imgElement.style.height = "auto"
 
-    // The ghost hangs centered below the pointer. `dragging` pads it, so its width is read after
     target.classList.add("dragging")
     target.style.top = `${event.clientY}px`
     target.style.left = `${event.clientX - target.offsetWidth / 2}px`
@@ -108,7 +93,6 @@ function onDragStart(event) {
         const countBadge = document.createElement("div")
         target.appendChild(countBadge)
 
-        // The badge covers the image
         const imgRect = imgElement.getBoundingClientRect()
         const targetRect = target.getBoundingClientRect()
         const offsetLeft = imgRect.left - targetRect.left
@@ -150,12 +134,10 @@ function onDragEnd(event) {
     imgElement.style.height = inlineSize?.height ?? ""
     ghostImageInlineSizes.delete(imgElement)
 
-    // Whatever the Selection is by now: an earlier action can have unpicked the dragged asset meanwhile
     Alpine.store(Const.state.selectedAssets).setDragging(false)
 
     target.classList.remove("dragging")
 
-    // The browser fires a click after pointerup; it must not reach the thumbnail
     suppressNextClick()
 
     dragged(event)

@@ -1,5 +1,3 @@
-/* TAB LIST */
-
 [role="tablist"] {
     display: flex;
     align-items: flex-end;
@@ -8,8 +6,6 @@
     border-bottom: var(--border-hairline) var(--panel-border-color);
     padding: 0 var(--panel-padding);
 }
-
-/* TAB: the link itself, so the whole visual tab is the hit target */
 
 [role="tab"] {
     position: relative;
@@ -33,15 +29,11 @@
     background: var(--theme-secondary);
 }
 
-/* ACTIVE TAB */
-
 [role="tab"][aria-selected="true"] {
     color: var(--theme-neutral-4);
     border-bottom: 2px solid var(--theme-primary);
     background: transparent;
 }
-
-/* TAB PANEL */
 
 [role="tabpanel"] {
     position: relative;

@@ -1,12 +1,8 @@
 @import java.time.Instant
 @import scala.util.Try
 
-@* The words of a refusal under a field, as the server wrote them, but for a moment in them, an instant as `Instant.toString`
-   writes it: that is shown as a day in the viewer's zone and locale (includes/local_time), as a page shows every day, so the
-   words say the day that the rest of the page says. A script that reads the refusal for the snackbar reads the day as shown. *@
 @(words: String)
 
-@* The words in turn with the moments in them, each as text, or as the instant where it is one *@
 @parts = @{
   val moments = """\d{4}-\d{2}-\d{2}T[0-9:.]+Z""".r.findAllMatchIn(words).toList
   val texts = (0 :: moments.map(_.end)).zip(moments.map(_.start) :+ words.length).map((from, to) => words.substring(from, to))

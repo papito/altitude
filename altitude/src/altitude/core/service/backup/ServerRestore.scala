@@ -47,23 +47,17 @@ import altitude.core.util.Sha256
 import altitude.core.util.Util
 
 object ServerRestore:
-  /** The arguments of the command: the path of the Backup follows the first, and the second is `skipDamaged` */
   val RESTORE = "--restore"
   val SKIP_DAMAGED = "--skip-damaged"
 
-  /** What the names of the Libraries' files and of the SQLite database end in until they are whole and checked */
   val UNFINISHED = ".restoring"
 
-  /** What the name of the file ends in that a restore holds locked while it changes the server */
   val LOCK: String = s"$UNFINISHED.lock"
 
-  /** The file at the top of the Data directory that lists what a restore left out */
   val LEFT_OUT = "server-restore-left-out.txt"
 
-  /** How many unreadable files one after another mean that the drive fails, not that the files are damaged */
   val UNREADABLE_IN_A_ROW = 50
 
-  // Long enough for a drive or a network share to come back after its connection dropped for a moment
   private val READ_AGAIN_AFTER: FiniteDuration = 5.seconds
 
   private val REPORT_EVERY: FiniteDuration = 30.seconds
@@ -71,8 +65,6 @@ object ServerRestore:
   private val BACKUPS_NAMED = 10
   private val DAMAGED_NAMED = 5
 
-  // The foreign keys, whose tables come in no order that they allow, and the vector indexes, which take several times as long to
-  // fill row by row. For each the statement that drops it, and the one that makes it again.
   private val MADE_LAST =
     """SELECT format('ALTER TABLE %s DROP CONSTRAINT %I', conrelid::regclass, conname),
               format('ALTER TABLE %s ADD CONSTRAINT %I %s', conrelid::regclass, conname, pg_get_constraintdef(oid))
@@ -87,7 +79,6 @@ object ServerRestore:
     s"""SELECT 'TRUNCATE ' || string_agg(c.oid::regclass::text, ', ') FROM pg_class c
          WHERE ${MigrationService.IS_OURS} AND c.relkind = 'r'"""
 
-  // As the originals that a backup must find, so that the next one counts the same ones as missing
   private val NAMES_OF_ORIGINAL =
     """SELECT r.name, a.filename FROM asset a JOIN repository r ON r.id = a.repository_id
         WHERE a.id = ? AND a.is_pipeline_processed = TRUE AND a.is_purged = FALSE"""
@@ -95,27 +86,15 @@ object ServerRestore:
   private val COMPLETE_ASSETS =
     "SELECT repository_id, id FROM asset WHERE is_pipeline_processed = TRUE AND is_purged = FALSE"
 
-  /**
-   * The copy of the database that this server loads: its own engine's, or the JSON copy if the Backup was made with the other
-   * engine. The load starts at `firstEntry` of the zip.
-   */
   final private case class DatabaseSource(file: Path, sha256: String, firstEntry: String, isJson: Boolean)
 
-  /** A file that the Backup does not have whole. The cause is null if it could be read, but has other bytes. */
   final private class DamagedFile(cause: IOException) extends Exception(cause)
 
-/**
- * The Server restore: loads the Backup at `path` into the empty server that the loaded config is of, before an [[Altitude]] is
- * built there. It writes over nothing. The files and the database are whole and checked before either is in its place. One of the
- * Libraries' files that is not whole in the Backup ends the restore, or with `skipDamaged` is left out and listed in
- * [[LEFT_OUT]].
- */
 class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = false):
   import ServerRestore.*
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  // A link followed, as an Incremental backup has its files beside itself, not beside the link
   private val backup = Try(path.toRealPath()).getOrElse(path.toAbsolutePath.normalize)
 
   private val config = Altitude.withSqliteUrl(loadedConfig)
@@ -127,17 +106,11 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
   private val unfinishedStore = beside(store, UNFINISHED)
   private val lockFile = beside(store, LOCK)
   private val leftOutList = dataDir.resolve(LEFT_OUT)
-  // SQLite's alone
   private val databaseFile = Altitude.sqliteFileOf(config)
   private val unfinishedDatabase = beside(databaseFile, UNFINISHED)
 
   private def beside(file: Path, suffix: String): Path = file.resolveSibling(s"${file.getFileName}$suffix")
 
-  /**
-   * Restores the server, which can be started once this ends. A refusal changes nothing, and a failure leaves the server empty,
-   * so that the same can be run again. Either is a [[BackupException]] whose message says what to do, an `IllegalStateException`
-   * of a config that no server starts with, or an error that nobody expected.
-   */
   def run(): Unit =
     Altitude.requirePostgresPassword(config)
     try
@@ -148,12 +121,10 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         contents =>
           val (manifest, database) = checked(contents)
           val (originals, others) = alone {
-            // Another restore may have ended meanwhile
             requireEmptyServer()
             requireReplaceableStore()
             if isPostgres then trySchema(database)
             onDisk(removeUnfinished())
-            // After what a cut-off restore left is gone, which may have filled the disk
             requireSpace(manifest, database)
             load(contents, manifest, database)
           }
@@ -177,7 +148,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       case e: IOException => throw unreadable(e)
       case e: UncheckedIOException => throw unreadable(e.getCause)
 
-  /** The wait before a file that cannot be read is read once more */
   protected def awaitDrive(): Unit = Thread.sleep(READ_AGAIN_AFTER.toMillis)
 
   private def unreadable(e: IOException) = Backup.failure(s"The Backup $backup could not be read", e)
@@ -194,9 +164,9 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       )
   }
 
-  /** Only a deletion tells of every mount: one can be of the same file system as the Data directory */
   private def requireReplaceableStore(): Unit =
     if Files.exists(store) then
+      // Only a deletion reveals every mount: a bind mount can be on the Data directory's own file system
       try Files.delete(store)
       catch case e: IOException => throw notReplaceable(Some(e))
       onDisk(Files.createDirectory(store)): Unit
@@ -211,7 +181,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
   private def requireNoDatabase(): Unit =
     if isPostgres then txManager.withSnapshot(requireNoTables)
     else
-      // Not opened, as that would create it
+      // Not opened to look for tables, as SQLite creates a file that is missing
       List("", "-wal", "-shm", "-journal").map(beside(databaseFile, _)).find(Files.exists(_)).foreach {
         file => throw notEmpty(s"it has a database, $file")
       }
@@ -225,7 +195,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       s"This server is not empty: $why. A Backup can be restored only into a server that was never started, with a Data " +
         s"directory and a database of its own. Nothing was changed.$advice")
 
-  /** Refuses a path that leads to no complete Backup, and names those that are near it */
   private def requireBackup(): Unit =
     def refuse(why: String): Nothing = throw BackupException(s"$backup $why.${othersToTry()}")
 
@@ -252,12 +221,10 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
   private def firstOf(items: List[Any], atMost: Int): String =
     items.take(atMost).mkString(", ") + (if items.size > atMost then ", …" else "")
 
-  /** A sentence that names the complete Backups beside this one that may do in its place; none if there are none */
   private def othersToTry(mayDo: Backup => Boolean = _ => true): String =
     val others = Option(backup.getParent).toList.flatMap(backupsIn).filter(_.path != backup).filter(mayDo)
     if others.isEmpty then "" else s" Other Backups to try, the latest first: ${named(others)}"
 
-  /** `files` are those that are damaged, which other Incremental backups may share */
   private def damaged(
       what: String,
       files: List[Backup.StoredFile] = Nil,
@@ -270,10 +237,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       s"The Backup $backup is damaged: $what. The server is still empty. $advice${othersToTry(!listsAny(_))}",
       cause)
 
-  /**
-   * The manifest and the copy of the database to load. Fails unless this server can restore the Backup, and that copy and the
-   * file list are whole.
-   */
   private def checked(contents: Backup.Contents): (Backup.Manifest, DatabaseSource) =
     val manifest =
       try contents.manifest
@@ -308,17 +271,14 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
           s"was made in. Copy that folder to ${backup.getParent} too, and run the command again.")
     (manifest, database)
 
-  /** Refuses a PostgreSQL database that the load would fail in once all files are copied, by creating the schema and undoing it */
   private def trySchema(database: DatabaseSource): Unit = txManager.withLoading {
     conn =>
       readingDatabase(database)(createSchema(conn, _))
       conn.rollback()
   }
 
-  /** `zip` is at the script */
   private def createSchema(conn: Connection, zip: ZipInputStream): Unit =
     val script = textOf(zip)
-    // The script does it too, but only a superuser can, so its failure needs advice of its own
     try execute(conn, "CREATE EXTENSION IF NOT EXISTS vector")
     catch
       case e: SQLException =>
@@ -338,22 +298,16 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
   private def textOf(zip: ZipInputStream): String = String(zip.readAllBytes(), UTF_8)
 
   private def requireSpace(manifest: Backup.Manifest, database: DatabaseSource): Unit =
-    // PostgreSQL has its database elsewhere, where it cannot be asked for its space
     val databaseSize =
       if isPostgres then 0L
       else
         readingDatabase(database) {
           zip =>
             def size: Long = zip.transferTo(OutputStream.nullOutputStream)
-            // With its indexes a database is larger than the rows are as JSON, by less than twice
             if database.isJson then 2 * Backup.entriesOf(zip).map(_ => size).sum else size
         }
     onDisk(Backup.requireSpace(manifest.bytes + databaseSize, dataDir, "the Data directory", "The Server restore"))
 
-  /**
-   * Runs `work` unless another restore into this server is under way, whose copies it would delete. It does not wait for that
-   * one, as `LockFile` would, and leaves no lock file.
-   */
   private def alone[A](work: => A): A =
     onDisk(Files.createDirectories(dataDir))
     Using.resource(onDisk(FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE))) {
@@ -364,7 +318,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         finally Files.deleteIfExists(lockFile): Unit
     }
 
-  /** Answers how many originals were left out, and how many other files */
   private def load(contents: Backup.Contents, manifest: Backup.Manifest, database: DatabaseSource): (Int, Int) =
     var isStorePlaced = false
     def placeStore(): Unit = onDisk {
@@ -390,7 +343,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       (originals, leftOut.size - originals)
     catch
       case e: Throwable =>
-        // A connection that is lost during the commit does not tell whether the database is there
         if isStorePlaced && Try(requireNoDatabase()).isFailure then
           val startOver = if isPostgres then "drop the database and create it again" else s"delete $databaseFile"
           val leftOutNote = if Files.exists(leftOutList) then s" The files left out are listed in $leftOutList." else ""
@@ -413,10 +365,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     if Files.exists(unfinishedStore) then FileUtils.deleteDirectory(unfinishedStore.toFile)
     List("", "-journal").foreach(suffix => Files.deleteIfExists(beside(unfinishedDatabase, suffix)))
 
-  /**
-   * Answers the files that were left out. Without `skipDamaged` the first damaged file ends the copy, but the rest is still
-   * checked, so that the refusal can say how many are damaged.
-   */
   private def copyFiles(contents: Backup.Contents, manifest: Backup.Manifest): List[Backup.StoredFile] =
     onDisk(Files.createDirectories(unfinishedStore))
     val damagedFiles = mutable.ListBuffer[Backup.StoredFile]()
@@ -436,7 +384,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
           unreadableInARow = 0
         catch
           case e: DamagedFile =>
-            // Fails if the whole Backup is gone, as its drive may be: every file would then count as damaged
+            // Fails if the whole Backup is gone, as with its drive: every file would otherwise count as damaged
             contents.manifest: Unit
             unreadableInARow = if e.getCause == null then 0 else unreadableInARow + 1
             if unreadableInARow == UNREADABLE_IN_A_ROW then
@@ -469,7 +417,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     case Array(_, Const.DataStore.FILES, _, _) => true
     case _ => false
 
-  /** Where the file goes. Refuses one that would leave the store, that the Backup has elsewhere, or that is there already. */
   private def placeOf(file: Backup.StoredFile): Path =
     val target = unfinishedStore.resolve(file.path)
     val isInStore = target.startsWith(unfinishedStore) && target != unfinishedStore && target.normalize == target
@@ -478,7 +425,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       throw damaged(s"${Backup.FILE_LIST} lists ${file.path} twice, or in a wrong place")
     target
 
-  /** Does `work` once more, after a wait, if a file cannot be read */
   private def inTwoTries(work: => Unit): Unit =
     try work
     catch
@@ -487,13 +433,11 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         awaitDrive()
         work
 
-  /** Throws [[DamagedFile]] if the file is not whole in the Backup, and may then leave a part of it at `target` */
   private def copy(from: Path, file: Backup.StoredFile, target: Path): Unit =
     onDisk(Files.createDirectories(target.getParent))
     requireWhole(file, from)(in => onDisk(Backup.writing(target)(out => Sha256.hex(TeeInputStream(in, out)))))
     onDisk(Files.setLastModifiedTime(target, FileTime.from(file.modifiedAt))): Unit
 
-  /** As [[copy]], but writes nothing */
   private def check(from: Path, file: Backup.StoredFile): Unit = requireWhole(file, from)(Sha256.hex(_))
 
   private def requireWhole(file: Backup.StoredFile, from: Path)(sha256Of: InputStream => String): Unit =
@@ -509,7 +453,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       advice = s"Rerun with $SKIP_DAMAGED to restore the remaining files and list what was skipped."
     )
 
-  /** Writes [[LEFT_OUT]], which has each original by the names that a person knows, and answers how many originals there are */
   private def listLeftOut(conn: Connection, leftOut: List[Backup.StoredFile]): Int =
     val named = Using.resource(conn.prepareStatement(NAMES_OF_ORIGINAL)) {
       statement =>
@@ -545,7 +488,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     onDisk(Backup.writing(leftOutList)(_.write(lines.mkString("", "\n", "\n").getBytes(UTF_8))))
     originals.size
 
-  /** `finish` gets the connection once the database is loaded */
   private def loadSqlite(database: DatabaseSource, finish: Connection => Unit, placeStore: () => Unit): Unit =
     onDisk(Files.createDirectories(databaseFile.getParent))
     if !database.isJson then readingDatabase(database)(zip => onDisk(Backup.writing(unfinishedDatabase)(zip.transferTo(_): Unit)))
@@ -554,7 +496,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         if database.isJson then
           readingDatabase(database) {
             zip =>
-              // `execute` runs only the first statement of a script on SQLite
+              // sqlite-jdbc's `execute` runs only the first statement of a script
               Using.resource(conn.createStatement())(_.executeUpdate(textOf(zip)))
               JsonCopy(conn, engine).load(zip)
           }
@@ -569,16 +511,13 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       Backup.flushDirectory(databaseFile.getParent)
     }
 
-  /** `finish` gets the connection once the database is loaded */
   private def loadPostgres(database: DatabaseSource, finish: Connection => Unit, placeStore: () => Unit): Unit =
     txManager.withLoading {
       conn =>
-        // Again, as the copy of the files took a while
         requireNoTables(conn)
         val remade = readingDatabase(database) {
           zip =>
             createSchema(conn, zip)
-            // The script seeds some tables
             rowsOf(conn, EMPTY_ALL)(_.getString(1)).foreach(execute(conn, _))
             val madeLast = rowsOf(conn, MADE_LAST)(row => (row.getString(1), row.getString(2)))
             madeLast.foreach((drop, _) => execute(conn, drop))
@@ -586,16 +525,15 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
             if database.isJson then JsonCopy(conn, engine).load(zip) else loadCopies(conn, zip)
             madeLast.map((_, make) => make)
         }
-        // Before the vector indexes are built, as each asset that it marks would add an entry to them
         finish(conn)
         logger.info("Building the foreign keys and the vector indexes")
-        // Fits 120,000 photos, the default 30,000. A parallel build would need it in /dev/shm, which has 64 MB in a container.
+        // pgvector builds an index in memory for 120,000 photos with this, and for 30,000 with PostgreSQL's default. A parallel
+        // build would need the memory in /dev/shm, which has 64 MB in a container.
         execute(conn, "SET LOCAL maintenance_work_mem = '256MB'; SET LOCAL max_parallel_maintenance_workers = 0")
         remade.foreach(execute(conn, _))
         placeStore()
     }
 
-  /** Loads the entries of a PostgreSQL database copy that come after its schema */
   private def loadCopies(conn: Connection, zip: ZipInputStream): Unit =
     val copyApi = conn.unwrap(classOf[PGConnection]).getCopyAPI
     Backup.entriesOf(zip).foreach {
@@ -606,14 +544,12 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         logger.debug(s"Loaded $table: $rows rows")
     }
 
-  /** Makes the loaded database that of a server beside the original one, which may still run */
   private def adapt(conn: Connection, manifest: Backup.Manifest, database: DatabaseSource): Unit =
     val version = rowsOf(conn, "SELECT version FROM system")(_.getInt(1)).headOption
     if !version.contains(manifest.schemaVersion) then
       throw damaged(
         s"${database.file.getFileName} is of schema version ${version.getOrElse("none")}, not ${manifest.schemaVersion}")
 
-    // No Library in any of them: a restore is of the whole server
     Using.resource(
       conn.prepareStatement("UPDATE import_watch_folder SET is_paused = TRUE, status_reason = ? WHERE is_paused = FALSE")) {
       statement =>
@@ -623,15 +559,11 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     }
     Using.resource(conn.createStatement()) {
       statement =>
-        // The Backup was made during a run, which its row still has under way
         statement.executeUpdate("""UPDATE backup
               SET schedule_kind = 'off', is_restored = TRUE, last_started_at = NULL, last_ended_at = NULL, last_outcome = NULL,
                   last_error = NULL, last_missing_files = NULL""")
-        // An edited image may be newer than the database, or gone since
         statement.executeUpdate("UPDATE asset_edit SET rendered_version = NULL WHERE rendered_version IS NOT NULL")
-        // Everyone logs in to the restored server anew
         statement.executeUpdate("DELETE FROM account_session")
-        // The next start makes one. With the original server's, both would use the files of the Libraries on Object stores
         statement.executeUpdate("UPDATE system SET server_id = NULL")
     }: Unit
 
@@ -643,11 +575,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         s"Backups leave out the files of Libraries on Object stores: ${elsewhere.mkString(", ")}. Set up the same Object stores in " +
           "this server's config file. Stop the original server for good, and an Admin can then have this server use those files")
 
-  /**
-   * Marks the assets that have their originals among the restored files but no Preview, for the start to make one
-   * (`PreviewService`). An original in `leftOut` counts too, as an Admin may copy it back by hand ([[LEFT_OUT]]). The marks in
-   * the Backup are cleared first, as they tell of the original server's files.
-   */
   private def markWithoutPreview(conn: Connection, leftOut: List[Backup.StoredFile]): Unit =
     val leftOutPaths = leftOut.map(_.path).toSet
     def isRestored(path: String): Boolean = Files.exists(unfinishedStore.resolve(path))
@@ -674,7 +601,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
 
   private def txManager = TransactionManager(config, None, () => None)
 
-  /** Lends `f` the zip of the database, open at `firstEntry` */
   private def readingDatabase[A](database: DatabaseSource)(f: ZipInputStream => A): A =
     reading(database.file) {
       in =>
@@ -684,14 +610,12 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         f(zip)
     }
 
-  /** Lends `f` a stream of a file of the Backup, whose failures are told from those of what `f` writes to */
   private def reading[A](file: Path, failed: IOException => Exception = unreadable)(f: InputStream => A): A =
     val opened =
       try Files.newInputStream(file)
       catch case e: IOException => throw failed(e)
     Using.resource(opened)(in => f(Backup.failingAs(in, failed)))
 
-  /** For what reads or writes the server's own files, to tell its failures from the Backup's */
   private def onDisk[A](work: => A): A =
     try work
     catch case e: IOException => throw Backup.failure(s"The Server restore could not use the Data directory $dataDir", e)

@@ -25,19 +25,12 @@ import altitude.core.service.scan.DirectoryWalk.Found
 
 object ScanRun:
   enum Taken:
-    /** Already recorded in the scan's Import, ready for the queue. */
     case Described(dataAsset: AssetWithData, importFileId: String)
 
-    /** Left for a later scan, or recorded as failed: the scan goes on */
     case Skipped
 
-    /** The directory's configuration changed or the server is stopping: the scan ends */
     case Stop
 
-/**
- * Queues files as the directory's owner with Admin Permissions. The scan opens one Import on demand, including when a file fails
- * before it can be queued.
- */
 class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeline: ImportPipelineService, named: String)(
     open: => Import):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -47,13 +40,11 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
 
   def asOwner[A](work: => A): A = PipelineUtils.withContext(context)(work)
 
-  /** Schedules each item separately so import stages can run between items on the shared dispatcher. */
   def oneByOne[A](items: List[A])(work: A => Unit)(using ExecutionContext): Future[Unit] =
     items match
       case Nil => Future.unit
       case item :: rest => Future(asOwner(work(item))).flatMap(_ => oneByOne(rest)(work))
 
-  /** The scan's Import, opened by the first call. As the owner */
   def importOfScan: Import =
     opened.get.getOrElse {
       val anImport = open
@@ -61,10 +52,6 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
       anImport
     }
 
-  /**
-   * Waits for queue space without holding the dispatcher threads that the pipeline needs to make room. A refusal stops further
-   * offers and settles that Import file as failed. Its attempt count stays unchanged because the queue refused the work.
-   */
   def offerAll(files: List[Found])(take: Found => ScanRun.Taken)(refused: String => Unit)(using
       ExecutionContext): Future[ScanResult] =
     def next(remaining: List[Found], offered: Int): Future[Int] =
@@ -97,9 +84,5 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
         result.map(ScanResult.Scanned(_))
     }
 
-  /**
-   * The caller opens the Import first as the directory's owner. Opening it takes a turn before any row lock (**Lock order** in
-   * `docs/concurrency.md`).
-   */
   def failUnread(file: Found, reason: String): Unit =
     app.service.imports.addFailed(importOfScan.persistedId, file.relPath, file.sizeBytes, reason): Unit

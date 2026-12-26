@@ -1,7 +1,3 @@
-/* Shares the window height constraint from move_to_folder_dialog.css and the width from external_folder_dialog.css.
-   The Changes chips reuse the Recent destinations styles, and the date box reuses search_panel.css. */
-
-/* Allow the entries to scroll under the filters. Scroll the whole body when the viewport cannot fit both. */
 #modalContent:has(#externalHistoryDialog) {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -31,31 +27,27 @@
   padding: 0;
 }
 
-/* Keep one Changes chip selected because the history query requires at least one kind. */
 #externalHistoryDialog .changes :is(label:has(:disabled), :disabled) {
   color: var(--theme-neutral-3);
   cursor: default;
 }
 
-/* Keep a fixed minimum so the scroller cannot collapse in a short viewport or depend on calc-size() support
-   in grid track sizing. The padding leaves room for focus rings. */
 #externalHistoryDialog .middle {
   display: grid;
   align-content: start;
   row-gap: var(--space-6);
   min-height: var(--external-history-min-height);
+  /* A scrolling box clips the focus rings at its edge */
   margin: calc(-1 * var(--space-2));
   padding: var(--space-2);
   overflow: auto;
 }
 
-/* The empty state needs only one line, so drop the scroller's minimum height. */
 #externalHistoryDialog .middle:has(> #externalHistory > .empty) {
   min-height: auto;
   overflow: visible;
 }
 
-/* Draw the focus ring inside the scroller so overflow does not clip it. */
 #externalHistoryDialog .middle:focus-visible {
   outline-offset: -2px;
 }

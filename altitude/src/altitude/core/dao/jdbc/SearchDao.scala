@@ -42,37 +42,24 @@ object SearchDao:
   private val SEARCHED_TYPES =
     CustomFieldType.values.filter(_.isSearched).map(fieldType => s"'${fieldType.dbValue}'").mkString("(", ", ", ")")
 
-  // Each batch is read and written before the next, so that the texts of all assets are never in memory together
   private val DOCUMENT_BATCH_SIZE = 250
 
-  /**
-   * Stands between two texts of a Search document, so that no phrase matches across them. Both engines index it as a word, and no
-   * Search text can look for it, as the words of one have only letters and digits. PostgreSQL's parser takes it for a file's
-   * path, and SQLite's tokenizer is told of the slash (`search_document_fts`).
-   */
+  // Both engines index `/x` as a word, which no Search text can hold, so no phrase matches across two texts. PostgreSQL gives
+  // bare punctuation no position, so a phrase would match across that.
   private val TEXT_SEPARATOR = " /x "
 
-  /**
-   * In UTF-16 units. The words past this length are left out, as PostgreSQL refuses a `tsvector` of more than 1 MB. A `tsvector`
-   * takes at most 4 bytes for each unit: a word of one letter with the space after it is 2 units here, and at most 8 bytes there.
-   */
+  // PostgreSQL refuses a `tsvector` over 1 MB, which can need up to 4 bytes for each UTF-16 unit counted here
   private val MAX_DOCUMENT_LENGTH = 250000
 
 abstract class SearchDao(override val config: Config)
   extends AssetDao(config)
   with FieldValueColumns
   with altitude.core.dao.SearchDao:
-  /** What this engine says differently in a search */
   protected def searchDialect: SearchDialect
 
-  /**
-   * Ranks exactly, comparing each match's embedding with the description's, which every engine can; an engine with a vector index
-   * chooses here between that and its index
-   */
   override def rankingFor(query: SearchQuery, ranking: DescribeRanking): DescribeRanking =
     ranking.copy(throughIndex = false)
 
-  /** One statement for both engines (`SearchQueries.described`) around the engine's ranked rows, paged as every other search */
   override def describe(query: SearchQuery, ranking: DescribeRanking): SearchPage =
     import dialect.*
 
@@ -81,7 +68,6 @@ abstract class SearchDao(override val config: Config)
 
     val statement =
       SearchQueries.described(searchDialect, query, RequestContext.getRepository.persistedId, rankingFor(query, ranking))
-    // One row past the page says whether another follows
     val candidates = readPage[(AssetRow[Sc], Double, Double, Int)](statement, isTotalCounted)
     val rows = candidates.take(query.rpp).toList.map(_._1)
 
@@ -99,17 +85,11 @@ abstract class SearchDao(override val config: Config)
     logPage(page.rows.length, page.total, page.hasMore)
     page
 
-  /**
-   * Where the weaker matches begin on a Describe page (`distances` nearest first): at the first row with a cosine under
-   * `weakerUnder` whose previous row (on the page, or the cursor's) is not under it, so only the page that crosses the line names
-   * it. A non-positive line, from a ratio of 0 or a nearest row with no positive cosine, is none (`SearchQueries.IS_WEAKER`).
-   */
   private def weakerMatches(
       distances: List[Double],
       cursor: Option[SearchCursor],
       weakerUnder: Double,
       count: Int): Option[WeakerMatches] =
-    // Compares as the statement does, so a row is on the same side of the line here and in the count
     def isWeaker(distance: Double): Boolean = weakerUnder > 0 && 1 - distance < weakerUnder
     val index = distances.indexWhere(isWeaker)
     val followsNearer = index > 0 || cursor.map(_.sortValue).exists {
@@ -126,7 +106,6 @@ abstract class SearchDao(override val config: Config)
     if matchesNothing(query) then return SearchPage(Nil, Option.when(isTotalCounted)(0), hasMore = false)
 
     val statement = SearchQueries.flat(searchDialect, query, RequestContext.getRepository.persistedId)
-    // The last column counts the candidates, which run one row past the page
     val page = readPage[(AssetRow[Sc], Option[LocalDate], SortValue, SortValue, Int)](statement, isTotalCounted)
     val total = Option.when(isTotalCounted)(page.headOption.flatMap(_._2).getOrElse(0))
     val hasMore = page.headOption.exists(_._1._5 > query.rpp)
@@ -173,7 +152,6 @@ abstract class SearchDao(override val config: Config)
     val counts =
       Db.read(dialect)(_.run(SearchQueries.folderCounts(searchDialect, RequestContext.getRepository.persistedId, counted)))
     logger.trace(s"Counted the assets of ${counts.length} folders")
-    // The assets in no folder (NULL: triaged ones) are no folder's
     counts.collect { case (Some(folderId), count) => folderId -> count }.toMap
 
   override def foldersHolding(folders: Seq[(String, Set[String])], counted: CountedAssets): Set[String] =
@@ -184,11 +162,6 @@ abstract class SearchDao(override val config: Config)
     val members = "location_asset la JOIN asset a ON a.id = la.asset_id"
     holding(locationIds.map(id => id -> ("la.location_id = ?", List(id))), members)(counted)
 
-  /**
-   * Those of the candidates, each an ID with its condition on the rows of `from`, of which the view of the `counted` assets
-   * (`SearchQuery.viewOf`, as a search's `matching` holds an asset to it, `a` naming the asset) has a row. One EXISTS for each,
-   * which stops at its first row, all in one statement; a candidate is told by its place in it.
-   */
   private def holding(candidates: Seq[(String, (String, List[Any]))], from: String)(counted: CountedAssets): Set[String] =
     if candidates.isEmpty then return Set.empty
 
@@ -223,7 +196,6 @@ abstract class SearchDao(override val config: Config)
       else
         val statement = SearchQueries.todoCounts(searchDialect, query, RequestContext.getRepository.persistedId)
         Db.read(dialect)(_.runSql[(Int, Int)](statement))
-    // Each row is a set of to-dos and how many matches have exactly it: a subset counts the rows that hold its own
     val summary = TriageSummary(
       total = masks.map(_._2).sum,
       counts = TriageSubset.values.map {
@@ -313,7 +285,6 @@ abstract class SearchDao(override val config: Config)
     val statement = SearchQueries.mapLocations(searchDialect, query, RequestContext.getRepository.persistedId, bbox)
     val locations =
       Db.read(dialect)(_.runSql[(String, String, Option[String], Option[Double], Option[Double], Int)](statement)).toList.map {
-        // The kind filter guarantees a pin; a Location row without one cannot exist under the schema's CHECK
         case (id, name, categoryName, latitude, longitude, count) =>
           MapLocation(id, name, categoryName, latitude.get, longitude.get, count)
       }
@@ -336,7 +307,6 @@ abstract class SearchDao(override val config: Config)
     val repository = RequestContext.getRepository
     val repositoryId = repository.persistedId
 
-    // Categories and Locations are one table, told apart by kind: one read gives both, and either
     lazy val (categoryRows, locationRows) =
       val locations = LocationRow.select
         .filter(location => location.repositoryId `=` repositoryId)
@@ -378,7 +348,6 @@ abstract class SearchDao(override val config: Config)
           .map(rec => SearchName(rec(FieldConst.ID).toString, valueOf(rec).searched))
       case SearchSource.Document => throw IllegalArgumentException("The Search document is no name source")
 
-    // In the sources' own order, so one set of sources is one sequence of reads
     val names = SearchSource.values.filter(sources.contains).map(source => source -> candidates(source)).toMap
     logger.trace(s"Search name candidates: ${names.map((source, candidates) => s"$source=${candidates.size}").mkString(", ")}")
     names
@@ -393,16 +362,11 @@ abstract class SearchDao(override val config: Config)
     logger.trace(s"Probed the Search text, hits by group: $hitsByGroup")
     hits
 
-  /** The Search text's probe left a positive group with no hit, so no asset can match and the library is not read */
   private def matchesNothing(query: SearchQuery): Boolean = query.resolvedText.exists(_.candidates.exists(_.isEmpty))
 
   private def logPage(numOfRows: Int, total: Option[Int], hasMore: Boolean): Unit =
     logger.trace(s"Retrieved [$numOfRows] records, total ${total.getOrElse("not counted")}, more: $hasMore")
 
-  /**
-   * Runs a page's statement. A page that counts the total carries it at the end of every row (no other page selects it); an empty
-   * page has no rows to carry it because nothing matched.
-   */
   private def readPage[Row](statement: SqlStr, isTotalCounted: Boolean)(using
       Queryable.Row[?, Row],
       Queryable.Row[?, (Row, Int)]): IndexedSeq[(Row, Option[Int])] =
@@ -410,10 +374,8 @@ abstract class SearchDao(override val config: Config)
     else Db.read(dialect)(_.runSql[Row](statement)).map(row => (row, None))
 
   override def indexAssets(assetIds: Set[String]): Unit =
-    // One document per asset, by the table's unique index. An unchanged body is not rewritten, which on SQLite also spares the
-    // full-text entry its update trigger. The `WHERE TRUE` is for SQLite, which reads the `ON` of `ON CONFLICT` after a `SELECT`
-    // without a `WHERE` as a join's.
     val assetId = FieldConst.SearchToken.ASSET_ID
+    // `WHERE TRUE` is for SQLite, which without a `WHERE` reads the `ON` of `ON CONFLICT` after a `SELECT` as a join's
     val sql = s"""
       INSERT INTO search_document (${FieldConst.REPO_ID}, $assetId, body)
       SELECT ?, ${jsonRowColumn("indexed", assetId)}, ${jsonRowColumn("indexed", "body")}
@@ -429,12 +391,10 @@ abstract class SearchDao(override val config: Config)
         logger.trace(s"Search documents of ${batch.size} asset(s) read, $written written")
     }
 
-  /** The body of each asset's Search document, by the asset's ID */
   private def documentsOf(assetIds: Set[String]): Map[String, String] =
     val fileName = FieldConst.Asset.FILENAME
     val fieldType = FieldConst.CustomField.FIELD_TYPE
     val V = FieldConst.CustomFieldValue
-    // In one order at all times, or an unchanged document would be written again
     val sql = s"""
       SELECT asset.${FieldConst.ID}, asset.$fileName, field.$fieldType, given.${V.VALUE_TEXT}
         FROM asset
@@ -455,10 +415,6 @@ abstract class SearchDao(override val config: Config)
       }
       .toMap
 
-  /**
-   * The words of each text in all its readings ([[SearchWords.readings]]), so a phrase can also match across the end of one
-   * reading and the start of the next
-   */
   private def documentOf(texts: List[String]): String =
     val body = texts.map(SearchWords.readings(_).flatten.mkString(" ")).filter(_.nonEmpty).mkString(SearchDao.TEXT_SEPARATOR)
     if body.length <= SearchDao.MAX_DOCUMENT_LENGTH then body

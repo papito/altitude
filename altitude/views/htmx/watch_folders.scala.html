@@ -39,12 +39,10 @@
     case None => {not scanned yet}
 }}
 
-@* Everyone with Import can read this notice, and the live External folder may belong to another Library. *@
 @deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps files that an External folder may still need} else {deletes imported files}}
 
 @day(at: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = false).body.trim) }
 
-@* Name deleted External folders and their Libraries only for Admins, who can find them in history and purge them. *@
 @heldUp(card: WatchFolderCard) = {
 @if(isAdmin) {
     @for(deleted <- card.heldUpBy) {

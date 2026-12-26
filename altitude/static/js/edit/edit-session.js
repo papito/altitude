@@ -1,19 +1,5 @@
-/**
- * The Edit panel's server sync for one asset: the Edit the server keeps and its version, the session's Undo and Redo,
- * and a serial queue of writes, so each save's `base` is the version the write before it answered.
- *
- * A change (`commit`) is shown at once and held until Done saves the Edit shown as one change; Cancel shows the saved
- * Edit again. Saves are optimistic, and the saves waiting collapse into one, since the server keeps only the latest
- * Edit. Done folds its changes into one Undo step. A conflict (a 409: saved elsewhere) or a failed save drops the save
- * waiting, the held changes and Undo/Redo, and adopts the server's state (the 409's, or read again); a failed read
- * changes nothing shown. DOM-free: the requests are the caller's (`api`), so the tests run it under Node.
- */
 import { normalize, sameRecipe } from "./recipe.js"
 
-/**
- * Whether the Edit state `a` is newer than `b` (null for an asset never edited): a later edit version, or the same one
- * rendered where `b` is not
- */
 export function isNewerEditState(a, b) {
     const version = b?.editVersion ?? 0
     return (
@@ -24,23 +10,14 @@ export function isNewerEditState(a, b) {
     )
 }
 
-/** What the session's last writes came to */
 export const SaveStatus = Object.freeze({
-    // Nothing written yet in this session
     idle: "idle",
     saving: "saving",
     saved: "saved",
     failed: "failed",
-    // A save found the Edit saved elsewhere, and the session shows the Edit it was saved as
     conflict: "conflict",
 })
 
-/**
- * A session over `assetId`'s Edit, starting from `initial` (the state Asset detail carries, or null) until `load` reads
- * it again. `api.load()` and `api.save({ base, recipe })` each resolve to the Edit's state; a save refused for a stale
- * base rejects with the current state as `conflictState`. `onFailure(error, kind)` gets the failed write's kind (`load`
- * or `save`); `onAdopted(state)` gets every server state the session adopts.
- */
 export function createEditSession({
     assetId,
     initial = null,
@@ -49,29 +26,21 @@ export function createEditSession({
     onFailure = () => {},
     onAdopted = () => {},
 }) {
-    // The server's state as last answered: { editVersion, recipe, ... }
     let server = {
         editVersion: initial?.editVersion ?? 0,
         ...(initial ?? {}),
         recipe: normalize(initial?.recipe ?? null),
     }
-    // The Edit shown: the last change committed, or the server's
     let recipe = server.recipe
-    // The Edit saved: the last Done's, or the server's; the changes are pending while the Edit shown is not this one
     let saved = server.recipe
-    // Undo and Redo: the Edits shown before the one shown, the latest last, and those undone, the latest undone last
     let past = []
     let future = []
-    // Undo's Edits as they were when the Edit saved was saved or read, which Cancel puts back
     let savedPast = []
     let status = SaveStatus.idle
-    // The writes waiting: at most a read and a save, in the order they came; a later change replaces the save's Edit
     const queue = []
-    // Whether the queue is being worked through (a write on its way, or recovery from a failed one), and that write
     let running = false
     let current = null
     let loaded = false
-    // Those waiting for the queue to be empty (`settled`)
     let idleWaiters = []
     const listeners = new Set()
 
@@ -79,22 +48,16 @@ export function createEditSession({
         return running || queue.length > 0
     }
 
-    /** Whether a save is waiting or on its way: a change the server has not confirmed */
     function hasUnsaved() {
         return (
             current?.kind === "save" || queue.some((op) => op.kind === "save")
         )
     }
 
-    /** Whether the Edit shown is not the one saved: changes held for Done or Cancel */
     function pending() {
         return !sameRecipe(recipe, saved)
     }
 
-    /**
-     * How many changes are held: the steps of Undo between the Edit shown and the last Done, an Undo past it counting as
-     * one; none when nothing is pending
-     */
     function heldCount() {
         return pending()
             ? Math.max(1, Math.abs(past.length - savedPast.length))
@@ -124,14 +87,12 @@ export function createEditSession({
         listeners.forEach((listener) => listener(shown))
     }
 
-    /** Calls `listener` with the session's snapshot on every change, and now; answers the unsubscription */
     function subscribe(listener) {
         listeners.add(listener)
         listener(snapshot())
         return () => listeners.delete(listener)
     }
 
-    /** Queues a save of `edit`, which replaces the Edit of a save already waiting */
     function enqueueSave(edit) {
         const waiting = queue.find((op) => op.kind === "save")
         if (waiting) {
@@ -160,7 +121,6 @@ export function createEditSession({
                 current = null
                 await recover(error, op.kind)
                 running = false
-                // A change made while the session recovered is saved on the state it recovered to
                 if (queue.length > 0) {
                     drain()
                 } else {
@@ -183,17 +143,12 @@ export function createEditSession({
         waiters.forEach((resolve) => resolve())
     }
 
-    /** Sends one write, a save's base the version the server last answered */
     function run(op) {
         return op.kind === "load"
             ? api.load()
             : api.save({ base: server.editVersion, recipe: op.recipe })
     }
 
-    /**
-     * Takes the server's state and hands it to `onAdopted`. With `whole` (no save waiting) its Edit becomes the one
-     * saved and, unless changes are held, the one shown; `drop` shows it over held changes too (a conflict, a failure)
-     */
     function adopt(state, { whole, drop = false }) {
         server = { ...state, recipe: normalize(state.recipe) }
         loaded = true
@@ -207,10 +162,6 @@ export function createEditSession({
         onAdopted(server)
     }
 
-    /**
-     * A write of `kind` failed: the queue, Undo and Redo go, and the server's state is shown, read again unless a
-     * conflict carried it. A failed read leaves the save status as it was, since nothing failed to be saved
-     */
     async function recover(error, kind) {
         queue.length = 0
         clearUndo()
@@ -228,34 +179,29 @@ export function createEditSession({
         }
         onFailure(error, kind)
         if (kind === "load") {
-            // Nothing was saved or lost: the Edit shown, held changes and all, stays
             notify()
             return
         }
         try {
             adopt(await api.load(), { whole: !hasUnsaved(), drop: true })
         } catch {
-            // The server could not be read either: the last state it answered is shown
             recipe = server.recipe
             saved = server.recipe
             notify()
         }
     }
 
-    /** Reads the Edit (as the panel opens on the asset), behind any write already queued */
     function load() {
         queue.push({ kind: "load" })
         drain()
     }
 
-    /** Shows `edit`, held, after the Edit shown went onto `onto` (Undo's or Redo's stack) */
     function show(edit, onto) {
         onto.push(recipe)
         recipe = edit
         notify()
     }
 
-    /** A control's change: shown at once and held, the previous Edit onto Undo, Redo cleared; false if unchanged */
     function commit(next) {
         const edit = normalize(next)
         if (sameRecipe(edit, recipe)) {
@@ -266,7 +212,6 @@ export function createEditSession({
         return true
     }
 
-    /** The Edit before the one shown, shown and held; false with nothing to undo */
     function undo() {
         if (past.length === 0) {
             return false
@@ -275,7 +220,6 @@ export function createEditSession({
         return true
     }
 
-    /** The Edit last undone, shown and held; false with nothing to redo */
     function redo() {
         if (future.length === 0) {
             return false
@@ -284,21 +228,18 @@ export function createEditSession({
         return true
     }
 
-    /** Done: the Edit shown saved as one change, the changes since the last Done folded into one Undo step */
     function done() {
         if (!pending()) {
             return false
         }
         past = [...savedPast, saved]
         future = []
-        // A copy, which the changes pushed onto Undo's stack from here on leave as it is
         savedPast = [...past]
         saved = recipe
         enqueueSave(recipe)
         return true
     }
 
-    /** Cancel: the saved Edit shown again, Undo and Redo as they were when it was saved */
     function cancel() {
         if (!pending()) {
             return false
@@ -310,7 +251,6 @@ export function createEditSession({
         return true
     }
 
-    /** Undo and Redo forget their Edits: the panel closed, or Asset detail stepped away */
     function clearUndo() {
         if (past.length > 0 || future.length > 0 || savedPast.length > 0) {
             past = []
@@ -320,10 +260,6 @@ export function createEditSession({
         }
     }
 
-    /**
-     * Drops the changes not confirmed: those held, the save waiting, and a save on its way, which a save of the last
-     * confirmed Edit follows so the server ends where it was
-     */
     function discard() {
         const confirmed = server.recipe
         const waiting = queue.findIndex((op) => op.kind === "save")
@@ -342,7 +278,6 @@ export function createEditSession({
         notify()
     }
 
-    /** Resolves once no write is waiting or on its way */
     function settled() {
         return busy()
             ? new Promise((resolve) => idleWaiters.push(resolve))
@@ -363,7 +298,6 @@ export function createEditSession({
         clearUndo,
         discard,
         settled,
-        /** Whether a write is waiting or on its way */
         isBusy: busy,
         hasUnsaved,
     }

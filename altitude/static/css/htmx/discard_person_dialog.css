@@ -1,4 +1,3 @@
-/* The confirmation's sentence, as compact as the explorer's Delete confirmations */
 #discardPersonConfirm p {
     max-width: var(--popover-form-width);
     margin: 0;

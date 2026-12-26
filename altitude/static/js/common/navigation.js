@@ -10,7 +10,6 @@ export function selectTab(tabEl) {
     tabEl.setAttribute("aria-selected", "true")
 }
 
-/** Reads the nav again. `current` marks the shown view's entry; the quick search form survives (`hx-preserve`) */
 export function reloadNav(repoId) {
     const view = Alpine.store(Const.state.searchParams).view
     htmx.ajax("GET", `/htmx/nav/r/${repoId}?current=${view}`, {

@@ -18,7 +18,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
 
   private val PATH_OF = "path_of"
 
-  // `numOfChildren` is computed only by the hand-written queries
   override protected def toModel(row: FolderRow[Sc]): Folder =
     Folder(
       id = Option(row.id),
@@ -41,7 +40,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     )
 
   override def getById(id: String): Folder =
-    // The root folder is its own parent, so its child count is one less than the rows that name it as parent
     val sql = """
       SELECT f.*, (
         CASE
@@ -90,16 +88,13 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     addRecord(sql, sqlVals)
     folder.copy(id = Some(id))
 
-  /** Every folder above `folderId` short of the repository root (its own parent), the top-level folder first */
   def getAncestors(folderId: String): List[Folder] = getPath(folderId).dropRight(1)
 
-  /** The folder's ancestors and then the folder itself, so the root's path is the root alone; empty for an unknown ID */
   def getPath(folderId: String): List[Folder] = getPaths(Set(folderId)).getOrElse(folderId, Nil)
 
   override def getPaths(folderIds: Set[String]): Map[String, List[Folder]] =
     if folderIds.isEmpty then return Map.empty
 
-    // From each folder up, short of the root above it, every row naming the folder whose path it is of
     val sql = s"""
       WITH RECURSIVE ancestors AS (
         SELECT *, id AS $PATH_OF, 0 AS level ${Acyclic.anchorColumn}
@@ -144,8 +139,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
   override def lockTree(): Unit = advisoryLock(s"folder-tree:${RequestContext.getRepository.persistedId}")
 
   override def clearTriaged(folderIds: Set[String]): Set[String] =
-    // The climb is a `UNION`, which keeps a folder once however often it is reached, so it ends at the root, its own parent, and
-    // at a folder a cycle stored in the tree comes back to
     val sql = s"""
       WITH RECURSIVE entering AS (
         SELECT ${FieldConst.ID}, ${FieldConst.Folder.PARENT_ID}
@@ -173,7 +166,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     idsOf(sql, List(repositoryId, idSet(folderIds), repositoryId, nativeBool(false), repositoryId, nativeBool(true)))
 
   override def setTriaged(folderIds: Set[String]): Set[String] =
-    // The folders that stay as they are, and every folder above each: the climb is a `UNION`, as in `clearTriaged`
     val sql = s"""
       WITH RECURSIVE staying AS (
         SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
@@ -218,7 +210,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     updateByBySql(sql, List(nativeBool(false), RequestContext.getRepository.persistedId, nativeBool(true)))
 
   override def recycleEmptied(externalFolderId: String): Int =
-    // The folders with a live asset and every folder above each stay: the climb is a `UNION`, as in `clearTriaged`
     val sql = s"""
       WITH RECURSIVE needed AS (
         SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
@@ -262,7 +253,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
         externalFolderId))
 
   override def restoreExternal(externalFolderId: String): Int =
-    // The folders with a live asset and every folder above each: the climb is a `UNION`, as in `clearTriaged`
     val sql = s"""
       WITH RECURSIVE needed AS (
         SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
@@ -305,7 +295,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
         nativeBool(true),
         externalFolderId))
 
-  /** Whether a Watch folder or an Import in progress sorts into the folder `f` */
   private val isDestination: String = s"""(
              EXISTS (
                   SELECT 1 FROM import_watch_folder w WHERE w.${FieldConst.WatchFolder.DEST_FOLDER_ID} = f.${FieldConst.ID})
@@ -333,9 +322,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, folderId)).nonEmpty
 
   override def getSpent(): Set[String] =
-    // The folders needed, and every folder above each: the rest are spent. The climb is a `UNION`, as in `clearTriaged`, so it
-    // ends at the root and in a cycle. Each reference is a foreign key over the repository and the ID, so a folder's ID alone
-    // finds its rows, by its index
     val sql = s"""
       WITH RECURSIVE needed AS (
         SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
@@ -364,7 +350,6 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     val repositoryId = RequestContext.getRepository.persistedId
     idsOf(sql, List(repositoryId, nativeBool(false), repositoryId, repositoryId))
 
-  /** Every live folder below `parentId`, never the root; does not return the child counts */
   def getChildrenRecursive(parentId: String): List[Folder] =
     val sql = s"""
       WITH RECURSIVE children AS (
@@ -397,20 +382,12 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
 
     recs.map(makeModel)
 
-  /**
-   * The parts of a recursive statement over `parent_id` that end it at a folder its path has already visited, so a cycle stored
-   * in the tree ends the statement instead of recursing until the read statement timeout, or forever in a write. Moves take the
-   * tree's turn, so none commits a cycle (`FolderService.move`); this guards the reads against one stored before that.
-   * PostgreSQL's `CYCLE` clause marks the row that closes a cycle and stops there, and the outer select drops that row. SQLite
-   * has no such clause, so the statement carries the IDs it visited as `,id,id,` text and the recursive arm refuses a folder
-   * already among them: either way a folder of the path appears once.
-   */
   private object Acyclic:
+    // SQLite has no CYCLE clause, so there each row carries the IDs on its path.
     private val onSqlite = getDataSourceType == C.DbEngineName.SQLITE
 
     val anchorColumn: String = if onSqlite then ", ',' || id || ',' AS visited" else ""
 
-    /** Added to the recursive arm's select list, `prior` naming the recursive table in it */
     def armColumn(prior: String): String = if onSqlite then s", $prior.visited || f.id || ','" else ""
 
     def armCondition(prior: String): String = if onSqlite then s"AND instr($prior.visited, ',' || f.id || ',') = 0" else ""

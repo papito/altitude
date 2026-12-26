@@ -2,7 +2,6 @@ package altitude.core.models
 
 import java.time.LocalDateTime
 
-/** What an audit event records. Persist `dbValue`, never the enum name. */
 enum AuditEventType(val dbValue: String):
   case AccountCreated extends AuditEventType("account_created")
   case AccountEdited extends AuditEventType("account_edited")
@@ -12,7 +11,6 @@ enum AuditEventType(val dbValue: String):
   case AccountReactivated extends AuditEventType("account_reactivated")
   case AccountDeleted extends AuditEventType("account_deleted")
   case PasswordSet extends AuditEventType("password_set")
-  // An account's change of its own password refused for a wrong current password
   case PasswordChangeFailed extends AuditEventType("password_change_failed")
   case LoginSucceeded extends AuditEventType("login_succeeded")
   case LoginFailed extends AuditEventType("login_failed")
@@ -21,10 +19,6 @@ object AuditEventType:
   def fromDbValue(value: String): AuditEventType =
     values.find(_.dbValue == value).getOrElse(throw IllegalArgumentException(s"Unknown audit event: $value"))
 
-/**
- * One row of the append-only `audit_event` table. `actor` and `target` are the accounts as they were then; a failed login that
- * names no account has no actor.
- */
 final case class AuditEvent(
     id: Option[String] = None,
     event: AuditEventType,

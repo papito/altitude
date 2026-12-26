@@ -17,10 +17,6 @@ import altitude.core.Const
 import altitude.core.models.Import
 import altitude.core.service.AccountChanges
 
-/**
- * The import status feed: the Import pages' sockets, by Library and account. An Import's status goes to every socket of its
- * Library at most once an interval while it is in progress, and once more when it closes. A Watch folder change is told at once.
- */
 object ImportStatusWsActor:
   sealed trait Command
 
@@ -36,26 +32,20 @@ object ImportStatusWsActor:
 
   final case class WatchFoldersChanged(repositoryId: String) extends AltitudeActorSystem.Command with Command
 
-  /** Closes and forgets the account's sockets in every Library: it changed, so what opened them may no longer hold */
   final case class CloseAllFor(userId: String, change: AccountChanges.Change) extends AltitudeActorSystem.Command with Command
 
-  // The Import's interval has passed: push it again if it changed meanwhile
   final private case class PushDue(importId: String) extends Command
 
-  // A closed Import has been remembered long enough
   final private case class Forget(importId: String) extends Command
 
   val PUSH_INTERVAL: FiniteDuration = 1.second
 
-  // How long a closed Import is remembered, so a change told after the close it preceded is not pushed
   private val FORGET_AFTER: FiniteDuration = 1.minute
 
   val CONNECTED: String = ujson.write(ujson.Obj(Api.Field.ImportStatus.CONNECTED -> true))
 
-  /** Tells the page to read its Watch folders again; it swaps nothing */
   val WATCH_FOLDERS_CHANGED: String = ujson.write(ujson.Obj(Api.Field.ImportStatus.WATCH_FOLDERS -> true))
 
-  /** An Import's status element for `hx-ws` to swap in. Rendered by Twirl, which escapes the Import's name. */
   def statusMessage(anImport: Import): String =
     ujson.write(
       ujson.Obj(
@@ -66,10 +56,6 @@ object ImportStatusWsActor:
         Api.Field.ImportStatus.IS_CLOSED -> !anImport.isInProgress
       ))
 
-  /**
-   * `pushInterval` is the least time between two pushes of one Import. A failure no handler expects is logged and its message
-   * dropped: a restart would forget every socket.
-   */
   def apply(render: Import => String = statusMessage, pushInterval: FiniteDuration = PUSH_INTERVAL): Behavior[Command] =
     Behaviors
       .supervise(
@@ -86,12 +72,10 @@ class ImportStatusWsActor(
 
   import ImportStatusWsActor.*
 
-  /** An Import as last heard of. `isWaiting`: its interval is running, so a change is held; `isUnsent`: one was held. */
   final private class Feed(val repositoryId: String, var latest: Import, var isWaiting: Boolean, var isUnsent: Boolean)
 
   private val sockets = FeedSockets[Unit](context.log)
 
-  // The Imports in progress, and the closed ones until they are forgotten
   private val feeds = collection.mutable.Map[String, Feed]()
 
   override def onMessage(msg: ImportStatusWsActor.Command): Behavior[ImportStatusWsActor.Command] =
@@ -127,10 +111,6 @@ class ImportStatusWsActor(
   private def sendAll(repositoryId: String, event: cask.Ws.Event): Unit =
     sockets.of(repositoryId).foreach(sockets.sendOrDrop(_, event))
 
-  /**
-   * A change outside an interval is pushed at once and starts one; one inside is held for the interval's end. The close is pushed
-   * at once and is the last message: changes can arrive out of order, so one no further along than what is known is dropped.
-   */
   private def importChanged(repositoryId: String, anImport: Import): Unit =
     val importId = anImport.persistedId
     val feed = feeds.get(importId) match
@@ -147,7 +127,6 @@ class ImportStatusWsActor(
 
     if !anImport.isInProgress then
       push(feed)
-      // Under the Import's key, so this takes the place of its interval's timer: nothing more is due
       timers.startSingleTimer(importId, Forget(importId), FORGET_AFTER)
     else if feed.isWaiting then feed.isUnsent = true
     else
@@ -155,7 +134,6 @@ class ImportStatusWsActor(
       feed.isWaiting = true
       timers.startSingleTimer(importId, PushDue(importId), pushInterval)
 
-  /** Renders only when there is a socket to send to. A failed render is logged and skipped: the next change tries again. */
   private def push(feed: Feed): Unit =
     feed.isUnsent = false
     val clients = sockets.of(feed.repositoryId)

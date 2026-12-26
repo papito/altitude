@@ -1,14 +1,3 @@
-/**
- * The Face corrections under the selected People row: Remove, and the Change picks of the combobox.
- * This module owns Remove's two clicks and the requests; `detail-panel.js` owns the selection and
- * what an answer changes on screen.
- *
- * Remove cannot be undone, so two clicks on the same Face are its only guard; a selection change
- * disarms it. A name or merge carries the Person the panel showed with the Face, which the server
- * checks, since the Face may have moved since. A 400 or 403 is refused: the server's reason is shown
- * and nothing changes. A 404 or 409 means the section is stale (the Face moved, the asset recycled,
- * the Person named meanwhile). One request at a time per Face.
- */
 import { Const } from "../constants.js"
 import { isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
@@ -25,12 +14,9 @@ export function createFaceCorrections({
     reloadSection,
     cancelChange,
 }) {
-    // The Face whose Remove was clicked once, with its button and the label to put back
     let armed = null
-    // The Faces with a correction in flight
     const inFlight = new Set()
 
-    /** Binds the page-wide listeners once */
     function bind() {
         document.addEventListener("click", (event) => {
             const buttonEl = event.target.closest?.(
@@ -70,7 +56,6 @@ export function createFaceCorrections({
         )
     }
 
-    /** Disarms Remove and returns every row's combobox to its buttons */
     function selectionChanged() {
         disarm()
         sectionEl()
@@ -112,7 +97,6 @@ export function createFaceCorrections({
         armed = null
     }
 
-    /** Deletes the Face and its files */
     function remove(faceId, byPointer) {
         return send(
             faceId,
@@ -127,12 +111,10 @@ export function createFaceCorrections({
         )
     }
 
-    /** Gives the Face to `target`, `{ personId }` or `{ name }` */
     function move(faceId, target, byPointer) {
         return send(faceId, () => putPerson(faceId, "", target), { byPointer })
     }
 
-    /** Names the Face's nameless Person, `personId`, as a whole */
     function namePerson(faceId, personId, name, byPointer) {
         return send(
             faceId,
@@ -141,7 +123,6 @@ export function createFaceCorrections({
         )
     }
 
-    /** Merges the Face's nameless Person, `personId`, into the named `destPersonId` */
     function mergePerson(faceId, personId, destPersonId, byPointer) {
         return send(
             faceId,
@@ -158,10 +139,6 @@ export function createFaceCorrections({
         )
     }
 
-    /**
-     * Sends one correction and settles its answer. `outcome` is what only the request knows (who was
-     * named, and whether a pointer started it), merged with what the section says. The row's controls are disabled while it runs.
-     */
     async function send(faceId, request, outcome = {}) {
         if (inFlight.has(faceId)) {
             return
@@ -173,13 +150,11 @@ export function createFaceCorrections({
             const response = await request()
 
             if (REFUSED.includes(response.status)) {
-                // The Permission gate answers the HTTP client in JSON
                 showErrorSnackBar(response.data?.error ?? response.data)
                 return
             }
 
             if (STALE.includes(response.status)) {
-                // A gate's 404, such as for a Library the account lost, is JSON
                 reloadSection(
                     typeof response.data === "string" ? response.data : FAILED,
                 )
@@ -212,7 +187,6 @@ export function createFaceCorrections({
     return { bind, selectionChanged }
 }
 
-/** The People section a correction answers with, adopted into this document, and what its root carries */
 export function parsePeopleSection(html) {
     const doc = new DOMParser().parseFromString(html, "text/html")
     const sectionEl = document.adoptNode(

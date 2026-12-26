@@ -5,8 +5,6 @@
 
 @(person: Person)
 
-@* The name's ID stays the same when the title reloads after a rename, so focus and the rename dialog's anchor find it again.
-   A bad match has no rename: its dialog is a 404. *@
 @includes.html.results_title_inner("fa-user", person = Some(person)) {
     @if(RequestContext.holds(Permission.EditMetadata) && !person.isBadMatch) {
     <button type="button"

@@ -1,5 +1,3 @@
-/* The header, the scrolling body (the Histogram, the tabs and the shown section), the save status and the keys. Docked
-   top or bottom, the panel rearranges into columns (the rules at the end) */
 #editPanel {
     grid-area: edit;
     min-width: 0;
@@ -25,7 +23,6 @@
     font-size: var(--font-size-medium);
 }
 
-/* An icon alone, quiet until hovered, the accent while pressed, as the toolbar's toggles are */
 #editPanel .edit-tool {
     padding: var(--space-3) var(--space-4);
     border: none;
@@ -67,7 +64,6 @@
     font-size: var(--font-size-base);
 }
 
-/* The Histogram's crushed and blown fractions at the panel's size; Curation's strips keep includes/histogram.css's */
 #editPanel .histogram :is(.crushed, .blown) {
     font-size: var(--font-size-base);
 }
@@ -77,7 +73,6 @@
     gap: var(--space-5);
 }
 
-/* The tabs are buttons wearing tabs.css's look; the dot marks a section with changes */
 #editPanel [role="tablist"] {
     padding: 0;
 }
@@ -129,7 +124,6 @@
     letter-spacing: var(--letter-spacing-wide);
 }
 
-/* A section's or the curve's reset is a link button with no underline, in none of the small caps of the curve's subhead */
 #editPanel .edit-reset {
     text-decoration: none;
     text-transform: none;
@@ -143,7 +137,6 @@
     gap: var(--space-2);
 }
 
-/* The panel's small buttons are larger than a small action button elsewhere */
 #editPanel .action-button.small {
     font-size: var(--font-size-base);
 }
@@ -181,8 +174,6 @@
     cursor: pointer;
 }
 
-/* The script draws the curve in the colors read from here: `color` the curve and its points, `border-color` the grid,
-   `outline-color` the Histogram behind; no outline or border paints */
 #editPanel .edit-curve {
     justify-self: center;
     width: 100%;
@@ -226,8 +217,6 @@
     }
 }
 
-/* The notice of held changes. It and the status swap by `hidden` rather than `x-show`, whose hide waits for a frame that
-   the redraw after Cancel holds up */
 #editPanel .edit-held {
     font-size: var(--font-size-small);
 }
@@ -236,7 +225,6 @@
     grid-area: keys;
 }
 
-/* Docked top or bottom: the header and the status row share the first row, the body the second, the keys left out */
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);
@@ -252,8 +240,6 @@
     display: none;
 }
 
-/* The Histogram at the left, the tabs and the section beside it; the section flows into columns as tall as the panel,
-   which scroll sideways */
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-body {
     grid-template-columns: var(--edit-column-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
@@ -285,7 +271,6 @@
     grid-column: 1 / -1;
 }
 
-/* A heading stays with what follows it in its column */
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel :is(.edit-subhead, .edit-section-head) {
     break-after: avoid;
 }

@@ -16,7 +16,6 @@ abstract class MigrationStepDao(override val config: Config)
 
   override val tableName = "migration_step"
 
-  // The table has no repository_id
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = MigrationStepRow[T]

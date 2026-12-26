@@ -14,46 +14,24 @@ import altitude.core.ImageException
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
 
-/**
- * Renders an Edit from the original with OpenCV. The Edit panel's WebGL renderer (`static/js/edit/`) draws the same math, and
- * both are checked against the shared vectors (`test/resources/edit/vectors.json`), so each piece of geometry and math is a
- * public function the tests read on its own.
- *
- * Geometry runs turn and mirror, Straighten's warp, crop. Per pixel: the tone tables (to linear, white balance, exposure, back to
- * sRGB, tone, curve), saturation and vibrance, Clarity and Sharpen, the vignette, the grain, and the clamp to 8 bits.
- *
- * Coordinates are continuous, the image's top-left corner at (0, 0) and y down, so a pixel's center is at +0.5. Angles are
- * positive clockwise.
- */
 object EditRenderer:
 
-  /** Entries of each channel's tone table, over the input value 0 to 1 */
   val TABLE_SIZE = 4096
 
-  /** The output long edge at which the sizes of Sharpen's blur and of Grain's cells are given; they scale with the output */
   val REFERENCE_LONG_EDGE = 3840.0
 
-  // Auto-straighten: the long edge it reads the frame at, and the share of it a line must be as long as to count
   private val STRAIGHTEN_LONG_EDGE = 1280
   private val STRAIGHTEN_MIN_LINE = 0.08
-  // How far from level or plumb a line may lean and still be read as one, and the weight of a plumb line beside a level one
-  // (verticals lean with the camera's tilt as well as its roll)
   private val STRAIGHTEN_BAND = 10.0
   private val STRAIGHTEN_VERTICAL_WEIGHT = 0.5
-  // The histogram of the lines' leans: its bins, and the window around its peak that must hold the consensus share of all the
-  // lines' length, which must itself reach the share of the long edge
   private val STRAIGHTEN_BIN = 0.2
   private val STRAIGHTEN_PEAK_WINDOW = 1.0
   private val STRAIGHTEN_CONSENSUS = 0.35
   private val STRAIGHTEN_MIN_TOTAL = 0.5
 
-  // ---------------------------------------------------------------------------------------------------------------- Geometry
-
-  /** The frame's size, W × H: the upright original's, swapped for a quarter turn */
   def frameSize(uprightWidth: Int, uprightHeight: Int, recipe: EditRecipe): (Int, Int) =
     if recipe.rotate == 90 || recipe.rotate == 270 then (uprightHeight, uprightWidth) else (uprightWidth, uprightHeight)
 
-  /** A point of the upright original turned clockwise by `rotate`, then mirrored in the turned frame */
   def turn(x: Double, y: Double, uprightWidth: Int, uprightHeight: Int, recipe: EditRecipe): (Double, Double) =
     val (tx, ty) = recipe.rotate match
       case 90 => (uprightHeight - y, x)
@@ -63,10 +41,6 @@ object EditRenderer:
     val (width, height) = frameSize(uprightWidth, uprightHeight, recipe)
     (if recipe.flipH then width - tx else tx, if recipe.flipV then height - ty else ty)
 
-  /**
-   * Straighten's warp of the W × H frame, its constants worked out once: in normalized coordinates around the center (u = (p − c)
-   * / s, s half the long side), the point is turned by R(θ)·u and scaled back
-   */
   final class Warp(width: Double, height: Double, recipe: EditRecipe):
     private val s = Math.max(width, height) / 2
     private val theta = Math.toRadians(recipe.straighten)
@@ -78,31 +52,20 @@ object EditRenderer:
       val (ux, uy) = ((x - width / 2) / s, (y - height / 2) / s)
       ((cos * ux - sin * uy) * s + width / 2, (sin * ux + cos * uy) * s + height / 2)
 
-    /** The point's source in the frame, which sampling reads: R(−θ)·q, q = (p − c) / s, scaled back */
     def inverse(x: Double, y: Double): (Double, Double) =
       val (qx, qy) = ((x - width / 2) / s, (y - height / 2) / s)
       ((cos * qx + sin * qy) * s + width / 2, (-sin * qx + cos * qy) * s + height / 2)
 
-    /**
-     * Whether the point of the warped frame shows the image: its source ([[inverse]]) lies within the frame, edges included. The
-     * rendered image is opaque exactly there, with no partial coverage at the edge.
-     */
     def covers(x: Double, y: Double): Boolean =
       val (px, py) = inverse(x, y)
       px >= 0 && px <= width && py >= 0 && py <= height
 
-  /** Straighten's warp of a point of the W × H frame ([[Warp.forward]]) */
   def warp(x: Double, y: Double, width: Double, height: Double, recipe: EditRecipe): (Double, Double) =
     Warp(width, height, recipe).forward(x, y)
 
-  /** The inverse of [[warp]], which sampling reads ([[Warp.inverse]]) */
   def unwarp(x: Double, y: Double, width: Double, height: Double, recipe: EditRecipe): (Double, Double) =
     Warp(width, height, recipe).inverse(x, y)
 
-  /**
-   * The image's outline in the frame: the four corners of the turned image (top left, top right, bottom right, bottom left)
-   * through [[warp]], as fractions of the frame's width and height
-   */
   def outline(width: Double, height: Double, recipe: EditRecipe): List[(Double, Double)] =
     List((0.0, 0.0), (width, 0.0), (width, height), (0.0, height)).map {
       (x, y) =>
@@ -110,15 +73,10 @@ object EditRenderer:
         (wx / width, wy / height)
     }
 
-  // ------------------------------------------------------------------------------------------------------------------- Tone
-
-  /** The sRGB EOTF: an sRGB-encoded value to linear light */
   def srgbToLinear(v: Double): Double = if v <= 0.04045 then v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
 
-  /** The sRGB OETF: linear light to an sRGB-encoded value, unclamped */
   def linearToSrgb(l: Double): Double = if l <= 0.0031308 then 12.92 * l else 1.055 * Math.pow(l, 1 / 2.4) - 0.055
 
-  /** The white balance's red, green and blue gains, divided by their luminance so a neutral gray keeps its own */
   def whiteBalanceGains(recipe: EditRecipe): (Double, Double, Double) =
     val (t, tint) = (recipe.temperature / 100.0, recipe.tint / 100.0)
     val (r, g, b) = ((1 + 0.28 * t) * (1 + 0.08 * tint), 1 - 0.2 * tint, (1 - 0.28 * t) * (1 + 0.08 * tint))
@@ -127,12 +85,10 @@ object EditRenderer:
 
   private def clamp(v: Double): Double = if v < 0 then 0 else if v > 1 then 1 else v
 
-  /** The smoothstep of t clamped to [0, 1]: t²(3 − 2t) */
   def smoothstep(t: Double): Double =
     val x = clamp(t)
     x * x * (3 - 2 * x)
 
-  /** The tone sliders on one sRGB-encoded value, in [0, 1] */
   def tone(value: Double, recipe: EditRecipe): Double =
     val blackPoint = -0.1 * recipe.blacks / 100
     val whitePoint = 1 - 0.15 * recipe.whites / 100
@@ -142,7 +98,6 @@ object EditRenderer:
     v += 0.95 * (recipe.shadows / 100.0) * x * (1 - x) * (1 - x)
 
     if recipe.highlights < 0 then
-      // Towards a shoulder above 0.45 that no brighter tone overtakes
       val u = Math.max(0, v - 0.45)
       val shoulder = v - u + u / (1 + 1.6 * u)
       v += (shoulder - v) * (-recipe.highlights / 100.0)
@@ -158,11 +113,6 @@ object EditRenderer:
 
     clamp(v)
 
-  /**
-   * The curve: a monotone cubic Hermite through the points, held flat outside the first and last x and clamped to [0, 1].
-   * Fritsch–Carlson tangents: the end ones the end secants, an inner one the mean of its two secants (0 where they differ in
-   * sign); then, segment by segment in order, both zeroed on a flat segment, or scaled by 3 / √(α² + β²) when α² + β² is over 9.
-   */
   final class Curve(points: List[(Double, Double)]):
     private val xs = points.map(_._1).toArray
     private val ys = points.map(_._2).toArray
@@ -190,7 +140,6 @@ object EditRenderer:
       if x <= xs(0) then ys(0)
       else if x >= xs(n - 1) then ys(n - 1)
       else
-        // The segment whose end is the first at or past x
         var seg = 0
         while seg < n - 2 && x > xs(seg + 1) do seg += 1
         val h = xs(seg + 1) - xs(seg)
@@ -200,7 +149,6 @@ object EditRenderer:
           (2 * t3 - 3 * t2 + 1) * ys(seg) + (t3 - 2 * t2 + t) * h * tangents(seg) + (-2 * t3 + 3 * t2) * ys(seg + 1) +
             (t3 - t2) * h * tangents(seg + 1))
 
-  /** The tone table's math on one channel's sRGB-encoded value: `channel` 0 is red, 1 green, 2 blue */
   def channelValue(v: Double, channel: Int, recipe: EditRecipe, curve: Option[Curve] = None): Double =
     val (r, g, b) = whiteBalanceGains(recipe)
     val gain = channel match
@@ -210,19 +158,16 @@ object EditRenderer:
     val toned = tone(linearToSrgb(srgbToLinear(v) * gain * Math.pow(2, recipe.exposure)), recipe)
     curve.getOrElse(Curve(recipe.curve))(toned)
 
-  /** The red, green and blue tone tables: entry i is the value for the input i / 4095 */
   def tables(recipe: EditRecipe): Array[Array[Float]] =
     val curve = Curve(recipe.curve)
     Array.tabulate(3)(
       channel => Array.tabulate(TABLE_SIZE)(i => channelValue(i / (TABLE_SIZE - 1.0), channel, recipe, Some(curve)).toFloat))
 
-  /** A table read at the value clamped to [0, 1], linearly between its two nearest entries */
   def lookup(table: Array[Float], v: Double): Double =
     val f = clamp(v) * (TABLE_SIZE - 1)
     val i = f.toInt
     if i >= TABLE_SIZE - 1 then table(TABLE_SIZE - 1) else table(i) + (table(i + 1) - table(i)) * (f - i)
 
-  /** Saturation and vibrance: each channel moved from the luminance by their factor */
   def saturate(r: Double, g: Double, b: Double, recipe: EditRecipe): (Double, Double, Double) =
     val y = 0.2126 * r + 0.7152 * g + 0.0722 * b
     val chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b))
@@ -230,37 +175,22 @@ object EditRenderer:
     val k = (1 + recipe.saturation / 100.0) * (1 + vib * (if vib > 0 then 1 - Math.min(1, 1.6 * chroma) else 1))
     (y + (r - y) * k, y + (g - y) * k, y + (b - y) * k)
 
-  /**
-   * The vignette's weight at the integer pixel (x, y) of a `width` × `height` output, with no +0.5: smoothstep of the distance d
-   * from the center, offsets as fractions of the half width and height, starting at d = 0.39375 and reaching 1 over 0.65625
-   */
   def vignetteWeight(x: Int, y: Int, width: Int, height: Int): Double =
     val dx = (x - width / 2.0) / (width / 2.0)
     val dy = (y - height / 2.0) / (height / 2.0)
     smoothstep((Math.sqrt((dx * dx + dy * dy) / 2) - 0.39375) / 0.65625)
 
-  /** Grain's integer hash of a cell, in [0, 1]: 32-bit arithmetic, each product wrapping as `Math.imul` and GLSL's `uint` do */
   def hash(x: Int, y: Int): Double =
     var h = x * 374761393 + y * 668265263
     h = (h ^ (h >>> 13)) * 1274126177
     Integer.toUnsignedLong(h ^ (h >>> 16)).toDouble / 4294967295.0
 
-  /**
-   * Grain's cell, in pixels, for a `width` × `height` output: 1.75 px at the reference long edge, scaled with the output's, and
-   * never under a pixel ([[grainScale]] makes up for the floor)
-   */
   def grainCell(width: Int, height: Int): Double = Math.max(1.0, rawGrainCell(width, height))
 
-  /**
-   * What Grain's strength is multiplied by for a `width` × `height` output: 1 while its cell is a pixel or more, else the cell's
-   * size c. A larger image shown at this size averages about 1/c² cells per pixel, cutting the noise's spread by c; a smaller
-   * output floored at one cell per pixel draws independent cells, so its noise is scaled by c to look as strong.
-   */
   def grainScale(width: Int, height: Int): Double = Math.min(1.0, rawGrainCell(width, height))
 
   private def rawGrainCell(width: Int, height: Int): Double = 1.75 * Math.max(width, height) / REFERENCE_LONG_EDGE
 
-  /** Grain's value noise at the pixel (x, y) over cells of `cell` pixels: the hash bilinearly between the cell's corners, −½ */
   def grainNoise(x: Int, y: Int, cell: Double): Double =
     val (gx, gy) = (x / cell, y / cell)
     val (x0, y0) = (Math.floor(gx).toInt, Math.floor(gy).toInt)
@@ -268,7 +198,6 @@ object EditRenderer:
     (hash(x0, y0) * (1 - fx) + hash(x0 + 1, y0) * fx) * (1 - fy) +
       (hash(x0, y0 + 1) * (1 - fx) + hash(x0 + 1, y0 + 1) * fx) * fy - 0.5
 
-  /** The output's size: the edited size, its long edge brought down to `longEdge` when that is shorter, the short side in step */
   def outputSize(editedWidth: Int, editedHeight: Int, longEdge: Option[Int]): (Int, Int) =
     val long = Math.max(editedWidth, editedHeight)
     longEdge.filter(_ < long).fold((editedWidth, editedHeight)) {
@@ -277,13 +206,9 @@ object EditRenderer:
         if editedWidth >= editedHeight then (edge, short) else (short, edge)
     }
 
-  // -------------------------------------------------------------------------------------------------------------- Rendering
-
-  /** An image, and whether it is the renderer's to release: an image a caller passed in stays the caller's */
   final private class Owned(val mat: Mat, ours: Boolean):
     def release(): Unit = if ours then mat.release()
 
-    /** `next` of the image, which is released once `next` has made another; the same image when `next` gives it back */
     def map(next: Mat => Mat): Owned =
       val result =
         try next(mat)
@@ -296,13 +221,6 @@ object EditRenderer:
         release()
         Owned(result, ours = true)
 
-  /**
-   * The Edit rendered from the bytes of the original at `longEdge` at most (None: the edited size), an 8-bit BGRA image the
-   * caller releases. The original is turned upright by its EXIF orientation, unreadable metadata counting as upright, as in
-   * `AssetService.uprightSize`. Its colors are read as sRGB whatever its ICC profile, which OpenCV ignores and the client's
-   * `decodeUpright` too. A JPEG the output samples at half its size or less is decoded reduced (`IMREAD_REDUCED_*`), as fine as
-   * the output needs.
-   */
   def render(original: Array[Byte], recipe: EditRecipe, longEdge: Option[Int]): Mat =
     val orientation = orientationOf(original)
     val jpegUpright = ImageUtil.jpegSize(original).map(uprightSizeOf(_, orientation))
@@ -311,7 +229,6 @@ object EditRenderer:
     val upright = jpegUpright.getOrElse(uprightSizeOf((stored.width, stored.height), orientation))
     rendered(Owned(stored, ours = true), orientation, upright, recipe, longEdge)
 
-  /** The Edit rendered from the upright original, as [[render]] of its bytes; the input stays the caller's */
   def render(upright: Mat, recipe: EditRecipe, longEdge: Option[Int]): Mat =
     rendered(Owned(upright, ours = false), 1, (upright.width, upright.height), recipe, longEdge)
 
@@ -319,11 +236,9 @@ object EditRenderer:
     try ImageUtil.exifOrientation(data)
     catch case _: ImageProcessingException | _: IOException => 1
 
-  /** The upright size of an image stored at `size` under the EXIF orientation: turned a quarter for 5 to 8 */
   private def uprightSizeOf(size: (Int, Int), orientation: Int): (Int, Int) =
     if orientation >= 5 && orientation <= 8 then size.swap else size
 
-  /** How many output pixels a frame pixel makes, the lesser of the two ways */
   private def frameScale(upright: (Int, Int), recipe: EditRecipe, longEdge: Option[Int]): Double =
     val (editedWidth, editedHeight) = recipe.editedSize(upright._1, upright._2)
     val (width, height) = outputSize(editedWidth, editedHeight, longEdge)
@@ -331,16 +246,9 @@ object EditRenderer:
     val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
     Math.min(width / (crop.w * frameWidth), height / (crop.h * frameHeight))
 
-  /** The largest of the decoder's reductions (2, 4, 8) that keeps a frame pixel per output pixel at `scale`, or 1 */
   private def reductionFor(scale: Double): Int = List(8, 4, 2).find(k => scale * k <= 1).getOrElse(1)
 
-  /**
-   * The image stored under the EXIF `orientation` (the upright original's at 1), rendered: `upright` is the upright original's
-   * full size, of which the image may be a reduction. Each step releases the image before it once it has made its own, so a
-   * render holds at most two images of the original's size at once.
-   */
   private def rendered(stored: Owned, orientation: Int, upright: (Int, Int), recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    // Checked before anything is made of the image
     val refusal =
       if !Set(CvType.CV_8U, CvType.CV_16U).contains(stored.mat.depth()) then
         Some(s"An image of depth ${stored.mat.depth()} cannot be edited")
@@ -357,7 +265,6 @@ object EditRenderer:
     val (width, height) = outputSize(editedWidth, editedHeight, longEdge)
     val frame = stored.map(turned(_, frameOrientation(orientation, recipe)))
     val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
-    // Output pixels per pixel of the frame as decoded, which may be a reduction of the frame
     val shrink = Math.min(width / (crop.w * frame.mat.width), height / (crop.h * frame.mat.height))
     val source = frame.map(shrunk(_, shrink))
     val (frameWidth, frameHeight) = frameSize(upright._1, upright._2, recipe)
@@ -372,8 +279,6 @@ object EditRenderer:
     try
       val warp = Warp(frameWidth, frameHeight, recipe)
       val (scaleX, scaleY) = (width / (crop.w * frameWidth), height / (crop.h * frameHeight))
-      // An output pixel (column i, row j) shows the image where its frame point's source lies within the frame, which every
-      // pixel's does when nothing is warped, the crop lying within the frame
       def covered(i: Int, j: Int): Boolean =
         !warp.moves || warp.covers(crop.x * frameWidth + (i + 0.5) / scaleX, crop.y * frameHeight + (j + 0.5) / scaleY)
       val luminance = toned(image, recipe, covered)
@@ -381,11 +286,6 @@ object EditRenderer:
       finally luminance.release()
     finally image.release()
 
-  /**
-   * The EXIF orientation that turns the image stored under `orientation` straight into the Edit's frame: the upright original
-   * turned clockwise by `rotate` and mirrored. Both are turns and mirrors of the image, so one of the eight does it, found by
-   * trying each on a small image of distinct values.
-   */
   private def frameOrientation(orientation: Int, recipe: EditRecipe): Int =
     val probe = new Mat(2, 3, CvType.CV_8UC1)
     probe.put(0, 0, Array[Byte](1, 2, 3, 4, 5, 6))
@@ -415,14 +315,10 @@ object EditRenderer:
       }.get
     finally List(probe, upright, frame).foreach(_.release())
 
-  /** The image turned and mirrored by the EXIF orientation `code` ([[ImageUtil.orient]]): the image itself for 1 */
   private def turned(image: Mat, code: Int): Mat = if code == 1 then image else ImageUtil.orient(image, code)
 
-  /**
-   * The image brought down by twice `scale` with `INTER_AREA` when `scale` is below a half, so the warp never shrinks by more
-   * than half; an 8-bit image is shrunk in 16 bits, so the averages keep their fractions. The image itself otherwise.
-   */
   private def shrunk(image: Mat, scale: Double): Mat =
+    // `warpAffine` samples bilinearly, which skips source pixels when it shrinks an image to less than half.
     if scale >= 0.5 then image
     else
       val factor = 2 * scale
@@ -431,13 +327,13 @@ object EditRenderer:
         val size = new Size(
           Math.max(1, Math.round(image.width * factor)).toDouble,
           Math.max(1, Math.round(image.height * factor)).toDouble)
+        // OpenCV rounds the averages of an 8-bit image to 8 bits, losing their fractions.
         if image.depth() == CvType.CV_8U then
           image.convertTo(result, CvType.CV_16U, 257)
           Imgproc.resize(result, result, size, 0, 0, Imgproc.INTER_AREA)
         else Imgproc.resize(image, result, size, 0, 0, Imgproc.INTER_AREA)
       }
 
-  /** The warped image, of the output's size, as a new BGRA image of 32-bit floats: each value times `scale`, alpha 1 if none */
   private def floatBgra(image: Mat, scale: Double): Mat =
     val bgra = new Mat()
     filled(bgra) {
@@ -448,7 +344,6 @@ object EditRenderer:
       bgra.convertTo(bgra, CvType.CV_32F, scale)
     }
 
-  /** `image` once `fill` has written it; released if `fill` fails, so a failed render leaves no image behind */
   private def filled(image: Mat)(fill: => Unit): Mat =
     try
       fill
@@ -458,7 +353,6 @@ object EditRenderer:
         image.release()
         throw e
 
-  /** 3 × 3 matrices, row by row */
   private type Matrix = Array[Double]
 
   private def times(m: Matrix, n: Matrix): Matrix =
@@ -467,18 +361,12 @@ object EditRenderer:
   private def translation(x: Double, y: Double): Matrix = Array(1, 0, x, 0, 1, y, 0, 0, 1)
   private def scaling(x: Double, y: Double): Matrix = Array(x, 0, 0, 0, y, 0, 0, 0, 1)
 
-  /**
-   * Straighten and crop on `source`, the frame (possibly a reduction of the `frameWidth` × `frameHeight` frame), in one
-   * `warpAffine` of the composed transform into `width` × `height`, keeping the source's depth and channels. Sampling is bilinear
-   * with the edge pixels repeated (`BORDER_REPLICATE`, as a texture's `CLAMP_TO_EDGE`), so no color mixes with a border;
-   * [[toned]] makes the pixels past the image transparent.
-   */
   private def warped(source: Mat, frameWidth: Double, frameHeight: Double, recipe: EditRecipe, width: Int, height: Int): Mat =
     val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
     val (scaleX, scaleY) = (width / (crop.w * frameWidth), height / (crop.h * frameHeight))
     val theta = Math.toRadians(recipe.straighten)
     val (cos, sin) = (Math.cos(theta), Math.sin(theta))
-    // OpenCV's pixel coordinates have the pixel's center at 0, the spec's at 0.5
+    // OpenCV puts a pixel's center at 0, the rest of this math at 0.5, hence the half-pixel shifts at both ends.
     val transform = List(
       translation(-0.5, -0.5),
       scaling(scaleX, scaleY),
@@ -492,7 +380,6 @@ object EditRenderer:
 
     val output = new Mat()
     filled(output) {
-      // The transform is affine, its last row (0, 0, 1): `warpAffine` takes the two above it
       val matrix = new Mat(2, 3, CvType.CV_64F)
       try
         matrix.put(0, 0, transform.take(6)*)
@@ -500,10 +387,6 @@ object EditRenderer:
       finally matrix.release()
     }
 
-  /**
-   * The tone tables, then saturation and vibrance, on the warped image in place; a pixel the image does not cover is made
-   * transparent. Returns the result's luminance L, which Clarity and Sharpen read.
-   */
   private def toned(image: Mat, recipe: EditRecipe, covered: (Int, Int) => Boolean): Mat =
     val Array(red, green, blue) = tables(recipe)
     val (width, height) = (image.width, image.height)
@@ -527,7 +410,6 @@ object EditRenderer:
         luminance.put(j, 0, luminanceRow)
     }
 
-  /** L blurred by a Gaussian of `sigma` pixels (OpenCV's kernel for it, mirrored at the borders), or None for no blur asked */
   private def blurred(luminance: Mat, sigma: Option[Double]): Option[Mat] =
     sigma.map {
       s =>
@@ -536,10 +418,6 @@ object EditRenderer:
         blur
     }
 
-  /**
-   * Clarity's and Sharpen's deltas of L added to each channel, then the vignette, the grain and the clamp, into a new 8-bit BGRA
-   * image
-   */
   private def finished(image: Mat, luminance: Mat, recipe: EditRecipe): Mat =
     val (width, height) = (image.width, image.height)
     val long = Math.max(width, height)
@@ -607,12 +485,6 @@ object EditRenderer:
       finally sharpenBlur.foreach(_.release())
     finally clarityBlur.foreach(_.release())
 
-  // ------------------------------------------------------------------------------------------------------------ Straighten
-
-  /**
-   * The Straighten that levels lines of these leans and weights (see [[autoStraightenAngle]]): the peak of their smoothed
-   * histogram, refined by the weighted mean within the peak's window, negated; nothing without enough length or consensus
-   */
   private def levelOf(leans: Seq[(Double, Double)]): Option[Double] =
     val total = leans.map(_._2).sum
     if total < STRAIGHTEN_MIN_TOTAL * STRAIGHTEN_LONG_EDGE then None
@@ -628,17 +500,10 @@ object EditRenderer:
       if nearWeight < STRAIGHTEN_CONSENSUS * total then None
       else
         val lean = near.map((l, w) => l * w).sum / nearWeight
-        // Levelled by turning the other way; never −0.0
         Some(Math.round(-lean * 10) / 10.0 + 0.0)
 
-  /**
-   * The Straighten that levels the image's lines, in tenths of a degree, or None when they do not agree. The turned frame (before
-   * any Straighten) is read small, through Canny and `HoughLinesP`; long segments near level or plumb vote by length, a plumb one
-   * at half weight, and [[levelOf]] finds their consensus. A portrait or a busy scene with no horizon gets None, not a guess.
-   */
   def autoStraightenAngle(original: Array[Byte], recipe: EditRecipe): Option[Double] =
     val orientation = orientationOf(original)
-    // A JPEG is decoded as small as keeps its long edge at the size read, or above
     val reduction = ImageUtil.jpegSize(original).fold(1) {
       (width, height) => List(8, 4, 2).find(k => Math.max(width, height) / k >= STRAIGHTEN_LONG_EDGE).getOrElse(1)
     }
@@ -667,7 +532,6 @@ object EditRenderer:
       val minLength = STRAIGHTEN_MIN_LINE * STRAIGHTEN_LONG_EDGE
       Imgproc.HoughLinesP(edges, lines, 1, Math.PI / 720, 60, minLength, 6)
 
-      // Each segment's lean from the nearer of level and plumb, in [−45, 45), with its weight
       val leans = (0 until lines.rows).flatMap {
         k =>
           val Array(x1, y1, x2, y2) = lines.get(k, 0)

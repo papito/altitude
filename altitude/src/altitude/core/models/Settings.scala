@@ -18,28 +18,22 @@ enum SettingGroup(val label: String):
   case Maps extends SettingGroup("Map")
   case Operations extends SettingGroup("Operations")
 
-/** A Live setting is used from the next operation that reads it; a Restart setting from the next server start */
 enum SettingKind:
   case Live, Restart
 
-/** A Server setting holds for the whole server; a Library setting for each Library, which may override the Default */
 enum SettingScope:
   case Server, Library
 
-/** What a Setting's text must be. `error` is why a text is not one, or nothing when it is. */
 enum SettingType:
-  /** A number between the bounds, written as a plain decimal ([[SettingType.PLAIN_DECIMAL]]) */
   case Decimal(min: Double, max: Double = Double.MaxValue, minExclusive: Boolean = false, maxExclusive: Boolean = false)
 
   case Integer(min: Int, max: Int = Int.MaxValue)
   case Flag
   case Text
 
-  /** A tile URL template, with the three placeholders the map fills in */
   case TileUrl
   case HttpUrl
 
-  /** The one parse every reading of a number goes through; nothing for a non-numeric type or text */
   def number(text: String): Option[Double] = this match
     case Decimal(_, _, _, _) => Option.when(SettingType.PLAIN_DECIMAL.matches(text))(text.toDouble)
     case Integer(_, _) => text.toIntOption.map(_.toDouble)
@@ -48,7 +42,6 @@ enum SettingType:
   def error(text: String): Option[String] = this match
     case Decimal(min, max, minExclusive, maxExclusive) =>
       number(text) match
-        // What a JVM reads as a number and a Setting does not take is refused for how it is written, not as no number
         case None if text.toDoubleOption.exists(_.isFinite) => Some("Use decimal notation, such as 0.001.")
         case None => Some("Must be a number")
         case Some(value) if value < min || (minExclusive && value == min) =>
@@ -72,22 +65,16 @@ enum SettingType:
       Option
         .unless((scheme.contains("http") || scheme.contains("https")) && uri.exists(_.getHost != null))(Const.Msg.Err.URL_INVALID)
 
-  /** Whether two valid texts mean the same value: a number by its value, anything else by its text */
   def same(a: String, b: String): Boolean = this match
     case Decimal(_, _, _, _) | Integer(_, _) => number(a) == number(b)
     case _ => a == b
 
 object SettingType:
-  /**
-   * Digits with at most one point, after an optional sign. A Setting is stored and shown as the text saved, so an exponent is
-   * refused though a JVM reads it (and prints 0.00009 as 9.0E-5), as are hexadecimal, a type suffix, Infinity and NaN.
-   */
+  // `toDouble` also accepts exponents, hexadecimal, type suffixes and NaN, and a Setting is stored and shown as typed
   val PLAIN_DECIMAL: Regex = """[+-]?(\d+(\.\d*)?|\.\d+)""".r
 
-  /** A number as text, in plain notation: `255`, not `255.0`, and `0.00002`, not `2.0E-5` */
   def plain(number: BigDecimal): String = number.bigDecimal.stripTrailingZeros.toPlainString
 
-/** `engine` names the one database engine a Setting applies to, when not both. Its default is its row's `default_value`. */
 case class SettingDef(
     name: String,
     group: SettingGroup,
@@ -98,9 +85,7 @@ case class SettingDef(
     engine: Option[String] = None,
     scope: SettingScope = SettingScope.Library)
 
-/** How the value of a rule's field must stand to that of its other */
 enum Relation:
-  /** At least `times` the other; with `orZero`, 0 also holds */
   case AtLeast(times: Int = 1, orZero: Boolean = false)
   case Under
 
@@ -108,7 +93,6 @@ enum Relation:
     case AtLeast(times, orZero) => (orZero && field == 0) || field >= times * other
     case Under => field < other
 
-/** What a rule asks of one side, for the other side's value: `n` or higher, `n` or lower, over or under `n` */
 case class Bound(n: Double, kind: Bound.Kind):
   import Bound.Kind.*
 
@@ -118,7 +102,6 @@ case class Bound(n: Double, kind: Bound.Kind):
     case Over => s"over ${SettingType.plain(n)}"
     case Under => s"under ${SettingType.plain(n)}"
 
-  /** Whether a value that meets this bound also meets `other`, a bound of the same kind */
   def implies(other: Bound): Boolean = kind match
     case AtLeast | Over => n >= other.n
     case AtMost | Under => n <= other.n
@@ -127,21 +110,14 @@ object Bound:
   enum Kind:
     case AtLeast, AtMost, Over, Under
 
-/**
- * A rule between two numeric Settings: how the value of `field` must stand to that of `other`. Judged only when both pass their
- * own rules, and reported against `field`, or, with an `otherMessage`, against `other` when only `other` changed: the value that
- * broke the rule is the one just typed.
- */
 case class CrossRule(field: String, other: String, relation: Relation, message: String, otherMessage: Option[String] = None):
 
   def holds(fieldValue: Double, otherValue: Double): Boolean = relation.holds(fieldValue, otherValue)
 
-  /** What `field` must be for `otherValue`, besides the 0 that `orZero` allows */
   def fieldBound(otherValue: Double): Bound = relation match
     case Relation.AtLeast(times, _) => Bound(times * otherValue, Bound.Kind.AtLeast)
     case Relation.Under => Bound(otherValue, Bound.Kind.Under)
 
-  /** What `other` must be for `fieldValue`: a whole number where `other` is one */
   def otherBound(fieldValue: Double): Bound = relation match
     case Relation.AtLeast(times, _) =>
       val most = Settings.byName(other).valueType match
@@ -150,10 +126,6 @@ case class CrossRule(field: String, other: String, relation: Relation, message: 
       Bound(most, Bound.Kind.AtMost)
     case Relation.Under => Bound(fieldValue, Bound.Kind.Over)
 
-/**
- * An immutable snapshot of the `setting` table, the Defaults, replaced whole on every load and save; the companion is the
- * registry. Both maps are keyed by name and hold valid text for every registered Setting.
- */
 case class Settings(private val text: Map[String, String], private val defaults: Map[String, String]):
 
   def value(name: String): String = text(name)
@@ -162,20 +134,16 @@ case class Settings(private val text: Map[String, String], private val defaults:
 
   val server: ServerSettings = ServerSettings(text)
 
-  /** The values of a Library that overrides some of the Defaults, with valid text by name */
   def libraryWith(overrides: Map[String, String]): LibrarySettings = LibrarySettings(text ++ overrides)
 
-/** The typed values of the Settings of one scope, read from valid text by name */
 sealed abstract class ScopedSettings(scope: SettingScope, values: Map[String, String]):
 
-  // Every accessor reads through here, so one that reads a Setting of the other scope fails at the first load
   protected def text(name: String): String =
     require(Settings.byName(name).scope == scope, s"[$name] is not a $scope setting")
     values(name)
 
   protected def number(name: String): Double = Settings.byName(name).valueType.number(text(name)).get
 
-/** The Server settings, which hold for the whole server */
 final class ServerSettings(values: Map[String, String]) extends ScopedSettings(SettingScope.Server, values):
   import Settings.*
 
@@ -185,44 +153,27 @@ final class ServerSettings(values: Map[String, String]) extends ScopedSettings(S
   val mapGeocoderEnabled: Boolean = text(MAP_GEOCODER_ENABLED) == "true"
   val mapGeocoderUrl: String = text(MAP_GEOCODER_URL)
 
-  /** Seconds */
   val dbPostgresReadStatementTimeout: Int = number(DB_POSTGRES_READ_STATEMENT_TIMEOUT).toInt
 
-  /** Seconds */
   val pipelineShutdownTimeout: Int = number(PIPELINE_SHUTDOWN_TIMEOUT).toInt
 
-  /** 0 means what the machine affords, see `util.ImportParallelism` */
   val importParallelism: Int = number(IMPORT_PARALLELISM).toInt
 
-  /** Days an Import stays in the Import history; 0 keeps every Import */
   val importHistoryDays: Int = number(IMPORT_HISTORY_DAYS).toInt
 
-  /** Minutes between two scans of the Watch folders */
   val watchFolderScanInterval: Int = number(WATCH_FOLDER_SCAN_INTERVAL).toInt
 
-  /** Minutes between two scans of the External folders */
   val externalFolderScanInterval: Int = number(EXTERNAL_FOLDER_SCAN_INTERVAL).toInt
 
-  /** From how many files on that are gone at once an External folder is put on a Removal hold */
   val externalFolderRemovalLimit: Int = number(EXTERNAL_FOLDER_REMOVAL_LIMIT).toInt
 
-  /**
-   * Days for which an asset removed from an External folder can come back, counted from its removal by the value as it is now, so
-   * a change applies to every Recoverable asset
-   */
   val externalFolderRecoveryDays: Int = number(EXTERNAL_FOLDER_RECOVERY_DAYS).toInt
 
-  /**
-   * Days for which an entry stays in the External folder history, or longer while an asset of it is a Recoverable asset; 0 keeps
-   * every entry. Never less than [[externalFolderRecoveryDays]] but at 0
-   */
   val externalFolderHistoryDays: Int = number(EXTERNAL_FOLDER_HISTORY_DAYS).toInt
 
-/** The Library settings of one Library: the Defaults, with its overrides over them */
 final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(SettingScope.Library, values):
   import Settings.*
 
-  /** The Features the Library has turned on */
   val features: Set[Feature] = Feature.values.filter(feature => text(feature.setting) == "true").toSet
 
   def has(feature: Feature): Boolean = features.contains(feature)
@@ -245,7 +196,6 @@ final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(
   val sequenceSiglip2MinSimilarity: Double = number(SEQUENCE_SIGLIP2_MIN_SIMILARITY)
   val sequenceMaxHashDistance: Int = number(SEQUENCE_MAX_HASH_DISTANCE).toInt
 
-  /** The least cosine similarity of two frames' embeddings of `model` to look alike */
   def sequenceMinSimilarity(model: SceneModel): Double = model match
     case SceneModel.Dinov2 => sequenceDinov2MinSimilarity
     case SceneModel.Siglip2 => sequenceSiglip2MinSimilarity
@@ -258,12 +208,10 @@ final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(
   val curationBrightLuminance: Double = number(CURATION_BRIGHT_LUMINANCE)
   val curationLuminanceGap: Double = number(CURATION_LUMINANCE_GAP)
 
-  /** The least probability, by SigLIP 2, that a still image matches a description for a Describe search to show it */
   val searchDescribeMinProbability: Double = number(SEARCH_DESCRIBE_MIN_PROBABILITY)
 
   val searchDescribeMaxResults: Int = number(SEARCH_DESCRIBE_MAX_RESULTS).toInt
 
-  /** Below this fraction of the best match's cosine, a Describe result is a weaker match; 0 means none is */
   val searchDescribeWeakerMatchRatio: Double = number(SEARCH_DESCRIBE_WEAKER_MATCH_RATIO)
 
 object Settings:
@@ -315,13 +263,11 @@ object Settings:
   import SettingScope.Server
   import SettingType.*
 
-  // A hundred years. The time that a prune goes by is that of so many days ago, and one of millions of days is before the first
-  // that PostgreSQL stores
+  // PostgreSQL has no dates before 4713 BC, so a cutoff millions of days back would fail
   private val MAX_HISTORY_DAYS = 36_500
 
   private val postgresOnly = Some(Const.DbEngineName.POSTGRES)
 
-  // The four absolute exposure Settings say the same thing about a problem no Pick can fix
   private val everyFrameNotice = "If every frame has the issue, one notice is shown for the whole set."
 
   private val features: List[SettingDef] =
@@ -378,7 +324,6 @@ object Settings:
         "be at least four times Match count. Describe searches raise this to their result limit when needed, up to 1,000.",
       Integer(4),
       engine = postgresOnly,
-      // Set on each transaction as it opens, before and without a Library
       scope = Server
     ),
     SettingDef(
@@ -544,7 +489,6 @@ object Settings:
       Search,
       "Describe result limit",
       "Maximum Describe results, best matches first.",
-      // No more than a first page's total counts to: a Describe search's total is exact, the count of what it ranked
       Integer(1, Const.Search.TOTAL_CAP)
     ),
     SettingDef(
@@ -687,7 +631,6 @@ object Settings:
       VIDEO_FACES_MIN_CLUSTER_FRAMES,
       AtLeast(),
       "Must be at least the Minimum cluster frames value."),
-    // At or above the bright limit, every frame would be Too dark or Too bright
     CrossRule(
       CURATION_DARK_LUMINANCE,
       CURATION_BRIGHT_LUMINANCE,
@@ -695,7 +638,6 @@ object Settings:
       "Must be below the Curation bright limit value.",
       Some("Must be above the Curation dark limit value.")
     ),
-    // What befell an External folder is told for at least as long as its assets can come back
     CrossRule(
       EXTERNAL_FOLDER_HISTORY_DAYS,
       EXTERNAL_FOLDER_RECOVERY_DAYS,
@@ -705,12 +647,6 @@ object Settings:
     )
   )
 
-  /**
-   * Why each of `values` is invalid, by name. A cross-field rule is judged only when both fields pass their own rules and its
-   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `changed` names the values
-   * that a save or a check changes, the others being kept as they are; a rule broken by a change of its `other` alone is reported
-   * there.
-   */
   def validate(values: Map[String, String], engine: String, changed: Set[String] = Set.empty): Map[String, String] =
     val own: Map[String, String] = values.flatMap {
       (name, text) =>

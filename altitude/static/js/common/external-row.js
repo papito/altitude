@@ -1,10 +1,5 @@
-/**
- * Keep the status outside the name element's text because dialogs and snackbars read that text as the name.
- * The status also needs a text equivalent for screen readers.
- */
 import { Const } from "../constants.js"
 
-// Keys mirror the statuses in the folder tree JSON. Available needs no label.
 const WORDS = {
     scanning: "scanning now",
     paused: "paused",
@@ -22,7 +17,6 @@ export function externalIconClasses(status) {
         : ["external-icon"]
 }
 
-/** Pass the top folder's status for descendants, which carry none of their own. */
 export function markExternalRow({ folder, nodeEl, status }) {
     const [controlsEl] = nodeEl.children
     const cells = [...controlsEl.children]

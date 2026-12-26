@@ -1,6 +1,5 @@
 package altitude.core.util
 
-/** How a search with several people combines them: the assets with every one of them, or with any */
 enum PeopleMatch(val apiValue: String):
   case All extends PeopleMatch("all")
   case Any extends PeopleMatch("any")

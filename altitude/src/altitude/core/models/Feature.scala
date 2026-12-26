@@ -2,11 +2,6 @@ package altitude.core.models
 
 import scala.util.matching.Regex
 
-/**
- * A part of the app that a Library can be without, turned on by the Library setting `setting`. `paths` are the segments that the
- * Feature's own routes have after `/htmx/` or `/api/`: each is refused while the Feature is off (`decorators.requireLogin`), so a
- * new route of the Feature goes under one of them. `apiValue` names the Feature on the page.
- */
 enum Feature(val apiValue: String, val label: String, val about: String, whenOff: String, val paths: Set[String]):
   case Triage
     extends Feature(
@@ -55,16 +50,14 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       paths = Set("people")
     )
 
-  /** What Settings says under the switch; the New library dialog says `about` alone */
   val help: String = s"$about $whenOff"
 
   val setting: String = s"feature.$apiValue.enabled"
 
 object Feature:
-  // Cask routes a path with an empty segment as one without
+  // Cask ignores empty path segments, so "//htmx//album/r/" would get past a pattern of single slashes
   private val OWN_ROUTE: Regex = "/+(?:htmx|api)/+([^/]+)/+r/.*".r
 
-  /** The Feature that owns the route of a request's path, if any */
   def ofPath(path: String): Option[Feature] = path match
     case OWN_ROUTE(segment) => Feature.values.find(_.paths(segment))
     case _ => None

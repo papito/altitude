@@ -1,15 +1,3 @@
-/**
- * The Edit's WebGL2 renderer, with the math of the server's (`util/EditRenderer.scala`). Its passes:
- * Develop (each output pixel warped and turned back into the upright original, sampled with edges
- * repeated as the server's BORDER_REPLICATE, then the tone tables and saturation; a source outside
- * the frame is transparent, a hard edge as the server's), Blur (Clarity's and Sharpen's separable
- * blurs of L, skipped when both are 0), Finish (their deltas, the vignette, the grain and the clamp
- * into an 8-bit texture) and Present (onto the canvas).
- *
- * Intermediate textures hold rows top down, so pixel (i, j) is the server's everywhere but on the
- * canvas, whose rows run bottom up. The canvas keeps its drawing buffer so the Clipping blink and
- * tests can read it; the source is kept so a restored context draws the last render again.
- */
 import {
     cropOf,
     createWarp,
@@ -29,11 +17,10 @@ import {
     tableTexels,
 } from "./tone.js"
 
-// The long edge `readHistogram` reads the render at, and its bins per channel (`Histogram.BINS`)
 const HISTOGRAM_LONG_EDGE = 256
 const HISTOGRAM_BINS = 64
 
-// The tables' texture lays the 4096 entries out in rows of 64 (64 × 64): WebGL2 promises textures of 2048 a side, not 4096
+// WebGL2 guarantees textures of only 2048 a side, too few for one row of 4096
 const TABLE_COLUMNS = 64
 
 const VERTEX = `#version 300 es
@@ -50,7 +37,6 @@ const vec3 LUMA = vec3(${LUMA.join(", ")});
 out vec4 outColor;
 `
 
-// The geometry, then the tone tables and saturation; with uTone false, the geometry alone (Before)
 const DEVELOP = `${HEADER}
 uniform sampler2D uSource;
 uniform sampler2D uTables;
@@ -112,7 +98,6 @@ void main() {
     outColor = vec4(rgb, covered ? color.a : 0.0);
 }`
 
-// One direction of Clarity's (x) and Sharpen's (y) blurs of L: from the developed colors, or from the other direction's result
 const BLUR = `${HEADER}
 uniform sampler2D uImage;
 uniform sampler2D uKernels;
@@ -202,7 +187,6 @@ void main() {
     outColor = vec4(clamp(rgb, 0.0, 1.0), color.a);
 }`
 
-// A texture sampled at the nearest texel onto a target: the output onto the canvas (rows turned), or onto the histogram's
 const COPY = `${HEADER}
 uniform sampler2D uImage;
 uniform vec2 uOffset;
@@ -220,7 +204,6 @@ void main() {
 
 let supported = null
 
-/** Whether the browser has WebGL2; the probe's context is let go at once and the answer cached */
 export function isRendererSupported() {
     if (supported === null) {
         try {
@@ -234,10 +217,6 @@ export function isRendererSupported() {
     return supported
 }
 
-/**
- * Decodes the original's bytes upright, as the renderer and the server read them: turned by its
- * EXIF orientation, with no color space conversion and no premultiplied alpha
- */
 export function decodeUpright(blob) {
     return createImageBitmap(blob, {
         imageOrientation: "from-image",
@@ -246,26 +225,17 @@ export function decodeUpright(blob) {
     })
 }
 
-/**
- * A renderer drawing into `canvas`. `onRestored` is called once a lost context has been rebuilt
- * and the last render drawn again. Throws when the browser has no WebGL2.
- */
 export function createRenderer(canvas, { onRestored = null } = {}) {
     let gl = null
     let resources = null
     let lost = false
     let destroyed = false
 
-    // The upright original as given, and as fitted into the source texture: the original itself, or
-    // a smaller bitmap this renderer made and closes
     let original = null
     let fitted = null
     let fittedLongEdge = 0
-    // The last draw, redrawn on a restored context and read by `readHistogram`, and whether it waits
-    // for a source
     let last = null
     let undrawn = false
-    // The largest texture side the context takes, kept while it is lost
     let maxTexture = Infinity
 
     const onLost = (event) => {
@@ -292,6 +262,8 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
     gl = canvas.getContext("webgl2", {
         alpha: true,
         premultipliedAlpha: false,
+        // Else the browser clears the canvas once shown, and the Clipping
+        // blink, which reads it later, finds it blank
         preserveDrawingBuffer: true,
         antialias: false,
         depth: false,
@@ -302,11 +274,8 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
     }
     resources = build()
 
-    /** Programs, the vertex array, the fixed textures, and the targets made as sizes ask */
     function build() {
         maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE)
-        // Half-float color targets keep the steps' values between passes (step 7 above 1, L unquantized); 8 bits where the
-        // context cannot draw into them
         const floatTargets = Boolean(
             gl.getExtension("EXT_color_buffer_float") ||
             gl.getExtension("EXT_color_buffer_half_float"),
@@ -382,10 +351,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         return tex
     }
 
-    /**
-     * A render target of the kind and size, made once and remade when the size changes. A half-float
-     * target the context cannot draw into turns the renderer to 8-bit targets for good.
-     */
     function target(kind, width, height) {
         const known = resources.targets.get(kind)
         if (known && known.width === width && known.height === height) {
@@ -406,7 +371,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
             output: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
             histogram: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE],
         }
-        // The vertical blur's target is the horizontal one's kind
         const [internal, format, type] = formats[kind] ?? formats.blur
         const tex = texture()
         gl.texImage2D(
@@ -464,10 +428,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         gl.generateMipmap(gl.TEXTURE_2D)
     }
 
-    /**
-     * The upright original to draw from, fitted to `longEdge` (at most its own size and the largest
-     * texture). A later call the fitted source already covers keeps it; the mipmaps serve smaller renders.
-     */
     async function setSource(image, { longEdge = null } = {}) {
         const uprightLong = Math.max(image.width, image.height)
         const wanted = Math.min(
@@ -506,21 +466,18 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         fittedLongEdge = wanted
         if (!lost) {
             uploadSource(fitted)
-            // A render asked for before the source was in is drawn now
             if (undrawn && last) {
                 draw(last)
             }
         }
     }
 
-    /** Closes the fitted source when this renderer made it */
     function releaseFitted() {
         if (fitted && fitted !== original) {
             fitted.close?.()
         }
     }
 
-    /** The upright original's size of the source last set */
     function uprightSize() {
         return original
             ? { width: original.width, height: original.height }
@@ -538,7 +495,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         gl.bindTexture(gl.TEXTURE_2D, tex)
     }
 
-    /** Runs the develop program into the bound target: the geometry and, with `toned`, the tone; `flip` for the canvas */
     function develop(recipe, { width, height, wholeFrame, toned, flip }) {
         const upright = uprightSize()
         const frame = frameSize(upright.width, upright.height, recipe)
@@ -560,7 +516,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         gl.uniform2f(p.at("uOut"), width, height)
         gl.uniform2f(p.at("uWarp"), warpOf.cos, warpOf.sin)
         gl.uniform1i(p.at("uMoves"), warpOf.moves ? 1 : 0)
-        // Column-major: the columns of the affine map
         gl.uniformMatrix3fv(p.at("uToUpright"), false, [
             a,
             d,
@@ -602,7 +557,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         )
     }
 
-    /** The two half kernels, Clarity's in row 0 and Sharpen's in row 1, and their radii (−1 for a blur not asked) */
     function uploadKernels(recipe, width, height) {
         const clarity =
             recipe.clarity !== 0
@@ -631,7 +585,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         return [(clarity?.length ?? 0) - 1, (sharpen?.length ?? 0) - 1]
     }
 
-    /** Draws the Edit into the output texture, the effects sized from and laid over `effectRegion` */
     function developed(recipe, { width, height, wholeFrame }) {
         const region = effectRegion(recipe, { width, height, wholeFrame })
         uploadTables(recipe)
@@ -701,7 +654,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         return output
     }
 
-    /** Copies `from`, or its `region` in texels, onto the bound target at the nearest texel, rows turned for the canvas */
     function copy(from, { width, height, flip, region = null }) {
         const area = region ?? {
             x: 0,
@@ -752,7 +704,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         copy(output, { width, height, flip: true })
 
         if (split !== null) {
-            // Before on the left of the divider
             const splitAt = Math.round(Math.min(1, Math.max(0, split)) * width)
             gl.enable(gl.SCISSOR_TEST)
             gl.scissor(0, 0, splitAt, height)
@@ -767,7 +718,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         }
     }
 
-    /** The output size asked for, kept within what the context can draw */
     function bounded(width, height) {
         const scale = Math.min(1, maxTexture / Math.max(width, height))
         return {
@@ -776,11 +726,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         }
     }
 
-    /**
-     * Draws the Edit into the canvas: the crop, or the whole warped frame with `wholeFrame` (the Crop
-     * tool); with `split` (0 to 1), Before left of that fraction of the width. A call made before the
-     * source is set, or while the context is lost, is drawn once the source or the context is back.
-     */
     function render(
         recipe,
         { width, height, wholeFrame = false, split = null } = {},
@@ -795,7 +740,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         draw(last)
     }
 
-    /** Draws the Edit's geometry alone into the canvas (Before) */
     function renderBefore(recipe, { width, height, wholeFrame = false } = {}) {
         last = {
             recipe,
@@ -807,12 +751,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         draw(last)
     }
 
-    /**
-     * The Histogram of the last render as drawn, at `HISTOGRAM_LONG_EDGE` px, over the covered pixels:
-     * each channel's bins as bytes relative to the tallest bin of the four (the server's
-     * `Histogram.relativeBytes`), luminance as Rec. 601 gray, and `pixels` counted. Null before a
-     * render or while the context is lost.
-     */
     function readHistogram() {
         if (
             lost ||
@@ -824,11 +762,9 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         ) {
             return null
         }
-        // The output texture holds the last After; a Before is drawn into it for the count
         const source = last.before
             ? beforeOutput()
             : resources.targets.get("output")
-        // The crop alone, when the whole frame is drawn (the Crop tool)
         const region = effectRegion(last.recipe, {
             width: source.width,
             height: source.height,
@@ -856,7 +792,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
         return output
     }
 
-    /** Lets the source go and clears the canvas, so nothing of the last asset is shown again before the next `setSource` */
     function clearSource() {
         releaseFitted()
         fitted = null
@@ -900,7 +835,8 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
                 gl.deleteProgram(p.prog)
             }
             gl.deleteVertexArray(resources.vertexArray)
-            // The context itself goes now, not when the canvas is collected: a page holds few at once
+            // Browsers allow a page few live contexts, and one left to garbage
+            // collection counts until then
             gl.getExtension("WEBGL_lose_context")?.loseContext()
         }
         resources = null
@@ -921,7 +857,6 @@ export function createRenderer(canvas, { onRestored = null } = {}) {
     }
 }
 
-/** RGBA bytes binned into the four channels' relative bins, over the covered pixels */
 function binned(pixels) {
     const counts = {
         luminance: new Float64Array(HISTOGRAM_BINS),

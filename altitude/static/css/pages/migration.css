@@ -1,6 +1,3 @@
-/* The frame, the brand, the card and the fields are the login page's (pages/login.css) */
-
-/* Hides the page until its steps come, for a second at most */
 :where(body.migration) main:not(.ready) {
   animation: migration-page 0s 1s backwards;
 }
@@ -59,7 +56,6 @@
   font-size: var(--font-size-small);
 }
 
-/* The status over the form, and the steps beside both */
 @media (width >= 48rem) {
   #upgrade:has(li) {
     grid-template: auto 1fr / 1fr 1fr;
@@ -74,7 +70,6 @@
   }
 }
 
-/* The steps: a circle for each, joined to the next by a line */
 #upgrade .steps h2 {
   margin-bottom: var(--space-2);
   font-size: var(--font-size-xs);
@@ -119,7 +114,6 @@
   --line-color: var(--theme-accent);
 }
 
-/* The line to the next circle, or to the heading above it */
 #upgrade section:not(:last-child) li::before,
 #upgrade li:not(:last-child)::before {
   content: "";
@@ -157,7 +151,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* The steps still to come, once one has begun */
 #upgrade .steps:has(li:not(.waiting)) .waiting .title {
   color: var(--theme-neutral-3);
 }
@@ -197,7 +190,6 @@
   background: var(--mark-color);
 }
 
-/* The form */
 #startForm .fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--migration-field-min-width), 1fr));

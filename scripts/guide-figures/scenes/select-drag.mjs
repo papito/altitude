@@ -10,7 +10,6 @@ import {
     waitForPickedCount,
 } from "../helpers.mjs"
 
-// The hash of the select-drag.md this was written from: the build fails once that file changes
 export const proseHash = "fd8932008b96"
 
 export const hint = "`Shift`+`Click` to select one photo"

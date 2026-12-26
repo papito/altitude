@@ -12,10 +12,9 @@ import altitude.core.service.FaceRecognitionService
 class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDao(config) with SqliteOverrides:
 
   private def toVectorAsF32Arg(values: Array[Float]): String =
-    // The bracketed list `vector_as_f32(?)` parses, e.g. '[0.3, 1.0, ...]', bound as a String
     values.mkString("[", ", ", "]")
 
-  // sqlite-vector has no average, so the rows are summed as they stream in: a Library's vectors are never all in memory
+  // sqlite-vector has no average, so the vectors are summed here
   override def getAverageFaces(personIds: Set[String]): Map[String, Array[Float]] =
     if personIds.isEmpty then return Map.empty
 
@@ -37,11 +36,8 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
     }
     sums.view.mapValues(FaceRecognitionService.normalized).toMap
 
-  /**
-   * By an exact scan of every Face, filtered afterwards. Not sqlite-vector's quantized scan: that misses the rows added since the
-   * table was last quantized, such as the previous Face of the same image. `CROSS JOIN` keeps the scan the outer loop, as it has
-   * to be (`SqliteSearchDialect.ranked`).
-   */
+  // sqlite-vector's quantized scan would miss the rows added since the table was last quantized.
+  // `CROSS JOIN` makes SQLite keep the scan as the outer loop; as an inner one it would run again for each row.
   override protected def nearest(
       features: Array[Float],
       filter: PeopleFilter,

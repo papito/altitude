@@ -3,10 +3,6 @@ package altitude.core.models
 import altitude.core.Api
 import altitude.core.service.filestore.StorageState
 
-/**
- * The class of a Background task. `needs` is the Permission required to see its tasks, if any. `apiValue` names it in the
- * progress feed.
- */
 enum TaskClass(val apiValue: String, val needs: Option[Permission]):
   case Upload extends TaskClass("upload", Some(Permission.Import))
   case WatchFolder extends TaskClass("watch_folder", Some(Permission.Import))
@@ -23,7 +19,6 @@ object TaskClass:
     case ImportSource.WatchFolder => WatchFolder
     case ImportSource.ExternalFolder => ExternalFolder
 
-/** What a Background task is doing. `apiValue` names it in the progress feed. */
 enum TaskPhase(val apiValue: String):
   case Scanning extends TaskPhase("scanning")
   case Checking extends TaskPhase("checking")
@@ -38,16 +33,10 @@ enum TaskPhase(val apiValue: String):
 enum TaskState:
   case Running, Finished, Failed
 
-/** What a Background task belongs to: a Library or the server */
 enum TaskScope:
   case Library(repositoryId: String)
   case Server
 
-/**
- * The whole state of one Background task, never a change to it. `seq` rises with each report of a task, so the highest is its
- * latest. `done` and `total` count files or assets, and `total` is none while unknown. `label` is a user's text, never a path on
- * the server.
- */
 final case class Report(
     id: String,
     taskClass: TaskClass,
@@ -60,7 +49,6 @@ final case class Report(
     seq: Long)
 
 object Report:
-  /** The report of a committed Import. It has no total until the Import has an expected number of files or is marked complete. */
   def of(repositoryId: String, anImport: Import): Report =
     Report(
       id = anImport.persistedId,
@@ -74,19 +62,13 @@ object Report:
       seq = anImport.progress
     )
 
-/** The progress feed's message, made from the tasks its actor knows */
 object Progress:
   private val F = Api.Field.Progress
 
-  /** What an account may see: classes whose Permission, if any, it holds in the Library and, as an Admin, the server's tasks */
   final case class Viewer(permissions: Permissions, isAdmin: Boolean):
     def sees(report: Report): Boolean =
       report.taskClass.needs.forall(permissions.has) && (isAdmin || report.scope != TaskScope.Server)
 
-  /**
-   * A task as the feed's actor hands it over. `isStalled` counts only while it is under way. An ended one leaves the list and the
-   * sums at different times, so the actor clears `isListed` and `isSummed` separately.
-   */
   final case class Task(report: Report, isStalled: Boolean = false, isListed: Boolean = true, isSummed: Boolean = true):
     def isUnderWay: Boolean = report.state == TaskState.Running
 
@@ -95,19 +77,11 @@ object Progress:
       case TaskState.Finished => "finished"
       case TaskState.Failed => "failed"
 
-    // An ended task's `done` is also its total, so that a failed one does not keep the bar from filling. A task with no total
-    // is in no sum, even once ended: the files that a walk found are not work done.
     private[Progress] def summed: Option[(Long, Long)] =
       if !isSummed then None
       else report.total.map(total => report.done -> (if isUnderWay then total else report.done))
 
-  /**
-   * The message for one viewer, of the tasks it sees. A line's `done` and `total` sum the tasks that have a total, and `unknown`
-   * counts those under way that have none. The classes are in the order of [[TaskClass]], each with its tasks in the order given.
-   * `files` is the state of the Library's files, told without its reason.
-   */
   def frame(tasks: Iterable[Task], viewer: Viewer, files: StorageState): ujson.Obj =
-    // A task that is neither listed nor in a sum must not keep its class in the message
     val seen = tasks.filter(task => viewer.sees(task.report) && (task.isListed || task.summed.isDefined)).toList
     val classes = seen.groupBy(_.report.taskClass).toList.sortBy(_._1.ordinal).map {
       (taskClass, ofClass) =>
@@ -136,5 +110,5 @@ object Progress:
       F.STATE -> task.state
     )
 
-  // ujson would write a `Long` as a string
+  // ujson converts a Long to a string
   private def count(items: Long): ujson.Num = ujson.Num(items.toDouble)

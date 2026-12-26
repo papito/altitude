@@ -5,13 +5,11 @@ import com.typesafe.config.Config
 import altitude.core.Const
 
 object Daos:
-  /** Those of the config's engine */
   def apply(config: Config): Daos = config.getString(Const.Conf.DB_ENGINE) match
     case Const.DbEngineName.POSTGRES => postgres.PostgresDaos(config)
     case Const.DbEngineName.SQLITE => sqlite.SqliteDaos(config)
     case other => throw IllegalArgumentException(s"Unknown datasource [$other]")
 
-/** The DAOs of one database engine */
 trait Daos:
   val systemMetadata: jdbc.SystemMetadataDao
   val migrationStep: MigrationStepDao

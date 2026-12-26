@@ -12,8 +12,6 @@
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* The dialog component loads files when the disclosure opens. Only the first page can show the entry-wide
-   Purge now control. *@
 @(page: ExternalHistoryFiles, isFirst: Boolean)
 
 @F = @{ Api.Field.ExternalFolder }
@@ -27,20 +25,17 @@
 
 @when(by: ExternalHistoryEntry) = @{ by.createdAt.fold(Html(""))(time => Html(includes.html.local_time(Util.instantOf(time), withTime = true).body.trim)) }
 
-@* An absent asset ID applies the operation to every Recoverable asset still held by the entry. *@
 @purgeNow(assetId: Option[String], ofWhat: String) = @{
   val one = assetId.map(id => Api.Field.ASSET_ID -> ujson.Str(id)).toList
   val values = ujson.Obj.from(List(F.EXTERNAL_FOLDER_ID -> ujson.Str(entry.externalFolderId), F.ENTRY_ID -> ujson.Str(entry.persistedId)) ++ one)
   includes.html.external_history_confirm(Urls.ExternalFolder.purgeNowDialog, values, "Purge now", ofWhat, "error")
 }
 
-@* These entry kinds can hold Recoverable assets on later pages, even when none are shown yet. *@
 @mayKeep = @{
   Set(ExternalHistoryKind.Removed, ExternalHistoryKind.RemovedGone, ExternalHistoryKind.Restored, ExternalHistoryKind.Returned)
     .contains(entry.kind)
 }
 
-@* Use “Removed again” for an asset removed here or brought back by this entry before a later removal. *@
 @removedHere(file: ExternalHistoryFile) = @{
   entry.kind match {
     case ExternalHistoryKind.Removed => true
@@ -75,7 +70,6 @@
   }
 }
 
-@* A purge can still be pending after the Recovery window has ended, even with no hold. *@
 @heldOpen(ended: LocalDateTime, heldBy: Option[WindowOpen]) = @{
   val why = heldBy match {
     case Some(WindowOpen.Paused) => "Scanning is paused. Altitude will check again when scanning resumes."

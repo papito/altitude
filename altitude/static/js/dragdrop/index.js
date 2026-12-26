@@ -9,15 +9,12 @@ import { Const } from "../constants.js"
 import { context } from "../context.js"
 
 export function bindAppDragDrop(app) {
-    // Recompute dropzone rects on every move rather than at drag start: with autoScroll, a zone that
-    // scrolls into view mid-drag would otherwise keep its stale rect and never take the drop
+    // By default interact.js measures dropzones only as a drag starts, so one
+    // that autoscroll brings into view would never take the drop.
     interact.dynamicDrop(true)
 
     const dispatch = app.dispatch.bind(app)
 
-    // A drag is bound only where the account may do what its drop does: Organize for moves, album and
-    // Location adds and People merges; Edit metadata for the Fields tab, which the server renders for it; for
-    // the trash, recycling in this view (the server checks each asset)
     const organizes = context.holds(Const.permission.organize)
     const recycles = context.recyclesHere()
     const editsFields = Boolean(document.getElementById("fieldsTab"))

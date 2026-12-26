@@ -21,7 +21,6 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
 
   override protected val sortKeyColumns: Map[String, String] = Map(FieldConst.Location.NAME -> FieldConst.Location.NAME_SORT)
 
-  // `numOfAssets` and `categoryName` come only from the hand-written queries; the typed paths never select them
   override protected def toModel(row: LocationRow[Sc]): Location =
     Location(
       id = Option(row.id),
@@ -80,8 +79,6 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
     location.copy(id = Some(id))
 
   override def getAll: List[Location] =
-    // Path order: Locations sort under their category's name, after the category itself; name order alone would put "Alba"
-    // before "Italy"
     val stacks = hiddenMembers("s", membershipTable, FieldConst.Location.LOCATION_ID, FieldConst.Location.ASSET_ID)
     val sql = s"""
       SELECT l.*, p.${FieldConst.Location.NAME} AS ${FieldConst.Location.CATEGORY_NAME}, (
@@ -123,8 +120,6 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
       .toSet
 
   override def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]] =
-    // By the index that leads with the asset. Path order as in `getAll`, less the category-first key: a member is never a
-    // category
     val sql = s"""
       SELECT l.*, p.${FieldConst.Location.NAME} AS ${FieldConst.Location.CATEGORY_NAME}, la.${FieldConst.Location.ASSET_ID}
         FROM $tableName l
@@ -156,10 +151,6 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
       .map(_(FieldConst.Location.ASSET_ID).asInstanceOf[String])
       .toSet
 
-  /**
-   * The test of a `location` row that still carries the triaged flag and is one of the rows of the IDs or the Category of one,
-   * with its bind values
-   */
   private def triagedAmong(locationIds: Set[String]): (String, List[Any]) =
     val test = s"""${FieldConst.REPO_ID} = ?
                   AND ${FieldConst.Location.IS_TRIAGED} = ?
@@ -180,8 +171,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
 
   override def clearTriaged(locationIds: Set[String], kind: LocationKind): Set[String] =
     val (triaged, values) = triagedAmong(locationIds)
-    // The rows are locked in ID order by the subquery before the update writes them: the update's own scan would lock them in
-    // its scan's order, and two writers of the same rows in different orders can deadlock
+    // PostgreSQL's UPDATE locks rows in scan order, so without the ordered subquery two writers of the same rows can deadlock.
     val sql = s"""
       UPDATE $tableName
          SET ${FieldConst.Location.IS_TRIAGED} = ?
@@ -247,8 +237,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
     locationIds ++ written(LocationKind.Category, inBrowseOrNotLocked, List(idSet(lockedIds)))
 
   override def moveChildrenToRoot(categoryId: String): Set[String] =
-    // Locked in ID order by the subquery, as `clearTriaged` locks the Locations it writes: the update's own scan would lock
-    // them in its scan's order, and a delete of the Category would then deadlock with an entry of two of them into Browse
+    // PostgreSQL's UPDATE locks rows in scan order, so without the ordered subquery two writers of the same rows can deadlock.
     val sql = s"""
       UPDATE $tableName
          SET ${FieldConst.Location.CATEGORY_ID} = NULL

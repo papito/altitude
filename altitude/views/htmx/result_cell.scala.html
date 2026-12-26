@@ -6,20 +6,6 @@
 @import altitude.core.models.NamedPath
 @import altitude.core.models.UnreadableOriginals
 
-@* One cell of the results grid. The page's last cell carries the encoded cursor of the next page for
-   js/search-results/infinite-scroll.js. `alt-has-no-date` keeps its name: the controller tests assert on it. The `id` is
-   `asset-<id>` unless the grid holds the asset more than once (`asset-<id>-in-<locationId>` under a Location grouping), so
-   the client finds an asset's cells by `data-asset-id`. A first page's cell sets `src` as well as `data-src`, so the first
-   viewport paints before any script runs. In Triage the metadata opens with the asset's TODO row (`todos`, its Triage
-   to-dos, none elsewhere). `folderPath` is the path of its folder, none for an asset in no folder or at the top level, and
-   `data-folder-id` that folder, by which js/search-results/folder-paths.js keeps the path current. An External asset's
-   cell says that it is one, by which js/listeners/assets.js tells those the move of a dialog left where they are, and its
-   image has the key of its content, by which js/edit/render-status.js names its unedited Preview. Its thumbnail has the badge of
-   one and its path row the icon of one, slashed as `unreadable` has it, which is none of an asset of the Library's own. Where
-   the asset's own file is gone the cell says so (`data-is-original-gone`): the badge then stays slashed when the script finds the
-   directory available again. `stackSize` is how many assets the Stack has that the asset is the primary of. An asset whose
-   Preview is still to be made has an hourglass, which the stylesheet shows only beside an image that failed, as the Preview may
-   be made before the image is requested. *@
 @(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, locations: Seq[Location] = Nil, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSize: Option[Int] = None)
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
@@ -33,9 +19,6 @@
      @if(showNoDate && asset.originalCreatedAt.isEmpty){alt-has-no-date="true"}
      @if(nextCursor.isDefined){data-app-search-after="@{nextCursor.get}"}>
 
-    @* The drag handle and the box-selection hit target, where js/search-results/selection.js paints `selected`, `excluded`
-       and `masked`. A click on the checkmark or a Shift-click on the image toggles the asset; a Shift-click with Ctrl or
-       Cmd, anywhere on it, excludes the asset after Select all. The checkmark is also the minus of an excluded cell *@
     <div class="drag-drop" data-asset-id="@{asset.persistedId}"@for(size <- stackSize) { data-stack-size="@size"}>
 
         <div class="checkmark"></div>

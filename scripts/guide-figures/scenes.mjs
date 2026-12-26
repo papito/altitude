@@ -1,7 +1,3 @@
-/**
- * The scenes in scenes/. Each is a prose file (`<name>.md`) that says what the figure shows, and the script written from it
- * (`<name>.mjs`), which records the prose's hash. The figure's title and description come from the prose.
- */
 import { createHash } from "node:crypto"
 import { readFile, readdir } from "node:fs/promises"
 import path from "node:path"
@@ -18,7 +14,6 @@ export async function sceneNames() {
         .sort()
 }
 
-/** The hash of a scene's prose. Ignores line endings, which Git may change on checkout */
 export function hashOf(prose) {
     return createHash("sha256")
         .update(prose.replaceAll("\r\n", "\n"))
@@ -26,7 +21,6 @@ export function hashOf(prose) {
         .slice(0, 12)
 }
 
-/** The figure's title and description, from the start of its prose. Null if either is missing */
 export function titleAndDescription(prose) {
     const [heading, paragraph] = prose
         .replaceAll("\r\n", "\n")
@@ -43,7 +37,6 @@ export function titleAndDescription(prose) {
     }
 }
 
-/** `manifest` updated with the entries of `made`, limited to `names` and in their order. The server reads it (`GuideFigures`) */
 export function manifestWith(manifest, made, names) {
     const entries = { ...manifest, ...made }
 
@@ -54,10 +47,6 @@ export function manifestWith(manifest, made, names) {
     )
 }
 
-/**
- * A hint as the app writes it (`ShortcutKeys.hintHtml`), for the review page. `keys` are a page's `#shortcutKeys`: each
- * shortcut's keys by its ID. Throws if the hint names a shortcut that is not among them
- */
 export function hintMarkup(hint, keys) {
     const escaped = (text) =>
         text.replace(/[&<>]/g, (character) => `&#${character.charCodeAt()};`)
@@ -79,10 +68,6 @@ export function hintMarkup(hint, keys) {
         .join("")
 }
 
-/**
- * Loads a scene: what its script exports, with the title and description from its prose. Throws if the prose is missing, no
- * longer matches `proseHash`, or does not start with a title and a description
- */
 export async function loadScene(name) {
     const scene = await import(`./scenes/${name}.mjs`)
     const prose = await readFile(path.join(folder, `${name}.md`), "utf8").catch(

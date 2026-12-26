@@ -17,7 +17,6 @@ abstract class AccountSessionDao(override val config: Config)
 
   final override val tableName = "account_session"
 
-  // Read before a request has its Library
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = AccountSessionRow[T]

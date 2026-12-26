@@ -6,7 +6,6 @@ export const closeOpenBackgroundTasksPanel = panelCloser(
 )
 export const closeOpenSnackbarList = panelCloser("snackbarList", "snackbarMore")
 
-/** Returns a function that closes the panel, a `popover="auto"`, and returns whether it was open */
 function panelCloser(panelId, openerId) {
     const panelEl = document.getElementById(panelId)
     let openedByPointer = false
@@ -24,9 +23,8 @@ function panelCloser(panelId, openerId) {
 
         panelEl.hidePopover()
 
-        // Safari leaves the focus on the body after a click on the opener. A focused
-        // control elsewhere, as in a dialog, keeps the focus
         const openerEl = document.getElementById(openerId)
+        // Safari does not focus a clicked button: the body has the focus there
         if ([openerEl, document.body].includes(document.activeElement)) {
             focusBack(openerEl, openedByPointer)
         }

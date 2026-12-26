@@ -10,8 +10,6 @@
 @import altitude.core.util.Util
 @import play.twirl.api.StringInterpolation
 
-@* Carry the rendered filter state with this list so a confirmation can restore the same view even if a new
-   filter request is pending. *@
 @(
   page: ExternalHistoryPage,
   state: HistoryState,
@@ -35,8 +33,6 @@
 
 @path(text: String) = {<span class="path">@text</span>}
 
-@* Hash the folder ID for a color stable across pages and dialogs. Keep the modulus in sync with the
-   colors in external_history.css. *@
 @hueOf(externalFolderId: String) = @{ Math.floorMod(externalFolderId.hashCode, 3) }
 
 @iconOf(kind: ExternalHistoryKind) = @{
@@ -58,7 +54,6 @@
   }
 }
 
-@* Show the Admin's account snapshot from the time of the change. *@
 @who(shown: ExternalHistoryShown) = @{
   shown.entry.actor match {
     case Some(admin) => admin.name
@@ -67,7 +62,6 @@
   }
 }
 
-@* File counts reflect the current read. Deletions and restores carry asset counts instead. *@
 @what(shown: ExternalHistoryShown) = @{
   val files = shown.files
   val n = files.total.toLong
@@ -115,7 +109,6 @@
   }
 }
 
-@* The deletion entry omits its recovery controls after Purge now, whose own entry records the outcome. *@
 @deletionOf(shown: ExternalHistoryShown) = {
 @for(deletion <- shown.deletion if !deletion.isPurged) {
 @if(deletion.isOpen(now)) {
@@ -132,7 +125,6 @@
 }
 }
 
-@* Attach a refusal to the control that gets focus so it is announced in place. *@
 @refused(id: String) = @{ refusal.filter(_ => opened.contains(id)) }
 
 @refusalId = @{ "externalHistoryRefused" }

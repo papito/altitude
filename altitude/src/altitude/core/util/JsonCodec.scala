@@ -4,10 +4,8 @@ import java.time.LocalDateTime
 import ujson._
 import upickle.default._
 
-/** Project-wide upickle bundle that maps camelCase fields to snake_case keys. Import `JsonCodec.{given, *}`. */
 object JsonCodec extends upickle.AttributeTagged:
 
-  /** A camelCase name as a snake_case key, as every model writes its fields */
   def camelToSnake(s: String): String =
     "[A-Z]".r.replaceAllIn(s, m => "_" + m.group(0).toLowerCase)
 
@@ -25,7 +23,6 @@ object JsonCodec extends upickle.AttributeTagged:
     LocalDateTime.parse(_)
   )
 
-  // A JSON object, not an array of pairs
   given ReadWriter[Map[String, String]] = readwriter[ujson.Value].bimap(
     (m: Map[String, String]) => {
       val result = ujson.Obj()
@@ -35,11 +32,8 @@ object JsonCodec extends upickle.AttributeTagged:
     (v: ujson.Value) => v.obj.map { case (k, v2) => k -> v2.str }.toMap
   )
 
-  // ── ujson.Obj convenience extensions ──────────────────────────────────────
-
   extension (obj: ujson.Obj)
 
-    /** A new Obj (each of these leaves `obj` unchanged); the right side wins on duplicate keys */
     def ++(other: ujson.Obj): ujson.Obj =
       val result = ujson.Obj()
       obj.value.foreach { case (k, v) => result(k) = v }

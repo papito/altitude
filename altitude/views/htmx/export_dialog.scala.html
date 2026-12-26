@@ -8,12 +8,6 @@
 @import altitude.core.util.ExportLayout
 @import altitude.core.util.Util
 
-@* The dialog of an Export: of picked assets, of a search, or of a folder (`isOfFolder`) with all below it. `refusal` says why
-   there is nothing to export, and is then all it has. `scope` is the text that says what to export, which goes back with the
-   form. htmx submits the form to the check. If that passes, js/fragments/export.js starts the download. For an archive it posts
-   the form to its `action`, as the browser itself has to receive the file. For separate files it requests each asset's own URL:
-   where there are few enough, `data-app-export-files` lists them, as after Select all the page knows no IDs. With Folders off
-   there is no tree, and the one layout left is chosen out of sight. *@
 @(contents: List[ExportedAsset], refusal: Option[String], archiveName: ArchiveFormat => String, isOfFolder: Boolean, scope: String)
 
 @exported = @{ contents.filterNot(_.isUnreadable) }
@@ -37,7 +31,6 @@
             <label><input type="radio" name="@{ Api.Field.Export.FORMAT }" value="@{ archive.apiValue }" data-app-archive-name="@archiveName(archive)"@if(archive == ArchiveFormat.Zip && !startsSeparate) { checked}> @title</label>
 }
 
-@* Why separate files are unavailable, shown while the card of `layout` is chosen (js/fragments/export.js) *@
 @noSeparateFiles(layout: ExportLayout)(reason: Html) = {
             <p class="reason" data-app-export-reason="@{ layout.apiValue }"@if(layout != startLayout) { hidden}>@reason</p>
 }

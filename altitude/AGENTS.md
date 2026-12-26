@@ -5,66 +5,49 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
 ## Do
 
 - **Each fact has one home, updated in the same change as the code.** Most changes touch no guide.
-  - What one class, method, statement or constant does, and why: its comment.
-  - Document ordering rules, invariants and contracts in the relevant topic guide when they span several files and no
-    single file explains them.
+  - What one class, method, statement or constant does, and why: its comment. Correct a nearby comment that your change
+    makes wrong, and warn about any that contradicts the code.
+  - An ordering rule, invariant or contract that spans several files and that no single file explains: its topic guide.
   - What every change must follow: this guide, or [views/AGENTS.md](views/AGENTS.md) for the frontend.
-  - A domain term: the glossary, [CONTEXT.md](../CONTEXT.md). Update [docs/READINESS.md](../docs/READINESS.md) when a
-    change introduces or resolves a security, data safety or operational readiness issue.
-  - The words of a message a user reads (a dialog, a snackbar, a notice, an empty state):
-    [docs/ui/user-facing-messages.md](../docs/ui/user-facing-messages.md). Other guides describe the behavior and link to
-    the message reference.
-  - Keep searchable lists of tests or callers, verification notes and accounts of past behavior out of the guides.
-- **Keep guides within their size limits** so agents receive the full text. The root guide only points to other guides
-  and stays under 5 KB. This guide and `views/AGENTS.md` stay under 20 KB each. Topic guides stay under 40 KB each;
-  the testing guides have tighter limits of their own (**What earns a place here**, `docs/testing-patterns.md`). Update
-  the existing paragraph where possible. If the guide would exceed its limit, shorten or split it first.
-- When adding or changing behavior, review the nearby comments and docstrings, update them, and warn about any that
-  contradict the code.
-- Comment nontrivial logic where the code leaves something unexplained. If a comment starts with “This is needed
-  because…” or “This exists to work around…”, consider whether a refactor could remove the need for it.
-- Log important events at INFO and events useful for debugging at DEBUG; events too noisy for DEBUG go to TRACE where
-  available.
-- Extract identical or similar logic into a shared function when it appears in several places.
+  - A domain term: the glossary, [CONTEXT.md](../CONTEXT.md).
+  - A security, data safety or operational gap that a change opens or closes: [docs/READINESS.md](../docs/READINESS.md).
+  - The words of a message a user reads: [docs/ui/user-facing-messages.md](../docs/ui/user-facing-messages.md). Other
+    guides describe the behavior and link to it.
+  - Keep lists of tests or callers, verification notes and accounts of past behavior out of the guides.
+- **Keep guides within their size limits** (`scripts/checks/docs.test.mjs`) so agents receive the full text: update the
+  existing paragraph, and shorten or split a guide before it exceeds its limit.
+- **Put a rule that a script can check into `scripts/checks/`**, ESLint or Stylelint, and explain it in the failure
+  message. The guide then needs one line at most.
 
 ### Server-side
 
-- Use test-driven development with a strict red-green-refactor cycle, using integration tests. Skip TDD for
-  documentation-only or configuration-only changes and for frontend-facing code.
-- During a long task, run only the relevant focused controller, SQLite or PostgreSQL tests. Run the SQLite suite when
-  you need broader coverage, and save the full suite for the end.
-- Keep the implementation as small as possible while preserving readability and maintainability. Remove dead or
-  redundant code when you change or refactor it.
-- **The schema is frozen, so every change to it needs a new schema version.** Edit both `all.sql` files, and add a
-  version whose steps make the same change to an existing database (`docs/migrations.md`).
-- **Controllers call services, and services call DAOs.** Only services open transactions. Wrap DAO access in
-  `withTransaction` or `asReadOnly` within the same public service method. Keep all work that must be atomic within
-  one method and one wrapper (**Transaction boundaries**, `docs/database.md`).
-- **Every row belongs to a Library.** DAOs add `repository_id` to their generic statements. Include `repository_id`
-  explicitly in handwritten SQL (**Repository scoping**, `docs/database.md`). Return 404 for resources the account
-  cannot access.
+- Use test-driven development with a strict red-green-refactor cycle, using integration tests. Skip it for
+  documentation, configuration and frontend-facing code.
+- During a task, run only the focused tests that matter; run the full suite once, at the end.
+- **The schema is frozen, so every change to it needs a new schema version**: edit both `all.sql` files, and add steps
+  that make the same change to an existing database (`docs/migrations.md`).
+- **Controllers call services, and services call DAOs.** Only services open transactions: wrap DAO access in
+  `withTransaction` or `asReadOnly` in the public service method, with all work that must be atomic in one wrapper
+  (**Transaction boundaries**, `docs/database.md`).
+- **Every row belongs to a Library.** DAOs add `repository_id` to their generic statements; handwritten SQL must include
+  it (**Repository scoping**, `docs/database.md`). Return 404 for resources the account cannot access.
 - **Declare who can call each route** with `@requireLogin()` followed by at most one gate, and add a row in
   `RouteTableTests` (**Permissions on routes**, `docs/requests-and-access.md`).
 - **Take locks in the one order**, and write each row once in a transaction (**Lock order**, `docs/concurrency.md`).
-- **Worker threads start without request context**, including the Library and transaction. Bind the context explicitly
-  when the work needs it (**Thread handoffs**, `docs/concurrency.md`).
-- **Both database engines behave alike.** SQLite and PostgreSQL run the same tests. Use the DAO members implemented
-  by each engine for SQL that varies between SQLite and PostgreSQL (**DAO / Service Layer**, `docs/database.md`).
+- **Worker threads start without request context**, including the Library and transaction: bind it explicitly
+  (**Thread handoffs**, `docs/concurrency.md`).
+- **Both database engines behave alike** and run the same tests. SQL that differs between SQLite and PostgreSQL goes
+  through the DAO members that each engine implements (**DAO / Service Layer**, `docs/database.md`).
 - **Nothing writes to an External folder's directory.** Delete a file from a Watch folder only after it passes every
   required check (`docs/external-folders.md`, `docs/watch-folders.md`).
-- **A new service, or a new part of one, names what it needs**: each service, each DAO and the `TransactionManager` is a
-  constructor parameter of its own, never `app: Altitude` (**Wiring a service**).
-- **Never build a service or a DAO yourself**: `Altitude.scala` does. Existing code that is given `app: Altitude`, the
-  pipeline flows and the controllers use `app.service.*` and `app.DAO.*`. Convert a class when you change what it
-  depends on, not in a sweep.
-- Values an Admin can configure are Settings. Read them when needed from `SettingsService.server` or, with a Library
-  bound, `SettingsService.library` (`app.settings`). Keep those reads out of constructors (**Settings**,
-  `docs/runtime.md`).
+- **Never build a service or a DAO yourself**: `Altitude.scala` does (**Wiring a service**).
+- Values an Admin can configure are Settings. Read them when needed, never in a constructor, from
+  `SettingsService.server` or, with a Library bound, `SettingsService.library` (**Settings**, `docs/runtime.md`).
 
 ### Tests
 
-- Start each test body with a Scaladoc comment. Use the section order shown below, with a blank ` *` line after each
-  heading and between sections.
+- Start each test body with a Scaladoc comment about behavior, not a retelling of the code. `Setup:` and `Assertions:`
+  are required; `Mocks:` and `Edge cases:` appear, in this order, only when they apply. Change it with the test.
 
   ```scala
   test("Folder tree JSON carries recursive asset counts") {
@@ -72,8 +55,7 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
     /**
      * Setup:
      *
-     * A logged-in user's repository with folder1 and its child folder1_1: two imported assets in folder1_1, one in folder1, and
-     * one triaged asset outside any folder.
+     * folder1 with its child folder1_1: two assets in folder1_1, one in folder1, and one triaged asset outside any folder.
      *
      * Mocks:
      *
@@ -81,8 +63,7 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
      *
      * Assertions:
      *
-     * The folder tree API nests folder1_1 under folder1 under the root, and gives each folder its number of children and an asset
-     * count that includes the assets of every folder below it.
+     * The tree nests folder1_1 under folder1, and each folder's asset count includes the folders below it.
      *
      * Edge cases:
      *
@@ -90,63 +71,45 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
      */
   ```
 
-- `Setup:` (the state the test starts from) and `Assertions:` (the behavior it proves) are required. `Mocks:` (what the
-  test mocks and why) and `Edge cases:` (the boundary or exclusion the test also proves) appear only when they apply.
-  There are no other sections.
-- Write the sections as plain sentences about behavior, not a line-by-line retelling of the code. A `//` comment in the
-  body still explains one specific line.
-- When a test changes, its comment changes with it.
 - In Claude Code, a `Read` of more than 80 lines of a test file shows each test comment as `/** hidden */`. Before
   you change a test, read its comment with a `Read` of 80 lines or fewer.
-- The Unit and SQLite suites run on Linux, macOS and Windows, where paths, line endings and permissions differ. The
-  rules, fixtures and helpers are in [docs/testing-patterns.md](../docs/testing-patterns.md).
+- The Unit and SQLite suites also run on Windows and Linux, where paths, line endings and permissions differ. The rules,
+  fixtures and helpers are in [docs/testing-patterns.md](../docs/testing-patterns.md).
 
 ## Architecture Overview
 
-Altitude is a Scala 3 application built with Mill. Cask serves HTTP and Twirl renders the templates. Pekko Streams runs
-the import and purge pipelines. ScalaSql and JDBC connect to SQLite or PostgreSQL. OpenCV and FFmpeg (through Bytedeco)
-decode media. OpenCV also runs the face models, and ONNX Runtime runs the Scene and Describe models. ICU4J sorts names,
-directory-watcher reports changes in External folders, and the AWS SDK talks to Object stores. See `build.mill` for
-versions.
+Scala 3 built with Mill: Cask (HTTP), Twirl (templates), Pekko Streams (import and purge pipelines), ScalaSql and JDBC on
+SQLite or PostgreSQL, OpenCV and FFmpeg through Bytedeco (media, face models), ONNX Runtime (Scene and Describe models).
 
 - `App.scala` is the one entry point. It registers every route (`allRoutes`) except those served during a Migration
   (`MigrationApp.scala`), prepares the database, builds the `Altitude`, and runs the startup tasks before the app is
   served (**Startup**, `docs/runtime.md`).
-- `Altitude.scala` is the dependency-injection root: the config, the Settings, the transaction manager, the DAOs, the
-  schema, the models and then the services, in a fixed order that its comments explain. A new component keeps to it.
-- `app.DAO` is the engine's set of DAOs: `PostgresDaos` or `SqliteDaos`, chosen once in `Daos.scala`. Services use the
-  shared DAO interfaces. A new DAO gets a line in the `Daos` trait and in each of the two.
-- The frontend is server-rendered HTML with htmx and Alpine. It starts from `static/js/frontend-app.js`, a thin
-  composition root; feature logic lives in the module folders beside it (`docs/ui/wiring.md`).
+- `Altitude.scala` is the dependency-injection root. It builds everything in a fixed order that its comments explain.
+- `app.DAO` is the engine's set of DAOs, chosen once in `Daos.scala`. A new DAO gets a line in the `Daos` trait and in
+  both `PostgresDaos` and `SqliteDaos`.
+- The frontend is server-rendered HTML with htmx and Alpine (`docs/ui/wiring.md`).
 - In the code a Library is a `Repository` and an account a `User`.
-- Services and DAOs exchange models from `core/models/`. Each model's companion `JsonCodec` writes snake_case keys.
-  Controllers build a `ujson.Obj` when an API requires a different shape.
+- Services and DAOs exchange models from `core/models/`, whose companion `JsonCodec` writes snake_case keys. A controller
+  builds a `ujson.Obj` when an API needs another shape.
 
-**Wiring a service.** A service that names what it needs is built in `object service` of `Altitude.scala`, below all that
-it names. A service named above its own line is still null there, which the compiler does not tell: `StartupTests` finds a
-null that a service holds, but not one that it only uses while it is built. The services that are given `app` are built
-first. They find the others through it as they run, and use none while they are built. Where two services would need each
-other, move what they share into one of them or into a third.
+**Wiring a service.** A new service, or a new part of one, takes each service, each DAO and the `TransactionManager` it
+needs as a constructor parameter of its own, and is built in `object service` of `Altitude.scala` below all that it names.
+There, a service named above its own line is still null: the compiler does not report it, and `StartupTests` finds it
+only where a service keeps it. Services given `app: Altitude`, the pipeline flows and the controllers use
+`app.service.*` and `app.DAO.*` as they run, never while they are built. Convert a class when you change what it depends
+on, not in a sweep. Where two services would need each other, move what they share into one of them or into a third.
 
 | Under `altitude/` | What it holds |
 |---|---|
-| `src/altitude/core/routes/` | Controllers for pages in `web/`, htmx fragments in `web/partial/` and JSON APIs in `api/`. `decorators.scala` contains all gates. |
-| `src/altitude/core/service/` | Services. `scan/` contains shared Watch folder and External folder scan logic, plus scans specific to External folders. `filestore/` contains the store of each Library's files, on This server or an Object store. |
-| `src/altitude/core/dao/` | DAO traits, shared statements in `jdbc/`, engine-specific implementations in `postgres/` and `sqlite/`, and typed tables and search in `sql/`. |
-| `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge, edit-render and preview queues, plus the import status and progress feeds |
+| `src/altitude/core/routes/` | Controllers for pages in `web/`, htmx fragments in `web/partial/` and JSON APIs in `api/`; all gates in `decorators.scala`; the shared parsers of a search (`SearchRequestParser`) and of what a Batch op acts on (`BatchOpForm`) |
+| `src/altitude/core/Urls.scala` | Every route the server links to |
+| `src/altitude/core/service/` | Services. `scan/`: Watch folder and External folder scans. `filestore/`: each Library's files, on This server or an Object store. `AssetRules.scala`: Permissions that depend on the asset. |
+| `src/altitude/core/dao/` | DAO traits, shared statements in `jdbc/`, the engines' own in `postgres/` and `sqlite/`, typed tables and search in `sql/` |
+| `src/altitude/core/models/` | Models, with the registry of all Settings (`Settings.scala`) and the Edit (`EditRecipe.scala`) |
+| `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge, edit-render and preview queues; the import status and progress feeds |
 | `resources/` | `migrations/<engine>/all.sql`, the config defaults (`reference.conf`, `environment.conf`), logging |
 | `views/`, `static/` | Twirl templates (edit here, never the generated copies under `out/`), JS, CSS |
-| `test/` | Unit, SQLite, PostgreSQL, Controller and Object store suites. The root `scripts/test-js/` directory contains the client module tests. |
-
-### Other source files
-
-- `Urls.scala` (every route the server links to)
-- `service/AssetRules.scala` (Permissions that depend on the asset)
-- `routes/SearchRequestParser.scala` (the shared search parameter parser)
-- `routes/BatchOpForm.scala` (what a Batch op acts on)
-- `util/SceneEmbedder.scala` (also defines the single ONNX Runtime environment)
-- `models/EditRecipe.scala` (the Edit)
-- `models/Settings.scala` (the registry of all Settings)
+| `test/` | Unit, SQLite, PostgreSQL, Controller and Object store suites. The client modules' tests are in the root `scripts/test-js/`. |
 
 ## Build & Test Commands
 
@@ -154,27 +117,25 @@ other, move what they share into one of them or into a third.
 make compile              # always do this after editing
 make watch                # hot-reload dev server on port 8080
 make db                   # dev and test Postgres containers, and Garage, the tests' Object store
-make lint                 # run once at the end of a task, before the final tests: eslint --fix, prettier, scalafix, scalafmt
-make test                 # `make test-js`, then all five bundles at once, about 4 minutes (needs Docker)
+make lint                 # run once at the end of a task, before the final tests; it rewrites files
+make check                # the rules of the guides that a script can check, seconds; hooks run it too
+make test                 # check, test-js, then all five bundles at once, about 4 minutes (needs Docker)
 make test-js              # the client modules' tests under Node, seconds
 make test-unit            # one bundle; also test-sqlite, test-controllers, test-psql and test-object-store (the last two need Docker)
 make test-focused         # tests tagged `Focused`, every bundle; also test-focused-sqlite, -psql, -unit, -controllers, -object-store
-make test-flaky           # tests tagged `Flaky`, which every other target skips: they do not pass every time or on every system
+make test-flaky           # tests tagged `Flaky`, which every other target but the focused ones skips
 make clear-db             # drops the dev database and the files stored on this machine, not those on an Object store
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
 make migration-demo       # the upgrade page and a slow Migration, on a scratch database (FAIL=1 fails a step once, PORT=<port>)
-make guide-figures        # the user guide's animated SVGs → static/images/guide/, made from the platform jar (SCENE=<name>, FRESH=1)
+make guide-figures        # the user guide's animated SVGs, made from the platform jar (SCENE=<name>, FRESH=1)
 ```
 
 - **Run no Scala tests if only the frontend changed** (Twirl templates, CSS, JS, HTML): verify it in the browser. After
   a change to a module that `scripts/test-js/` imports, run `make test-js`.
 - Without Docker, run `test-unit`, `test-sqlite` and `test-controllers` one at a time, and `make test-js`.
 - To focus a test, tag it: `test("my wip test", Focused) { ... }`.
-- Use the Makefile targets. They invoke the project's `./mill` and set `ALTITUDE_ENV` where needed. Running
-  `./mill altitude.run` directly uses production mode by default.
-- The server links to the compiled stylesheet by its content hash. Use `make watch` to recompile and restart after CSS
-  edits. Running `./mill altitude.resources` alone refreshes the JavaScript and leaves the server pointing to an old
-  stylesheet path.
-- If a new script has an extension other than `.sh`, or no extension, add a `.gitattributes` rule for LF line endings
-  when the script runs in an image or via `sh` or `bash`. CRLF breaks the shebang.
+- Use the Makefile targets: `./mill altitude.run` on its own runs in production mode.
+- After a CSS edit the server must restart, which `make watch` does: it links the stylesheet by its content hash.
+  `./mill altitude.resources` alone refreshes the JavaScript and leaves the server on the old stylesheet.
+- A new script that an image, `sh` or `bash` runs needs a `.gitattributes` rule for LF unless it ends in `.sh`.
 - Packaging, the Docker image, the release and the smoke tests: [docs/packaging.md](../docs/packaging.md).

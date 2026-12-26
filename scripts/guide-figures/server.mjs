@@ -1,7 +1,3 @@
-/**
- * The scratch Altitude the figures are made from: this machine's platform jar, started as prod on a free port of localhost, with
- * SQLite and a Data directory of its own. Prod, because a dev server shows controls a user never sees.
- */
 import { spawn } from "node:child_process"
 import { createWriteStream } from "node:fs"
 import { readdir } from "node:fs/promises"
@@ -19,7 +15,6 @@ const PLATFORMS = {
     "win32-x64": "windows-x86_64",
 }
 
-/** The jar `./mill altitude.platformJar` built for this machine, or the one JAR names */
 export async function findJar(repoRoot) {
     if (process.env.JAR) {
         return path.resolve(process.env.JAR)
@@ -39,7 +34,6 @@ export async function findJar(repoRoot) {
     return path.join(folder, jars[0])
 }
 
-/** Starts the jar over a Data directory and waits until it answers: `{ url, stop }` */
 export async function startServer({ jar, dataDir, logFile }) {
     const port = await freePort()
     const url = `http://localhost:${port}`
@@ -47,7 +41,6 @@ export async function startServer({ jar, dataDir, logFile }) {
         ? path.join(process.env.JAVA_HOME, "bin/java")
         : "java"
 
-    // Nothing of the caller's that steers Altitude reaches the server, but for where the model files are
     const env = Object.fromEntries(
         Object.entries(process.env).filter(
             ([name]) =>
@@ -81,7 +74,6 @@ export async function startServer({ jar, dataDir, logFile }) {
     const isRunning = () =>
         !failure && server.exitCode === null && server.signalCode === null
 
-    // The launcher passes the signal on to the server's JVM and waits while that drains
     async function stop() {
         if (isRunning()) {
             server.kill("SIGTERM")
@@ -123,7 +115,6 @@ async function isHealthy(url) {
     try {
         return (await fetch(`${url}/api/health`)).ok
     } catch {
-        // Refused until the server listens
         return false
     }
 }

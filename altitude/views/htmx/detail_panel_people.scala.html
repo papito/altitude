@@ -8,12 +8,6 @@
 
 @(asset: Asset, faces: List[(Face, Person)], message: Option[String] = None, deletedPerson: Option[Person] = None, merge: Option[(Person, Person)] = None)
 
-@* The People section of the Detail panel: one row per Face, bad matches left out. `data-person-asset-count` is the Person's
-   `numOfFaces`, their assets outside the trash. A correction's response swaps the section in whole, its root carrying the
-   snackbar's message and the IDs of a deleted or merged Person. For a Person with no name the combobox acts on the whole
-   Person unless "This face only" is on. That switch sits inside the component root, so focusing it keeps the listbox open, and
-   its and its label's `mousedown` is prevented, so a pointer leaves focus in the input. *@
-
 @personOptions(people: String) = {
 <template x-for="option in @people" :key="option.personId">
     <li role="option" :id="optionId(option.personId)" :aria-selected="isActive(option.personId)" :data-option-key="option.personId">
@@ -28,11 +22,8 @@
 </template>
 }
 
-@* No correction is offered for an asset in the trash, nor to an account without Edit metadata *@
 @readOnly = @{ !AssetRules.mayEditMetadata(asset) }
 
-@* The Person's results in a new tab, so Asset detail stays open; for an image in triage they include the triaged assets, so
-   it is among them *@
 @searchUrl(person: Person) = @{
     val triaged = Option.when(asset.isTriaged)(Api.Field.Search.TRIAGED -> "true")
     Urls.Page.results(((Api.Field.Search.PERSON_ID -> person.persistedId) :: triaged.toList)*)

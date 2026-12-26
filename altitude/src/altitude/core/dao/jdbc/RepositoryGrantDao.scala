@@ -16,7 +16,6 @@ abstract class RepositoryGrantDao(override val config: Config)
 
   final override val tableName = "repository_grant"
 
-  // Read and written across Libraries (a login, an account's grants), with no Library in the context
   final override protected val repositoryScoped = false
 
   final override type Row[T[_]] = RepositoryGrantRow[T]
@@ -32,7 +31,6 @@ abstract class RepositoryGrantDao(override val config: Config)
       permissions = Permissions(getIntField(rec(FieldConst.RepositoryGrant.PERMISSIONS)))
     )
 
-  // One statement on both engines (SQLite has had the upsert since 3.24), so a grant set twice at once leaves one row
   override def setGrant(accountId: String, repositoryId: String, permissions: Permissions): Unit =
     val sql = s"""
         INSERT INTO $tableName (${FieldConst.RepositoryGrant.ACCOUNT_ID}, ${FieldConst.REPO_ID},

@@ -2,15 +2,6 @@
 
 @(id: String, label: String, fromParam: String, toParam: String, range: Option[DateRange])
 
-@* A date range field, of the advanced search panel and of the History dialog, which the `dateRange` component runs
-   (js/alpine/components/date-range.js): a read-only input that shows the range and opens the calendar, and the range's two
-   ISO days in hidden inputs named `fromParam` and `toParam`, filled in from `range`, each empty for an open end. Enter in the
-   input opens the calendar and submits nothing; Escape on its way down closes an open calendar alone. The advanced search
-   panel's Clear clears it (`search-panel-clear`), which nothing dispatches elsewhere. Its range settled anew, as the calendar
-   closes on another or the field is cleared, it says so by a bubbling `date-range-set`, which the History dialog reads by; a
-   `date-range-put` puts a range in it as settled already, saying nothing, as the History dialog puts its Dates back after a read
-   of them failed. Its own styles, its calendar's among them, are scoped by `.date-range` (css/includes/date_range_field.css),
-   and its box wears the panel's field style (css/htmx/search_panel.css). *@
 @day(end: DateRange => Option[java.time.LocalDate]) = @{ range.flatMap(end).fold("")(_.toString) }
 <div class="field date-range"
      x-data="dateRange"

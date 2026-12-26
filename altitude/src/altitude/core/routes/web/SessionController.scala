@@ -16,11 +16,6 @@ import altitude.core.service.UserService
 object SessionController:
   val AUTH_COOKIE_NAME = "auth_token"
 
-  /**
-   * The session cookie of `token`, kept until `expiresAt`; every session cookie is built here so all share its attributes.
-   * `Secure` follows `server.secure_cookies`, as does the cookie that clears it: over plain HTTP a browser keeps a `Secure`
-   * cookie on localhost alone, and takes none that would replace or clear it.
-   */
   def authCookie(token: String, expiresAt: Instant, secure: Boolean = App.altitude.secureCookies): Cookie =
     Cookie(
       name = AUTH_COOKIE_NAME,
@@ -34,16 +29,13 @@ object SessionController:
 
   def clearedAuthCookie: Cookie = authCookie("", Instant.EPOCH)
 
-  /**
-   * Whether a redirect URL is a same-site relative path, which prevents an open redirect. A browser drops a tab or a line break
-   * from a URL, so `/<tab>/evil.com` would be another host; no control character is let through.
-   */
   def isValidRedirectUrl(url: String): Boolean =
     url.nonEmpty &&
       url.startsWith("/") &&
       !url.startsWith("//") &&
       !url.contains("://") &&
       !url.contains("\\") &&
+      // Browsers drop tabs and line breaks from a URL, so `/<tab>/evil.com` would lead to another host
       !url.exists(_.isControl)
 
 class SessionController extends cask.Routes:
@@ -54,10 +46,6 @@ class SessionController extends cask.Routes:
     val payload = "<!doctype html>" + html.login(redirect)
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
 
-  /**
-   * The login is a username or an email address. A body that is no form is a bare 400, and one larger than a form may be is
-   * refused before it is read into memory (`decorators.formPost`).
-   */
   @formPost(Urls.Session.login.path)
   def doLogin(login: String, password: String, redirect: Option[String] = None)(using request: Request): cask.Response[String] =
     logger.trace(s"Login attempt for [${UserService.printableLogin(login)}]")
@@ -67,8 +55,6 @@ class SessionController extends cask.Routes:
       case Some((user, token, expiresAt)) =>
         logger.debug(s"Account [${user.persistedId}] logged in")
 
-        // Without a valid redirect, the Library the user lands in; `/` tells a user who can see none so. The form's parser has
-        // decoded the field, so what is left encoded belongs to the page's own query
         val redirectUrl = redirect
           .filter(SessionController.isValidRedirectUrl)
           .getOrElse(
@@ -84,9 +70,7 @@ class SessionController extends cask.Routes:
         )
 
       case None =>
-        // The login as typed may carry a line break that forges a log line
         logger.warn(s"Failed login attempt for [${UserService.printableLogin(login)}] from [${clientIp.getOrElse("unknown")}]")
-        // The login as typed is echoed back; never the password
         val payload = "<!doctype html>" + html.login(redirect, login, failed = true)
         cask.Response(
           payload,

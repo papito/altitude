@@ -5,12 +5,6 @@
 
 @(anImport: Import, isPushed: Boolean = false)
 
-@* An Import's status: a progress bar segmented by outcome, each segment as wide as its share of the files, and the
-   counts as chips. While the Import still takes files, the files remaining (`Import.remaining`) include those an upload
-   or a scan said it is about to give, so the bar fills as files settle rather than as they arrive. The chips say what the
-   bar shows, so the bar is hidden from a screen reader.
-   The status feed renders this element to replace the one of its ID (`isPushed`), with the title out of band. It reads
-   no request context: the actor that renders it has none. *@
 @count(n: Int) = @{ Util.count(n) }
 
 <div id="@Const.ImportHistory.statusId(anImport.persistedId)" class="status@if(anImport.isInProgress) { in-progress}">

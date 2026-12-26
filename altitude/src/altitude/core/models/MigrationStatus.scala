@@ -4,32 +4,22 @@ import java.time.Instant
 
 import altitude.core.Api
 
-/** The state of a Migration. `apiValue` names it in the migration feed. */
 enum MigrationState(val apiValue: String):
-  /** An Admin has not started it yet */
   case Waiting extends MigrationState("waiting")
   case Running extends MigrationState("running")
 
-  /** It stopped, and an Admin can start it again */
   case Failed extends MigrationState("failed")
 
-  /** It is done, and the app is starting */
   case Starting extends MigrationState("starting")
 
   def awaitsAdmin: Boolean = this == Waiting || this == Failed
 
-/** The state of a Migration step. `apiValue` names it in the migration feed. */
 enum StepState(val apiValue: String):
   case Waiting extends StepState("waiting")
   case Running extends StepState("running")
   case Finished extends StepState("finished")
   case Failed extends StepState("failed")
 
-/**
- * What the migration page is told of a step. The copy of the database is a step with no `version`. `done` counts the items saved.
- * A script and the copy have no `total`. `resumedAt` is when the step last went on after a stop or a failure, with `resumedFrom`
- * items done.
- */
 final case class StepStatus(
     key: String,
     version: Option[Int],
@@ -42,19 +32,13 @@ final case class StepStatus(
     resumedAt: Option[Instant] = None,
     resumedFrom: Option[Int] = None)
 
-/**
- * The whole state of a Migration, never a change to it. `snapshot` is the file name of the copy of a SQLite database. The status
- * gives no reason for a failure, as anyone can read it. The log has the reason.
- */
 final case class MigrationStatus(state: MigrationState, snapshot: Option[String], steps: List[StepStatus]):
   import MigrationStatus.*
 
-  /** The Migration in another state. If it has failed, so has the step under way. */
   def in(state: MigrationState): MigrationStatus =
     val told = copy(state = state)
     if state == MigrationState.Failed then told.changingStep(_.copy(state = StepState.Failed)) else told
 
-  /** The step begins, or goes on if it had begun to count its items. The copy of the database has no `version`. */
   def started(version: Option[Int], key: String, now: Instant): MigrationStatus =
     changing(step => step.version == version && step.key == key) {
       step =>
@@ -63,10 +47,8 @@ final case class MigrationStatus(state: MigrationState, snapshot: Option[String]
         else running.copy(startedAt = Some(now))
     }
 
-  /** The step under way has saved `done` of its `total` items */
   def counted(done: Int, total: Int): MigrationStatus = changingStep(_.copy(done = done, total = Some(total)))
 
-  /** The step under way has finished. `snapshot` is the file name of the copy that it made of the database, if any. */
   def finished(snapshot: Option[String], now: Instant): MigrationStatus =
     changingStep(_.copy(state = StepState.Finished, endedAt = Some(now))).copy(snapshot = snapshot.orElse(this.snapshot))
 
@@ -76,7 +58,6 @@ final case class MigrationStatus(state: MigrationState, snapshot: Option[String]
   private def changing(isMeant: StepStatus => Boolean)(change: StepStatus => StepStatus): MigrationStatus =
     copy(steps = steps.map(step => if isMeant(step) then change(step) else step))
 
-  /** The migration feed's message, sent at `now` */
   def toJson(now: Instant): ujson.Obj =
     ujson.Obj(
       F.STATE -> state.apiValue,
@@ -101,7 +82,7 @@ object MigrationStatus:
       F.RESUMED_FROM -> orNull(step.resumedFrom)(ujson.Num(_))
     )
 
-  // ujson would write a `Long` as a string
+  // ujson converts a Long to a string
   private def millis(time: Instant): ujson.Num = ujson.Num(time.toEpochMilli.toDouble)
 
   private def orNull[T](value: Option[T])(write: T => ujson.Value): ujson.Value = value.fold[ujson.Value](ujson.Null)(write)

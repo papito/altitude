@@ -1,5 +1,3 @@
-/* The Import history: a timeline of a Library's Imports */
-
 #importHistoryList h3 {
   margin: var(--space-7) 0 var(--space-4);
   color: var(--theme-neutral-3);
@@ -13,7 +11,6 @@
   margin-top: 0;
 }
 
-/* The timeline: a line down the left, set in by half a node so the nodes sit on it, and the Imports beside it */
 #importHistoryList .timeline {
   display: grid;
   gap: var(--space-7);
@@ -23,7 +20,6 @@
   list-style: none;
 }
 
-/* An Import, its node on the line beside the header's first line */
 #importHistoryList .import {
   position: relative;
   display: grid;
@@ -32,7 +28,6 @@
   padding-left: var(--space-7);
 }
 
-/* The node: a dot centered on the line, ringed by the page's color so the line stops short of it */
 #importHistoryList .import::before {
   content: "";
   position: absolute;
@@ -46,13 +41,11 @@
   box-sizing: content-box;
 }
 
-/* An Import in progress glows in the accent */
 #importHistoryList .import.in-progress::before {
   background-color: var(--theme-accent);
   box-shadow: 0 0 0 var(--space-2) hsl(from var(--theme-accent) h s l / 0.3);
 }
 
-/* The kind's icon and the title; who delivered it, when and where it went wrap under the title */
 #importHistoryList header {
   display: flex;
   flex-wrap: wrap;
@@ -81,7 +74,6 @@
   color: var(--error-color);
 }
 
-/* The control that shows an Import's files */
 #importHistoryList summary {
   width: fit-content;
   color: var(--theme-neutral-3);
@@ -89,7 +81,6 @@
   cursor: pointer;
 }
 
-/* Nothing was imported yet */
 #importHistoryList .empty {
   margin: 0;
   padding: var(--space-9);
@@ -99,7 +90,6 @@
   text-align: center;
 }
 
-/* How many Imports are shown, and the control for earlier ones; the Import files' count line shares it */
 #importHistory .shown {
   display: flex;
   flex-wrap: wrap;

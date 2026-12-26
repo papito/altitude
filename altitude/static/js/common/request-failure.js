@@ -16,7 +16,6 @@ export function reportRequestFailure(event) {
     reportFailure(requestFailureOf(event))
 }
 
-/** A failed htmx request, as `reportFailure` takes it */
 export function requestFailureOf(event) {
     return {
         status: getResponseStatus(event),
@@ -26,7 +25,6 @@ export function requestFailureOf(event) {
     }
 }
 
-/** `reportFailure` for a failed call of the HTTP client */
 export function reportHttpFailure(error) {
     const { status, headers, data } = error?.response ?? {}
     reportFailure({
@@ -37,10 +35,6 @@ export function reportHttpFailure(error) {
     })
 }
 
-/**
- * `reportHttpFailure` for a read the user did not ask for. One that got no answer (its time ran out, the
- * connection was lost) is only logged, as htmx leaves one unreported.
- */
 export function reportUnaskedReadFailure(error) {
     if (error?.response) {
         reportHttpFailure(error)
@@ -49,11 +43,6 @@ export function reportUnaskedReadFailure(error) {
     }
 }
 
-/**
- * Plain-text refusals and timeouts carry a message written for the user. The clients handle login
- * redirects on 401, so a snackbar is unnecessary. Any other failure shows a caller's `fallback`, or
- * plain words, and leaves its path and status to the console.
- */
 export function reportFailure({ status, contentType, text, path }, fallback) {
     if (isUnauthorized(status)) {
         return

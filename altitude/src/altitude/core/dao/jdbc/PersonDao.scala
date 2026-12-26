@@ -49,7 +49,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     )
 
   override def add(person: Person): Person =
-    // A Long on PostgreSQL; on SQLite an Integer until the label outgrows one
     val personSeqNum = getNextVal("person_label").asInstanceOf[Number].longValue
 
     val sql =
@@ -72,8 +71,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
       id,
       RequestContext.getRepository.persistedId,
       personName,
-      // An unnamed person's is the key of "Unknown 42": the reserved-name rule (PersonService.isReservedName) keeps every named
-      // person's key apart from it, and the label sequence makes it unique
       PersonService.nameKey(personName),
       SortKey.of(personName).bytes,
       isNamed
@@ -82,7 +79,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     addRecord(sql, sqlVals)
     person.copy(id = Some(id), name = Some(personName), isNamed = isNamed)
 
-  // The name in NFC, or "Unknown 42" etc
   protected def getPersonName(person: Person, sequenceNum: Long): String =
     if person.name.isDefined then PersonService.normalizedName(person.name.get)
     else s"${PersonService.UNKNOWN_NAME_PREFIX} $sequenceNum"
@@ -103,10 +99,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
   private def makePersonLookup(recs: List[Map[String, AnyRef]]): Map[String, Person] =
     recs.map(makeModel).map(p => p.persistedId -> p).toMap
 
-  /**
-   * One query for any buckets: the shared clauses, then an OR of the chosen buckets' own. Hidden takes precedence (Matched and
-   * Unmatched require `is_hidden = FALSE`), so the buckets are disjoint.
-   */
   def getInBuckets(buckets: Set[String]): List[Person] =
     val unknown = buckets -- C.PeopleBucket.ALL
     require(unknown.isEmpty, s"Unknown People bucket(s): ${unknown.mkString(", ")}")
@@ -139,7 +131,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
 
     recs.map(makeModel)
 
-  // A Long on PostgreSQL and an Int on SQLite, so it is read through `Number`
   private val TRIAGED_ASSETS = "triaged_assets"
 
   override def getTriagedAssetCounts: Map[String, Int] =
@@ -148,11 +139,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
       .map(rec => rec(FieldConst.Face.PERSON_ID).asInstanceOf[String] -> rec(TRIAGED_ASSETS).asInstanceOf[Number].intValue)
       .toMap
 
-  /**
-   * Exposed for the plan test. The flags are literals: SQLite uses the partial `asset_triage_*` indexes only for a matching
-   * predicate, which a flag bound as text is not. `is_pipeline_processed` is not filtered: an in-flight import's Faces are in
-   * `num_of_faces`, and its assets are triaged.
-   */
   def triagedAssetCountsStatement: (String, List[Any]) =
     val sql = s"""
       SELECT f.${FieldConst.Face.PERSON_ID}, COUNT(DISTINCT f.${FieldConst.Face.ASSET_ID}) AS $TRIAGED_ASSETS
@@ -165,7 +151,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     """
     (sql, List(RequestContext.getRepository.persistedId))
 
-  // By `person_01`
   override def getLiveByNameKey(nameKey: String): Option[Person] =
     val live = PersonDao.liveByNameKey(dialect, RequestContext.getRepository.persistedId, nameKey)
     Db.read(dialect)(_.run(live)).headOption.map(toModel)
@@ -173,7 +158,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
   override def lockName(nameKey: String): Unit =
     advisoryLock(s"person-name:${RequestContext.getRepository.persistedId}:$nameKey")
 
-  // By `person_03`, the partial index over the live people
   override def getAssignable: List[Person] =
     val sql = """SELECT *
                    FROM person
@@ -188,11 +172,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
 
   def restoreFacesForAssets(assetIds: Set[String]): Unit = addFacesOfAssets(assetIds, sign = "+")
 
-  /**
-   * Adds to (or with `-`, takes from) each person's face count the given assets they have a Face on; an asset with two of their
-   * Faces counts once. The people come from one uncorrelated read of the assets' Faces by the asset index, rather than testing
-   * every person. Another repository's asset counts for nobody.
-   */
   private def addFacesOfAssets(assetIds: Set[String], sign: String): Unit =
     val repositoryId = RequestContext.getRepository.persistedId
     val sql = s"""
@@ -208,7 +187,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     """
     updateByBySql(sql, List(repositoryId, idSet(assetIds), repositoryId, repositoryId, idSet(assetIds)))
 
-  // Locks on PostgreSQL only; SQLite's one write connection serializes the writers
   override def lockAssetPeople(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
 
@@ -231,7 +209,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
       .map(_(FieldConst.Face.PERSON_ID).asInstanceOf[String])
       .toSet
 
-  // The dead are locked too and left out afterwards, so a caller waits for whatever is changing them
   override def lockAndGetLive(personIds: Set[String]): Set[String] =
     if personIds.isEmpty then return Set.empty
 
@@ -267,11 +244,11 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
       .toSet
 
     if faceless.nonEmpty then
+      // PostgreSQL's cascade locks the pairs in no fixed order, so two deletes that share several can deadlock.
       lockDistinctPairs(faceless)
       updateByBySql(s"DELETE FROM person WHERE repository_id = ? AND id $inIdSet", List(repositoryId, idSet(faceless)))
     faceless
 
-  /** The cascade reaches the pairs in the order of the people deleted, so two deletes that share several could deadlock */
   private def lockDistinctPairs(personIds: Set[String]): Unit =
     val C = FieldConst.PersonDistinct
     val sql = s"""
@@ -284,14 +261,12 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(personIds), idSet(personIds))): Unit
 
-  // The people by `person_04`, the Faces of the assets by the index that leads with the asset, and each Person's best Face by
-  // `face_02`, whose order it is read in, so it stops at the first that can be one. The set is excluded through a subselect, which
-  // both engines look up by hash: tested directly, PostgreSQL goes through all of it for each Face once it has a plan for any set
-  // (10 s instead of 0.2 s for the covers of 5,000 people among 100,000 assets)
   override def coverMoves(assetIds: Set[String]): List[altitude.core.dao.PersonDao.MovedCover] =
     if assetIds.isEmpty then return Nil
 
     val cover = FieldConst.Person.COVER_FACE_ID
+    // Without the subselect in `NOT IN`, PostgreSQL's generic plan compares each Face with the whole set: 10 s instead of 0.2 s
+    // for the covers of 5,000 people among 100,000 assets.
     val sql = s"""
       SELECT person.${FieldConst.ID}, person.$cover,
              (SELECT face.${FieldConst.ID}
@@ -321,7 +296,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     val repositoryId = RequestContext.getRepository.persistedId
     batchBySql(sql, moves.map(move => List(move.givenFaceId.orNull, repositoryId, move.personId))): Unit
 
-  // Sorted as `person_distinct` requires; IDs are ASCII, so Scala and both engines agree
   private def pairOf(personId: String, otherId: String): List[String] =
     List(RequestContext.getRepository.persistedId) ++ List(personId, otherId).sorted
 
@@ -339,8 +313,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     val sql = s"DELETE FROM person_distinct WHERE ${FieldConst.REPO_ID} = ? AND ${C.PERSON_ID} = ? AND ${C.OTHER_PERSON_ID} = ?"
     updateByBySql(sql, pairOf(personId, otherId)) > 0
 
-  // One batch. Where a cover was set on a Face again after it was moved off it, and is moved off once more, the row keeps the one
-  // given last (`recoverable_cover_01`)
   override def keepMovedCovers(moved: List[altitude.core.dao.PersonDao.MovedCover]): Unit =
     val C = FieldConst.RecoverableCover
     val sql = s"""
@@ -351,7 +323,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     val repositoryId = RequestContext.getRepository.persistedId
     batchBySql(sql, moved.map(move => List(repositoryId, move.personId, move.faceId, move.givenFaceId.orNull))): Unit
 
-  // By `recoverable_cover_01`, each Face of the assets by the index that leads with the asset
   override def takeMovedCovers(assetIds: Set[String]): List[altitude.core.dao.PersonDao.MovedCover] =
     if assetIds.isEmpty then return Nil
 
@@ -377,7 +348,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
   override def coveredInTrash(): Set[String] =
     coveredWhere(s"a.${FieldConst.Asset.IS_RECYCLED} = TRUE AND a.${FieldConst.Asset.IS_PURGED} = FALSE")
 
-  // Each cover by `person_04`'s column, its Face and asset by their keys: a Library has as many covers as people
   private def coveredWhere(assetTest: String): Set[String] =
     val sql = s"""
       SELECT DISTINCT f.${FieldConst.Face.ASSET_ID}
@@ -395,10 +365,6 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
 
 object PersonDao:
 
-  /**
-   * The live person with that name key. The predicate is `person_01`'s, its flags bound as numbers: SQLite uses a partial index
-   * only when the query's terms imply its predicate, which a flag bound as text would not.
-   */
   def liveByNameKey(dialect: Dialect, repositoryId: String, nameKey: String): Select[PersonRow[Expr], PersonRow[Sc]] =
     import dialect.*
 

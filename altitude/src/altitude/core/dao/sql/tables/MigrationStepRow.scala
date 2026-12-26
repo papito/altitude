@@ -3,7 +3,6 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `migration_step` table: the Migration steps that have begun, by schema version and key */
 case class MigrationStepRow[T[_]](
     version: T[Int],
     key: T[String],

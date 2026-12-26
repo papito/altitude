@@ -3,11 +3,9 @@
 @import altitude.core.models.Stats
 @import play.twirl.api.Html
 
-@* The Backup page, an Admin's: what the backups are doing, the form, and the Backups in the saved directory. Those are read
-   after the page, as their drive may be slow or gone. *@
 @(stats: Stats, status: Html, form: Html)
 
-@* Whether the nav's mark is another than the status's. A `]` would end the filter that has it, hence the classes *@
+@* htmx ends a trigger filter at its first `]`, so an attribute selector in this one would break it *@
 @marksDiffer = @{ "document.querySelector('nav .attention')?.dataset.appAttention !== document.querySelector('#backupStatus .attention')?.dataset.appAttention" }
 
 <!DOCTYPE html>
@@ -28,14 +26,11 @@
     <main id="backup">
       <section>
         <h2>Status</h2>
-        @* Read again when it is out of date: after a save, after Back up now, a refusal included, as the schedule may have
-           started a backup, and when the nav has come with another mark *@
         <div id="backupStatus"
              hx-get="@Urls.Backup.status()"
              hx-trigger="SETTINGS_SAVED_EVENT from:body, htmx:after:request from:#backUpNow, htmx:after:settle[@marksDiffer] from:nav"
              hx-target="this"
              hx-swap="innerHTML">@status</div>
-        @* Outside what is read again while a backup runs, so that no read takes it away under a press or the focus *@
         <button type="button"
                 id="backUpNow"
                 class="action-button"
@@ -61,8 +56,6 @@
 
     @includes.html.html_common()
 
-    @* Reads the nav again when its mark differs from the status, as after a backup ends or the page is saved. It waits in a
-       hidden tab, and while the swap would close a menu or a dialog, or take the focus *@
     <div hx-get="@{Urls.withQuery(Urls.Nav.reload(), "current" -> Const.NavEntry.BACKUP)}"
          hx-trigger="every[document.visibilityState === 'visible' && @marksDiffer && !document.querySelector('nav .context-menu:popover-open, #searchPanel:popover-open, #popoverDialog:popover-open, nav :focus')] 1s"
          hx-target="nav"

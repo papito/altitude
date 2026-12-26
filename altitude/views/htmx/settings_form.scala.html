@@ -10,19 +10,12 @@
 @import altitude.core.service.PendingRestart
 @import altitude.core.util.Util
 
-@* The Settings form: of Defaults, or, given the Library's `overrides`, of Library overrides. `values` are the saved values,
-   or the submitted ones under a validation replacement; a Restart setting saved but not yet running carries `pending`. The
-   reset button fills a field with its entry of `defaults`; only Save writes. On Library overrides a row carries its saved
-   value, so the page sends only the fields edited and shows the reset button only on a row overridden or edited
-   (js/settings-page.js). `leavesTriage` is how many assets a save that turns Triage off sorts now, which the switch says while
-   it is unchecked. *@
 @(settings: List[SettingDef], values: Map[String, String], defaults: Map[String, String], errors: Map[String, String],
   pending: Map[String, PendingRestart], notes: Map[String, String], leavesTriage: Int, overrides: Option[Map[String, String]])
 
 @onOverridesPage = @{ overrides.isDefined }
 @systemWide = {<span class="system-wide">System-wide</span>}
 @isServer(setting: SettingDef) = @{ setting.scope == SettingScope.Server }
-@* A group whose every Setting is system-wide says so once, on its heading *@
 @allServer(group: SettingGroup) = @{ settings.filter(_.group == group).forall(isServer) }
 @overridden(setting: SettingDef) = @{ overrides.exists(_.contains(setting.name)) }
 @saved(setting: SettingDef) = @{ overrides.map(_.getOrElse(setting.name, defaults(setting.name))) }
@@ -36,7 +29,6 @@
       hx-post="@{ if (onOverridesPage) Urls.Settings.saveOverrides() else Urls.Settings.save() }"
       hx-trigger="submit"
       hx-json-enc>
-  @* As they are saved, also in a form that comes back with an error, where one just unchecked is still to be turned off *@
   @if(!onOverridesPage) {
   @includes.html.shows_flags(settings.map(_.name).filter(name => App.altitude.settings.defaults.value(name) == "true"))
   }
@@ -57,7 +49,6 @@
           case None => { <span class="unknown">unknown</span> }
         }
       </p>
-      @* The box outlives Save's swap; its count is the new answer's *@
       <label><input type="checkbox" id="onlyOverridden" hx-preserve> Show only overridden (@own.size)</label>
     </header>
 

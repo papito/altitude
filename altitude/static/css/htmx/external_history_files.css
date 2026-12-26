@@ -1,4 +1,3 @@
-/* Match the path lists in external_folder_dialog.css. */
 #externalHistory .files {
   display: grid;
   row-gap: var(--space-4);

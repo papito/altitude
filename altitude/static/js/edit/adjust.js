@@ -1,13 +1,3 @@
-/**
- * The Edit panel's changes to an Edit, as pure functions of the Edit and the upright original's size; DOM-free, so the
- * tests run it under Node. Each takes a normalized Edit and returns a new normalized one. A crop covering the whole
- * frame is stored as `null`, so such an Edit is the identity again.
- *
- * With `keepInside`, the crop's corners stay inside the image's outline in the frame: a crop never set by hand
- * (`cropFitted`) re-fits to the largest rectangle at its aspect as the geometry changes; one the user set shrinks
- * around its center only as much as it must. A quarter turn or a flip carries the crop and Straighten into the new
- * frame, so nothing else of the picture moves.
- */
 import {
     aspectRatio,
     clamp,
@@ -30,27 +20,20 @@ import {
     SECTIONS,
 } from "./recipe.js"
 
-// Steps per unit of a curve coordinate (3 decimals, `recipe.js`)
 const CURVE_STEPS = 1000
 
-/** A click nearer than this in x to a curve point takes that point instead of adding one */
 export const CURVE_ADD_DISTANCE = 0.02
 
-/** How far past the curve's box a point is dragged to be removed on release, in fractions of the box */
 export const CURVE_REMOVE_MARGIN = 0.12
 
-/** The Level tool's least line, in screen pixels: a shorter one is a click, which sets nothing */
 export const LEVEL_MIN_LENGTH = 12
 
-// A crop rounded outside the image's outline is moved in by this much of the frame on each side before it is rounded
-// again, so rounding never leaves a transparent sliver along a straightened edge
 const ROUNDING_INSET = 0.0001
 
 function frameOf(recipe, upright) {
     return frameSize(upright.width, upright.height, recipe)
 }
 
-/** The image's outline in the frame when the Edit keeps its crop inside, else null: no outline binds the crop */
 export function outlineIfKept(recipe, upright) {
     if (!recipe.keepInside) {
         return null
@@ -63,10 +46,6 @@ function isWholeFrame(rect) {
     return rect.x === 0 && rect.y === 0 && rect.w === 1 && rect.h === 1
 }
 
-/**
- * The crop rectangle as the Edit stores it: rounded as the server rounds it, moved in a hair when rounding took a
- * corner past the outline `quad`, and null when it is the whole frame
- */
 export function storedCrop(rect, quad = null) {
     let crop = normalizeCrop(rect)
     if (quad && !validRect(crop, quad)) {
@@ -84,7 +63,6 @@ export function cropRect(recipe) {
     return recipe.crop ?? WHOLE_FRAME
 }
 
-/** The crop kept true to the geometry: a fitted crop re-fits, centered; a set one shrinks only as it must */
 export function refit(recipe, upright) {
     const edit = normalize(recipe)
     const { width, height } = frameOf(edit, upright)
@@ -95,16 +73,11 @@ export function refit(recipe, upright) {
     return normalize({ ...edit, crop: storedCrop(rect, quad) })
 }
 
-/** A slider set to `value`; Straighten moves the image's outline, so it refits the crop */
 export function withSlider(recipe, key, value, upright) {
     const edit = normalize({ ...normalize(recipe), [key]: value })
     return key === "straighten" ? refit(edit, upright) : edit
 }
 
-/**
- * A slider drag as a function of the value reached, each applied to the Edit the drag started from, so a set crop that
- * shrank on the way grows back as the drag returns rather than shrinking step by step
- */
 export function sliderDrag(start, key, upright) {
     const edit = normalize(start)
     return (value) => withSlider(edit, key, value, upright)
@@ -114,16 +87,11 @@ export function withCurve(recipe, points) {
     return normalize({ ...normalize(recipe), curve: points })
 }
 
-/**
- * The aspect lock set to `aspect`: a fitted crop re-fits to it; a crop the user set takes its ratio around its own
- * center with its own area, kept inside; Free leaves a set crop as it is
- */
 export function withAspect(recipe, aspect, upright) {
     const edit = normalize({ ...normalize(recipe), aspect })
     return reshapedToAspect(edit, upright)
 }
 
-/** The crop reshaped to the lock's ratio */
 function reshapedToAspect(edit, upright) {
     if (edit.cropFitted) {
         return refit(edit, upright)
@@ -138,10 +106,6 @@ function reshapedToAspect(edit, upright) {
     return normalize({ ...edit, crop: storedCrop(rect, quad) })
 }
 
-/**
- * The lock's orientation swapped (X): the ratio turns portrait or landscape. With Free, a set crop's width and height
- * in pixels trade places around its center, kept inside.
- */
 export function swappedOrientation(recipe, upright) {
     const base = normalize(recipe)
     const { width, height } = frameOf(base, upright)
@@ -167,11 +131,6 @@ export function swappedOrientation(recipe, upright) {
     return normalize({ ...edit, crop: storedCrop(rect, quad) })
 }
 
-/**
- * A quarter turn of the image as shown, right (`direction` 1) or left (−1): the crop turns with the frame, Straighten
- * stays, and a set lock orientation flips. With one flip on, the mirror applies after the turn and reverses its sense,
- * so `rotate` steps the other way.
- */
 export function rotated(recipe, direction, upright) {
     const edit = normalize(recipe)
     const oneFlip = edit.flipH !== edit.flipV
@@ -194,10 +153,6 @@ export function rotated(recipe, direction, upright) {
     )
 }
 
-/**
- * The edited image mirrored as it is shown, left to right (`axis` "h") or top to bottom ("v"): the crop mirrors with it,
- * and Straighten changes sign
- */
 export function flipped(recipe, axis, upright) {
     const edit = normalize(recipe)
     const c = edit.crop
@@ -214,12 +169,10 @@ export function flipped(recipe, axis, upright) {
     return refit({ ...edit, ...changes, straighten: -edit.straighten }, upright)
 }
 
-/** "Keep the crop inside the image" switched: on, the crop is brought inside */
 export function withKeepInside(recipe, keepInside, upright) {
     return refit({ ...normalize(recipe), keepInside }, upright)
 }
 
-/** A crop the user set (the Crop tool): no longer fitted, as the Edit stores it */
 export function withCrop(recipe, rect, upright) {
     const edit = normalize(recipe)
     return normalize({
@@ -229,7 +182,6 @@ export function withCrop(recipe, rect, upright) {
     })
 }
 
-/** A section back to its defaults; `keepInside` stays, being a preference rather than a change of the picture */
 export function resetSection(recipe, sectionId, upright) {
     const edit = normalize(recipe)
     const base = defaults()
@@ -242,7 +194,6 @@ export function resetSection(recipe, sectionId, upright) {
     return sectionId === "cropRotate" ? refit(reset, upright) : normalize(reset)
 }
 
-/** Every section back to its defaults, `keepInside` as it was */
 export function resetAll(recipe, upright) {
     return SECTIONS.reduce(
         (edit, section) => resetSection(edit, section.id, upright),
@@ -250,10 +201,6 @@ export function resetAll(recipe, upright) {
     )
 }
 
-/**
- * The Straighten that makes a line drawn over the shown frame (the Level tool) level or plumb, whichever it is nearer:
- * `dx`, `dy` the line's run in screen pixels, y down. Null for a line shorter than `LEVEL_MIN_LENGTH`.
- */
 export function levelStraighten(straighten, dx, dy) {
     if (Math.hypot(dx, dy) < LEVEL_MIN_LENGTH) {
         return null
@@ -270,10 +217,6 @@ export function levelStraighten(straighten, dx, dy) {
     return clamp(straighten - angle, -45, 45)
 }
 
-/**
- * The Straighten a drag around the crop's center sets: the one at its start turned by the change of the pointer's
- * angle around the center (both in screen pixels, y down, so clockwise is positive), within the slider's range
- */
 export function draggedStraighten(startStraighten, center, from, to) {
     const before = Math.atan2(from.y - center.y, from.x - center.x)
     const after = Math.atan2(to.y - center.y, to.x - center.x)
@@ -290,10 +233,6 @@ function curveRounded(value) {
     return Math.round(value * CURVE_STEPS) / CURVE_STEPS
 }
 
-/**
- * A point added to the curve at (x, y), in [0, 1]: the curve with it in x order and its index, or null when the curve
- * holds its most points or a point lies within `CURVE_ADD_DISTANCE` in x (a click there takes that point instead)
- */
 export function addCurvePoint(curve, x, y) {
     const px = curveRounded(clamp(x))
     const py = curveRounded(clamp(y))
@@ -309,10 +248,6 @@ export function addCurvePoint(curve, x, y) {
     return { curve: points, index: points.findIndex(([cx]) => cx === px) }
 }
 
-/**
- * The curve with its point `index` dragged to (x, y): kept in its order, at least `MIN_CURVE_SPACING` from each
- * neighbor in x, in [0, 1] and on the curve's steps; the first and the last point keep their x
- */
 export function moveCurvePoint(curve, index, x, y) {
     const last = curve.length - 1
     const points = curve.map((p) => [...p])
@@ -326,21 +261,18 @@ export function moveCurvePoint(curve, index, x, y) {
     return points
 }
 
-/** Whether the point `index` may be removed: an inner point, while the curve keeps at least its fewest points */
 export function isRemovableCurvePoint(curve, index) {
     return (
         index > 0 && index < curve.length - 1 && curve.length > MIN_CURVE_POINTS
     )
 }
 
-/** The curve without its point `index`, when it may be removed */
 export function removeCurvePoint(curve, index) {
     return isRemovableCurvePoint(curve, index)
         ? curve.filter((_, i) => i !== index).map((p) => [...p])
         : curve.map((p) => [...p])
 }
 
-/** Whether (x, y), in fractions of the curve's box, lies far enough past it that a point dragged there goes */
 export function isOffCurveBox(x, y) {
     return (
         x < -CURVE_REMOVE_MARGIN ||
@@ -350,7 +282,6 @@ export function isOffCurveBox(x, y) {
     )
 }
 
-/** An aspect chip's label, "Original", "Free", "3:2" or "2:3", by the lock's orientation */
 export function aspectLabel(aspect, portrait) {
     if (aspect === "original") {
         return "Original"

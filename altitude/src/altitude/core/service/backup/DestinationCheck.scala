@@ -19,49 +19,35 @@ import altitude.core.service.scan.PathRules
 import altitude.core.service.scan.RealPaths
 
 object DestinationCheck:
-  /** `error` is why the directory is refused, and `inUse` the directories that it was compared with */
   final case class Checked(inUse: List[PathRules.InUse], error: Option[String])
 
-  /** A Backup in a destination, with no manifest if that is damaged or cannot be read */
   final case class Listed(backup: Backup, manifest: Option[Backup.Manifest])
 
-  /**
-   * The complete Backups in a destination, the latest first, and whether it is on the device that the Data directory is on. Two
-   * devices may still be parts of one disk, which nothing here can tell.
-   */
   final case class Listing(backups: List[Listed] = Nil, isOnDataDevice: Boolean = false)
 
-/**
- * Asks a directory whether the Backups can go there. A drive that does not answer is waited for no longer than `limit`, and has
- * an error of its own.
- */
 class DestinationCheck(app: Altitude, limit: FiniteDuration, realPaths: => RealPaths):
   import DestinationCheck.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val E = Const.Msg.Err
 
-  // Whoever asks one of these about a directory while it is being asked shares that answer, so each has one question
   private val checks = DirectoryCalls[Try[Checked]]("backup-destination-checks", limit)
   private val claims = DirectoryCalls[Try[Either[String, Boolean]]]("backup-destination-claims", limit)
   private val releases = DirectoryCalls[Unit]("backup-destination-releases", limit)
   private val lists = DirectoryCalls[Either[String, Listing]]("backup-destination-lists", limit)
 
-  /** Why the Backups of the server `serverId` cannot go to the directory, if anything. Writes nothing. */
   def check(destination: Path, serverId: String, inUse: List[PathRules.InUse]): Checked =
     checks
       .to(destination)(_ => Try(Checked(inUse, refusal(destination, serverId, inUse))))
       .result
       .fold(Checked(inUse, Some(E.BACKUP_PATH_NO_ANSWER)))(_.get)
 
-  /** Has the marker name the server, and answers whether there was none before, or why it cannot */
   def claim(destination: Path, serverId: String): Either[String, Boolean] =
     claims
       .to(destination)(_ => Try(marking(BackupMarker.write(destination, serverId))))
       .result
       .fold(Left(E.BACKUP_PATH_NO_ANSWER))(_.get)
 
-  /** Deletes the marker that a [[claim]] wrote. Never throws. */
   def release(destination: Path): Unit =
     releases
       .to(destination) {
@@ -71,7 +57,6 @@ class DestinationCheck(app: Altitude, limit: FiniteDuration, realPaths: => RealP
       }
       .result: Unit
 
-  /** What is in the directory, or why it cannot be listed. The limit is for each Backup, not for all. */
   def backupsIn(destination: Path): Either[String, Listing] =
     lists
       .to(destination) {

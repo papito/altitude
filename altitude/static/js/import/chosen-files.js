@@ -1,14 +1,5 @@
-/**
- * The files an Import page upload section sends, chosen in its picker or dropped, each with its folder
- * path. Empty files and names imports ignore are left out (the server's `IgnoredFiles`, enforced again
- * on upload); an ignored directory takes everything in it. The one folder chosen, or dropped alone, is
- * taken whatever its name: like a Watch folder's directory, its name is no part of the sent paths.
- */
-
-// The server's path separator (`RelPath`)
 const SEPARATOR = "/"
 
-/** `ignored` holds names, prefixes and suffixes in lower case */
 export function ignoresName(ignored, name) {
     const folded = name.toLowerCase()
 
@@ -35,7 +26,6 @@ function picked(files, topFolders) {
     }
 }
 
-/** A folder picker's paths start with the chosen folder's name, which is exempt from the ignored names */
 export function filesOfInput(inputEl, ignored) {
     const below = inputEl.webkitdirectory ? 1 : 0
     const files = [...inputEl.files]
@@ -57,11 +47,11 @@ function readFile(entry) {
     return new Promise((resolve, reject) => entry.file(resolve, reject))
 }
 
-/** `readEntries` hands entries over in batches, until one comes back empty */
 async function childrenOf(directoryEntry) {
     const reader = directoryEntry.createReader()
     const children = []
 
+    // One readEntries() call may return only part of a large folder
     for (;;) {
         const batch = await new Promise((resolve, reject) =>
             reader.readEntries(resolve, reject),
@@ -73,7 +63,6 @@ async function childrenOf(directoryEntry) {
     }
 }
 
-/** Collects the files at and below `entry`; its own name is not checked, and an unreadable file is skipped */
 async function walk(entry, parents, ignored, files) {
     const path = [...parents, entry.name]
 
@@ -95,7 +84,7 @@ async function walk(entry, parents, ignored, files) {
     }
 }
 
-/** Must run while `drop` is being handled: the items are gone once the handler returns */
+/** Call before the `drop` handler returns or awaits: `items` is empty after */
 export function entriesOfDrop(dataTransfer) {
     return [...dataTransfer.items]
         .filter((item) => item.kind === "file")
@@ -103,10 +92,6 @@ export function entriesOfDrop(dataTransfer) {
         .filter(Boolean)
 }
 
-/**
- * A folder dropped alone is taken whatever its name, like the folder picker's; of several dropped
- * items, each is checked against the ignored names.
- */
 export async function filesOfEntries(entries, ignored) {
     const files = []
     const isOneFolder = entries.length === 1 && entries[0].isDirectory
@@ -124,12 +109,6 @@ export async function filesOfEntries(entries, ignored) {
     )
 }
 
-/**
- * The Import's name and each file's sent path. File upload sends bare names and names no Import. Folder
- * upload sends tree paths: a single top folder names the Import and is cut from the paths; several
- * items keep their folders in the paths and name the Import by the folder count; loose files name
- * nothing.
- */
 export function uploadOf(kind, { files, folder, folders }) {
     if (kind === "file") {
         return {

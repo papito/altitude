@@ -23,11 +23,7 @@ import altitude.core.util.JsonCodec
 import altitude.core.util.Util
 
 object ExternalHistoryDao:
-  /**
-   * How many files one statement stores. They are one JSON value to it, and PostgreSQL takes none of over 256 MB, which the files
-   * of an External folder with a million assets are: the purge that lists them would fail each time. This many stay under it
-   * though each has the longest path there is (`Const.ScannedDirectory.MAX_PATH_BYTES`).
-   */
+  // The files are bound as one JSON value, and PostgreSQL refuses one of over 256 MB.
   private val FILES_PER_STATEMENT = 50_000
 
 abstract class ExternalHistoryDao(override val config: Config)
@@ -42,7 +38,6 @@ abstract class ExternalHistoryDao(override val config: Config)
   private val H = FieldConst.ExternalHistory
   private val E = FieldConst.ExternalFolder
 
-  // The files of the entries, which are written through this DAO alone
   private val FILES = "external_history_file"
   private val F = FieldConst.ExternalHistoryFile
 
@@ -51,7 +46,6 @@ abstract class ExternalHistoryDao(override val config: Config)
   private def reasonOf(code: Option[String], params: Option[String]): Option[ExternalHistoryReason] =
     code.map(ExternalHistoryReason(_, getJsonFromColumn(params.orNull)))
 
-  // NULL where there are no parameters, as most files have none: an empty object in every row would weigh on a large removal
   private def paramsOf(reason: Option[ExternalHistoryReason]): String =
     reason.map(_.params).filter(_.value.nonEmpty).map(ujson.write(_)).orNull
 
@@ -91,7 +85,6 @@ abstract class ExternalHistoryDao(override val config: Config)
     """
 
     val id = entry.id.getOrElse(BaseDao.genId)
-    // Bound to the microsecond rather than left to the engine default, as the history is listed and pruned by it
     val createdAt = entry.createdAt.fold(Util.utcNow)(_.atOffset(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS))
 
     addRecord(
@@ -112,15 +105,12 @@ abstract class ExternalHistoryDao(override val config: Config)
     )
     entry.copy(id = Some(id), createdAt = Some(toLocalDateTime(createdAt)))
 
-  // The names of the External folders' top folders and their paths, as `e` and `f`
   private val ofFolders = s"""
         FROM external_folder e
         JOIN folder f ON f.${FieldConst.REPO_ID} = e.${FieldConst.REPO_ID} AND f.${FieldConst.ID} = e.${E.FOLDER_ID}
   """
 
-  // What an entry is written with, as the columns of `INSERT … SELECT` from [[ofFolders]]: its ID and its External folder's Library,
-  // ID, name and path from there, then the rest bound. The binds are cast, as PostgreSQL types a placeholder of a SELECT list by
-  // itself, not by the column it goes into
+  // Without the casts, PostgreSQL types a placeholder in a SELECT list by itself, not by the column that it goes into.
   private def entrySelected(id: String): String = s"""
       INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${H.EXTERNAL_FOLDER_ID}, ${H.NAME}, ${H.PATH}, ${H.KIND},
                               ${H.ACTOR}, ${H.REASON}, ${H.PARAMS}, ${H.ASSETS}, ${FieldConst.CREATED_AT})
@@ -159,10 +149,6 @@ abstract class ExternalHistoryDao(override val config: Config)
     Option
       .when(updateByBySql(sql, id :: entryValues(kind, actor, reason, assets) ::: List(repositoryId, externalFolderId)) > 0)(id)
 
-  // Across Libraries, by the account, as the pause of its External folders writes them: the change of an account is no Library's.
-  // It locks the rows it records as the pause's write would, and decides on each as its lock finds it, so an edit, a pause or a
-  // resume of an Admin's that commits meanwhile is seen, and the entry is of what the pause then writes. In no order, as the pause
-  // writes them, which is safe as account writes take turns (**Lock order**)
   override def addPausedFor(
       accountId: String,
       statusReason: String,
@@ -179,7 +165,6 @@ abstract class ExternalHistoryDao(override val config: Config)
     val values = entryValues(ExternalHistoryKind.Paused, actor, Some(reason), assets = None)
     updateByBySql(sql, values ::: List(accountId, nativeBool(false), statusReason))
 
-  // As few statements as their size allows, as a removal of 100,000 assets lists 100,000 files under the tree's turn
   override def addFiles(files: Seq[ExternalHistoryFile]): Unit =
     files.grouped(ExternalHistoryDao.FILES_PER_STATEMENT).foreach(addGroup)
 
@@ -205,7 +190,6 @@ abstract class ExternalHistoryDao(override val config: Config)
     }
     addRecord(sql, List(repositoryId, nativeUtcTimestamp(Util.utcNow), jsonRowsBind(rows)))
 
-  // A file as a read of the files answers it, from columns named with `prefix` before each of the file's own names
   private def fileOf(rec: Map[String, AnyRef], prefix: String = ""): ExternalHistoryFile =
     def text(field: String): Option[String] = Option(rec(prefix + field)).map(_.toString)
 
@@ -218,15 +202,6 @@ abstract class ExternalHistoryDao(override val config: Config)
       createdAt = getDateTimeField(rec.get(prefix + FieldConst.CREATED_AT))
     )
 
-  /**
-   * The statement of [[page]] and [[through]]: the entries that the filter keeps, of an External folder by `external_history_02`,
-   * of a Library by `external_history_01`, read backwards in the order of the index from the newest or from before `before`, down
-   * to `through` where one is given, that entry included, and stopping at `limit` where one is given. Each end of the read is
-   * bound once, on the bare columns, by the tighter of the range's day there and the entry that ends the read there: SQLite seeks
-   * by one bound at each end of a column and tests any other on every row it reads, so with both a page could be read from the
-   * range's last day down, through every page before it. The kinds are tested on the rows it reads. A filter of every kind on any
-   * day adds nothing to the scope.
-   */
   def entriesStatement(
       filter: ExternalHistoryFilter,
       before: Option[ExternalHistoryPage.Before],
@@ -238,7 +213,7 @@ abstract class ExternalHistoryDao(override val config: Config)
     def ofDay(op: String, at: OffsetDateTime) = s"${FieldConst.CREATED_AT} $op ?" -> List(nativeUtcTimestamp(at))
 
     val (firstBegins, afterLastBegins) = filter.days.map(_.boundsIn(ZoneId.systemDefault)).getOrElse((None, None))
-    // The cursor where it is before the day after the range, and the entry where it is not before the range's first day
+    // SQLite seeks by one bound at each end and tests any other on every row it reads, so only the tighter one is bound.
     val upper = before.filter(last => afterLastBegins.forall(instant(last.createdAt).isBefore)) match
       case Some(last) => Some(ofEntry("<", last.createdAt, last.entryId))
       case None => afterLastBegins.map(ofDay("<", _))
@@ -267,14 +242,10 @@ abstract class ExternalHistoryDao(override val config: Config)
     val (sql, values) = entriesStatement(filter, before, through = None, Some(limit))
     manyBySqlQuery(sql, values).map(makeModel)
 
-  // Two statements: the entry by its key, then the read down to its time and ID, bound as values, so that the statement can keep the
-  // tighter of them and the range's first day, which it could not compare with a subquery's
   override def through(filter: ExternalHistoryFilter, entryId: String): List[ExternalHistoryEntry] =
     val (sql, values) = entriesStatement(filter, before = None, Some(getById(entryId)), limit = None)
     manyBySqlQuery(sql, values).map(makeModel)
 
-  // By `external_history_02`, read backwards from the newest, as [[page]] reads, to the first of the kind: a deleted External
-  // folder, whose last deletion is asked for, has few entries after it
   override def lastOf(externalFolderId: String, kind: ExternalHistoryKind): Option[String] =
     val sql = s"""
       SELECT ${FieldConst.ID}
@@ -287,7 +258,6 @@ abstract class ExternalHistoryDao(override val config: Config)
     """
     manyBySqlQuery(sql, List(externalFolderId, repositoryId, kind.dbValue)).headOption.map(_(FieldConst.ID).toString)
 
-  /** The statement of [[countsOf]]: the files of the entries alone, by `external_history_file_01` */
   def countsStatement(entryIds: Set[String]): (String, List[Any]) =
     val sql = s"""
       SELECT ${F.ENTRY_ID}, ${F.REASON}, COUNT(*) AS files
@@ -308,10 +278,6 @@ abstract class ExternalHistoryDao(override val config: Config)
       .mapValues(_.toMap)
       .toMap
 
-  /**
-   * The statement of [[filesOf]]: by `external_history_file_01`, from the entry's first file or from the one after `after`, in
-   * the order of the index, so it stops at `limit`. The paths compare in byte order, as the column's collation has them
-   */
   def filesStatement(entryId: String, after: Option[(String, String)], limit: Int): (String, List[Any]) =
     val sql = s"""
       SELECT *
@@ -328,7 +294,6 @@ abstract class ExternalHistoryDao(override val config: Config)
     val (sql, values) = filesStatement(entryId, after, limit)
     manyBySqlQuery(sql, values).map(fileOf(_))
 
-  // By `external_history_file_01`, and each place by its key
   override def recoverableFilesOf(entryId: String): List[ExternalHistoryFile] =
     val R = FieldConst.RecoverableAsset
     val sql = s"""
@@ -342,10 +307,8 @@ abstract class ExternalHistoryDao(override val config: Config)
     """
     manyBySqlQuery(sql, List(entryId, repositoryId)).map(fileOf(_))
 
-  // The columns of a file under names of their own, beside those of its entry
   private val NAMED = "file_"
 
-  /** The statement of [[naming]]: the files by `external_history_file_02`, each with its entry by its key */
   def namingStatement(assetIds: Set[String], besides: String): (String, List[Any]) =
     val columns = List(FieldConst.ID, F.ENTRY_ID, F.REL_PATH, F.ASSET_ID, F.REASON, F.PARAMS, FieldConst.CREATED_AT)
     val sql = s"""
@@ -366,12 +329,6 @@ abstract class ExternalHistoryDao(override val config: Config)
     val (sql, values) = namingStatement(assetIds, besides)
     manyBySqlQuery(sql, values).map(rec => (fileOf(rec, NAMED), makeModel(rec)))
 
-  // The entries old enough, by `external_history_01`, but each where a file of it is of a Recoverable asset (by
-  // `external_history_file_01`, then the asset's row of `recoverable_asset` by its key) or, for a deletion, where its External
-  // folder has one (by `recoverable_asset_01`). The files go by the cascade. It locks the entries in the order of its scan, not in
-  // ID order first as a delete of several rows should (**Lock order**): nothing else locks an entry so old, as the one writer that
-  // adds to an entry written before, the returns of a scan, adds to the entry that the scan opened, and two prunes never run at
-  // once, the one at the start coming before the daily job's first
   override def prune(before: OffsetDateTime): Int =
     val R = FieldConst.RecoverableAsset
     val sql = s"""

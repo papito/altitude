@@ -25,23 +25,9 @@ import altitude.core.pipeline.flows.SettleRefreshFlow
 import altitude.core.pipeline.flows.StripBinaryDataFlow
 import altitude.core.pipeline.sinks.AssetErrorLoggingSink
 
-/**
- * Refreshes the External assets whose originals were rewritten: the stages of the import pipeline that read the file, over the
- * file where it is, and then one transaction that has the asset be what they made of it (`ExternalAssetService.completeRefresh`).
- * No stage before that writes anything of the asset, so a refresh that is dropped, or that a stop cuts off, leaves it as it was,
- * and none of the stages that undo an import is here. The import dispatcher's threads bound it and every import together.
- *
- * A refresh is no file of an Import. One that a stop cuts off is offered again by the first scan after the next start, since the
- * External folder remembers the file as one that changed until its refresh is complete.
- */
 class RefreshPipelineService(app: Altitude):
   implicit val system: ActorSystem[AltitudeActorSystem.Command] = app.actorSystem
 
-  /**
-   * Keyed by External folder ID (**A refresh**, `docs/progress.md`). Whoever calls `addToQueue` calls `taken` first, and `lost`
-   * if the queue refuses the asset; `SettleRefreshFlow` settles each one queued. Lazy: `app.service` cannot be read while it is
-   * being built.
-   */
   lazy val tally: QueueTally = QueueTally(app.service.progress, TaskClass.ExternalFolder, TaskPhase.Refreshing)
 
   private val flow: Flow[TDataAssetWithContext, TAssetOrInvalidWithContext, NotUsed] = Flow[TDataAssetWithContext]
@@ -67,7 +53,6 @@ class RefreshPipelineService(app: Altitude):
     whenFailed = () => tally.failAll()
   )
 
-  /** Offers an asset with its file, and the refresh it is to have (`AssetWithData.refresh`), waiting while the queue is full */
   def addToQueue(asset: TDataAssetWithContext): Future[Unit] = queue.offer(asset)
 
   def shutdown(): Unit = queue.shutdown()

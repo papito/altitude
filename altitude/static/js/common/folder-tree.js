@@ -23,12 +23,9 @@ import { showFolderPaths } from "../search-results/folder-paths.js"
 import { openSearchPanel } from "../search-results/search-panel.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
-// ─── public ─────────────────────────────────────────────────────────────────
-
 let _reloadSeq = 0
 let _latestReload = null
 
-/** A superseded reload settles with its replacement so callers can act on the current rows. */
 export async function reloadFolderTree(repoId) {
     if (!document.getElementById("rootFolderList")) return
 
@@ -42,7 +39,6 @@ async function _reload(repoId, seq) {
     try {
         const response = await _fetchTree(repoId)
         if (seq !== _reloadSeq) return _latestReload
-        // A later count refresh already displayed a newer tree.
         if (_countsOnShow > countsSeqAtStart) return
 
         _noteTree(response.data)
@@ -60,13 +56,8 @@ async function _reload(repoId, seq) {
 
 let _countsSeq = 0
 let _latestCounts = null
-// Sequence of the displayed count refresh. Older reloads must leave it in place.
 let _countsOnShow = 0
 
-/**
- * Rebuild only if the structure changed or the old rows are gone. A superseded refresh settles with
- * its replacement so callers can act on the current tree. Nothing is asked with Folders off.
- */
 export async function refreshFolderCounts(repoId, { isUnasked = false } = {}) {
     if (!context.hasFeature(Const.features.folders)) return
 
@@ -93,7 +84,6 @@ async function _refreshCounts(repoId, seq, isUnasked) {
         _countsOnShow = seq
         _noteTree(response.data)
 
-        // Once the folders tab has opened, keep polling for the grid even while another tab is active.
         if (!document.getElementById("rootFolderList")) {
             if (_followedRepoId) _follow(repoId, response.data)
             return
@@ -121,7 +111,6 @@ async function _refreshCounts(repoId, seq, isUnasked) {
     }
 }
 
-// A failed read must reschedule polling because it never reached _follow.
 function _followAfterFailure(error) {
     if (isUnauthorized(error.response?.status)) {
         _follower.stop()
@@ -138,7 +127,6 @@ function _noteTree(tree) {
     searchOnceFilled(tree)
 }
 
-/** IDs of folders that belonged to an External folder in the latest tree, including descendants. */
 export function externalFolderIds() {
     return _externalFolderIds
 }
@@ -173,7 +161,6 @@ function _isInUse() {
     )
 }
 
-// Restoring focus and replacing the rows can both move the scroll position.
 function _keepingScroll(render) {
     const scrollerEl = document.getElementById("explorerPanelContent")
     const top = scrollerEl?.scrollTop
@@ -185,17 +172,13 @@ function _keepingScroll(render) {
     }
 }
 
-// Refresh a stale empty count so Search here and Export become available when the results contain assets.
 export async function recountIfEmpty(repoId, folderId) {
-    // An in-flight reload may already update the count.
     await _latestReload
     if (_isEmpty(folderId)) await refreshFolderCounts(repoId)
 }
 
-// Background polling waits for reads requested by a user action.
 let _askedReads = 0
 
-// Reloads and count refreshes must use the same triage scope.
 async function _fetchTree(repoId, { isUnasked = false } = {}) {
     const asked = isUnasked ? 0 : 1
     _askedReads += asked
@@ -218,7 +201,6 @@ function _renderTree(treeData, repoId) {
 
     _renderedShape = shapeOf(treeData)
 
-    // Focus and expansion can change during the fetch, including when a dialog closes.
     const expandedIds = _getExpandedFolderIds()
     const refocus = keepFocusWithin(container)
 
@@ -226,12 +208,10 @@ function _renderTree(treeData, repoId) {
     container.appendChild(_renderRootNode(treeData, repoId))
     _ensureAddControl(treeData, repoId)
 
-    // Alpine initializes these nodes itself. An explicit initTree would bind its listeners twice.
     if (window.htmx) {
         htmx.process(container)
     }
 
-    // The fragment hydrator ran before these triggers existed.
     bindSearchTriggers(container)
 
     _restoreExpandedState(expandedIds)
@@ -246,7 +226,6 @@ function _patchAssetCounts(folder) {
     if (!folderEl) return false
 
     folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
-    // The root's row shows no count
     if (!folder.isRoot) {
         setAssetCount(
             document.getElementById(`folder-count-${folder.id}`),
@@ -257,7 +236,6 @@ function _patchAssetCounts(folder) {
     return folder.children.every(_patchAssetCounts)
 }
 
-// The controls live outside the rows and survive rebuilds.
 function _ensureAddControl(rootFolder, repoId) {
     const hostEl = document.getElementById("folderActions")
     if (!hostEl || hostEl.childElementCount > 0) return
@@ -292,17 +270,12 @@ function _ensureAddControl(rootFolder, repoId) {
     }
 }
 
-// ─── snapshot helpers ────────────────────────────────────────────────────────
-
-// Folders that were open when a change left them no subfolders, took them away or put them under a closed one. An Undo can
-// bring them back
 let _heldExpandedIds = new Set()
 
 function _getExpandedFolderIds() {
     const ids = new Set(_heldExpandedIds)
     _heldExpandedIds.forEach((id) => {
         const folder = Folder.find(id)
-        // The user has seen it since, and left it as it is
         if (folder?.isBranch() && folder.parent().isExpanded()) {
             ids.delete(id)
         }
@@ -315,14 +288,12 @@ function _getExpandedFolderIds() {
     return ids
 }
 
-// The controls and child containers also carry the folder ID.
 function _getFolderNodes() {
     return document.querySelectorAll(
         `#rootFolderList .folder[${Const.attributes.folderId}]`,
     )
 }
 
-// Visit parents first so a moved branch cannot reopen below a closed parent.
 function _restoreExpandedState(expandedIds) {
     _getFolderNodes().forEach((el) => {
         if (!expandedIds.has(el.dataset.folderId)) return
@@ -338,8 +309,6 @@ function _restoreExpandedState(expandedIds) {
     _heldExpandedIds = expandedIds
 }
 
-// ─── DOM builders ────────────────────────────────────────────────────────────
-
 function _renderRootNode(folder, repoId) {
     const folderEl = document.createElement("div")
     folderEl.classList.add("folder", "root")
@@ -347,7 +316,6 @@ function _renderRootNode(folder, repoId) {
     folderEl.setAttribute(Const.attributes.numOfChildren, folder.numOfChildren)
     folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
     folderEl.setAttribute(Const.attributes.folderId, folder.id)
-    // No parent attribute: the model walks parents until there is none
     folderEl.setAttribute(Const.attributes.isRoot, "true")
     folderEl.setAttribute(Const.attributes.expanded, "true")
 
@@ -378,7 +346,6 @@ function _buildRootControls(folder, repoId) {
     return controlsEl
 }
 
-/** Root children start at depth 1. Descendants inherit the External folder status of the top row. */
 function _renderFolderNode(folder, repoId, depth, externalStatus) {
     const folderEl = document.createElement("div")
     folderEl.classList.add("folder")
@@ -418,7 +385,6 @@ function _buildFolderControls(folder, repoId) {
 
     const menuCtrlEl = _buildMenuCtrl(folder, repoId, folder.name)
 
-    // Dotted guide from the ⋯ button to the icon; its width is the row's indent
     const traceEl = document.createElement("span")
     traceEl.className = "trace"
 
@@ -433,7 +399,6 @@ function _buildFolderControls(folder, repoId) {
     return controlsEl
 }
 
-// Preserve these IDs across rebuilds for focus restoration, dialog anchors, and icon updates.
 function _buildFolderIconCtrl(folder) {
     const isBranch = folder.numOfChildren > 0
 
@@ -463,11 +428,9 @@ function _buildFolderIconCtrl(folder) {
     return ctrlEl
 }
 
-/**
- * A double click sends both clicks first. Toggle on the first and ignore the second so the double
- * click can use the initial state. Keyboard clicks have detail 0 and toggle without a double click.
- */
 function _bindBranchGestures(ctrlEl, folderId) {
+    // Browsers send both clicks before `dblclick`, and the first has already
+    // toggled the folder by then
     let startedExpanded = null
 
     ctrlEl.addEventListener("click", (event) => {
@@ -523,7 +486,6 @@ function _makeSearchTrigger(el, folderId) {
     el.setAttribute("data-app-search-folder-id", folderId)
 }
 
-// Keep the trigger ID stable because folder dialogs return focus to it.
 function _buildMenuCtrl(folder, repoId, folderName) {
     const searchHere = {
         label: "Search here",
@@ -533,7 +495,6 @@ function _buildMenuCtrl(folder, repoId, folderName) {
     const exportAll = {
         label: "Export",
         run: () => _requestExport(folder.id),
-        // The root's count leaves out the triaged assets that are in no folder, which its Export takes
         isDisabled: () =>
             _isEmpty(folder.id) &&
             !(folder.isRoot && context.triagedVals().triaged),
@@ -564,12 +525,10 @@ function _buildMenuCtrl(folder, repoId, folderName) {
     })
 }
 
-// An open menu can outlive the tree that supplied its count.
 function _isEmpty(folderId) {
     return Folder.find(folderId)?.isEmpty() ?? false
 }
 
-/** Unlike the Selection's Export dialog, this one stays open when the results change: it does not depend on them. */
 function _requestExport(folderId) {
     closeOpenContextMenu({ reason: "option picked", returnFocus: true })
     postForBatchOpDialog(Const.batchOps.export, {
@@ -589,7 +548,6 @@ function _folderActions(folder) {
         {
             label: "Add folder",
             dialog: "add-folder",
-            // The dialog carries the view to its add: a folder added in Triage is a Triaged folder
             vals: { parentId: folder.id, ...context.viewVals() },
         },
     ]
@@ -600,7 +558,6 @@ function _folderActions(folder) {
             dialog: "rename-folder",
             vals: { id: folder.id },
         })
-        // Deleting a nonempty folder also recycles its assets, including those in descendants.
         actions.push({
             label: "Delete",
             dialog: "delete-folder",
@@ -614,7 +571,6 @@ function _folderActions(folder) {
     return actions
 }
 
-// The root can open history for deleted External folders even when no External folder rows remain.
 function _libraryHistoryAction(folder, repoId) {
     if (!folder.isRoot || !context.isAdmin()) {
         return []
@@ -659,7 +615,6 @@ function _externalFolderActions(folder, repoId) {
     ]
 }
 
-/** Answered as the scan starts; the rows follow it */
 async function _scanNow(repoId, vals) {
     closeOpenContextMenu({ reason: "option picked", returnFocus: true })
     try {

@@ -3,37 +3,23 @@ import { context } from "../../context.js"
 import Split from "../../lib/split.es.js"
 import { effectiveSide, isVerticalAxis } from "../../common/explorer-dock.js"
 
-/**
- * The People tab's buckets, Split view and pane loads. The browser owns the state, remembered in
- * `localStorage`; the server only renders a pane's list for the buckets it asks for. Every pane
- * reloads when people change and when "Show triaged items" flips.
- *
- * Split view divides the Main and Duplicate panes with Split.js: stacked under a left or right dock,
- * where the explorer is tall, side by side under a top or bottom one. Each axis remembers its own
- * sizes, and the Duplicate pane copies the Main pane's buckets only the first time.
- */
-
 const DEFAULT_SIZES = [50, 50]
 const MIN_SIZE = 120
 const { main: MAIN, duplicate: DUPLICATE } = Const.people.panes
 const KNOWN_BUCKETS = Object.values(Const.people.buckets)
 
-// Older pane names, still read from a remembered state
 const LEGACY_PANES = { [MAIN]: "top", [DUPLICATE]: "bottom" }
 
-// The Split.js direction of each axis
 const STACKED = "stacked"
 const SIDE_BY_SIDE = "sideBySide"
 const DIRECTIONS = { [STACKED]: "vertical", [SIDE_BY_SIDE]: "horizontal" }
 
 export function peopleTab() {
-    // Closure state rather than component data: Alpine would proxy them, and nothing reactive reads any
     let splitInstance = null
     let onPeopleChanged = null
     let onDockSideChanged = null
 
     return {
-        // The remembered state; the switches and the Duplicate pane's `x-if` follow it
         split: false,
         buckets: { [MAIN]: [Const.people.buckets.matched] },
         paneSizes: { [STACKED]: DEFAULT_SIZES, [SIDE_BY_SIDE]: DEFAULT_SIZES },
@@ -47,7 +33,6 @@ export function peopleTab() {
                 onPeopleChanged,
             )
 
-            // The axis follows the Dock side: the panes stay, the instance is remade
             onDockSideChanged = () => {
                 if (!this.split) {
                     return
@@ -60,12 +45,10 @@ export function peopleTab() {
                 onDockSideChanged,
             )
 
-            // Each Person's count depends on "Show triaged items"
             this.$watch("$store.searchParams.triaged", () => this.reloadPanes())
 
             this.loadPane(MAIN)
             if (this.split) {
-                // The Duplicate pane exists once Alpine has rendered the `x-if`
                 this.$nextTick(() => this.openSplit())
             }
         },
@@ -99,7 +82,6 @@ export function peopleTab() {
 
         toggleSplit() {
             if (this.split) {
-                // The Split.js instance goes before the `x-if` drops the pane it divides
                 this.closeSplit()
                 this.split = false
             } else {
@@ -112,11 +94,6 @@ export function peopleTab() {
             this.remember()
         },
 
-        /**
-         * The request names the pane for the rename pencils' IDs: a Person can be in both panes, and
-         * each pencil anchors its own dialog. The `.list` host is the source (htmx's default, the
-         * target), so its `hx-sync="replace"` aborts a load still in flight and the latest buckets land.
-         */
         loadPane(pane) {
             const listEl = this.paneEl(pane)?.querySelector(".list")
             if (!listEl) {
@@ -129,7 +106,6 @@ export function peopleTab() {
                 values: {
                     pane,
                     buckets: this.bucketsOf(pane).join(","),
-                    // Triage lists everyone, whatever the switch: its people may be in triaged items alone
                     ...context.triagedVals(),
                 },
             })
@@ -142,12 +118,10 @@ export function peopleTab() {
             }
         },
 
-        /** A pane never shown has none */
         bucketsOf(pane) {
             return this.buckets[pane] ?? []
         },
 
-        /** Null while the pane is not rendered */
         paneEl(pane) {
             return this.$root.querySelector(`[data-app-people-pane="${pane}"]`)
         },
@@ -172,8 +146,6 @@ export function peopleTab() {
             this.loadPane(DUPLICATE)
         },
 
-        // `destroy()` also clears the inline sizes Split.js set, so the next instance, on either
-        // axis, starts from the stylesheet's layout
         closeSplit() {
             splitInstance?.destroy()
             splitInstance = null
@@ -196,19 +168,16 @@ function currentAxis() {
     return isVerticalAxis(effectiveSide()) ? SIDE_BY_SIDE : STACKED
 }
 
-/**
- * Split.js's classes, which it sizes and drags by, plus the page's `.divider`, so the grip matches
- * the explorer's. Split.js names the split's direction, so its "vertical" gutter runs across.
- */
 function buildGutter(index, direction) {
     const gutterEl = document.createElement("div")
+    // Split.js names the direction the panes are stacked in, so its "vertical"
+    // gutter is a horizontal line
     gutterEl.className = `gutter gutter-${direction} divider ${
         direction === "vertical" ? "horizontal" : "vertical"
     }`
     return gutterEl
 }
 
-/** Keeps only known bucket names and valid sizes; falls back to the first visit's state */
 function rememberedView() {
     const saved = remembered(Const.localStore.peopleView, null)
     const savedBuckets = (pane) =>

@@ -15,7 +15,6 @@ import {
     waitForPickedCount,
 } from "../helpers.mjs"
 
-// The hash of the drag-to-folder.md this was written from: the build fails once that file changes
 export const proseHash = "4c4b436d8a99"
 
 const FROM = "Family Road Trip"

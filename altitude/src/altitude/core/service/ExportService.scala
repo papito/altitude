@@ -23,45 +23,29 @@ import altitude.core.util.SortKey
 
 object ExportService:
 
-  /** What an Export takes for an asset's Edit */
   enum EditedFile:
-    /** The edited photo. `newExtension`, without a dot, is there only where its format is not the original's. */
     case Rendered(data: Array[Byte], mimeType: String, newExtension: Option[String])
 
-    /** The asset has no Edit, or one that changes nothing: its original is what it shows */
     case NotEdited
 
-    /** The Edit cannot be applied to the original as it is now, which is exported without it */
     case Unrenderable
 
   private val JPEG = "image/jpeg"
   private val PNG = "image/png"
 
-/** What an Export takes of the Library. It only reads: no Permission is needed, and no lock is taken. */
 class ExportService(val app: Altitude):
   import ExportService.*
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val txManager: TransactionManager = app.txManager
 
-  /** As many as the render queue has, but apart from those. All exports share them, first come, first served. */
   private[core] val renderSlots = Semaphore(app.renderParallelism, true)
 
-  /**
-   * What an export of the picked assets holds, read from one snapshot. Only live assets of the Library are taken, so none in the
-   * Trash and no Recoverable asset, and for a Guest no triaged one. They are ordered by folder path, then by file name, both in
-   * the natural order (`SortKey`), and last by ID. The assets with no folder path come first, and a folder comes before those
-   * below it. So two reads of the same assets agree on their order.
-   */
   def contents(assetIds: Set[String]): List[ExportedAsset] =
     txManager.asReadOnly {
       read(assetIds)
     }
 
-  /**
-   * [[contents]] of every asset a search matches now, scoped like `LibrarySearchService.count`. A Describe search is refused, as
-   * `LibrarySearchService.onMatching` refuses it.
-   */
   def contentsMatching(query: SearchQuery, description: Option[String]): List[ExportedAsset] =
     app.service.librarySearch.requireUndescribed(query, description)
 
@@ -77,7 +61,6 @@ class ExportService(val app: Altitude):
     val pathOf = folders.getPaths(folderIds).map((id, path) => id -> path.map(_.name))
     val unreadable = app.service.externalFolder.unreadableOf(assets.filter(_.externalFolderId.isDefined).map(_.assetId).toSet)
 
-    // Stable, so the assets of a folder keep the order they were read in
     val placeOf = pathOf.values.toSeq.sortBy(_.map(SortKey.of)).zipWithIndex.toMap
     val contents = assets
       .map {
@@ -100,21 +83,6 @@ class ExportService(val app: Altitude):
         s"in ${System.currentTimeMillis - started}ms")
     contents
 
-  /**
-   * The asset with its last saved Edit, rendered at full size. A JPEG stays a JPEG unless the Edit leaves a pixel that is not
-   * opaque; anything else is a PNG. It has the original's EXIF, where that can be copied. The caller checks that the account may
-   * see the asset. Renders on the calling thread, which first waits for one of [[renderSlots]], however long that takes.
-   *
-   * @throws NotFoundException
-   *   for an asset that is gone, or a Recoverable one
-   * @throws IllegalOperationException
-   *   for an edited asset with no original that the server may read
-   * @throws StorageException
-   *   when the original is there and cannot be read, an `ObjectStoreException` where its Object store failed. That says nothing
-   *   of the Edit.
-   * @throws InterruptedException
-   *   when the thread is interrupted while it waits
-   */
   def editedFile(assetId: String): EditedFile =
     val (asset, edit) = txManager.asReadOnly((app.DAO.asset.getById(assetId), app.DAO.assetEdit.get(assetId)))
 
@@ -124,10 +92,8 @@ class ExportService(val app: Altitude):
 
     edit.map(_.recipe).filterNot(_.isIdentity) match
       case None => EditedFile.NotEdited
-      // An External asset's file can come to be a Video, which is not read into memory
       case Some(_) if !asset.isStillImage => unrenderable("its original is no still image any more")
       case Some(recipe) =>
-        // Before the original is read, so that no waiting export holds a whole file in memory
         renderSlots.acquire()
         try
           app.service.asset.bytesOfItsOriginal(asset) match
@@ -136,7 +102,7 @@ class ExportService(val app: Altitude):
               Try(rendered(asset, original, recipe))
                 .fold(ex => unrenderable("its original cannot be rendered", Some(ex)), identity)
         catch
-          // Such as an OutOfMemoryError, also from the read: it must not end the export, or reach a handler that stops the server
+          // Decoding a huge original can throw an OutOfMemoryError, which would end the whole export
           case fatal: Throwable if !NonFatal(fatal) =>
             if fatal.isInstanceOf[InterruptedException] then Thread.currentThread.interrupt()
             logger.error(s"Asset [$assetId] cannot be exported with its Edit: a fatal error", fatal)

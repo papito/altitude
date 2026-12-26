@@ -12,7 +12,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A failure may name a long path */
 #backupStatus :is(.failure, .missing) {
   max-width: var(--settings-help-max-width);
   line-height: var(--line-height-text);

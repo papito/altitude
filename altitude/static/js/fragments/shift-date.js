@@ -3,11 +3,11 @@ import { parseFragmentDetail } from "./helpers.js"
 
 const MINUTES_PER_DAY = 24 * 60
 
-/** The minutes between two values of the date field, NaN if one is empty. Read as UTC, as a capture date has no zone */
+// Without the Z the browser's time zone applies, and a daylight saving change
+// between the two dates skews the difference
 const minutesBetween = (from, to) =>
     (Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000
 
-/** A shift by `minutes` as the dialog says it: "+1 day, 4 hours" */
 function shiftInWords(minutes) {
     if (Number.isNaN(minutes)) {
         return "Enter a date and time"
@@ -29,11 +29,6 @@ function shiftInWords(minutes) {
     return `${minutes < 0 ? "−" : "+"}${words.join(", ")}`
 }
 
-/**
- * The dialog of a date shift: shows the shift as the user edits the date, and enables OK once the date differs. With no
- * dated asset the dialog has no field. The success detail holds the shift in words, for the snackbar, and the assets or the
- * search it applies to (`dialogSubject`).
- */
 export function hydrateShiftDateFragment({ fragmentEl }) {
     const dateEl = fragmentEl.querySelector('[type="datetime-local"]')
     if (!dateEl) {

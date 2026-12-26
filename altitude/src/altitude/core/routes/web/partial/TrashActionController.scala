@@ -19,7 +19,6 @@ class TrashActionController extends BaseController:
 
     App.altitude.service.purge.purgeRecycleBin()
 
-    // The purge queue deletes the files in the background, so the answer is a message rather than a reloaded trash
     htmlResponse(htmx.html.trashbin_purged())
 
   initialize()

@@ -6,7 +6,6 @@
 @import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
 @import altitude.core.util.Util
 
-@* Keep focus on Restore after a refusal so the Admin can hear the reason and retry if the conflict is resolved. *@
 @(shown: ToRestore, entryId: String, state: HistoryState, refused: List[String] = Nil)
 
 @F = @{ Api.Field.ExternalFolder }

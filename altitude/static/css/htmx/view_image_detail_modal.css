@@ -1,7 +1,3 @@
-/* A grid of the media stage, the divider and the Detail panel, shaped by the panel's Dock side (`data-detail-dock-side`,
-   `--detail-panel-share`) as pages/index.css shapes the main page by the explorer's. Closed, the stage is the whole grid,
-   so the box fits the media; open, the box fills the viewport and the panel's track is its share of the width or height,
-   bounded by the minimums */
 #imageDetailView {
     display: grid;
     min-height: 0;
@@ -34,8 +30,6 @@
     grid-template-areas: "stage" "gutter" "panel";
 }
 
-/* The Edit panel docks opposite the Detail panel, its divider in the `egutter` area: one rule per side for the Edit
-   panel alone and one per side with both open, the stage between them */
 #imageDetailView:not([data-app-edit-panel-open]) > :is(#editPanelDivider, #editPanel) {
     display: none;
 }
@@ -84,14 +78,11 @@
     grid-area: egutter;
 }
 
-/* The Edit panel's hairline, on the edge facing its divider */
 #imageDetailView[data-edit-dock-side="left"] #editPanel { border-right: var(--border-hairline) var(--panel-border-color); }
 #imageDetailView[data-edit-dock-side="right"] #editPanel { border-left: var(--border-hairline) var(--panel-border-color); }
 #imageDetailView[data-edit-dock-side="top"] #editPanel { border-bottom: var(--border-hairline) var(--panel-border-color); }
 #imageDetailView[data-edit-dock-side="bottom"] #editPanel { border-top: var(--border-hairline) var(--panel-border-color); }
 
-/* Over the top of the stage, whatever stands in for an original that is away. It takes no pointer, so a Face highlight under it can
-   be pressed */
 #originalUnavailable {
     grid-area: 1 / 1;
     place-self: start center;
@@ -104,8 +95,6 @@
     display: none;
 }
 
-/* A size container, so the media fits it in container units. `--stage-gutter` is zero except while the Crop tool is
-   open: a drag in the gutter around the frame then turns the image, and the stage clips the crop's dimming */
 #imageDetailStage {
     --stage-gutter: 0rem;
     grid-area: stage;
@@ -121,10 +110,6 @@
     overflow: hidden;
 }
 
-/* The media take the stage's width or, when that is too tall, the width the stage's height allows at the asset's ratio
-   (`--asset-width` / `--asset-height`, from setAssetDetailSize); the caps hold for an asset without a size. A Video's
-   <video> letterboxes itself in the media-chrome controller. The Edit's canvas, its overlays and the Face highlights share
-   the stage's one cell and box, so they lie over the shown element */
 #imageDetailStage img,
 #imageDetailStage media-controller,
 #editCanvas,
@@ -139,8 +124,6 @@
     aspect-ratio: var(--asset-width) / var(--asset-height);
 }
 
-/* The layer takes no pointer events, so the player's control bar under it stays usable; each highlight takes them back.
-   An inline-size container, so a badge's width is capped at the layer's */
 #faceHighlights {
     position: relative;
     z-index: 1;
@@ -148,7 +131,6 @@
     container-type: inline-size;
 }
 
-/* A Face highlight: the Face's box as fractions of the shown element's size, a toggle of its People row's selection */
 .face-highlight {
     position: absolute;
     left: calc(var(--face-x) * 100%);
@@ -167,9 +149,6 @@
     border: var(--border-heavy) var(--theme-neutral-1);
 }
 
-/* The Person's name, anchored under its highlight's box (the script sets `position-anchor`): flipped above when there is
-   no room below, and inside the box's bottom edge when there is none above either. Cut at the layer's width so a long
-   name does not refit the media box; no pointer events, so the control bar under it stays usable */
 .face-highlight-badge {
     position: absolute;
     position-area: bottom;
@@ -199,17 +178,14 @@
     font-weight: var(--font-weight-semibold);
 }
 
-/* Dimmed as in the People row */
 .face-highlight-badge .hidden-mark {
     color: var(--theme-neutral-3);
 }
 
-/* `contain` keeps a picture whose decoded ratio differs from the stored one undistorted */
 #imageDetailStage img {
     object-fit: contain;
 }
 
-/* A Preview is square, with the picture fitted into it and clear around it. Covering a box of the picture's ratio it fills that */
 #imageDetailStage:has(> #originalUnavailable:not([hidden])) img {
     object-fit: cover;
 }
@@ -218,13 +194,11 @@
     --media-font-family: var(--font);
 }
 
-/* The controller's own display (inline-block) outranks the user agent's [hidden] rule */
+/* media-chrome gives the element a `display` of its own, which outranks the browser's [hidden] rule */
 #imageDetailStage media-controller[hidden] {
     display: none;
 }
 
-/* A control the browser cannot perform is left out (picture-in-picture in Firefox, volume on iOS), as media-chrome's
-   themes do; the volume slider also goes below the `sm` breakpoint (384 px), so the timeline keeps its room */
 #imageDetailStage media-pip-button[mediapipunavailable],
 #imageDetailStage media-fullscreen-button[mediafullscreenunavailable],
 #imageDetailStage media-volume-range[mediavolumeunavailable],
@@ -236,8 +210,6 @@
     grid-area: gutter;
 }
 
-/* The warning of what is not saved: a native modal dialog on the popover dialog's surface, under the general modal's
-   scrim */
 #detailLeaveDialog {
     box-sizing: border-box;
     width: calc(var(--popover-form-width) + 2 * var(--modal-content-padding));
@@ -273,7 +245,6 @@
     gap: var(--space-3);
 }
 
-/* The header stays put while the content scrolls; the hairline faces the divider */
 #detailPanel {
     grid-area: panel;
     min-width: 0;
@@ -312,21 +283,14 @@
 #imageDetailView[data-detail-dock-side="top"] #detailPanel { border-bottom: var(--border-hairline) var(--panel-border-color); }
 #imageDetailView[data-detail-dock-side="bottom"] #detailPanel { border-top: var(--border-hairline) var(--panel-border-color); }
 
-/* Nothing in the box is selected by a drag of the divider */
 #imageDetailModalContainer .modal-box:has(.divider[data-dragging]) {
     user-select: none;
 }
 
-/* With no edit the original's <img> shows color-managed in the canvas's place; the canvas still draws, for the Histogram
-   and the Clipping blink, and keeps its box */
 #editCanvas[data-app-edit-canvas-behind] {
     visibility: hidden;
 }
 
-/* The Clipping blink's bitmap is the sampled size at the canvas's aspect, so it lies over the picture pixel for pixel.
-   The script reads its colors from here: `color` for blown highlights, `border-color` for crushed shadows (no
-   border-style, so nothing paints). It blinks at 1 Hz, steady under reduced motion, and hides with the canvas and under
-   the Crop tool */
 #editClipping {
     position: relative;
     z-index: 1;
@@ -353,8 +317,6 @@
     }
 }
 
-/* Before/after over the canvas: the labels in its top corners and the divider at `--edit-split`; it hides with the
-   canvas */
 #editSplit {
     position: relative;
     z-index: 1;
@@ -420,10 +382,6 @@
     }
 }
 
-/* The Crop tool's layer covers the stage; a drag outside the crop turns the image. The rotate cursor is an SVG data URI,
-   which cannot read a token, so its strokes are literals. With the Level tool on, the layer draws a line and the crop
-   takes no pointer; with the Crop tool closed (`data-level-only`) it holds no frame. interact.js leaves the cursors to
-   these rules */
 #cropLayer {
     grid-area: 1 / 1;
     place-self: stretch;
@@ -478,7 +436,6 @@
     vector-effect: non-scaling-stroke;
 }
 
-/* A handle: a light square at a corner, a light bar along an edge, centered on the crop's outline */
 .crop-handle {
     position: absolute;
     width: var(--space-5);
@@ -519,7 +476,6 @@
     vector-effect: non-scaling-stroke;
 }
 
-/* The floating bar at the bottom of the stage, above the Crop tool's layer */
 #editBar {
     grid-area: 1 / 1;
     place-self: end center;
@@ -550,7 +506,6 @@
     font-size: var(--font-size-xs);
 }
 
-/* Done keeps the accent fill, which the small button's own fill would replace */
 #editBar .action-button.primary {
     --button-fill: var(--theme-accent);
 }

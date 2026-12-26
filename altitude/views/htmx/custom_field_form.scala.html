@@ -7,8 +7,6 @@
 @import altitude.core.routes.web.partial.CustomFieldActionController.Dialog
 @import altitude.core.util.Util
 
-@* The dialog of a new Custom field and of an edit. Its script sends the switches and the rows of the Presets with the form
-   (`customFieldForm`). A save that would lose something comes back with a notice of what, and is confirmed by the main action. *@
 @(dialog: Dialog, errors: Map[String, String] = Map.empty)
 
 @F = @{ Api.Field.CustomField }

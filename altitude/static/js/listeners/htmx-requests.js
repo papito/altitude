@@ -12,16 +12,6 @@ import { isModalOpenRequest } from "../common/modal.js"
 import { goToLogin, isUnauthorized } from "../common/session.js"
 import { searchWithoutWhatIsGone } from "../search-results/not-found.js"
 
-/**
- * Settles every htmx request but modal opens and dialog operations, which `listeners/dialogs.js`
- * settles, so a failure is reported once. A 401 goes to the login and nothing else happens. A failure
- * (never swapped) is reported, so nothing fails silently, unless its element declares
- * `data-app-silent-failure`: a poll, whose next tick retries and which would otherwise report every
- * tick while the server restarts. A search in a folder, an album or a Location that is no longer in the
- * Library is no failure to report: the page searches on without it (`search-results/not-found.js`). A
- * request with no response at all fires `htmx:error` instead and never gets here. A validation
- * replacement (`HX-Retarget`) announces nothing.
- */
 export function registerHtmxRequestListeners(app) {
     document.body.addEventListener("htmx:after:request", (event) => {
         if (isUnauthorized(getResponseStatus(event))) {
@@ -59,7 +49,6 @@ export function registerHtmxRequestListeners(app) {
         }
     })
 
-    // Runs once per swap with the nodes htmx just inserted
     document.body.addEventListener("htmx:after:settle", (event) => {
         event.detail.newContent.forEach((node) => {
             if (node instanceof Element) {

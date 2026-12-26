@@ -6,14 +6,6 @@
 
 @(filters: SearchFilters, foundNothing: Boolean = false, inTriage: Boolean = false, folderStatus: Option[ExternalFolderStatus] = None)
 
-@* A filtered search's filters under its results title, a chip each in the order of the advanced search panel's fields;
-   with two people or more, the people chips follow the people match. An ID that names nothing in the Library has no chip.
-   A chip carries its search parameters as literals (`data-app-filter-<param>`), so the search its × runs is the one the
-   other chips name.
-   `folderStatus` is of the External folder that the folder is in, for its chip's icon (`includes/scope_icon`).
-   With `foundNothing`, a search with a description says nothing looks like it, within these filters when another filter
-   has a chip, otherwise in this Library, or in Triage for the Triage view's search (`inTriage`). *@
-
 @literal(param: String) = @{ "data-app-filter-" + param.replaceAll("([A-Z])", "-$1").toLowerCase }
 
 @chip(kind: String, label: String, params: Seq[(String, Option[String])], lead: Option[Html] = None, removes: Option[String] = None) = {

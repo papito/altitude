@@ -1,6 +1,5 @@
 import { Const } from "../constants.js"
 
-/** Hands the Edit keys of `global.js` to the Edit stage and panel */
 export function registerEditListeners(app) {
     const on = (event, handler) =>
         document.body.addEventListener(Const.events[event], handler)

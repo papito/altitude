@@ -1,9 +1,3 @@
-/**
- * The Users page's Add User and Edit form. It starts from `data-app-account-form`, which carries the
- * creator's ceiling: per Library, whether it may give a User or a Guest access there, and which
- * Permissions. Inputs that may not be sent are disabled so the browser leaves them out of the form;
- * the server enforces every rule again.
- */
 export function accountForm() {
     return {
         type: "",
@@ -79,7 +73,6 @@ export function accountForm() {
             )
         },
 
-        /** Whether the creator may give the chosen type access to this Library */
         rowShown(libraryId) {
             const row = this.ceiling[libraryId]
             return (
@@ -95,7 +88,6 @@ export function accountForm() {
             return !this.rowShown(libraryId)
         },
 
-        /** Unchecking clears the Library's Permissions; checking it for a User with none starts at the preset */
         setAccess(libraryId, on) {
             this.access = this._with(this.access, libraryId, on)
             if (!on) {
@@ -129,7 +121,6 @@ export function accountForm() {
             }
         },
 
-        /** A row's All: every Permission the ceiling offers there, or none once all are held */
         toggleRow(libraryId) {
             if (this.permissionsBlocked(libraryId)) {
                 return
@@ -144,7 +135,6 @@ export function accountForm() {
             }
         },
 
-        /** A column's header: its Permission in every chosen Library that offers it, or in none once all hold it */
         toggleColumn(permission) {
             if (!this.isUser()) {
                 return
@@ -159,7 +149,6 @@ export function accountForm() {
             chosen.forEach((id) => this.setPermission(id, permission, !all))
         },
 
-        // The list with `value` once, or without it
         _with(list, value, on) {
             const without = list.filter((item) => item !== value)
             return on ? [...without, value] : without

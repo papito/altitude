@@ -10,19 +10,6 @@
 @import altitude.core.models.Stack
 @(asset: Asset, edit: Option[String], editable: Boolean, editRefusal: Option[String], isOriginalUnavailable: Boolean, stack: Option[Stack])
 
-@* Asset detail's fragment: a grid of the media stage, the divider and the Detail panel, shaped by the panel's Dock side, and
-   under it the key legend, which stays with the panel closed.
-   The stage's one cell holds the <img>, the Edit's canvas, a media-chrome player and the Face highlights layer, so each
-   lies over the shown media; js/search-results/detail-navigator.js shows the one the media type calls for. The side and
-   the divider's orientation rendered here are defaults until js/search-results/detail-panel.js writes the remembered ones.
-   `hotkeys` turns off the player's ←/→, `f` and `m`, which here switch assets, fullscreen all of Asset detail and toggle
-   the panel.
-   The root carries the asset's Edit as JSON (absent for an asset never edited), whether the account may edit it, why not
-   for a holder of Edit images, and the measurement's clipping levels and box, which the Edit panel's Clipping blink reads
-   as Curation's does. Where the original of an External asset cannot be read now (`isOriginalUnavailable`) the stage shows its
-   Preview under the notice (`#originalUnavailable`), a Video's too. Everybody sees it, so it says neither where the original is
-   nor why it is away. *@
-
 @dockOption(side: String, label: String) = {
 <button type="button" data-app-detail-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
 }
@@ -56,6 +43,7 @@
         @if(RequestContext.holds(Permission.EditImages)) {
         <canvas id="editClipping" aria-hidden="true" hidden></canvas>
         }
+        @* media-chrome binds these keys by default, and Asset detail has uses of its own for them *@
         <media-controller hidden hotkeys="noarrowleft noarrowright nof nom">
             <video slot="media" preload="metadata" playsinline></video>
             <media-control-bar>
@@ -87,14 +75,12 @@
             </div>
         </header>
         <div id="detailPanelContent"></div>
-        @* Under the scrolling content so it stays in view *@
         <div class="stack-members" data-app-stack-members hidden>
             <button type="button" class="action-button small" data-app-stack-members-toggle><i class="fas fa-layer-group" aria-hidden="true"></i><span class="label"></span></button>
             <p class="help"></p>
         </div>
     </aside>
     @if(RequestContext.holds(Permission.EditImages, Permission.EditMetadata)) {
-    @* The warning of what is not saved in the Edit panel or the Fields (js/search-results/leave-dialog.js) *@
     <dialog id="detailLeaveDialog" aria-labelledby="detailLeaveTitle" aria-describedby="detailLeaveMessage">
         <h2 id="detailLeaveTitle">Unsaved changes</h2>
         <p id="detailLeaveMessage" data-app-detail-leave-message></p>
@@ -106,7 +92,6 @@
     </dialog>
     }
 </div>
-@* The fullscreen entry is removed where the browser allows no fullscreen *@
 <footer id="detailKeys" class="panel-keys" aria-label="Keys">
     <p><span>@ShortcutHints.html(Shortcuts.Id.PREVIOUS_ASSET) @ShortcutHints.html(Shortcuts.Id.NEXT_ASSET) Previous/Next</span><span data-app-fullscreen-key>@ShortcutHints.html(Shortcuts.Id.FULLSCREEN) Fullscreen</span><span>@ShortcutHints.html(Shortcuts.Id.DETAIL_PANEL) Detail panel</span>@if(App.altitude.settings.library.has(Feature.People)) {<span>@ShortcutHints.html(Shortcuts.Id.FACE_HIGHLIGHTS) Face highlights</span>}<span>@ShortcutHints.html(Shortcuts.Id.PLAY) Play/Pause</span><span data-app-show-original-key hidden>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span></p>
 </footer>

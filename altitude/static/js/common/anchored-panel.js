@@ -1,9 +1,3 @@
-/**
- * Places a viewport-positioned panel below its anchor, flipped above when needed; when neither side
- * fits, on the roomier side, scrolling. It keeps `--viewport-gap` from each viewport edge, registered
- * as a length so its computed value is in px. Callers provide the positioning and overflow CSS and
- * ensure the panel's ancestors are displayed.
- */
 export function placeAnchoredPanel(panel, anchor, { center = false } = {}) {
     const gap = parseFloat(
         getComputedStyle(panel).getPropertyValue("--viewport-gap"),
@@ -12,8 +6,8 @@ export function placeAnchoredPanel(panel, anchor, { center = false } = {}) {
     const viewportWidth = document.documentElement.clientWidth
     const viewportHeight = document.documentElement.clientHeight
 
-    // A native popover is hidden before opening: measure it displayed and without an earlier height
-    // cap, then restore display so the browser still owns visibility
+    // The browser does not display a popover before it opens, and an element
+    // that is not displayed measures 0
     const display = panel.style.display
     panel.style.display = "grid"
     panel.style.maxHeight = ""
@@ -38,7 +32,7 @@ export function placeAnchoredPanel(panel, anchor, { center = false } = {}) {
         top = gap
     }
 
-    // A scrollbar the height cap introduced can change the width
+    // Measured again: a scrollbar that the height cap adds can change the width
     const { width } = panel.getBoundingClientRect()
     const alignedLeft = center
         ? trigger.left + (trigger.width - width) / 2

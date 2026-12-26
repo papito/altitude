@@ -16,18 +16,12 @@ class CurationController extends BaseController:
   private val prefix = "api/curation"
   private val fields = Api.Field.Curation
 
-  /** The number of Sequences in the queue; the client never adds or subtracts */
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.get(f"/$prefix/r/:repoId/count")
   def count(repoId: String)(using request: Request): Response[String] =
     jsonResponse(ujson.Obj(fields.COUNT -> App.altitude.service.curation.countQueue()))
 
-  /**
-   * Keeps the Picks, recycles the others and answers with each Pick that left its Sequence, the frames it recycled and its Undo,
-   * for the client to post back to `reopen`. A Sequence's set names the Sequence it was read as (`sequenceId`), a selection's
-   * none
-   */
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/resolve")
@@ -38,7 +32,6 @@ class CurationController extends BaseController:
       outcomeResponse(App.altitude.service.curation.resolve(keepIds, recycleIds, sequenceIn(jsonIn)))
     }
 
-  /** Keeps every frame of the set and stacks them under the primary, one of them. Answers and names the set as [[resolve]] does */
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/stack")
@@ -49,10 +42,6 @@ class CurationController extends BaseController:
       outcomeResponse(App.altitude.service.curation.stack(primaryId, assetIds, sequenceIn(jsonIn)))
     }
 
-  /**
-   * Recycles a Bundle's or a frame's assets as the grid's Recycle does, and answers the frames it recycled and its Undo, which
-   * also puts them back in the albums and Locations they left
-   */
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/recycle")
@@ -61,10 +50,6 @@ class CurationController extends BaseController:
       outcomeResponse(App.altitude.service.curation.recycle(uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)))
     }
 
-  /**
-   * The Undo of a `resolve`, a `stack` or a `recycle`, the one it answered; a duplicate left in the trash is reported as a
-   * restore does. An Undo that is not one is refused as no longer valid, as an expired one is.
-   */
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/reopen")
@@ -77,7 +62,6 @@ class CurationController extends BaseController:
       restoreResponse(App.altitude.service.curation.reopen(undo))
     }
 
-  /** The Sequence a set was read as, none for a selection's */
   private def sequenceIn(jsonIn: ujson.Obj): Option[String] =
     Option.unless(jsonIn.value.get(fields.SEQUENCE_ID).forall(_.isNull))(uuidOf(jsonIn, fields.SEQUENCE_ID))
 

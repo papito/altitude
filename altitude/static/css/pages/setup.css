@@ -1,7 +1,3 @@
-/* The page's own palette, declared on its body (zero specificity, inherited by the scene's canvas and the form) rather
-   than as :root tokens, in literals with no light-dark() pair, since the page keeps this look in either theme. The style
-   guide's scan skips this file. The scene also reads --error-color and --success-color (the jet's navigation lights)
-   and --theme-neutral-4 (its strobe). The six fields of the farmland, seen from above */
 body:where(.setup) {
     --setup-background-field-1: #3f5a3a;
     --setup-background-field-2: #5a6b3c;
@@ -41,12 +37,9 @@ body:where(.setup) {
     --setup-form-label-color: #e7e8e9;
 }
 
-/* The focus ring of core.css, in the form's own hue so it matches the focus glow */
 body:where(.setup) :focus-visible {
     outline-color: var(--setup-form-accent);
 }
-
-/* The page's layout, scoped to the body's class since the bundle applies on every page; :where() adds no specificity */
 
 body:where(.setup) {
     display: grid;
@@ -66,13 +59,10 @@ body:where(.setup) {
     transition: opacity 600ms;
 }
 
-/* Added once the Worker has drawn its first frame */
 #setupBackground.ready {
     opacity: 1;
 }
 
-/* The card centers in the content row; equal top and bottom padding keeps it exactly centered while still clearing the
-   viewport's top and the footer on a short viewport */
 :where(body.setup) main {
     padding-block: calc(var(--section-vertical-space) * 2);
     display: grid;
@@ -86,7 +76,6 @@ body:where(.setup) {
     grid-auto-rows: min-content;
     grid-row-gap: var(--section-vertical-space);
     padding: var(--section-vertical-space);
-    /* Solid at the center and clear at the corners, while the blur frosts the scene under the whole card */
     background: radial-gradient(ellipse at center,
         var(--setup-form-base) 55%,
         var(--setup-form-card-edge-color) 100%);
@@ -95,7 +84,6 @@ body:where(.setup) {
     border-radius: 6px;
 }
 
-/* The product's name in the card's outline color */
 #setupTitle {
     margin: 0;
     text-align: center;
@@ -113,7 +101,6 @@ body:where(.setup) {
     text-shadow: var(--text-shadow);
 }
 
-/* A reduced-motion user gets the scene's still frame at once, without the fade */
 @media (prefers-reduced-motion: reduce) {
     #setupBackground {
         transition: none;

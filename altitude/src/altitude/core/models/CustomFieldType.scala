@@ -1,9 +1,5 @@
 package altitude.core.models
 
-/**
- * The type of a Custom field, which never changes, the options that a field of the type can have, and whether the Search text
- * finds its values. Persist `dbValue`, never the enum name.
- */
 enum CustomFieldType(
     val dbValue: String,
     val label: String,
@@ -32,6 +28,5 @@ enum CustomFieldType(
 object CustomFieldType:
   def fromDbValue(value: String): Option[CustomFieldType] = values.find(_.dbValue == value)
 
-  /** The type of a stored field */
   def ofStored(dbValue: String): CustomFieldType =
     fromDbValue(dbValue).getOrElse(throw IllegalStateException(s"Unknown Custom field type stored: $dbValue"))

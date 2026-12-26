@@ -162,7 +162,14 @@ image imported test after test is embedded once.
 
 The unit and SQLite suites and the JS tests also run on Linux, macOS and Windows, in the jars workflow
 (`.github/workflows/jars.yml`). What a test must do for that is in **Tests on every system**
-(`docs/testing-patterns.md`).
+(`docs/testing-patterns.md`). On Linux x86-64 the workflow runs the controller suites too.
+
+### Checks
+
+`make check` runs the suites in `scripts/checks/`, which read the sources and the documents and need no build. They hold
+the rules of the guides that a script can check: links and sizes of the guides, markup of the templates, comments of the
+tests, the frozen schema, values repeated on the client, and the hooks of Claude Code. The pre-commit hook and the
+Checks workflow (`.github/workflows/checks.yml`) run them too.
 
 ## Writing a test
 

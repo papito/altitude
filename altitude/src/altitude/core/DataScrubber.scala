@@ -1,9 +1,7 @@
 package altitude.core
 
-/** Trims and lower-cases the named string fields of an API JSON payload */
 case class DataScrubber(trim: List[String] = List(), lower: List[String] = List()):
 
-  /** Scrubs the object in place and returns the same object */
   def scrub(json: ujson.Obj): ujson.Obj =
     doTrim(json)
     doLower(json)

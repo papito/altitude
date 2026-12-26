@@ -4,13 +4,6 @@ import { Const } from "../constants.js"
 import { createModalStore } from "../common/modal.js"
 import { createSnackbarStore } from "../common/snackbar.js"
 
-/**
- * Registers everything `html_common` binds, so every page that includes it starts Alpine with the
- * same set. The focus plugin (`x-trap` on the modal hosts) is registered here, so a page cannot
- * start Alpine with the stores and without `x-trap`. Each page calls this exactly once, before
- * `Alpine.start()`, which a plugin must precede: the main page and the style guide through
- * `initializeFrontendStores()`, the nav pages through `startNavPage()`.
- */
 export function registerHtmlCommonBindings() {
     Alpine.plugin(focusPlugin)
 

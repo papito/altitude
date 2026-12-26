@@ -13,14 +13,9 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-/**
- * The Import history: the Library's Imports and the files of one. Any holder of Import reads them, whichever account delivered
- * the Import, unlike the upload routes (`ImportController`), which take an Import's own account alone.
- */
 class ImportHistoryController extends BaseController:
   private val sizes = Const.ImportHistory
 
-  /** The first `shown` Imports, those in progress first, then the newest; `shown` is clamped to the history's sizes */
   @requireLogin()
   @requirePermission(Permission.Import)
   @cask.get(Urls.Import.history.path)
@@ -28,7 +23,6 @@ class ImportHistoryController extends BaseController:
     val within = shown.max(sizes.IMPORTS_STEP).min(sizes.MAX_IMPORTS)
     htmlResponse(htmx.html.import_history(App.altitude.service.imports.history(within), within))
 
-  /** The first `shown` files of an Import in path order, optionally of one `outcome`; `shown` is clamped as above */
   @requireLogin()
   @requirePermission(Permission.Import)
   @cask.get(Urls.Import.files.path)

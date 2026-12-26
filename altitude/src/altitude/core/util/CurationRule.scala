@@ -16,21 +16,8 @@ import altitude.core.models.Face
 import altitude.core.models.ImageQuality
 import altitude.core.models.LibrarySettings
 
-/**
- * Sorts the frames of a Curation set into Bundles, notices and Contenders. Pure, and run when a set is read: nothing is stored,
- * so a changed threshold applies from the next read.
- *
- * Relative tests compare only what is comparable: sharpness and exposure across scenes mostly reflect content, so whole-frame and
- * luminance comparisons stay within one Sequence, while same-Person tests run across the set. Eyes are the exception among those:
- * a Person's eyes compare within one Sequence, and with no other reading there they are held to the limit alone. Faces are never
- * compared across Persons, and the Image quality's score is never read.
- */
 object CurationRule:
 
-  /**
-   * One Person's Faces compare on sharpness only within this factor of box area at the measurement box, where their sharpness was
-   * measured: sharpness falls as a face fills the frame
-   */
   private val SIMILAR_SIZE_FACTOR = 2.0
 
   def assess(frames: List[CurationFrame], settings: LibrarySettings): CurationSet =
@@ -53,7 +40,6 @@ object CurationRule:
         val (darker, brighter) = luminanceGap(frame, sequenceMates, settings).toList
           .partition(_.luminance < ImageMeasurement.TARGET_LUMINANCE)
 
-        // An absolute problem of every frame is the set's notice, so it no longer tells this frame from the others
         val dark = if darkNotice.isDefined then Nil else absoluteDark(frame, settings)
         val bright = if brightNotice.isDefined then Nil else absoluteBright(frame, settings)
 
@@ -83,21 +69,11 @@ object CurationRule:
       closedEyes = inSequence.flatMap((frame, _, eyes) => eyes.map((person, _) => frame.asset.persistedId -> person)).toSet
     )
 
-  /**
-   * Capture order, undated frames last, then import time and ID, so the order is stable and an undated Sequence shows as uploaded
-   * rather than by random IDs. `AssetDao.sequenceFramesStatement`, which cuts a window, and the queue's cover in
-   * `sequencesToCurateStatement` must sort the same way.
-   */
   private val captureOrder: Ordering[CurationFrame] =
     given Ordering[LocalDateTime] = Ordering.fromLessThan(_.isBefore(_))
     Ordering.by(
       frame => (frame.asset.originalCreatedAt.isEmpty, frame.asset.originalCreatedAt, frame.asset.createdAt, frame.asset.id))
 
-  /**
-   * A Person whose best Face here is at least the gap under that Person's best in the other frames, or, in a Sequence, a Person
-   * in most of its frames missing here. The best comes from the other frames only: a Person twice in this one (twins) is nothing
-   * a Pick can tell apart, so only this frame's better Face of them is compared, as the face strip shows it.
-   */
   private def poorFaces(
       frame: CurationFrame,
       others: List[CurationFrame],
@@ -115,8 +91,6 @@ object CurationRule:
     val missing = foundInMates.distinct.filterNot(personIds(frame).contains).flatMap {
       person =>
         val foundIn = foundInMates.count(_ == person)
-        // A strict majority: at half, two halves holding a Person each would put every frame in the Bundle. As this frame lacks
-        // the Person, a majority is always at least two frames
         Option.when(foundIn * 2 > sequenceSize)(PersonMissing(person, foundIn, sequenceSize))
     }
 
@@ -125,11 +99,6 @@ object CurationRule:
   private def isSameSequence(frame: CurationFrame, other: CurationFrame): Boolean =
     frame.asset.sequenceId.exists(other.asset.sequenceId.contains)
 
-  /**
-   * Each Person whose eyes are closed here, with the reason, or with None where the Sequence's other frames read their eyes and
-   * found them closed in every one (the set's notice, as no Pick can fix it). A Person twice in this frame is judged by their
-   * more open eyes, as in Poor faces.
-   */
   private def closedEyes(
       frame: CurationFrame,
       sequenceMates: List[CurationFrame],
@@ -142,15 +111,9 @@ object CurationRule:
       best = matesEyes.flatMap(_.get(person)).maxOption
     yield person -> Option.when(best.forall(_ >= limit))(EyesClosed(person, openness, limit, best))
 
-  /** The most open eyes of each Person whose eyes were read in the frame, the Persons in the order of their first Face */
   private def eyesByPerson(frame: CurationFrame): List[(String, Double)] =
     facesByPerson(frame).flatMap((person, faces) => faces.flatMap(_.eyeOpenness).maxOption.map(person -> _))
 
-  /**
-   * A Person under the ratio of their sharpest similar-size Face in another frame. Of a Person twice here, only the Face that
-   * fares best against its comparison is judged, as for Poor faces. A frame with no such Person is compared whole against the
-   * sharpest of its Sequence, and not at all outside one.
-   */
   private def blurry(
       frame: CurationFrame,
       others: List[CurationFrame],
@@ -167,7 +130,6 @@ object CurationRule:
           .flatMap(_.sharpness)
           .maxOption
       yield FaceSharpness(person, sharpness, best)
-      // The margin over the ratio, which needs no division by a best of 0
       bestCompared <- compared.maxByOption(reason => reason.sharpness - ratio * reason.best)
     yield bestCompared
 
@@ -204,7 +166,6 @@ object CurationRule:
   private def exposureReadings(frame: CurationFrame)(tests: ImageQuality => List[Option[Exposure]]): List[Exposure] =
     frame.asset.imageQuality.toList.flatMap(tests(_).flatten)
 
-  /** The frame's luminance when it is at least the gap farther from the target than its Sequence's nearest frame */
   private def luminanceGap(
       frame: CurationFrame,
       sequenceMates: List[CurationFrame],
@@ -217,10 +178,6 @@ object CurationRule:
 
   private def distanceFromTarget(luminance: Double): Double = Math.abs(luminance - ImageMeasurement.TARGET_LUMINANCE)
 
-  /**
-   * The notice of one absolute problem, when every frame has it (an unmeasured frame has no readings, so it stops the notice). It
-   * names the tests every frame fails, or else every test some frame fails, as any of them: each frame fails at least one.
-   */
   private def noticeOf(kind: BundleKind, readingsPerFrame: List[List[Exposure]]): Option[CurationNotice] =
     Option.when(readingsPerFrame.nonEmpty && readingsPerFrame.forall(_.nonEmpty)) {
       val byMeasure = readingsPerFrame.flatten.groupBy(_.measure)
@@ -229,7 +186,6 @@ object CurationRule:
       CurationNotice(kind, named.values.map(mildest).toList.sortBy(_.measure.ordinal), anyOf = inEveryFrame.isEmpty)
     }
 
-  /** The reading true of all a notice's frames: a dark luminance is mildest at its highest, the others at their lowest */
   private def mildest(readings: List[Exposure]): Exposure =
     if readings.head.measure == ExposureMeasure.DarkLuminance then readings.maxBy(_.value) else readings.minBy(_.value)
 
@@ -238,14 +194,9 @@ object CurationRule:
 
   private def personIds(frame: CurationFrame): List[String] = frame.faces.flatMap(_.personId)
 
-  /** The frame's Faces of each Person, the Persons in the order of their first Face, so the reasons keep the Faces' order */
   private def facesByPerson(frame: CurationFrame): List[(String, List[Face])] =
     personIds(frame).distinct.map(person => person -> frame.faces.filter(_.personId.contains(person)))
 
-  /**
-   * Whether two Faces, each of its frame, are of a similar size as measured: their box areas scaled by each frame's fit into the
-   * measurement box, so a face framed alike in a 45 MP frame and a 12 MP one is compared, and one of the same pixel width is not
-   */
   private def isSimilarSize(face: Face, frame: CurationFrame, other: Face, otherFrame: CurationFrame): Boolean =
     val (area, otherArea) = (measuredArea(face, frame), measuredArea(other, otherFrame))
     Math.max(area, otherArea) <= SIMILAR_SIZE_FACTOR * Math.min(area, otherArea)

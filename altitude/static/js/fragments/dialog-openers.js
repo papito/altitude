@@ -1,12 +1,5 @@
 import { expectHeldOpen } from "../common/modal.js"
 
-/**
- * Buttons that open a dialog the page already holds, with no request: `data-app-open-dialog` names
- * a `<template>` of a modal dialog. A click copies it into a dialog host and hydrates it as a
- * fetched dialog would be, so it behaves the same. It takes the place of a dialog still on its way,
- * as the latest one asked for does. The host is the general modal, or the popover dialog where the
- * button names its anchor (`data-app-dialog-anchor`), as a request's control does.
- */
 export function bindDialogOpeners({ root, hydrate }) {
     openerElements(root).forEach((openerEl) => {
         if (openerEl.dataset.appOpenDialogBound === "true") {

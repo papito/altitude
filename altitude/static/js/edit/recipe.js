@@ -1,13 +1,7 @@
-/**
- * The Edit as the client holds it: a plain object of every control's value, the shape
- * `models/EditRecipe.scala` parses. `normalize` rounds the way the server does, so what the client
- * sends is what the server keeps. DOM-free.
- */
 import { clamp, MIN_CROP } from "./geometry.js"
 
 export const VERSION = 1
 
-/** The Crop tool's aspect locks, as the Edit stores them; a ratio is written landscape, `portrait` turns it */
 export const ASPECTS = ["original", "free", "1:1", "5:4", "7:5", "3:2", "16:9"]
 
 export const IDENTITY_CURVE = Object.freeze([
@@ -15,22 +9,15 @@ export const IDENTITY_CURVE = Object.freeze([
     Object.freeze([1, 1]),
 ])
 
-// The curve's point count bounds, and the closest two points may be in x (one step of a curve coordinate)
 export const MIN_CURVE_POINTS = 2
 export const MAX_CURVE_POINTS = 16
 export const MIN_CURVE_SPACING = 0.001
 
 const ROTATIONS = [0, 90, 180, 270]
-// Steps per unit of a crop edge (4 decimals) and of a curve coordinate (3 decimals)
 const CROP_STEPS = 10000
 const CURVE_STEPS = 1000
-// Floating-point slack below a step when comparing coordinates (the server's)
 const EPSILON = 1e-9
 
-/**
- * The sliders. Ranges are the server's (`EditRecipe.SLIDERS`); `track` names a gradient track's
- * `--edit-track-<track>` token in `core.css`.
- */
 export const SLIDERS = Object.freeze(
     Object.fromEntries(
         [
@@ -88,7 +75,6 @@ function slider(
     }
 }
 
-/** The Edit panel's sections in order, each with the Edit's keys it sets; Crop & rotate holds the Crop tool's settings too */
 export const SECTIONS = Object.freeze([
     Object.freeze({
         id: "cropRotate",
@@ -131,16 +117,13 @@ export const SECTIONS = Object.freeze([
     }),
 ])
 
-/** A slider's value to its decimals, the one formatter of the panel's readouts; a value that rounds to zero has no sign */
 export function formatSlider(key, value) {
     const text = value.toFixed(SLIDERS[key].decimals)
     return /^-0(\.0+)?$/.test(text) ? text.slice(1) : text
 }
 
-// The Crop tool's settings, which change no pixel, so `sectionChanged` leaves them out
 const CROP_TOOL_SETTINGS = ["aspect", "portrait", "keepInside", "cropFitted"]
 
-/** The Edit that changes nothing, with the Crop tool's default settings */
 export function defaults() {
     return {
         version: VERSION,
@@ -172,10 +155,8 @@ export function defaults() {
     }
 }
 
-// Every key of a stored Edit, in the order its JSON is written
 const KEYS = Object.keys(defaults())
 
-/** The nearest step; Math.round takes a half up, as the server's does */
 function rounded(value, stepsPerUnit) {
     return Math.round(value * stepsPerUnit) / stepsPerUnit
 }
@@ -184,11 +165,6 @@ function numberOr(value, fallback) {
     return typeof value === "number" && !Number.isNaN(value) ? value : fallback
 }
 
-/**
- * The Edit as the server keeps it: missing keys defaulted and unknown ones dropped, sliders clamped
- * and rounded to their step, the crop and curve rounded as below. What the server would refuse is
- * brought into range, so a normalized Edit always parses.
- */
 export function normalize(recipe) {
     const base = defaults()
     const source = recipe ?? {}
@@ -214,11 +190,9 @@ export function normalize(recipe) {
     result.crop = normalizeCrop(source.crop)
     result.curve = normalizeCurve(source.curve)
 
-    // The stored key order
     return Object.fromEntries(KEYS.map((key) => [key, result[key]]))
 }
 
-/** A crop rectangle as the server rounds it, or null for none (the whole frame) */
 export function normalizeCrop(crop) {
     if (!crop || typeof crop !== "object") {
         return null
@@ -230,7 +204,6 @@ export function normalizeCrop(crop) {
         w: numberOr(crop.w, 1),
         h: numberOr(crop.h, 1),
     }
-    // Inside the frame and at least MIN_CROP, before rounding
     raw.w = clamp(raw.w, MIN_CROP, 1)
     raw.h = clamp(raw.h, MIN_CROP, 1)
     raw.x = clamp(raw.x, 0, 1 - raw.w)
@@ -241,10 +214,6 @@ export function normalizeCrop(crop) {
     return { x, y, w, h }
 }
 
-/**
- * A crop's start and length on one axis: both edges rounded to 4 decimals and the length their
- * difference, so a crop reaching the frame's edge keeps reaching it exactly; at least `MIN_CROP`
- */
 function roundedSpan(start, length) {
     let first = rounded(start, CROP_STEPS)
     let last = Math.min(1, rounded(start + length, CROP_STEPS))
@@ -258,10 +227,6 @@ function roundedSpan(start, length) {
     return [first, rounded(last - first, CROP_STEPS)]
 }
 
-/**
- * The curve's points as the server keeps them: sorted by x, in [0, 1], 3 decimals, a point closer
- * than `MIN_CURVE_SPACING` to the one before dropped, at most 16; the diagonal when fewer than 2 are left
- */
 export function normalizeCurve(curve) {
     if (!Array.isArray(curve)) {
         return IDENTITY_CURVE.map((point) => [...point])
@@ -280,7 +245,6 @@ export function normalizeCurve(curve) {
     const points = []
     for (const [x, y] of sorted) {
         const last = points.at(-1)
-        // Spaced as the server checks them, before rounding, so no two round to one x
         if (last && x - last[0] < MIN_CURVE_SPACING - EPSILON) {
             continue
         }
@@ -297,7 +261,6 @@ export function normalizeCurve(curve) {
     ])
 }
 
-/** Whether the curve is the diagonal, which changes nothing */
 export function isIdentityCurve(curve) {
     return (
         curve.length === 2 &&
@@ -308,7 +271,6 @@ export function isIdentityCurve(curve) {
     )
 }
 
-/** Whether the Edit changes no pixel; the Crop tool's settings do not count (`EditRecipe.isIdentity`) */
 export function isIdentity(recipe) {
     const edit = normalize(recipe)
     return (
@@ -321,12 +283,10 @@ export function isIdentity(recipe) {
     )
 }
 
-/** Whether two Edits are the same once normalized, as the server compares a save with the Edit it keeps */
 export function sameRecipe(a, b) {
     return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b))
 }
 
-/** Whether the section's controls change a pixel: a key other than the Crop tool's settings differs from the default */
 export function sectionChanged(recipe, sectionId) {
     const section = SECTIONS.find((s) => s.id === sectionId)
     const edit = normalize(recipe)

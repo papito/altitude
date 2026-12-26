@@ -1,6 +1,5 @@
 package altitude.core.models
 
-/** The color of a Custom field, which the stylesheet gives its shades. Persist `dbValue`, never the enum name. */
 enum FieldColor(val dbValue: String):
   case Red extends FieldColor("red")
   case Orange extends FieldColor("orange")

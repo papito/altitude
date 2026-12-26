@@ -2,7 +2,6 @@
 
 @(locations: List[NamedPath])
 
-@* The Locations combobox's options, each labelled with its Category before its name; a Category is no option. *@
 @for(location <- locations) {
 @includes.html.search_path_option(location)
 }

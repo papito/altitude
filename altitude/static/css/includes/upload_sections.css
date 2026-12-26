@@ -32,18 +32,15 @@
   font-size: var(--font-size-display);
 }
 
-/* A drop would upload what is dragged over the zone */
 #importUploads .drop-zone.over {
   border-color: var(--theme-accent);
   background-color: hsl(from var(--theme-accent) h s l / 0.12);
 }
 
-/* An upload is running in either section: the zone takes nothing until it ends */
 #importUploads .drop-zone.waiting {
   opacity: 0.5;
 }
 
-/* The button is disabled only while the zone waits, which already dims it */
 #importUploads .drop-zone .action-button:disabled {
   opacity: 1;
 }
@@ -52,13 +49,10 @@
   cursor: default;
 }
 
-/* The destination is the advanced search panel's Folder field: its host wears `.search-panel` for those rules but
-   draws no box, so the field, its error and the mapping example lie in the section's column */
 #importUploads .destination {
   display: contents;
 }
 
-/* The "into" label on the field box's row */
 #importUploads .field {
   grid-template-columns: max-content 1fr;
   align-items: center;
@@ -74,7 +68,6 @@
   margin-top: 0;
 }
 
-/* The mapping example: a path of the tree and where it lands */
 #importUploads .mapping {
   margin: 0;
   padding-left: var(--space-5);

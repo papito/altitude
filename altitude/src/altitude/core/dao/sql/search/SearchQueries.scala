@@ -49,20 +49,8 @@ import altitude.core.util.SortKey
 import altitude.core.util.SortValue
 import altitude.core.util.TriageSubset
 
-/**
- * All search shapes share [[matching]] and render through [[statement]] so counts and pages use the same filters and CTEs. Date
- * Imported ranges use the JVM's time zone.
- */
 object SearchQueries:
 
-  /**
-   * Every asset a search finds, unordered and unpaged: its matches ([[unfolded]]) but those that a Stack hides where the search
-   * finds their primary too. An asset whose primary it does not find stands for itself, so that no search loses it.
-   *
-   * Where no filter can part an asset from its primary (`SearchQuery.canSplitStacks`), that it names one is enough, which every
-   * index of a search carries. Elsewhere the primary is looked for by its key, for a match that names one alone, so the cost
-   * follows the hidden matches.
-   */
   def matching(engine: SearchDialect, query: SearchQuery, repositoryId: String): Select[AssetRow[Expr], AssetRow[Sc]] =
     import engine.dialect.*
 
@@ -74,7 +62,6 @@ object SearchQueries:
         asset => engine.standsForItself(asset.stackPrimaryId, findsPrimaryOf(engine, query.ofPrimaries, repositoryId, asset))
       }
 
-  /** Whether the search matches the primary that the asset names */
   private def findsPrimaryOf(
       engine: SearchDialect,
       query: SearchQuery,
@@ -87,10 +74,6 @@ object SearchQueries:
       .map(_.id)
       .nonEmpty
 
-  /**
-   * Every asset a search matches, those that a Stack hides too, unordered and unpaged. It may refer to the Search text's CTEs and
-   * to the `described` CTE, which only [[statement]] supplies.
-   */
   private def unfolded(engine: SearchDialect, query: SearchQuery, repositoryId: String): Select[AssetRow[Expr], AssetRow[Sc]] =
     import engine.dialect.*
 
@@ -111,7 +94,6 @@ object SearchQueries:
       .filterIf(query.described.isDefined)(
         asset => Expr[Boolean](implicit ctx => sql"${asset.id} IN (SELECT id FROM ${SqlStr.raw(DescribedRow.tableName)})"))
 
-  /** The people a Search text resolves names against, as (ID, name): named, visible, live and not a bad match */
   def searchablePeople(engine: SearchDialect, repositoryId: String): Select[(Expr[String], Expr[String]), (String, String)] =
     import engine.dialect.*
 
@@ -123,11 +105,6 @@ object SearchQueries:
       }
       .map(person => (person.id, person.name))
 
-  /**
-   * How many of the `counted` assets each folder holds itself: the matches of the view that shows them, grouped by folder, so a
-   * count is what a search of the folder finds there, as clicking it does in Browse with "Show triaged items" off (the sorted) or
-   * on (all). It reads one capture-day index alone, which carries the folder.
-   */
   def folderCounts(
       engine: SearchDialect,
       repositoryId: String,
@@ -136,7 +113,6 @@ object SearchQueries:
 
     matching(engine, new SearchQuery(params = SearchQuery.viewOf(counted)), repositoryId).groupBy(_.folderId)(_.size)
 
-  /** The exact count of every match, uncapped, without the assets that the matches hide ([[countHidden]]) */
   def count(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(
       engine,
@@ -145,7 +121,6 @@ object SearchQueries:
       Nil,
       sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), None)}) AS m")
 
-  /** The exact count of the matches that are External assets, uncapped */
   def countExternal(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(
       engine,
@@ -157,17 +132,6 @@ object SearchQueries:
   private def isExternal(asset: AssetRow[Expr]): Expr[Boolean] =
     Expr[Boolean](implicit ctx => sql"${asset.externalFolderId} IS NOT NULL")
 
-  /**
-   * The exact count of the live assets that the matches hide, or of the External ones among them: what an operation on the search
-   * takes beside its matches. None of them is a match itself, as a match that names a primary is one only where the search does
-   * not find that primary.
-   *
-   * It is read from the assets that name a primary (`asset_stack`), each primary by its key. The other way round, a primary for
-   * each match, it would look up every match of the search.
-   *
-   * With `among` only the hidden assets that this search finds count, as those of the album or the Location that an operation
-   * takes assets out of.
-   */
   def countHidden(
       engine: SearchDialect,
       query: SearchQuery,
@@ -184,7 +148,6 @@ object SearchQueries:
       .filter(asset => findsPrimaryOf(engine, query, repositoryId, asset))
     statement(engine, query, repositoryId, Nil, sql"SELECT count(*) FROM (${matchingIds(engine, hidden, None)}) AS m")
 
-  /** The count of the matches up to one past the query's cap, which means more than the cap; no more rows are read */
   def cappedCount(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(
       engine,
@@ -193,15 +156,9 @@ object SearchQueries:
       Nil,
       sql"SELECT count(*) FROM (${cappedIds(engine, matching(engine, query, repositoryId), query.totalCap)}) AS m")
 
-  /** The ID of every match, uncapped and in no order: the rows [[count]] counts */
   def allIds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(engine, query, repositoryId, Nil, matchingIds(engine, matching(engine, query, repositoryId), None))
 
-  /**
-   * How many matches have each set of Triage to-dos: a row per mask of them that some match has ([[todoMask]]), and how many
-   * matches have it. One pass over the matches counts the search and each of its Triage subsets, by the very filters that search
-   * under each subset, so no count can disagree with its subset's search ([[TriageSubset.ofMask]] reads a mask back).
-   */
   def todoCounts(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     import engine.dialect.*
 
@@ -209,13 +166,6 @@ object SearchQueries:
     val counted = masks.groupBy(mask => mask)(_.size)
     statement(engine, query, repositoryId, Nil, Db.render(counted, engine.dialect).withCompleteQuery(false))
 
-  /**
-   * The Triage to-dos of each match among the given assets: its ID and its mask of them ([[todoMask]]), a row for every such
-   * match, none for an ID the search does not match. It reads the masks [[todoCounts]] counts, by the very filters that search
-   * under each subset, so an asset's to-dos can never disagree with a count or with its subsets' results. The IDs are bound as
-   * one set, whatever their number, and find the assets: never a pass over triage, so the read costs what was asked for. One that
-   * a Stack hides has its to-dos too, as it has a cell of its own where a search does not find its primary.
-   */
   def todoMasks(engine: SearchDialect, query: SearchQuery, repositoryId: String, assetIds: Set[String]): SqlStr =
     import engine.dialect.*
 
@@ -224,26 +174,10 @@ object SearchQueries:
       .map(asset => (asset.id, todoMask(engine, asset, repositoryId)))
     statement(engine, query, repositoryId, Nil, Db.render(masks, engine.dialect).withCompleteQuery(false))
 
-  /**
-   * How many matches carry a SigLIP 2 embedding, capped as [[cappedCount]] is: whether a Describe search's candidates are few
-   * enough to rank one by one
-   */
   def embeddedCount(engine: SearchDialect, query: SearchQuery, repositoryId: String, cap: Int): SqlStr =
     val matches = embedded(matching(engine, query, repositoryId))
     statement(engine, query, repositoryId, Nil, sql"SELECT count(*) FROM (${cappedIds(engine, matches, cap)}) AS m")
 
-  /**
-   * One page of a flat search: the page's assets are picked over narrow rows, then only those are read in full.
-   *
-   * The candidates are ordered by the sort, then the ID: a missing capture time makes a large tie group, and without the ID a
-   * page is not deterministic. They fetch one row past the page to tell whether another follows, and start after the cursor's
-   * anchor ([[afterBySort]]), so no page reads the rows of the pages before it.
-   *
-   * Sorted by capture time, the candidates are a day-grouped page's ([[dayCandidates]]): day then time is the order of the time
-   * alone, and the engines read the capture-day index in order where they would not for the time alone. Under a scored sort they
-   * read `scored` ([[scoredCte]]), so the cursor compares a score computed once. Rows without a sort value, sorted last, come
-   * from a second slice ([[candidatesCte]]).
-   */
   def flat(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     import engine.dialect.*
     given TypeMapper[SortValue] = engine.sortValueMapper
@@ -256,10 +190,6 @@ object SearchQueries:
     val byCaptureDay = sort.filter(_.field == FieldConst.Asset.ORIGINAL_CREATED_AT)
     val isScored = sort.exists(_.isScored)
 
-    /**
-     * The candidates of a sort that is not by capture time: after the cursor's anchor, in the sort's order, then the ID's. Every
-     * such sort has a value on every row, so one slice reads them.
-     */
     def candidatesOf[Q, R](relation: Select[Q, R], position: Position): SqlStr =
       val after = query.cursor.map(_ => afterBySort(engine, query, position, idOnly = sort.isEmpty, seeks = true))
       candidatesCte(
@@ -315,10 +245,6 @@ object SearchQueries:
       """
     )
 
-  /**
-   * The candidates of a page ordered by day, as its CTEs: narrow rows after the cursor's anchor, in day order then the sort's,
-   * one row past the page
-   */
   private def dayCandidates(
       engine: SearchDialect,
       query: SearchQuery,
@@ -332,13 +258,13 @@ object SearchQueries:
     val scored = ScoredRow.select
     val cursorDay = cursorKey(query)(LocalDate.parse)
 
-    /** The narrow candidate relation, ordered and sliced in the context that names its own columns */
     def slice[Q, R](relation: Select[Q, R], position: Position, extra: Option[Position => Expr[Boolean]], limit: SqlStr): SqlStr =
       sliced(
         engine,
         extra
           .fold(relation)(isAfter => relation.filter(_ => isAfter(position)))
           .map(_ => (position.id, position.day, sortValueOf(position), secondSortValueOf(sort, position))),
+        // With a NULLS clause neither engine reads the day index in order
         sql"${position.day} ${towards(direction)}, ${orderWithinGroup(engine, query, position)}",
         limit
       )
@@ -354,7 +280,6 @@ object SearchQueries:
 
     val continuation =
       query.cursor.map(_ => (position: Position) => afterDay(engine, query, cursorDay, dateField, direction, position))
-    // Only a transition from dated rows to a trailing null block needs the second slice
     val needsUndatedSlice = engine.isNullableTimestamp(dateField) && !engine.nullsFirst(direction) && cursorDay.isDefined
 
     candidatesCte(
@@ -365,15 +290,8 @@ object SearchQueries:
           guardedLimit(LEADING_SLICE, query.rpp)))
     )
 
-  /** The name of the slice of rows that have an ordering value, which a slice of those that have none may follow */
   private val LEADING_SLICE = "dated"
 
-  /**
-   * The candidates as CTEs: the leading slice, then optionally a slice of the rows whose ordering value is NULL. A range never
-   * reaches NULL, so where NULL sorts last a continuation needs that second slice, which fills the page only once the leading one
-   * runs out. Its guard is in LIMIT ([[guardedLimit]]): SQLite short-circuits a zero limit, but would scan the null block for a
-   * WHERE guard.
-   */
   private def candidatesCte(leading: SqlStr, trailingNulls: Option[SqlStr]): SqlStr =
     trailingNulls.fold(sql"candidates $narrowColumns AS MATERIALIZED ($leading)") {
       trailing =>
@@ -382,18 +300,6 @@ object SearchQueries:
             SELECT $narrowColumnList FROM ${SqlStr.raw(LEADING_SLICE)} UNION ALL SELECT $narrowColumnList FROM undated)"""
     }
 
-  /**
-   * One statement for a page grouped by day: the page slice joined back to its asset rows, the full-day count of each day on the
-   * page and, on a first page, the count of every match. Every CTE is materialized: the candidates because they are read twice,
-   * the counts so a day count runs once per distinct day, not per row. Under a scored sort `scored` ([[scoredCte]]) comes first;
-   * no index orders a computed value, so reading every match first loses nothing.
-   *
-   * Ordering is day, then the sort, then the ID. Nulls fall where the engine puts them natively, since an explicit NULLS clause
-   * would forfeit index-ordered reads on both engines; a scored sort places them itself ([[orderWithinGroup]]).
-   *
-   * The shell is hand-written because `MATERIALIZED`, the guarded `LIMIT CASE`, SQLite's planner hint and native null placement
-   * are tuned against both engines' plans and cannot be expressed through a typed query.
-   */
   def grouped(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     given TypeMapper[SortValue] = engine.sortValueMapper
 
@@ -402,7 +308,6 @@ object SearchQueries:
     val sort = query.searchSort.head
     val base = matching(engine, query, repositoryId)
 
-    // A grouping timestamp the schema lets be null gives its rows their own group, at the engine's native null position
     val ownGroup = engine.isNullableTimestamp(dateField)
 
     def day(row: AssetRow[Expr]): Expr[Option[LocalDate]] = engine.day(row, dateField)
@@ -410,7 +315,7 @@ object SearchQueries:
 
     val candidatesCte = dayCandidates(engine, query, base, dateField, grouping.direction)
 
-    // Separate equality and IS NULL probes keep both counts on the day index. The null driver is empty on dated-only pages.
+    // One null-safe comparison would count both the dated days and the undated group, but could not use the day index
     val isCursorDay = (row: AssetRow[Expr]) => Expr[Boolean](implicit ctx => sql"${day(row)} = p.day")
     val datedDriver = if ownGroup then SqlStr.raw(" WHERE day IS NOT NULL") else SqlStr.empty
     val nullCount =
@@ -455,15 +360,6 @@ object SearchQueries:
       """
     )
 
-  /**
-   * One statement for a page grouped by Location: [[grouped]]'s shell over two relations. `located` is the matches joined to
-   * their Locations (an asset in two Locations appears under both); `unlocated` is the matches in no Location, always the last
-   * group.
-   *
-   * Locations are in the sidebar's path order (the path key, `SearchDialect.pathKey`), then by ID, then the sort, then the asset
-   * ID. A cursor in a Location slices `located` after it and lets `unlocated` fill the page only once `located` runs out, through
-   * the same guarded `LIMIT CASE`. A group's count is its matching assets, so the group counts may sum to more than the total.
-   */
   def groupedByLocation(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     import engine.dialect.*
     given TypeMapper[SortValue] = engine.sortValueMapper
@@ -471,13 +367,11 @@ object SearchQueries:
     val sort = query.searchSort.head
     val base = matching(engine, query, repositoryId)
     val scored = ScoredRow.select
-    // A cursor whose anchor was in a Location continues the located part; one without a key is in the trailing group already
     val inLocatedPart = query.cursor.forall(_.key.isDefined)
 
     def assetPosition(row: AssetRow[Expr]): Position = assetPositionIn(engine, query, row)
     def nullText: Expr[Option[String]] = Expr[Option[String]](implicit ctx => sql"NULL")
 
-    /** The located slice: each match under each of its Locations, in path order, after the cursor's anchor when it has one */
     def locatedSlice[Q, R](
         relation: Select[Q, R],
         position: Position,
@@ -486,7 +380,6 @@ object SearchQueries:
       val categoryName: Expr[Option[String]] = category.map(_.name)
       val pathKey = engine.pathKey(category.get.nameSort, location.nameSort)
 
-      /** Rows strictly after the anchor: a later path key, or the anchor's own Location's rows after it by sort */
       def afterLocation(cursor: SearchCursor): Expr[Boolean] =
         val key = cursor.key.get
         val groupId = cursor.groupId.getOrElse(throw SearchCursor.malformed)
@@ -514,7 +407,6 @@ object SearchQueries:
         SqlStr.raw(s" LIMIT ${query.rpp + 1}")
       )
 
-    /** The trailing slice: the matches in no Location, after the cursor's anchor when the anchor was among them */
     def unlocatedSlice[Q, R](relation: Select[Q, R], position: Position): SqlStr =
       sliced(
         engine,
@@ -557,8 +449,6 @@ object SearchQueries:
             SELECT $locationColumnList FROM located UNION ALL SELECT $locationColumnList FROM unlocated)"""
       else sql"candidates $locationColumns AS MATERIALIZED ($unlocated)"
 
-    // One count per distinct Location on the page, over that Location's own memberships, so it costs the page's Locations and
-    // not the library. The no-location count runs only when the page reaches that group.
     val pageLocationMembers = Db
       .render(
         base
@@ -571,7 +461,6 @@ object SearchQueries:
 
     val total = totalFragments(engine, base, query.isTotalCounted, query.totalCap)
 
-    // Located rows first whatever the engine's null placement, then path order
     def order(prefix: String): SqlStr = SqlStr.raw(
       s"CASE WHEN ${prefix}location_id IS NULL THEN 1 ELSE 0 END, ${prefix}path_key ASC, ${prefix}location_id ASC, " +
         candidateOrderWithinGroup(prefix, sort))
@@ -612,21 +501,6 @@ object SearchQueries:
       """
     )
 
-  /**
-   * One statement for a page grouped by Sequence: [[groupedByLocation]]'s shell, over `sequenced` (the matches in a Sequence) and
-   * `unsequenced` (the rest, always the last group).
-   *
-   * Groups are ordered by the Sequence's first capture, oldest first, then its ID, then the sort, then the asset ID. That first
-   * capture is over every frame carrying the Sequence, the trash's included, whatever the search matches of it, so a recycle or a
-   * restore never moves a group between pages: a moved group would repeat frames already shown or skip a group not yet shown. It
-   * still moves when the frames carrying it change: a sort out of triage of its earliest frames (which clears their Sequence), an
-   * Undo putting an earlier frame back, a merge at import (an earlier Sequence's frames join) and a purge, which deletes rows.
-   * Then a group already shown can come again after the cursor; the grid drops a cell it already shows as a page lands
-   * (`dropRepeatedCells` in `infinite-scroll.js`). The header names the Sequence by it. `sequence_frames` ([[SequenceFrameRow]])
-   * materializes the matching frames with it for the cursor to compare; it costs the Library's frames of the matching Sequences
-   * (through `asset_sequence`), not the library. A Sequence with no capture time follows those with one on both engines.
-   * Continuation and the per-group counts work as [[groupedByLocation]]'s.
-   */
   def groupedBySequence(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     import engine.dialect.*
     given TypeMapper[SortValue] = engine.sortValueMapper
@@ -634,25 +508,17 @@ object SearchQueries:
     val sort = query.searchSort.head
     val base = matching(engine, query, repositoryId)
     val scored = ScoredRow.select
-    // A cursor whose anchor was in a Sequence continues the sequenced part; a Sequence with no capture time has an ID and no key
     val inSequencedPart = query.cursor.forall(_.groupId.isDefined)
 
     val frames = SequenceFrameRow.select
     val frame = WithSqlExpr.get(frames)
     val framePosition = Position(frame.id, nullDay, frame.sortValue, frame.secondSortValue)
 
-    /** The matches that carry a Sequence, as `sequence_matches` has them: [[SequenceFrameRow]]'s columns but the first capture */
     def framesOf[Q, R](relation: Select[Q, R], asset: AssetRow[Expr], position: Position): SqlStr =
       val taken = Expr[SortValue](implicit ctx => sql"${position.taken}")
       val projected = relation.map(_ => (position.id, asset.sequenceId, sortValueOf(position), taken))
       Db.render(projected, engine.dialect).withCompleteQuery(false)
 
-    /**
-     * Rows strictly after the anchor: its own Sequence's rows after it by sort, or a later group. A Sequence is told by its ID
-     * before its first capture, which a sort out of triage, an Undo or a merge can move: the anchor's Sequence's frames already
-     * shown must not count as a later group, and those still to come must not be lost. A recycle or a restore moves no first
-     * capture, so neither repeats nor skips a Sequence.
-     */
     def afterSequence(cursor: SearchCursor): Expr[Boolean] =
       val sequenceId = cursor.groupId.get
       val after = afterBySort(engine, query, framePosition, idOnly = false)
@@ -666,9 +532,8 @@ object SearchQueries:
           sql"((${frame.sequenceId} = $sequenceId AND $after) OR (${frame.sequenceId} <> $sequenceId AND $laterGroup))"
       }
 
-    /** The trailing slice: the matches with no Sequence, after the cursor's anchor when the anchor was among them */
     def unsequencedSlice[Q, R](relation: Select[Q, R], position: Position): SqlStr =
-      // Typed, for the union with the sequenced slice: PostgreSQL would take a bare NULL in a CTE as text
+      // PostgreSQL takes a bare NULL in a CTE as text, which fails the union with the sequenced slice
       val noSequence = Expr[Option[String]](implicit ctx => sql"CAST(NULL AS CHAR(36))")
       val noCapture = Expr[Option[LocalDateTime]](implicit ctx => sql"CAST(NULL AS TIMESTAMP)")
       sliced(
@@ -680,7 +545,6 @@ object SearchQueries:
         if inSequencedPart then guardedLimit("sequenced", query.rpp) else SqlStr.raw(s" LIMIT ${query.rpp + 1}")
       )
 
-    // The scored matches, with the asset row that says which part of the page each belongs to
     def scoredWhere(isIn: AssetRow[Expr] => Expr[Boolean]) =
       scored.join(AssetRow)((row, asset) => row.id `=` asset.id).filter((_, asset) => isIn(asset))
 
@@ -718,8 +582,6 @@ object SearchQueries:
           sql"${frame.firstCapturedAt} ASC NULLS LAST, ${frame.sequenceId} ASC, ${orderWithinGroup(engine, query, framePosition)}",
           SqlStr.raw(s" LIMIT ${query.rpp + 1}")
         )
-        // Each matching Sequence's first capture over every frame carrying it, in the trash or not and whatever the search
-        // matches of it, so a recycle or a restore never moves its group
         val firstCaptures = SqlStr.raw(
           s"SELECT ${FieldConst.Asset.SEQUENCE_ID} AS sequence_id, MIN(${FieldConst.Asset.ORIGINAL_CREATED_AT}) AS first_captured_at " +
             s"FROM ${AssetRow.tableName} WHERE ${FieldConst.REPO_ID} = ")
@@ -739,7 +601,6 @@ object SearchQueries:
 
     val total = totalFragments(engine, base, query.isTotalCounted, query.totalCap)
 
-    // The Sequences first whatever the engine's null placement, by the first capture with those that have none last
     def order(prefix: String): SqlStr = SqlStr.raw(
       s"CASE WHEN ${prefix}sequence_id IS NULL THEN 1 ELSE 0 END, ${prefix}first_captured_at ASC NULLS LAST, " +
         s"${prefix}sequence_id ASC, " + candidateOrderWithinGroup(prefix, sort))
@@ -780,23 +641,6 @@ object SearchQueries:
       """
     )
 
-  /**
-   * One page of a Describe search: the matches ranked by how much they look like a description, most alike first.
-   *
-   * `ranked (id, distance)` ([[rankedCtes]]) is the engine's ranking of the [[matching]] relation: the matches whose SigLIP 2
-   * embedding is within the cutoff, nearest first up to the limit. Since it ranks the search's own matches, a Describe search
-   * cannot disagree with the search of its filters about which assets they leave. The page is the rows after the cursor by
-   * (distance, ID), one more than the page holds; every page ranks again, so a cursor continues among the rows as they are then.
-   *
-   * Every row also carries where the weaker matches begin, the same on each: `weaker_under`, the cosine line read off the whole
-   * ranking, and `weaker_count`, how many ranked rows are under it ([[IS_WEAKER]]).
-   *
-   * Measured once, on the machine of `ImportParallelism`'s figures, for a description alone over random unit vectors, warm, with
-   * the default Settings and 50 to a page: PostgreSQL over 1,000,000 embedded assets answers any page in 205 to 265 ms, about
-   * half of it the index scan, and with a result limit of 10,000 in 1.4 s; SQLite over 100,000 in 167 ms, about 1.7 µs an
-   * embedding whatever the limit. A new description adds about 90 ms of text tower. Not measured: a search with filters, the
-   * count that chooses PostgreSQL's shape, and the pages in two parts.
-   */
   def described(engine: SearchDialect, query: SearchQuery, repositoryId: String, ranking: DescribeRanking): SqlStr =
     import engine.dialect.*
 
@@ -831,12 +675,6 @@ object SearchQueries:
       """
     )
 
-  /**
-   * Every point the map plots for a search: a matching asset with a point of its own is plotted there only; one without is
-   * plotted at the pin of each Location it is in, so an asset in two Locations is two points. Both branches carry every filter of
-   * the search, so the points can never disagree with the grid. With Locations off (`SearchQuery.plotsLocations`) only the points
-   * of the assets' own are left. [[bboxFilter]] writes the same rule on its own: change both.
-   */
   private def plottedPoints(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: Option[BoundingBox]): SqlStr =
     import engine.dialect.*
 
@@ -861,11 +699,6 @@ object SearchQueries:
   private def pointsCte(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: Option[BoundingBox]): SqlStr =
     sql"points (asset_id, latitude, longitude, taken) AS (${plottedPoints(engine, query, repositoryId, bbox)})"
 
-  /**
-   * The map's cells in a viewport: each plotted point in the box floored into a square cell `cellDegrees` a side, then one window
-   * pass per cell for the count, the centroid and the representative asset (newest capture time, nulls last on either engine,
-   * then ID), so that a cell keeps its thumbnail as the map pans
-   */
   def mapCells(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: BoundingBox, cellDegrees: Double): SqlStr =
     import engine.dialect.*
 
@@ -894,11 +727,6 @@ object SearchQueries:
           ORDER BY cells.cell_y, cells.cell_x"""
     )
 
-  /**
-   * The Locations pinned inside the box that hold at least one matching asset, with that count. The matches among the members of
-   * the box's Locations are read once into `matched`, so it is as large as those memberships and not the library. The count
-   * agrees with the grid scoped to the Location, but for an asset whose primary matches elsewhere: that grid shows it.
-   */
   def mapLocations(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: BoundingBox): SqlStr =
     import engine.dialect.*
 
@@ -922,10 +750,6 @@ object SearchQueries:
       """
     )
 
-  /**
-   * The box around every plotted point of the search and their count; with nothing plotted the extremes are NULL. Points on both
-   * sides of the antimeridian make a box around the whole world, not one across it.
-   */
   def mapBounds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(
       engine,
@@ -935,11 +759,6 @@ object SearchQueries:
       sql"SELECT min(latitude), max(latitude), min(longitude), max(longitude), count(*) FROM points"
     )
 
-  /**
-   * The hits of the Search text's positive groups (none of whose alternatives is excluded) as (group index, asset ID), an asset
-   * once per source it is a hit in. Each group stops one row past `limit`, so a group with more hits costs no more than one with
-   * as many.
-   */
   def textProbe(engine: SearchDialect, text: ResolvedSearchText, repositoryId: String, limit: Int): Option[SqlStr] =
     val branches = text.groups.zipWithIndex.filter(_._1.isPositive).map {
       (group, groupIndex) =>
@@ -949,11 +768,6 @@ object SearchQueries:
     }
     Option.when(branches.nonEmpty)(SqlStr.join(branches, sql" UNION ALL "))
 
-  /**
-   * The one way a statement over a search is built: the Search text's CTEs, the description's, the shell's own, then the body.
-   * [[matching]] names the text's CTEs and `described`, so a statement built any other way would not run. So no statement binds a
-   * cursor's values unchecked ([[requireCursorFits]]).
-   */
   private def statement(
       engine: SearchDialect,
       query: SearchQuery,
@@ -965,23 +779,12 @@ object SearchQueries:
       case Seq() => body
       case all => sql"WITH " + SqlStr.join(all, SqlStr.raw(", ")) + sql" " + body
 
-  /**
-   * Refuses a cursor holding values its search could not have written, before a statement binds them. The fingerprint says which
-   * search a cursor is of, but the values travel in the token, and one edited by hand would otherwise fail its statement or be
-   * compared across types: a malformed cursor, a 400. The sort value must be of the kind the engine reads the sort's values as,
-   * and under a scored sort the capture time beside it of the capture time's. The group key is read where a statement orders by
-   * it ([[cursorKey]]); a Describe ranking's cursor, which no sort names, in [[described]].
-   */
   private def requireCursorFits(engine: SearchDialect, query: SearchQuery): Unit =
     for cursor <- query.cursor; sort <- query.searchSort.headOption do
       if !engine.readsAs(sort.field, cursor.sortValue) then throw SearchCursor.malformed
       if sort.isScored && !engine.readsAs(FieldConst.Asset.ORIGINAL_CREATED_AT, cursor.requireSecondSortValue) then
         throw SearchCursor.malformed
 
-  /**
-   * The cursor's group key read as its statement orders the groups (`SearchGroupKey.cursorKey` writes it): a day, or a Sequence's
-   * first capture. A key that does not read is a malformed cursor.
-   */
   private def cursorKey[K](query: SearchQuery)(read: String => K): Option[K] =
     query.cursor
       .flatMap(_.key)
@@ -990,10 +793,6 @@ object SearchQueries:
           try read(key)
           catch case _: DateTimeException => throw SearchCursor.malformed)
 
-  /**
-   * The CTEs of a description's ranking: the engine's sources, `ranked (id, distance)` (the matches of `filters` as the engine
-   * ranks them, materialized once), and `weaker_line (cosine)`, the ranking's `weakerRatio` of the nearest row's cosine
-   */
   private def rankedCtes(
       engine: SearchDialect,
       filters: SearchQuery,
@@ -1007,19 +806,9 @@ object SearchQueries:
       sql"weaker_line (cosine) AS (SELECT ${ranking.weakerRatio} * (1 - min(distance)) FROM ranked)"
     )
 
-  /**
-   * Whether a row of `ranked` is a weaker match: its cosine (1 - distance) is under the line. A line that is not positive is none
-   * (a ratio of 0, or a nearest row with no positive cosine), so the nearest row is never weaker. Every comparison with the line
-   * in SQL goes through this, and `jdbc.SearchDao.weakerMatches` repeats it for a page's rows: change the two together, so a row
-   * is on the same side of the line everywhere.
-   */
   private val IS_WEAKER: SqlStr =
     SqlStr.raw("((SELECT cosine FROM weaker_line) > 0 AND 1 - distance < (SELECT cosine FROM weaker_line))")
 
-  /**
-   * For a search among a part of a description's matches (`SearchQuery.described`): the ranking of its filters, then
-   * `described (id, similarity)`, the ranked rows of that part (above the weaker line or under it) with their cosine
-   */
   private def describedCtes(engine: SearchDialect, query: SearchQuery, repositoryId: String): Seq[SqlStr] =
     query.described.fold(Seq.empty[SqlStr]) {
       described =>
@@ -1031,23 +820,13 @@ object SearchQueries:
             SELECT id, 1 - distance FROM ranked WHERE $part)"""
     }
 
-  /**
-   * Where a row stands in a page's order, as the relation it is sliced from has it: the asset under a column sort, `scored` under
-   * a scored one. `taken` is the capture time, which orders it next under a scored sort.
-   */
   private case class Position(id: Expr[String], day: Expr[Option[LocalDate]], sortValue: Expr[?], taken: Expr[?])
 
   private def scoredPosition(row: ScoredRow[Expr]): Position = Position(row.id, row.day, row.sortValue, row.secondSortValue)
 
-  /** The position of an asset in a statement with no days and no `scored` */
   private def assetPositionIn(engine: SearchDialect, query: SearchQuery, row: AssetRow[Expr]): Position =
     Position(row.id, nullDay, sortColumn(engine, query, row), row.originalCreatedAt)
 
-  /**
-   * The matches with what a scored sort orders them by, computed once for the slices, the cursor and the order to read: the
-   * Relevance of the Search text, or the similarity from `described`. The capture time (the next order term) and a day grouping's
-   * day ride along.
-   */
   private def scoredCte(
       engine: SearchDialect,
       query: SearchQuery,
@@ -1070,10 +849,6 @@ object SearchQueries:
           engine.dialect)
     sql"scored (id, day, sort_value, second_sort_value) AS MATERIALIZED (${scores.withCompleteQuery(false)})"
 
-  /**
-   * Rows strictly after the cursor's anchor in day order, compared lexicographically with independent directions (day, sort
-   * value, ID). A redundant inclusive bound on the day lets the day index seek straight to the boundary.
-   */
   private def afterDay(
       engine: SearchDialect,
       query: SearchQuery,
@@ -1085,29 +860,18 @@ object SearchQueries:
 
     val dayOp = SqlStr.raw(if direction == SortDirection.DESC then "<" else ">")
     val day = position.day
-    // Sorting by capture time inside its null group reduces to ID order; every capture sort value there is NULL.
     val idOnly = cursorDay.isEmpty && query.searchSort.head.field == dateField
     val after = afterBySort(engine, query, position, idOnly)
 
     cursorDay match
       case Some(anchor) =>
-        // A trailing null block comes from the guarded slice
+        // The first comparison is redundant, but the engines can seek to it in the day index, and not to the OR
         Expr[Boolean](implicit ctx => sql"$day $dayOp= $anchor AND ($day $dayOp $anchor OR $after)")
       case None if engine.nullsFirst(direction) =>
-        // All dated days follow the leading null group, regardless of the secondary sort.
         Expr[Boolean](implicit ctx => sql"($day IS NOT NULL OR $after)")
       case None =>
         Expr[Boolean](implicit ctx => sql"$day IS NULL AND $after")
 
-  /**
-   * Rows of the anchor's own group strictly after it: a later sort value, or the same one and a greater ID. Nulls sit where the
-   * engine natively orders them, and the comparison honors that. With `idOnly` it compares the ID alone: every sort value in the
-   * group is null, or there is no sort. Under a scored sort the capture time comes between the score and the ID
-   * ([[afterByCaptureTime]]).
-   *
-   * With `seeks` the sort leads the slice's order: a redundant inclusive bound lets an index seek straight to the anchor, and the
-   * rows without a value that follow an anchor with one are left to the caller's second slice, since no range reaches them.
-   */
   private def afterBySort(
       engine: SearchDialect,
       query: SearchQuery,
@@ -1132,23 +896,19 @@ object SearchQueries:
         case SortValue.Null =>
           Expr[Boolean](implicit ctx => sql"($column IS NULL AND $afterById)")
         case value =>
-          // What decides among the rows of the anchor's own sort value
           val afterTie =
             if sort.isScored then afterByCaptureTime(engine, cursor.requireSecondSortValue, position.taken, afterById)
             else afterById
           Expr[Boolean] {
             implicit ctx =>
               val after = sql"($column $sortOp $value OR ($column = $value AND $afterTie))"
+              // The first comparison is redundant, but the engines can seek to it in an index, and not to the OR
               if seeks then sql"$column $sortOp= $value AND $after"
               else if engine.isNullableTimestamp(sort.field) && !engine.nullsFirst(sort.direction) then
                 sql"($after OR $column IS NULL)"
               else after
           }
 
-  /**
-   * Rows of the anchor's own score strictly after it, newest capture first, then by ID. Rows without a capture time are last on
-   * both engines, as [[orderWithinGroup]] places them.
-   */
   private def afterByCaptureTime(
       engine: SearchDialect,
       anchor: SortValue,
@@ -1161,7 +921,6 @@ object SearchQueries:
       case value =>
         Expr[Boolean](implicit ctx => sql"($taken < $value OR $taken IS NULL OR ($taken = $value AND $afterById))")
 
-  /** A relation with a hand-written ORDER BY, rendered in the context that names the relation's own columns */
   private def orderedBy[Q, R](select: Select[Q, R], order: Context ?=> SqlStr): Select[Q, R] =
     Select.withExprSuffix(
       Select.toSimpleFrom(select),
@@ -1171,7 +930,6 @@ object SearchQueries:
         sql" ORDER BY " + order
     )
 
-  /** A narrow candidate relation with a hand-written ORDER BY and LIMIT */
   private[search] def sliced[Q, R](
       engine: SearchDialect,
       projected: Select[Q, R],
@@ -1179,30 +937,23 @@ object SearchQueries:
       limit: SqlStr): SqlStr =
     Db.render(orderedBy(projected, order + limit), engine.dialect).withCompleteQuery(false)
 
-  /** A trailing slice's limit: it fills the page only once the leading slice ran out, i.e. fetched no more than a page */
+  // The guard is in the LIMIT because SQLite stops at a zero limit, but scans every row for a false `WHERE`
   private def guardedLimit(leading: String, rpp: Int): SqlStr =
     SqlStr.raw(s" LIMIT CASE WHEN (SELECT count(*) FROM $leading) > $rpp THEN 0 ELSE ${rpp + 1} END")
 
-  /**
-   * An asset column [[AssetRow]] does not map (a Scene embedding, SQLite's rowid), under the name `relation` gives its asset, so
-   * a hand-written fragment can sit among the relation's typed predicates. The relation must read `FROM asset` alone.
-   */
   private[search] def assetColumn(relation: Select[AssetRow[Expr], AssetRow[Sc]], name: String): Expr[?] =
     Select.toSimpleFrom(relation).from match
       case Seq(asset: TableRef) =>
         Expr[Any] {
           implicit ctx =>
-            // A context that names no table for the asset renders its columns bare, as `scalasql.query.Column` does
             SqlStr.raw(ctx.fromNaming.get(asset).filter(_.nonEmpty).fold(name)(table => s"$table.$name"))
         }
       case other => throw IllegalStateException(s"A search reads the asset table alone, not $other")
 
-  /** The matches that carry a SigLIP 2 embedding: the ones a Describe search can rank */
   private[search] def embedded(relation: Select[AssetRow[Expr], AssetRow[Sc]]): Select[AssetRow[Expr], AssetRow[Sc]] =
     val embedding = assetColumn(relation, SceneModel.Siglip2.column)
     relation.filter(_ => Expr[Boolean](implicit ctx => sql"$embedding IS NOT NULL"))
 
-  /** The matching IDs alone, for a count that has to agree with the rows */
   private def matchingIds(
       engine: SearchDialect,
       base: Select[AssetRow[Expr], AssetRow[Sc]],
@@ -1210,11 +961,9 @@ object SearchQueries:
     import engine.dialect.*
     Db.render(extra.fold(base)(base.filter).map(_.id), engine.dialect).withCompleteQuery(false)
 
-  /** The matching IDs up to one past the cap: all a capped count needs */
   private def cappedIds(engine: SearchDialect, base: Select[AssetRow[Expr], AssetRow[Sc]], cap: Int): SqlStr =
     matchingIds(engine, base, None) + SqlStr.raw(s" LIMIT ${cap + 1}")
 
-  /** A page's overall count as its CTE, column and join; all empty for a page that counts no total */
   private case class TotalFragments(cte: Option[SqlStr], column: SqlStr, join: SqlStr)
 
   private def totalFragments(
@@ -1230,12 +979,6 @@ object SearchQueries:
       )
     else TotalFragments(None, SqlStr.empty, SqlStr.empty)
 
-  /**
-   * What a search sorts by: the sort's column or the Relevance. The file name sorts by its stored `SortKey` (`filename_sort`), so
-   * both engines order it in the natural order (`SortKey`), and a cursor carries the file name, whose key the continuation binds
-   * ([[cursorSortValue]]). Neither that key nor the last update is in a row class, so no asset read carries them
-   * ([[unmappedAssetColumn]]). The similarity is not an expression of the asset's row and is read from `scored` ([[scoredCte]]).
-   */
   private def sortColumn(engine: SearchDialect, query: SearchQuery, row: AssetRow[Expr]): Expr[?] =
     val sort = query.searchSort.head
     if sort.isSimilarity then throw IllegalStateException("The similarity is read from the scored matches")
@@ -1244,10 +987,6 @@ object SearchQueries:
     else if sort.field == FieldConst.UPDATED_AT then unmappedAssetColumn(FieldConst.UPDATED_AT)
     else Columns.required(AssetRow, row, sort.field, engine.dialect)
 
-  /**
-   * An asset column no row class maps, under the name the rendering context gives the one asset table it reads: the table
-   * reference the row's own columns render with, so it sits among them wherever they are rendered
-   */
   private def unmappedAssetColumn(name: String): Expr[Any] =
     Expr[Any] {
       implicit ctx =>
@@ -1257,36 +996,20 @@ object SearchQueries:
             throw IllegalStateException(s"An asset column needs one asset table in its context, not ${aliases.size}")
     }
 
-  /**
-   * The cursor's sort value as the statement compares it with the sort's column. A file name sort's cursor carries the anchor's
-   * file name, a short text, and is compared by the name's `SortKey`, the bytes `filename_sort` holds.
-   */
   private def cursorSortValue(sort: SearchSort, value: SortValue): SortValue = value match
     case SortValue.Text(name) if sort.field == FieldConst.Asset.FILENAME => SortValue.Bytes(SortKey.of(name).bytes)
     case other => other
 
-  /** What a row is sorted by, read as the engine stores it, so a cursor can bind it back unchanged */
   private def sortValueOf(position: Position)(using TypeMapper[SortValue]): Expr[SortValue] =
     Expr[SortValue](implicit ctx => sql"${position.sortValue}")
 
-  /**
-   * The order term after the sort: the capture time as stored under a scored sort; NULL under a column sort, whose next term is
-   * the ID, so every candidate relation has the same columns
-   */
   private def secondSortValueOf(sort: SearchSort, position: Position)(using TypeMapper[SortValue]): Expr[SortValue] =
     if sort.isScored then Expr[SortValue](implicit ctx => sql"${position.taken}") else nullSortValue
 
-  /** The sort value of a page with no sort, whose only order is the ID, and the second sort value under a column sort */
   private def nullSortValue(using TypeMapper[SortValue]): Expr[SortValue] = Expr[SortValue](implicit ctx => sql"NULL")
 
-  /** The day of a row that is in no day group: under a Location or a Sequence grouping, and on a flat page */
   private def nullDay: Expr[Option[LocalDate]] = Expr[Option[LocalDate]](implicit ctx => sql"NULL")
 
-  /**
-   * The ORDER BY terms within a group: the sort, then the ID. Under a scored sort the newest capture time comes between them,
-   * nulls last on both engines: no index orders a computed value, so an explicit null placement forfeits nothing. The engine may
-   * decorate a column sort's term to steer its planner.
-   */
   private def orderWithinGroup(engine: SearchDialect, query: SearchQuery, position: Position)(using Context): SqlStr =
     val sort = query.searchSort.head
     val direction = towards(sort.direction)
@@ -1294,43 +1017,31 @@ object SearchQueries:
     else
       sql"${query.grouping.fold(position.sortValue)(engine.secondarySort(position.sortValue, sort, _))} $direction, ${position.id} ASC"
 
-  /** [[orderWithinGroup]] over the columns of a candidate relation, which carries what the slice computed */
   private def candidateOrderWithinGroup(prefix: String, sort: SearchSort): String =
     val byCaptureTime = if sort.isScored then s"${prefix}second_sort_value DESC NULLS LAST, " else ""
     s"${prefix}sort_value ${sort.direction}, $byCaptureTime${prefix}id ASC"
 
   private def towards(direction: SortDirection): SqlStr = SqlStr.raw(direction.toString)
 
-  /** The flat and day candidates' columns. Naming them on the CTE leaves the projection free to alias its own columns. */
   private val narrowColumnList: SqlStr = SqlStr.raw("id, day, sort_value, second_sort_value")
   private val narrowColumns: SqlStr = sql"($narrowColumnList)"
 
-  /** The Location candidates' columns: the asset, its Location and what heads the group, and the sort keys */
   private val locationColumnList: SqlStr =
     SqlStr.raw("id, location_id, path_key, location_name, category_name, sort_value, second_sort_value")
   private val locationColumns: SqlStr = sql"($locationColumnList)"
 
-  /** The Sequence candidates' columns: the asset, its Sequence and that Sequence's first capture, and the sort keys */
   private val sequenceColumnList: SqlStr = SqlStr.raw("id, sequence_id, first_captured_at, sort_value, second_sort_value")
   private val sequenceColumns: SqlStr = sql"($sequenceColumnList)"
 
-  /** The asset columns a page selects, in [[AssetRow]]'s order, so a row reads back positionally */
   private val assetColumns: SqlStr = SqlStr.raw(AssetRow.columnList())
 
-  /** [[assetColumns]] with the bulky metadata JSON read as NULL, for a page that does not show it (a Describe search's) */
   private val assetColumnsWithoutBulkyMetadata: SqlStr = SqlStr.raw(AssetRow.columnList(BulkyMetadata.AsNull))
 
-  /**
-   * One source of one alternative of one group of the Search text, with the IDs the term resolved to there (none for the Search
-   * document, matched by the term's words). Its name is its position in the text.
-   */
   private case class TextSource(group: Int, alternative: Int, term: ResolvedSearchTerm, source: SearchSource, ids: Set[String]):
     val name: String = s"text_${group}_${alternative}_${source.toString.toLowerCase}"
 
-    /** A folder is the asset's own column, which a statement tests directly; every other source is a relation of asset IDs */
     val isAssetColumn: Boolean = source == SearchSource.Folder
 
-  /** The sources of each alternative of a group: the name sources the term resolved any IDs in, then always the Search document */
   private def textSources(group: ResolvedSearchGroup, groupIndex: Int): Seq[Seq[TextSource]] =
     group.alternatives.zipWithIndex.map {
       (term, alternative) =>
@@ -1343,11 +1054,6 @@ object SearchQueries:
   private def allTextSources(text: ResolvedSearchText): Seq[TextSource] =
     text.groups.zipWithIndex.flatMap((group, groupIndex) => textSources(group, groupIndex).flatten)
 
-  /**
-   * The asset IDs a source matches. The ID sources are within the repository by construction (their IDs were resolved from its
-   * names), each read from an index alone. The document is scoped by the asset testing membership, so only a caller reading the
-   * relation on its own passes `repositoryId`.
-   */
   private def sourceRelation(engine: SearchDialect, source: TextSource, repositoryId: Option[String]): SqlStr =
     import engine.dialect.*
 
@@ -1368,10 +1074,6 @@ object SearchQueries:
 
     Db.render(relation, engine.dialect).withCompleteQuery(false)
 
-  /**
-   * The Search text's CTEs on the broad path: each source built once and materialized, so every predicate, the Relevance and the
-   * counts test membership in the same set. A folder needs none; the selective path tests the asset's own row instead.
-   */
   private def textCtes(engine: SearchDialect, query: SearchQuery): Seq[SqlStr] =
     if !query.isText || query.requireResolvedText.candidates.isDefined then Nil
     else
@@ -1379,10 +1081,6 @@ object SearchQueries:
         .filterNot(_.isAssetColumn)
         .map(source => sql"${SqlStr.raw(source.name)} (asset_id) AS MATERIALIZED (${sourceRelation(engine, source, None)})")
 
-  /**
-   * Whether the asset is among a source's matches: by its own column for a folder, through the source's CTE on the broad path, or
-   * on the selective path by a probe through an index that leads with the asset, run for no more than the candidates
-   */
   private def isIn(engine: SearchDialect, asset: AssetRow[Expr], text: ResolvedSearchText, source: TextSource): Expr[Boolean] =
     import engine.dialect.*
 
@@ -1408,12 +1106,6 @@ object SearchQueries:
             .nonEmpty
         case SearchSource.Folder => throw IllegalStateException("A folder is the asset's own column")
 
-  /**
-   * Assets that satisfy every group of the Search text by any of its alternatives. An excluded term is satisfied by none of its
-   * sources, so an asset without a document, or in no folder, satisfies an exclusion. On the broad path a group of one excluded
-   * term is an anti-join, which the engine plans as such. On the selective path the candidates already satisfy every complete
-   * group, and only the other groups are tested.
-   */
   private def textFilter(engine: SearchDialect, asset: AssetRow[Expr], text: ResolvedSearchText): Expr[Boolean] =
     import engine.dialect.*
 
@@ -1439,10 +1131,6 @@ object SearchQueries:
     val untested = text.groups.zipWithIndex.filterNot((group, _) => candidates.isDefined && group.isComplete)
     (candidates.toSeq ++ untested.map(groupFilter)).reduce(_ && _)
 
-  /**
-   * The Relevance of an asset to the Search text: the sum over groups of the best source any alternative matched in. The sources
-   * are one `CASE`, highest score first, so alternatives joined by `OR` count once. Excluded terms score nothing.
-   */
   private def relevance(engine: SearchDialect, asset: AssetRow[Expr], text: ResolvedSearchText): Expr[Int] =
     import engine.dialect.*
 
@@ -1460,23 +1148,15 @@ object SearchQueries:
 
     text.groups.zipWithIndex.flatMap(score).reduceOption(_ + _).getOrElse(Expr(0))
 
-  /** Assets in any of the given folders themselves; a subtree is the caller's to expand */
   private def folderFilter(engine: SearchDialect, asset: AssetRow[Expr], folderIds: Set[String]): Expr[Boolean] =
     Columns.isInSet(asset.folderId, folderIds, engine.dialect)
 
-  /**
-   * [[folderFilter]] as a source of the Search text: false, never NULL, for an asset in no folder (a triaged one), since the text
-   * negates its sources and a NULL negated would drop the asset from an exclusion of a folder's name
-   */
   private def inFolders(engine: SearchDialect, asset: AssetRow[Expr], folderIds: Set[String]): Expr[Boolean] =
     val inAny = folderFilter(engine, asset, folderIds)
+    // In SQL the comparison is NULL for an asset in no folder, and so is its negation: without the NULL test, a search that
+    // excludes a folder would lose the asset
     Expr[Boolean](implicit ctx => sql"(${asset.folderId} IS NOT NULL AND $inAny)")
 
-  /**
-   * Assets captured on a day of the range, by the camera's wall clock. The day is the expression `asset_search_date_taken` is
-   * built on, so a range is a seek in that index, and `asset_search_created` carries the capture time, so a Date Imported page
-   * tests the range on its index. An asset with no capture time is in no range, not even one open at an end.
-   */
   private def takenFilter(engine: SearchDialect, asset: AssetRow[Expr], range: DateRange): Expr[Boolean] =
     import engine.dialect.*
 
@@ -1486,12 +1166,6 @@ object SearchQueries:
 
     withinBoth(engine, fromFirst, toLast)
 
-  /**
-   * Assets imported on a day of the range, the days being those of `zone`, between the instants [[DateRange.boundsIn]] gives. The
-   * import time is compared bare, so a range is a seek in `asset_search_created`, and `asset_search_date_taken` carries it, so a
-   * Date Taken page tests the range on its index. A range left with no bound (one that only ends on the last day of year 9999)
-   * holds every asset with an import time.
-   */
   private def importedFilter(engine: SearchDialect, asset: AssetRow[Expr], range: DateRange, zone: ZoneId): Expr[Boolean] =
     import engine.dialect.*
 
@@ -1502,17 +1176,11 @@ object SearchQueries:
     if fromFirst.isEmpty && beforeNext.isEmpty then Expr[Boolean](implicit ctx => sql"${asset.createdAt} IS NOT NULL")
     else withinBoth(engine, fromFirst, beforeNext)
 
-  /** The bounds of a date range AND-ed; a range has at least one end */
   private def withinBoth(engine: SearchDialect, lower: Option[Expr[Boolean]], upper: Option[Expr[Boolean]]): Expr[Boolean] =
     import engine.dialect.*
 
     (lower ++ upper).reduce(_ && _)
 
-  /**
-   * Assets the given people appear in: any of them in one semi-join, or all of them in one semi-join per person. A person's faces
-   * are read from an index alone (`face_02`, or `face_01` where PostgreSQL probes by the asset), so the cost follows the chosen
-   * people's Faces and not the library.
-   */
   private def peopleFilter(
       engine: SearchDialect,
       asset: AssetRow[Expr],
@@ -1522,10 +1190,8 @@ object SearchQueries:
 
     peopleMatch match
       case PeopleMatch.Any => personFilter(engine, asset, personIds)
-      // In ID order, so one search always renders one statement
       case PeopleMatch.All => personIds.toList.sorted.map(id => personFilter(engine, asset, Set(id))).reduce(_ && _)
 
-  /** Assets any of the given people appear in; it reads the face's own person ID alone */
   private def personFilter(engine: SearchDialect, asset: AssetRow[Expr], personIds: Set[String]): Expr[Boolean] =
     import engine.dialect.*
 
@@ -1550,10 +1216,6 @@ object SearchQueries:
       .map(_.assetId)
       .contains(asset.id)
 
-  /**
-   * The Triage to-dos a match has, as a mask: the sum of the bits (`TriageSubset.bit`) of the Triage subsets whose filters it
-   * meets, each tested once, by the filter that searches the subset ([[subsetFilter]])
-   */
   private def todoMask(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Int] =
     Expr[Int] {
       implicit ctx =>
@@ -1564,7 +1226,6 @@ object SearchQueries:
         sql"(" + SqlStr.join(terms, SqlStr.raw(" + ")) + sql")"
     }
 
-  /** Assets with the Triage to-do of a Triage subset: each subset's one filter */
   private def subsetFilter(
       engine: SearchDialect,
       asset: AssetRow[Expr],
@@ -1576,27 +1237,19 @@ object SearchQueries:
       case TriageSubset.UnknownPeople => unknownPeopleFilter(engine, asset, repositoryId)
       case TriageSubset.NoDateTaken => noDateTakenFilter(engine, asset)
 
-  /**
-   * Assets in no folder (a triaged one not moved into one) or in the root folder, which counts as none: a move onto the tree's
-   * root puts a triaged asset there, and a sort every asset in no folder. The root folder's ID is read from the repository's row
-   * by the statement, once, as the subquery depends on nothing of the asset.
-   */
   private def noFolderFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
     import engine.dialect.*
 
     val rootFolder = RepositoryRow.select.filter(repository => repository.id `=` repositoryId).map(_.rootFolderId)
     asset.folderId.isEmpty || rootFolder.contains(asset.folderId.get)
 
-  /** Assets with no Date Taken: no capture time was found when their metadata was extracted */
   private def noDateTakenFilter(engine: SearchDialect, asset: AssetRow[Expr]): Expr[Boolean] =
     import engine.dialect.*
 
     asset.originalCreatedAt.isEmpty
 
-  /**
-   * Correlate with the asset so the SELECT-list test can probe its Faces. Keep the Person test nested so SQLite starts with
-   * Faces. PostgreSQL can instead hash the Library's people once using the repository predicate and `person_03`.
-   */
+  // The test of the person is nested so that SQLite starts with the asset's Faces; in a join it could start with the people.
+  // The repository test on the person lets PostgreSQL hash the people of the Library once.
   private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
     import engine.dialect.*
 
@@ -1616,17 +1269,11 @@ object SearchQueries:
       .map(_.assetId)
       .nonEmpty
 
-  /** Assets no Location points at; a GPS position of their own does not count */
   private def noLocationFilter(engine: SearchDialect, id: Expr[String]): Expr[Boolean] =
     import engine.dialect.*
 
     LocationAssetRow.select.filter(link => link.assetId `=` id).map(_.assetId).isEmpty
 
-  /**
-   * Assets plotted inside the box, by the map's rule: by their own point or, without one, by the pin of a Location they are in.
-   * The two are a union of IDs so each branch is bounded by an index, where alternatives on the asset's row would test every
-   * match.
-   */
   private def bboxFilter(
       engine: SearchDialect,
       asset: AssetRow[Expr],
@@ -1635,7 +1282,8 @@ object SearchQueries:
       bbox: BoundingBox): Expr[Boolean] =
     import engine.dialect.*
 
-    // The repository and the view's flags lead the index of the located assets
+    // A union of IDs, with the search's own filters repeated, so that an index bounds each part. For an OR of the two parts the
+    // engines would test every match.
     val located = AssetRow.select
       .filter(own => (own.repositoryId `=` repositoryId) && (own.isPipelineProcessed `=` true))
       .filter(own => DynamicFilter(AssetRow, Columns.of(AssetRow, own, engine.dialect), query, engine.dialect))
@@ -1655,11 +1303,6 @@ object SearchQueries:
         sql"(${asset.id} IN ($inBox))"
     }
 
-  /**
-   * The IDs of the repository's assets in its Locations pinned inside the box, an asset once per such Location. The caller's
-   * asset is scoped already; the repository here keeps the read to the repository's Locations (`location_01`), not every
-   * instance's.
-   */
   private def membersOfLocationsIn(engine: SearchDialect, bbox: BoundingBox, repositoryId: String): Select[Expr[String], String] =
     import engine.dialect.*
 
@@ -1669,7 +1312,6 @@ object SearchQueries:
         (_, location) => (location.repositoryId `=` repositoryId) && inBox(engine, bbox, location.latitude, location.longitude))
       .map((link, _) => link.assetId)
 
-  /** A point inside the box; a box across the antimeridian covers both sides of it */
   private def inBox(
       engine: SearchDialect,
       bbox: BoundingBox,

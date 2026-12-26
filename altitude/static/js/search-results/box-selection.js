@@ -6,21 +6,6 @@ import {
     suppressNextClick,
 } from "./click-suppression.js"
 
-/**
- * Box selection: dragging a rectangle over the results grid selects the thumbnails it touches.
- * Viselect owns the gesture (the rectangle, autoscroll of `#content`, the list of thumbnails inside)
- * but holds no selection state; on release this module commits its list through the `selectedAssets`
- * store. What it does there is its mode, read from the keys held when the button goes down:
- * - A plain drag, from empty grid space, replaces the selection.
- * - A Shift-drag, from anywhere, thumbnails included, adds to it. After Select all that puts back the
- *   Exclusions in the box.
- * - A Shift-drag with Ctrl or Cmd, from anywhere too, excludes what is in the box after Select all. It
- *   only ever marks, where the click with the same keys toggles, so boxes may overlap. With picked
- *   assets there is nothing to exclude from, and it adds.
- * Escape, the context menu, window blur, a hidden page or a replaced grid discard the box. One
- * controller exists per displayed grid.
- */
-
 const AUTOSCROLL_EDGE_PX = 32
 const START_THRESHOLD_PX = 10
 
@@ -32,8 +17,6 @@ const BoxMode = Object.freeze({
 
 let current = null
 
-// Set while the controller dispatches a replayed `mousemove` (see `replayPointer`), so
-// `trackPointer` tells it from a real move
 let replaying = false
 
 export function bindBoxSelection({ assetsElement, contentElement }) {
@@ -45,7 +28,6 @@ export function bindBoxSelection({ assetsElement, contentElement }) {
     }
 }
 
-/** What a box does, from the press that starts it. Ctrl or Cmd alone is a plain box */
 export function boxModeOf({ shiftKey, ctrlKey, metaKey }) {
     if (!shiftKey) {
         return BoxMode.REPLACE
@@ -54,7 +36,6 @@ export function boxModeOf({ shiftKey, ctrlKey, metaKey }) {
     return ctrlKey || metaKey ? BoxMode.EXCLUDE : BoxMode.ADD
 }
 
-/** Takes the assets of a released box into the selection, or out of it, by the box's mode */
 export function commitBox(assetIds, mode) {
     const store = Alpine.store(Const.state.selectedAssets)
 
@@ -77,17 +58,13 @@ export function commitBox(assetIds, mode) {
 }
 
 function createBoxSelection({ assetsElement, contentElement }) {
-    // The thumbnail box is the `.drag-drop` div; its `<img>` carries the asset ID too, so the selector
-    // names the div
     const thumbnailSelector = `#assets div[${Const.attributes.assetId}]`
 
-    // The gesture in progress, from the button going down to release or cancellation
     let gesture = null
 
     const selection = new SelectionArea({
         selectables: [thumbnailSelector],
         startAreas: ["#assets"],
-        // The scroll container: Viselect autoscrolls it and clips the rectangle to it
         boundaries: ["#content"],
         container: "body",
         behaviour: {
@@ -114,7 +91,6 @@ function createBoxSelection({ assetsElement, contentElement }) {
         const target = event.target instanceof Element ? event.target : null
         const overThumbnail = target?.closest(thumbnailSelector)
 
-        // A plain drag over a thumbnail is an asset drag, handled by interact.js
         if (!target || (overThumbnail && !event.shiftKey)) {
             return false
         }
@@ -124,8 +100,6 @@ function createBoxSelection({ assetsElement, contentElement }) {
 
     selection.on("start", () => startDragging())
 
-    // The event this carries is not read: while Viselect's scroll loop runs, it is the stale one
-    // that started the loop (see `trackPointer`)
     selection.on("move", () => resumeAutoscrollAtEdge())
 
     selection.on("stop", ({ event, store }) => {
@@ -134,14 +108,12 @@ function createBoxSelection({ assetsElement, contentElement }) {
         }
 
         const { mode } = gesture
-        // What was inside the rectangle on release, less cards that have left the grid since
         const candidates = [...new Set(store.selected)].filter((el) =>
             assetsElement.contains(el),
         )
 
         endGesture()
 
-        // Only a release carries an event; Viselect's other ways of emitting `stop` are not used
         if (!event) {
             return
         }
@@ -163,22 +135,21 @@ function createBoxSelection({ assetsElement, contentElement }) {
         }
         rememberPointer(event)
 
+        // Not from Viselect's `move`: while it autoscrolls, that carries the
+        // old event that started the scroll (3.9.0)
         listen(document, "mousemove", trackPointer)
 
-        // The button is down: block native text selection until it is released
         listen(document, "selectstart", preventDefault)
 
-        // A press that never passes the threshold is a click, for which Viselect emits nothing, so the
-        // gesture ends here. This runs before Viselect's own `mouseup` handler, registered after
-        // `beforestart`, so a real drag is left to `stop`.
+        // Viselect emits no `stop` for a press that never becomes a drag
         listen(document, "mouseup", () => {
             if (!gesture?.dragging) {
                 endGesture()
             }
         })
 
-        // A press that opens the context menu (Ctrl+click on a Mac) may never see its `mouseup`, which
-        // the menu takes; the box would then follow the pointer once the menu closes
+        // The context menu (Ctrl+click on a Mac) can take the `mouseup`, and
+        // the box would follow the pointer once the menu closes
         listen(document, "contextmenu", () =>
             cancelGesture("context menu opened"),
         )
@@ -196,18 +167,14 @@ function createBoxSelection({ assetsElement, contentElement }) {
             }
         })
 
-        // Cards appended by continuous scroll become candidates as soon as they are in the DOM
         listen(assetsElement, "htmx:after:settle", () => {
             selection.resolveSelectables()
             refreshGeometry()
         })
 
-        // `load` does not bubble; capturing on the grid sees every thumbnail image that finishes
-        // loading and takes its real size
+        // `load` does not bubble
         listen(assetsElement, "load", refreshGeometry, { capture: true })
 
-        // Panel resizes and metadata toggles move the thumbnails. A ResizeObserver reports once on
-        // starting; only later notifications mean a change.
         let initialSizesReported = false
         const observer = new ResizeObserver(() => {
             if (!initialSizesReported) {
@@ -227,7 +194,6 @@ function createBoxSelection({ assetsElement, contentElement }) {
             return
         }
 
-        // Consumed here, so `global.js` does not treat it as closing a modal or menu
         event.preventDefault()
         event.stopPropagation()
         cancelGesture("Escape")
@@ -239,34 +205,20 @@ function createBoxSelection({ assetsElement, contentElement }) {
         }
     }
 
-    /**
-     * Keeps the pointer's real position for the replays. Viselect 3.9.0's `move` cannot be the source:
-     * while its scroll loop runs it carries the event that started the loop, so a pointer that has
-     * left the edge band would still read as in it and keep the pane scrolling. Replays are skipped.
-     */
     function trackPointer(event) {
         if (!replaying) {
             rememberPointer(event)
         }
     }
 
-    /**
-     * Viselect 3.9.0 recomputes intersections and the autoscroll speed only in a frame it schedules
-     * from a `mousemove`, so a page appended or a thumbnail resized under a resting pointer would go
-     * unnoticed. Replaying the last position as a synthetic `mousemove` on `document` schedules that
-     * frame without patching the vendored library. Revisit when upgrading it.
-     */
+    // Viselect 3.9.0 finds what is in the box only after a `mousemove`, so it
+    // would miss thumbnails that load or move under a resting pointer
     function refreshGeometry() {
         replayPointer()
     }
 
-    /**
-     * Viselect starts its scroll loop only from a `mousemove` after a frame computed a non-zero speed,
-     * and ends it for good at the container's end, so a pointer resting in the edge band would not
-     * scroll. When a `move` frame finds the pointer in the band with room to scroll, one replay in the
-     * next frame starts the loop. Whether the pane can scroll at all Viselect decides as the drag
-     * starts, so a box begun while the first page has no scrollbar never autoscrolls.
-     */
+    // Viselect 3.9.0 starts to autoscroll only on a `mousemove`, and stops at
+    // the end of the content, so a pointer resting at the edge would not scroll
     function resumeAutoscrollAtEdge() {
         if (!gesture?.dragging || !gesture.pointer || gesture.replayScheduled) {
             return
@@ -321,13 +273,11 @@ function createBoxSelection({ assetsElement, contentElement }) {
 
         const { dragging } = gesture
 
-        // Silent: no `stop` event, so nothing is committed
         selection.cancel()
         endGesture()
 
         if (dragging) {
             console.debug("Box selection discarded: %s", reason)
-            // The button is still down; the click on its release must not reach the grid
             suppressClickAfterRelease()
         }
     }
@@ -340,8 +290,6 @@ function createBoxSelection({ assetsElement, contentElement }) {
         gesture.detach.forEach((detach) => detach())
         gesture = null
 
-        // Viselect keeps the last box's elements as its own stored selection; the store is the
-        // only record of what is selected
         selection.clearSelection(true, true)
     }
 

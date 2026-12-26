@@ -12,8 +12,6 @@
 @import altitude.core.models.WatchProblem
 @import altitude.core.util.Util
 
-@* The dialog shows a snapshot from opening. After an action, the explorer row shows the current status.
-   A notice explains why the requested dialog could not open. `scanInterval` is in minutes. *@
 @(
   overview: ExternalFolderOverview,
   scanInterval: Int,
@@ -31,7 +29,6 @@
 
 @sentence(text: String) = @{ s"${text.capitalize}." }
 
-@* The server supplies the success message, and the write closes the dialog. *@
 @action(route: Urls.InLibrary, label: String, isDisabled: Boolean = false) = {
 <button type="button" class="action-button" hx-put="@route()" hx-vals='@named' hx-json-enc hx-swap="none"@if(isDisabled) { disabled}>@label</button>
 }
@@ -48,10 +45,9 @@
 @opens(Urls.ExternalFolder.editDialog, "Edit…")
 }
 
-@* A Removal hold can persist while paused or unavailable, when neither decision can be made. *@
 @canDecide = @{ overview.status == ExternalFolderStatus.OnHold }
 
-@* Trim the time markup so the sentence can supply its own punctuation. *@
+@* An included template ends in a line break, which would show as a space before the next punctuation mark *@
 @scannedAt(at: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = true).body.trim) }
 
 @comesBackUntil = @{ Html(includes.html.local_time(Util.instantOf(overview.window.endOf(Util.utcNow.toLocalDateTime)), withTime = false).body.trim) }
@@ -64,8 +60,6 @@
 </ul>
 }
 
-@* Why the scans ask. `lost` is how many files it is about, gone or with another picture. A rule by their number says what it
-   counted: the files, or of them those that assets were made from, with what the scans removed of late, if it counted any *@
 @why(detail: HoldInDetail, reason: HoldReason) = {
 @defining(detail.hold) { hold =>
 @defining(Math.max(hold.assets + hold.otherFiles + hold.changed, 1)) { lost =>
@@ -103,7 +97,6 @@
 }
 }
 
-@* Describe missing files without assets only when no original is missing. *@
 @otherFilesOf(hold: RemovalHold) = @{
   if (hold.otherFiles == 0 || hold.assets > 0) ""
   else s"${Util.counted(hold.otherFiles, "file that was never added to the Library is", "files that were never added to the Library are")} missing."
@@ -159,7 +152,6 @@
 </div>
 }
 
-@* Only report known watcher problems. A network mount can miss changes even with a watcher attached. *@
 @unwatched(problem: WatchProblem) = @{
   val every = s"every ${Util.minutesText(scanInterval)}"
   problem match {
@@ -177,7 +169,6 @@
 
 @goneOffHold = @{ s"missing, recoverable for another ${Util.counted(overview.window.days, "day")}" }
 
-@* Tell the Admin that resuming after an owner-related pause transfers ownership. *@
 @pausedFor(reason: String) = @{ reason match {
   case Const.ScannedDirectory.OWNER_DEACTIVATED => "Owner deactivated."
   case Const.ScannedDirectory.OWNER_DEMOTED => "The owner is no longer an Admin."
@@ -247,8 +238,6 @@
                     @counted(files.inLibrary, "already in the Library")
                     @counted(files.unsupported, "unsupported or unreadable")
                     @counted(files.failed, "failed")
-                    @* The total includes files without assets, so it cannot predict how many assets the scans will remove.
-                       Count each Recovery window from the eventual removal. *@
                     @counted(files.gone, if (overview.hold.isDefined) "missing, on hold" else goneOffHold)
                 </ul>
             </dd>
@@ -256,7 +245,6 @@
             <dt>Note</dt>
             <dd>@sentence(note)</dd>
             }
-            @* The scan note already names the first unreadable directory. *@
             @if(overview.unreadable.size > 1) {
             <dt>Unreadable directories</dt>
             <dd>

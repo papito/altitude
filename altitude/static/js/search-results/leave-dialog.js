@@ -1,9 +1,3 @@
-/**
- * Asset detail's warning of what is not saved, in the words of the panel that asks. It is a native modal `<dialog>` inside
- * the fragment, so it stacks over Asset detail rather than replacing it as another dialog host would, and the browser keeps
- * focus in it. Save takes the initial focus as the safe answer; Escape is Keep editing. A press that was not made for it, as
- * the second click of the double click that asked to leave, discards nothing (`common/stray-press.js`).
- */
 import { isStrayPress } from "../common/stray-press.js"
 import { Const } from "../constants.js"
 
@@ -15,7 +9,6 @@ export const LeaveChoice = Object.freeze({
     stay: "stay",
 })
 
-// The open warning's answer, and its promise, which a second ask while it is open shares
 let resolveOpen = null
 let openAnswer = null
 let openedAt = 0
@@ -25,7 +18,6 @@ function dialogEl() {
     return document.getElementById(DIALOG_ID)
 }
 
-/** Binds the warning's buttons and its `cancel` once per page: the dialog comes with each Asset detail fragment */
 function bind() {
     if (bound) {
         return
@@ -41,7 +33,6 @@ function bind() {
             finish(choice)
         }
     })
-    // `cancel` does not bubble: it is caught on its way down
     document.addEventListener(
         "cancel",
         (event) => {
@@ -50,6 +41,7 @@ function bind() {
                 finish(LeaveChoice.stay)
             }
         },
+        // `cancel` does not bubble, so only capturing brings it here
         true,
     )
 }
@@ -65,10 +57,6 @@ function finish(choice) {
     resolve?.(choice)
 }
 
-/**
- * Asks what to do with what is not saved, saying `message`; resolves to a `LeaveChoice`. Without the dialog, which only an
- * account that can change something has, it is saved.
- */
 export function askToLeave({ message }) {
     bind()
     const el = dialogEl()
@@ -78,7 +66,6 @@ export function askToLeave({ message }) {
     if (openAnswer && el.open) {
         return openAnswer
     }
-    // An ask whose dialog left with its fragment is over
     if (openAnswer) {
         finish(LeaveChoice.stay)
     }
@@ -90,7 +77,6 @@ export function askToLeave({ message }) {
     return openAnswer
 }
 
-/** Closes the open warning as Keep editing; answers whether it was open */
 export function closeLeaveDialog() {
     if (!dialogEl()?.open) {
         return false

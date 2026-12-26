@@ -2,12 +2,6 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { runSearch } from "./search.js"
 
-/**
- * The quick search input of the nav. It holds no state of its own: its value follows
- * `searchParams.q`, so a URL with `q` fills it and a place that clears `q` empties it. Text searches
- * the view it is typed in; the Trash has no text search, so typed there it opens Browse. A page
- * without this module submits the form natively, a GET of Browse with `q`.
- */
 export function bindSearchInput() {
     const formEl = document.getElementById("searchForm")
 
@@ -21,9 +15,6 @@ export function bindSearchInput() {
     const submit = () => {
         const q = inputEl.value.trim()
 
-        // Nothing typed and no text to clear: searching anyway would apply the scope rules of `q` and
-        // leave the folder or view. It also makes the second of the two events one gesture can fire
-        // (below) a no-op.
         if (q === "" && searchParams.q === null) {
             return
         }
@@ -41,8 +32,8 @@ export function bindSearchInput() {
         submit()
     })
 
-    // The native clear (Escape) fires `search` and no submit. Enter fires it too, beside the submit,
-    // where the event exists (it is not standard), so only an emptied input is handled here.
+    // Clearing the field with Escape fires this non-standard event and no
+    // `submit`; Enter fires both, so text is left to `submit`
     inputEl.addEventListener("search", () => {
         if (inputEl.value === "") {
             submit()

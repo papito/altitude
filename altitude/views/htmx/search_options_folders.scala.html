@@ -2,7 +2,6 @@
 
 @(folders: List[NamedPath])
 
-@* The Folder combobox's options, each labelled by its path from its top-level folder, in the folder tree's order. *@
 @for(folder <- folders) {
 @includes.html.search_path_option(folder)
 }
