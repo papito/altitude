@@ -29,6 +29,7 @@ trait FieldValueColumns:
     column match
       case V.VALUE_NUMBER => s"CAST($text AS DECIMAL)"
       case V.VALUE_DATE => dayOf(text)
+      case V.VALUE_BOOLEAN => s"CAST($text AS BOOLEAN)"
       case _ => text
 
   /** The value in a row that also has the type of its field */

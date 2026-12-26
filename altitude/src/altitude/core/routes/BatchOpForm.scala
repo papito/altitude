@@ -131,8 +131,8 @@ object BatchOpForm:
 
   /**
    * Whether a form names picked assets (`Api.Field.ASSET_IDS`) in place of a whole search. A route of an op that takes either (a
-   * purge, a restore, a date shift, an export, and the submits of a move and of the two adds) asks this before it reads anything
-   * else, and then reads the IDs or the [[wholeSearch]].
+   * purge, a restore, a date shift, a change of fields, an export, and the submits of a move and of the two adds) asks this
+   * before it reads anything else, and then reads the IDs or the [[wholeSearch]].
    *
    * The field tells by being there, whatever it holds, so an empty or a malformed list is refused as a list and never read as a
    * search, which would take assets nobody picked. Beside it anything of a search (a filter, the Exclusions, the target an op on

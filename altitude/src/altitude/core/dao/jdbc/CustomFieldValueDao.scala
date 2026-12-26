@@ -4,11 +4,14 @@ import com.typesafe.config.Config
 import scalasql.Sc
 import scalasql.Table
 
+import scala.collection.mutable
+
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.sql.tables.CustomFieldValueRow
 import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldValue
+import altitude.core.models.FieldTally
 import altitude.core.models.FieldValue
 
 abstract class CustomFieldValueDao(override val config: Config)
@@ -39,25 +42,70 @@ abstract class CustomFieldValueDao(override val config: Config)
       presetId = Option(rec(V.PRESET_ID)).map(_.toString)
     )
 
-  override def getOf(assetIds: Set[String]): List[CustomFieldValue] =
+  private def ofPresetOr(own: String): String =
+    OF_PRESET.map(column => s"COALESCE(preset.$column, $own.$column) AS $column").mkString(", ")
+
+  override def getOf(assetIds: Set[String], fieldIds: Option[Set[String]]): List[CustomFieldValue] =
     if assetIds.isEmpty then return Nil
 
-    val ofPresetOrOwn = OF_PRESET
-      .map(column => s"COALESCE(preset.$column, given.$column) AS $column")
-      .mkString(", ")
+    val inFields = if fieldIds.isDefined then s"AND given.${V.FIELD_ID} $inIdSet" else ""
     val sql = s"""
       SELECT given.${V.ASSET_ID}, given.${V.FIELD_ID}, given.${V.PRESET_ID}, field.${FieldConst.CustomField.FIELD_TYPE},
-             $ofPresetOrOwn, given.${V.VALUE_BOOLEAN}
+             ${ofPresetOr("given")}, given.${V.VALUE_BOOLEAN}
         FROM $tableName given
              JOIN asset ON asset.${FieldConst.ID} = given.${V.ASSET_ID}
              JOIN custom_field field ON field.${FieldConst.ID} = given.${V.FIELD_ID}
              LEFT JOIN custom_field_preset preset ON preset.${FieldConst.ID} = given.${V.PRESET_ID}
        WHERE given.${FieldConst.REPO_ID} = ?
-         AND given.${V.ASSET_ID} $inIdSet
+         AND given.${V.ASSET_ID} $inIdSet $inFields
          AND asset.${FieldConst.Asset.IS_PURGED} = FALSE
     ORDER BY preset.${FieldConst.CustomFieldPreset.POSITION}
     """
-    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).map(makeModel)
+    // Many assets can have the same long text, which is then kept once
+    val kept = mutable.Map.empty[FieldValue, FieldValue]
+    collectBySqlQuery(sql, List(repositoryId, idSet(assetIds)) ++ fieldIds.map(idSet)) {
+      rec =>
+        val read = makeModel(rec)
+        Some(read.copy(value = kept.getOrElseUpdate(read.value, read.value)))
+    }.kept
+
+  override def countCharacters(assetIds: Set[String], fieldIds: Set[String]): Long =
+    val sql = s"""
+      SELECT COALESCE(SUM(LENGTH(${V.VALUE_TEXT})), 0) AS characters
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.ASSET_ID} $inIdSet AND ${V.FIELD_ID} $inIdSet
+    """
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds), idSet(fieldIds))).head("characters").toString.toLong
+
+  override def tally(assetIds: Set[String], limit: Int): Map[String, FieldTally] =
+    val ofAssets = s"$tableName WHERE ${FieldConst.REPO_ID} = ? AND ${V.ASSET_ID} $inIdSet"
+    val identity = s"COALESCE(${V.PRESET_ID}, ${V.VALUE_KEY})"
+    val ofFields = s"""
+      SELECT ${V.FIELD_ID}, COUNT(DISTINCT ${V.ASSET_ID}) AS assets, COUNT(DISTINCT $identity) AS different
+        FROM $ofAssets
+    GROUP BY ${V.FIELD_ID}
+    """
+    val ofValues = s"""
+      SELECT ranked.${V.FIELD_ID}, field.${FieldConst.CustomField.FIELD_TYPE}, ranked.assets, ranked.${V.VALUE_BOOLEAN},
+             ${ofPresetOr("ranked")}
+        FROM (SELECT ${V.FIELD_ID}, ${V.PRESET_ID}, ${V.VALUE_BOOLEAN}, COUNT(*) AS assets,
+                     ${OF_PRESET.map(column => s"MIN($column) AS $column").mkString(", ")},
+                     ROW_NUMBER() OVER (PARTITION BY ${V.FIELD_ID} ORDER BY COUNT(*) DESC, $identity) AS place
+                FROM $ofAssets AND $identity IS NOT NULL
+            GROUP BY ${V.FIELD_ID}, ${V.PRESET_ID}, ${V.VALUE_KEY}, ${V.VALUE_BOOLEAN}) ranked
+             JOIN custom_field field ON field.${FieldConst.ID} = ranked.${V.FIELD_ID}
+             LEFT JOIN custom_field_preset preset ON preset.${FieldConst.ID} = ranked.${V.PRESET_ID}
+       WHERE ranked.place <= ?
+    """
+    val values = List(repositoryId, idSet(assetIds))
+    val commonest = manyBySqlQuery(ofValues, values :+ limit)
+      .groupMap(_(V.FIELD_ID).toString)(rec => valueOf(rec) -> getIntField(rec("assets")))
+    manyBySqlQuery(ofFields, values).map {
+      rec =>
+        val fieldId = rec(V.FIELD_ID).toString
+        val ofField = commonest.getOrElse(fieldId, Nil).sortBy((value, assets) => (-assets, value))
+        fieldId -> FieldTally(getIntField(rec("assets")), getIntField(rec("different")), ofField)
+    }.toMap
 
   override def getAssetIds(fieldId: String, presetId: Option[String]): Set[String] =
     val ofPreset = if presetId.isDefined then s"AND ${V.PRESET_ID} = ?" else ""
@@ -99,6 +147,26 @@ abstract class CustomFieldValueDao(override val config: Config)
       RETURNING ${V.ASSET_ID} AS ${FieldConst.ID}
     """
     idsOf(sql, (fieldId :: values) ::: List(repositoryId, idSet(assetIds)))
+
+  override def addEach(values: Seq[CustomFieldValue]): Unit =
+    if values.isEmpty then return
+
+    val columns = V.PRESET_ID :: V.VALUE_BOOLEAN :: V.VALUE_KEY :: OF_PRESET
+    val listed = List(V.ASSET_ID, V.FIELD_ID) ::: columns
+    val sql = s"""
+      INSERT INTO $tableName (${FieldConst.REPO_ID}, ${listed.mkString(", ")})
+      SELECT ?, ${listed.map(jsonRowValue("listed", _)).mkString(", ")}
+        FROM ${jsonRows("listed", listed, json = Set.empty)}
+    """
+    val rows = values.map {
+      held =>
+        val row = ujson.Obj(V.ASSET_ID -> held.assetId, V.FIELD_ID -> held.fieldId)
+        held.presetId
+          .fold(columnsOf(held.value))(id => List(V.PRESET_ID -> id))
+          .foreach((column, bound) => if bound != null then row(column) = bound.toString)
+        row
+    }
+    updateByBySql(sql, List(repositoryId, jsonRowsBind(rows))): Unit
 
   override def remove(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String] =
     val (column, bound) = identityOf(value, presetId)

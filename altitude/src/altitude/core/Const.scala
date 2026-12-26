@@ -76,6 +76,8 @@ object Const:
     val MAX_CHANGES = 3
     // The server never learns that a message has gone, so without a limit it would keep the last changes until a restart
     val LIFETIME: java.time.Duration = java.time.Duration.ofHours(1)
+    // Of the values that assets had in Custom fields, which are kept in memory. A change of more has no Undo
+    val MAX_FORMER_CHARACTERS = 20_000_000L
 
   object Edit:
     // The Display image's longest edge, at most; a smaller edited image keeps its own size
@@ -687,6 +689,7 @@ object Const:
     val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
     val SHIFT_DATE_DIALOG_TITLE = "Shift created date"
+    val EDIT_FIELDS_DIALOG_TITLE = "Edit fields"
     val EXPORT_DIALOG_TITLE = "Export"
     // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
     val NOTHING_TO_MOVE = "There is nothing to move."

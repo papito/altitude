@@ -20,7 +20,9 @@ import altitude.core.RequestContext
 import altitude.core.models.Album
 import altitude.core.models.Asset
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Feature
+import altitude.core.models.FieldChange
 import altitude.core.models.Folder
 import altitude.core.models.ImportSource
 import altitude.core.models.LibraryChange
@@ -32,7 +34,7 @@ import altitude.core.service.UndoService
 import altitude.core.util.SearchQuery
 
 /** The Undo of each operation that has one: what it puts back, what it leaves alone, who can use it, and for how long */
-@DoNotDiscover class UndoServiceTests(override val testApp: Altitude) extends Stacks {
+@DoNotDiscover class UndoServiceTests(override val testApp: Altitude) extends Stacks with CustomFields {
   private def library = testApp.service.library
   private def folders = testApp.service.folder
   private def albums = testApp.service.album
@@ -260,6 +262,22 @@ import altitude.core.util.SearchQuery
     ) ::: ofAny
     def shiftOne(assets: List[Asset]): Unit = library.shiftDates(ids(assets.head), minutes = -90): Unit
 
+    import FieldChange.Action.{ Add, Clear, Remove }
+    val mood =
+      testContext.addFieldWithPresets(s"Mood ${UUID.randomUUID}", CustomFieldType.Keyword, isMultiple = true, "Calm", "Wild")
+    val List(notes, client) = List(CustomFieldType.Text, CustomFieldType.Keyword)
+      .map(fieldType => fields.add(s"Field ${UUID.randomUUID}", fieldType, isMultiple = Some(false)).persistedId): @unchecked
+    // The first two have other values than the rest, and the last has none but a note
+    def fillFields(assets: List[Asset]): Unit = {
+      values.add(ids(assets.take(2)*), mood, Seq("Wild"))
+      values.add(ids(assets.drop(2).dropRight(1)*), mood, Seq("Calm", "Wild"))
+      values.add(ids(assets.take(2)*), client, Seq("ACME"))
+      assets.foreach(asset => values.add(ids(asset), notes, Seq(s"About\n${asset.persistedId}")))
+    }
+    def editFields(changes: FieldChange*)(assetIds: Set[String]): LibraryChange =
+      values.change(assetIds, changes).undoable.get
+    val inSeveral = Seq(FieldChange(mood, Add, Seq("Calm")), FieldChange(notes, Add, Seq("New")), FieldChange(client, Clear))
+
     ofMembers ++ List(
       Operation("delete of a Triaged Location", _ => locations.delete(porto.persistedId), prepare = fillTriaged),
       Operation(
@@ -309,7 +327,18 @@ import altitude.core.util.SearchQuery
       Operation(
         "date shift of a whole search",
         assetIds => library.shiftDatesMatching(matching(assetIds), None, minutes = 28 * 60),
-        prepare = shiftOne)
+        prepare = shiftOne),
+      Operation("change of several fields", editFields(inSeveral*), ofAny, prepare = fillFields),
+      Operation(
+        "removal of a value from a field",
+        editFields(FieldChange(mood, Remove, Seq("Wild"))),
+        List(Since("given another value there", asset => values.add(ids(asset), mood, Seq("Calm")): Unit)),
+        prepare = fillFields
+      ),
+      Operation(
+        "change of several fields of a whole search",
+        assetIds => values.changeMatching(matching(assetIds), None, inSeveral).undoable.get,
+        prepare = fillFields)
     )
   }
 
@@ -346,7 +375,8 @@ import altitude.core.util.SearchQuery
      * is moved to the parent it already has, and the folder deleted is the one that was deleted before. Five of the moves go into
      * a Triaged folder or its two Triaged subfolders, one of which was deleted with an asset in it, and one of the adds goes to a
      * Triaged Location. The sorts take the triaged ones, which were first added to that Location. Among the assets of the date
-     * shifts, one was shifted before and one has no date.
+     * shifts, one was shifted before and one has no date. The changes of Custom fields replace, add and take values at once, and
+     * the assets had different ones before, or none.
      *
      * Assertions:
      *
@@ -389,8 +419,9 @@ import altitude.core.util.SearchQuery
      * table has, once before the Undo begins, and once by a writer that has not committed yet as the Undo comes to that asset.
      * Then an asset, or none, is moved to a new folder, once of a free name and once of the name of a deleted folder, which is
      * brought back, and an asset is added to a new album. Before each Undo but that of one move, something changes the new folder
-     * or the new album from what the operation left. Last, a folder is moved, and then it is moved on or deleted, or its former
-     * parent is moved into it.
+     * or the new album from what the operation left. A folder is moved, and then it is moved on or deleted, or its former parent
+     * is moved into it. Last, an asset loses two values in a Custom field and gets one in another. The first field is then
+     * deleted, or one of the two is, a Preset, or the field is limited to one value.
      *
      * Assertions:
      *
@@ -399,7 +430,8 @@ import altitude.core.util.SearchQuery
      * one brought back under its former spelling, only if nothing has happened to it. The album that an add made goes only if it
      * has its name and no asset, one that would come back from the Trash included. An asset that is still there goes back all the
      * same. The Undo says that it undid nothing where neither the asset nor the folder or the album went. The Undo of each move
-     * of a folder says so too, and changes no row.
+     * of a folder says so too, and changes no row. The Undo of the change of two Custom fields takes the value out of the second,
+     * and says that it left the asset, as the first no longer takes both of its former values.
      *
      * Edge cases:
      *
@@ -520,6 +552,24 @@ import altitude.core.util.SearchQuery
       val after = rows
       undoes(move, back = 0, isUndone = false)
       rows shouldBe after
+    }
+
+    for (
+      (what, since) <- List[(String, String => Unit)](
+        "deleted" -> (fields.delete(_, confirmed = 0)),
+        "a Preset deleted" -> (field => fields.deletePreset(field, fields.getPresets(field).head.persistedId, confirmed = 0)),
+        "limited to one value" -> (field => fields.setMultiple(field, isMultiple = false): Unit)
+      )
+    ) withClue(s"a Custom field cleared, $what: ") {
+      val asset = testContext.insertAsset()
+      val mood = testContext.addFieldWithPresets(s"Mood, $what", CustomFieldType.Keyword, isMultiple = true, "Calm", "Wild")
+      val client = fields.add(s"Client, $what", CustomFieldType.Keyword).persistedId
+      values.add(ids(asset), mood, Seq("Calm", "Wild"))
+      val changes = List(FieldChange(mood, FieldChange.Action.Clear), FieldChange(client, FieldChange.Action.Add, Seq("ACME")))
+      val change = values.change(ids(asset), changes).undoable.get
+      since(mood)
+      undoes(change, back = 0, left = 1)
+      valuesOf(asset) shouldBe Nil
     }
   }
 
@@ -862,7 +912,7 @@ import altitude.core.util.SearchQuery
      * PostgreSQL, a second press is refused while the first still waits to begin.
      */
     var passed = Duration.ZERO
-    val service = new UndoService(library, folders, albums, locations, triage) {
+    val service = new UndoService(library, folders, albums, locations, triage, values) {
       override protected def now(): Instant = Instant.now.plus(passed)
     }
     val (owner, home) = (testContext.user, testContext.repository)

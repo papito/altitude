@@ -3,6 +3,7 @@ package altitude.core.controller
 import altitude.test.LoggedLine
 import altitude.test.Markup.checkedIn
 import altitude.test.Markup.chosenIn
+import altitude.test.Markup.divIn
 import altitude.test.Markup.errorsIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.offeredIn
@@ -32,11 +33,13 @@ import altitude.core.FieldConst
 import altitude.core.models.AccountType
 import altitude.core.models.Album
 import altitude.core.models.Asset
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
+import altitude.core.models.Repository
 import altitude.core.routes.SearchRequestParser
 import altitude.core.routes.decorators.SMALL_BODY_BYTES
 import altitude.core.util.BatchOp
@@ -46,8 +49,8 @@ import altitude.core.util.Sha256
 import altitude.core.util.TriageSubset
 
 /**
- * Covers whole-search Batch ops and the picked-asset move, purge, restore and date shift over HTTP. The asset API handles sorting
- * a selection.
+ * Covers whole-search Batch ops and the picked-asset move, purge, restore, date shift and change of fields over HTTP. The asset
+ * API handles sorting a selection.
  */
 @DoNotDiscover class BatchControllerTests extends ControllerTestCore {
   private val fields = Api.Field.Search
@@ -66,6 +69,14 @@ import altitude.core.util.TriageSubset
   /** The fields of a shift's submit: the date its dialog opened with and the one it was left at */
   private def shifting(from: String, to: String): Map[String, String] =
     Map(Api.Field.SHIFT_FROM -> from, Api.Field.SHIFT_TO -> to)
+
+  /** One change of a change of fields, as its dialog's script writes it */
+  private def changeOf(fieldId: String, action: String, values: String*): ujson.Obj =
+    ujson.Obj("fieldId" -> fieldId, "action" -> action, "values" -> values)
+
+  /** The fields of a change of fields' submit */
+  private def changing(changes: ujson.Obj*): Map[String, String] =
+    Map(Api.Field.CustomField.CHANGES -> ujson.write(ujson.Arr.from(changes)))
 
   private def repoId: String = testContext.repositories.head.persistedId
 
@@ -242,6 +253,10 @@ import altitude.core.util.TriageSubset
     testApp.service.library.recycleAssets(Set(asset().persistedId))
 
     val inTrips: (String, String) = fields.FOLDER_ID -> trips.persistedId
+    private val rating = testApp.service.customField.add("Rating", CustomFieldType.Number)
+
+    /** The field of a change of fields' submit, which gives a number to its assets */
+    val rated: Map[String, String] = changing(changeOf(rating.persistedId, "add", "5"))
     private val toSummer = Api.Field.TARGET_ID -> summer.persistedId
 
     /** Per op, the request of its dialog over the three assets of Trips it can take, and those assets */
@@ -786,9 +801,9 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * A restore and a purge of a search of Browse or of Triage, a move, a recycle, the adds, the removals and a date shift of a
-     * search of the Trash, and a sort of a search of Browse or of the Trash are each a plain-text 400 that names the op and the
-     * view, from the dialog and from the submit.
+     * A restore and a purge of a search of Browse or of Triage, a move, a recycle, the adds, the removals, a date shift and a
+     * change of fields of a search of the Trash, and a sort of a search of Browse or of the Trash are each a plain-text 400 that
+     * names the op and the view, from the dialog and from the submit.
      *
      * Edge cases:
      *
@@ -817,6 +832,7 @@ import altitude.core.util.TriageSubset
       ofOp(RemoveFromAlbum, ofTrash),
       ofOp(RemoveFromLocation, ofTrash),
       ShiftDate -> (ofTrash + fixture.inTrips ++ shifting("2024-07-04T08:09", "2024-07-04T09:09")),
+      EditFields -> (ofTrash + fixture.inTrips ++ fixture.rated),
       ofOp(Sort, ofBrowse),
       ofOp(Sort, ofTrash)
     )
@@ -865,7 +881,8 @@ import altitude.core.util.TriageSubset
     val searches: List[(BatchOp, (Map[String, String], List[Asset]))] = fixture.searches.toList ++ List(
       BatchOp.AddToAlbum -> (added + (Api.Field.TARGET_ID -> fixture.portfolio.persistedId), fixture.browsed),
       BatchOp.AddToLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed),
-      BatchOp.ShiftDate -> (added ++ shifting("2024-07-04T08:09", "2024-07-04T09:09"), fixture.browsed)
+      BatchOp.ShiftDate -> (added ++ shifting("2024-07-04T08:09", "2024-07-04T09:09"), fixture.browsed),
+      BatchOp.EditFields -> (added ++ fixture.rated, fixture.browsed)
     )
     searches.map(_._1).toSet shouldBe served.toSet
 
@@ -2054,14 +2071,14 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Move, purge, restore and date shift distinguish picked assets from a search, and other operations reject picked assets") {
+  test("Every operation that supports picked assets distinguishes them from a search, and the others reject them") {
 
     /**
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, three in
-     * Triage and three in the Trash, and the empty folder "Summer". The dialog and submit of a purge, a restore and a date shift,
-     * and a move's submit with Summer for its folder, are sent `assetIds` in every form below.
+     * Triage and three in the Trash, and the empty folder "Summer". The dialog and submit of a purge, a restore, a date shift and
+     * a change of fields, and a move's submit with Summer for its folder, are sent `assetIds` in every form below.
      *
      * Assertions:
      *
@@ -2091,7 +2108,7 @@ import altitude.core.util.TriageSubset
       host =>
         val before = testContext.rowsOf(library)
         // This route's dialog takes picked assets for these ops, but not for a move, which has its own to choose the folder
-        val dialogTakesPicked = List(BatchOp.Purge, BatchOp.Restore, BatchOp.ShiftDate)
+        val dialogTakesPicked = List(BatchOp.Purge, BatchOp.Restore, BatchOp.ShiftDate, BatchOp.EditFields)
         val submitTakesPicked = BatchOp.Move :: dialogTakesPicked
         val malformed = List[ujson.Value]("", " ", ",,", "not-an-id", s"$picked,not-an-id", ujson.Arr(picked), 5, ujson.Null)
         for (op <- submitTakesPicked) withClue(s"$op: ") {
@@ -2103,6 +2120,7 @@ import altitude.core.util.TriageSubset
                 fields.TRIAGED -> "true")
             else if (op == BatchOp.ShiftDate)
               shifting("2024-07-04T08:09", "2024-07-04T09:09").view.mapValues(ujson.Str(_)).toList
+            else if (op == BatchOp.EditFields) fixture.rated.view.mapValues(ujson.Str(_)).toList
             else Nil
           val urls = Option.when(dialogTakesPicked.contains(op))(s"$host/htmx/batch/r/$repoId/dialogs/confirm").toList :+
             host + op.submitUrl(repoId)
@@ -2324,6 +2342,173 @@ import altitude.core.util.TriageSubset
             Const.Msg.Err.SHIFTED_OUT_OF_YEARS
         }
         testContext.rowsOf(library) shouldBe before
+    }
+  }
+
+  /** A Library of three assets, two of them picked, and the third hidden in the Stack of the first; and three Custom fields */
+  private class Rated {
+    val library: Repository = testContext.persistRepository()
+    val List(primary, plainOne, hidden) = List.fill(3)(asset()): @unchecked
+    testApp.service.stack.stack(List(primary, hidden).map(_.persistedId)): Unit
+    val picked: Map[String, String] = picking(primary.persistedId, plainOne.persistedId)
+    val mood: String =
+      testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "Calm", "Wild", "Dark", "Sad")
+    val List(rating, notes) = List("Rating" -> CustomFieldType.Number, "Notes" -> CustomFieldType.Text)
+      .map((name, fieldType) => testApp.service.customField.add(name, fieldType).persistedId): @unchecked
+    def give(asset: Asset, fieldId: String, texts: String*): Unit =
+      texts.foreach(testApp.service.customFieldValue.addToOne(asset.persistedId, fieldId, _))
+    give(primary, mood, "Calm", "Wild", "Dark", "Sad")
+    give(hidden, mood, "Wild")
+    give(plainOne, rating, "4.5")
+    give(hidden, notes, "Print <it>")
+  }
+
+  test("The dialog of a change of fields states what the picked assets or the search have in each field") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in User, whose Library has three assets, one of them hidden in the Stack of another, a keyword field with four
+     * Presets, a number field and a text field. In each field one, two or all of the assets have a value. The dialog is asked for
+     * on the two assets that no Stack hides by their IDs, and on a search of Browse.
+     *
+     * Assertions:
+     *
+     * Either way the dialog is a modal fragment that posts to the op's submit route, and states three assets, one of them hidden.
+     * Its row of the keyword field has the three commonest values with their numbers, the commonest first, and how many more
+     * there are. That of the number has its value and number, and that of the text only how many assets have one. Its hidden
+     * fields are the IDs, or the search.
+     *
+     * Edge cases:
+     *
+     * With a field and a value named, as a drop does, only that field is shown, with the value chosen. An Exclusion is not
+     * counted. Over no asset there is no field and no action, and the page searches again. A description is refused.
+     */
+    val fixture = new Rated
+    login()
+    import fixture.*
+    val op = BatchOp.EditFields
+
+    withServer(App) {
+      host =>
+        def dialog(named: Map[String, String]): String = {
+          val response = dialogOf(host, op.apiValue, named)
+          response.statusCode shouldBe 200
+          response.text()
+        }
+        def nowIn(page: String): List[String] =
+          page.split("data-app-edit-field=").toList.tail.map(row => plain(divIn(row, """<div class="now">""")))
+
+        for (named <- List(picked, ofBrowse)) withClue(s"$named: ") {
+          val page = dialog(named)
+          page should include("""data-app-fragment="modal"""")
+          page should include(s"""hx-post="${op.submitUrl(repoId)}"""")
+          strongIn(page) shouldBe List("3 assets")
+          plain(page) should include("1 asset hidden in stacks")
+          nowIn(page).map(_.replaceAll("[^A-Za-z0-9.+]+", " ").trim) shouldBe
+            List("Wild 2 of 3 Calm 1 of 3 Dark 1 of 3 +1 more", "1 text", "4.5 1 of 3")
+          hiddenFieldsOf(page).toMap.view.mapValues(_.split(",").toSet).toMap shouldBe
+            named.view.mapValues(_.split(",").toSet).toMap
+        }
+
+        val ofDrop = dialog(ofBrowse ++ Map(Api.Field.CustomField.FIELD_ID -> mood, Api.Field.CustomField.VALUE -> "Wild"))
+        nowIn(ofDrop) should have size 1
+        chosenIn(ofDrop) shouldBe Some("add")
+        """data-option-id="([^"]*)" aria-pressed="true"""".r.findAllMatchIn(ofDrop).map(_.group(1)).toList shouldBe List("Wild")
+
+        strongIn(dialog(ofBrowse + (Api.Field.EXCEPT_IDS -> primary.persistedId))) shouldBe List("1 asset")
+        val nothing = dialog(ofBrowse + (Api.Field.EXCEPT_IDS -> List(primary, plainOne).map(_.persistedId).mkString(",")))
+        nothing shouldNot include("<input")
+        nothing shouldNot include("<button")
+        searchesAgain(nothing) shouldBe true
+        refused(dialogOf(host, op.apiValue, ofBrowse + (fields.DESCRIBE -> "a dog")), 409) shouldBe
+          Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+    }
+  }
+
+  test("Submitting a change of fields applies all of it or none, and a refused value answers the form again") {
+
+    /**
+     * Setup:
+     *
+     * A User holding Edit metadata alone and one holding Manage metadata too, in a Library with three assets, one of them hidden
+     * in the Stack of another, and three Custom fields in which some of them have values. Each submits a Preset, a number and a
+     * text at once, for the two assets that no Stack hides and for a search of Browse.
+     *
+     * Assertions:
+     *
+     * The submit answers that it changed three assets, and names an Undo. Each asset has the values. The same submit again
+     * changes none and names no Undo. A number that is none answers the form again, with the reason at that field alone, what was
+     * typed, and what was chosen in the other fields. No row changes.
+     *
+     * Edge cases:
+     *
+     * A new Preset is a 403 without Manage metadata, and changes nothing. With it, the Preset is made and given to the assets. A
+     * value that was picked and is no Preset is refused at its row, and makes none. Changes that are missing, malformed, empty or
+     * of one field twice are a plain-text 400.
+     */
+    val fixture = new Rated
+    import fixture.*
+
+    withServer(App) {
+      host =>
+        val editor = session(host, Permissions.of(Permission.EditMetadata))
+        val manager = session(host, Permissions.of(Permission.EditMetadata, Permission.ManageMetadata))
+        val op = BatchOp.EditFields
+        def valuesOfAll: Set[List[(String, List[String])]] =
+          testApp.service.customFieldValue
+            .getValues(Set(primary, plainOne, hidden).map(_.persistedId))
+            .values
+            .map(_.map(held => held.field.name -> held.values.map(_.value.plain)))
+            .toSet
+        def typed(fieldId: String, text: String): ujson.Obj = {
+          val change = changeOf(fieldId, "add")
+          change("typed") = text
+          change
+        }
+
+        for ((named, stars) <- List(picked -> "3", ofBrowse -> "5")) withClue(s"$named: ") {
+          val changes =
+            changing(changeOf(mood, "clear"), typed(rating, stars), typed(notes, s"Rated $stars"))
+          countsOf(submit(host, op, named ++ changes, editor), "undo") shouldBe (3, 0)
+          valuesOfAll shouldBe Set(List("Notes" -> List(s"Rated $stars"), "Rating" -> List(stars)))
+          countsOf(submit(host, op, named ++ changes, editor)) shouldBe (0, 0)
+        }
+
+        val before = testContext.rowsOf(library)
+        for (named <- List(picked, ofBrowse)) withClue(s"$named: ") {
+          val refusedForm =
+            submit(host, op, named ++ changing(changeOf(mood, "add", "Calm"), typed(rating, "five"), typed(notes, "New")), editor)
+          refusedForm.statusCode shouldBe 200
+          refusedForm.headers("hx-retarget") shouldBe Seq("this")
+          val page = refusedForm.text()
+          errorsIn(page) shouldBe List(Const.Msg.Err.NUMBER_INVALID)
+          val rowOfRating = page.split("data-app-edit-field=").find(_.startsWith(s""""$rating"""")).get
+          errorsIn(rowOfRating) should have size 1
+          rowOfRating should include("""value="five"""")
+          page should include("New</textarea>")
+          page should include("""data-option-id="Calm" aria-pressed="true"""")
+
+          refused(submit(host, op, named ++ changing(typed(rating, "1"), typed(mood, "Clam")), editor), 403) should include(
+            Permission.ManageMetadata.label)
+          val unknown = submit(host, op, named ++ changing(changeOf(mood, "add", "Clam")), manager)
+          errorsIn(unknown.text()) shouldBe List(Const.Msg.Err.CHOICE_UNKNOWN)
+
+          val malformed = List(
+            Map.empty[String, String],
+            changing(),
+            Map(Api.Field.CustomField.CHANGES -> "[1]"),
+            Map(Api.Field.CustomField.CHANGES -> "not JSON"),
+            changing(changeOf("not-an-id", "clear")),
+            changing(changeOf(mood, "replace", "Calm")),
+            changing(changeOf(mood, "clear"), changeOf(mood, "add", "Calm"))
+          )
+          for (changes <- malformed) withClue(s"$changes: ")(refused(submit(host, op, named ++ changes, editor), 400))
+        }
+        testContext.rowsOf(library) shouldBe before
+
+        countsOf(submit(host, op, ofBrowse ++ changing(typed(mood, "Bright")), manager), "undo") shouldBe (3, 0)
+        testApp.service.customField.getPresets(mood).map(_.value.plain) shouldBe List("Calm", "Wild", "Dark", "Sad", "Bright")
     }
   }
 

@@ -1,0 +1,178 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.RequestContext
+@import altitude.core.Urls
+@import altitude.core.models.CustomField
+@import altitude.core.models.CustomFieldType
+@import altitude.core.models.FieldChange.Action
+@import altitude.core.models.FieldToEdit
+@import altitude.core.models.FieldValue
+@import altitude.core.models.FieldsToEdit
+@import altitude.core.models.Permission
+@import altitude.core.routes.FieldChangeForm.Row
+@import altitude.core.util.BatchOp
+@import altitude.core.util.Util
+@import play.twirl.api.StringInterpolation
+@import scala.util.Try
+
+@* The dialog that changes the values of picked assets, or of everything a search matches but its Exclusions, which `assets` and
+   `exceptIds` say as in htmx/batch_confirm_dialog; its attributes for the request are explained there too. It has a row for each
+   field: what the assets have now, an action, and what goes with the action. js/fragments/edit-fields.js shows the part of the
+   action chosen, and writes the rows that change something into the one field that is submitted (`FieldChangeForm`). `rows`
+   fills the form in: with what was submitted, where it is answered again with `errors` by the field's ID, or with the field and
+   the value of a drop. *@
+@(toEdit: FieldsToEdit, assets: Seq[(String, String)], exceptIds: Set[String], rows: Map[String, Row], errors: Map[String, String])
+
+@addsPresets = @{ RequestContext.holds(Permission.ManageMetadata) }
+@offersNothing = @{ toEdit.count == 0 || toEdit.fields.isEmpty }
+@* Of one field the first control is the one to fill in, unless a drop has filled it in: then no key may press Apply *@
+@autofocus = @{ if (toEdit.fields.size > 1) "select" else if (rows.values.exists(_.values.nonEmpty)) "" else "[data-app-edit-part]:not([hidden]) :is(button, input, textarea)" }
+
+@countOf(assets: Int) = {@if(toEdit.count > 1) { <span class="count">@if(assets == toEdit.count) {all} else {@assets of @{ toEdit.count }}</span>}}
+
+@now(it: FieldToEdit) = {
+@if(it.held.assets == 0) {
+<span class="none">None</span>
+} else {
+@if(it.field.fieldType == CustomFieldType.Text) {
+<span class="none">@{ Util.counted(it.held.assets, "text") }</span>
+}
+@for((value, assets) <- it.held.commonest.take(3)) {
+@includes.html.custom_field_value(it.field.color, value) {@countOf(assets)}
+}
+@if(it.held.distinct > 3) {
+<span class="none">+@{ it.held.distinct - 3 } more</span>
+}
+}
+}
+
+@choice(field: CustomField, id: String, label: String, isChosen: Boolean) = {
+<button type="button" class="custom-field-value" data-option-id="@id" aria-pressed="@isChosen"@for(color <- field.color) { data-field-color="@{ color.dbValue }"}><span class="name">@label</span></button>
+}
+
+@* The values to pick from, those chosen first where the list does not have them *@
+@choices(field: CustomField, options: List[FieldValue], chosen: Seq[String]) = {
+<div class="choices" data-app-choices@if(field.isMultiple) { data-multiple}>
+    @for(text <- chosen if !options.exists(_.plain == text)) {
+    @choice(field, text, Try(FieldValue.read(field.fieldType, text).shown).getOrElse(text), isChosen = true)
+    }
+    @for(option <- options) {
+    @choice(field, option.plain, option.shown, isChosen = chosen.contains(option.plain))
+    }
+</div>
+<template>@choice(field, "", "", isChosen = false)</template>
+}
+
+@* `kind` says what the text is: a `value`, a new `preset`, or only a `search` for a value to pick, which is never submitted *@
+@typed(field: CustomField, text: String, placeholder: String, kind: String = "value") = {
+@if(field.fieldType == CustomFieldType.Text) {
+<textarea rows="3" data-app-typed="@kind" aria-label="@{ field.name }" placeholder="@placeholder" maxlength="@{ Api.Constraints.MAX_TEXT_LENGTH }"@if(errors.contains(field.persistedId)) { class="error"}>@text</textarea>
+} else {
+<input type="@if(field.fieldType == CustomFieldType.Date) {date} else {text}"
+       data-app-typed="@kind"
+       @if(field.fieldType == CustomFieldType.Number) {inputmode="decimal"}
+       @if(field.fieldType == CustomFieldType.Url) {inputmode="url"}
+       @if(errors.contains(field.persistedId)) {class="error"}
+       autocomplete="off"
+       aria-label="@{ field.name }"
+       placeholder="@placeholder"
+       value="@text">
+}
+}
+
+@toAdd(it: FieldToEdit, row: Option[Row]) = @{
+  val field = it.field
+  val isLong = it.options.size == Const.Search.MAX_FILTER_OPTIONS
+  val takesOther = field.fieldType != CustomFieldType.Boolean && (!field.hasPresets || addsPresets)
+  val placeholder = field.fieldType match {
+    case _ if !takesOther => "Find a value"
+    case _ if field.hasPresets && isLong => "Find, or add a Preset"
+    case _ if field.hasPresets => "Or add a Preset"
+    case CustomFieldType.Text => "Replaces the text of every asset"
+    case CustomFieldType.Url => "https://"
+    case CustomFieldType.Keyword if isLong => "Find, or type another"
+    case CustomFieldType.Keyword if it.options.nonEmpty => "Or type another"
+    case _ => ""
+  }
+  val list = if (field.fieldType == CustomFieldType.Text) html"" else choices(field, it.options, row.toSeq.flatMap(_.values))
+  val kind = if (!takesOther) "search" else if (field.hasPresets) "preset" else "value"
+  html"""$list${if (takesOther || isLong) typed(field, row.fold("")(_.typed), placeholder, kind) else html""}"""
+}
+
+@part(action: Action, row: Option[Row])(body: Html) = {
+<div data-app-edit-part="@{ action.apiValue }"@if(!row.exists(_.action == action)) { hidden}>@body</div>
+}
+
+@fieldRow(it: FieldToEdit) = {
+@defining(it.field.persistedId) { id =>
+@defining(rows.get(id)) { row =>
+<div class="row" role="group" aria-labelledby="editField-@id" data-app-edit-field="@id">
+    <span class="field" id="editField-@id">@includes.html.custom_field_dot(it.field.color)<span class="name">@{ it.field.name }</span></span>
+    <div class="now">@now(it)</div>
+    <select aria-label="Change @{ it.field.name }">
+        <option value="">Leave</option>
+        <option value="@{ Action.Add.apiValue }"@if(row.exists(_.action == Action.Add)) { selected}>@if(it.field.isMultiple) {Add} else {Set}</option>
+        @if(it.held.assets > 0 || row.exists(_.action != Action.Add)) {
+        @if(it.field.isMultiple) {
+        <option value="@{ Action.Remove.apiValue }"@if(row.exists(_.action == Action.Remove)) { selected}>Remove</option>
+        }
+        <option value="@{ Action.Clear.apiValue }"@if(row.exists(_.action == Action.Clear)) { selected}>Clear</option>
+        }
+    </select>
+    <div class="to"@if(it.options.size == Const.Search.MAX_FILTER_OPTIONS) { data-options-url="@{ Urls.CustomField.options() }"}>
+        @part(Action.Add, row) {@toAdd(it, row.filter(_.action == Action.Add))}
+        @defining(row.filter(_.action == Action.Remove)) { removal =>
+        @part(Action.Remove, row) {
+            @choices(it.field, it.held.commonest.map(_._1), removal.toSeq.flatMap(_.values))
+            @if(it.held.distinct > it.held.commonest.size) {@typed(it.field, removal.fold("")(_.typed), "Or type another")}
+        }
+        }
+        @part(Action.Clear, row) {<span class="clears">Will be removed from @{ Util.counted(it.held.assets, "asset") }</span>}
+        @for(error <- errors.get(id)) {<div class="error">@error</div>}
+    </div>
+</div>
+}
+}
+}
+
+<form action="#"
+      id="editFields"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.EDIT_FIELDS_DIALOG_TITLE }"
+      data-app-dialog-kind="edit-fields"
+      @if(autofocus.nonEmpty) {data-app-dialog-autofocus-selector="@autofocus"}
+      data-app-success-event="BATCH_OP_DONE_EVENT"
+      data-app-success-detail='@{ ujson.Obj(Api.Field.OP -> BatchOp.EditFields.apiValue) }'
+      @if(toEdit.count == 0) {data-app-dialog-search-again="true"}
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@{ BatchOp.EditFields.submitUrl() }"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        @if(offersNothing) {
+        <p>@if(toEdit.count == 0) {There is nothing to edit.} else {This Library has no Custom fields.}</p>
+        } else {
+        @includes.html.batch_assets(
+          toEdit.count,
+          one = html"Altitude will apply your changes to <strong>1 asset</strong>.",
+          many = html"Altitude will apply your changes to <strong>${toEdit.count} assets</strong>.",
+          assets,
+          exceptIds,
+          hidden = toEdit.hidden)
+        <input type="hidden" name="@{ Api.Field.CustomField.CHANGES }">
+        <div class="rows">
+            <div class="row head" aria-hidden="true"><span>Field</span><span class="now">Now</span><span>Change</span><span>To</span></div>
+            @for(it <- toEdit.fields) {
+            @fieldRow(it)
+            }
+        </div>
+        }
+    </div>
+    @if(!offersNothing) {
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Apply</button>}
+    }
+</form>

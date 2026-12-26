@@ -3,6 +3,7 @@ package altitude.core.dao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldValue
+import altitude.core.models.FieldTally
 import altitude.core.models.FieldValue
 
 /**
@@ -13,9 +14,15 @@ import altitude.core.models.FieldValue
 trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
   /**
    * The values of the assets, those that are Presets in the order set for the field and the others in no order. An asset marked
-   * for purging, a Recoverable asset among them, is left out.
+   * for purging, a Recoverable asset among them, is left out. With `fieldIds`, only the values in those fields.
    */
-  def getOf(assetIds: Set[String]): List[CustomFieldValue]
+  def getOf(assetIds: Set[String], fieldIds: Option[Set[String]] = None): List[CustomFieldValue]
+
+  /** How many characters the assets' own values in the fields have, without those that are Presets */
+  def countCharacters(assetIds: Set[String], fieldIds: Set[String]): Long
+
+  /** What the assets have in each field in which one of them has a value, by the field's ID, with up to `limit` values of each */
+  def tally(assetIds: Set[String], limit: Int): Map[String, FieldTally]
 
   /** The assets that have a value in the field, or only those that have the Preset, whatever their state */
   def getAssetIds(fieldId: String, presetId: Option[String]): Set[String]
@@ -28,6 +35,9 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
 
   /** Gives the value to those of the assets that do not have it */
   def add(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String]
+
+  /** Gives each asset the value that is listed for it, which it does not have. All are in one field. */
+  def addEach(values: Seq[CustomFieldValue]): Unit
 
   def remove(assetIds: Set[String], fieldId: String, value: FieldValue, presetId: Option[String]): Set[String]
 

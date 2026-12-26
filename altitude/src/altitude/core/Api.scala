@@ -101,6 +101,12 @@ object Api:
       val NAME = "name"
       val COLOR = "color"
       val VALUE = "value"
+      val FIELD_ID = "fieldId"
+      // Of the dialog that changes the fields of many assets (`FieldChangeForm`), and what each of its changes has
+      val CHANGES = "changes"
+      val ACTION = "action"
+      val VALUES = "values"
+      val TYPED = "typed"
 
     object Library:
       val NAME = "name"

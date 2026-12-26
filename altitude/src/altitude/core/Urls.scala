@@ -128,6 +128,7 @@ object Urls:
     val restore: InLibrary = InLibrary("/htmx/batch/r/:repoId/restore")
     val purge: InLibrary = InLibrary("/htmx/batch/r/:repoId/purge")
     val shiftDate: InLibrary = InLibrary("/htmx/batch/r/:repoId/shift-date")
+    val editFields: InLibrary = InLibrary("/htmx/batch/r/:repoId/edit-fields")
     val removeFromAlbum: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-album")
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
 
