@@ -131,6 +131,9 @@ object Urls:
     val removeFromAlbum: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-album")
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
 
+  object CustomField:
+    val options: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/options")
+
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")
 

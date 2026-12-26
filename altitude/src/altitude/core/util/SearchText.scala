@@ -25,7 +25,11 @@ case class SearchTerm(variants: Seq[Seq[String]], isPhrase: Boolean = false, isE
 case class SearchGroup(alternatives: Seq[SearchTerm])
 
 /** The typed Search text, parsed: every group (never empty) must be satisfied */
-case class SearchExpression(groups: Seq[SearchGroup])
+case class SearchExpression(groups: Seq[SearchGroup]):
+  /** Whether a name, read on its own, satisfies every group */
+  def isIn(name: String): Boolean =
+    val readings = SearchWords.variants(name)
+    groups.forall(_.alternatives.exists(term => term.isIn(readings) != term.isExcluded))
 
 /**
  * The grammar of the typed Search text: terms separated by spaces are AND-ed, an upper-case `OR` between two terms makes them

@@ -600,6 +600,8 @@ object Const:
       val FACE_TARGET_REQUIRED = "Name one person, by ID or by name"
       // A Face correction on a trashed asset, whose Faces the panel shows read-only
       val FACE_OF_RECYCLED_ASSET = "The faces of an asset in the trash cannot be changed"
+      // A change to a trashed asset's values in Custom fields, which the panel shows read-only
+      val FIELDS_OF_RECYCLED_ASSET = "The fields of an asset in the trash cannot be changed"
       // Naming or merging a Face's Person, offered only for an unnamed Person, who was named since the panel was shown
       val FACE_PERSON_NAMED_SINCE = "This person has a name now"
       val MERGE_INTO_NAMELESS = "Merge into a person with a name"

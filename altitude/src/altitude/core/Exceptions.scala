@@ -99,6 +99,7 @@ object NotFoundException:
     case Folder extends Row("Folder")
     case WatchFolder extends Row("Watch folder")
     case ExternalFolder extends Row("External folder")
+    case CustomField extends Row("Custom field")
     case Library extends Row("Library")
     case Account extends Row("Account")
 

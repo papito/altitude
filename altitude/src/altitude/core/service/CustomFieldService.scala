@@ -23,6 +23,7 @@ import altitude.core.models.FieldColor
 import altitude.core.models.FieldValue
 import altitude.core.models.Preset
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.SearchText
 import altitude.core.util.Util
 
 /**
@@ -85,6 +86,27 @@ class CustomFieldService(
   def getPresets(fieldId: String): List[Preset] =
     txManager.asReadOnly {
       customFieldDao.getPresets(customFieldDao.getById(fieldId))
+    }
+
+  /**
+   * The first `Const.Search.MAX_FILTER_OPTIONS` values to pick from in the field that match the typed text: its Presets in their
+   * order or, in a keyword field without Presets, the values that assets have, in natural order. A field of another type without
+   * Presets has none. A value matches if it starts with the text or, unless it is a number, as a name matches a Search text.
+   */
+  def getOptions(fieldId: String, typed: String): List[FieldValue] =
+    txManager.asReadOnly {
+      val field = customFieldDao.getById(fieldId)
+      val values =
+        if field.hasPresets then customFieldDao.getPresets(field).map(_.value)
+        else if field.fieldType == CustomFieldType.Keyword then
+          commonestSpellings(valueDao.getSpellings(field, withPurged = false))
+        else Nil
+      val start = Util.withoutBlanksAround(typed)
+      // A Search text would read the minus of a number as an exclusion
+      val expression = if field.fieldType == CustomFieldType.Number then None else SearchText.parse(typed)
+      values
+        .filter(value => value.plain.startsWith(start) || expression.exists(_.isIn(value.shown)))
+        .take(Const.Search.MAX_FILTER_OPTIONS)
     }
 
   /** Reads the text as a value and adds it after the field's other Presets */
@@ -166,7 +188,7 @@ class CustomFieldService(
       if field.hasPresets then field
       else
         val changed = field.copy(hasPresets = true)
-        val presets = commonestSpellings(valueDao.getSpellings(field))
+        val presets = commonestSpellings(valueDao.getSpellings(field, withPurged = true))
         customFieldDao.updateById(id, Map(FieldConst.CustomField.HAS_PRESETS -> true)): Unit
         customFieldDao.addPresets(id, presets)
         valueDao.linkToPresets(id)

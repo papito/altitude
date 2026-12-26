@@ -36,8 +36,11 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
 
   def clear(assetIds: Set[String], fieldId: String): Set[String]
 
-  /** The assets' own values in the field, each spelling of a value by itself, with the number of assets that spell it so */
-  def getSpellings(field: CustomField): List[(FieldValue, Int)]
+  /**
+   * The assets' own values in the field, each spelling of a value by itself, with the number of assets that spell it so.
+   * `withPurged` counts the assets marked for purging too, a Recoverable asset among them.
+   */
+  def getSpellings(field: CustomField, withPurged: Boolean): List[(FieldValue, Int)]
 
   /** Makes each value in the field name the Preset that equals it, and hold no value of its own. Each has such a Preset. */
   def linkToPresets(fieldId: String): Unit

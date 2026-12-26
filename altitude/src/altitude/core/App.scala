@@ -46,6 +46,7 @@ import altitude.core.routes.web.partial.AssetActionController
 import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
+import altitude.core.routes.web.partial.CustomFieldActionController
 import altitude.core.routes.web.partial.ExternalFolderController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
@@ -370,6 +371,7 @@ object App extends ServerApp:
     new AssetActionController,
     new BatchController,
     new CurationActionController,
+    new CustomFieldActionController,
     new FolderActionController,
     new ExternalFolderController,
     new PeopleActionController,

@@ -265,6 +265,42 @@ import altitude.core.models.Permissions
     having shouldBe ofTrash ++ ids(other).map(_ -> List("calm"))
   }
 
+  test("A write to one asset leaves the assets that its Stack hides as they were") {
+
+    /**
+     * Setup:
+     *
+     * A Stack of two assets. Both have the client Acme in a field of several values, the rating 3 in a field of one value, and a
+     * note.
+     *
+     * Assertions:
+     *
+     * Through its own writes, the primary gets a second client and another rating, and loses its first client and its note. The
+     * asset it hides keeps all its values.
+     *
+     * Edge cases:
+     *
+     * Adding a value that the primary already has, in another case, changes nothing.
+     */
+    val List(primary, hidden) = List.fill(2)(insert()): @unchecked
+    stacked(primary, hidden)
+    val client = fields.add("Client", CustomFieldType.Keyword).persistedId
+    val notes = fields.add("Notes", CustomFieldType.Text).persistedId
+    val rating = testContext.addFieldWithPresets("Rating", CustomFieldType.Number, isMultiple = false, "3", "5")
+    for ((fieldId, text) <- List(client -> "Acme", notes -> "by the sea", rating -> "3"))
+      values.add(ids(primary), fieldId, Seq(text)) shouldBe 2
+    val before = valuesOf(hidden)
+
+    values.addToOne(primary.persistedId, client, "Zenith") shouldBe 1
+    values.addToOne(primary.persistedId, client, "ZENITH") shouldBe 0
+    values.addToOne(primary.persistedId, rating, "5") shouldBe 1
+    values.removeFromOne(primary.persistedId, client, "Acme") shouldBe 1
+    values.clearOne(primary.persistedId, notes) shouldBe 1
+
+    valuesOf(primary) shouldBe List("Client" -> List("Zenith"), "Rating" -> List("5"))
+    valuesOf(hidden) shouldBe before
+  }
+
   test("Date Updated moves for the assets whose values changed and for no other") {
 
     /**

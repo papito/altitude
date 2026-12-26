@@ -61,6 +61,7 @@ object BaseDao:
     "folder" -> NotFoundException.Row.Folder,
     "import_watch_folder" -> NotFoundException.Row.WatchFolder,
     "external_folder" -> NotFoundException.Row.ExternalFolder,
+    "custom_field" -> NotFoundException.Row.CustomField,
     "repository" -> NotFoundException.Row.Library,
     "account" -> NotFoundException.Row.Account
   )

@@ -110,12 +110,18 @@ abstract class CustomFieldValueDao(override val config: Config)
 
   override def clear(assetIds: Set[String], fieldId: String): Set[String] = delete(assetIds, fieldId, "", Nil)
 
-  override def getSpellings(field: CustomField): List[(FieldValue, Int)] =
+  override def getSpellings(field: CustomField, withPurged: Boolean): List[(FieldValue, Int)] =
     val columns = OF_PRESET.mkString(", ")
+    val ofUnpurged =
+      if withPurged then ""
+      else
+        s"""AND EXISTS (SELECT 1
+                         FROM asset
+                        WHERE asset.${FieldConst.ID} = $tableName.${V.ASSET_ID} AND asset.${FieldConst.Asset.IS_PURGED} = FALSE)"""
     val sql = s"""
       SELECT $columns, COUNT(*) AS assets
         FROM $tableName
-       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ? AND ${V.PRESET_ID} IS NULL
+       WHERE ${FieldConst.REPO_ID} = ? AND ${V.FIELD_ID} = ? AND ${V.PRESET_ID} IS NULL $ofUnpurged
     GROUP BY $columns
     """
     manyBySqlQuery(sql, List(repositoryId, field.persistedId))

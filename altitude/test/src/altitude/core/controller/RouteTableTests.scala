@@ -21,6 +21,7 @@ import altitude.core.MigrationApp
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
+import altitude.core.models.CustomFieldType
 import altitude.core.models.EditRecipe
 import altitude.core.models.ImportSource
 import altitude.core.models.Permission
@@ -167,7 +168,8 @@ import altitude.core.util.Sha256
       sequence: String,
       anImport: String,
       watchFolder: String,
-      externalFolder: String) {
+      externalFolder: String,
+      customField: String) {
 
     /** The other repository's IDs, which an answer may show only when the request sent them */
     def theirIds: List[String] =
@@ -184,6 +186,7 @@ import altitude.core.util.Sha256
         anImport,
         watchFolder,
         externalFolder,
+        customField,
         theirs.rootFolderId) ++
         frames
 
@@ -203,7 +206,8 @@ import altitude.core.util.Sha256
         sequence = random,
         anImport = random,
         watchFolder = random,
-        externalFolder = random
+        externalFolder = random,
+        customField = random
       )
     }
   }
@@ -838,6 +842,9 @@ import altitude.core.util.Sha256
         }
     },
     none(GET, "/api/map/r/:repoId/geocode").needs(Permission.Organize),
+    // Custom fields
+    probed(GET, "/htmx/custom-fields/r/:repoId/options")(fx => List(Probe(404, query = Map("fieldId" -> fx.customField))))
+      .needs(Permission.EditMetadata),
     // Search, Triage and the nav
     probed(GET, "/htmx/search/r/:repoId") {
       fx =>
@@ -1290,7 +1297,8 @@ import altitude.core.util.Sha256
       sequence = id,
       anImport = id,
       watchFolder = id,
-      externalFolder = id
+      externalFolder = id,
+      customField = id
     )
   }
 
@@ -1646,6 +1654,8 @@ import altitude.core.util.Sha256
     // Paused as well, on a directory of its own
     val owner = testContext.persistAdmin()
     val externalFolder = RequestContext.account.withValue(Some(owner))(addExternalFolder(s"$MARK archive"))
+    val customField = testContext.addFieldWithPresets(s"$MARK field", CustomFieldType.Keyword, isMultiple = true, s"$MARK preset")
+    testApp.service.customFieldValue.add(Set(asset.persistedId), customField, Seq(s"$MARK preset"))
     testApp.service.externalFolder.pause(externalFolder.persistedId)
     testApp.service.repository.switchContextToRepository(mine)
 
@@ -1672,7 +1682,8 @@ import altitude.core.util.Sha256
       sequence = sequence,
       anImport = anImport.persistedId,
       watchFolder = watchFolder.persistedId,
-      externalFolder = externalFolder.persistedId
+      externalFolder = externalFolder.persistedId,
+      customField = customField
     )
   }
 

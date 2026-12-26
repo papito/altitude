@@ -297,7 +297,7 @@ failed.
 ## Custom fields
 
 `CustomFieldService` changes the fields and their Presets, and `CustomFieldValueService` reads and changes the values
-that assets have. No route uses either yet.
+that assets have. The one route so far returns the values to pick from in a field (`CustomFieldActionController`).
 
 | Table | What a row holds |
 |---|---|
@@ -322,6 +322,13 @@ that assets have. No route uses either yet.
   Pass it only when the user asked for a new Preset. Otherwise a typo would become one.
 - `getValues` also answers for assets in Triage and in the Trash, so a route that a Guest can call has to refuse those
   assets itself (`visibleOnly`).
+
+### Which assets a change of values reaches
+
+| Method of `CustomFieldValueService` | Reaches | An asset in the Trash |
+|---|---|---|
+| `add`, `remove`, `clear` | The live assets that are given, and those that their Stacks hide | Stays as it is |
+| `addToOne`, `removeFromOne`, `clearOne`, for Asset detail | The one asset, even where it is a Stack's primary | The change is refused |
 
 ### What a change to a field does to its values
 
