@@ -1,9 +1,9 @@
-# Organizing: names, albums, Triaged folders, Locations and the map
+# Organizing: names, albums, Triaged folders, Locations, the map and Custom fields
 
 The server side of how a Library is organized. Read it before you change how a name is stored, compared or listed, a
-write of a folder, an album, a Location or an asset's place in one, what Triage counts and reports, or what the map is
-given. The words used here (Triage, Browse, Triaged folder, Triage to-do, Plotted point) are in
-[CONTEXT.md](../CONTEXT.md).
+write of a folder, an album, a Location or an asset's place in one, what Triage counts and reports, what the map is
+given, or a Custom field, its Presets or the values that assets have in it. The words used here (Triage, Browse, Triaged
+folder, Triage to-do, Plotted point, Custom field, Preset) are in [CONTEXT.md](../CONTEXT.md).
 
 The browser's halves are **Albums tab** and **Locations tab** (`docs/ui/explorer.md`), and **Triage summary**,
 **TODO row** and **Map view** (`docs/ui/results.md`). Sorting, folder deletes and operations on a whole search are in
@@ -34,6 +34,18 @@ The browser's halves are **Albums tab** and **Locations tab** (`docs/ui/explorer
 - **Give a new search parameter to Triage's row.** `SearchResultsController` must count it among what narrows the
   results (`isFiltered`, `isNarrowed`), or Triage shows the summary of all of Triage over them. No test notices a miss.
 - **Send the map aggregates, never a list of assets**: a Library can hold millions.
+- **Make every value of a Custom field with `FieldValue.read`**, a Preset's and an asset's own alike: it holds the text
+  to the rules of the field's type. To tell whether two values are the same, compare their `key`, never their text. A
+  text value has no key, as an asset has only one in a field.
+- **Change the values that assets have through `CustomFieldValueService`.** It stamps the Date Updated of the assets
+  that changed and writes their Search documents. No trigger does either.
+- **Start a change that writes all the values in a field, or all those of a Preset, with
+  `CustomFieldService.lockedWithAssets`**, which locks the assets before the field. Also write those assets' Search
+  documents if they held the values before the change or hold them after it (`CustomField.isInSearchDocuments`).
+- **Have an asset name its Preset, and never copy the Preset's value to it.** A Preset can then get another value
+  without a write to any asset.
+- **Ask for the Permission in every route that changes a Custom field, a Preset or a value.** The services check only
+  one case themselves (**Who may change them**).
 
 ## Names
 
@@ -281,3 +293,60 @@ search is refused while it is. `map.geocoder.url` can be any service that answer
 as where the geocoder cannot be reached, answers other than 200 or answers no list of places, is logged at WARN by the
 geocoder's host alone, as a provider's URL may hold its key, with the cause where there is one; the user reads only what
 failed.
+
+## Custom fields
+
+`CustomFieldService` changes the fields and their Presets, and `CustomFieldValueService` reads and changes the values
+that assets have. No route uses either yet.
+
+| Table | What a row holds |
+|---|---|
+| `custom_field` | A field: its name (**A new named thing**), its type, its color, whether an asset can have several values in it (`is_multiple`), and whether it takes only its Presets (`has_presets`) |
+| `custom_field_preset` | A Preset: its field, its position among the field's Presets, and its value |
+| `custom_field_value` | One value of one asset: the asset, the field, and either a Preset or a value of the asset's own |
+
+- A field's type never changes. `CustomFieldType` says which options each type can have, and the `CHECK`s of
+  `custom_field` hold the same rules. Change both together, on both engines, and do the same for a new type or a new
+  `FieldColor`.
+- An asset with no value in a field has no row for it. So in a boolean field, no value is not the same as false.
+
+### Who may change them
+
+| Change | Permission | Who checks it |
+|---|---|---|
+| A field or its Presets | Manage metadata | The route: `CustomFieldService` checks nothing |
+| The values of assets | Edit metadata | The route: `CustomFieldValueService` does not check it |
+| A value that becomes a Preset as it is given to assets | Manage metadata as well | `CustomFieldValueService.add` (**Rules past the decorators**, `docs/requests-and-access.md`) |
+
+- A value that is not among the field's Presets is refused, even to an Admin, unless the caller passes `addsPresets`.
+  Pass it only when the user asked for a new Preset. Otherwise a typo would become one.
+- `getValues` also answers for assets in Triage and in the Trash, so a route that a Guest can call has to refuse those
+  assets itself (`visibleOnly`).
+
+### What a change to a field does to its values
+
+| Change | The values that assets have |
+|---|---|
+| The field gets another name or color, or its Presets another order | They stay as they are |
+| A Preset gets another value | Every asset that has the Preset shows the new value |
+| A Preset is deleted | It goes from every asset. A field that uses Presets and has none left takes no value until it gets a Preset or Presets are turned off |
+| The field is deleted | They all go, and so do its Presets |
+| Presets are turned on | Each becomes a Preset. Different spellings of one value become one Preset, spelled as most assets have it |
+| Presets are turned off | Each asset keeps its values as its own, and all the field's Presets are deleted |
+| The field goes from several values to one | They stay as they are: the change is refused while any asset has several |
+
+None of these changes an asset's Date Updated.
+
+**What is lost for good.** No change of a field, a Preset or a value has an Undo. Nothing brings back:
+
+- a deleted field or Preset, and the values that went with it, those of assets in the Trash included
+- the Presets that no asset has, and the order of them all, once Presets are turned off. If they are turned on again,
+  only the values that assets have become Presets, in natural order
+- the less common spellings of a value, once Presets are turned on.
+
+So a delete takes the number of assets that the user was shown (`countAssets`). If that number is no longer right, the
+delete is refused with the new number (`FieldAssetsChangedException`), to be confirmed again. Turning Presets on or off
+takes no number, so a dialog for it has to say what will be lost.
+
+The locks are in **What each writer takes** (`docs/concurrency.md`), and how a search finds values and Presets is in
+**Text search** (`docs/search.md`).

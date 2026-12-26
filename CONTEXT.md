@@ -277,9 +277,9 @@ _Avoid_: Parent, Folder, Group.
 
 **Custom field**:
 A named property that a Library defines for its assets, of one type: keyword,
-text, date, number (whole or with a fraction), boolean or URL. An asset has one
-value in it or several, as the field says, and the field can have a color that
-sets it apart from the others.
+text, date, number (whole or with a fraction), boolean or URL. An asset can have
+one value in it, or several if the field allows it, and the field can have a
+color that sets it apart from the others.
 _Avoid_: Metadata field (a row under a grid cell), Attribute, Property, Tag.
 
 **Preset**:
@@ -292,9 +292,9 @@ The folded form of a name under which two names are the same name: names that
 differ only in letter case, in any script ("Weiß" and "WEISS"), or in how their
 characters are encoded (a combining accent, a full-width letter, a ligature)
 share one, while names that differ in an accent ("Émile" and "Emile") do not.
-Libraries, folders among their siblings, albums, Locations and Categories, and
-People are unique under their names' keys. The key is never shown: a name is
-shown with its own case and letters.
+Libraries, folders among their siblings, albums, Locations and Categories,
+Custom fields, and People are unique under their names' keys. The key is never
+shown: a name is shown with its own case and letters.
 _Avoid_: Lowercase name, Case-insensitive name, Normalized name (the name as
 stored).
 
@@ -591,7 +591,7 @@ match for the ones above the header, which have no name.
 
 **Search term**:
 One word or one quoted phrase of the Search text. A word matches the start of a
-word; a phrase matches whole consecutive words within a single name.
+word; a phrase matches whole consecutive words within a single name or value.
 _Avoid_: Token, Keyword.
 
 **Search source**:

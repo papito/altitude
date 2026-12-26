@@ -28,9 +28,12 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
   index can give the order.** Any other spelling loses the index, and the search reads the whole Library.
 - **Read the plan of a changed statement on both engines over a seeded Library** (`SearchPlans.atScale`, a test trait).
   Over a test's few rows every index costs the same, so a plan there proves nothing.
-- **Write the Search document in the transaction that changes a file name**, with `SearchService.indexAsset`.
-- **Never copy the name of a Person, a Location, a Category, a folder or an album into a Search document.** Names are
-  read as the search runs, so a rename, a merge or a move shows in the next search with nothing to reindex.
+- **Write the Search document in the transaction that changes what it holds**, with `SearchService.indexAsset`, or
+  `indexAssets` for several assets. A document changes with the file name and with the asset's own values, so also when a
+  Custom field is deleted or its Presets are turned on or off. Both methods take IDs and read what is stored, so call them
+  after the change is written.
+- **Never copy a Preset, or the name of a Person, a Location, a Category, a folder or an album, into a Search document.**
+  These are read as the search runs, so a rename, a merge or a move shows in the next search with nothing to reindex.
 - **Split text into words with `SearchWords` alone**: the documents, the names and the typed text have to agree on what
   a word is.
 - **Resolve a search again for every page, and fingerprint what was asked**, not what it resolved to: the folder as
@@ -150,8 +153,9 @@ the client keeps its grouping across views: the results name the grouping used, 
 ## Text search
 
 Text with no usable term is no text everywhere: no filter, no Relevance, and no refusal in the Trash. A term is looked
-for in six Search sources (`SearchSource`). Five are names, resolved to IDs in memory as the search runs
-(`SearchService.resolveText`). The sixth is the asset's Search document, which is stored and which the engine matches.
+for in seven Search sources (`SearchSource`). Six are names, a Preset's value among them, resolved to IDs in memory as the
+search runs (`SearchService.resolveText`). The seventh is the asset's Search document, which is stored and which the
+engine matches.
 
 - **A name and a document match by one rule, spelled three times**: `SearchTerm.isIn` for a name, and `textMatch` in
   each `SearchDialect` for a document. Change them together.
@@ -159,6 +163,15 @@ for in six Search sources (`SearchSource`). Five are names, resolved to IDs in m
   a Person gives away what the page hides.
 - **A source is true or false for an asset, never NULL.** The text negates its sources, and a negated NULL would drop
   the asset from an exclusion. `inFolders` guards the folder, which a triaged asset may not have.
+- **Keyword, text and URL values are searched, and no others** (`CustomFieldType.isSearched`): a Preset as a name, a value
+  of the asset's own in its Search document. A URL is searched without its scheme (`FieldValue.searched`), or "https"
+  would find every asset that has one. So an address typed with its scheme, which is one term, finds no URL value.
+- **A Search document holds the file name, then the asset's own values, with a separator between them**
+  (`TEXT_SEPARATOR`). The engines index it as a word that no Search text can contain, so a phrase never runs from one text
+  into the next.
+- **Words and documents have a maximum length.** `SearchWords` cuts every word to 500 characters, so a longer one is found
+  by its start. A document ends at 250,000 characters: the part of a value past that is saved but not found. PostgreSQL
+  gives all words after the 16,383rd of a document the same position, so it can miss a phrase there that SQLite finds.
 
 **Two ways to match.** In the snapshot of the page, a probe (`SearchDao.probeText`) first reads the hits of each group
 that excludes nothing, up to `Const.Search.TEXT_PROBE_LIMIT`:
