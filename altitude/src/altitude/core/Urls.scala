@@ -65,6 +65,9 @@ object Urls:
     /** The results of a search in the request's Library, by the search's parameters (`Api.Field.Search`) in their order */
     def results(params: (String, String)*): String = withQuery(library(), params*)
 
+  object SqlDebug:
+    val clear: InLibrary = InLibrary("/sql-debug/r/:repoId/clear")
+
   object Session:
     val login: Fixed = Fixed("/login")
     val logout: Fixed = Fixed("/logout")

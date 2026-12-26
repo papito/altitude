@@ -284,6 +284,7 @@ in the nav's Dev menu.
 - The table records only a query's first run. The time of its last run is kept in memory (`SqlExplainer.lastRuns`), which
   saves a write on every repeat. Both start anew with the server.
 - The page lists the 150 queries that ran last, and can narrow the log by type and by time.
+- Clear on the page empties the table and forgets the queries seen, so the next run of each is explained and saved anew.
 - Most statements that bind no value are missing from the log: `BaseDao`'s raw helpers and ScalaSql's updates send them
   as plain statements, which are never explained.
 - PostgreSQL runs each new read one extra time (`EXPLAIN ANALYZE`). A write is explained without being run.

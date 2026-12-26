@@ -13,5 +13,7 @@ trait SqlDebugDao extends BaseDao[SqlDebugEntry]:
 
   def create(): Unit
 
+  def deleteAll(): Unit
+
   /** The entries that have these numbers, each by its number */
   def byNumber(numbers: List[Int]): Map[Int, SqlDebugEntry]

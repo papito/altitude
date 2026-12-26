@@ -11,7 +11,7 @@ import altitude.core.models.Permissions
 /** The SQL Debug page, whose route exists only in dev */
 @DoNotDiscover class SqlDebugControllerTests extends ControllerTestCore {
 
-  test("Only an Admin can open the SQL Debug page") {
+  test("Only an Admin can open the SQL Debug page and clear the log") {
 
     /**
      * Setup:
@@ -20,20 +20,26 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The Admin gets the page, which names the config key that turns the log on. The User gets a 403.
+     * The Admin gets the page, which names the config key that turns the log on, and clearing the log answers it too. The User
+     * gets a 403 for both.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
     withServer(DevApp) {
       host =>
-        def page(cookies: Map[String, HttpCookie]): requests.Response =
-          requests.get(s"$host/sql-debug/r/$repoId", cookies = cookies, check = false)
+        def answers(cookies: Map[String, HttpCookie]): List[requests.Response] = List(
+          requests.get(s"$host/sql-debug/r/$repoId", cookies = cookies, check = false),
+          requests.post(s"$host/sql-debug/r/$repoId/clear", cookies = cookies, check = false)
+        )
 
-        val answer = page(testContext.cookies)
-        answer.statusCode shouldBe 200
-        answer.text() should include(Const.Conf.DEV_SQL_EXPLAIN)
+        answers(testContext.cookies).foreach {
+          answer =>
+            answer.statusCode shouldBe 200
+            answer.text() should include(Const.Conf.DEV_SQL_EXPLAIN)
+        }
 
-        page(sessionOf(host, testContext.repository, AccountType.User, Permissions.all)).statusCode shouldBe 403
+        val user = sessionOf(host, testContext.repository, AccountType.User, Permissions.all)
+        answers(user).map(_.statusCode) shouldBe List(403, 403)
     }
   }
 }

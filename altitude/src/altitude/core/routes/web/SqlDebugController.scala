@@ -21,7 +21,7 @@ object SqlDebugController:
 
 /**
  * The page that shows the SQL explain log. Only an Admin may open it, as the statements can hold values from any Library. `App`
- * registers this route in dev only.
+ * registers these routes in dev only.
  */
 class SqlDebugController extends BaseController:
   import SqlDebugController.*
@@ -36,8 +36,18 @@ class SqlDebugController extends BaseController:
       case WRITE => true
     }
     val within = minutes.flatMap(_.toIntOption).filter(MINUTES.contains)
-    val since = within.map(span => Instant.now.minus(Duration.ofMinutes(span)))
+    page(isWrite, within)
 
+  /** Answers the page as it is with the log cleared */
+  @requireLogin()
+  @requireAdmin()
+  @cask.post(Urls.SqlDebug.clear.path)
+  def clear(repoId: String): Response[String] =
+    App.altitude.service.sqlDebug.clear()
+    page()
+
+  private def page(isWrite: Option[Boolean] = None, within: Option[Int] = None): Response[String] =
+    val since = within.map(span => Instant.now.minus(Duration.ofMinutes(span)))
     htmlResponse(
       html.sql_debug(App.altitude.service.stats.getStats, App.altitude.service.sqlDebug.queries(isWrite, since), isWrite, within))
 

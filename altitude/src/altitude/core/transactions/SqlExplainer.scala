@@ -166,7 +166,7 @@ class SqlExplainer(engine: String) extends AutoCloseable:
 
   final private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** A query offered since the explainer was created, explained or not, by the number of its entry */
+  /** A query offered since the explainer was created or last told to forget, explained or not, by the number of its entry */
   private class Offered(val number: Int, val isWrite: Boolean):
     @volatile var lastRanAt: Instant = Instant.now
 
@@ -181,6 +181,9 @@ class SqlExplainer(engine: String) extends AutoCloseable:
   def entries: Iterator[SqlDebugEntry] = Iterator.continually(queue.take()).takeWhile(_.isDefined).flatten
 
   def close(): Unit = queue.add(None): Unit
+
+  /** Forgets the queries offered so far, so that the next run of each is explained. The numbering goes on. */
+  def forget(): Unit = offeredByShape.clear()
 
   /** The numbers of the queries that ran last, latest first, each with its last run: of all, or of the writes or reads alone */
   def lastRuns(isWrite: Option[Boolean], since: Option[Instant], limit: Int): List[(Int, Instant)] =

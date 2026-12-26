@@ -187,6 +187,41 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
+  test("Clearing the log empties the table, and a query that runs again is logged as new") {
+
+    /**
+     * Setup:
+     *
+     * A started log with a saved query, which is cleared. Then the query runs again.
+     *
+     * Assertions:
+     *
+     * After the clearing nothing is listed and the table is empty. The query's next run is explained and saved again, as a new
+     * entry.
+     *
+     * Edge cases:
+     *
+     * With the log off there is no table, and clearing does nothing.
+     */
+    withLog {
+      (log, manager) =>
+        log.start()
+        count(manager, "asset")
+        eventually(listed(log) should not be empty)
+
+        log.clear()
+        listed(log) shouldBe empty
+        testApp.txManager.asReadOnly(query("SELECT number FROM dev_sql_debug")) shouldBe empty
+
+        count(manager, "asset")
+        log.stop()
+        listed(log).map(entry => (entry.number, entry.statement)) shouldBe List(2 -> countOf("asset"))
+    }
+
+    testApp.service.sqlDebug.start()
+    noException should be thrownBy testApp.service.sqlDebug.clear()
+  }
+
   test("Queries that the SQL Debug page runs are not logged") {
 
     /**

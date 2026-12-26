@@ -94,6 +94,12 @@
           </div>
         </form>
         <input type="search" x-model="filter" placeholder="Search these queries" aria-label="Search these queries" autocomplete="off">
+        <button type="button"
+                class="action-button"
+                hx-post="@Urls.SqlDebug.clear()"
+                hx-target="#sqlDebugQueries"
+                hx-select="#sqlDebugQueries"
+                hx-swap="outerHTML">Clear</button>
       </div>
       <div id="sqlDebugQueries" x-effect="narrow($el)">
         @if(listed.isEmpty) {

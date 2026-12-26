@@ -58,6 +58,8 @@ abstract class SqlDebugDao(override val config: Config) extends BaseDao[SqlDebug
     """
     updateByBySql(sql, Nil): Unit
 
+  override def deleteAll(): Unit = updateByBySql(s"DELETE FROM $tableName", Nil): Unit
+
   override def add(entry: SqlDebugEntry): SqlDebugEntry =
     val sql = s"""
       INSERT INTO $tableName

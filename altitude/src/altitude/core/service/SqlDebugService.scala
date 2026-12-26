@@ -62,6 +62,16 @@ class SqlDebugService(txManager: TransactionManager, sqlDebugDao: SqlDebugDao, e
         yield SqlDebugQuery(entry, ranAt)
     }
 
+  /** Empties the table and forgets the queries, so that the next run of each is logged as new. Does nothing with the log off. */
+  def clear(): Unit =
+    explainer.foreach {
+      log =>
+        txManager.withTransaction(sqlDebugDao.deleteAll())
+        // Last: a query logged before this is only logged again, but one whose row went and is not forgotten never would be
+        log.forget()
+        logger.info("Cleared the SQL explain log")
+    }
+
   private def save(entry: SqlDebugEntry): Unit =
     try txManager.withTransaction(sqlDebugDao.add(entry)): Unit
     catch case NonFatal(e) => logger.warn(s"Could not save entry #${entry.number} of the SQL explain log: ${e.getMessage}")
