@@ -342,6 +342,8 @@ import altitude.core.util.Sha256
 
   private val SCRUBBED_CATEGORY = "the Location dialogs' shared scrubber trims it, and the route reads no category"
 
+  private val PRESET_ID = Api.Field.CustomField.PRESET_ID
+
   // Account management reaches every account, and gives Libraries of the whole instance
   private val ACCOUNT = "an account, which belongs to no Library: an Admin reaches every one by its ID"
   private val ACCOUNT_FORM =
@@ -867,6 +869,25 @@ import altitude.core.util.Sha256
           assetId => Probe(404, path = Map("assetId" -> assetId), query = Map("fieldId" -> fx.customField))
         }
     }.needs(Permission.EditMetadata),
+    none(GET, "/custom-fields/r/:repoId").needs(Permission.ManageMetadata),
+    none(GET, "/htmx/custom-fields/r/:repoId/list").needs(Permission.ManageMetadata),
+    none(GET, "/htmx/custom-fields/r/:repoId/dialogs/add").needs(Permission.ManageMetadata),
+    none(POST, "/htmx/custom-fields/r/:repoId/add")
+      .ignoring(PRESET_ID -> "a new field has no Preset yet, so each row of its form is a new one")
+      .needs(Permission.ManageMetadata),
+    probed(GET, "/htmx/custom-fields/r/:repoId/dialogs/edit")(fx => List(Probe(404, query = Map("id" -> fx.customField))))
+      .needs(Permission.ManageMetadata),
+    probed(GET, "/htmx/custom-fields/r/:repoId/values")(fx => List(Probe(404, query = Map("id" -> fx.customField))))
+      .needs(Permission.ManageMetadata),
+    probed(PUT, "/htmx/custom-fields/r/:repoId/edit")(
+      fx => List(Probe(404, body = json(Api.Field.CustomField.ID -> fx.customField))))
+      .ignoring(PRESET_ID -> "within the rows of the form, and looked up among the Presets of the field alone")
+      .needs(Permission.ManageMetadata),
+    probed(GET, "/htmx/custom-fields/r/:repoId/dialogs/delete")(fx => List(Probe(404, query = Map("id" -> fx.customField))))
+      .needs(Permission.ManageMetadata),
+    probed(DELETE, "/htmx/custom-fields/r/:repoId/field") {
+      fx => List(Probe(404, query = Map("id" -> fx.customField, "confirmed" -> "0")))
+    }.needs(Permission.ManageMetadata),
     // Search, Triage and the nav
     probed(GET, "/htmx/search/r/:repoId") {
       fx =>

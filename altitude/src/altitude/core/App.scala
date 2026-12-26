@@ -29,6 +29,7 @@ import altitude.core.routes.api.StackController
 import altitude.core.routes.api.UndoController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
+import altitude.core.routes.web.CustomFieldsController
 import altitude.core.routes.web.ExportController
 import altitude.core.routes.web.ImportController
 import altitude.core.routes.web.ImportOffController
@@ -352,6 +353,7 @@ object App extends ServerApp:
     new ProgressController,
     new SettingsController,
     new UsersController,
+    new CustomFieldsController,
     new ContentViewController,
     new ExportController,
 

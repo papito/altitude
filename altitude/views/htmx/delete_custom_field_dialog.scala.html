@@ -1,0 +1,35 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.CustomField
+@import altitude.core.util.Util
+
+@* The number of assets shown is sent as confirmed. `hasChanged` is for a delete that was refused because that number had changed. *@
+@(field: CustomField, presets: Int, assets: Int, hasChanged: Boolean)
+
+<form id="deleteCustomField"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@Const.UI.DELETE_FIELD_DIALOG_TITLE"
+      data-app-dialog-return-focus="#addFieldBtn"
+      data-app-success-event="CUSTOM_FIELDS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-delete="@Urls.CustomField.delete()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button">
+    <div class="dialog-body">
+        <input type="hidden" name="@Api.Field.CustomField.ID" value="@field.persistedId">
+        <input type="hidden" name="@Api.Field.CustomField.CONFIRMED" value="@assets">
+        @if(hasChanged) {
+        <p class="notice warning" data-app-refusal>The number of assets has changed. Nothing was deleted.</p>
+        }
+        <p>
+            Permanently delete <strong>@field.name</strong>@if(presets > 0) { and its <strong>@Util.counted(presets, "Preset")</strong>}?
+            @if(assets == 0) {No assets have a value in this field.} else {<strong>@Util.counted(assets, "asset")</strong> will lose @if(assets == 1) {its} else {their} values in this field.}
+        </p>
+    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button error">Delete</button>}
+</form>

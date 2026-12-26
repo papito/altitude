@@ -1,0 +1,138 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.CustomFieldForm
+@import altitude.core.models.CustomFieldType
+@import altitude.core.models.FieldColor
+@import altitude.core.routes.web.partial.CustomFieldActionController.Dialog
+@import altitude.core.util.Util
+
+@* The dialog of a new Custom field and of an edit. Its script sends the switches and the rows of the Presets with the form
+   (`customFieldForm`). A save that would lose something comes back with a notice of what, and is confirmed by the main action. *@
+@(dialog: Dialog, errors: Map[String, String] = Map.empty)
+
+@F = @{ Api.Field.CustomField }
+@form = @{ dialog.form }
+
+@error(name: String) = {@for(message <- errors.get(name)) {<div class="error">@message</div>}}
+@hidden(isHidden: Boolean) = {@if(isHidden) { style="display: none"}}
+
+@refusedPreset = @{ form.presets.indices.exists(place => errors.contains(F.presetAt(place))) }
+
+@firstField = @{
+  if (dialog.loss.isDefined) "#customFieldLoss"
+  else if (errors.isEmpty || errors.contains(F.NAME)) "#field-customFieldName"
+  else if (errors.contains(F.IS_MULTIPLE)) "#switch-isMultiple"
+  else if (refusedPreset) "#customFieldPresets [aria-invalid]"
+  else "#saveCustomFieldBtn"
+}
+
+@switch(id: String, label: String, state: String, isOn: Boolean, onToggle: String) = {
+<div class="switch-row">
+    <button type="button" role="switch" class="switch" id="switch-@id" aria-checked="@isOn" x-bind:aria-checked="@state" x-on:click="@onToggle"></button>
+    <label for="switch-@id">@label</label>
+</div>
+}
+
+<form id="customFieldForm"
+      action="#"
+      x-data="customFieldForm"
+      x-on:formdata="fill($event.formData)"
+      data-app-custom-field="@dialog.stateJson"
+      @for(opened <- dialog.opened if !dialog.hadPresets) {data-app-values-url="@Urls.withQuery(Urls.CustomField.valuesInUse(), F.ID -> opened.field.persistedId)"}
+      data-app-fragment="modal"
+      data-app-modal-title="@dialog.opened.fold(Const.UI.ADD_FIELD_DIALOG_TITLE)(opened => Const.UI.EDIT_FIELD_DIALOG_TITLE.format(opened.field.name))"
+      data-app-dialog-autofocus-selector="@firstField"
+      data-app-success-event="CUSTOM_FIELDS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      @if(dialog.opened.isDefined) { hx-put="@Urls.CustomField.edit()" } else { hx-post="@Urls.CustomField.add()" }
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-json-enc>
+
+    <div class="dialog-body">
+        @for(opened <- dialog.opened) {
+        <input type="hidden" name="@F.ID" value="@opened.field.persistedId">
+        <input type="hidden" name="@F.OPENED_STATE" value="@dialog.openedState">
+        }
+
+        <div class="field">
+            <label for="field-customFieldName">Name</label>
+            <input type="text" id="field-customFieldName" name="@F.NAME" value="@form.name" autocomplete="off"@if(errors.contains(F.NAME)) { class="error"}>
+            @error(F.NAME)
+        </div>
+
+        @if(dialog.opened.isDefined) {
+        <div class="field fixed-type">
+            <span class="label">Type</span>
+            <div>@includes.html.custom_field_type(dialog.fieldType) <span class="help">A field’s type can’t be changed.</span></div>
+        </div>
+        } else {
+        <fieldset>
+            <legend>Type</legend>
+            <div class="choice-cards">
+                @for(fieldType <- CustomFieldType.values) {
+                <label class="choice-card">
+                    <input type="radio" name="@F.TYPE" value="@fieldType.dbValue" x-model="type" x-on:change="chooseType()"@if(fieldType == dialog.fieldType) { checked}>
+                    <span class="name">@includes.html.custom_field_type(fieldType)</span>
+                    <span class="description">@fieldType.description</span>
+                </label>
+                }
+            </div>
+        </fieldset>
+        }
+
+        <fieldset class="colors" x-show="rules.canHaveColor" x-bind:disabled="!rules.canHaveColor"@hidden(!dialog.fieldType.canHaveColor)>
+            <legend>Color</legend>
+            <input type="radio" name="@F.COLOR" value="" aria-label="No color" title="No color"@if(form.color.isEmpty) { checked}>
+            @for(color <- FieldColor.values) {
+            <input type="radio" name="@F.COLOR" value="@color.dbValue" data-field-color="@color.dbValue" aria-label="@color.toString" title="@color.toString"@if(form.color.contains(color.dbValue)) { checked}>
+            }
+        </fieldset>
+
+        <div x-show="rules.canBeMultiple"@hidden(!dialog.fieldType.canBeMultiple)>
+            @switch("isMultiple", "An asset can have several values", "isMultiple", form.isMultiple, "toggleMultiple()")
+            @error(F.IS_MULTIPLE)
+        </div>
+
+        <div class="presets-field" x-show="rules.canHavePresets"@hidden(!dialog.fieldType.canHavePresets)>
+            @switch("hasPresets", "Choose values from a list of Presets", "hasPresets", form.hasPresets, "togglePresets()")
+            @if(dialog.hadPresets) {
+            <p class="help" x-show="!hasPresets"@hidden(form.hasPresets)>Assets will keep their values. Unused Presets will be deleted, and the order of the Presets will be lost.</p>
+            } else {
+            <p class="help" x-show="hasPresets && hasValues" style="display: none">Values already in use will become Presets. Different spellings of the same value will be merged.</p>
+            }
+
+            <div id="customFieldPresets" x-show="hasPresets"@hidden(!form.hasPresets)>
+                <ol x-ref="presets" aria-label="Presets" x-on:click="onRowClick($event)" x-on:input="onRowInput($event)" x-on:keydown="onRowKey($event)" x-on:pointerdown="onGripPress($event)">
+                    @for((row, place) <- form.presets.zipWithIndex) {
+                    @includes.html.custom_field_preset(row, dialog.assetsOf(row), dialog.loss.flatMap(_.assetCounts.get(place)).getOrElse(0), errors.get(F.presetAt(place)))
+                    }
+                </ol>
+                <div class="unlisted" x-ref="unlisted"></div>
+                <p class="help empty">Assets can’t have a value in this field until you add a Preset.</p>
+                <div class="add">
+                    <input type="text" x-ref="added" x-bind:type="valueInputType" x-bind:inputmode="valueInputMode" x-on:keydown.enter.prevent="add($event)" placeholder="Add a Preset" aria-label="Add a Preset" autocomplete="off">
+                    <button type="button" class="action-button small" x-on:click="add($event)">Add</button>
+                </div>
+                <template x-ref="newPreset">@includes.html.custom_field_preset(CustomFieldForm.Row(""))</template>
+            </div>
+        </div>
+
+        @for(loss <- dialog.loss) {
+        <section id="customFieldLoss" class="notice error" tabindex="-1" x-show="asksLoss">
+            @for((value, assets) <- dialog.lostValues) {
+            <p><strong>@value.shown</strong> will be removed from <strong>@Util.counted(assets, "asset")</strong>.</p>
+            }
+            @if(loss.unusedPresets > 0) {
+            <p><strong>@Util.counted(loss.unusedPresets, "unused Preset")</strong> will be deleted.</p>
+            }
+            <p>This can’t be undone. <span data-app-refusal>Nothing has been saved.</span></p>
+        </section>
+        }
+        @error(F.OPENED_STATE)
+    </div>
+
+    @includes.html.dialog_actions() {<button type="submit" id="saveCustomFieldBtn" class="action-button @{ if (dialog.loss.isDefined) "error" else "primary" }" x-bind:class="{ primary: !asksLoss, error: asksLoss }" x-text="asksLoss ? 'Delete and save' : '@{ if (dialog.opened.isDefined) "Save" else "Add field" }'">@{ if (dialog.loss.isDefined) "Delete and save" else if (dialog.opened.isDefined) "Save" else "Add field" }</button>}
+</form>

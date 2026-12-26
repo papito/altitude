@@ -297,8 +297,8 @@ failed.
 ## Custom fields
 
 `CustomFieldService` changes the fields and their Presets, and `CustomFieldValueService` reads and changes the values
-that assets have. The routes (`CustomFieldActionController`) change the values of one asset, from Asset detail
-(**The Fields section**, `docs/ui/detail.md`), and return the values to pick from in a field.
+that assets have. The fields are managed on their own page (**Custom fields page**, `docs/ui/pages.md`), and the values of
+one asset change in Asset detail (**The Fields section**, `docs/ui/detail.md`).
 
 | Table | What a row holds |
 |---|---|
@@ -356,6 +356,23 @@ So a delete takes the number of assets that the user was shown (`countAssets`), 
 of Presets that no asset has (`countUnusedPresets`). If that number is no longer right, the change is refused with the new
 one (`FieldAssetsChangedException`, `UnusedPresetsChangedException`), to be confirmed again. The number says nothing of
 the order of the Presets, and turning Presets on takes none, so a dialog for either has to say what else will be lost.
+
+### The save of a whole form
+
+`CustomFieldService.saveForm` makes all that a field's dialog changes in one transaction, or nothing. It locks once, over
+all the assets that the save reaches, so never put it together from the service's other changes.
+
+- **It is refused over a change since the form was opened** (`openForEdit`, `stateOf`). Add anything more that the form
+  shows of a field to `stateOf`, or a stale form overwrites another account's change of it. The number of assets is not
+  in it: assets get values all the time.
+- **It asks before it loses anything for good.** A Preset that is deleted while assets have it, and the unused Presets as
+  Presets are turned off, must come confirmed with their numbers. Otherwise the save is refused with the current numbers
+  (`FieldLossException`). A Preset that no asset has is deleted unasked.
+- **A refusal names its part**: a `ValidationException` by `Api.Field.CustomField`, with a Preset by its place in the form
+  (`presetAt`). A taken name is a `DuplicateException`.
+- **What the form does not list stays**, after the other Presets. As Presets are turned on, those are the values that
+  assets got since the form showed the ones in use (`getValuesInUse`), or all of them if it only counted them. A new row
+  that equals such a value takes it over, with its place and its spelling.
 
 The locks are in **What each writer takes** (`docs/concurrency.md`), and how a search finds values and Presets is in
 **Text search** (`docs/search.md`).

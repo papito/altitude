@@ -98,10 +98,28 @@ object Api:
       val NAME = "name"
 
     object CustomField:
+      val ID = "id"
       val FIELD_ID = "fieldId"
       val NAME = "name"
       val COLOR = "color"
       val VALUE = "value"
+      val TYPE = "fieldType"
+      val IS_MULTIPLE = "isMultiple"
+      // Whether the user has set IS_MULTIPLE, which a change of a new field's type then leaves as it is
+      val CHOSE_MULTIPLE = "choseMultiple"
+      val HAS_PRESETS = "hasPresets"
+      // The rows of the form's Presets, as JSON text (`CustomFieldActionController`). `presetAt` is the key of an error in one
+      val PRESETS = "presets"
+      val PRESET_ID = "presetId"
+      val VALUE_IN_USE = "valueInUse"
+      val TEXT = "text"
+      val IS_DELETED = "isDeleted"
+      val CONFIRMED = "confirmed"
+      def presetAt(place: Int): String = s"$PRESETS.$place"
+      // How many unused Presets the user was told will be deleted by turning Presets off
+      val CONFIRMED_UNUSED = "confirmedUnused"
+      // The field's state when its edit form was opened (`CustomFieldService.openForEdit`)
+      val OPENED_STATE = "openedState"
 
     object Library:
       val NAME = "name"

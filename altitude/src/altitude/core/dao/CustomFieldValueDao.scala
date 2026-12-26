@@ -17,8 +17,14 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
    */
   def getOf(assetIds: Set[String]): List[CustomFieldValue]
 
-  /** The assets that have a value in the field, or only those that have the Preset, whatever their state */
-  def getAssetIds(fieldId: String, presetId: Option[String]): Set[String]
+  /** The assets that have a value in the field, or only those that have one of the Presets, whatever their state */
+  def getAssetIds(fieldId: String, presetIds: Option[Set[String]]): Set[String]
+
+  /** How many assets have a value in each field, without those waiting to be purged. A field with none is left out. */
+  def countAssetsByField: Map[String, Int]
+
+  /** How many assets have each Preset of the field, counted as [[countAssetsByField]] counts them */
+  def countAssetsByPreset(fieldId: String): Map[String, Int]
 
   /** The assets that have two values or more in the field, whatever their state */
   def getAssetIdsWithSeveral(fieldId: String): Set[String]

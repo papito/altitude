@@ -1,0 +1,20 @@
+@import altitude.core.models.CustomFieldForm
+@import altitude.core.util.Util
+
+@* A row of the Presets in a Custom field's form (js/alpine/components/custom-field-form.js). `assets` is how many assets
+   have the row's stored Preset, and `confirmed` how many the user is asked to confirm will lose it. The script names the buttons. *@
+@(row: CustomFieldForm.Row, assets: Option[Int] = None, confirmed: Int = 0, error: Option[String] = None)
+
+<li data-app-preset="@row.presetId.getOrElse("")" data-app-value-in-use="@row.valueInUse.getOrElse("")" data-app-confirmed="@confirmed"@if(row.isDeleted) { data-app-deleted}>
+    <button type="button" class="grip" title="Drag to move, or use the arrow keys" data-app-preset-grip><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>
+    <input type="text" value="@row.text" aria-label="Preset" autocomplete="off" x-bind:type="valueInputType" x-bind:inputmode="valueInputMode"@if(row.isDeleted) { disabled}@if(error.isDefined) { class="error" aria-invalid="true"}>
+    <span class="use">@assets match {
+        case Some(0) => {unused}
+        case Some(count) => {@Util.counted(count, "asset")}
+        case None if row.valueInUse.isDefined => {in use}
+        case None => {new}
+    }</span>
+    <button type="button" class="delete" title="Delete" data-app-preset-delete><i class="fas fa-trash" aria-hidden="true"></i></button>
+    <button type="button" class="link-button keep" data-app-preset-keep>Keep</button>
+    @for(message <- error) {<div class="error">@message</div>}
+</li>

@@ -20,3 +20,8 @@ export function nameKey(text) {
 export function partialMatchKey(text) {
     return nameKey(text).replaceAll("ς", "σ")
 }
+
+/** Whether a page's filter box, holding `filter`, leaves an item with `text` on show */
+export function passesFilter(text, filter) {
+    return partialMatchKey(text).includes(partialMatchKey(filter))
+}

@@ -1246,6 +1246,119 @@ An Admin opens it from a Watch folder's Remove on the Import page.
 
 **Snackbar:** "Watch folder {name} removed"
 
+### Add field
+
+A holder of Manage metadata opens it from Add field on the Custom fields page.
+
+**Title:** Add field
+
+- **Name**
+- **Type**, one of six cards:
+  - Keyword: "A word or a short phrase"
+  - Text: "Notes, with line breaks"
+  - Date: "A day, with no time"
+  - Number: "Whole or with a fraction"
+  - Boolean: "Yes or no"
+  - URL: "A web address"
+- **Color**, not for Text
+- A switch, not for Text and Boolean: An asset can have several values
+- A switch, not for Text and Boolean: Choose values from a list of Presets
+
+With Presets on and none in the list:
+
+> Assets can’t have a value in this field until you add a Preset.
+
+Beside a Preset: "new" · "unused" · "1 asset" · "{n} assets" · "in use", for a value that assets have and that the save makes a
+Preset. After a move with the arrow keys, a screen reader hears the Preset and its place: "{Preset}, 2 of 5".
+
+**Buttons:** Cancel · Add field
+
+**Errors:**
+
+- Name: This field is required · Use no more than 80 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter value. · A Custom field with this name already exists
+- A Preset, under its row:
+  - This field is required · This Preset is already in the list
+  - Keyword: Use no more than 250 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter value.
+  - Number: Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits
+  - Date: Enter a date, such as 2024-06-01
+  - URL: Use an HTTP or HTTPS URL. · Use no more than 2048 characters · Remove tabs, line breaks, or other control characters.
+
+**Snackbar:** "Custom field {name} added"
+
+### Edit field
+
+A holder of Manage metadata opens it from a field's row, or its Edit, on the Custom fields page.
+
+**Title:** Edit {name}
+
+The same as Add field, with the field's values filled in, except for the type, which is shown as text:
+
+> A field’s type can’t be changed.
+
+#### Presets turned on
+
+Where assets have values in the field:
+
+> Values already in use will become Presets. Different spellings of the same value will be merged.
+
+With more than 1,000 of them, in place of their rows:
+
+> {n} values are in use, too many to list here.
+
+If they cannot be read, in the snackbar: "Could not load the values in use: {error}"
+
+#### Presets turned off
+
+> Assets will keep their values. Unused Presets will be deleted, and the order of the Presets will be lost.
+
+**Buttons:** Cancel · Save
+
+#### A save that would lose something
+
+A red notice shows at the end of the form. It has a line for each deleted Preset that assets have, or one for the unused Presets
+as Presets are turned off, then its last line once:
+
+> **{Preset}** will be removed from **{n} assets**.
+>
+> This can’t be undone. Nothing has been saved.
+
+> **{n} unused Presets** will be deleted.
+>
+> This can’t be undone. Nothing has been saved.
+
+For one: "1 asset" or "1 unused Preset". If the dialog was closed before the answer came, the snackbar says "Nothing has been
+saved."
+
+**Buttons:** Cancel · Delete and save
+
+**Errors:** those of Add field, and
+
+- Under the first switch: "This Custom field can’t be limited to one value because {n} assets have more than one.", or "1 asset has"
+- At the end of the form:
+  - "This Custom field has changed. Nothing was saved. Reopen the form." *(the field or its Presets were changed since the form was opened)*
+  - "The affected assets have changed. Nothing was done. Assets affected now: {n}." *(while the save was under way)*
+
+**Snackbar:** "Custom field {name} saved"
+
+### Delete field
+
+A holder of Manage metadata opens it from a field's Delete on the Custom fields page.
+
+**Title:** Delete field?
+
+> Permanently delete **{name}** and its **{n} Presets**? **{n} assets** will lose their values in this field.
+
+- With no Presets, " and its **{n} Presets**" is left out. For one: "1 Preset".
+- For one asset: "**1 asset** will lose its values in this field." For none: "No assets have a value in this field."
+
+If the number of assets has changed by the time Delete is pressed, the dialog stays open with the new number, and a notice above it:
+
+> The number of assets has changed. Nothing was deleted.
+
+**Buttons:** Cancel · Delete
+
+**Snackbar:** "Custom field {name} deleted"
+
 ### View settings
 
 Opens from the ⚙ View button over the results. A panel with no title and no buttons.
@@ -2464,6 +2577,17 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
 **An empty tab:** "No Admins" · "No Users" · "No Guests"
 
 **Snackbars:** "{name} deactivated" · "{name} reactivated"
+
+### Custom fields
+
+A page for holders of Manage metadata, opened from the nav's Settings menu.
+
+- Under the heading: "Guests can see every value on assets in Browse, including notes."
+- With no field: "No Custom fields yet", then "Add a field to record something about your assets, such as the client or the
+  mood."
+- With a filter that no name matches: "No fields match the filter."
+- In the Presets column: "Any value", for a field without Presets · "—", for a type that cannot have any · "No Presets yet, so
+  assets can’t have a value", a warning · "+{n} more", after the first 12
 
 ### Settings
 
