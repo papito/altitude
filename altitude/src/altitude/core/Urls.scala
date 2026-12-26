@@ -133,6 +133,7 @@ object Urls:
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
 
   object CustomField:
+    val tab: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/tab")
     val options: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/options")
 
   object Export:

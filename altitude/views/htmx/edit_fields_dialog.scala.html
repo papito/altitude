@@ -88,7 +88,7 @@
     case _ if !takesOther => "Find a value"
     case _ if field.hasPresets && isLong => "Find, or add a Preset"
     case _ if field.hasPresets => "Or add a Preset"
-    case CustomFieldType.Text => "Replaces the text of every asset"
+    case CustomFieldType.Text => "Replaces any text the assets have"
     case CustomFieldType.Url => "https://"
     case CustomFieldType.Keyword if isLong => "Find, or type another"
     case CustomFieldType.Keyword if it.options.nonEmpty => "Or type another"
@@ -127,7 +127,7 @@
             @if(it.held.distinct > it.held.commonest.size) {@typed(it.field, removal.fold("")(_.typed), "Or type another")}
         }
         }
-        @part(Action.Clear, row) {<span class="clears">Will be removed from @{ Util.counted(it.held.assets, "asset") }</span>}
+        @part(Action.Clear, row) {<span class="clears">Clears this field on @{ Util.counted(it.held.assets, "asset") }</span>}
         @for(error <- errors.get(id)) {<div class="error">@error</div>}
     </div>
 </div>

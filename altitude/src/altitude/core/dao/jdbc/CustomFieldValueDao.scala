@@ -107,6 +107,28 @@ abstract class CustomFieldValueDao(override val config: Config)
         fieldId -> FieldTally(getIntField(rec("assets")), getIntField(rec("different")), ofField)
     }.toMap
 
+  override def countShown(countTriaged: Boolean): Map[(String, String), Int] =
+    val A = FieldConst.Asset
+    // Neither column is shared by two values of a field: a Yes or a No has no Preset
+    def isSame(column: String) = s"beside.$column IS NOT DISTINCT FROM given.$column"
+    val sql = s"""
+      SELECT given.${V.FIELD_ID}, given.${V.PRESET_ID}, given.${V.VALUE_BOOLEAN}, COUNT(*) AS assets
+        FROM $tableName given
+             JOIN asset ON asset.${FieldConst.ID} = given.${V.ASSET_ID}
+             LEFT JOIN $tableName beside ON beside.${V.ASSET_ID} = asset.${A.STACK_PRIMARY_ID}
+                   AND beside.${V.FIELD_ID} = given.${V.FIELD_ID} AND ${isSame(V.PRESET_ID)} AND ${isSame(V.VALUE_BOOLEAN)}
+       WHERE given.${FieldConst.REPO_ID} = ? AND (given.${V.PRESET_ID} IS NOT NULL OR given.${V.VALUE_BOOLEAN} IS NOT NULL)
+         AND asset.${A.IS_RECYCLED} = FALSE AND asset.${A.IS_PURGED} = FALSE
+         ${if countTriaged then "" else s"AND asset.${A.IS_TRIAGED} = FALSE"}
+         AND beside.${V.ASSET_ID} IS NULL
+    GROUP BY given.${V.FIELD_ID}, given.${V.PRESET_ID}, given.${V.VALUE_BOOLEAN}
+    """
+    manyBySqlQuery(sql, List(repositoryId)).map {
+      rec =>
+        val value = Option(rec(V.PRESET_ID)).map(_.toString).getOrElse(getBooleanField(rec(V.VALUE_BOOLEAN)).toString)
+        (rec(V.FIELD_ID).toString, value) -> getIntField(rec("assets"))
+    }.toMap
+
   override def getAssetIds(fieldId: String, presetId: Option[String]): Set[String] =
     val ofPreset = if presetId.isDefined then s"AND ${V.PRESET_ID} = ?" else ""
     val sql = s"""

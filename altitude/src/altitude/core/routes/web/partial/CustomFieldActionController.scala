@@ -12,6 +12,13 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
 class CustomFieldActionController extends BaseController:
+  /** The explorer's Fields tab, which only gives values */
+  @requireLogin()
+  @requirePermission(Permission.EditMetadata)
+  @cask.get(Urls.CustomField.tab.path)
+  def showFieldsTab(repoId: String)(using request: Request): Response[String] =
+    htmlResponse(htmx.html.custom_fields_tab())
+
   /** The values to pick from in the field, narrowed to those that match `q` */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)

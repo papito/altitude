@@ -9,7 +9,7 @@ import {
 } from "./helpers.js"
 
 /**
- * Thumbnails drag into folders, albums, Locations and the trash; one among the selected drags the
+ * Thumbnails drag into folders, albums, Locations, Custom fields and the trash; one among the selected drags the
  * whole selection (`startBatchOp` decides, called by the listener of the drop's event). `#trash` takes
  * drops only with `toTrash`: the account may recycle what the view shows.
  */
@@ -30,7 +30,9 @@ export function bindAssetDragDrop({ dispatch, toTrash }) {
 
     assetDraggable.draggable({
         inertia: true,
-        autoScroll: true,
+        autoScroll: {
+            container: document.querySelector("#explorerPanelContent"),
+        },
 
         listeners: {
             move: dragMoveListener,

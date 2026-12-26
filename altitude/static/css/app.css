@@ -59,6 +59,8 @@
 @import "htmx/batch_confirm_dialog.css";
 @import "htmx/move_to_folder_dialog.css";
 @import "htmx/shift_date_dialog.css";
+@import "htmx/edit_fields_dialog.css";
+@import "htmx/custom_fields_tab.css";
 @import "htmx/export_dialog.css";
 @import "htmx/own_password_dialog.css";
 @import "htmx/change_shortcut_dialog.css";

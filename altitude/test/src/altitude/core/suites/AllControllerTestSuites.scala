@@ -11,6 +11,7 @@ import altitude.core.controller.BatchControllerTests
 import altitude.core.controller.ContentViewControllerTests
 import altitude.core.controller.CurationActionControllerTests
 import altitude.core.controller.CurationControllerTests
+import altitude.core.controller.CustomFieldControllerTests
 import altitude.core.controller.EditControllerTests
 import altitude.core.controller.ErrorAnswerControllerTests
 import altitude.core.controller.ExportControllerTests
@@ -66,6 +67,7 @@ abstract class AllControllerTestSuites
     new FolderControllerTests(),
     new AlbumActionControllerTests(),
     new AlbumControllerTests(),
+    new CustomFieldControllerTests(),
     new LocationControllerTests(),
     new LocationActionControllerTests(),
     new CurationActionControllerTests(),

@@ -18,6 +18,7 @@ export const Const = {
     permission: {
         curateOwn: "CurateOwn",
         curateAll: "CurateAll",
+        editMetadata: "EditMetadata",
         organize: "Organize",
         recycle: "Recycle",
     },
@@ -51,6 +52,10 @@ export const Const = {
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
         // The Tools menu's Shift Created Date
         batchShiftDateRequested: "BATCH_SHIFT_DATE_REQUESTED_EVENT",
+        // An asset was dropped on a field or a value of the Fields tab, or a value on an asset: `detail.assetId`, `detail.field`
+        // and, but for a field whose values are typed, `detail.value`, as the list of the tab has them
+        fieldValueDropped: "FIELD_VALUE_DROPPED_EVENT",
+        batchEditFieldsRequested: "BATCH_EDIT_FIELDS_REQUESTED_EVENT",
         // Stack the picked assets, and end the Stacks that they are in
         batchStackRequested: "BATCH_STACK_REQUESTED_EVENT",
         batchUnstackRequested: "BATCH_UNSTACK_REQUESTED_EVENT",
@@ -160,9 +165,9 @@ export const Const = {
         // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
         // left in the Trash as duplicates (`detail.duplicates`), how many External ones it left
         // (`detail.external`), of a move, what its folder is called by then, and the ID of the change's Undo, if it has one
-        // (`detail.undo`). What the op was of is `detail.search`, or for a purge, a restore or a date shift of picked assets
-        // their `detail.assetIds`. A date shift's own dialog announces it too, with its amount in words (`detail.shift`). The
-        // dialogs a folder, an album or a Location is chosen in announce events of their own (`assetsMovedToFolder`,
+        // (`detail.undo`). What the op was of is `detail.search`, or for a purge, a restore, a date shift or a change of fields
+        // of picked assets their `detail.assetIds`. A date shift's own dialog announces it too, with its amount in words
+        // (`detail.shift`), and a change of fields', with their names (`detail.fieldNames`). The dialogs a folder, an album or a Location is chosen in announce events of their own (`assetsMovedToFolder`,
         // `assetsAddedToAlbum`, `assetsAddedToLocation`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
@@ -200,6 +205,10 @@ export const Const = {
         parentFolderId: "data-parent-folder-id",
         folderId: "data-folder-id",
         albumId: "data-album-id",
+        customFieldId: "data-custom-field-id",
+        // On a value's row in the Fields tab: its Preset's ID, or `true` or `false`
+        valueId: "data-value-id",
+        fieldColor: "data-field-color",
         locationId: "data-location-id",
         categoryId: "data-category-id",
         kind: "data-kind",
@@ -413,6 +422,8 @@ export const Const = {
         assetDetailView: "assetDetailView",
         // The Recent destinations: under each Library's ID, the IDs of the folders last moved into, most recent first
         recentDestinations: "recentDestinations",
+        // The Custom fields closed in the Fields tab: under each Library's ID, their IDs
+        closedFields: "closedFields",
     },
 
     sessionStore: {
@@ -470,6 +481,7 @@ export const Const = {
         addToLocation: "addToLocation",
         sort: "sort",
         shiftDate: "shiftDate",
+        editFields: "editFields",
         export: "export",
     },
 

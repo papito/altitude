@@ -15,14 +15,14 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
  * excluded or not selected, goes to `onPicked` alone, with no dialog. Picked assets are named by their IDs
  * and go to `onPicked`, which acts on them with no confirmation, but for two cases: a move or an add whose
  * target is still to be chosen asks for the dialog it is chosen in (`requestPickedAssetsDialog`), and a purge,
- * a restore, a date shift and an Export ask for the op's dialog on them (`requestPickedBatchOpDialog`). After
- * Select all there are no IDs to name, so the server is asked to confirm the op on everything the results hold
- * instead (`requestBatchOpDialog`, which says what `targetId` is), and nothing changes until its dialog is submitted.
+ * a restore, a date shift, a change of fields and an Export ask for the op's dialog on them
+ * (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to confirm the
+ * op on everything the results hold instead (`requestBatchOpDialog`, which says what `targetId` and `values` are), and nothing changes until its dialog is submitted.
  *
  * A move and a recycle leave External assets. Where the page can tell that the Selection holds no other, it says so and asks for
  * nothing. Where it cannot, the dialog says it, or the answer of the action.
  */
-export function startBatchOp({ op, targetId, onPicked, droppedId }) {
+export function startBatchOp({ op, targetId, values, onPicked, droppedId }) {
     if (droppedId && !selectedAssets().contains(droppedId)) {
         onPicked([droppedId])
         return
@@ -33,7 +33,7 @@ export function startBatchOp({ op, targetId, onPicked, droppedId }) {
     if (externalAlone) {
         reportOnlyExternal(op, externalAlone)
     } else if (selectedAssets().isAll) {
-        requestBatchOpDialog({ op, targetId })
+        requestBatchOpDialog({ op, targetId, values })
     } else {
         onPicked(selectedAssets().toArray())
     }
@@ -64,16 +64,18 @@ function onlyExternal() {
  * Opens the dialog that confirms an op (`Const.batchOps`) on the search whose results are on show, but
  * the Exclusions. `targetId` is the folder, album or Location a move or an add was dropped on. A move that
  * names none is confirmed by the dialog its folder is chosen in, and an add, with or without one, by the
- * dialog its album or Location is chosen in. A removal's is in the search itself. The op's own fields win
+ * dialog its album or Location is chosen in. A removal's is in the search itself. `values` are the field and the value
+ * that the dialog of a change of fields opens with. The op's own fields win
  * over a parameter of the search with their name.
  */
-export function requestBatchOpDialog({ op, targetId }) {
+export function requestBatchOpDialog({ op, targetId, values = {} }) {
     return openWhileOnShow((options) =>
         postForBatchOpDialog(
             op,
             {
                 ...searchParams().shownParams(),
                 targetId,
+                ...values,
                 exceptIds: selectedAssets().excludedIds().join(","),
             },
             options,
@@ -82,15 +84,19 @@ export function requestBatchOpDialog({ op, targetId }) {
 }
 
 /**
- * Opens the dialog of a purge, a restore, a date shift or an Export for the picked assets. The server accepts
+ * Opens the dialog of a purge, a restore, a date shift, a change of fields or an Export for the picked assets. The server accepts
  * picked assets for no other op's dialog here. The request names them by their IDs and has nothing of the search,
- * since the server refuses the two together.
+ * since the server refuses the two together. A drop of an asset that is not picked names it (`assetIds`), and `values` are as in
+ * `requestBatchOpDialog`.
  */
-export function requestPickedBatchOpDialog(op) {
+export function requestPickedBatchOpDialog(op, { assetIds, values = {} } = {}) {
     return openWhileOnShow((options) =>
         postForBatchOpDialog(
             op,
-            { assetIds: selectedAssets().toArray().join(",") },
+            {
+                ...values,
+                assetIds: (assetIds ?? selectedAssets().toArray()).join(","),
+            },
             options,
         ),
     )

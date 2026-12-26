@@ -26,6 +26,8 @@ import altitude.core.models.FieldValue
 import altitude.core.models.FieldValues
 import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryChange.HeldValue
+import altitude.core.models.OfferedField
+import altitude.core.models.OfferedValue
 import altitude.core.models.Permission
 import altitude.core.models.ValuesChanged
 import altitude.core.transactions.TransactionManager
@@ -135,6 +137,20 @@ class CustomFieldValueService(
   /** [[change]] of every asset that a search matches as the change runs (`LibrarySearchService.onMatching`) */
   def changeMatching(query: SearchQuery, description: Option[String], changes: Seq[FieldChange]): ValuesChanged =
     librarySearch.onMatching("Edit fields", query, description)(change(_, changes))
+
+  /** Every field in the order of the names, with the values that can be given by a drop and the number of assets that have each */
+  def getOffered(countTriaged: Boolean): List[OfferedField] =
+    txManager.asReadOnly {
+      val counts = valueDao.countShown(countTriaged)
+      customFieldDao.getAll.map {
+        field =>
+          val values =
+            if field.hasPresets then customFieldDao.getPresets(field).map(preset => preset.persistedId -> preset.value)
+            else if field.fieldType == CustomFieldType.Boolean then FieldValue.YES_NO.map(value => value.plain -> value)
+            else Nil
+          OfferedField(field, values.map((id, value) => OfferedValue(id, value, counts.getOrElse((field.persistedId, id), 0))))
+      }
+    }
 
   /** What [[change]] would take now of these assets, and what they have in each field, or only in the one given */
   def tally(assetIds: Set[String], fieldId: Option[String]): FieldsToEdit =

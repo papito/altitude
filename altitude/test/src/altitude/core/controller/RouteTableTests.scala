@@ -844,6 +844,17 @@ import altitude.core.util.Sha256
     },
     none(GET, "/api/map/r/:repoId/geocode").needs(Permission.Organize),
     // Custom fields
+    none(GET, "/htmx/custom-fields/r/:repoId/tab").needs(Permission.EditMetadata),
+    none(GET, "/api/custom-field/r/:repoId/list").needs(Permission.EditMetadata),
+    probed(PUT, "/api/custom-field/r/:repoId/values") {
+      fx =>
+        def give(fieldId: String, assetId: String) =
+          json(
+            Api.Field.CustomField.FIELD_ID -> fieldId,
+            Api.Field.CustomField.VALUE -> "Calm",
+            Api.Field.ASSET_IDS -> ids(assetId))
+        List(Probe(404, body = give(fx.customField, fx.myAsset)), Probe(404, body = give(fx.myCustomField, fx.asset)))
+    }.needs(Permission.EditMetadata),
     probed(GET, "/htmx/custom-fields/r/:repoId/options")(fx => List(Probe(404, query = Map("fieldId" -> fx.customField))))
       .needs(Permission.EditMetadata),
     // Search, Triage and the nav

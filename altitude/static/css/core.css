@@ -919,7 +919,7 @@ footer {
     }
 }
 
-:where(body:not(.setup)) form :is(input, select).error {
+:where(body:not(.setup)) form :is(input, select, textarea).error {
     background-color: var(--error-background-color);
     border-color: var(--error-color);
 

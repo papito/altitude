@@ -11,7 +11,7 @@ import { getHttpErrorMessage, http } from "../http/client.js"
 import { cellsOf } from "../search-results/cells.js"
 import { setFolderOf } from "../search-results/folder-paths.js"
 import { setStackSize } from "../search-results/stack-badges.js"
-import { ALBUMS, LOCATIONS } from "./after-change.js"
+import { ALBUMS, FIELDS, LOCATIONS } from "./after-change.js"
 import { recordRecentDestination } from "./recent-destinations.js"
 
 const { batchOps } = Const
@@ -40,6 +40,20 @@ const removedFromAlbum = (assets, name) =>
     `${assets} removed from album "${name}"`
 const removedFromLocation = (assets, name) =>
     `${assets} removed from Location "${name}"`
+
+/** What a drop of a value did. In a field of one value it can have replaced another. */
+function fieldValueGiven({ field, value, changed, replaced }) {
+    if (changed === 0) {
+        return field.isMultiple
+            ? `No assets changed. They already have ${value.label}.`
+            : `No assets changed. ${field.name} is already ${value.label}.`
+    }
+    if (field.isMultiple) {
+        return `Added ${value.label} to ${numberOfAssets(changed)}`
+    }
+    const given = `Set ${field.name} to ${value.label} on ${numberOfAssets(changed)}`
+    return replaced > 0 ? `${given}. ${replaced} had another value.` : given
+}
 
 /**
  * Nothing done is no success: the assets can have gone between the asking and the server's reading them. A move or an add that
@@ -175,6 +189,14 @@ const batchOpReports = {
         reportDone(
             taken,
             `${countedAssets(taken)} shifted by ${shift}`,
+            action,
+        ),
+    [batchOps.editFields]: ({ fieldNames, taken }, action) =>
+        reportDone(
+            taken,
+            taken > 0
+                ? `Changed ${fieldNames.length === 1 ? fieldNames[0] : `${fieldNames.length} fields`} on ${numberOfAssets(taken)}`
+                : "No assets changed. They already match.",
             action,
         ),
 }
@@ -525,6 +547,28 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         }
     }
 
+    /** Gives a value of the Fields tab, `field` and `value` as its list has them, by a drop either way round */
+    async function giveFieldValue({ field, value, assetIds }) {
+        try {
+            const response = await http.put(
+                `/api/custom-field/r/${context.getRepoId()}/values`,
+                { fieldId: field.id, value: value.value, assetIds },
+            )
+            const { changed, replaced, undo } = response.data
+
+            reportDone(
+                changed,
+                fieldValueGiven({ field, value, changed, replaced }),
+                undoAction(undo),
+            )
+            afterChange({ assetIds, only: FIELDS })
+        } catch (error) {
+            showErrorSnackBar(
+                `Error changing ${field.name}: ${getHttpErrorMessage(error)}`,
+            )
+        }
+    }
+
     /**
      * The first of `assetIds` is the primary, unless one of them is a Stack's primary already: the server answers the
      * Stack. The primary was picked, so its cell is on show and stays, for every asset it hides from now on
@@ -583,6 +627,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         addAssetsToLocation,
         assetsAddedToLocation,
         removeAssetsFromLocation,
+        giveFieldValue,
         stackAssets,
         unstackAssets,
     }

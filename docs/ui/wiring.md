@@ -193,6 +193,7 @@ The comments of `Const.events` say what each event means and carries. These have
 | `personNameEdited` | A Person was renamed in the Results title or the People tab | `peopleChanged`, since a name can move the Person to another bucket. No cell's text is patched |
 | `personMerged` | The Merge people modal's merge is done | `peopleChanged`. Only results that name one of the two are searched again, with the destination in the source's place |
 | `folderAdded` | Folders were added in `detail.parentId`, by the explorer's Add folder, or by a move that made one, which announces it last | The tree reloads and opens down to that parent. The Triaged folders adopted instead (`adoptedNames`, empty for none) are named |
+| `fieldValueDropped` | A value of the Fields tab and an asset met in a drop | **Fields tab** (`docs/ui/explorer.md`) |
 | `batchOpDone` | Only the Batch op confirmation does | **What follows** (`docs/ui/batch-ops.md`). The dialogs that choose a folder, an album or a Location have events of their own |
 
 - A rename or a merge in the Detail panel is a Face correction, and announces `peopleChanged` alone (**Detail panel**,

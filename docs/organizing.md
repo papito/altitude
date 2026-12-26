@@ -297,7 +297,8 @@ failed.
 ## Custom fields
 
 `CustomFieldService` changes the fields and their Presets, and `CustomFieldValueService` reads and changes the values
-that assets have. The one route so far returns the values to pick from in a field (`CustomFieldActionController`).
+that assets have. Values are changed by the Edit fields dialog (**A change of fields**, `docs/library-operations.md`) and
+by a drop in the explorer's Fields tab (`CustomFieldController`), which gives one value and never makes a Preset.
 
 | Table | What a row holds |
 |---|---|
@@ -330,6 +331,10 @@ that assets have. The one route so far returns the values to pick from in a fiel
 | `add`, `remove`, `clear`, and `change` for several fields at once | The live assets that are given, and those that their Stacks hide | Stays as it is |
 | `changeMatching`, the same over a whole search | Every asset that matches as it runs, and those that their Stacks hide | Matches no search that it is offered for |
 | `addToOne`, `removeFromOne`, `clearOne`, for Asset detail | The one asset, even where it is a Stack's primary | The change is refused |
+
+**The Fields tab's counts** (`CustomFieldValueDao.countShown`) are of the assets that a search would show, as an album's
+are: an asset that a Stack hides counts only where its primary does not have the value. Assets in the Trash never count,
+and triaged ones only where they are in scope.
 
 ### What a change to a field does to its values
 

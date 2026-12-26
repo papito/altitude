@@ -287,6 +287,13 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   cursor: pointer;
 }
 
+/* A value of the Fields tab is held over the thumbnail, or over one of the selected ones, which it is then for */
+#assets .drag-drop.drop-target,
+#assets.takes-value .drag-drop.selected {
+  outline: var(--space-1) solid var(--theme-primary);
+  background: none;
+}
+
 /* The box-selection rectangle; Viselect places it in a container of its own, so only its look is styled here */
 .selection-area {
   border: var(--border-hairline) var(--theme-neutral-3);

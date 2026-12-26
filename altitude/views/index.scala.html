@@ -4,6 +4,7 @@
 @import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.models.Feature
+@import altitude.core.models.Permission
 @import altitude.core.models.Stats
 @import altitude.core.models.Storage
 @import altitude.core.service.filestore.StorageState
@@ -12,6 +13,11 @@
 @(stats: Stats, current: String, files: StorageState)
 
 @features = @{ App.altitude.settings.library.features }
+
+@* The Fields tab only gives values, so it is there for an account that may, and in a Library with Custom fields *@
+@hasFieldsTab = @{
+  current != Const.NavEntry.TRASH && RequestContext.holds(Permission.EditMetadata) && App.altitude.service.customField.getAll.nonEmpty
+}
 
 @* The Features with a tab in this view's explorer. Triage has no Albums tab *@
 @tabs = @{
@@ -58,7 +64,7 @@
       @includes.html.dock_glyphs()
 
       @* With no tab there is no explorer, and the results fill the page (css/pages/index.css) *@
-      @if(tabs.nonEmpty) {
+      @if(tabs.nonEmpty || hasFieldsTab) {
       <div id="explorer">
         <div id="explorerViews">
           @* Each tab is the link itself; a successful load marks its tab selected, and the initial tab is loaded the same way
@@ -114,6 +120,19 @@
                  hx-trigger="click"
                  hx-get="@Urls.Location.tab()">
                 <i class="fas fa-map-marker-alt"></i> Locations
+              </a>
+              }
+
+              @if(hasFieldsTab) {
+              <a id="fieldsTab"
+                 role="tab"
+                 aria-selected="false"
+                 href="#fields"
+                 hx-target="#explorerPanelContent"
+                 hx-swap="innerHTML"
+                 hx-trigger="click"
+                 hx-get="@Urls.CustomField.tab()">
+                <i class="fas fa-tags"></i> Fields
               </a>
               }
             </div>

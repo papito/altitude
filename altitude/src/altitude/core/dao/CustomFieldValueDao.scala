@@ -24,6 +24,13 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
   /** What the assets have in each field in which one of them has a value, by the field's ID, with up to `limit` values of each */
   def tally(assetIds: Set[String], limit: Int): Map[String, FieldTally]
 
+  /**
+   * How many assets a search would show for each Preset, by its ID, and for each Yes or No, by its text, of every field, by the
+   * field's ID. An asset that a Stack hides is left out where its primary has the value too. Triaged assets are counted only with
+   * `countTriaged`.
+   */
+  def countShown(countTriaged: Boolean): Map[(String, String), Int]
+
   /** The assets that have a value in the field, or only those that have the Preset, whatever their state */
   def getAssetIds(fieldId: String, presetId: Option[String]): Set[String]
 
