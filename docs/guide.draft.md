@@ -169,8 +169,8 @@ When you take five photos of the same moment, Altitude notices. It calls them a 
 keep the good ones and move the rest to Trash.
 
 1. Open **Triage**. If Altitude found any Sequences, a button reads **Curate all 3 sequences**. Press it.
-2. Two photos show side by side. The list beside them sets apart the frames with a problem: **Poor faces**, **Blurry**,
-   **Too dark** or **Too bright**.
+2. Two photos show side by side. The list beside them sets apart the frames with a problem: **Poor faces**, **Eyes closed**,
+   **Blurry**, **Too dark** or **Too bright**.
 3. Use the arrow keys to move through the frames. Press **1** to toggle a Pick on the left photo or **2** for the right.
 4. With your Picks marked, press **Enter** to keep them, move the other frames to Trash and open the next Sequence.
    After the last one, Curation closes and you are back in Triage.

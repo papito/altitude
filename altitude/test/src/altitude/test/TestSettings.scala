@@ -34,6 +34,7 @@ object TestSettings {
     Settings.SEQUENCE_MAX_HASH_DISTANCE -> "10",
     Settings.CURATION_BLUR_RATIO -> "0.5",
     Settings.CURATION_FACE_QUALITY_GAP -> "2.0",
+    Settings.CURATION_EYES_CLOSED_LIMIT -> "0.15",
     Settings.CURATION_CLIPPED_FRACTION -> "0.05",
     Settings.CURATION_CRUSHED_FRACTION -> "0.05",
     Settings.CURATION_DARK_LUMINANCE -> "0.15",

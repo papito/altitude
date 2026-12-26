@@ -16,6 +16,7 @@ import altitude.core.models.Settings
  *   - An ArcFace `Net` holds about 780 MB resident after its first pass (174 MB of weights), about 370 MB with Winograd off. The
  *     threads share `ARCFACE_NETS` of them, budgeted at 384 MB each.
  *   - A YuNet `FaceDetectorYN` holds about 70 MB, one per thread.
+ *   - A face mesh `Net` holds about 40 MB, one per thread, and a pass takes about 5 ms: two passes a face in a still image.
  *   - A 24-megapixel image is 72 MB decoded. Each of the three image flows decodes it and releases it inside its work, so a
  *     thread holds one at a time.
  *   - The two Scene models' sessions, shared by every thread, add about 1,110 MB resident once opened (about 550 MB each) and
@@ -25,10 +26,10 @@ import altitude.core.models.Settings
  *     adds about 50 ms a model, so an image costs its thread about 0.85 s. With 12 threads an image takes about 1.4 s, about 8
  *     images a second, and the passes' working memory adds about 50 MB a thread.
  *
- * `THREAD_COST` covers a YuNet, one large decode and the file copy it leaves for the finalizer (about 150 MB at 24 megapixels),
- * the Scene passes' working memory, and a deliberate margin for larger images and native allocator overhead. Before the Scene
- * models, 12 threads with the one shared net peaked at 3.9 to 5.1 GB resident, heap included, under the 6.4 GB that `POOL_COST`
- * and `THREAD_COST` budgeted.
+ * `THREAD_COST` covers a YuNet, a face mesh, one large decode and the file copy it leaves for the finalizer (about 150 MB at 24
+ * megapixels), the Scene passes' working memory, and a deliberate margin for larger images and native allocator overhead. Before
+ * the Scene models, 12 threads with the one shared net peaked at 3.9 to 5.1 GB resident, heap included, under the 6.4 GB that
+ * `POOL_COST` and `THREAD_COST` budgeted.
  */
 object ImportParallelism:
   private val logger = LoggerFactory.getLogger(getClass)

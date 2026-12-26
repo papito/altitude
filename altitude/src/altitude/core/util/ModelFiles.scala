@@ -100,6 +100,16 @@ enum ModelFile(val spec: ModelFileSpec):
       )
     )
 
+  /** MediaPipe's Face Mesh V2, whose landmarks place a face's eyelids (`EyeOpenness`) */
+  case FaceMesh
+    extends ModelFile(
+      ModelFile.release(
+        "face_landmarks_mediapipe.onnx",
+        4920219L,
+        "44c2afde13ae6cb30bbeba70dd99f2cc2abc42bfb6f599a8b737e88d54190909"
+      )
+    )
+
   /** The face recognition net */
   case ArcFace
     extends ModelFile(

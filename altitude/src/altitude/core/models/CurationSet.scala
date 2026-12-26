@@ -11,7 +11,7 @@ case class CurationFrame(asset: Asset, faces: List[Face], inAlbumOrLocation: Boo
 
 /** The problems a frame can be bundled under, most serious first: a frame sits under the first that holds for it */
 enum BundleKind:
-  case PoorFaces, Blurry, TooDark, TooBright
+  case PoorFaces, EyesClosed, Blurry, TooDark, TooBright
 
 /** An absolute exposure test: the metric read and the Setting it is held against */
 enum ExposureMeasure:
@@ -26,6 +26,12 @@ object CurationReason:
 
   /** A Person with no Face in this frame, found in `foundIn` of the `frames` frames of its Sequence in the set */
   case class PersonMissing(personId: String, foundIn: Int, frames: Int) extends CurationReason
+
+  /**
+   * A Person's eyes under the limit its Setting gives. `best` is their most open eyes in the set's other frames of the same
+   * Sequence, where those are open: None where no other frame read that Person's eyes
+   */
+  case class EyesClosed(personId: String, openness: Double, limit: Double, best: Option[Double]) extends CurationReason
 
   /** One of the frame's Faces against the sharpest Face of the same Person at a similar size in the set's other frames */
   case class FaceSharpness(personId: String, sharpness: Double, best: Double) extends CurationReason
@@ -52,11 +58,16 @@ case class BundledFrame(frame: CurationFrame, reasons: List[CurationReason], chi
 case class CurationBundle(kind: BundleKind, frames: List[BundledFrame])
 
 /**
- * An absolute Too dark or Too bright that holds for every frame, which no Pick can fix. The readings are the tests every frame is
- * past, or failing any, each test some frame is past (`anyOf`): then every frame is past at least one of them. Each reading is
- * the mildest value among the frames past that test, so it holds for each of those frames.
+ * A problem no Pick can fix: it belongs to the set, not to a Bundle.
+ *
+ * An absolute Too dark or Too bright that holds for every frame. Its readings are the tests every frame is past, or failing any,
+ * each test some frame is past (`anyOf`): then every frame is past at least one of them. Each reading is the mildest value among
+ * the frames past that test, so it holds for each of those frames.
+ *
+ * Eyes closed has no readings: `people` counts the Persons whose eyes are closed in every frame of a Sequence where their eyes
+ * were read.
  */
-case class CurationNotice(kind: BundleKind, readings: List[CurationReason.Exposure], anyOf: Boolean = false)
+case class CurationNotice(kind: BundleKind, readings: List[CurationReason.Exposure], anyOf: Boolean = false, people: Int = 0)
 
 /**
  * What a resolve or a Curation recycling did: each Pick that left its Sequence, with that Sequence; the frames it recycled, which
@@ -74,11 +85,14 @@ case class CurationFaceRow(personId: String, faces: Map[String, Face])
  * @param frames
  *   every frame, in capture order
  * @param notices
- *   the problems every frame shares, Too dark before Too bright
+ *   the problems no Pick can fix, in the Bundles' order
  * @param bundles
  *   the Bundles that hold a frame, in priority order
  * @param contenders
  *   the frames in no Bundle, in capture order
+ * @param closedEyes
+ *   each frame and Person, by their IDs, where the rule found the Person's eyes closed: in a Bundle's reason, or in every frame
+ *   of a Sequence, which is the notice's
  * @param heldBack
  *   how many frames of the Sequence lie past the window the set reads (set by `CurationService`, not the rule); a set with some
  *   holds only part of the Sequence, which stays in the queue
@@ -88,6 +102,7 @@ case class CurationSet(
     notices: List[CurationNotice],
     bundles: List[CurationBundle],
     contenders: List[CurationFrame],
+    closedEyes: Set[(String, String)] = Set.empty,
     heldBack: Int = 0):
 
   /** With no Bundle, the measurements cannot separate the frames */

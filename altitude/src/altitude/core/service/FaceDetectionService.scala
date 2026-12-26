@@ -22,11 +22,14 @@ import org.opencv.objdetect.FaceDetectorYN
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.util.control.NonFatal
+
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Environment
 import altitude.core.models.Face
 import altitude.core.models.LibrarySettings
+import altitude.core.util.EyeOpenness
 import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.determineImageScale
 import altitude.core.util.ImageUtil.makeImageThumbnail
@@ -66,6 +69,12 @@ object FaceDetectionService:
     new Point(41.5493 + 8.0, 92.3655), // left mouth corner (in image)
     new Point(70.7299 + 8.0, 92.2041) // right mouth corner (in image)
   )
+
+  /**
+   * The face mesh's outputs that are read: the landmarks, then the logit of a face being in the region. An `ArrayList`, as
+   * OpenCV's binding reads the names by that class's methods and crashes the JVM on any other list.
+   */
+  private val FACE_MESH_OUTPUTS = new java.util.ArrayList(java.util.List.of("Identity", "Identity_1"))
 
   /** Farther than any landmark can be from its place on the 112 px template, so that none counts as an outlier */
   private val NO_OUTLIERS_PX = 1e6
@@ -123,9 +132,9 @@ object FaceDetectionService:
 
   /**
    * Writes face detection debug images into the existing `debugDir`: `{baseName}-annotated.jpg`, the image with every detection's
-   * box, landmarks, quality and score, and per face `{baseName}-{N}-q{quality}-aligned.png`, the exact ArcFace input, so a
-   * quality can be read against its crop when calibrating the quality thresholds. `faceData` holds (Face, detection row, aligned
-   * crop) per face.
+   * box, landmarks, quality, score and eye openness, and per face `{baseName}-{N}-q{quality}-aligned.png`, the exact ArcFace
+   * input, so a quality can be read against its crop when calibrating the quality thresholds. `faceData` holds (Face, detection
+   * row, aligned crop) per face.
    */
   def dumpDebugArtifacts(
       imageMat: Mat,
@@ -141,7 +150,8 @@ object FaceDetectionService:
         val rect = new Rect(face.x1, face.y1, face.width, face.height)
         Imgproc.rectangle(annotated, rect, green, 2)
         extractLandmarksFromDetection(detectionRow).foreach(pt => Imgproc.circle(annotated, pt, 3, green, -1))
-        val label = f"q=${face.quality}%.1f d=${face.detectionScore}%.2f"
+        val label =
+          f"q=${face.quality}%.1f d=${face.detectionScore}%.2f" + face.eyeOpenness.map(eyes => f" e=$eyes%.2f").getOrElse("")
         Imgproc.putText(
           annotated,
           label,
@@ -176,6 +186,7 @@ class FaceDetectionService(app: Altitude):
   // Model files, in place before any service is built (`Altitude.models`); OpenCV reads them by their path
   private val YUNET_MODEL_PATH = app.models.path(ModelFile.YuNet).toString
   private val ARCFACE_MODEL_PATH = app.models.path(ModelFile.ArcFace).toString
+  private val FACE_MESH_MODEL_PATH = app.models.path(ModelFile.FaceMesh).toString
 
   /**
    * ArcFace (InsightFace w600k_r50) nets, `ImportParallelism.ARCFACE_NETS` of them, shared by every thread that detects faces. A
@@ -202,6 +213,13 @@ class FaceDetectionService(app: Altitude):
    */
   private val yuNetLocal: ThreadLocal[FaceDetectorYN] =
     ThreadLocal.withInitial(() => FaceDetectorYN.create(YUNET_MODEL_PATH, "", new Size()))
+
+  /** One face mesh net per thread, as a Net's forward-pass buffers are not thread-safe */
+  private val faceMeshLocal: ThreadLocal[Net] = ThreadLocal.withInitial {
+    () =>
+      logger.debug("Loading a face mesh net")
+      readNetFromONNX(FACE_MESH_MODEL_PATH)
+  }
 
   /** The YuNet detections in an image, one row each, with the context Library's detection Settings as they stand now */
   def detectFacesWithYunet(image: Mat): List[Mat] = detectFacesWithYunet(image, app.settings.library)
@@ -270,11 +288,14 @@ class FaceDetectionService(app: Altitude):
    */
   def extractFaces(data: Array[Byte], fileName: Option[String] = None): List[(Face, Array[Byte])] =
     val imageMat: Mat = matFromBytes(data)
-    try extractFaces(imageMat, fileName)
+    try extractFaces(imageMat, fileName, measuresEyes = true)
     finally imageMat.release()
 
-  /** Extract faces from a decoded BGR image, such as a Sampled frame of a Video. The caller keeps ownership of the image. */
-  def extractFaces(imageMat: Mat, fileName: Option[String]): List[(Face, Array[Byte])] =
+  /**
+   * Extract faces from a decoded BGR image. The caller keeps ownership of the image. `measuresEyes` is false for a Sampled frame
+   * of a Video: its Faces are clustered into one, which no single frame's eyes describe.
+   */
+  def extractFaces(imageMat: Mat, fileName: Option[String], measuresEyes: Boolean): List[(Face, Array[Byte])] =
     // One snapshot per extraction: the detection and the two quality tiers (on the embedding norm: at least enroll to start a
     // Person, at least keep to be stored at all) read the same Settings
     val settings = app.settings.library
@@ -307,7 +328,8 @@ class FaceDetectionService(app: Altitude):
           features = embedding.features,
           quality = embedding.norm,
           isEnrolled = embedding.norm >= enrollThreshold,
-          checksum = Sha256.hex(crop)
+          checksum = Sha256.hex(crop),
+          eyeOpenness = if measuresEyes && embedding.norm >= keepThreshold then eyeOpenness(imageMat, res) else None
         )
         logger.trace(s"$face in ${fileName.getOrElse("image")}")
 
@@ -328,6 +350,55 @@ class FaceDetectionService(app: Altitude):
     val (kept, dropped) = entries.partition(_.face.quality >= keepThreshold)
     dropped.foreach(e => logger.trace(s"Dropped below the quality floor $keepThreshold: ${e.face}"))
     kept.map(e => (e.face, e.displayCrop))
+
+  /**
+   * The eye openness of a detected face (`EyeOpenness`), by two passes of the face mesh. None where the mesh finds no face, the
+   * eyes are too small, the face is turned away, or a pass fails (logged at WARN). The Face is kept without it.
+   */
+  private def eyeOpenness(image: Mat, detection: Mat): Option[Double] =
+    val points = FaceDetectionService.extractLandmarksFromDetection(detection)
+    val box = FaceDetectionService.faceDetectToRect(detection, image.cols(), image.rows())
+    try
+      for
+        around <- faceLandmarks(image, EyeOpenness.regionOf(box, points(0), points(1)))
+        steady <- faceLandmarks(image, EyeOpenness.regionOf(around))
+        openness <- EyeOpenness.of(steady)
+      yield openness
+    catch
+      case NonFatal(e) =>
+        logger.warn("The face mesh could not read a face. The Face is kept with no eye openness", e)
+        None
+
+  /** The mesh's landmarks of the face in the region, in the image's pixels; None where it sees no face there */
+  private def faceLandmarks(image: Mat, region: EyeOpenness.Region): Option[IndexedSeq[Point]] =
+    val crop = EyeOpenness.crop(image, region)
+    val outputs = new java.util.ArrayList[Mat]()
+    var blob: Mat = null
+    try
+      if crop.image.channels() == 1 then Imgproc.cvtColor(crop.image, crop.image, Imgproc.COLOR_GRAY2BGR)
+      val side = EyeOpenness.INPUT_SIZE
+      // The mesh takes RGB from 0 to 1
+      blob = blobFromImage(crop.image, 1.0 / 255, new Size(side, side), Scalar.all(0), true, false)
+      val net = faceMeshLocal.get()
+      net.setInput(blob)
+      net.forward(outputs, FaceDetectionService.FACE_MESH_OUTPUTS)
+      val presence = 1 / (1 + Math.exp(-floatsOf(outputs.get(1), 1)(0)))
+      Option.when(presence >= EyeOpenness.MIN_PRESENCE)(
+        EyeOpenness.toImage(crop, floatsOf(outputs.get(0), 3 * EyeOpenness.LANDMARKS)))
+    finally
+      crop.release()
+      if blob != null then blob.release()
+      outputs.forEach(_.release())
+
+  /** The values of a net's output, whatever its shape */
+  private def floatsOf(output: Mat, count: Int): Array[Float] =
+    val row = output.reshape(1, 1)
+    try
+      require(row.cols() == count, s"The face mesh gave ${row.cols()} values, not $count")
+      val values = new Array[Float](count)
+      row.get(0, 0, values)
+      values
+    finally row.release()
 
   /** The face warped by its 5 landmarks onto the ArcFace 112x112 reference template, the crop the embedding model expects */
   def alignCropFaceFromDetection(image: Mat, detection: Mat): Mat =

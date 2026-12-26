@@ -49,6 +49,12 @@ extra. It drops with occlusion and heavy blur, but not with slight blur or low r
 identity. So beyond the two thresholds below, compare it only between Faces of one Person. It is not the detector's
 score, nor the Face sharpness that curation compares (**Sequences and Image quality**, `docs/sequences.md`).
 
+A Face in a still image also has its eye openness (`face.eye_openness`): the gap between the eyelids over the eye's
+width, the mean of both eyes, from the landmarks of MediaPipe's Face Mesh V2 (`util/EyeOpenness`). It reads lowered eyes
+as it reads shut ones, and a laughing squint lies between those and open eyes. It is NULL for a Face in a Video, for
+eyes too small to read, and for a face turned so far that one eye is under half the other's width. Curation reads it
+(**Curation**, `docs/sequences.md`); nothing else does.
+
 Quality decides the tier, at import:
 
 | Tier | Quality | May start a Person | Candidate for later faces | When it matches nobody |
@@ -85,7 +91,8 @@ the completion transaction. See [The Faces of a refreshed asset](#the-faces-of-a
 ## Detection
 
 `FaceDetectionService.extractFaces` finds the faces with YuNet, warps each by its five landmarks onto the 112 px
-template that ArcFace was trained on, and embeds it with ArcFace.
+template that ArcFace was trained on, and embeds it with ArcFace. In a still image it then reads each face's eye openness
+with the face mesh.
 
 - Boxes are in the pixels of the upright image: `ImageUtil.matFromBytes` applies the EXIF orientation, and a Video's
   frames are turned as a player turns them. The Face highlights and the Edit's geometry rely on it, so an image decoded
@@ -95,6 +102,9 @@ template that ArcFace was trained on, and embeds it with ArcFace.
 - A YuNet detector holds the state of its call, so each thread has its own. The ArcFace `Net` costs too much memory for
   that, so the threads share one through a `NetPool`. Borrow it for one forward pass, copy the output inside the borrow
   (the output is the net's own memory), and never borrow within a borrow: the pool deadlocks.
+- The face mesh runs twice on each face of a still image: on a square around YuNet's box, then on the square of the
+  landmarks the first pass gave, the way MediaPipe tracks a face. The eyelids are steady only on the second pass. Each
+  thread has its own mesh `Net`. A pass that fails is logged at WARN and leaves the Face with no eye openness.
 - A network added here, or a second ArcFace net, changes what an import costs: update the budget in
   `util/ImportParallelism`, from which the number of threads follows.
 

@@ -76,9 +76,10 @@ import altitude.core.util.CurationRule
       quality: Double = 20,
       sharpness: Option[Double] = Some(100),
       width: Int = 100,
-      height: Int = 100): Face =
+      height: Int = 100,
+      eyes: Option[Double] = None): Face =
     Face(
-      id = Some(s"$person-$quality-$sharpness-$width"),
+      id = Some(s"$person-$quality-$sharpness-$width-$eyes"),
       x1 = 0,
       y1 = 0,
       width = width,
@@ -89,7 +90,8 @@ import altitude.core.util.CurationRule
       features = Array.empty[Float],
       quality = quality,
       isEnrolled = true,
-      sharpness = sharpness
+      sharpness = sharpness,
+      eyeOpenness = eyes
     )
 
   private def assess(frames: CurationFrame*): CurationSet = CurationRule.assess(frames.toList, settings)
@@ -498,6 +500,147 @@ import altitude.core.util.CurationRule
       )) shouldBe empty
   }
 
+  test("A Sequence frame has Eyes closed when a Person's eyes are closed in it and open in another frame") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of three frames of one Person: eyes open in the first and the third, and under the Eyes closed limit in the
+     * second. Then a Sequence of two where the second frame's eyes are at the limit exactly.
+     *
+     * Assertions:
+     *
+     * The second frame is in the Eyes closed Bundle, its reason the Person's eye openness there with the limit and their most
+     * open eyes in the other frames. The other two are Contenders.
+     *
+     * Edge cases:
+     *
+     * Eyes at the limit are not closed.
+     */
+    val set = assess(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
+      frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)))),
+      frame("c", sequence = Burst, faces = List(face("anna", eyes = Some(0.25))))
+    )
+    bundlesOf(set) shouldBe List(BundleKind.EyesClosed -> List("b"))
+    bundledFrame(set, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, Some(0.3)))
+    idsOf(set.contenders) shouldBe List("a", "c")
+    set.notices shouldBe empty
+
+    val atLimit = assess(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
+      frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.15)))))
+    atLimit.bundles shouldBe empty
+  }
+
+  test("Closed eyes with no other reading of the Person in the Sequence are held to the limit alone") {
+
+    /**
+     * Setup:
+     *
+     * A selection where a Person's eyes are open in a frame of one Sequence and closed in a frame of another and in a frame of no
+     * Sequence. Then a Sequence of three frames where the Person's eyes are closed in one and were not read in the other two.
+     *
+     * Assertions:
+     *
+     * Every frame with closed eyes is in the Eyes closed Bundle, its reason the eye openness against the limit, with no personal
+     * best. Neither set has a notice.
+     *
+     * Edge cases:
+     *
+     * The Person's open eyes in another Sequence are not what the closed ones are compared with.
+     */
+    val acrossScenes = assess(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
+      frame("b", sequence = OtherBurst, faces = List(face("anna", eyes = Some(0.05)))),
+      frame("c", faces = List(face("anna", eyes = Some(0.05))))
+    )
+    bundlesOf(acrossScenes) shouldBe List(BundleKind.EyesClosed -> List("b", "c"))
+    bundledFrame(acrossScenes, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
+    bundledFrame(acrossScenes, "c").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
+    acrossScenes.notices shouldBe empty
+
+    val readOnce = assess(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)))),
+      frame("b", sequence = Burst, faces = List(face("anna"))),
+      frame("c", sequence = Burst, faces = List(face("anna")))
+    )
+    bundlesOf(readOnce) shouldBe List(BundleKind.EyesClosed -> List("a"))
+    readOnce.notices shouldBe empty
+  }
+
+  test("A Person whose eyes are closed in every frame of a Sequence produces a set notice and no Bundle") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of two frames where one Person's eyes are closed in both. Then the same Sequence with a second Person, whose
+     * eyes are open in the first frame and closed in the second.
+     *
+     * Assertions:
+     *
+     * The first set has an Eyes closed notice for one Person and no Bundle, and counts both frames as ones where the Person's
+     * eyes are closed, for the face strip's mark. In the second set the notice stays, and the second frame is in the Eyes closed
+     * Bundle with the second Person's reason alone.
+     *
+     * Edge cases:
+     *
+     * A limit of 0 turns the check off: the set has neither the notice nor the Bundle.
+     */
+    val asleep = List(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)))),
+      frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.08)))))
+    val throughout = assess(asleep*)
+    throughout.notices shouldBe List(CurationNotice(BundleKind.EyesClosed, Nil, people = 1))
+    throughout.bundles shouldBe empty
+    throughout.closedEyes shouldBe Set("a" -> "anna", "b" -> "anna")
+
+    val blinked = assess(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)), face("bob", eyes = Some(0.3)))),
+      frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.08)), face("bob", eyes = Some(0.1))))
+    )
+    blinked.notices shouldBe List(CurationNotice(BundleKind.EyesClosed, Nil, people = 1))
+    bundlesOf(blinked) shouldBe List(BundleKind.EyesClosed -> List("b"))
+    bundledFrame(blinked, "b").reasons shouldBe List(EyesClosed("bob", 0.1, 0.15, Some(0.3)))
+
+    val off = CurationRule.assess(asleep, TestSettings.library(Map(Settings.CURATION_EYES_CLOSED_LIMIT -> "0")))
+    off.notices shouldBe empty
+    off.bundles shouldBe empty
+  }
+
+  test("Eyes closed judges a Person by their most open eyes in a frame and ranks below Poor faces") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence where a Person has two Faces in the second frame, one with closed eyes and one with open eyes. Then a Sequence
+     * whose second frame has the Person's eyes closed, a soft Face and a poor Face, and whose third has closed eyes and a soft
+     * Face.
+     *
+     * Assertions:
+     *
+     * The frame with two Faces is a Contender. The frame with all three problems is in Poor faces, with Eyes closed and Blurry as
+     * chips in that order. The frame with two problems is in Eyes closed, with Blurry as its chip. Both count as frames where the
+     * Person's eyes are closed, for the face strip's mark.
+     */
+    val twice = assess(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
+      frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)), face("anna", eyes = Some(0.28))))
+    )
+    twice.bundles shouldBe empty
+
+    val ranked = assess(
+      frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
+      frame("b", sequence = Burst, faces = List(face("anna", quality = 15, sharpness = Some(10), eyes = Some(0.05)))),
+      frame("c", sequence = Burst, faces = List(face("anna", sharpness = Some(10), eyes = Some(0.06))))
+    )
+    bundlesOf(ranked) shouldBe List(BundleKind.PoorFaces -> List("b"), BundleKind.EyesClosed -> List("c"))
+    bundledFrame(ranked, "b").chips.map(_.kind) shouldBe List(BundleKind.EyesClosed, BundleKind.Blurry)
+    bundledFrame(ranked, "c").reasons shouldBe List(EyesClosed("anna", 0.06, 0.15, Some(0.3)))
+    bundledFrame(ranked, "c").chips.map(_.kind) shouldBe List(BundleKind.Blurry)
+    ranked.closedEyes shouldBe Set("b" -> "anna", "c" -> "anna")
+  }
+
   test("Absolute exposure limits flag crushed shadows, clipped highlights, and extreme luminance") {
 
     /**
@@ -884,7 +1027,7 @@ import altitude.core.util.CurationRule
     /**
      * Setup:
      *
-     * For each of the seven Settings, a set the default values leave without a Bundle, assessed under a stricter value.
+     * For each of the eight Settings, a set the default values leave without a Bundle, assessed under a stricter value.
      *
      * Assertions:
      *
@@ -902,6 +1045,12 @@ import altitude.core.util.CurationRule
       under(Settings.CURATION_FACE_QUALITY_GAP, "0.5")(
         frame("a", faces = List(face("anna", quality = 20))),
         frame("b", faces = List(face("anna", quality = 19))))) shouldBe List(BundleKind.PoorFaces -> List("b"))
+
+    bundlesOf(
+      under(Settings.CURATION_EYES_CLOSED_LIMIT, "0.25")(
+        frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
+        frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.2)))))) shouldBe List(
+      BundleKind.EyesClosed -> List("b"))
 
     val crushed = under(Settings.CURATION_CRUSHED_FRACTION, "0.01")(frame("a"), frame("b", measuring(crushed = 0.02)))
     bundledFrame(crushed, "b").reasons shouldBe List(Exposure(ExposureMeasure.CrushedShadows, 0.02, 0.01))

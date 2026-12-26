@@ -37,7 +37,8 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
       quality = row.quality,
       isEnrolled = row.isEnrolled,
       frameTimeMs = row.frameTimeMs,
-      sharpness = row.sharpness
+      sharpness = row.sharpness,
+      eyeOpenness = row.eyeOpenness
     )
 
   override protected def makeModel(rec: Map[String, AnyRef]): Face =
@@ -55,7 +56,8 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
       quality = rec(FieldConst.Face.QUALITY).asInstanceOf[Double],
       isEnrolled = getBooleanField(rec(FieldConst.Face.IS_ENROLLED)),
       frameTimeMs = getLongField(rec(FieldConst.Face.FRAME_TIME_MS)),
-      sharpness = getDoubleField(rec(FieldConst.Face.SHARPNESS))
+      sharpness = getDoubleField(rec(FieldConst.Face.SHARPNESS)),
+      eyeOpenness = getDoubleField(rec(FieldConst.Face.EYE_OPENNESS))
     )
 
   override def add(face: Face, asset: Asset, person: Person): Face =
@@ -66,8 +68,9 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
         INSERT INTO face (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Face.X1}, ${FieldConst.Face.Y1}, ${FieldConst.Face.WIDTH}, ${FieldConst.Face.HEIGHT},
                           ${FieldConst.Face.ASSET_ID}, ${FieldConst.Face.PERSON_ID}, ${FieldConst.Face.DETECTION_SCORE},
                           ${FieldConst.Face.FEATURES}, ${FieldConst.Face.CHECKSUM}, ${FieldConst.Face.FRAME_TIME_MS},
-                          ${FieldConst.Face.QUALITY}, ${FieldConst.Face.IS_ENROLLED}, ${FieldConst.Face.SHARPNESS})
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, $vectorPlaceholder, ?, ?, ?, ?, ?)
+                          ${FieldConst.Face.QUALITY}, ${FieldConst.Face.IS_ENROLLED}, ${FieldConst.Face.SHARPNESS},
+                          ${FieldConst.Face.EYE_OPENNESS})
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, $vectorPlaceholder, ?, ?, ?, ?, ?, ?)
     """
 
     val values: List[Any] = List(
@@ -85,7 +88,8 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
       face.frameTimeMs.getOrElse(null),
       face.quality,
       face.isEnrolled,
-      face.sharpness.getOrElse(null)
+      face.sharpness.getOrElse(null),
+      face.eyeOpenness.getOrElse(null)
     )
 
     trace(s"Inserting face [$id] for person [${person.persistedId}] in asset [${asset.persistedId}]")

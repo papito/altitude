@@ -77,6 +77,7 @@ the container.
 | `siglip2_token_embeddings.f16` | The text tower's token-embedding table |
 | `siglip2_tokenizer.tsv` | The text tower's tokenizer |
 | `face_detection_yunet_2023mar.onnx` | YuNet, the face detector |
+| `face_landmarks_mediapipe.onnx` | MediaPipe's Face Mesh V2, which reads how open a face's eyes are |
 | `w600k_r50.onnx` | ArcFace (InsightFace `w600k_r50`), the face embedding net |
 
 The models live on [renegade-otter/altitude-models](https://github.com/renegade-otter/altitude-models), at

@@ -928,12 +928,12 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The seven files of the set, read offline from `ModelFile`.
+     * The eight files of the set, read offline from `ModelFile`.
      *
      * Assertions:
      *
-     * Six are release assets at `.../releases/download/v1/<name>` and ArcFace is at a pinned revision of `maze/faceX`; every name
-     * is distinct, every size positive, and every SHA-256 64 lowercase hex characters.
+     * Seven are release assets at `.../releases/download/v1/<name>` and ArcFace is at a pinned revision of `maze/faceX`; every
+     * name is distinct, every size positive, and every SHA-256 64 lowercase hex characters.
      *
      * Edge cases:
      *
@@ -947,6 +947,7 @@ import altitude.core.util.Sha256
       ModelFile.Siglip2TokenEmbeddings -> s"$release/siglip2_token_embeddings.f16",
       ModelFile.Siglip2Tokenizer -> s"$release/siglip2_tokenizer.tsv",
       ModelFile.YuNet -> s"$release/face_detection_yunet_2023mar.onnx",
+      ModelFile.FaceMesh -> s"$release/face_landmarks_mediapipe.onnx",
       ModelFile.ArcFace ->
         "https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22dd2aec6f37320e3d850/w600k_r50.onnx"
     )

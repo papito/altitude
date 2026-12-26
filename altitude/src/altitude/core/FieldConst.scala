@@ -109,6 +109,7 @@ object FieldConst:
     val IS_ENROLLED = "is_enrolled"
     val FRAME_TIME_MS = "frame_time_ms"
     val SHARPNESS = "sharpness"
+    val EYE_OPENNESS = "eye_openness"
 
   object Person:
     val NAME = "name"

@@ -575,6 +575,7 @@ import altitude.core.util.SearchQuery
     val videoFaces = testApp.service.person.getAssetFaces(video.persistedId)
     videoFaces should not be empty
     all(videoFaces.map(_.sharpness)) shouldBe None
+    all(videoFaces.map(_.eyeOpenness)) shouldBe None
   }
 
   test("Measurement fails when it cannot read the image file") {

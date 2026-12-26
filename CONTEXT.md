@@ -909,6 +909,12 @@ more of the frame, so it compares only between Faces of one Person at a similar
 size.
 _Avoid_: Face quality (how recognizable a face is).
 
+**Eye openness**:
+How far apart a Face's eyelids are, as a fraction of the eye's width, the mean
+of both eyes. Lowered eyes read as closed ones do. Eyes differ by person, so it compares
+only between Faces of one Person.
+_Avoid_: Blink, Eye state.
+
 **Curation**:
 The modal where the user keeps the best frames of a Curation set and moves
 the rest to Trash. The button that opens it on picked assets, offered in Triage alone,

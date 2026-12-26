@@ -250,6 +250,7 @@ final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(
     case SceneModel.Siglip2 => sequenceSiglip2MinSimilarity
   val curationBlurRatio: Double = number(CURATION_BLUR_RATIO)
   val curationFaceQualityGap: Double = number(CURATION_FACE_QUALITY_GAP)
+  val curationEyesClosedLimit: Double = number(CURATION_EYES_CLOSED_LIMIT)
   val curationClippedFraction: Double = number(CURATION_CLIPPED_FRACTION)
   val curationCrushedFraction: Double = number(CURATION_CRUSHED_FRACTION)
   val curationDarkLuminance: Double = number(CURATION_DARK_LUMINANCE)
@@ -285,6 +286,7 @@ object Settings:
   val SEQUENCE_MAX_HASH_DISTANCE = "sequence.max_hash_distance"
   val CURATION_BLUR_RATIO = "curation.blur_ratio"
   val CURATION_FACE_QUALITY_GAP = "curation.face_quality_gap"
+  val CURATION_EYES_CLOSED_LIMIT = "curation.eyes_closed_limit"
   val CURATION_CLIPPED_FRACTION = "curation.clipped_fraction"
   val CURATION_CRUSHED_FRACTION = "curation.crushed_fraction"
   val CURATION_DARK_LUMINANCE = "curation.dark_luminance"
@@ -477,6 +479,16 @@ object Settings:
       "A frame has Poor faces when a Person's best Face in it scores at least this much lower than their best Face in " +
         "the set's other frames. Uses the same quality scale as the Enroll threshold. Must be above 0.",
       Decimal(0, minExclusive = true)
+    ),
+    SettingDef(
+      CURATION_EYES_CLOSED_LIMIT,
+      Triage,
+      "Curation eyes closed limit",
+      "A Person's eyes count as closed when their eye openness is below this value. Eye openness is the gap between the " +
+        "eyelids as a fraction of the eye's width. Lowered eyes count as closed too. A frame has Eyes closed when a " +
+        "Person's eyes are closed in it. If they are closed in every frame of a Sequence, one notice is shown for the " +
+        "whole set instead. 0 turns the check off.",
+      Decimal(0, 1)
     ),
     SettingDef(
       CURATION_CLIPPED_FRACTION,
