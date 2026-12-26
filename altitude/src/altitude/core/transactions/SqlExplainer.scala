@@ -3,6 +3,7 @@ package altitude.core.transactions
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
@@ -16,6 +17,7 @@ import scala.util.control.NonFatal
 import scala.util.matching.Regex
 
 import altitude.core.Const
+import altitude.core.RequestContext
 import altitude.core.dao.SqlDebugDao
 import altitude.core.models.SqlDebugEntry
 
@@ -164,8 +166,11 @@ class SqlExplainer(engine: String) extends AutoCloseable:
 
   final private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  // The shapes offered since the explainer was created, explained or not
-  private val seenShapes = ConcurrentHashMap.newKeySet[String]()
+  /** A query offered since the explainer was created, explained or not, by the number of its entry */
+  private class Offered(val number: Int, val isWrite: Boolean):
+    @volatile var lastRanAt: Instant = Instant.now
+
+  private val offeredByShape = ConcurrentHashMap[String, Offered]()
 
   private val entryCount = AtomicInteger()
 
@@ -177,14 +182,35 @@ class SqlExplainer(engine: String) extends AutoCloseable:
 
   def close(): Unit = queue.add(None): Unit
 
+  /** The numbers of the queries that ran last, latest first, each with its last run: of all, or of the writes or reads alone */
+  def lastRuns(isWrite: Option[Boolean], since: Option[Instant], limit: Int): List[(Int, Instant)] =
+    offeredByShape.values.asScala.toList
+      .filter(query => isWrite.forall(_ == query.isWrite))
+      // Read once, as a run on another thread may change it while the list is sorted
+      .map(query => (query.number, query.lastRanAt))
+      .filter((_, ranAt) => since.forall(!ranAt.isBefore(_)))
+      .sortBy((_, ranAt) => ranAt)
+      .reverse
+      .take(limit)
+
   /**
-   * Logs the statement if its shape is new and it does not use the log's own table. Explaining on `conn`, the statement's own
-   * connection, sees what the statement will: the transaction's snapshot, uncommitted rows and settings. Never throws: a failed
-   * explain is logged in place of the plan.
+   * Logs the statement if its shape is new, and otherwise only notes that it ran. Skips one on the log's own table or for a
+   * request of the SQL Debug page. Explaining on `conn`, the statement's own connection, sees what the statement will: the
+   * transaction's snapshot, uncommitted rows and settings. Never throws: a failed explain is logged in place of the plan.
    */
   def offer(conn: Connection, sql: String, binds: Map[Int, Bind]): Unit =
-    // `add` admits a shape once, also when two threads meet it at the same time
-    if sql.contains(SqlDebugDao.TABLE) || !seenShapes.add(shapeKey(sql)) then return
+    if sql.contains(SqlDebugDao.TABLE) || RequestContext.isForSqlDebug.value then return
+
+    var isNew = false
+    // Admits a shape once, also when two threads meet it at the same time
+    val query = offeredByShape.computeIfAbsent(
+      shapeKey(sql),
+      _ =>
+        isNew = true
+        Offered(entryCount.incrementAndGet(), isWrite(sql)))
+    if !isNew then
+      query.lastRanAt = Instant.now
+      return
 
     try
       val (origin, caller) = SqlExplainer.origin(stack())
@@ -196,9 +222,8 @@ class SqlExplainer(engine: String) extends AutoCloseable:
             s"Could not explain: ${ex.getMessage}"
 
       val values = binds.view.mapValues(_.value).toMap
-      val number = entryCount.incrementAndGet()
-      queue.add(Some(entry(number, LocalDateTime.now, origin, caller, sql, values, plan)))
-      logger.debug(s"Explained query #$number")
+      queue.add(Some(entry(query.number, LocalDateTime.now, origin, caller, sql, values, plan)))
+      logger.debug(s"Explained query #${query.number}")
     catch case NonFatal(ex) => logger.warn(s"Could not add to the SQL explain log: ${ex.getMessage}")
 
   /** The stack of the calling thread, innermost frame first */

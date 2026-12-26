@@ -1,13 +1,30 @@
 /* The dev-only SQL Debug page: one card for each query in the SQL explain log */
-#sqlDebug {
+#sqlDebug, #sqlDebugQueries {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
   align-content: start;
+}
+
+#sqlDebug {
   width: 100%;
   max-width: var(--settings-page-max-width);
   margin: 0 auto;
   padding: var(--space-8) var(--space-6);
+}
+
+#sqlDebug :is(.controls, form) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+#sqlDebug [type="search"] {
+  flex: 1;
+}
+
+#sqlDebug article[hidden] {
+  display: none;
 }
 
 #sqlDebug article {
@@ -29,7 +46,7 @@
   font-size: var(--font-size-small);
 }
 
-#sqlDebug time {
+#sqlDebug .first-ran {
   margin-left: auto;
 }
 

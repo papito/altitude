@@ -1,5 +1,6 @@
 package altitude.core.models
 
+import java.time.Instant
 import java.time.LocalDateTime
 
 /**
@@ -17,3 +18,6 @@ case class SqlDebugEntry(
   extends BaseModel
   with NoId
   with NoDates
+
+/** An entry of the SQL explain log, with the last run of its query since the server started. The plan is of the first run. */
+case class SqlDebugQuery(entry: SqlDebugEntry, lastRanAt: Instant)

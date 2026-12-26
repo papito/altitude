@@ -57,6 +57,9 @@ object RequestContext:
   // The read statements the thread has run, which tests count; reset with the rest of the request context
   val readQueryCount: RequestVariable[Int] = new RequestVariable(0)
 
+  // Whether the request is the SQL Debug page's own, whose queries the SQL explain log leaves out
+  val isForSqlDebug: RequestVariable[Boolean] = new RequestVariable(false)
+
   def getConn: Connection = conn.value.getOrElse(throw RuntimeException("No connection in context"))
   def getAccount: User = account.value.getOrElse(throw RuntimeException("No account in context"))
   def getRepository: Repository = repository.value.getOrElse(throw RuntimeException("No repository in context"))
@@ -108,3 +111,4 @@ object RequestContext:
     sessionExpiresAt.value = None
     readQueryCount.value = 0
     shortcutKeys.value = None
+    isForSqlDebug.value = false

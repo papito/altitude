@@ -279,7 +279,11 @@ in the nav's Dev menu.
 - The thread that runs a query only explains it. Another thread saves the entry in its own transaction: the query's may
   be read-only or roll back, and on SQLite may hold the only write connection. Entries logged before the table exists
   wait in memory.
-- Statements on the table itself are not explained.
+- Statements on the table itself are not explained, nor are those of a request for the SQL Debug page
+  (`RequestContext.isForSqlDebug`), which would otherwise top the list at every load.
+- The table records only a query's first run. The time of its last run is kept in memory (`SqlExplainer.lastRuns`), which
+  saves a write on every repeat. Both start anew with the server.
+- The page lists the 150 queries that ran last, and can narrow the log by type and by time.
 - Most statements that bind no value are missing from the log: `BaseDao`'s raw helpers and ScalaSql's updates send them
   as plain statements, which are never explained.
 - PostgreSQL runs each new read one extra time (`EXPLAIN ANALYZE`). A write is explained without being run.

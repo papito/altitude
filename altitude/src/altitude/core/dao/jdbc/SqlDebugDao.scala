@@ -76,5 +76,11 @@ abstract class SqlDebugDao(override val config: Config) extends BaseDao[SqlDebug
         entry.plan))
     entry
 
-  override def newestFirst: List[SqlDebugEntry] =
-    manyBySqlQuery(s"SELECT * FROM $tableName ORDER BY ${C.NUMBER} DESC").map(makeModel)
+  override def byNumber(numbers: List[Int]): Map[Int, SqlDebugEntry] =
+    if numbers.isEmpty then return Map.empty
+
+    val placeholders = numbers.map(_ => "?").mkString(", ")
+    manyBySqlQuery(s"SELECT * FROM $tableName WHERE ${C.NUMBER} IN ($placeholders)", numbers)
+      .map(makeModel)
+      .map(entry => entry.number -> entry)
+      .toMap

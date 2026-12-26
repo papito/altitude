@@ -234,6 +234,10 @@ object Api:
       val NEW_PARENT_ID = "newParentId"
       val ROOT_FOLDER = "rootFolder"
 
+    object SqlDebug:
+      val KIND = "kind"
+      val MINUTES = "minutes"
+
     object Metadata:
       val FIELDS = "fields"
       val VALUE = "value"

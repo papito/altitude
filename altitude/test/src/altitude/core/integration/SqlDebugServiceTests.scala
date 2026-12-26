@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Level
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.sql.SQLException
+import java.time.Instant
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import org.scalatest.DoNotDiscover
@@ -17,6 +18,8 @@ import org.scalatest.time.Span
 import scala.util.Using
 
 import altitude.core.Altitude
+import altitude.core.RequestContext
+import altitude.core.models.SqlDebugEntry
 import altitude.core.service.SqlDebugService
 import altitude.core.service.backup.JsonCopy
 import altitude.core.transactions.SqlExplainer
@@ -44,13 +47,16 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
+  /** The saved entries that the log lists, in its order */
+  private def listed(log: SqlDebugService): List[SqlDebugEntry] = log.queries().value.map(_.entry)
+
   private def countOf(table: String): String = s"SELECT count(*) AS n FROM $table WHERE repository_id = ?"
 
   /** Counts the test Library's rows of the table, in a read transaction of the manager */
   private def count(manager: TransactionManager, table: String): Unit =
     manager.asReadOnly(query(countOf(table), testContext.repository.persistedId)): Unit
 
-  test("Each new query is saved with its origin, runnable form and plan, and listed newest first") {
+  test("Each new query is saved with its origin, runnable form and plan, and the latest is listed first") {
 
     /**
      * Setup:
@@ -69,7 +75,7 @@ import altitude.core.transactions.TransactionManager
         count(manager, "folder")
         log.stop()
 
-        val entries = log.entries.value
+        val entries = listed(log)
         entries.map(entry => (entry.number, entry.statement)) shouldBe List(2 -> countOf("folder"), 1 -> countOf("asset"))
         entries.map(_.runnable.value) shouldBe
           List("folder", "asset").map(countOf(_).replace("?", s"'${testContext.repository.persistedId}'"))
@@ -78,6 +84,47 @@ import altitude.core.transactions.TransactionManager
             entry.origin.value should startWith("IntegrationTestCore.scala:")
             entry.plan should not be empty
         }
+    }
+  }
+
+  test("The log lists the queries that ran last, and can be narrowed by type and time") {
+
+    /**
+     * Setup:
+     *
+     * A started log and three queries: a count of assets, a write and a count of folders. Then the count of assets runs again.
+     *
+     * Assertions:
+     *
+     * The count of assets comes first, as it ran last, and is listed once with the time of its second run. Reads and writes can
+     * be listed alone. A start time leaves out what has not run since, and a limit what ran longest ago.
+     *
+     * Edge cases:
+     *
+     * Type and time narrow the log together: no write has run since the start time.
+     */
+    withLog {
+      (log, manager) =>
+        val write = "UPDATE stats SET dim_val = dim_val + 1 WHERE repository_id = ?"
+        log.start()
+        count(manager, "asset")
+        manager.withTransaction(update(write, testContext.repository.persistedId))
+        count(manager, "folder")
+        val since = Instant.now
+        count(manager, "asset")
+        log.stop()
+
+        def statements(isWrite: Option[Boolean] = None, since: Option[Instant] = None, limit: Int = 10): List[String] =
+          log.queries(isWrite, since, limit).value.map(_.entry.statement)
+
+        statements() shouldBe List(countOf("asset"), countOf("folder"), write)
+        log.queries().value.head.lastRanAt should be >= since
+
+        statements(isWrite = Some(true)) shouldBe List(write)
+        statements(isWrite = Some(false)) shouldBe List(countOf("asset"), countOf("folder"))
+        statements(since = Some(since)) shouldBe List(countOf("asset"))
+        statements(isWrite = Some(true), since = Some(since)) shouldBe empty
+        statements(limit = 2) shouldBe List(countOf("asset"), countOf("folder"))
     }
   }
 
@@ -91,7 +138,7 @@ import altitude.core.transactions.TransactionManager
      *
      * Assertions:
      *
-     * The second log has no entries. With the log off there are none to show, and the table is gone.
+     * The table is empty after the second start. With the log off there are none to show, and the table is gone.
      *
      * Edge cases:
      *
@@ -102,17 +149,17 @@ import altitude.core.transactions.TransactionManager
         log.start()
         count(manager, "asset")
         log.stop()
-        log.entries.value.size shouldBe 1
+        listed(log).size shouldBe 1
     }
 
     withLog {
       (log, _) =>
         log.start()
-        log.entries.value shouldBe empty
+        testApp.txManager.asReadOnly(query("SELECT number FROM dev_sql_debug")) shouldBe empty
     }
 
     testApp.service.sqlDebug.start()
-    testApp.service.sqlDebug.entries shouldBe None
+    testApp.service.sqlDebug.queries() shouldBe None
     intercept[SQLException](testApp.txManager.asReadOnly(query("SELECT number FROM dev_sql_debug")))
 
     withLog((log, _) => log.stop())
@@ -133,10 +180,46 @@ import altitude.core.transactions.TransactionManager
       (log, manager) =>
         log.start()
         count(manager, "asset")
-        eventually(log.entries.value should not be empty)
+        eventually(listed(log) should not be empty)
         log.stop()
 
-        log.entries.value.map(_.statement) shouldBe List(countOf("asset"))
+        listed(log).map(_.statement) shouldBe List(countOf("asset"))
+    }
+  }
+
+  test("Queries that the SQL Debug page runs are not logged") {
+
+    /**
+     * Setup:
+     *
+     * A started log and two queries, a count of assets and a count of folders. Then the count of assets runs again and a write
+     * runs for the first time, both for a request of the SQL Debug page.
+     *
+     * Assertions:
+     *
+     * The count of folders still comes first, as the page's repeat does not count as a run, and the write is not listed.
+     *
+     * Edge cases:
+     *
+     * The write is logged once something other than the page runs it.
+     */
+    withLog {
+      (log, manager) =>
+        val write = "UPDATE stats SET dim_val = dim_val + 1 WHERE repository_id = ?"
+        def runWrite(): Unit = manager.withTransaction(update(write, testContext.repository.persistedId)): Unit
+
+        log.start()
+        count(manager, "asset")
+        count(manager, "folder")
+        RequestContext.isForSqlDebug.withValue(true) {
+          count(manager, "asset")
+          runWrite()
+        }
+        eventually(listed(log).map(_.statement) shouldBe List(countOf("folder"), countOf("asset")))
+
+        runWrite()
+        log.stop()
+        listed(log).map(_.statement) shouldBe List(write, countOf("folder"), countOf("asset"))
     }
   }
 
@@ -165,7 +248,7 @@ import altitude.core.transactions.TransactionManager
         }
 
         lines.count(_.level == Level.WARN) shouldBe 1
-        log.entries.value.map(_.statement) shouldBe List(countOf("folder"), "taken")
+        listed(log).map(_.statement) shouldBe List(countOf("folder"), "taken")
     }
   }
 

@@ -2647,3 +2647,13 @@ sentence as the label. For a customizable shortcut, Change shortcut shows the fu
   "Keeps selected frames and recycles the rest" · "Stacks all frames under the focused one" · "Recycles the focused Bundle and preserves marked frames" ·
   "Zooms the Loupe in" · "Zooms the Loupe out" ·
   "Moves focus in the Sequence rail"
+
+### SQL Debug
+
+In dev alone, for an Admin.
+
+- With the log off: "The SQL explain log is off. To turn it on, set `dev.sql_explain=true` in `application-dev.conf` and restart the server."
+- With nothing logged: "No queries yet. Use the app, then reload this page."
+- With a type or a time chosen that no query has, or a search that no query on the page matches: "No queries match."
+- Above the queries, where the list is full: "Showing the 150 queries that ran last"
+- On a query without a plan: "No plan"
