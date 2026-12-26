@@ -59,7 +59,7 @@ class CustomFieldActionController extends BaseController:
       fieldsSection(assetId)
     }
 
-  /** Takes every value that the asset has in the field */
+  /** Removes every value that the asset has in the field */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.delete(Urls.CustomField.valuesOfAsset.path)

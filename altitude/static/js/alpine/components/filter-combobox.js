@@ -233,7 +233,7 @@ export function filterCombobox() {
         /**
          * Requests the options of the typed text and shows them. `activate` (`first` or `last`) is
          * the option to make active on arrival, for the arrow that opened the listbox; `pick` chooses
-         * the first on arrival, for an Enter that came before them. A full field requests nothing.
+         * the likeliest on arrival, for an Enter that came before them. A full field requests nothing.
          */
         loadOptions({
             whenTypingPauses = false,
@@ -298,6 +298,12 @@ export function filterCombobox() {
         showOptions(html, { activate = null, pick = false, announce = true }) {
             const listboxEl = this.$refs.listbox
             const query = this.query()
+            if (this.submitsPicks) {
+                // An answer has replaced the chips since
+                this.chosen = this.chipEls().map(
+                    (chipEl) => carriedBy(chipEl).id,
+                )
+            }
             const words = typedWords(query)
 
             listboxEl.innerHTML = html
@@ -307,8 +313,8 @@ export function filterCombobox() {
                     return
                 }
 
-                // Scoped to this listbox: another combobox on the page may offer the same name. What an option carries can
-                // hold a space, which no element ID can
+                // Scoped to this listbox: another combobox on the page may offer the same name. By index, as
+                // an option's own ID can hold a space
                 optionEl.id = `${listboxEl.id}-${index}`
                 optionEl.setAttribute("aria-selected", "false")
                 markMatches(
@@ -428,8 +434,9 @@ export function filterCombobox() {
         },
 
         /**
-         * Enter never submits the panel; while options are on their way it requests them at once and
-         * picks the first. Escape is consumed, so the panel stays open.
+         * Enter picks the active option, and submits the form only in a field that takes any text, with none
+         * active. In the other fields, while options are on their way, it requests them at once and picks the
+         * likeliest. Escape is consumed, so the panel stays open.
          */
         onKeydown(event) {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {

@@ -321,8 +321,8 @@ that assets have. The routes (`CustomFieldActionController`) change the values o
 
 - A value that is not among the field's Presets is refused, even to an Admin, unless the caller passes `addsPresets`.
   Pass it only when the user asked for a new Preset. Otherwise a typo would become one.
-- `getValues` and `getFieldsOf` also answer for assets in Triage and in the Trash, so a route that a Guest can call has to refuse those
-  assets itself (`visibleOnly`).
+- `getValues` and `getFieldsOf` also answer for assets in Triage and in the Trash, so a route that a Guest can call has to
+  refuse those assets itself (`visibleOnly`).
 
 ### Which assets a change of values reaches
 

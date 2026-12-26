@@ -320,15 +320,17 @@ export const Const = {
         mergedPersonId: "data-app-merged-person-id",
         mergedIntoId: "data-app-merged-into-id",
         // The Fields section: on its root the routes that change a value and clear a field, and its status line; on a field its
-        // ID, its name and whether something typed is not saved; in it a button's value and why a value was refused
+        // ID, its name, its kind (what it is typed in or picked from) and whether something typed is not saved; in it a
+        // button's value and the parts that an answer replaces
         valueUrl: "data-app-value-url",
         valuesUrl: "data-app-values-url",
         customFieldsStatus: "data-app-custom-fields-status",
         customFieldId: "data-app-custom-field-id",
         customFieldName: "data-app-custom-field-name",
+        customFieldKind: "data-app-custom-field-kind",
         customFieldTyped: "data-app-custom-field-typed",
         customFieldValue: "data-app-custom-field-value",
-        customFieldRefusal: "data-app-custom-field-refusal",
+        customFieldPart: "data-app-custom-field-part",
         // The Detail panel's dimensions row, filled from the shown element's size
         detailDimensions: "data-app-detail-dimensions",
         // On the Asset detail fragment while the Detail panel is open (the grid lays out by it), and the asset the
@@ -340,8 +342,8 @@ export const Const = {
         // On the same host for a member, absent for a Guest: the account sees triaged items (`context.seesTriaged`)
         seesTriaged: "data-app-sees-triaged",
         // On a combobox field of the panel: its options' route and the form inputs sent with it, whether it takes
-        // several names, whether a pick submits its form in place of making a chip, and whether Enter then submits other text
-        // than an option too, the most it takes and the line shown at that limit
+        // several names, whether a pick submits its form in place of making a chip, whether Enter then also submits text that
+        // is no option, the most it takes and the line shown at that limit
         optionsUrl: "data-options-url",
         optionsParams: "data-options-params",
         multiple: "data-multiple",
@@ -493,8 +495,9 @@ export const Const = {
         // page can search again without it (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
         notFoundHeader: "App-Not-Found",
         // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
-        // count, the rows of cells. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on
-        // it for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)
+        // count, the rows of cells, a save in Asset detail's Fields. One that never answers (a dropped connection, a proxy)
+        // then fails, so nothing waits on it for good. Curation's writes count on it outlasting the server's write limit
+        // (`curation-writes.js`)
         requestTimeoutMs: 60_000,
     },
 

@@ -1,9 +1,13 @@
 /**
  * The Fields section of the Detail panel (`htmx/detail_panel_fields`), where each Custom field is a form of its own. A press
- * of a button, a pick in a combobox (which submits its form) and a submit save the field at once, one request at a time for
- * each. The answer is the whole section, of which the saved field alone is taken, so that what is typed in the others stays.
+ * of a button, a pick in a combobox (which submits its form) and a submit each save the field at once. The saves of one field
+ * take turns, in the order they were made, and its input can be typed in all the while.
  *
- * Typed text that is not saved is asked about before it would be lost (`beforeLeave`).
+ * Where the values of a field are chips, a submit takes the text out of the input, which is then free for the next one. A text
+ * that could not be saved is put back, or named in the snackbar where another has been typed by then.
+ *
+ * The answer is the whole section, of which the saved field alone is taken, and its parts replaced around the input. What is
+ * not saved is asked about before it would be lost (`beforeLeave`).
  */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
@@ -22,10 +26,13 @@ const STALE = [404, 409]
 // How long a leave waits for the saves on their way before it asks about them
 const SAVE_SETTLE_MS = 1000
 
+// The most of a text that a message quotes
+const MAX_QUOTED_LENGTH = 60
+
 /** `reload` reads the sections of the Detail panel again */
 export function createDetailFields({ reload }) {
-    // The saves on their way, by their field's element
-    const saves = new Map()
+    // The saves on their way or waiting for their turn, in the order they were made (`save`)
+    const saves = new Set()
     let isLeaving = false
 
     /** Binds the page-wide listeners once */
@@ -60,7 +67,7 @@ export function createDetailFields({ reload }) {
             }
         })
         window.addEventListener("beforeunload", (event) => {
-            if (hasTyped()) {
+            if (saves.size > 0 || typedEls().length > 0) {
                 event.preventDefault()
                 event.returnValue = ""
             }
@@ -74,11 +81,12 @@ export function createDetailFields({ reload }) {
         })
     }
 
-    /** Reset in any case, or the page would ask about a field that is out of sight as it is left */
+    /** What fails to be saved is told in the snackbar. Reset, as the page would ask about a field that is out of sight */
     function saveLeft() {
-        typedEls().forEach((fieldEl) =>
-            submit(fieldEl).then(() => fieldEl.reset()),
-        )
+        typedEls().forEach((fieldEl) => {
+            submit(fieldEl)
+            fieldEl.reset()
+        })
     }
 
     function isOpen() {
@@ -130,15 +138,38 @@ export function createDetailFields({ reload }) {
         return [...(sectionEl()?.querySelectorAll(FIELD) ?? [])].filter(isTyped)
     }
 
-    function hasTyped() {
-        return typedEls().length > 0
+    /** The texts of the asset on show that were sent, or are to be, and not answered yet */
+    function textsOnTheirWay() {
+        return [...saves].filter(
+            (save) =>
+                save.text !== null &&
+                !save.isDropped &&
+                save.assetId === assetIdOf(sectionEl()),
+        )
     }
 
-    /** The stylesheet shows the buttons of a field with something typed */
+    function hasUnsaved() {
+        return typedEls().length > 0 || textsOnTheirWay().length > 0
+    }
+
+    /** The stylesheet shows the buttons of a field with something typed. One that hides with the focus gives it to the input */
     function markTyped(fieldEl) {
         fieldEl.toggleAttribute(
             Const.attributes.customFieldTyped,
             isTyped(fieldEl),
+        )
+        const focusedEl = document.activeElement
+        if (fieldEl.contains(focusedEl) && !focusedEl.checkVisibility()) {
+            focusBack(inputOf(fieldEl), isLastPressByPointer(), {
+                preventScroll: true,
+            })
+        }
+    }
+
+    /** The part of the field that an answer replaces: `values`, `buttons`, `link` or `refusal` */
+    function partOf(fieldEl, name) {
+        return fieldEl.querySelector(
+            `[${Const.attributes.customFieldPart}="${name}"]`,
         )
     }
 
@@ -147,191 +178,253 @@ export function createDetailFields({ reload }) {
         markTyped(fieldEl)
     }
 
-    /** A second press clears the field */
+    /** A second press clears the field, as the field is when the press has its turn */
     function press(fieldEl, buttonEl) {
-        if (buttonEl.getAttribute("aria-pressed") === "true") {
-            clear(fieldEl)
-        } else {
-            put(
-                fieldEl,
-                buttonEl.getAttribute(Const.attributes.customFieldValue),
-            )
-        }
-    }
+        const value = buttonEl.getAttribute(Const.attributes.customFieldValue)
+        const wasPressed = buttonEl.getAttribute("aria-pressed") === "true"
+        const put = putOf(fieldEl, value)
+        const clear = clearOf(fieldEl)
 
-    function put(fieldEl, value, options) {
-        return save(
-            fieldEl,
-            (config) =>
-                http.put(
-                    urlOf(Const.attributes.valueUrl),
-                    { fieldId: idOf(fieldEl), value },
-                    config,
-                ),
-            options,
-        )
+        showRefusal(fieldEl, "")
+        save(fieldEl, (config, shownEl) => {
+            const nowEl = shownEl && buttonOf(shownEl, value)
+            const isPressed = nowEl
+                ? nowEl.getAttribute("aria-pressed") === "true"
+                : wasPressed
+            return isPressed ? clear(config) : put(config)
+        })
     }
 
     function remove(fieldEl, buttonEl) {
-        const value = buttonEl
-            .closest(`[${Const.attributes.optionId}]`)
-            .getAttribute(Const.attributes.optionId)
-
-        return save(fieldEl, (config) =>
-            http.delete(urlOf(Const.attributes.valueUrl), {
-                ...config,
-                params: { fieldId: idOf(fieldEl), value },
-            }),
-        )
+        const url = urlOf(Const.attributes.valueUrl)
+        const params = {
+            fieldId: idOf(fieldEl),
+            value: buttonEl
+                .closest(`[${Const.attributes.optionId}]`)
+                .getAttribute(Const.attributes.optionId),
+        }
+        save(fieldEl, (config) => http.delete(url, { ...config, params }))
     }
 
-    function clear(fieldEl, options) {
-        return save(
-            fieldEl,
-            (config) =>
-                http.delete(urlOf(Const.attributes.valuesUrl), {
-                    ...config,
-                    params: { fieldId: idOf(fieldEl) },
-                }),
-            options,
-        )
+    function putOf(fieldEl, value) {
+        const url = urlOf(Const.attributes.valueUrl)
+        const body = { fieldId: idOf(fieldEl), value }
+        return (config) => http.put(url, body, config)
+    }
+
+    function clearOf(fieldEl) {
+        const url = urlOf(Const.attributes.valuesUrl)
+        const params = { fieldId: idOf(fieldEl) }
+        return (config) => http.delete(url, { ...config, params })
     }
 
     function urlOf(attribute) {
         return sectionEl().getAttribute(attribute)
     }
 
-    /** Saves what is typed; a field emptied of its value is cleared. Resolves to whether that went well */
-    async function submit(fieldEl) {
-        if (!isTyped(fieldEl)) {
-            return true
+    /** Saves what is typed; a field emptied of its value is cleared */
+    function submit(fieldEl) {
+        if (!isTyped(fieldEl) || !fieldEl.reportValidity()) {
+            return
         }
-        if (!fieldEl.reportValidity()) {
-            return false
+        const text = inputOf(fieldEl).value
+        const isBlank = !text.trim()
+        showRefusal(fieldEl, "")
+        if (partOf(fieldEl, "values")) {
+            empty(fieldEl)
+            if (isBlank) {
+                return
+            }
         }
-        const inputEl = inputOf(fieldEl)
-        if (inputEl.value.trim()) {
-            return put(fieldEl, inputEl.value, { sendsTyped: true })
-        }
-        if (inputEl.defaultValue) {
-            return clear(fieldEl, { sendsTyped: true })
-        }
+        save(fieldEl, isBlank ? clearOf(fieldEl) : putOf(fieldEl, text), text)
+    }
+
+    function empty(fieldEl) {
         type(fieldEl, "")
-        return true
-    }
-
-    /** A press while a save of the field is on its way does nothing. Resolves to whether the save went well */
-    function save(fieldEl, request, { sendsTyped = false } = {}) {
-        if (!saves.has(fieldEl)) {
-            saves.set(
-                fieldEl,
-                send(fieldEl, request, sendsTyped).finally(() =>
-                    saves.delete(fieldEl),
-                ),
-            )
+        const inputEl = inputOf(fieldEl)
+        // The next day is typed from its first part again
+        if (inputEl.type === "date" && inputEl === document.activeElement) {
+            inputEl.blur()
+            inputEl.focus({ preventScroll: true })
         }
-        return saves.get(fieldEl)
     }
 
-    async function send(fieldEl, request, sendsTyped) {
-        const byPointer = isLastPressByPointer()
-        setBusy(fieldEl, true)
+    /**
+     * Has `request` sent once the field's earlier saves are answered. It is called with the HTTP client's config and the field
+     * as it is on show then, if it is. `text` is what was typed, for a submit alone.
+     */
+    function save(fieldEl, request, text = null) {
+        const made = {
+            assetId: assetIdOf(sectionEl()),
+            fieldId: idOf(fieldEl),
+            name: nameOf(fieldEl),
+            text,
+            // The user discarded it: it is not sent if it still waits, and a failure is not told
+            isDropped: false,
+        }
+        const earlier = [...saves].findLast(
+            ({ assetId, fieldId }) =>
+                assetId === made.assetId && fieldId === made.fieldId,
+        )
+        made.done = Promise.resolve(earlier?.done)
+            .then(() => send(made, request))
+            .finally(() => saves.delete(made))
+        saves.add(made)
+    }
 
+    async function send(made, request) {
+        if (made.isDropped) {
+            return
+        }
         try {
-            const { status, data } = await request({
+            const config = {
                 validateStatus: allowHttpStatuses(...STALE),
-            })
+                timeout: Const.http.requestTimeoutMs,
+            }
+            const { status, data } = await request(config, shownElOf(made))
             if (STALE.includes(status)) {
                 // A gate's 404, such as for a Library the account lost, is JSON
-                reportFailure(fieldEl, data?.error ?? data)
-                reload()
-                return false
+                reportFailure(made, data?.error ?? data)
+                if (shownElOf(made)) {
+                    reload()
+                }
+                return
             }
-            return showAnswer(fieldEl, data, { sendsTyped, byPointer })
+            showAnswer(made, data)
         } catch (error) {
-            reportFailure(fieldEl, getHttpErrorMessage(error))
-            return false
-        } finally {
-            setBusy(fieldEl, false)
+            reportFailure(made, getHttpErrorMessage(error))
         }
     }
 
-    /** What is typed meanwhile would be lost with the answer */
-    function setBusy(fieldEl, busy) {
-        fieldEl.setAttribute("aria-busy", String(busy))
-        const inputEl = inputOf(fieldEl)
-        if (inputEl) {
-            inputEl.readOnly = busy
+    /** The field on show that the save is of: none once Asset detail closed or shows another asset */
+    function shownElOf({ assetId, fieldId }) {
+        return isOpen() && assetIdOf(sectionEl()) === assetId
+            ? fieldElOf(fieldId)
+            : null
+    }
+
+    function reportFailure(made, reason) {
+        if (made.isDropped) {
+            return
         }
+        const isKept = made.text === null || putBack(made)
+        const what = isKept ? "" : `“${quoted(made.text)}” in `
+        showErrorSnackBar(`Could not save ${what}“${made.name}”: ${reason}`)
     }
 
-    function reportFailure(fieldEl, reason) {
-        showErrorSnackBar(`Could not save “${nameOf(fieldEl)}”: ${reason}`)
+    function quoted(text) {
+        return text.length > MAX_QUOTED_LENGTH
+            ? `${text.slice(0, MAX_QUOTED_LENGTH)}…`
+            : text
     }
 
-    /** Puts the answered field in the shown one's place, and answers whether the value was taken */
-    function showAnswer(fieldEl, html, { sendsTyped, byPointer }) {
+    /** Answers whether the input has the text that was not saved: it is put back unless another is typed by now */
+    function putBack(made) {
+        const fieldEl = shownElOf(made)
+        if (fieldEl && partOf(fieldEl, "values") && !isTyped(fieldEl)) {
+            type(fieldEl, made.text)
+        }
+        return Boolean(fieldEl) && inputOf(fieldEl)?.value === made.text
+    }
+
+    /** Takes the answered field over into the one on show */
+    function showAnswer(made, html) {
         const answerEl = new DOMParser()
             .parseFromString(html, "text/html")
             .getElementById(SECTION_ID)
-        const newEl = answerEl && fieldElOf(idOf(fieldEl), answerEl)
-        const refusal = newEl?.querySelector(
-            `[${Const.attributes.customFieldRefusal}]`,
-        )?.textContent
+        const newEl = answerEl && fieldElOf(made.fieldId, answerEl)
+        const refusal = newEl ? partOf(newEl, "refusal").textContent : ""
+        const isAtField =
+            refusal &&
+            !made.isDropped &&
+            (made.text === null ? Boolean(shownElOf(made)) : putBack(made))
+        if (refusal && !isAtField) {
+            reportFailure(made, refusal)
+        }
 
-        const shownEl =
-            isOpen() && assetIdOf(answerEl) === assetIdOf(sectionEl())
-                ? fieldElOf(idOf(fieldEl))
-                : null
+        const shownEl = shownElOf(made)
         if (!shownEl) {
-            if (refusal) {
-                reportFailure(fieldEl, refusal)
-            }
-            return !refusal
+            return
         }
-        if (!newEl) {
+        const kind = Const.attributes.customFieldKind
+        if (newEl?.getAttribute(kind) !== shownEl.getAttribute(kind)) {
+            // The field's switches or Presets were changed elsewhere
             reload()
-            return true
+            return
         }
 
-        const typed = inputOf(shownEl)?.value
-        const keepsTyped = isTyped(shownEl) && (refusal || !sendsTyped)
+        replaceParts(shownEl, newEl)
+        settleInput(shownEl, newEl, refusal ? null : made.text)
+        if (isAtField) {
+            showRefusal(shownEl, refusal)
+        }
+        if (!refusal || isAtField) {
+            sectionEl().querySelector(
+                `[${Const.attributes.customFieldsStatus}]`,
+            ).textContent = refusal || `Saved “${made.name}”`
+        }
+    }
+
+    function replaceParts(shownEl, newEl) {
         const focusedEl = shownEl.contains(document.activeElement)
             ? document.activeElement
             : null
-        shownEl.replaceWith(document.adoptNode(newEl))
-        if (keepsTyped) {
-            type(newEl, typed)
+        for (const name of ["values", "buttons", "link"]) {
+            const newPartEl = partOf(newEl, name)
+            if (newPartEl) {
+                partOf(shownEl, name).replaceChildren(...newPartEl.childNodes)
+            }
         }
-        if (focusedEl) {
-            focusBack(sameControlIn(newEl, focusedEl), byPointer, {
-                preventScroll: true,
-            })
+        if (focusedEl && !focusedEl.isConnected) {
+            const value = focusedEl.getAttribute(
+                Const.attributes.customFieldValue,
+            )
+            focusBack(
+                buttonOf(shownEl, value) ?? inputOf(shownEl),
+                isLastPressByPointer(),
+                { preventScroll: true },
+            )
         }
-        sectionEl().querySelector(
-            `[${Const.attributes.customFieldsStatus}]`,
-        ).textContent = refusal ? "" : `Saved “${nameOf(newEl)}”`
-        return !refusal
     }
 
-    /** The button of the same value, or the input, also for what has gone from the field, as the remove button of a value */
-    function sameControlIn(fieldEl, focusedEl) {
+    /** `saved` is the text that the save stored, which the input shows as the server reads it unless more is typed by now */
+    function settleInput(shownEl, newEl, saved) {
+        const inputEl = inputOf(shownEl)
+        if (!inputEl) {
+            return
+        }
+        const { defaultValue, placeholder } = inputOf(newEl)
+        const isAsSaved = !partOf(shownEl, "values") && inputEl.value === saved
+        if (inputEl.defaultValue !== defaultValue) {
+            inputEl.defaultValue = defaultValue
+        }
+        if (isAsSaved && inputEl.value !== defaultValue) {
+            inputEl.value = defaultValue
+        }
+        inputEl.placeholder = placeholder
+        markTyped(shownEl)
+    }
+
+    function showRefusal(fieldEl, reason) {
+        partOf(fieldEl, "refusal").textContent = reason
+        const inputEl = inputOf(fieldEl)
+        if (reason) {
+            inputEl?.setAttribute("aria-invalid", "true")
+        } else {
+            inputEl?.removeAttribute("aria-invalid")
+        }
+    }
+
+    function buttonOf(fieldEl, value) {
         const attribute = Const.attributes.customFieldValue
-        const buttonEls = [...fieldEl.querySelectorAll(`[${attribute}]`)]
-        return (
-            buttonEls.find(
-                (el) =>
-                    el.getAttribute(attribute) ===
-                    focusedEl.getAttribute(attribute),
-            ) ??
-            inputOf(fieldEl) ??
-            buttonEls[0]
+        return [...fieldEl.querySelectorAll(`[${attribute}]`)].find(
+            (el) => el.getAttribute(attribute) === value,
         )
     }
 
     /**
-     * Asked before the asset or the Detail panel leaves the screen: resolves true to go on. With text typed and not saved the
-     * warning asks. A leave asked while another is being asked about stays.
+     * Asked before the asset or the Detail panel leaves the screen: resolves true to go on. The warning asks about a text that
+     * is typed and not saved, or not answered within a moment. A second leave meanwhile resolves false.
      */
     async function beforeLeave() {
         if (isLeaving) {
@@ -346,37 +439,45 @@ export function createDetailFields({ reload }) {
     }
 
     async function decideLeave() {
-        if (hasTyped() && saves.size > 0) {
-            await Promise.race([
-                Promise.all(saves.values()),
-                new Promise((resolve) => setTimeout(resolve, SAVE_SETTLE_MS)),
-            ])
-        }
-        const fieldEls = typedEls()
-        if (fieldEls.length === 0) {
+        await Promise.race([
+            answered(),
+            new Promise((resolve) => setTimeout(resolve, SAVE_SETTLE_MS)),
+        ])
+        if (!hasUnsaved()) {
             return true
         }
 
-        const where =
-            fieldEls.length === 1
-                ? `“${nameOf(fieldEls[0])}”`
-                : `${fieldEls.length} fields`
-        const choice = await askToLeave({
-            message: `Save what you typed in ${where}?`,
-        })
+        const choice = await askToLeave({ message: question() })
+        // An answer that came while it asked may have put a text back, or read the section again
         if (choice === LeaveChoice.discard) {
-            fieldEls.forEach((fieldEl) => fieldEl.reset())
+            textsOnTheirWay().forEach((made) => (made.isDropped = true))
+            typedEls().forEach((fieldEl) => fieldEl.reset())
             return true
         }
         if (choice !== LeaveChoice.save) {
             return false
         }
-        const areSaved = await Promise.all(fieldEls.map(submit))
-        if (areSaved.every(Boolean)) {
+        typedEls().forEach(submit)
+        await answered()
+        if (!hasUnsaved()) {
             return true
         }
         sectionEl()?.querySelector("[aria-invalid]")?.focus()
         return false
+    }
+
+    function answered() {
+        return Promise.all(textsOnTheirWay().map((made) => made.done))
+    }
+
+    function question() {
+        const names = new Set([
+            ...typedEls().map(nameOf),
+            ...textsOnTheirWay().map((made) => made.name),
+        ])
+        const where =
+            names.size === 1 ? `“${[...names][0]}”` : `${names.size} fields`
+        return `Save what you typed in ${where}?`
     }
 
     /** Called before the sections of the same asset are read in again: the function it returns puts what is typed back */
@@ -395,5 +496,5 @@ export function createDetailFields({ reload }) {
             })
     }
 
-    return { start, beforeLeave, hasTyped, keepTyped }
+    return { start, beforeLeave, hasUnsaved, keepTyped }
 }

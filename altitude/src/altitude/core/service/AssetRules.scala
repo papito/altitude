@@ -31,7 +31,10 @@ object AssetRules:
   /** Whether the account is offered to change the asset's Stack, which [[requireStack]] then checks for every asset of it */
   def mayStack(asset: Asset): Boolean = RequestContext.permissions.value.mayStack(asset, accountId)
 
-  /** Whether the account is offered to change the asset's Faces and its values in Custom fields, which nobody is in the Trash */
+  /**
+   * Whether the account is offered to change the asset's Faces and its values in Custom fields. Nobody is for an asset in the
+   * Trash
+   */
   def mayEditMetadata(asset: Asset): Boolean = !asset.isRecycled && RequestContext.holds(Permission.EditMetadata)
 
   /**

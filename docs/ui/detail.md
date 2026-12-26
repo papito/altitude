@@ -175,11 +175,16 @@ are. It never makes a Preset, and has no Undo.
 - A boolean field, and a number field of one value with one to five Presets, are buttons (`AssetField.buttons`). A field
   with Presets, and a keyword field, are a filter combobox whose pick submits the form (**The filter combobox**,
   `docs/ui/search-panel.md`). The rest are inputs.
-- A date, number, URL or text field of one value without Presets has it in its input, and emptied it is cleared. In the
-  others the values are chips and the input is empty. So in every one, `value` other than `defaultValue` means typed and
-  not saved.
-- A save answers the whole section. Only the saved field's form is taken from it, so what is typed in the others stays.
-  A refused value is a 200 with the reason at its field. A 404 or a 409 means that the section is stale: it is read again,
+- A date, number, URL or text field of one value without Presets has its value in its input, and saving the input
+  empty clears the field. In the others the values are chips and the input is empty. So in every input, a `value` that
+  differs from `defaultValue` is typed and not saved.
+- **The saves of one field take turns**, each with the text of its own submit, and the input can be typed in all the while.
+  Where the values are chips, a submit takes the text out of the input, so that the next one can follow at once. If it
+  fails or is refused, the text is put back, or named in the snackbar where another has been typed by then.
+- **An answer never replaces an input**, which may be in use. It is the whole section, and only the saved field's parts
+  are taken from it (`data-app-custom-field-part`): its chips or buttons, its link and why its value was refused. A new
+  thing that an answer can change is such a part, there even while it is empty.
+- A refused value is a 200 with the reason at its field. A 404 or a 409 means that the section is stale: it is read again,
   and what is typed is put back (`keepTyped`).
 - A URL is a link by `FieldValue.href` alone, the address as the server validated it, never by the text that was typed.
 
@@ -269,16 +274,17 @@ Alpine's reactive object.
 ### The warning
 
 Both panels ask with one dialog (`js/search-results/leave-dialog.js`), each in its own words: the Edit panel with changes
-held, or a save that is not answered within a second, and the Detail panel with something typed in the Fields and not
-saved. Closing Asset detail and stepping ask first, and so does closing the panel that holds it. Escape asks about changes
-held.
+held, or a save that is not answered within a second, and the Detail panel with a text in the Fields that is not
+saved, or not answered within a second. Closing Asset detail and stepping ask first, and so does closing the panel with the
+unsaved changes. Escape asks about changes held.
 
-- `js/search-results/detail-leave.js` asks one panel after the other, and stays at the first that says so. Its guard holds
-  Asset detail's close (`setCloseGuard`, `js/common/modal.js`). Back has changed the URL by then, so where the user stays
-  its entry is pushed again.
-- In the Fields, Save stays on the asset if a value is refused, with the focus at the reason.
+- `js/search-results/detail-leave.js` asks one panel after the other, and stays on the asset as soon as one answers false.
+  Its guard holds Asset detail's close (`setCloseGuard`, `js/common/modal.js`). Back has changed the URL by then, so where
+  the user stays its entry is pushed again.
+- In the Fields, Save waits for every text to be answered, and stays on the asset if one is not saved, with the focus at a
+  refused one. Discard also drops the texts that wait for their turn. One that the server has by then may still be stored.
 - Another dialog that opens in Asset detail's place, as Curation does from the Details, asks nothing. The changes held are
-  then saved as by Done, and what is typed as by Enter.
+  then saved as Done would, and what is typed as a submit of its field would.
 - Leaving the page has the browser ask, also for a save of another asset still on its way. Nothing is saved as the page
   goes.
 - It is a native modal `<dialog>` inside the fragment, since a dialog in another host would replace Asset detail rather than

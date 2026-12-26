@@ -117,7 +117,11 @@
     background: hsl(from var(--theme-neutral-4) h s l / 0.08);
 }
 
-#detailPanelFields .field:has(.error) .box {
+#detailPanelFields .error:empty {
+    display: none;
+}
+
+#detailPanelFields .field:has(.error:not(:empty)) .box {
     border-color: var(--error-color);
 }
 
@@ -128,7 +132,7 @@
     gap: var(--space-3);
 }
 
-/* A small button takes its variant's fill away */
+/* `.small` removes the variant's fill */
 #detailPanelFields .typed-only .primary {
     --button-fill: var(--theme-accent);
 }

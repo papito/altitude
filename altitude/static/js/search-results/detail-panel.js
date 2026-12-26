@@ -692,7 +692,7 @@ export function createDetailPanel({ context, detailUrl }) {
         toggle,
         toggleHighlights,
         beforeLeave: fields.beforeLeave,
-        hasUnsaved: fields.hasTyped,
+        hasUnsaved: fields.hasUnsaved,
         dockSide: () => dock.side(),
         isOpen: () => state.panelOpen,
         /** Calls `listener` after the panel's side changes and after it opens or closes */

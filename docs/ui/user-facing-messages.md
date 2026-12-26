@@ -2095,7 +2095,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 ### Custom fields in the Detail panel
 
 **Refused, under the field; nothing changes, and what was typed stays:**
-- Keyword: Use no more than 250 characters · Remove tabs, line breaks, or other control characters.
+- Keyword: Use no more than 250 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter
+  value.
 - Text: Use no more than 10000 characters · Remove control characters.
 - Date: Enter a date, such as 2024-06-01
 - Number: Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits
@@ -2108,7 +2109,9 @@ are chosen or there are none.
 
 **Status**, for screen readers alone: "Saved “{field}”"
 
-**Snackbar:** "Could not save “{field}”: {error}". Where the asset went to the Trash or the field was deleted since the panel
+**Snackbar:** "Could not save “{field}”: {error}", or "Could not save “{text}” in “{field}”: {error}" where another text has
+been typed by then or the asset is no longer on show. A long text is cut to 60 characters and "…". A refusal above comes this
+way too where the field cannot show it. Where the asset went to the Trash or the field was deleted since the panel
 was read, the panel is read again, and the reason is one of these:
 - The fields of an asset in the trash cannot be changed
 - Custom field no longer available.

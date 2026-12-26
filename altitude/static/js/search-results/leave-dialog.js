@@ -1,8 +1,8 @@
 /**
  * Asset detail's warning of what is not saved, in the words of the panel that asks. It is a native modal `<dialog>` inside
  * the fragment, so it stacks over Asset detail rather than replacing it as another dialog host would, and the browser keeps
- * focus in it. Save takes the initial focus as the safe answer; Escape is Keep editing. A press that was not made for it, as the second
- * click of the double click that asked to leave, discards nothing (`common/stray-press.js`).
+ * focus in it. Save takes the initial focus as the safe answer; Escape is Keep editing. A press that was not made for it, as
+ * the second click of the double click that asked to leave, discards nothing (`common/stray-press.js`).
  */
 import { isStrayPress } from "../common/stray-press.js"
 import { Const } from "../constants.js"
