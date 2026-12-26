@@ -31,10 +31,8 @@ class AssetController extends BaseController:
       // A move out of the trash leaves an asset whose content is live again, as a restore does, and any move the External ones. It
       // names both, so the page follows up the others alone, which need not have a cell in its grid
       val result = App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId)
-      restoreResponse(
-        result.fromTrash,
-        Api.Field.Asset.MOVED -> result.moved.size,
-        Api.Field.Asset.EXTERNAL -> result.external.toSeq)
+      val more = ujson.Obj(Api.Field.Asset.MOVED -> result.moved.size, Api.Field.Asset.EXTERNAL -> result.external.toSeq)
+      restoreResponse(result.fromTrash, withUndo(more, result.change))
     }
 
   // A selection is sorted out of Triage as it is sent, with no confirmation. An ID that names no live triaged asset of the
@@ -48,7 +46,8 @@ class AssetController extends BaseController:
       val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
       logger.trace(s"Sorting assets ${assetIdSet.mkString(", ")} out of Triage")
 
-      jsonResponse(ujson.Obj(Api.Field.Asset.SORTED -> App.altitude.service.triage.sortAssets(assetIdSet)))
+      val change = App.altitude.service.triage.sortAssets(assetIdSet)
+      jsonResponse(withUndo(ujson.Obj(Api.Field.Asset.SORTED -> change.numOfAssets), change))
     }
 
   @requireLogin()
@@ -60,7 +59,9 @@ class AssetController extends BaseController:
       logger.trace(s"Recycling assets ${assetIdSet.mkString(", ")}")
 
       val result = App.altitude.service.library.recycleAssets(assetIdSet)
-      jsonResponse(ujson.Obj(Api.Field.Asset.RECYCLED -> result.recycled.size, Api.Field.Asset.EXTERNAL -> result.external.toSeq))
+      val answer =
+        ujson.Obj(Api.Field.Asset.RECYCLED -> result.recycled.size, Api.Field.Asset.EXTERNAL -> result.external.toSeq)
+      jsonResponse(withUndo(answer, result.change))
     }
 
   // For API clients, as the purge below is: the page confirms a restore of picked assets first, whose dialog submits to

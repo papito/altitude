@@ -5,14 +5,13 @@
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { http } from "../http/client.js"
-import { buildAssetCountEl, setAssetCount } from "./asset-count.js"
+import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import {
     buildContextMenuCtrl,
     buildModalTriggerCtrl,
     buildNoMenuCell,
 } from "./context-menu-markup.js"
-import { focusBack, keepFocusWithin } from "./focus.js"
-import { isDialogOpenedByPointer } from "./modal.js"
+import { keepFocusWithin } from "./focus.js"
 import { showErrorSnackBar } from "./snackbar.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
@@ -44,8 +43,9 @@ export async function reloadAlbumList(repoId) {
 let _countsSeq = 0
 
 /**
- * Patches the counts in place, so focus and open menus are untouched. Skipped under another explorer
- * tab, whose switch back renders fresh counts; stands down for a full reload started meanwhile.
+ * Patches the counts in place, so focus and open menus are untouched. A list that differs in more than its
+ * counts is rendered in full. Skipped under another explorer tab, whose switch back renders fresh counts;
+ * stands down for a full reload started meanwhile.
  */
 export async function refreshAlbumCounts(repoId) {
     if (!document.getElementById("albumList")) return
@@ -60,7 +60,10 @@ export async function refreshAlbumCounts(repoId) {
         const container = document.getElementById("albumList")
         if (!container) return
 
-        if (!_patchAssetCounts(response.data)) {
+        if (
+            shapeOf(response.data) !== _renderedShape ||
+            !_patchAssetCounts(response.data)
+        ) {
             _render(response.data, repoId)
         }
     } catch (error) {
@@ -79,34 +82,23 @@ export function setViewedAlbum(albumId) {
     _applyViewedAlbum()
 }
 
-/**
- * For a rebuild a dialog triggered: adding the first album hides the empty-state button that opened
- * the dialog, and deleting the last hides the top button its dialog returns focus to.
- */
-export function focusAddAlbumControlIfFocusLost() {
-    // A control hidden after it took focus can keep it for a while; that counts as lost too
-    const active = document.activeElement
-    if (active && active !== document.body && !active.closest("[hidden]")) {
-        return
-    }
-
-    focusBack(
-        document.querySelector(
-            "#albumActions:not([hidden]) button, #noAlbums:not([hidden]) button",
-        ),
-        isDialogOpenedByPointer(),
-    )
-}
-
 // ─── rendering ──────────────────────────────────────────────────────────────
+
+// What the rendered list was rendered from, counts aside (`shapeOf`)
+let _renderedShape = null
 
 function _render(albums, repoId) {
     const container = document.getElementById("albumList")
     if (!container) return
 
+    _renderedShape = shapeOf(albums)
+
     // Snapshot focus only now, immediately before the DOM is replaced: a dialog may have returned
-    // it to a menu control while the fetch was in flight
-    const refocus = keepFocusWithin(container)
+    // it to a menu or an add control while the fetch was in flight
+    const refocus = keepFocusWithin(container, [
+        document.getElementById("albumActions"),
+        document.getElementById("noAlbums"),
+    ])
 
     container.replaceChildren(
         ...albums.map((album) => _buildAlbumRow(album, repoId)),
@@ -169,10 +161,7 @@ function _showAddControl(isEmpty) {
     document.getElementById("noAlbums").hidden = !isEmpty
 }
 
-/**
- * False as soon as an album has no row, for a full render. Rows with no album in the JSON are left
- * alone, since album operations always reload the whole list.
- */
+/** False as soon as an album has no row, as when the reopened tab has not rendered yet */
 function _patchAssetCounts(albums) {
     return albums.every((album) => {
         const el = document.getElementById(`album-count-${album.id}`)

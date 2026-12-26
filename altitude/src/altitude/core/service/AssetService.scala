@@ -44,6 +44,8 @@ import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.makeImageThumbnail
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
+import altitude.core.util.StackRule
+import altitude.core.util.StackRule.Place
 import altitude.core.util.Util
 
 class AssetService(val app: Altitude) extends BaseService[Asset]:
@@ -63,6 +65,17 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String]): Int =
     txManager.withTransaction {
       dao.moveTo(assetIds, folderId, leavingStack)
+    }
+
+  /**
+   * Puts the live assets of `back` where their models have them, for an Undo (`AssetDao.putBack`). Each is hidden by the primary
+   * it names only if that primary is beside it there. Where one of them hides assets that stay behind, the next of those becomes
+   * the primary. `staying` has the locked live assets that do not go back. Each row is written once.
+   */
+  def putBack(back: List[Asset], staying: List[Asset]): Unit =
+    txManager.withTransaction {
+      dao.putBack(StackRule.unstacked(back, StackRule.returning(back, staying, Place.of))): Unit
+      dao.setStackPrimaries(StackRule.settle(back, staying, asset => Some(Place.of(asset))).pointers): Unit
     }
 
   /** Which of these contents a live asset holds (`asset_01` allows one each), read in one statement whatever their number */
@@ -521,7 +534,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.shareLockLive(assetIds)
     }
 
-  /** Whether any of the assets is out of the trash and sorted (`AssetDao.anySorted`) */
+  def shareLockRemaining(assetIds: Set[String]): Unit =
+    txManager.withTransaction {
+      dao.shareLockRemaining(assetIds)
+    }
+
+  /** Whether any of the assets is sorted (`AssetDao.anySorted`) */
   def anySorted(assetIds: Set[String]): Boolean =
     txManager.asReadOnly {
       dao.anySorted(assetIds)

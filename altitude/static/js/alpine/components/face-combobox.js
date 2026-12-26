@@ -8,6 +8,7 @@
  */
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
+import { numberOfAssets } from "../../common/asset-count.js"
 import { focusBack, isLastPressByPointer } from "../../common/focus.js"
 import { nameKey, partialMatchKey } from "../../common/name-key.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
@@ -86,10 +87,6 @@ export function clearSelectedFaceRow() {
     focusBack(rowEl, isChanging && changedByPointer, { preventScroll: true })
     rowEl.click()
     return true
-}
-
-function assetCountText(count) {
-    return `${count} ${count === 1 ? "asset" : "assets"}`
 }
 
 export function faceCombobox() {
@@ -200,7 +197,7 @@ export function faceCombobox() {
         get createLabel() {
             const { assetCount } = this.rowPerson
             return this.wholePerson
-                ? `Rename to “${this.createName}” (${assetCountText(assetCount)})`
+                ? `Rename to “${this.createName}” (${numberOfAssets(assetCount)})`
                 : `Use “${this.createName}” for this face only`
         },
 
@@ -212,7 +209,7 @@ export function faceCombobox() {
 
             const { name, assetCount } = this.rowPerson
             return this.mergesInto(option)
-                ? `· merge ${name} (${assetCountText(assetCount)})`
+                ? `· merge ${name} (${numberOfAssets(assetCount)})`
                 : "· this face"
         },
 

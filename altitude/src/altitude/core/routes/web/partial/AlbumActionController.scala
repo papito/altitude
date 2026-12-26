@@ -10,6 +10,7 @@ import altitude.core.DataScrubber
 import altitude.core.Urls
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Album
+import altitude.core.models.LibraryChange
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
@@ -133,10 +134,8 @@ class AlbumActionController extends BaseController:
     ) {
       val ids = selectionIds(json, C.Msg.Err.ASSET_SELECTION_REQUIRED)
       chosenAlbum(json, Api.Field.Album.ALBUM_ID) match
-        case Some(album) => addedResponse(album, albums.addAssets(album.persistedId, ids), created = false)
-        case None =>
-          val (album, added) = albums.addAssetsToNewAlbum(newAlbumName(json), ids)
-          addedResponse(album, added, created = true)
+        case Some(album) => addedResponse(albums.addAssets(album.persistedId, ids))
+        case None => addedResponse(albums.addAssetsToNewAlbum(newAlbumName(json), ids))
     }
 
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
@@ -148,10 +147,8 @@ class AlbumActionController extends BaseController:
       refusedAt = Some(Api.Field.TARGET_ID)
     ) {
       chosenAlbum(json, Api.Field.TARGET_ID) match
-        case Some(album) => addedResponse(album, albums.addMatching(album.persistedId, query, description), created = false)
-        case None =>
-          val (album, added) = albums.addMatchingToNewAlbum(newAlbumName(json), query, description)
-          addedResponse(album, added, created = true)
+        case Some(album) => addedResponse(albums.addMatching(album.persistedId, query, description))
+        case None => addedResponse(albums.addMatchingToNewAlbum(newAlbumName(json), query, description))
     }
 
   /** The album `field` names; none when it names none, which asks for a new one */
@@ -166,21 +163,20 @@ class AlbumActionController extends BaseController:
     nameValidator.validate(json)
     json(Api.Field.Album.NAME).str
 
-  private def addedResponse(album: Album, added: Int, created: Boolean): Response[String] =
-    dialogSuccessResponse(
-      ujson.Obj(
-        Api.Field.Album.ALBUM_ID -> album.persistedId,
-        Api.Field.Album.NAME -> album.name,
-        "added" -> added,
-        "created" -> created))
+  private def addedResponse(change: LibraryChange.AddToAlbum): Response[String] =
+    val detail = ujson.Obj(
+      Api.Field.Album.ALBUM_ID -> change.album.persistedId,
+      Api.Field.Album.NAME -> change.album.name,
+      "added" -> change.assetIds.size,
+      "created" -> change.isNew)
+    dialogSuccessResponse(withUndo(detail, change))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(Urls.Album.delete.path)
   def htmxDeleteAlbum(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
-      App.altitude.service.album.deleteById(id)
-      cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.album.delete(id)))
     }
 
   initialize()

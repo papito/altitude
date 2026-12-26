@@ -7,8 +7,6 @@ trait AlbumDao extends MembershipDao[Album]:
   /** By name, with asset counts */
   def getAll: List[Album]
 
-  def removeAssets(albumId: String, assetIds: Set[String]): Int
-
   def removeAssetsFromAllAlbums(assetIds: Set[String]): Int
 
   def getAssetIds(albumId: String): Set[String]

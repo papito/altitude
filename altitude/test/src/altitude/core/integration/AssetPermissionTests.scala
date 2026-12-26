@@ -103,7 +103,8 @@ import altitude.core.util.SearchQuery
      * Edge cases:
      *
      * A refused asset fails the whole restore: the assets sent with it stay in the trash. Moving an asset out of the trash into a
-     * folder restores it, and holding Organize alone is refused it.
+     * folder restores it, and holding Organize alone is refused it. So is the Undo of that move, which puts the asset back in the
+     * trash.
      */
     val sorted = mine(isTriaged = false)
     val triaged = mine(isTriaged = true)
@@ -123,6 +124,13 @@ import altitude.core.util.SearchQuery
     as(Permission.CurateAll)(testApp.service.library.restoreRecycledAssets(ids(othersTriaged))).restored shouldBe
       ids(othersTriaged)
     recycledIds shouldBe empty
+
+    testApp.service.library.recycleAssets(ids(sorted))
+    val move = testApp.service.library.moveAssetsToFolder(ids(sorted), testApp.service.folder.add("Trip").persistedId).change
+    an[ForbiddenException] should be thrownBy as(Permission.Organize)(testApp.service.library.undoMove(move))
+    recycledIds shouldBe empty
+    as(Permission.Organize, Permission.Recycle)(testApp.service.library.undoMove(move))._1 shouldBe ids(sorted)
+    recycledIds shouldBe ids(sorted)
   }
 
   test("A forbidden asset blocks recycling or restoring a whole search and leaves all assets unchanged") {
@@ -158,7 +166,7 @@ import altitude.core.util.SearchQuery
     }
 
     refused(library.recycleMatching(browse(), None))
-    as(Permission.Recycle)(library.recycleMatching(browse(ids(triaged)), None)) shouldBe BatchCounts(taken = 1)
+    as(Permission.Recycle)(library.recycleMatching(browse(ids(triaged)), None)).counts shouldBe BatchCounts(taken = 1)
     library.recycleAssets(ids(triaged))
 
     refused(library.restoreMatching(trash(), None))
@@ -205,11 +213,12 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * Without Recycle, deleting the folder that holds the asset is refused (`ForbiddenException`) and leaves the folder and the
-     * asset as they were; with Recycle it recycles both.
+     * asset as they were; with Recycle it recycles both. The Undo of that delete is refused without Recycle, and leaves both in
+     * the Trash; with it, both are back.
      *
      * Edge cases:
      *
-     * The empty folder is deleted without Recycle: there is nothing in it to recycle.
+     * The empty folder is deleted without Recycle, and its delete undone: there is nothing in it to recycle or restore.
      */
     val folder = testApp.service.folder.add("Full")
     val emptyFolder = testApp.service.folder.add("Empty")
@@ -217,14 +226,21 @@ import altitude.core.util.SearchQuery
 
     an[ForbiddenException] should be thrownBy as(Permission.Organize)(
       testApp.service.library.deleteFolderById(folder.persistedId))
-    testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe false
+    def isRecycled(folder: Folder): Boolean = testApp.service.folder.getById(folder.persistedId).isRecycled
+    isRecycled(folder) shouldBe false
     recycledIds shouldBe empty
 
-    as(Permission.Organize)(testApp.service.library.deleteFolderById(emptyFolder.persistedId))
-    testApp.service.folder.getById(emptyFolder.persistedId).isRecycled shouldBe true
+    val ofEmpty = as(Permission.Organize)(testApp.service.library.deleteFolderById(emptyFolder.persistedId))
+    isRecycled(emptyFolder) shouldBe true
+    as(Permission.Organize)(testApp.service.library.undoFolderDelete(ofEmpty)) shouldBe (Set.empty, true)
+    isRecycled(emptyFolder) shouldBe false
 
-    as(Permission.Organize, Permission.Recycle)(testApp.service.library.deleteFolderById(folder.persistedId))
+    val deletion = as(Permission.Organize, Permission.Recycle)(testApp.service.library.deleteFolderById(folder.persistedId))
     recycledIds shouldBe ids(asset)
+    an[ForbiddenException] should be thrownBy as(Permission.Organize)(testApp.service.library.undoFolderDelete(deletion))
+    (isRecycled(folder), recycledIds) shouldBe (true, ids(asset))
+    as(Permission.Organize, Permission.Recycle)(testApp.service.library.undoFolderDelete(deletion)) shouldBe (ids(asset), true)
+    (isRecycled(folder), recycledIds) shouldBe (false, Set.empty)
   }
 
   test("Curate own allows resolving and reopening a Curation set only for the account's own frames") {

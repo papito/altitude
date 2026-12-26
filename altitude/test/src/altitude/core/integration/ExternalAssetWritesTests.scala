@@ -14,7 +14,6 @@ import altitude.core.models.Asset
 import altitude.core.models.BatchCounts
 import altitude.core.models.FieldType
 import altitude.core.models.Folder
-import altitude.core.models.MoveResult
 import altitude.core.models.Person
 import altitude.core.models.RestoreResult
 import altitude.core.models.Stats
@@ -64,8 +63,8 @@ import altitude.core.util.SearchQuery
   private def browse(exceptIds: Set[String] = Set.empty, totalCap: Int = 10000): SearchQuery =
     new SearchQuery(params = SearchQuery.repositoryView(withTriaged = true), exceptIds = exceptIds, totalCap = totalCap)
 
-  private def movedInto(folder: Folder, moved: Set[String], external: Set[String]): MoveResult =
-    MoveResult(folder, moved, RestoreResult(Set.empty, duplicates = Set.empty), external)
+  private def movedInto(folder: Folder, moved: Set[String], external: Set[String]) =
+    (folder, moved, RestoreResult(Set.empty, duplicates = Set.empty), external)
 
   test("Moving a selection moves stored assets and reports External assets left in place") {
 
@@ -105,9 +104,10 @@ import altitude.core.util.SearchQuery
 
     val settled = rows
     val external = ids(worked, plain)
-    library.moveAssetsToFolder(external, trips.persistedId) shouldBe movedInto(trips, moved = Set.empty, external)
+    toldOf(library.moveAssetsToFolder(external, trips.persistedId)) shouldBe movedInto(trips, moved = Set.empty, external)
     rows shouldBe settled
-    library.moveAssetsToFolder(ids(worked, sorted), trips.persistedId) shouldBe movedInto(trips, ids(sorted), ids(worked))
+    toldOf(library.moveAssetsToFolder(ids(worked, sorted), trips.persistedId)) shouldBe
+      movedInto(trips, ids(sorted), ids(worked))
   }
 
   test("Recycling a selection recycles stored assets and reports External assets left in place") {
@@ -176,9 +176,10 @@ import altitude.core.util.SearchQuery
 
     testApp.service.librarySearch.count(search) shouldBe 4
     testApp.service.librarySearch.countManaged(search) shouldBe BatchCounts(taken = 2, external = 2)
-    library.moveMatching(search, None, trips.persistedId) shouldBe movedInto(trips, ids(first, second), ids(external.tail*))
+    toldOf(library.moveMatching(search, None, trips.persistedId)) shouldBe
+      movedInto(trips, ids(first, second), ids(external.tail*))
     testApp.service.librarySearch.countManaged(search) shouldBe BatchCounts(taken = 2, external = 2)
-    library.recycleMatching(search, None) shouldBe BatchCounts(taken = 2, external = 2)
+    library.recycleMatching(search, None).counts shouldBe BatchCounts(taken = 2, external = 2)
     testApp.service.librarySearch.countManaged(search) shouldBe BatchCounts(taken = 0, external = 2)
     (external :+ excluded).map(stored) shouldBe before
 
@@ -186,7 +187,7 @@ import altitude.core.util.SearchQuery
     val settled = rows
     testApp.service.librarySearch.countManaged(archive) shouldBe BatchCounts(taken = 0, external = 3)
     library.moveMatching(archive, None, trips.persistedId).counts shouldBe BatchCounts(taken = 0, external = 3)
-    library.recycleMatching(archive, None) shouldBe BatchCounts(taken = 0, external = 3)
+    library.recycleMatching(archive, None).counts shouldBe BatchCounts(taken = 0, external = 3)
     rows shouldBe settled
   }
 
@@ -227,7 +228,7 @@ import altitude.core.util.SearchQuery
     val mine = own()
     val (added, moved) =
       library.moveAssetsToNewFolder(ids(mine :: external*), "New", root, fromTriage = false, isRecycled = Some(false))
-    moved shouldBe movedInto(added.row, ids(mine), ids(external*))
+    toldOf(moved) shouldBe movedInto(added.row, ids(mine), ids(external*))
     stored(mine).folderId shouldBe added.row.persistedId
   }
 
@@ -286,20 +287,20 @@ import altitude.core.util.SearchQuery
     for (
       (add, remove) <- List(
         (
-          () => (albums.addAssets(album, all), locations.addAssets(lisbon, all)),
-          () => (albums.removeAssets(album, all), locations.removeAssets(lisbon, all))),
+          () => (albums.addAssets(album, all).assetIds, locations.addAssets(lisbon, all).assetIds),
+          () => (albums.removeAssets(album, all).assetIds, locations.removeAssets(lisbon, all).assetIds)),
         (
-          () => (albums.addMatching(album, browse(), None), locations.addMatching(lisbon, browse(), None)),
-          () => (albums.removeMatching(album, browse(), None), locations.removeMatching(lisbon, browse(), None))
+          () => (albums.addMatching(album, browse(), None).assetIds, locations.addMatching(lisbon, browse(), None).assetIds),
+          () => (albums.removeMatching(album, browse(), None).assetIds, locations.removeMatching(lisbon, browse(), None).assetIds)
         )
       )
     ) {
-      add() shouldBe (3, 3)
+      add() shouldBe (all, all)
       members shouldBe (all, all)
-      remove() shouldBe (3, 3)
+      remove() shouldBe (all, all)
       members shouldBe (Set.empty, Set.empty)
     }
-    albums.addMatchingToNewAlbum("All", browse(), None)._2 shouldBe 3
+    albums.addMatchingToNewAlbum("All", browse(), None).assetIds.size shouldBe 3
 
     val id = external.head.persistedId
     val field = metadata.addField(UserMetadataField(name = "Mood", fieldType = FieldType.KEYWORD)).persistedId
@@ -386,9 +387,9 @@ import altitude.core.util.SearchQuery
       curation.reopen(recycled.undo): Unit
 
       testApp.service.triage.triageTodos(all).keySet shouldBe ids(second, third)
-      testApp.service.triage.sortAssets(ids(first, second, fourth)) shouldBe 1
-      testApp.service.triage.sortMatching(new SearchQuery(params = SearchQuery.TRIAGE_VIEW), None) shouldBe 1
-      testApp.service.triage.sortAssets(all) shouldBe 0
+      testApp.service.triage.sortAssets(ids(first, second, fourth)).numOfAssets shouldBe 1
+      testApp.service.triage.sortMatching(new SearchQuery(params = SearchQuery.TRIAGE_VIEW), None).numOfAssets shouldBe 1
+      testApp.service.triage.sortAssets(all).numOfAssets shouldBe 0
       asImported()
     }
   }
@@ -415,7 +416,7 @@ import altitude.core.util.SearchQuery
 
     library.recycleAssets(all).external shouldBe ids(external*)
     library.restoreRecycledAssets(all) shouldBe RestoreResult(ids(mine), duplicates = Set.empty)
-    library.recycleMatching(browse(), None) shouldBe BatchCounts(taken = 1, external = 3)
+    library.recycleMatching(browse(), None).counts shouldBe BatchCounts(taken = 1, external = 3)
     library.restoreMatching(new SearchQuery(params = TRASH), None) shouldBe BatchCounts(taken = 1)
     testApp.service.curation.recycle(all).recycled shouldBe ids(mine)
     external.map(stored) shouldBe asImported

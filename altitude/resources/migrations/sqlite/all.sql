@@ -343,8 +343,8 @@ CREATE TABLE asset (
   is_recycled TINYINT NOT NULL DEFAULT 0,
   is_triaged TINYINT NOT NULL DEFAULT 0,
   is_purged TINYINT NOT NULL DEFAULT 0,
-  -- When the recycle that put the asset in the trash ran, one stamp for all it recycled, UTC; NULL out of the trash. A Curation
-  -- Undo restores only the frames still carrying its outcome's stamp, so it never undoes a later recycle.
+  -- When the recycle that put the asset in the trash ran, one stamp for all it recycled, UTC; NULL out of the trash. An Undo
+  -- restores only the assets still carrying the stamp of its own recycle, so it never undoes a later one.
   recycled_at DATETIME,
   -- A Recoverable asset: an External asset whose file is gone, removed as any is, but kept whole until its file comes back in its
   -- External folder or its Recovery window ends: its Faces, Edit and Preview stay with it, and its albums and Locations are kept

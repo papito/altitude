@@ -16,7 +16,8 @@ import altitude.core.util.SequenceRule
  * Puts the still images of one burst in a Sequence as their imports complete. A Sequence has no row of its own: it is the
  * `sequence_id` its members share, and exists while some asset carries it; a frame recycled from triage keeps it. A frame with a
  * capture time pairs by time and likeness; one without, by likeness alone among the `undatedCandidates` newest undated frames of
- * its size (`Const.Sequence.UNDATED_CANDIDATES`, a parameter so a test can set its own). The two kinds never share a Sequence.
+ * its size (`Const.Sequence.UNDATED_CANDIDATES`, a parameter so a test can set its own). The two kinds never share a Sequence. It
+ * also says which frames an Undo puts back into the Sequence that they left ([[stampsOf]]).
  */
 class SequenceService(val app: Altitude, undatedCandidates: Int):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -41,6 +42,27 @@ class SequenceService(val app: Altitude, undatedCandidates: Int):
         val settings = app.settings.library
         val matches = if SequenceRule.isDated(asset) then datedMatches(asset, settings) else undatedMatches(asset, settings)
         join(asset, locked(matches))
+    }
+
+  /**
+   * Which assets of an Undo (`CurationService.reopen`, `TriageService.undoSort`) go back into the Sequence that `sequenceOf` has
+   * for them, each with that Sequence. Only a still image in triage with no Sequence goes back: one sorted since stays sorted,
+   * and one that a later frame of its burst paired with stays in the Sequence they formed. It must not be alone in the Sequence
+   * either: some frame still carries it, in the trash or not, or at least two of the assets go back into it, as after a Keep all,
+   * which clears every frame. The caller has the turn of the Sequence writers and has locked the assets.
+   */
+  private[service] def stampsOf(sequenceOf: Map[String, String], assets: List[Asset]): Map[String, String] =
+    txManager.withTransaction {
+      val free =
+        assets.filter(asset => asset.isStillImage && asset.isTriaged && asset.sequenceId.isEmpty).map(_.persistedId).toSet
+      val back = sequenceOf.filter((assetId, _) => free.contains(assetId)).groupMap(_._2)(_._1)
+      val carriers = dao.countSequenceMembers(back.keySet).map(sequence => sequence.sequenceId -> sequence.members).toMap
+      for
+        (sequenceId, assetIds) <- back
+        // A lone image is never a Sequence
+        if carriers.getOrElse(sequenceId, 0) + assetIds.size > 1
+        assetId <- assetIds
+      yield assetId -> sequenceId
     }
 
   /** The dated candidates of the asset that are frames of its scene */

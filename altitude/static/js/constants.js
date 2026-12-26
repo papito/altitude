@@ -42,9 +42,9 @@ export const Const = {
         batchMoveToFolderRequested: "BATCH_MOVE_TO_FOLDER_REQUESTED_EVENT",
         // The move that dialog confirmed was carried out. `detail.folderPath` holds the IDs of the folders from the root folder's
         // down to the one chosen, or to the parent of a new one, and what moved is `detail.assetIds` or `detail.search`. The
-        // server adds the numbers `batchOpDone` carries, what the folder is called (`detail.name`, none for the root folder) and
-        // of a new one `detail.newFolder`, its `id` and its name in `adoptedNames` where it was adopted. The page then announces
-        // that one too, by `folderAdded`
+        // server adds the numbers and the Undo `batchOpDone` carries, what the folder is called (`detail.name`, none for the root
+        // folder) and of a new one `detail.newFolder`, its `id` and its name in `adoptedNames` where it was adopted. The page then
+        // announces that one too, by `folderAdded`
         assetsMovedToFolder: "ASSETS_MOVED_TO_FOLDER_EVENT",
         batchAssetsRecycled: "BATCH_ASSETS_RECYCLED_EVENT",
         batchAssetsPurged: "BATCH_ASSETS_PURGED_EVENT",
@@ -159,11 +159,11 @@ export const Const = {
         // (`Const.batchOps`) and `detail.name` its folder, album or Location (none for the root folder), and `detail.targetId` is
         // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
         // left in the Trash as duplicates (`detail.duplicates`), how many External ones it left
-        // (`detail.external`) and, of a move, what its folder is called by then. What the op was
-        // of is `detail.search`, or for a purge, a restore or a date shift of picked assets their `detail.assetIds`. A
-        // date shift's own dialog announces it too, with its amount in words (`detail.shift`). The dialogs a folder, an
-        // album or a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
-        // `assetsAddedToLocation`)
+        // (`detail.external`), of a move, what its folder is called by then, and the ID of the change's Undo, if it has one
+        // (`detail.undo`). What the op was of is `detail.search`, or for a purge, a restore or a date shift of picked assets
+        // their `detail.assetIds`. A date shift's own dialog announces it too, with its amount in words (`detail.shift`). The
+        // dialogs a folder, an album or a Location is chosen in announce events of their own (`assetsMovedToFolder`,
+        // `assetsAddedToAlbum`, `assetsAddedToLocation`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
@@ -476,8 +476,8 @@ export const Const = {
     http: {
         // JSON the server adds to a dialog operation's success detail (`Api.Field.SUCCESS_DETAIL_HEADER`)
         successDetailHeader: "App-Success-Detail",
-        // The search parameter whose ID a search's 404 found nothing by, a folder that is no longer in the Library
-        // (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
+        // On a search's 404, the parameter that names a folder, an album or a Location no longer in the Library, so that the
+        // page can search again without it (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
         notFoundHeader: "App-Not-Found",
         // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
         // count, the rows of cells. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on

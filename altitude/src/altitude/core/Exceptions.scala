@@ -48,6 +48,12 @@ class ParentFolderRefusedException(msg: String) extends IllegalOperationExceptio
  */
 class ContentImportedMeanwhileException extends IllegalOperationException(Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE)
 
+/**
+ * The Undo is unknown, used, pushed out or expired, or another account's or Library's (`UndoService`); its message does not say
+ * which. Not a case class: a case class cannot extend another.
+ */
+class UndoGoneException extends IllegalOperationException(Const.Msg.Err.UNDO_GONE)
+
 /** Setup of an instance that a Setup has already set up (`SystemService.initializeSystem`) */
 case class AlreadyInitializedException() extends Exception(Const.Msg.Err.ALREADY_INITIALIZED)
 

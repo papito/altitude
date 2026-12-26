@@ -366,13 +366,13 @@ import altitude.core.util.Util
     for (kind <- List("album", "Location")) withClue(s"$kind: ") {
       val archive = withImages(directory(), numbered(1 to 3))
       val id = assetAt(archive, "1.png").persistedId
-      val albums = List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${BaseDao.genId}", Set(id))._1.persistedId)
+      val albums = List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${BaseDao.genId}", Set(id)).album.persistedId)
       val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${BaseDao.genId}", 1, 2).persistedId)
       locations.foreach(testApp.service.location.addAssets(_, Set(id)))
       val gone = if (kind == "album") albums.head else locations.head
 
       def delete(): Unit =
-        if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+        if (kind == "album") testApp.service.album.delete(gone): Unit else testApp.service.location.delete(gone): Unit
       contend(delete(), testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(id))(_ => ()) shouldBe 1)
 
       val kept = keptOf(id)

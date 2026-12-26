@@ -294,8 +294,19 @@ function _ensureAddControl(rootFolder, repoId) {
 
 // ─── snapshot helpers ────────────────────────────────────────────────────────
 
+// Folders that were open when a change left them no subfolders, took them away or put them under a closed one. An Undo can
+// bring them back
+let _heldExpandedIds = new Set()
+
 function _getExpandedFolderIds() {
-    const ids = new Set()
+    const ids = new Set(_heldExpandedIds)
+    _heldExpandedIds.forEach((id) => {
+        const folder = Folder.find(id)
+        // The user has seen it since, and left it as it is
+        if (folder?.isBranch() && folder.parent().isExpanded()) {
+            ids.delete(id)
+        }
+    })
     document
         .querySelectorAll(
             `#rootFolderList .folder[${Const.attributes.expanded}]`,
@@ -320,7 +331,11 @@ function _restoreExpandedState(expandedIds) {
         if (folder.parent()?.isExpanded()) {
             folder.expand()
         }
+        if (folder.isExpanded()) {
+            expandedIds.delete(folder.id)
+        }
     })
+    _heldExpandedIds = expandedIds
 }
 
 // ─── DOM builders ────────────────────────────────────────────────────────────

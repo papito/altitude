@@ -1,13 +1,15 @@
 /**
- * The snackbar: short plain-text outcome messages, one at a time, in the lower left corner of the footer. An error goes
- * first and stays until dismissed. The others take turns in the order they came, each for 3 s (a success), 6 s
- * (information, a warning) or 10 s (one with an action, such as Undo). Only the message on show is timed, and its time
- * pauses while the pointer or keyboard focus is in the box, the list is open or the document is hidden.
+ * The snackbar: short plain-text outcome messages, one at a time, in the lower left corner of the footer. Errors go
+ * first, in the order they came, each until dismissed. Of the others the newest shows, for 3 s (a success), 6 s
+ * (information, a warning) or 10 s (one with an action, such as Undo). A message that a newer one interrupts shows
+ * again after it, for the time it had left. Only the message on show is timed, and its time pauses while the pointer or
+ * keyboard focus is in the box, the list is open or the document is hidden.
  *
- * Three errors and three others are kept; a fourth drops the oldest of its kind. A message equal to a kept one is not
- * added: the kept one counts it (`×n`) and gets its full time again. If either has an action, the new one replaces the
- * old, so the action shown is the latest. The box is `popover="manual"` so it paints in the top layer, above the modal
- * hosts and the map. When others wait or the text is cut, its More button opens a list of every message in full.
+ * Three errors and three others are kept; a fourth drops the oldest of its kind. A message equal to a kept one is
+ * counted with it (`×n`): the two become the newest message, with its full time again, or for an error keep the first
+ * one's place. A message with an action is never counted with another, as each has its own action to run. The box is
+ * `popover="manual"` so it paints in the top layer, above the modal hosts and the map. When others wait or the text is
+ * cut, its More button opens a list of every message in full.
  *
  * Screen readers hear messages through hidden live regions, not the box. `x-trap.inert` hides
  * everything outside an active trapped host, so while one is active the message goes into that
@@ -17,6 +19,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { focusBack, isLastPressByPointer } from "./focus.js"
 import { getActiveTrapContainer, isInModalHost } from "./modal.js"
+import { Shortcut, shortcutText } from "./shortcuts.js"
 import { isStrayPress } from "./stray-press.js"
 
 // How long a message shows, in ms; an error stays until dismissed
@@ -36,7 +39,8 @@ const icons = {
     error: "fa-times-circle",
 }
 
-// Errors and other messages are counted apart
+// Errors and other messages are counted apart. The server keeps as many changes to undo: keep in sync with
+// `Const.Undo.MAX_CHANGES`
 const MAX_KEPT = 3
 
 const BOX_ID = "snackbar"
@@ -70,8 +74,8 @@ document.addEventListener("visibilitychange", startTimer)
 
 export function createSnackbarStore() {
     return {
-        // In arrival order: { id, type, message, action, count, remaining, leaving }. Only the last message fades out,
-        // so a `leaving` one is always alone
+        // The newest last: { id, type, message, action, count, remaining, leaving }. A message fades out only when no
+        // other is left, so a `leaving` one is always alone
         items: [],
 
         isCut: false,
@@ -81,7 +85,8 @@ export function createSnackbarStore() {
         // The message on show, if any, as an array for the box's `x-for`
         get shown() {
             const item =
-                this.items.find(({ type }) => isError(type)) ?? this.items[0]
+                this.items.find(({ type }) => isError(type)) ??
+                this.items.at(-1)
             return item ? [item] : []
         },
 
@@ -106,17 +111,24 @@ export function createSnackbarStore() {
                 : "Show the whole message"
         },
 
+        /** Answers the message's ID, for `dismiss` */
         add(type, message, action = null) {
             console.debug(`Snackbar ${type}: ${message}`)
             stopTimer()
 
             const kept = this.items.filter((item) => !item.leaving)
             const repeat = kept.find(
-                (item) => item.type === type && item.message === message,
+                (item) =>
+                    !item.action &&
+                    !action &&
+                    item.type === type &&
+                    item.message === message,
             )
-            const isCounted = Boolean(repeat && !repeat.action && !action)
-            if (isCounted) {
-                repeat.count++
+            const count = repeat ? repeat.count + 1 : 1
+            const keepsPlace =
+                repeat && (isError(type) || repeat === kept.at(-1))
+            if (keepsPlace) {
+                repeat.count = count
                 repeat.remaining = lifetimes[type]
             } else {
                 const kin = kept.filter(
@@ -134,7 +146,7 @@ export function createSnackbarStore() {
                         type,
                         message,
                         action,
-                        count: 1,
+                        count,
                         remaining: action
                             ? ACTION_LIFETIME_MS
                             : lifetimes[type],
@@ -146,14 +158,17 @@ export function createSnackbarStore() {
             startTimer()
             announce(
                 type,
-                action ? `${message}. ${action.label} is available` : message,
-                isCounted ? repeat.count : 1,
+                action
+                    ? `${message.replace(/\.$/, "")}. ${action.label} is available`
+                    : message,
+                count,
             )
+            return keepsPlace ? repeat.id : lastId
         },
 
         /**
-         * Runs the message's action and dismisses it. The next message takes its place under the pointer, so a press that
-         * was not made for this one does nothing.
+         * Runs the message's action and dismisses it. The message under the pointer can change just before a press, so
+         * a press that was not made for this one does nothing.
          */
         act(id, event) {
             const item = this.items.find((other) => other.id === id)
@@ -254,6 +269,13 @@ export function createSnackbarStore() {
 
         actionLabelOf(item) {
             return item.action?.label
+        },
+
+        // The keys press only the Undo on show, so the waiting ones do not name them
+        actionTitleOf(item) {
+            return item.action?.isUndo && item.id === this.shown[0]?.id
+                ? `${item.action.label} (${shortcutText(Shortcut.undoChange)})`
+                : null
         },
 
         // The box's `x-effect`: a leaving message keeps it open
@@ -405,8 +427,8 @@ function exitDuration() {
 }
 
 /**
- * Messages are appended rather than replacing one another, so a burst is announced in full. A
- * repeat carries its count, so its text differs and is announced again.
+ * Messages are appended rather than replacing one another, so a burst is announced in full, equal
+ * ones included.
  */
 function announce(type, message, count) {
     const region = findAnnouncer(isError(type) ? "assertive" : "polite")
@@ -439,10 +461,22 @@ function _showSnackbar({ type = "success", message, action }) {
         console.warn(
             `No snackbar store on this page; dropped ${type}: ${message}`,
         )
-        return
+        return null
     }
 
-    store.add(type, message, action)
+    return store.add(type, message, action)
+}
+
+/** Presses the button of the message on show if it is an Undo, and answers whether it did */
+export function pressUndoOnShow() {
+    const store = Alpine.store(Const.state.snackbar)
+    const [item] = store?.shown ?? []
+    if (!item?.action?.isUndo || item.leaving) {
+        return false
+    }
+
+    store.act(item.id)
+    return true
 }
 
 /** For a message that shows no snackbar, such as what Select all selected */
@@ -450,20 +484,26 @@ export function announcePolitely(message) {
     announce("success", message, 1)
 }
 
-/** Optional `action`: its button's `label`, and `run()`, called at most once */
+/** Optional `action`: its button's `label`, `run()`, called at most once, and `isUndo` where it takes a change back */
 export function showSuccessSnackBar(message, action) {
     _showSnackbar({ message, action })
 }
 
-/** For an action that has only begun or is still to come; a success is for a completed one */
+/**
+ * For an action that has only begun or is still to come; a success is for a completed one. Answers a function that dismisses the
+ * message early.
+ */
 export function showInfoSnackBar(message) {
-    _showSnackbar({ type: "info", message })
+    const id = _showSnackbar({ type: "info", message })
+    return () => Alpine.store(Const.state.snackbar)?.dismiss(id)
 }
 
-export function showWarningSnackBar(message) {
-    _showSnackbar({ type: "warning", message: message })
+/** Optional `action`, as for a success */
+export function showWarningSnackBar(message, action) {
+    _showSnackbar({ type: "warning", message, action })
 }
 
-export function showErrorSnackBar(message) {
-    _showSnackbar({ type: "error", message: message })
+/** Optional `action`, as for a success */
+export function showErrorSnackBar(message, action) {
+    _showSnackbar({ type: "error", message, action })
 }

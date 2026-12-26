@@ -22,7 +22,8 @@ What the server stores and decides is in [organizing.md](../organizing.md),
   by ID, and a dialog is anchored to its trigger and returns focus to it by ID. A second list of the same folders or
   people has IDs of its own, as the Move to folder dialog and the rename pencils of the two People panes do.
 - **Read expansion and focus just before the rows are replaced, not before the fetch.** A dialog returns focus to a row
-  while the fetch that its operation caused is out.
+  while the fetch that its operation caused is out. An empty album or Location list has its add control in another
+  place: a focus in the list or on an add control goes to the one on show where its own is gone (`keepFocusWithin`).
 - **After building rows, call `htmx.process` and `bindSearchTriggers` on their container, and never `Alpine.initTree`.**
   The rows come after the tab was hydrated, so nothing else binds their triggers. Alpine's mutation observer has them
   already, and a second init duplicates every listener.
@@ -55,10 +56,10 @@ in place, so expansion, focus and an open menu stay. An answer that a later read
 - `reloadFolderTree` and `refreshFolderCounts` settle, once superseded, with the read that took their place, so whoever
   awaits one can act on a row of the latest tree. `reloadAlbumList` and `reloadLocationList` do not: a superseded one
   ends while the older rows can still be on show.
-- A count refresh builds the folder tree or the Location list again where the answer differs in more than `numOfAssets`
-  (`shapeOf`, `js/common/asset-count.js`), as when a sort takes a Triaged folder into Browse. So no mutation reloads
-  them for that. A new field of either JSON joins the comparison: one that changes as often as a count has to be left
-  out of it and patched, or every refresh builds the rows again.
+- A count refresh builds the rows again where the answer differs in more than `numOfAssets` (`shapeOf`,
+  `js/common/asset-count.js`), as when a sort takes a Triaged folder into Browse, or an Undo brings a deleted folder
+  back. So no mutation of assets reloads a list for that. A new field of a list's JSON joins the comparison: one that
+  changes as often as a count has to be left out of it and patched, or every refresh builds the rows again.
 - A new cell of a row joins `grid-template-columns` of its `.controls` (`css/htmx/folders.css`, `albums.css`,
   `locations.css`), which name the cells in order. Hidden text is out of the flow and needs no column.
 - The folder tree and the Location list follow "Show triaged items" through `context.onTriagedValsChange`, and only the
@@ -67,7 +68,8 @@ in place, so expansion, focus and an open menu stay. An answer that a later read
 
 What a delete leaves of the search differs by kind. A folder's leaves the results on show, without the highlight. An
 album's, where the search is of it, starts over from the whole Library. A Location's takes its ID out of the search and
-runs it again with the other filters (`replaceId`).
+runs it again with the other filters (`replaceId`). The Undo of any of these brings the row back, and leaves the search as
+the delete left it.
 
 ### Markers on a row
 
@@ -91,7 +93,10 @@ root is always open, and a leaf has nothing to open even when it holds assets. A
 
 - **The reset invariant**: a closed branch has no open one below it, so opened again it shows one level. `collapse()`
   closes every descendant, and a rebuild opens a branch again only under an open parent: a folder moved under a closed
-  one comes back closed.
+  one is closed there.
+- **A rebuild remembers what was open and cannot be now** (`_heldExpandedIds`): a folder that is a leaf by now, gone, or
+  under a closed one, and a Category likewise. It is open again once it can be, as when an Undo brings it back. A branch
+  that the user closed, or has seen closed, stays closed.
 - What hides rows first closes an open menu among them, and moves focus from them to the control that hid them, as
   `Folder.collapse()` and a Category's collapse do.
 

@@ -188,6 +188,10 @@ abstract class IntegrationTestCore
     java.nio.file.Files
       .delete(java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, directory))
 
+  /** What a move did, but for the change that its Undo takes back, which is `UndoServiceTests`' */
+  protected def toldOf(move: MoveResult): (Folder, Set[String], RestoreResult, Set[String]) =
+    (move.destination, move.moved, move.fromTrash, move.external)
+
   def switchContextUser(user: User): Unit = {
     testApp.service.user.switchContextToUser(user)
   }
@@ -323,7 +327,7 @@ abstract class IntegrationTestCore
   final class InAlbumsAndLocations(kind: String) {
     val id: String = testContext.insertAsset().persistedId
     private val albums =
-      List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id))._1.persistedId)
+      List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id)).album.persistedId)
     private val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${UUID.randomUUID()}", 1, 2).persistedId)
     locations.foreach(testApp.service.location.addAssets(_, Set(id)))
     private val gone = if (kind == "album") albums.head else locations.head
@@ -332,7 +336,7 @@ abstract class IntegrationTestCore
     val left: Set[String] = (albums ++ locations).toSet - gone
 
     def delete(): Unit =
-      if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+      if (kind == "album") testApp.service.album.delete(gone): Unit else testApp.service.location.delete(gone): Unit
 
     /** The albums and Locations that hold the asset now */
     def holding: Set[String] =

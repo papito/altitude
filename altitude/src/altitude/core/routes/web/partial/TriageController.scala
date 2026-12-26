@@ -7,7 +7,6 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.QueryTimeoutException
 import altitude.core.Urls
-import altitude.core.models.BatchCounts
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
@@ -49,7 +48,7 @@ class TriageController extends BaseController:
   def sort(repoId: String)(using request: Request): Response[String] =
     answering {
       val search = BatchOpForm.wholeSearch(unscrubbedJson.get, BatchOp.Sort)
-      batchOpResponse(BatchCounts(App.altitude.service.triage.sortMatching(search.query, search.scope.description)))
+      batchOpResponse(App.altitude.service.triage.sortMatching(search.query, search.scope.description))
     }
 
   initialize()

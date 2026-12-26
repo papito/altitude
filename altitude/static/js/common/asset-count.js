@@ -13,6 +13,10 @@ export function setAssetCount(el, numOfAssets) {
     el.textContent = numOfAssets > 0 ? `(${numOfAssets})` : ""
 }
 
+export function numberOfAssets(count) {
+    return count === 1 ? "1 asset" : `${count} assets`
+}
+
 /** Equal shapes let a refresh patch counts without replacing any rows. */
 export function shapeOf(listJson) {
     return JSON.stringify(listJson, (key, value) =>

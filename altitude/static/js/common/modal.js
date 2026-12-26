@@ -58,7 +58,6 @@ let pendingOpen = null
 
 let returnFocus = null
 
-// Kept after the close, for what gives the focus back once the page has changed (`isDialogOpenedByPointer`)
 let openedByPointer = false
 
 // An open waiting one Alpine tick for the host it replaces to be released: work started for it
@@ -655,11 +654,6 @@ function restoreFocus({ opener, fallbackSelector } = {}) {
 
     // The popover dialog's opener may have the focus already: the browser gives it back as the popover hides
     focusBack(declared || openerNow(opener), openedByPointer)
-}
-
-/** Whether a pointer opened the latest dialog, also once it has closed */
-export function isDialogOpenedByPointer() {
-    return openedByPointer
 }
 
 /**

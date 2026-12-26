@@ -16,7 +16,9 @@ The browser's halves are **Albums tab** and **Locations tab** (`docs/ui/explorer
   triage flag, of a Location membership, of a folder's parent or of a Location's Category takes the holder into Browse
   in the same transaction, with `enterBrowse`, wherever it could break this (**Entering Browse**). No sweep repairs it:
   Browse's explorer would leave the folder out, with the sorted assets in it, while "Show triaged items" is off.
-- **Never set the triaged flag on a row that exists.** Only an add made in Triage sets it, on the row it inserts.
+- **Set the triaged flag only in an insert and in `returnToTriage`.** An add made in Triage inserts a triaged row, and so
+  does the Undo that brings back a Triaged Location or a triaged Category. `returnToTriage` is only for the Undo of the
+  change that took the row into Browse (**Back to Triage**, `docs/library-operations.md`).
 - **Read a list for a person with `FolderService.getTree`, `getDestinationTree` or `LocationService.getListed`**, and
   ask it for the triaged rows only where triaged assets are in scope (**Who lists them**). `getAll` hides nothing.
 - **Fold a name with `NameKey.of` alone** to tell whether two names are one: never with `toLowerCase`, `lower()` or a
@@ -82,8 +84,9 @@ Albums and Locations hold assets in the same way, through `MembershipService` an
 both:
 
 - A membership only points at an asset. No write of an album, a Location or a membership writes an asset.
-- An add leaves out an asset that is recycled, unknown, another Library's or a member already, and answers how many were
-  new. So report what the server answers, never how many were picked.
+- An add leaves out an asset that is recycled, unknown, another Library's or a member already. A removal leaves out one that
+  is no member. Each answers the assets that it changed, for its Undo (**Undo**, `docs/library-operations.md`), and its
+  route answers how many there were. So report what the server answers, never how many were picked.
 - A recycle takes its assets out of every album and Location until they leave the Trash (**What an operation leaves**,
   `docs/library-operations.md`).
 - `numOfAssets` is counted by `getAll` alone. Any other read answers 0, not the number.
@@ -118,13 +121,14 @@ in one call after its rows, in the Triage view only, and a route reads them agai
 
 **Sorting a whole search.** `TriageController.sort` is the submit of the confirmation dialog, and follows
 **An operation on a whole search** (`docs/library-operations.md`). It refuses a request that does not name Triage as its
-view, with a 400: nothing puts a sorted asset back, so a request that lost its search must not sort all of Triage.
-Picked assets are sorted by the asset API, with no dialog.
+view, with a 400, so that a request that lost its search does not sort all of Triage. Picked assets are sorted by the
+asset API, with no dialog.
 
 ## Triaged folders and Locations
 
-A Triaged folder, and a Triaged Location (a Category can be one too), carries `is_triaged`. The flag goes one way: an
-add made in Triage sets it on the row it inserts, and entering Browse clears it for good.
+A Triaged folder, and a Triaged Location (a Category can be one too), carries `is_triaged`. The flag is set as the row
+is inserted, and entering Browse clears it. Only the Undo of the change that took the row into Browse sets it again
+(**Back to Triage**, `docs/library-operations.md`).
 
 **The invariant.** A Triaged folder holds no sorted asset and no folder of Browse, in it or below it. A Triaged Location
 holds no sorted asset, and a triaged Category no Location of Browse. So nothing that is not triaged has anything triaged
@@ -202,26 +206,30 @@ needs it:
 |---|---|---|
 | A sort | The folders the assets were in, and the Locations that hold them | Always |
 | A move of assets into a folder | That folder | One of the assets is sorted, one taken out of the Trash included |
+| The Undo of a move of assets | The folders they go back to | One of the assets is sorted, one that goes back to the Trash included |
 | An import sorted on arrival, an External asset put where its file is (`ensurePath`) | The folder the file is in | Always, whatever the asset is |
-| Assets added to a Location | The Location | One of them is sorted |
-| A folder moved | The destination | The folder is one of Browse |
-| A Location moved into a Category | The Category | The Location is one of Browse |
+| Assets added to a Location, or put back into it by the Undo of a removal or of its delete | The Location | One of them is sorted, one in the Trash that would come back to it included |
+| A folder moved, or moved back by the Undo | The folder it goes into | The folder is one of Browse |
+| A Location moved into a Category, put back under it by the Undo of the Category's delete, or added again in it by the Undo of a removal or of the Location's delete | The Category | The Location is one of Browse |
 | An add in Browse of a folder, a Location or a Category | The parent or the Category it goes into, a folder it restores, a row it adopts | Always, where its flag is set |
 
 Triaged assets, a Triaged folder and a Triaged Location leave what they are put into as it is.
 
 These need no call:
 
-- What brings an asset back from the Trash to where it was: a restore and Curation's Undo, to its folder and Locations,
-  and a move out of the Trash, to its Locations. Nothing changes a recycled asset's triage flag, folder or Locations in
-  the Trash, so what it goes back to was in Browse already if the asset is sorted.
+- What brings an asset back from the Trash to where it was: a restore and the Undo of a recycle, to its folder and
+  Locations, and a move out of the Trash, to its Locations. Nothing changes a recycled asset's triage flag, folder or
+  Locations in the Trash, and `returnToTriage` leaves in Browse what a sorted asset in the Trash can come back to. So if
+  the asset is sorted, what it goes back to is in Browse already. The same goes for a folder that comes back, by a restore
+  or the Undo of its delete, and for the folder above it.
 - A recycle, a delete and a rename, which put nothing anywhere. A Category's delete moves its Locations to the top
   level.
 - A new asset, which is triaged and in no folder.
 
 Two rules for a caller:
 
-- A row read as not triaged stays so. A caller that holds the row asks its flag first, and makes no call without it.
+- Call `LocationService.enterBrowse` after your own write, and never go by a flag that you read before it: an Undo may
+  have set it since. A folder's flag stays as you read it for as long as you hold the tree's turn.
 - Hold the tree's turn for folders, and the assets' rows before you read whether they are sorted or which Locations hold
   them. `location` rows come last, the Locations before the Categories (**Lock order**, `docs/concurrency.md`).
 
@@ -234,9 +242,9 @@ switch before it reads a triage flag.
   root folder, and takes every Triaged folder and Location into Browse. The assets in the Trash stay there. They leave
   Triage and their Sequences too, or a restore would bring them back into a Triage that is not there.
 - An import with no destination is sorted into the root folder. One that read the switch as on and commits after the sort
-  looks again after its commit, and so does an add of a Triaged folder or Location
-  (`TriageService.endTriageIfOffAfterCommit`). So one of the two always sees the other. Call it from anything new that
-  writes a triage flag.
+  looks again after its commit, and so does an add of a Triaged folder or Location, or an Undo that makes anything
+  triaged (`TriageService.endTriageIfOffAfterCommit`). So one of the two always sees the other. Call it from anything new
+  that writes a triage flag.
 - An add from a page that is still open in Triage is taken as one in Browse (`BaseController.openedInTriage`).
 - What a stopped server or a failure left is sorted by the next save of the Settings, daily and at the next start
   (`endTriageWhereOff`).
@@ -251,7 +259,8 @@ level deep, with no pin and no assets). The two kinds share one pool of names. M
   Category directly followed by its own Locations. Order by the Category's sort key or else the row's own, then the
   Category itself before its Locations, then the row's. By name alone "Alba" would come before its Category "Italy".
 - A Category's delete moves its Locations to the top level first, in the same transaction. `category_id` has no cascade
-  on purpose, so a delete that forgets the move fails.
+  on purpose, so a delete that forgets the move fails. The delete's Undo puts back under the Category the Locations that
+  are still at the top level.
 
 ## Map
 

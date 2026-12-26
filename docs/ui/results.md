@@ -235,9 +235,9 @@ nothing, as an empty map is the answer. The notice's link is the store's `allRes
 filter of the search.
 
 **The sort button** (`#sortOutOfTriage`, "Move … out of Triage"), in the toolbar, is worded and hidden by the `sortOutOfTriage`
-component. It sorts picked assets on the click, with no confirmation and no way back. With none picked, so after Select
-all too, it offers everything the results hold but the Exclusions, and asks for the **Sort dialog**
-(`docs/ui/batch-ops.md`).
+component. It sorts picked assets on the click, with no confirmation; the message then has an Undo button. With none
+picked, so after Select all too, it offers everything the results hold but the Exclusions, and asks for the **Sort
+dialog** (`docs/ui/batch-ops.md`).
 
 Its press changes what the next press would do: once the picked assets are sorted, the same button offers the whole
 results. A control like that needs the guards this one has, each for a press the others let through:

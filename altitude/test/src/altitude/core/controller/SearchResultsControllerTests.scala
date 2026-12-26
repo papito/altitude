@@ -270,7 +270,7 @@ import altitude.core.util.Util
       testApp.DAO.externalFolder.setStatusReason(drive.persistedId, drive.path, Some(reason)) shouldBe 1
     }
     val ids = all.map(_.persistedId).toSet
-    val album = testApp.service.album.addAssetsToNewAlbum("Best", ids)._1
+    val album = testApp.service.album.addAssetsToNewAlbum("Best", ids).album
     val place = testApp.service.location.addLocation("Beach", 1, 2)
     testApp.service.location.addAssets(place.persistedId, ids)
     val ana = testApp.service.person.addPerson(Person(name = Some("Ana")))
@@ -2705,23 +2705,23 @@ import altitude.core.util.Util
     }
   }
 
-  test("Searching a folder that has left the Library reports the problem and names the parameter to remove") {
+  test("A search in a folder, an album or a Location no longer in the Library says so and names the parameter to drop") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder "Trips", deleted and then swept for good, and a second repository of theirs
-     * with the folder "Eve's folder".
+     * A logged-in user's repository with a folder, deleted and then swept for good, and an album and a Location, both deleted,
+     * and a second repository of theirs with one of each.
      *
      * Assertions:
      *
-     * A search in Trips, in either layout and as a continued page, is a plain-text 404 saying that the folder is no longer in the
-     * Library, with the `App-Not-Found` header naming `folderId`. So is one in the other repository's folder, and one in an
-     * unknown folder ID.
+     * A search in each of the three, in either layout and as a continued page, is a plain-text 404 saying that it is no longer in
+     * the Library, with the `App-Not-Found` header naming its parameter. So is one in the other repository's, and one for an
+     * unknown ID.
      *
      * Edge cases:
      *
-     * A search for a missing Person, album or Location is a 404 without the header, which the page reports unchanged.
+     * A search for a missing Person is a 404 without the header, which the page reports unchanged.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -2729,32 +2729,41 @@ import altitude.core.util.Util
 
     withServer(App) {
       host =>
-        val folders = testApp.service.folder
-        val trips = folders.add("Trips").persistedId
-        testApp.service.library.deleteFolderById(trips)
+        val (folders, albums, locations) = (testApp.service.folder, testApp.service.album, testApp.service.location)
+        def scopes(): List[(String, String)] = List(
+          Api.Field.Search.FOLDER_ID -> folders.add("Trips").persistedId,
+          Api.Field.Search.ALBUM_ID -> albums.add("Best").persistedId,
+          Api.Field.Search.LOCATION_ID -> locations.addLocation("Lisbon", 38.7, -9.1).persistedId
+        )
+
+        val deleted @ List((_, folderId), (_, albumId), (_, locationId)) = scopes(): @unchecked
+        testApp.service.library.deleteFolderById(folderId)
         folders.deleteSpent() shouldBe 1
-        val otherRepo = testContext.persistRepository()
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        val foreign = folders.add("Eve's folder").persistedId
+        albums.delete(albumId)
+        locations.delete(locationId)
+        testApp.service.repository.switchContextToRepository(testContext.persistRepository())
+        val foreign = scopes()
         testApp.service.repository.switchContextToRepository(repo)
 
+        def unknown = java.util.UUID.randomUUID.toString
+        val messages = Map(
+          Api.Field.Search.FOLDER_ID -> Const.Msg.Err.FOLDER_GONE,
+          Api.Field.Search.ALBUM_ID -> Const.Msg.Err.ALBUM_GONE,
+          Api.Field.Search.LOCATION_ID -> Const.Msg.Err.LOCATION_GONE
+        )
         val shapes = List(Map.empty[String, String], mapLayout, Map(Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true"))
-        for (folderId <- List(trips, foreign, java.util.UUID.randomUUID.toString); shape <- shapes)
-          withClue(s"$folderId $shape: ") {
-            val response = htmlSearch(host, repoId, shape + (Api.Field.Search.FOLDER_ID -> folderId))
+        for ((param, id) <- deleted ++ foreign ++ messages.keys.map(_ -> unknown); shape <- shapes)
+          withClue(s"$param=$id $shape: ") {
+            val response = htmlSearch(host, repoId, shape + (param -> id))
             response.statusCode shouldBe 404
             response.headers("content-type") shouldBe Seq("text/plain")
-            response.text() shouldBe Const.Msg.Err.FOLDER_GONE
-            response.headers(Api.Field.NOT_FOUND_HEADER.toLowerCase) shouldBe Seq(Api.Field.Search.FOLDER_ID)
+            response.text() shouldBe messages(param)
+            response.headers(Api.Field.NOT_FOUND_HEADER.toLowerCase) shouldBe Seq(param)
           }
 
-        val unknown = java.util.UUID.randomUUID.toString
-        for (param <- List(Api.Field.Search.PERSON_ID, Api.Field.Search.ALBUM_ID, Api.Field.Search.LOCATION_ID))
-          withClue(s"$param: ") {
-            val response = htmlSearch(host, repoId, Map(param -> unknown))
-            response.statusCode shouldBe 404
-            response.headers.contains(Api.Field.NOT_FOUND_HEADER.toLowerCase) shouldBe false
-          }
+        val response = htmlSearch(host, repoId, Map(Api.Field.Search.PERSON_ID -> unknown))
+        response.statusCode shouldBe 404
+        response.headers.contains(Api.Field.NOT_FOUND_HEADER.toLowerCase) shouldBe false
     }
   }
 

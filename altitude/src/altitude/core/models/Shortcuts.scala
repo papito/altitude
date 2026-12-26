@@ -58,6 +58,7 @@ final case class FixedShortcut(screen: ShortcutScreen, keysText: String, what: S
 object Shortcuts:
   object Id:
     val SELECT_ALL = "select-all"
+    val UNDO_CHANGE = "undo-change"
     val PREVIOUS_ASSET = "previous-asset"
     val NEXT_ASSET = "next-asset"
     val PLAY = "play"
@@ -94,6 +95,7 @@ object Shortcuts:
   val rows: List[ShortcutRow] = List(
     FixedShortcut(Everywhere, "`Esc`", "Dismisses the active menu, dialog, or panel"),
     Shortcut(Id.SELECT_ALL, ResultsGrid, "Select all. Press again to include excluded assets.", "mod a"),
+    Shortcut(Id.UNDO_CHANGE, ResultsGrid, "Undoes the last change while its message shows", "mod z"),
     FixedShortcut(
       ResultsGrid,
       "`Shift`+click",

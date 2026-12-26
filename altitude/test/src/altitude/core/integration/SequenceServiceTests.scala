@@ -793,6 +793,83 @@ import altitude.core.util.SequenceRule
     stored(frames.head).sequenceId shouldBe None
   }
 
+  test("The Undo of a sort puts a frame back into its Sequence only where it is not alone in it") {
+
+    /**
+     * Setup:
+     *
+     * For each row of the table, two triaged frames in a Sequence. The first is sorted, or both are, at once or one after the
+     * other. The second may then be put in the Trash, and each sort is undone, in the order they were made.
+     *
+     * Assertions:
+     *
+     * Every sorted frame that is still where its sort left it is in Triage again. It is in its Sequence where the other frame
+     * never left it, in the Trash or not, or comes back with it. Otherwise it is in none, as a lone image is never a Sequence.
+     *
+     * Edge cases:
+     *
+     * Of two frames sorted one after the other, neither goes back into the Sequence: the first Undo finds nobody in it, and so
+     * does the second.
+     */
+    def recycle(asset: Asset): Unit = testApp.service.library.recycleAssets(Set(asset.persistedId)): Unit
+    val triage = testApp.service.triage
+
+    for (
+      (what, sorts, since, inSequence) <- List[(String, (Asset, Asset) => List[List[Asset]], Asset => Unit, List[Boolean])](
+        ("the other is left in Triage", (first, _) => List(List(first)), _ => (), List(true, true)),
+        ("the other is in the Trash since", (first, _) => List(List(first)), recycle, List(true, true)),
+        ("both at once", (first, second) => List(List(first, second)), _ => (), List(true, true)),
+        ("both at once, one in the Trash since", (first, second) => List(List(first, second)), recycle, List(false, false)),
+        ("one after the other", (first, second) => List(List(first), List(second)), _ => (), List(false, false))
+      )
+    ) withClue(s"$what: ") {
+      val frames @ List(first, second) =
+        List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true))): @unchecked
+      val sequenceId = UUID.randomUUID.toString
+      testContext.setAssetSequence(frames, sequenceId)
+      val changes = sorts(first, second).map(sorted => triage.sortAssets(sorted.map(_.persistedId).toSet))
+      since(second)
+
+      val back = changes.flatMap(triage.undoSort(_)._1)
+      stored(first).isTriaged shouldBe true
+      back.map(id => (testApp.service.asset.getById(id): Asset).isTriaged) should contain only true
+      frames.map(stored(_).sequenceId) shouldBe inSequence.map(Option.when(_)(sequenceId))
+    }
+  }
+
+  test("The Undo of a sort and an assignment of a Sequence take turns, whichever comes first") {
+
+    /**
+     * Setup:
+     *
+     * Two frames of a burst, imported under strict thresholds so that they do not pair. One is put in a Sequence of three, the
+     * other in a Sequence of two, whose other asset is then sorted. The Undo of that sort meets, in both orders, the assignment
+     * of a third frame of the burst (`contend`), which matches both frames and so merges the smaller Sequence into the larger.
+     *
+     * Assertions:
+     *
+     * Both commit, and the asset is in Triage again. After an Undo that came first it is merged with the smaller Sequence. After
+     * one that came second it is in none, as that Sequence is gone, and it would be alone in it.
+     */
+    for ((isUndoFirst, n) <- List(true -> 0, false -> 3)) withClue(s"the Undo first: $isUndoFirst: ") {
+      def burst(i: Int): Asset = importFrame(frame(n + i), taken = Some(takenAt(i)), model = Some(s"$MODEL $n"))
+      val List(inLarger, inSmaller, next) = withStrictThresholds(List(0, 1, 2).map(burst)): @unchecked
+      def other(): Asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+      val sorted = other()
+      val List(larger, smaller) = List.fill(2)(UUID.randomUUID.toString): @unchecked
+      testContext.setAssetSequence(inLarger :: List.fill(2)(other()), larger)
+      testContext.setAssetSequence(List(inSmaller, sorted), smaller)
+      val sort = testApp.service.triage.sortAssets(Set(sorted.persistedId))
+
+      def undo(): Unit = testApp.service.triage.undoSort(sort)._1 shouldBe Set(sorted.persistedId): Unit
+      def assign(): Unit = testApp.service.sequence.assign(stored(next)): Unit
+      if (isUndoFirst) contend(first = undo(), second = assign()) else contend(first = assign(), second = undo())
+
+      List(inSmaller, next).map(stored(_).sequenceId) shouldBe List(Some(larger), Some(larger))
+      (stored(sorted).isTriaged, stored(sorted).sequenceId) shouldBe (true, Option.when(isUndoFirst)(larger))
+    }
+  }
+
   test("A frame recycled from Triage keeps its Sequence and returns to it on restore") {
 
     /**
@@ -828,7 +905,7 @@ import altitude.core.util.SequenceRule
     restored.sequenceId shouldBe sequenceId
 
     testApp.service.library.recycleAssets(Set(first.persistedId))
-    testApp.service.triage.sortAssets(Set(first.persistedId)) shouldBe 0
+    testApp.service.triage.sortAssets(Set(first.persistedId)).numOfAssets shouldBe 0
     val inTrash = stored(first)
     (inTrash.isRecycled, inTrash.isTriaged, inTrash.sequenceId) shouldBe (true, true, sequenceId)
 
@@ -837,7 +914,7 @@ import altitude.core.util.SequenceRule
     val moved = stored(first)
     (moved.isRecycled, moved.isTriaged, moved.sequenceId) shouldBe (false, true, sequenceId)
 
-    testApp.service.triage.sortAssets(Set(first.persistedId)) shouldBe 1
+    testApp.service.triage.sortAssets(Set(first.persistedId)).numOfAssets shouldBe 1
     val sorted = stored(first)
     sorted.isRecycled shouldBe false
     sorted.isTriaged shouldBe false

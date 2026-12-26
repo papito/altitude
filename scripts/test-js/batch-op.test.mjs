@@ -19,6 +19,9 @@ let asked = []
 let done = []
 /** What the user was told, each as its type and its text */
 let said = []
+/** The action of each message, and the Undos sent */
+let offered = []
+let undone = []
 /** What the server answers the picked assets' actions */
 let answer = {}
 /** The page's elements by ID, none unless a test puts them there */
@@ -71,6 +74,10 @@ standInForBrowser({
         get: async () => ({ data: tree }),
         put: answering,
         delete: answering,
+        post: async (_url, { undo }) => {
+            undone.push(undo)
+            return { data: { isUndone: true, back: 1, left: 0 } }
+        },
     },
 })
 globalThis.htmx = {
@@ -87,6 +94,8 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { context } = await import("../../altitude/static/js/context.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
+const { createUndoAction } =
+    await import("../../altitude/static/js/assets/undo.js")
 const { requestBatchOpDialog, requestPickedBatchOpDialog } =
     await import("../../altitude/static/js/assets/batch-op.js")
 const { createSelectedAssetsStore } =
@@ -135,6 +144,13 @@ const app = {
     ),
 }
 
+/** The page's own actions, which `app` only notes */
+const actions = createAssetActions({
+    context,
+    afterChange() {},
+    undoAction: createUndoAction({ context, afterChange() {} }),
+})
+
 registerAssetListeners(app)
 registerAlbumListeners(app)
 registerLocationListeners(app)
@@ -181,7 +197,10 @@ beforeEach(() => {
     Alpine.store(Const.state.searchParams, createSearchParamsStore())
     Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
     Alpine.store(Const.state.snackbar, {
-        add: (type, message) => said.push([type, message]),
+        add(type, message, action) {
+            said.push([type, message])
+            offered.push(action)
+        },
     })
     show("view=repository")
 })
@@ -669,7 +688,6 @@ test("Picked-asset actions report the outcome with the server's count", async ()
         "albumName-best": { textContent: "Best" },
         "locationName-lisbon": { textContent: "Lisbon" },
     }
-    const actions = createAssetActions({ context, afterChange() {} })
     const types = () => said.map(([type]) => type)
 
     for (const [act, given, answered, name] of [
@@ -787,8 +805,45 @@ test("Picked-asset actions report the outcome with the server's count", async ()
     assert.match(movedWithDuplicates, /\b2\b/)
 })
 
+test("The message of a change to picked assets offers the Undo from the server's answer, if any", async () => {
+    const move = (assetIds) =>
+        actions.moveAssets({ folderId: "Summer", assetIds })
+    const recycle = (assetIds) => actions.recycleAssets({ assetIds })
+    const of = (name) => (assetIds) => actions[name]({ assetIds })
+    const moved = { moved: 1, restored: [], duplicates: [] }
+
+    for (const [act, answered, type] of [
+        [move, { ...moved, external: [] }, "success"],
+        [move, { ...moved, external: ["X"] }, "warning"],
+        [recycle, { recycled: 1, external: [] }, "success"],
+        [recycle, { recycled: 1, external: ["X"] }, "warning"],
+        [of("sortAssets"), { sorted: 1 }, "success"],
+        [of("addAssetsToAlbum"), { added: 1 }, "success"],
+        [of("removeAssetsFromAlbum"), { removed: 1 }, "success"],
+        [of("addAssetsToLocation"), { added: 1 }, "success"],
+        [of("removeAssetsFromLocation"), { removed: 1 }, "success"],
+    ]) {
+        for (const [undo, expected] of [
+            ["change-1", ["change-1"]],
+            [undefined, []],
+        ]) {
+            said = []
+            offered = []
+            undone = []
+            answer = { ...answered, undo }
+            await act(["A", "X"])
+
+            assert.deepEqual(
+                said.map(([told]) => told),
+                [type],
+            )
+            await offered[0]?.run()
+            assert.deepEqual(undone, expected)
+        }
+    }
+})
+
 test("Move reports the server's count and warns when nothing moved", () => {
-    const { assetsMoved } = createAssetActions({ context, afterChange() {} })
     const moved = {
         assetIds: ["A", "B", "C"],
         folderPath: ["root", "summer"],
@@ -798,11 +853,11 @@ test("Move reports the server's count and warns when nothing moved", () => {
     }
 
     for (const taken of [3, 1, 0]) {
-        assetsMoved({ ...moved, taken })
+        actions.assetsMoved({ ...moved, taken })
     }
     // The server names no root folder
     const { name, ...toRoot } = moved
-    assetsMoved({ ...toRoot, folderPath: ["root"], taken: 2 })
+    actions.assetsMoved({ ...toRoot, folderPath: ["root"], taken: 2 })
     assert.deepEqual(
         said.map(([type]) => type),
         ["success", "success", "warning", "success"],
@@ -815,18 +870,13 @@ test("Move reports the server's count and warns when nothing moved", () => {
 })
 
 test("An add with no additions explains whether the album already held the assets or was just created empty", () => {
-    const { assetsAddedToAlbum } = createAssetActions({
-        context,
-        afterChange() {},
-    })
-
     for (const [added, created] of [
         [0, false],
         [0, true],
         [1, true],
         [12, false],
     ]) {
-        assetsAddedToAlbum({
+        actions.assetsAddedToAlbum({
             albumId: "new",
             name: "New",
             assetIds: [],

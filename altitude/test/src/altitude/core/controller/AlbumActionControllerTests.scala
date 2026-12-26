@@ -137,7 +137,7 @@ import altitude.core.models.Folder
      * Assertions:
      *
      * A rename persists the new name, a blank name answers with the rename form carrying the error, and a delete removes the
-     * album.
+     * album and names an Undo in its success detail.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -174,6 +174,7 @@ import altitude.core.models.Folder
           cookies = testContext.cookies,
           check = false)
         deleted.statusCode shouldBe 200
+        ujson.read(deleted.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head).obj.keySet shouldBe Set("undo")
         testApp.service.album.getAll shouldEqual List()
     }
   }
@@ -440,10 +441,13 @@ import altitude.core.models.Folder
 
     withServer(App) {
       host =>
+        /** The success detail, which names an Undo exactly when assets were added */
         def detailOf(response: requests.Response): ujson.Value = {
           response.statusCode shouldBe 200
           response.text() shouldBe ""
-          ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
+          val detail = ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
+          detail.obj.remove("undo").isDefined shouldBe detail("added").num > 0
+          detail
         }
         def detail(album: Album, added: Int, created: Boolean): ujson.Obj =
           ujson.Obj("albumId" -> album.persistedId, "name" -> album.name, "added" -> added, "created" -> created)

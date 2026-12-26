@@ -71,9 +71,9 @@ class CurationController extends BaseController:
   def reopen(repoId: String)(using request: Request): Response[String] =
     answeringJson {
       val undo = unscrubbedJson.get.value
-        .get(fields.UNDO)
+        .get(Api.Field.Undo.UNDO)
         .flatMap(_.strOpt)
-        .getOrElse(throw ValidationException(s"Expected ${fields.UNDO}, the Undo an outcome answered"))
+        .getOrElse(throw ValidationException(s"Expected ${Api.Field.Undo.UNDO}, the Undo an outcome answered"))
       restoreResponse(App.altitude.service.curation.reopen(undo))
     }
 
@@ -86,7 +86,7 @@ class CurationController extends BaseController:
       ujson.Obj(
         fields.SEQUENCE_OF -> ujson.Obj.from(outcome.sequenceOf.view.mapValues(ujson.Str(_))),
         fields.RECYCLED -> ujson.Arr.from(outcome.recycled.toList.sorted.map(ujson.Str(_))),
-        fields.UNDO -> outcome.undo
+        Api.Field.Undo.UNDO -> outcome.undo
       ))
 
   initialize()

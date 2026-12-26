@@ -12,6 +12,7 @@ import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.DuplicateException
+import altitude.core.FeatureOffException
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
@@ -76,7 +77,7 @@ import altitude.core.util.Util
     val sequenceId = UUID.randomUUID().toString
     testContext.setAssetSequence(frames, sequenceId)
 
-    testApp.service.triage.sortAssets(frames.take(2).map(_.persistedId).toSet) shouldBe 2
+    testApp.service.triage.sortAssets(frames.take(2).map(_.persistedId).toSet).numOfAssets shouldBe 2
 
     for (asset <- frames.take(2)) {
       val sorted = testApp.service.asset.getById(asset.persistedId)
@@ -136,7 +137,7 @@ import altitude.core.util.Util
     triagedFolders shouldBe Set("Trips", "2024", "Notes")
     triagedLocations shouldBe Set("Italy", "Rome", "Milan", "Oslo")
 
-    testApp.service.triage.sortAssets(Set(first.persistedId, third.persistedId)) shouldBe 2
+    testApp.service.triage.sortAssets(Set(first.persistedId, third.persistedId)).numOfAssets shouldBe 2
 
     triagedFolders shouldBe Set("Notes")
     triagedLocations shouldBe Set("Milan", "Oslo")
@@ -153,6 +154,12 @@ import altitude.core.util.Util
     testContext.insertAsset(testContext.makeAsset(folder = folder, isTriaged = true))
 
   private def turnTriageOff(): Unit = testApp.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
+
+  /** Turns Triage off as another connection would, without calling this one's listeners, which would sort what is in Triage */
+  private def turnTriageOffUnheard(): Unit = {
+    testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> "false"))
+    testApp.settings.load()
+  }
 
   private def nowAsset(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
 
@@ -268,9 +275,7 @@ import altitude.core.util.Util
       testApp.service.intake.completeImport(open).isTriaged shouldBe true
       testApp.service.folder.add("Late", fromTriage = true).isTriaged shouldBe true
       testApp.service.location.addCategory("Late", fromTriage = true).isTriaged shouldBe true
-      // As another connection would have saved it: the listeners, which sort what they find, have had their turn
-      testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> "false"))
-      testApp.settings.load()
+      turnTriageOffUnheard()
     }
 
     List(late, open).map(nowAsset(_).isTriaged) shouldBe List(false, false)
@@ -282,6 +287,51 @@ import altitude.core.util.Util
   }
 
   private def persisted(): Asset = testApp.service.intake.persistAndIndex(testContext.makeAsset(isTriaged = true))
+
+  test("The Undo of a sort is refused with Triage off, and one under way as Triage is turned off leaves nothing in Triage") {
+
+    /**
+     * Setup:
+     *
+     * An asset in no folder, then one in a Triaged folder, is sorted. The sort is undone with Triage off, and again with Triage
+     * on, which is then turned off inside the Undo's transaction, after the asset is back.
+     *
+     * Assertions:
+     *
+     * The first Undo is refused, and no row changes. The one under way puts the asset back into Triage, where it was, and the
+     * asset is sorted again once the Undo commits. The stats then count nothing in Triage.
+     *
+     * Edge cases:
+     *
+     * The Triaged folder is triaged again within the transaction, and is in Browse once it commits.
+     */
+    val triage = testApp.service.triage
+
+    for (isInFolder <- List(false, true)) withClue(s"in a folder: $isInFolder: ") {
+      val folder = Option.when(isInFolder)(testApp.service.folder.add("Drafts", fromTriage = true))
+      val asset = inTriageNow(folder)
+      val sort = triage.sortAssets(Set(asset.persistedId))
+      val folderOnceSorted = nowAsset(asset).folderId
+
+      turnTriageOff()
+      val before = testContext.rowsOf(testContext.repository)
+      intercept[FeatureOffException](triage.undoSort(sort)): Unit
+      testContext.rowsOf(testContext.repository) shouldBe before
+
+      testApp.settings.saveOverrides(Map(Feature.Triage.setting -> None))
+      testApp.txManager.withTransaction {
+        triage.undoSort(sort) shouldBe (Set(asset.persistedId), isInFolder)
+        (nowAsset(asset).isTriaged, nowAsset(asset).folderId) shouldBe (true, asset.folderId)
+        triagedFolders shouldBe folder.map(_.name).toSet
+        turnTriageOffUnheard()
+      }
+
+      (nowAsset(asset).isTriaged, nowAsset(asset).folderId) shouldBe (false, folderOnceSorted)
+      triagedFolders shouldBe Set.empty
+      testApp.service.stats.getStats.getTriageAssetCount shouldBe 0
+      testApp.settings.saveOverrides(Map(Feature.Triage.setting -> None))
+    }
+  }
 
   test("Only a saved change of the Triage switch sorts, in the Libraries it is a change for") {
 
@@ -414,7 +464,7 @@ import altitude.core.util.Util
     switchContextRepo(library)
 
     val selection = Set(triaged, recycled, sorted, foreign).map(_.persistedId) + UUID.randomUUID().toString
-    testApp.service.triage.sortAssets(selection) shouldBe 1
+    testApp.service.triage.sortAssets(selection).numOfAssets shouldBe 1
 
     def sortedAndRecycled = {
       val stats = testApp.service.stats.getStats
@@ -430,8 +480,8 @@ import altitude.core.util.Util
     sortedAndRecycled shouldBe (2, 0, 1)
     testContext.rowsOf(otherLibrary) shouldBe otherRows
 
-    testApp.service.triage.sortAssets(selection) shouldBe 0
-    testApp.service.triage.sortAssets(Set.empty) shouldBe 0
+    testApp.service.triage.sortAssets(selection).numOfAssets shouldBe 0
+    testApp.service.triage.sortAssets(Set.empty).numOfAssets shouldBe 0
     sortedAndRecycled shouldBe (2, 0, 1)
   }
 
@@ -456,8 +506,8 @@ import altitude.core.util.Util
     val search = new NarrowedSearch()
     val destination: Folder = testApp.service.folder.add("destination")
 
-    search.run(testApp.service.library.moveMatching(_, _, destination.persistedId)) shouldBe
-      MoveResult(destination, moved = search.matches, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    toldOf(search.run(testApp.service.library.moveMatching(_, _, destination.persistedId))) shouldBe
+      (destination, search.matches, RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
 
     testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe search.matches
   }
@@ -496,8 +546,8 @@ import altitude.core.util.Util
   }
 
   /** What a move of these assets into the folder answers when each of them moves and none was in the Trash */
-  private def movedInto(destination: Folder, assets: Asset*): MoveResult =
-    MoveResult(destination, moved = assets.map(_.persistedId).toSet, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+  private def movedInto(destination: Folder, assets: Asset*): (Folder, Set[String], RestoreResult, Set[String]) =
+    (destination, assets.map(_.persistedId).toSet, RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
 
   private def assetsIn(folder: Folder): Set[String] = testApp.service.asset.getIdsInFolders(Set(folder.persistedId))
 
@@ -548,7 +598,7 @@ import altitude.core.util.Util
     added.adopted shouldBe false
     val beach = folders.getById(added.row.persistedId)
     (beach.name, beach.parentId, beach.isTriaged) shouldBe ("Beach", trips.persistedId, false)
-    moved shouldBe movedInto(beach, first, second)
+    toldOf(moved) shouldBe movedInto(beach, first, second)
     assetsIn(beach) shouldBe Set(first.persistedId, second.persistedId)
     assetsIn(work) shouldBe Set(left.persistedId)
 
@@ -723,14 +773,14 @@ import altitude.core.util.Util
 
     (intoBeach.adopted, intoBeach.row.persistedId, intoBeach.row.name) shouldBe (true, beach.persistedId, "Beach")
     (intoBeach.row.isTriaged, movedToBeach.destination.isTriaged) shouldBe (false, false)
-    movedToBeach shouldBe movedInto(beach, asset)
+    toldOf(movedToBeach) shouldBe movedInto(beach, asset)
     assetsIn(beach) shouldBe Set(held.persistedId, asset.persistedId)
     triagedFolders shouldBe Set("Notes", "Italy", "Rome")
 
     val (intoRome, movedToRome) = moveMatching("ROME", italy.persistedId)
 
     (intoRome.adopted, intoRome.row.persistedId, intoRome.row.name) shouldBe (true, rome.persistedId, "Rome")
-    movedToRome shouldBe movedInto(rome, held, asset)
+    toldOf(movedToRome) shouldBe movedInto(rome, held, asset)
     assetsIn(rome) shouldBe Set(held.persistedId, asset.persistedId)
     triagedFolders shouldBe Set("Notes")
 
@@ -776,7 +826,7 @@ import altitude.core.util.Util
       (added.adopted, added.row.persistedId) shouldBe (false, folder.persistedId)
       val restored = folders.getById(folder.persistedId)
       (restored.name, restored.isRecycled) shouldBe (folder.name.toUpperCase, false)
-      moved shouldBe movedInto(restored, asset)
+      toldOf(moved) shouldBe movedInto(restored, asset)
       assetsIn(restored) shouldBe Set(inFolder.persistedId, asset.persistedId)
       inTheTrash(assetsIn(restored)) shouldBe Set(inFolder.persistedId)
     }
@@ -808,9 +858,9 @@ import altitude.core.util.Util
     val (both, movedOfBoth) = move("both", recycled, live)
     val (none, movedOfNone) = move("none", recycled)
 
-    movedOfBoth shouldBe movedInto(both.row, live)
+    toldOf(movedOfBoth) shouldBe movedInto(both.row, live)
     assetsIn(both.row) shouldBe Set(live.persistedId)
-    movedOfNone shouldBe movedInto(none.row)
+    toldOf(movedOfNone) shouldBe movedInto(none.row)
     folders.getTree().children.map(folder => folder.name -> folder.numOfAssets) shouldBe List("both" -> 1, "none" -> 0)
     val inTrash = testApp.service.asset.getById(recycled.persistedId)
     (inTrash.isRecycled, inTrash.folderId) shouldBe (true, recycled.folderId)
@@ -844,15 +894,14 @@ import altitude.core.util.Util
     val (added, moved) = search.run(library.moveMatchingToNewFolder(_, _, "new", root))
 
     added.adopted shouldBe false
-    moved shouldBe
-      MoveResult(added.row, moved = search.matches, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    toldOf(moved) shouldBe (added.row, search.matches, RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
     assetsIn(added.row) shouldBe search.matches
     testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe search.matches.size + search.left.size
 
     testApp.service.librarySearch.count(search.query) shouldBe 0
     val (empty, movedOfNone) = library.moveMatchingToNewFolder(search.query, None, "empty", root)
 
-    movedOfNone shouldBe movedInto(empty.row)
+    toldOf(movedOfNone) shouldBe movedInto(empty.row)
     val counts = folders.getTree().children.map(folder => folder.name -> folder.numOfAssets).toMap
     (counts("new"), counts("empty")) shouldBe (search.matches.size, 0)
   }
@@ -975,14 +1024,14 @@ import altitude.core.util.Util
 
     val services = List(classOf[LibrarySearchService], classOf[LibraryService], classOf[TriageService], classOf[PurgeService])
     val lines = LoggedLine.during {
-      testApp.service.triage.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
+      testApp.service.triage.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None).numOfAssets shouldBe 2
       library.moveMatching(excluding(BROWSE), None, folder.persistedId).counts shouldBe BatchCounts(taken = 2, duplicates = 0)
       library.moveMatchingToNewFolder(excluding(BROWSE), None, "Beach", folder.persistedId)._2.moved.size shouldBe 2
-      library.recycleMatching(excluding(BROWSE), None).taken shouldBe 2
+      library.recycleMatching(excluding(BROWSE), None).recycled.size shouldBe 2
       val trash = excluding(TRASH, sorted)
       testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound) shouldBe 1
 
-      testApp.service.triage.sortAssets(Set(picked.persistedId)) shouldBe 1
+      testApp.service.triage.sortAssets(Set(picked.persistedId)).numOfAssets shouldBe 1
       testApp.service.purge.purgeSelectedAssets(Set(sorted.persistedId))
     }
 
@@ -1018,7 +1067,7 @@ import altitude.core.util.Util
     val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
 
     whileHolding(testApp.service.library.deleteFolderById(folder.persistedId))(
-      () => (testApp.service.triage.sortAssets(Set(asset.persistedId)) shouldBe 1): Unit)
+      () => (testApp.service.triage.sortAssets(Set(asset.persistedId)).numOfAssets shouldBe 1): Unit)
 
     val sorted = testApp.service.asset.getById(asset.persistedId)
     (sorted.isTriaged, sorted.folderId) shouldBe (false, testContext.repository.rootFolderId)
@@ -1034,7 +1083,7 @@ import altitude.core.util.Util
 
   /** Sorts what a search with no description matches: the whole of Triage unless the search narrows it */
   private def sortTriage(narrowedTo: SearchQuery = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)): Int =
-    testApp.service.triage.sortMatching(narrowedTo, description = None)
+    testApp.service.triage.sortMatching(narrowedTo, description = None).numOfAssets
 
   test("Sorting a whole Triage search includes assets beyond the search total cap") {
 

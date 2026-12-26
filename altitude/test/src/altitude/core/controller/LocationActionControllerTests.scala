@@ -198,7 +198,8 @@ import altitude.core.models.Permissions
      *
      * Names are trimmed and unique regardless of case across categories and Locations. A Location cannot move into a Location,
      * and assets cannot be added to a category. An empty category moves a Location to the top level, and a repeated membership
-     * adds nothing. Deleting a category moves its Location to the top level; deleting a Location keeps its assets.
+     * adds nothing. Deleting a category moves its Location to the top level; deleting a Location keeps its assets. Each delete
+     * names an Undo in its success detail.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -254,9 +255,14 @@ import altitude.core.models.Permissions
           params = Map("id" -> id),
           cookies = testContext.cookies,
           check = false)
-        delete(category.persistedId).statusCode shouldBe 200
+        def deletes(id: String): Unit = {
+          val response = delete(id)
+          response.statusCode shouldBe 200
+          successDetail(response).obj.keySet shouldBe Set("undo")
+        }
+        deletes(category.persistedId)
         testApp.service.location.getById(location.persistedId).categoryId shouldBe None
-        delete(location.persistedId).statusCode shouldBe 200
+        deletes(location.persistedId)
         testApp.service.location.getAll shouldBe Nil
         testApp.service.asset.getById(first.persistedId).persistedId shouldBe first.persistedId
     }
@@ -620,8 +626,8 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * The add of Trips in Browse to Lisbon, one of the three excluded, adds the one other asset that was not a member, and the
-     * success detail is the number added. The add to Faro adds the three and takes Faro into Browse; the one of Trips in Triage
-     * to Sintra adds the triaged asset alone and leaves Sintra triaged.
+     * success detail is the number added, with an Undo unless that is 0. The add to Faro adds the three and takes Faro into
+     * Browse; the one of Trips in Triage to Sintra adds the triaged asset alone and leaves Sintra triaged.
      *
      * Edge cases:
      *
@@ -645,8 +651,9 @@ import altitude.core.models.Permissions
           response.statusCode shouldBe 200
           response.text() shouldBe ""
           val detail = successDetail(response)
-          detail.obj.keySet shouldBe Set("added")
-          detail("added").num.toInt
+          val added = detail("added").num.toInt
+          detail.obj.keySet shouldBe Set("added") ++ Option.when(added > 0)("undo")
+          added
         }
         def inTrips(view: (String, ujson.Value), target: String, others: (String, ujson.Value)*) =
           ujson.Obj(

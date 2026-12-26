@@ -121,6 +121,8 @@ store. `afterChange` asks for it beside the other counts.
 **What a reload keeps.** Preserve the quick search form, the Library menu's host and `#searchPanel` by ID.
 htmx moves the live elements into the response's placeholders, keeping listeners and draft input. It uses
 `Element.moveBefore` where available to keep an open popover open. The `insertBefore` fallback closes it.
+The focus goes to the new control of the same ID, so give each control of the nav an ID (**Keyboard focus**,
+`docs/ui/themes.md`).
 
 **The counts.** Call `afterChange` after asset mutations, Curation and changes to External folders. Its
 module, `js/assets/after-change.js`, has the list of the counts, each asked for once, and what `only` narrows
@@ -156,8 +158,9 @@ the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.
   Nothing done is a warning, never a success. A sort that took fewer still takes every cell off the grid, as none of the
   asked ones is in Triage any longer.
 - **What an answer names as left stays in the grid and picked**, to be dealt with next, and the snackbar says so as a
-  warning after what was done. A move answers `{moved, restored, duplicates, external}` and a recycle
-  `{recycled, external}`. `duplicates` are in the Trash still, as an asset with the same content exists.
+  warning after what was done. A move answers `{moved, restored, duplicates, external}`, a recycle `{recycled, external}`
+  and a sort `{sorted}`, each with `undo`, the ID of its Undo, if it changed anything. `duplicates` are in the Trash
+  still, as an asset with the same content exists.
 
 **External assets.** A move and a recycle leave them (**What a user does with its assets**, `docs/external-folders.md`).
 The page learns which they are in two ways:

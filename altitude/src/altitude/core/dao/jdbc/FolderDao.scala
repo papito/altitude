@@ -143,7 +143,7 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
 
   override def lockTree(): Unit = advisoryLock(s"folder-tree:${RequestContext.getRepository.persistedId}")
 
-  override def clearTriaged(folderIds: Set[String]): Int =
+  override def clearTriaged(folderIds: Set[String]): Set[String] =
     // The climb is a `UNION`, which keeps a folder once however often it is reached, so it ends at the root, its own parent, and
     // at a folder a cycle stored in the tree comes back to
     val sql = s"""
@@ -166,10 +166,48 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Folder.IS_TRIAGED} = ?
          AND ${FieldConst.ID} IN (SELECT ${FieldConst.ID} FROM entering)
+      RETURNING ${FieldConst.ID}
     """
 
     val repositoryId = RequestContext.getRepository.persistedId
-    updateByBySql(sql, List(repositoryId, idSet(folderIds), repositoryId, nativeBool(false), repositoryId, nativeBool(true)))
+    idsOf(sql, List(repositoryId, idSet(folderIds), repositoryId, nativeBool(false), repositoryId, nativeBool(true)))
+
+  override def setTriaged(folderIds: Set[String]): Set[String] =
+    // The folders that stay as they are, and every folder above each: the climb is a `UNION`, as in `clearTriaged`
+    val sql = s"""
+      WITH RECURSIVE staying AS (
+        SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
+          FROM $tableName f
+         WHERE f.${FieldConst.REPO_ID} = ?
+           AND f.${FieldConst.Folder.IS_TRIAGED} = ?
+           AND (NOT (f.${FieldConst.ID} $inIdSet)
+             OR EXISTS (
+                  SELECT 1 FROM asset a
+                   WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID}
+                     AND a.${FieldConst.Asset.IS_TRIAGED} = FALSE
+                     AND a.${FieldConst.Asset.IS_PURGED} = FALSE)
+             OR $isDestination)
+
+        UNION
+
+        SELECT f.${FieldConst.ID}, f.${FieldConst.Folder.PARENT_ID}
+          FROM $tableName f
+          JOIN staying s
+            ON f.${FieldConst.ID} = s.${FieldConst.Folder.PARENT_ID}
+         WHERE f.${FieldConst.REPO_ID} = ?
+      )
+      UPDATE $tableName
+         SET ${FieldConst.Folder.IS_TRIAGED} = ?
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Folder.IS_TRIAGED} = ?
+         AND ${FieldConst.ID} $inIdSet
+         AND ${FieldConst.ID} NOT IN (SELECT ${FieldConst.ID} FROM staying)
+      RETURNING ${FieldConst.ID}
+    """
+
+    val repositoryId = RequestContext.getRepository.persistedId
+    val ids = idSet(folderIds)
+    idsOf(sql, List(repositoryId, nativeBool(false), ids, repositoryId, nativeBool(true), repositoryId, nativeBool(false), ids))
 
   override def clearAllTriaged(): Int =
     val sql = s"""
@@ -267,6 +305,33 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
         nativeBool(true),
         externalFolderId))
 
+  /** Whether a Watch folder or an Import in progress sorts into the folder `f` */
+  private val isDestination: String = s"""(
+             EXISTS (
+                  SELECT 1 FROM import_watch_folder w WHERE w.${FieldConst.WatchFolder.DEST_FOLDER_ID} = f.${FieldConst.ID})
+             OR EXISTS (
+                  SELECT 1 FROM import i
+                   WHERE i.${FieldConst.Import.DEST_FOLDER_ID} = f.${FieldConst.ID}
+                     AND i.${FieldConst.Import.CLOSED_AT} IS NULL))"""
+
+  override def isUnused(folderId: String): Boolean =
+    val sql = s"""
+      SELECT 1 AS found
+        FROM $tableName f
+       WHERE f.${FieldConst.REPO_ID} = ?
+         AND f.${FieldConst.ID} = ?
+         AND NOT EXISTS (
+               SELECT 1 FROM asset a
+                WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID} AND a.${FieldConst.Asset.IS_RECYCLED} = FALSE)
+         AND NOT EXISTS (
+               SELECT 1 FROM $tableName below
+                WHERE below.${FieldConst.REPO_ID} = f.${FieldConst.REPO_ID}
+                  AND below.${FieldConst.Folder.PARENT_ID} = f.${FieldConst.ID}
+                  AND below.${FieldConst.Folder.IS_RECYCLED} = FALSE)
+         AND NOT $isDestination
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, folderId)).nonEmpty
+
   override def getSpent(): Set[String] =
     // The folders needed, and every folder above each: the rest are spent. The climb is a `UNION`, as in `clearTriaged`, so it
     // ends at the root and in a cycle. Each reference is a foreign key over the repository and the ID, so a folder's ID alone
@@ -279,13 +344,8 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
            AND (f.${FieldConst.Folder.IS_RECYCLED} = ?
              OR EXISTS (SELECT 1 FROM asset a WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID})
              OR EXISTS (
-                  SELECT 1 FROM import_watch_folder w WHERE w.${FieldConst.WatchFolder.DEST_FOLDER_ID} = f.${FieldConst.ID})
-             OR EXISTS (
                   SELECT 1 FROM external_folder e WHERE e.${FieldConst.ExternalFolder.FOLDER_ID} = f.${FieldConst.ID})
-             OR EXISTS (
-                  SELECT 1 FROM import i
-                   WHERE i.${FieldConst.Import.DEST_FOLDER_ID} = f.${FieldConst.ID}
-                     AND i.${FieldConst.Import.CLOSED_AT} IS NULL))
+             OR $isDestination)
 
         UNION
 
@@ -302,7 +362,7 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     """
 
     val repositoryId = RequestContext.getRepository.persistedId
-    manyBySqlQuery(sql, List(repositoryId, nativeBool(false), repositoryId, repositoryId)).map(_(FieldConst.ID).toString).toSet
+    idsOf(sql, List(repositoryId, nativeBool(false), repositoryId, repositoryId))
 
   /** Every live folder below `parentId`, never the root; does not return the child counts */
   def getChildrenRecursive(parentId: String): List[Folder] =

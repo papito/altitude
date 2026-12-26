@@ -160,7 +160,7 @@ import altitude.core.util.Util
      */
     val search = new NarrowedSearch()
 
-    search.run(testApp.service.library.recycleMatching) shouldBe BatchCounts(taken = 3)
+    search.run(testApp.service.library.recycleMatching).counts shouldBe BatchCounts(taken = 3)
 
     inTheTrash(search.matches ++ search.left) shouldBe search.matches
   }
@@ -182,7 +182,7 @@ import altitude.core.util.Util
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
 
     val arrived = whileTheTreeIsHeld(recycled)(
-      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 2): Unit)
+      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).recycled.size shouldBe 2): Unit)
 
     val all = Set(recycled, other, arrived).map(_.persistedId)
     inTheTrash(all) shouldBe all
@@ -260,9 +260,10 @@ import altitude.core.util.Util
      *
      * Each is an `IllegalOperationException` in the words the dialog shows, and no row of either repository changes: a search
      * that leaves one of the three out, one counted without an asset it now holds, and one with as many assets but one of them
-     * different, as when one starts to match and another stops; one of the three restored, and then recycled again; and an asset
-     * recycled since whose stamp is not later than the latest counted, as after a clock is set back. With that asset excluded and
-     * the three as counted, the purge answers three.
+     * different, as when one starts to match and another stops; one of the three restored, and then recycled again; an asset
+     * recycled since whose stamp is not later than the latest counted, as after a clock is set back; and one of the three that
+     * was moved out of the Trash as the rest were counted, and that the Undo of its move has put back with its former stamp. With
+     * the first of these excluded and the three as counted, the purge answers three.
      *
      * Edge cases:
      *
@@ -312,6 +313,12 @@ import altitude.core.util.Util
     refused(trash(later), three.bound)
     library.recycleAssets(Set(a)).recycled shouldBe Set(a)
     refused(trash(later), three.bound)
+
+    val move = library.moveAssetsToFolder(Set(b), testApp.service.folder.add("Elsewhere").persistedId).change
+    val two = testApp.service.purge.countPurge(trash(later))
+    two.count shouldBe 2
+    library.undoMove(move)._1 shouldBe Set(b)
+    refused(trash(later), two.bound)
 
     testApp.service.purge.purgeMatching(trash(later), None, testApp.service.purge.countPurge(trash(later)).bound) shouldBe 3
     testContext.rowsOf(second) shouldBe secondBefore
@@ -574,8 +581,8 @@ import altitude.core.util.Util
 
     testApp.service.library.recycleAssets(Set(assets.head.persistedId))
     val both = assets.map(_.persistedId).toSet
-    testApp.service.library.moveAssetsToFolder(both, folder.persistedId) shouldBe
-      MoveResult(folder, moved = both, fromTrash = RestoreResult(Set(assets.head.persistedId), duplicates = Set.empty))
+    toldOf(testApp.service.library.moveAssetsToFolder(both, folder.persistedId)) shouldBe
+      (folder, both, RestoreResult(Set(assets.head.persistedId), duplicates = Set.empty), Set.empty)
 
     testApp.service.person.getById(person.persistedId).numOfFaces shouldBe 2
     val stats = testApp.service.stats.getStats
@@ -614,16 +621,16 @@ import altitude.core.util.Util
       library.moveAssetsToFolder(assets.toSet, destFolderId, isRecycled = Some(false))
 
     val recycledBefore = testContext.rowsOf(testContext.repository)
-    moveOutOfTheTrash(folder.persistedId, recycled.persistedId) shouldBe
-      MoveResult(folder, moved = Set.empty, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    toldOf(moveOutOfTheTrash(folder.persistedId, recycled.persistedId)) shouldBe
+      (folder, Set.empty, RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
     intercept[IllegalOperationException](moveOutOfTheTrash(gone.persistedId, recycled.persistedId)).getMessage shouldBe
       Const.Msg.Err.DESTINATION_IN_TRASH
     intercept[NotFoundException](moveOutOfTheTrash(UUID.randomUUID.toString, recycled.persistedId))
     testContext.rowsOf(testContext.repository) shouldBe recycledBefore
 
     val rowBefore: Asset = testApp.service.asset.getById(recycled.persistedId)
-    moveOutOfTheTrash(folder.persistedId, recycled.persistedId, live.persistedId, UUID.randomUUID.toString) shouldBe
-      MoveResult(folder, moved = Set(live.persistedId), fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    toldOf(moveOutOfTheTrash(folder.persistedId, recycled.persistedId, live.persistedId, UUID.randomUUID.toString)) shouldBe
+      (folder, Set(live.persistedId), RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
 
     val row: Asset = testApp.service.asset.getById(recycled.persistedId)
     (row.isRecycled, row.folderId) shouldBe (true, rowBefore.folderId)

@@ -27,7 +27,8 @@ class AlbumController extends BaseController:
     answeringJson {
       val (albumId, assetIds) = membershipRequest(unscrubbedJson.get)
       logger.trace(s"Adding assets ${assetIds.mkString(", ")} to album $albumId")
-      jsonResponse(ujson.Obj("added" -> App.altitude.service.album.addAssets(albumId, assetIds)))
+      val change = App.altitude.service.album.addAssets(albumId, assetIds)
+      jsonResponse(withUndo(ujson.Obj("added" -> change.assetIds.size), change))
     }
 
   @requireLogin()
@@ -37,7 +38,8 @@ class AlbumController extends BaseController:
     answeringJson {
       val (albumId, assetIds) = membershipRequest(unscrubbedJson.get)
       logger.trace(s"Removing assets ${assetIds.mkString(", ")} from album $albumId")
-      jsonResponse(ujson.Obj("removed" -> App.altitude.service.album.removeAssets(albumId, assetIds)))
+      val change = App.altitude.service.album.removeAssets(albumId, assetIds)
+      jsonResponse(withUndo(ujson.Obj("removed" -> change.assetIds.size), change))
     }
 
   private def membershipRequest(jsonIn: ujson.Obj): (String, Set[String]) =

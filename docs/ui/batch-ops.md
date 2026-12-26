@@ -158,10 +158,10 @@ picked `assetIds` or the `search`.
 
 | Event | The dialog declares besides | The server adds |
 |---|---|---|
-| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId`; for a date shift `shift`, its amount in words | `taken`, `duplicates`, `external`; for a move `name` |
-| `assetsMovedToFolder` | `folderPath`, the IDs from the root folder down to the one chosen | The same four, and `newFolder` for one the move made |
-| `assetsAddedToAlbum` | `albumId`, `name` | Both again, of a new album too, with `added` and `created` |
-| `assetsAddedToLocation` | `locationId`, `name` | `added` |
+| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId`; for a date shift `shift`, its amount in words | `taken`, `duplicates`, `external`; for a move `name`; for a move, a recycle, a sort, a date shift and a removal that changed anything `undo`, the ID of the Undo |
+| `assetsMovedToFolder` | `folderPath`, the IDs from the root folder down to the one chosen | As for a move above, and `newFolder` for one the move made |
+| `assetsAddedToAlbum` | `albumId`, `name` | Both again, of a new album too, with `added`, `created` and `undo` as above |
+| `assetsAddedToLocation` | `locationId`, `name` | `added`, and `undo` as above |
 
 The server answers numbers, never the IDs of assets: the answer is a header, which cannot hold thousands. The `assetIds`
 of a purge or a restore are the Selection as the dialog opened, with those that had left the Trash, so the page unpicks
@@ -295,3 +295,7 @@ module's head comment has what follows each: the cells, the Selection, the searc
 - **A folder the move made** has no ID before the answer, so `folderPath` ends at its parent. The listener puts the ID
   at its end before anything reads it. It announces the folder by `folderAdded`, as the explorer's Add folder does, and
   last: the count refresh of the move stands down for that reload of the tree, which is then rendered once.
+- **The message has an Undo button** wherever the answer has `undo`, even on a warning. An Undo (`js/assets/undo.js`) says
+  how many assets came back or were left, and calls `afterChange` with `came`, as its answer names no asset. The view stays
+  the same, even in a folder that the Undo removed. An album that it deleted is no longer there to search, so the page
+  searches on without it (`js/search-results/not-found.js`). The server's half is **Undo** (`docs/library-operations.md`).

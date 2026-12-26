@@ -20,6 +20,7 @@ import altitude.core.NotFoundException
 import altitude.core.ObjectStoreException
 import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
+import altitude.core.UndoGoneException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.Validators.ApiRequestValidator
@@ -27,6 +28,7 @@ import altitude.core.actors.FeedSockets
 import altitude.core.models.AccountType
 import altitude.core.models.BatchCounts
 import altitude.core.models.Feature
+import altitude.core.models.LibraryChange
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
@@ -146,13 +148,21 @@ abstract class BaseController extends cask.Routes:
       scope <- SearchRequestParser.parse(request, layout).left.map(refusal)
     yield scope
 
+  /**
+   * Adds the ID of the change's Undo (`UndoService.remember`) to the answer, unless the change changed nothing. Only for a change
+   * that has committed.
+   */
+  def withUndo(answer: ujson.Obj, change: LibraryChange): ujson.Obj =
+    App.altitude.service.undo.remember(change).foreach(id => answer(Api.Field.Undo.UNDO) = id)
+    answer
+
   /** The shape the client reads to report duplicates, wherever assets leave the trash, with what a move has to add (`more`) */
-  def restoreResponse(result: RestoreResult, more: (String, ujson.Value)*): Response[String] =
+  def restoreResponse(result: RestoreResult, more: ujson.Obj = ujson.Obj()): Response[String] =
     val answer = ujson.Obj(
       Api.Field.Asset.RESTORED -> result.restored.toSeq,
       Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
     )
-    answer.value ++= more
+    answer.value ++= more.value
     jsonResponse(answer)
 
   /**
@@ -257,7 +267,7 @@ abstract class BaseController extends cask.Routes:
 
   /**
    * [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409, and that a read past the time
-   * limit is left to the route
+   * limit is left to the route. An Undo that is gone is a 410, by which the page knows not to offer it again.
    */
   def answeringJson(f: => Response[String]): Response[String] =
     try f
@@ -266,6 +276,7 @@ abstract class BaseController extends cask.Routes:
       case ex: ForbiddenException => forbidden(ex.getMessage, json = true)
       case ex: NotFoundException => jsonError(ex.userMessage, 404)
       case ex: FeatureOffException => jsonError(ex.getMessage, 409)
+      case ex: UndoGoneException => jsonError(ex.getMessage, 410)
       case ex: IllegalOperationException => jsonError(ex.getMessage, 400)
       case ex: LibraryBusyException => jsonError(ex.getMessage, 409)
       case ex: ObjectStoreException => jsonError(whyUnreachable(ex), 503)
@@ -406,10 +417,14 @@ abstract class BaseController extends cask.Routes:
    * The answer of a confirmed Batch op's submit: all three numbers for every op, so the page reads every answer one way, and what
    * only its op has to say (`more`), as a move does of its folder
    */
-  def batchOpResponse(counts: BatchCounts, more: (String, ujson.Value)*): Response[String] =
+  def batchOpResponse(counts: BatchCounts, more: ujson.Obj = ujson.Obj()): Response[String] =
     val detail = ujson.Obj(
       Api.Field.Batch.TAKEN -> counts.taken,
       Api.Field.Batch.DUPLICATES -> counts.duplicates,
       Api.Field.Batch.EXTERNAL -> counts.external)
-    detail.value ++= more
+    detail.value ++= more.value
     dialogSuccessResponse(detail)
+
+  /** [[batchOpResponse]] of a change that says only how many assets it took, with the ID of its Undo */
+  def batchOpResponse(change: LibraryChange): Response[String] =
+    batchOpResponse(BatchCounts(change.numOfAssets), withUndo(ujson.Obj(), change))

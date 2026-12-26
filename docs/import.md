@@ -272,8 +272,8 @@ for the destination and the file's own folders.
 **A deleted folder never keeps its name from another.** An add and an import restore the recycled folder of the name. A
 rename, a move and the top folder of an External folder take the name instead: the recycled folder moves aside
 (`FolderService.moveAside`) under a `name_key` made of its ID. So a recycled folder's `name_key` is not always the key of
-its `name`. Restoring one of its assets brings it back under its own name, or as "name (2)" where a live folder has that
-by now (`restoreRecycled`).
+its `name`. Restoring one of its assets, or the Undo of its delete, brings it back under its own name, or as "name (2)"
+where a live folder has that by now (`restoreRecycled`).
 
 A recycled folder of an External folder is restored by that one's own scan alone. For any other add or import it moves
 aside.

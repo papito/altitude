@@ -66,8 +66,8 @@ object Api:
     val REPO_TEST_HEADER_ID = "TEST-repo-id"
     // JSON a dialog's operation adds to its declared success detail (`BaseController.dialogSuccessResponse`)
     val SUCCESS_DETAIL_HEADER = "App-Success-Detail"
-    // The search parameter whose ID a search's 404 found nothing by, where the page can search again without it: `folderId`, of
-    // a folder that is no longer in the Library (`SearchResultsController`)
+    // On a search's 404, the parameter that names a folder, an album or a Location no longer in the Library, so that the page can
+    // search again without it (`SearchResultsController`)
     val NOT_FOUND_HEADER = "App-Not-Found"
     // The success detail of the dialog that adds a Location or a Category (`BaseController.addedDetail`): whether the add took a
     // triaged one of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
@@ -176,9 +176,17 @@ object Api:
       // The Sequence a set was read as; a selection's resolve has none
       val SEQUENCE_ID = "sequenceId"
       val RECYCLED = "recycled"
-      // An outcome's Undo, sealed: what a reopen puts back
-      val UNDO = "undo"
       val COUNT = "count"
+
+    object Undo:
+      // What a change answers and its Undo sends back: an ID (`UndoService`), or for a Curation outcome its sealed content
+      // (`UndoSigner`)
+      val UNDO = "undo"
+      // What an Undo did (`Undone`)
+      val KIND = "kind"
+      val IS_UNDONE = "isUndone"
+      val BACK = "back"
+      val LEFT = "left"
 
     object Edit:
       // The edit version a save was built on

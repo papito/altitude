@@ -383,6 +383,9 @@ abstract class BaseDao[Model <: BaseModel]:
   /** The column of a row of [[jsonRows]] named `alias` */
   protected def jsonRowColumn(alias: String, column: String): String
 
+  /** [[jsonRowColumn]] for an instant, which the row holds as the text of its [[nativeUtcTimestamp]] */
+  protected def jsonRowInstant(alias: String, column: String): String
+
   /** The one bind value of [[jsonRows]] */
   final protected def jsonRowsBind(rows: Iterable[ujson.Obj]): String = ujson.write(ujson.Arr.from(rows))
 
@@ -494,6 +497,10 @@ abstract class BaseDao[Model <: BaseModel]:
 
   def manyBySqlQuery(sql: String, values: List[Any] = List()): List[Map[String, AnyRef]] =
     executeAndGetMany(sql, values)
+
+  /** The IDs in the rows of the statement, a read or a write that returns the rows it wrote */
+  protected def idsOf(sql: String, values: List[Any]): Set[String] =
+    manyBySqlQuery(sql, values).map(_(FieldConst.ID).toString).toSet
 
   /**
    * A read whose rows are judged as they are fetched and mostly dropped: `f` sees each row as [[manyBySqlQuery]] would return it,

@@ -452,6 +452,13 @@ amount or format. A Move or a Move to Trash leaves the Selection's External asse
 as they are, and says how many.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
+**Undo**:
+The button on the message that reports a change to the Library, which takes the
+change back. It puts back only what is still as the change left it, and says how
+much it left. Only the account that made the change is offered it, for as long as
+the message lasts. The Edit panel and Curation each have an Undo of their own.
+_Avoid_: Revert (an Edit's), Restore (from the Trash), Rollback.
+
 **Move**:
 Putting an asset in a folder, which takes it out of the one it was in. Nothing
 else is a Move: an asset is added to an album or to a Location, and stays in
@@ -775,8 +782,8 @@ with Triage off has nothing in it.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
 **Sort**:
-To take a triaged asset out of Triage into the sorted Library, for good:
-nothing puts it back. One in no folder lands in the root folder. The button
+To take a triaged asset out of Triage into the sorted Library: nothing but its
+Undo puts it back. One in no folder lands in the root folder. The button
 reads "Move 12 selected out of Triage" for picked assets, which it sorts on
 the click, and otherwise, with nothing selected or after Select all, "Move all
 120 out of Triage" ("Move 1 out of Triage" for one, "Move all 10000+ out of
@@ -793,9 +800,10 @@ A folder created in Triage that has never held a sorted asset or a folder of
 Browse, itself or in a folder below it. Triage lists it, and Browse only while
 "Show triaged items" is on, its icon in Triage's accent and, in Browse, its
 name followed by "(triage)"; once it holds either it is a folder like any
-other, for good. So it is once adopted: a folder added in Browse under its
-name, beside it, adds nothing and takes it into Browse, with every folder
-above it.
+other. So it is once adopted: a folder added in Browse under its name, beside
+it, adds nothing and takes it into Browse, with every folder above it. Only the
+Undo of the change that took it into Browse makes it a Triaged folder again,
+and only while it holds neither.
 _Avoid_: Triage-only folder, Staged folder, Pending folder, Hidden folder.
 
 **Triaged Location**:
@@ -804,7 +812,8 @@ created in Triage that has held Triaged Locations alone. It is listed and
 marked as a Triaged folder is, and adopted as one is: a Location added in
 Browse under a Triaged Location's name, or a Category under a triaged
 Category's, takes it into Browse, a Location with its own pin and its
-Category. Text that names a Category that is one says "Triaged Category".
+Category. Only an Undo makes it triaged again, on the same terms as a Triaged
+folder. Text that names a Category that is one says "Triaged Category".
 _Avoid_: Triage-only Location, Staged Location, Hidden Location.
 
 **Triage to-do**:

@@ -309,7 +309,7 @@ import altitude.core.util.SortDirection
      *
      * An External folder with three assets, two of them in an album and a Location of their own each, with an Edit and the Faces
      * of a named and an unnamed Person. The file of one of those two is deleted and two scans remove its asset, which is a
-     * Recoverable asset. Then the album of the Recoverable asset is deleted.
+     * Recoverable asset. Then the album of the Recoverable asset is deleted, and the delete is undone.
      *
      * Assertions:
      *
@@ -320,7 +320,7 @@ import altitude.core.util.SortDirection
      *
      * Edge cases:
      *
-     * Once its album is deleted, the Recoverable asset counts in no album.
+     * Once its album is deleted, the Recoverable asset counts in no album, and once the delete is undone it counts in it again.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -341,8 +341,10 @@ import altitude.core.util.SortDirection
     workOfAssets(gone.persistedId, kept.persistedId, plain.persistedId) shouldBe
       AssetWork(assets = 3, inAlbums = 2, atLocations = 2, edited = 2, people = 2)
 
-    testApp.service.album.deleteById(goneAlbum): Unit
+    val deletion = testApp.service.album.delete(goneAlbum)
     workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 0, atLocations = 1, edited = 1, people = 1)
+    testApp.service.album.undoDelete(deletion.album, deletion.assetIds) shouldBe (Set(gone.persistedId), true)
+    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, edited = 1, people = 1)
   }
 
   test("Startup requeues pending purges and skips Recoverable assets") {
@@ -601,16 +603,20 @@ import altitude.core.util.SortDirection
           () => library.moveAssetsToNewFolder(ids, "New", trips.persistedId, fromTriage = false, isRecycled = None)._2.counts
         },
         Write("a recycle", LeavesOut(none))(() => library.recycleAssets(ids).counts),
-        Write("a sort out of Triage", LeavesOut(0))(() => testApp.service.triage.sortAssets(ids)),
+        Write("a sort out of Triage", LeavesOut(0))(() => testApp.service.triage.sortAssets(ids).numOfAssets),
         Write("a purge", LeavesOut(0))(() => testApp.service.purge.purgeSelectedAssets(ids)),
         Write("the Trash emptied", LeavesOut(()))(() => testApp.service.purge.purgeRecycleBin()),
         Write("a restore of the Trash's search", LeavesOut(none))(() => library.restoreMatching(trash, None)),
         Write("a purge of the Trash's search", LeavesOut(0))(
           () => testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound)),
-        Write("an add to an album", LeavesOut(0))(() => testApp.service.album.addAssets(ownAlbum.persistedId, ids)),
-        Write("a removal from the album it was in", LeavesOut(0))(() => testApp.service.album.removeAssets(album, ids)),
-        Write("an add to a Location", LeavesOut(0))(() => testApp.service.location.addAssets(ownLocation.persistedId, ids)),
-        Write("a removal from the Location it was in", LeavesOut(0))(() => testApp.service.location.removeAssets(location, ids)),
+        Write("an add to an album", LeavesOut(Set.empty[String]))(
+          () => testApp.service.album.addAssets(ownAlbum.persistedId, ids).assetIds),
+        Write("a removal from the album it was in", LeavesOut(Set.empty[String]))(
+          () => testApp.service.album.removeAssets(album, ids).assetIds),
+        Write("an add to a Location", LeavesOut(Set.empty[String]))(
+          () => testApp.service.location.addAssets(ownLocation.persistedId, ids).assetIds),
+        Write("a removal from the Location it was in", LeavesOut(Set.empty[String]))(
+          () => testApp.service.location.removeAssets(location, ids).assetIds),
         Write("a Curation recycling", LeavesOut(Set.empty[String]))(() => curation.recycle(ids).recycled),
         Write("a removal of its External folder's assets", LeavesOut(0)) {
           () => testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(ids)(_ => ())

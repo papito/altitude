@@ -722,7 +722,7 @@ import altitude.core.util.Sha256
         val List(left, deleted) = List("Left", "Deleted").map {
           name =>
             val title = s"$name ${UUID.randomUUID}"
-            if (kind == "album") albums.addAssetsToNewAlbum(title, Set(id))._1.persistedId
+            if (kind == "album") albums.addAssetsToNewAlbum(title, Set(id)).album.persistedId
             else {
               val location = locations.addLocation(title, 1, 2)
               locations.addAssets(location.persistedId, Set(id))
@@ -733,7 +733,7 @@ import altitude.core.util.Sha256
         keptOf(id).memberships shouldBe Set(left, deleted)
         written(dir, "1.png", png)
         scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
-        def delete(): Unit = if (kind == "album") albums.deleteById(deleted): Unit else locations.deleteById(deleted): Unit
+        def delete(): Unit = if (kind == "album") albums.delete(deleted): Unit else locations.delete(deleted): Unit
 
         val lines = LoggedLine.during {
           val held =

@@ -145,6 +145,7 @@ export function mergeSuggestions() {
                     `${personName} won’t be suggested here again`,
                     {
                         label: "Undo",
+                        isUndo: true,
                         run: () =>
                             undo({
                                 appDistinctUrl,

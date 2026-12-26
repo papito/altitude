@@ -1,5 +1,4 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
-import { reportBatchOp } from "../assets/asset-actions.js"
 import {
     requestPickedAssetsDialog,
     requestPickedBatchOpDialog,
@@ -111,7 +110,7 @@ export function registerAssetListeners(app) {
      * the one the dialog stated.
      */
     document.body.addEventListener(Const.events.batchOpDone, (event) => {
-        reportBatchOp(event.detail)
+        app.assetActions.reportBatchOp(event.detail)
         followUp(event.detail)
     })
 
@@ -152,7 +151,7 @@ export function registerAssetListeners(app) {
                     op: Const.batchOps.move,
                     targetId: moved.folderPath.at(-1),
                 }
-                reportBatchOp(detail)
+                app.assetActions.reportBatchOp(detail)
                 followUp(detail)
             }
 

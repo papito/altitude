@@ -1,18 +1,13 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
-import {
-    focusAddAlbumControlIfFocusLost,
-    reloadAlbumList,
-} from "../common/album-list.js"
+import { reloadAlbumList } from "../common/album-list.js"
 import { showSuccessSnackBar } from "../common/snackbar.js"
 import { runSearch } from "../search-results/search.js"
 
 export function registerAlbumListeners(app) {
     document.body.addEventListener(Const.events.albumAdded, async () => {
         await reloadAlbumList(app.context.getRepoId())
-        // The first album hides the empty-state button that opened the dialog
-        focusAddAlbumControlIfFocusLost()
     })
 
     document.body.addEventListener(Const.events.albumRenamed, async () => {
@@ -26,9 +21,10 @@ export function registerAlbumListeners(app) {
             document.getElementById(`albumName-${id}`)?.textContent ?? id
 
         await reloadAlbumList(app.context.getRepoId())
-        // Deleting the last album hides the top button the dialog returned focus to
-        focusAddAlbumControlIfFocusLost()
-        showSuccessSnackBar(`Album "${name}" deleted`)
+        showSuccessSnackBar(
+            `Album "${name}" deleted`,
+            app.undoAction(event.detail.undo),
+        )
 
         // The results shown were the deleted album's
         if (app.context.getCurrentAlbumId() === id) {

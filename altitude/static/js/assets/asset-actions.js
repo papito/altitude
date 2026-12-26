@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { Folder } from "../models/folder.js"
+import { numberOfAssets } from "../common/asset-count.js"
 import {
     showErrorSnackBar,
     showSuccessSnackBar,
@@ -40,12 +41,15 @@ const removedFromAlbum = (assets, name) =>
 const removedFromLocation = (assets, name) =>
     `${assets} removed from Location "${name}"`
 
-/** Nothing done is no success: the assets can have gone between the asking and the server's reading them */
-function reportDone(count, message) {
+/**
+ * Nothing done is no success: the assets can have gone between the asking and the server's reading them. A move or an add that
+ * took no asset can still have an Undo (`action`), for the folder or the album it made
+ */
+function reportDone(count, message, action) {
     if (count > 0) {
-        showSuccessSnackBar(message)
+        showSuccessSnackBar(message, action)
     } else {
-        showWarningSnackBar(message)
+        showWarningSnackBar(message, action)
     }
 }
 
@@ -63,14 +67,15 @@ function reportRestored(count, duplicates) {
 }
 
 /** What was done, and where any were `left` a warning that says so, after what was done if anything was */
-function reportWithLeft({ doneMessage, doneCount, left }) {
+function reportWithLeft({ doneMessage, doneCount, left, action }) {
     const stay = left.filter(Boolean)
 
     if (stay.length === 0) {
-        reportDone(doneCount, doneMessage)
+        reportDone(doneCount, doneMessage, action)
     } else {
         showWarningSnackBar(
             [...(doneCount > 0 ? [doneMessage] : []), ...stay].join("; "),
+            action,
         )
     }
 }
@@ -107,7 +112,7 @@ export function reportOnlyExternal(op, count) {
  * A move of `taken` assets into the folder `name`, or with none the root folder, which left `external` ones in their External
  * folders. Those are what is picked still
  */
-function reportMoved({ name, taken, duplicates, external }) {
+function reportMoved({ name, taken, duplicates, external }, action) {
     if (taken + duplicates === 0 && external > 0) {
         reportOnlyExternal(batchOps.move, external)
         return
@@ -117,11 +122,12 @@ function reportMoved({ name, taken, duplicates, external }) {
         doneMessage: moved(countedAssets(taken), name),
         doneCount: taken,
         left: [leftInTrash(duplicates), leftExternal(batchOps.move, external)],
+        action,
     })
 }
 
 /** As `reportMoved` */
-function reportRecycled({ taken, external }) {
+function reportRecycled({ taken, external }, action) {
     if (taken === 0 && external > 0) {
         reportOnlyExternal(batchOps.recycle, external)
         return
@@ -131,6 +137,7 @@ function reportRecycled({ taken, external }) {
         doneMessage: recycled(countedAssets(taken)),
         doneCount: taken,
         left: [leftExternal(batchOps.recycle, external)],
+        action,
     })
 }
 
@@ -138,12 +145,13 @@ function reportRecycled({ taken, external }) {
  * The server's count of the assets it took out of Triage: those it still found there, among a
  * selection's or among everything a search matched as it was confirmed
  */
-function reportSorted(count) {
+function reportSorted(count, action) {
     reportDone(
         count,
         count > 0
-            ? `Moved ${count === 1 ? "1 asset" : `${count} assets`} out of Triage`
+            ? `Moved ${numberOfAssets(count)} out of Triage`
             : "No assets moved out of Triage",
+        action,
     )
 }
 
@@ -154,24 +162,32 @@ const batchOpReports = {
         reportRestored(taken, duplicates),
     [batchOps.purge]: ({ taken }) =>
         reportDone(taken, purged(countedAssets(taken))),
-    [batchOps.removeFromAlbum]: ({ name, taken }) =>
-        reportDone(taken, removedFromAlbum(countedAssets(taken), name)),
-    [batchOps.removeFromLocation]: ({ name, taken }) =>
-        reportDone(taken, removedFromLocation(countedAssets(taken), name)),
-    [batchOps.sort]: ({ taken }) => reportSorted(taken),
-    [batchOps.shiftDate]: ({ shift, taken }) =>
-        reportDone(taken, `${countedAssets(taken)} shifted by ${shift}`),
+    [batchOps.removeFromAlbum]: ({ name, taken }, action) =>
+        reportDone(taken, removedFromAlbum(countedAssets(taken), name), action),
+    [batchOps.removeFromLocation]: ({ name, taken }, action) =>
+        reportDone(
+            taken,
+            removedFromLocation(countedAssets(taken), name),
+            action,
+        ),
+    [batchOps.sort]: ({ taken }, action) => reportSorted(taken, action),
+    [batchOps.shiftDate]: ({ shift, taken }, action) =>
+        reportDone(
+            taken,
+            `${countedAssets(taken)} shifted by ${shift}`,
+            action,
+        ),
 }
 
-/**
- * What an op its dialog confirmed did, off the dialog's success detail: the numbers are the server's, and
- * `name` is what its folder, album or Location is called, which the explorer may not show
- */
-export function reportBatchOp(detail) {
-    batchOpReports[detail.op](detail)
-}
+export function createAssetActions({ context, afterChange, undoAction }) {
+    /**
+     * What an op its dialog confirmed did, off the dialog's success detail: the numbers are the server's, and
+     * `name` is what its folder, album or Location is called, which the explorer may not show
+     */
+    function reportBatchOp(detail) {
+        batchOpReports[detail.op](detail, undoAction(detail.undo))
+    }
 
-export function createAssetActions({ context, afterChange }) {
     // An asset can have several cells (a Location grouping shows it under each of its Locations)
     /*
      * While a move is in flight the cell's markers stay hidden (`.move-pending` in
@@ -225,7 +241,7 @@ export function createAssetActions({ context, afterChange }) {
      * The message says the number the server answers that it moved, `taken`. One recycled since it was picked
      * stays in the Trash and is not counted. The answer to the dialog does not name it, so it is unpicked with
      * the others, and its cell leaves where theirs do. `duplicates` counts those left in the Trash beside them,
-     * and `external` those left in their External folders.
+     * and `external` those left in their External folders. `undo` is the ID of the move's Undo, if it changed anything.
      */
     function assetsMoved({
         assetIds,
@@ -234,8 +250,9 @@ export function createAssetActions({ context, afterChange }) {
         taken,
         duplicates,
         external,
+        undo,
     }) {
-        reportMoved({ name, taken, duplicates, external })
+        reportMoved({ name, taken, duplicates, external }, undoAction(undo))
         recordDestination(folderPath.at(-1), taken)
 
         // Before the counts reload: the folder tree read for them gives each cell the path of its folder
@@ -274,7 +291,7 @@ export function createAssetActions({ context, afterChange }) {
                 `/api/asset/r/${context.getRepoId()}/move`,
                 payload,
             )
-            const { moved: taken, duplicates, external } = response.data
+            const { moved: taken, duplicates, external, undo } = response.data
 
             assetsMoved({
                 assetIds: withoutLeft(assetIds, [...duplicates, ...external]),
@@ -283,6 +300,7 @@ export function createAssetActions({ context, afterChange }) {
                 taken,
                 duplicates: duplicates.length,
                 external: external.length,
+                undo,
             })
         } catch (error) {
             showErrorSnackBar(
@@ -303,9 +321,12 @@ export function createAssetActions({ context, afterChange }) {
                 `/api/asset/r/${context.getRepoId()}/move`,
                 { data: payload },
             )
-            const { recycled: taken, external } = response.data
+            const { recycled: taken, external, undo } = response.data
 
-            reportRecycled({ taken, external: external.length })
+            reportRecycled(
+                { taken, external: external.length },
+                undoAction(undo),
+            )
             afterChange({
                 assetIds: withoutLeft(assetIds, external),
                 left: true,
@@ -318,9 +339,9 @@ export function createAssetActions({ context, afterChange }) {
     }
 
     /**
-     * Takes assets out of Triage for good. The server leaves out an asset that is no longer a live
-     * triaged one (recycled or sorted meanwhile) and answers how many it sorted, which the message
-     * reports; none of the asked ones is in Triage after it, so every cell leaves the grid.
+     * Takes assets out of Triage. The server leaves out an asset that is no longer a live triaged one
+     * (recycled or sorted meanwhile) and answers how many it sorted, which the message reports; none of
+     * the asked ones is in Triage after it, so every cell leaves the grid.
      */
     async function sortAssets({ assetIds }) {
         const payload = { assetIds }
@@ -330,7 +351,9 @@ export function createAssetActions({ context, afterChange }) {
                 `/api/asset/r/${context.getRepoId()}/sort`,
                 payload,
             )
-            reportSorted(response.data.sorted)
+            const { sorted, undo } = response.data
+
+            reportSorted(sorted, undoAction(undo))
 
             afterChange({ assetIds, left: true })
         } catch (error) {
@@ -353,7 +376,7 @@ export function createAssetActions({ context, afterChange }) {
      * dialog passes `name`: the album's row is not rendered under another explorer tab, nor yet for a
      * created album.
      */
-    function reportAddedToAlbum({ albumId, added, name, created }) {
+    function reportAddedToAlbum({ albumId, added, name, created, undo }) {
         const label = name ?? albumName(albumId)
 
         if (added === 0 && !created) {
@@ -361,7 +384,11 @@ export function createAssetActions({ context, afterChange }) {
             return
         }
 
-        reportDone(added, `${countedAssets(added)} added to album "${label}"`)
+        reportDone(
+            added,
+            `${countedAssets(added)} added to album "${label}"`,
+            undoAction(undo),
+        )
     }
 
     /**
@@ -385,11 +412,9 @@ export function createAssetActions({ context, afterChange }) {
                 `/api/album/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            assetsAddedToAlbum({
-                albumId,
-                assetIds,
-                added: response.data.added,
-            })
+            const { added, undo } = response.data
+
+            assetsAddedToAlbum({ albumId, assetIds, added, undo })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to album: ${getHttpErrorMessage(error)}`,
@@ -406,11 +431,12 @@ export function createAssetActions({ context, afterChange }) {
                 `/api/album/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed } = response.data
+            const { removed, undo } = response.data
 
             reportDone(
                 removed,
                 removedFromAlbum(countedAssets(removed), albumName(albumId)),
+                undoAction(undo),
             )
 
             afterChange({ assetIds, left: true, only: ALBUMS })
@@ -429,7 +455,7 @@ export function createAssetActions({ context, afterChange }) {
     }
 
     /** As `reportAddedToAlbum`; the dialog passes `name` from its select */
-    function reportAddedToLocation({ locationId, added, name }) {
+    function reportAddedToLocation({ locationId, added, name, undo }) {
         const label = name ?? locationName(locationId)
 
         if (added === 0) {
@@ -439,6 +465,7 @@ export function createAssetActions({ context, afterChange }) {
 
         showSuccessSnackBar(
             `${countedAssets(added)} added to Location "${label}"`,
+            undoAction(undo),
         )
     }
 
@@ -460,11 +487,9 @@ export function createAssetActions({ context, afterChange }) {
                 `/api/location/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            assetsAddedToLocation({
-                locationId,
-                assetIds,
-                added: response.data.added,
-            })
+            const { added, undo } = response.data
+
+            assetsAddedToLocation({ locationId, assetIds, added, undo })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to a Location: ${getHttpErrorMessage(error)}`,
@@ -481,7 +506,7 @@ export function createAssetActions({ context, afterChange }) {
                 `/api/location/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed } = response.data
+            const { removed, undo } = response.data
 
             reportDone(
                 removed,
@@ -489,6 +514,7 @@ export function createAssetActions({ context, afterChange }) {
                     countedAssets(removed),
                     locationName(locationId),
                 ),
+                undoAction(undo),
             )
 
             afterChange({ assetIds, left: true, only: LOCATIONS })
@@ -533,7 +559,7 @@ export function createAssetActions({ context, afterChange }) {
             reportDone(
                 shown,
                 shown > 0
-                    ? `${shown === 1 ? "1 asset" : `${shown} assets`} no longer hidden in a stack`
+                    ? `${numberOfAssets(shown)} no longer hidden in a stack`
                     : "No assets are in a stack",
             )
             afterChange({ left: true })
@@ -545,6 +571,7 @@ export function createAssetActions({ context, afterChange }) {
     }
 
     return {
+        reportBatchOp,
         recordDestination,
         assetsMoved,
         moveAssets,

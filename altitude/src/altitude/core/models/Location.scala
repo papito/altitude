@@ -1,5 +1,7 @@
 package altitude.core.models
 
+import java.time.LocalDateTime
+
 import altitude.core.ValidationException
 import altitude.core.util.JsonCodec
 import altitude.core.util.JsonCodec.given
@@ -13,7 +15,7 @@ object Location:
  * A row of the `location` table: a category (a named container one level deep, with no pin and no assets) or a Location (a pin,
  * optionally under a category). Both kinds share one name pool per repository. An asset can be in any number of Locations.
  * `isTriaged` says whether the row, of either kind, is a Triaged Location (`CONTEXT.md`). `numOfAssets` and `categoryName` are
- * computed on read and never stored.
+ * computed on read and never stored; `createdAt` is set by the database, unless the row is added again by an Undo.
  */
 case class Location(
     id: Option[String] = None,
@@ -24,9 +26,9 @@ case class Location(
     longitude: Option[Double] = None,
     isTriaged: Boolean = false,
     numOfAssets: Int = 0,
-    categoryName: Option[String] = None)
-  extends BaseModel
-  with NoDates:
+    categoryName: Option[String] = None,
+    createdAt: Option[LocalDateTime] = None)
+  extends BaseModel:
 
   if name.isEmpty then throw ValidationException("Location name cannot be empty")
 

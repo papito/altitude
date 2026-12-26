@@ -11,9 +11,10 @@ import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.util.SortKey
 
-abstract class LocationDao(override val config: Config) extends BaseDao[Location] with altitude.core.dao.LocationDao:
+abstract class LocationDao(override val config: Config) extends MembershipDao[Location] with altitude.core.dao.LocationDao:
   final override val tableName = "location"
-  private val membershipTable = "location_asset"
+  override protected val membershipTable = "location_asset"
+  override protected val groupColumn: String = FieldConst.Location.LOCATION_ID
 
   final override type Row[T[_]] = LocationRow[T]
   final override protected def table: Table[Row] = LocationRow
@@ -29,7 +30,8 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       categoryId = row.categoryId,
       latitude = row.latitude,
       longitude = row.longitude,
-      isTriaged = row.isTriaged
+      isTriaged = row.isTriaged,
+      createdAt = row.createdAt.map(toLocalDateTime)
     )
 
   override protected def makeModel(rec: Map[String, AnyRef]): Location =
@@ -42,7 +44,8 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       longitude = getDoubleField(rec(FieldConst.Location.LONGITUDE)),
       isTriaged = getBooleanField(rec(FieldConst.Location.IS_TRIAGED)),
       numOfAssets = rec.get(FieldConst.Location.NUM_OF_ASSETS).map(getIntField).getOrElse(0),
-      categoryName = rec.get(FieldConst.Location.CATEGORY_NAME).flatMap(Option(_)).map(_.asInstanceOf[String])
+      categoryName = rec.get(FieldConst.Location.CATEGORY_NAME).flatMap(Option(_)).map(_.asInstanceOf[String]),
+      createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
   private def kindOf(dbValue: String): LocationKind =
@@ -55,8 +58,8 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Location.CATEGORY_ID},
                                 ${FieldConst.Location.KIND}, ${FieldConst.Location.NAME}, ${FieldConst.Location.NAME_KEY},
                                 ${FieldConst.Location.NAME_SORT}, ${FieldConst.Location.LATITUDE}, ${FieldConst.Location.LONGITUDE},
-                                ${FieldConst.Location.IS_TRIAGED})
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ${FieldConst.Location.IS_TRIAGED}, ${FieldConst.CREATED_AT})
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $createdAtOrNow)
     """
 
     val values: List[Any] = List(
@@ -69,7 +72,8 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       SortKey.of(location.name).bytes,
       location.latitude.orNull,
       location.longitude.orNull,
-      nativeBool(location.isTriaged)
+      nativeBool(location.isTriaged),
+      createdAtOf(location)
     )
 
     addRecord(sql, values)
@@ -96,37 +100,6 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
 
     val repositoryId = RequestContext.getRepository.persistedId
     manyBySqlQuery(sql, List(repositoryId, repositoryId)).map(makeModel)
-
-  override def addAssets(locationId: String, assetIds: Set[String]): Int =
-    // Selected from `asset` to drop unknown, foreign and recycled IDs. A member is skipped by the unique index rather than by a
-    // test of the table, which cannot see a concurrent add's uncommitted row: that add's row is waited for, then skipped. The
-    // rows are written in ID order, so two adds of the same assets wait on each other's rows in one order whatever each reads
-    // them by. The count is of the rows that were new. The `WHERE` stays ahead of the `ORDER BY`: SQLite reads an upsert after
-    // a `SELECT` with none as a join's `ON`.
-    val sql = s"""
-      INSERT INTO $membershipTable (${FieldConst.REPO_ID}, ${FieldConst.Location.LOCATION_ID}, ${FieldConst.Location.ASSET_ID})
-      SELECT asset.${FieldConst.REPO_ID}, ?, asset.${FieldConst.ID}
-        FROM asset
-       WHERE asset.${FieldConst.REPO_ID} = ?
-         AND asset.${FieldConst.ID} $inIdSet
-         AND asset.${FieldConst.Asset.IS_RECYCLED} = ?
-       ORDER BY asset.${FieldConst.ID}
-          ON CONFLICT DO NOTHING
-    """
-
-    val values: List[Any] = List(locationId, RequestContext.getRepository.persistedId, idSet(assetIds), nativeBool(false))
-
-    updateByBySql(sql, values)
-
-  override def removeAssets(locationId: String, assetIds: Set[String]): Int =
-    val sql = s"""
-      DELETE FROM $membershipTable
-       WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.Location.LOCATION_ID} = ?
-         AND ${FieldConst.Location.ASSET_ID} $inIdSet
-    """
-
-    updateByBySql(sql, List(RequestContext.getRepository.persistedId, locationId, idSet(assetIds)))
 
   override def removeAssetsFromAllLocations(assetIds: Set[String]): Int =
     val sql = s"""
@@ -205,7 +178,7 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
     val (triaged, values) = triagedAmong(locationIds)
     manyBySqlQuery(s"SELECT 1 AS found FROM $tableName WHERE $triaged LIMIT 1", values).nonEmpty
 
-  override def clearTriaged(locationIds: Set[String], kind: LocationKind): Int =
+  override def clearTriaged(locationIds: Set[String], kind: LocationKind): Set[String] =
     val (triaged, values) = triagedAmong(locationIds)
     // The rows are locked in ID order by the subquery before the update writes them: the update's own scan would lock them in
     // its scan's order, and two writers of the same rows in different orders can deadlock
@@ -219,11 +192,61 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
                 WHERE $triaged
                   AND ${FieldConst.Location.KIND} = ?
                 ORDER BY ${FieldConst.ID} $forNoKeyUpdate)
+      RETURNING ${FieldConst.ID}
     """
 
-    updateByBySql(sql, List(nativeBool(false), RequestContext.getRepository.persistedId) ::: values ::: List(kind.dbValue))
+    idsOf(sql, List(nativeBool(false), RequestContext.getRepository.persistedId) ::: values ::: List(kind.dbValue))
 
-  override def moveChildrenToRoot(categoryId: String): Int =
+  override def lockWithLocations(ids: Set[String]): Set[String] =
+    if ids.isEmpty then return Set.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Location.KIND} = ?
+         AND (${FieldConst.ID} $inIdSet OR ${FieldConst.Location.CATEGORY_ID} $inIdSet)
+    ORDER BY ${FieldConst.ID}
+         $forUpdate
+    """
+    def locked(kind: LocationKind): Set[String] =
+      idsOf(sql, List(RequestContext.getRepository.persistedId, kind.dbValue, idSet(ids), idSet(ids)))
+
+    locked(LocationKind.Location) ++ locked(LocationKind.Category)
+
+  override def setTriaged(ids: Set[String], lockedIds: Set[String]): Set[String] =
+    def written(kind: LocationKind, unlessExists: String, values: List[Any] = Nil): Set[String] =
+      val sql = s"""
+        UPDATE $tableName
+           SET ${FieldConst.Location.IS_TRIAGED} = ?
+         WHERE ${FieldConst.REPO_ID} = ?
+           AND ${FieldConst.ID} $inIdSet
+           AND ${FieldConst.Location.KIND} = ?
+           AND ${FieldConst.Location.IS_TRIAGED} = ?
+           AND NOT EXISTS ($unlessExists)
+        RETURNING ${FieldConst.ID}
+      """
+      val repositoryId = RequestContext.getRepository.persistedId
+      idsOf(sql, List(nativeBool(true), repositoryId, idSet(ids & lockedIds), kind.dbValue, nativeBool(false)) ::: values)
+
+    def sortedIn(table: String) = s"""
+      SELECT 1
+        FROM $table m
+             JOIN asset a ON a.${FieldConst.ID} = m.${FieldConst.Location.ASSET_ID}
+       WHERE m.${FieldConst.Location.LOCATION_ID} = $tableName.${FieldConst.ID}
+         AND a.${FieldConst.Asset.IS_TRIAGED} = FALSE
+         AND (a.${FieldConst.Asset.IS_PURGED} = FALSE OR a.${FieldConst.Asset.IS_RECOVERABLE} = TRUE)"""
+
+    val inBrowseOrNotLocked = s"""
+      SELECT 1
+        FROM $tableName l
+       WHERE l.${FieldConst.Location.CATEGORY_ID} = $tableName.${FieldConst.ID}
+         AND (l.${FieldConst.Location.IS_TRIAGED} = FALSE OR NOT (l.${FieldConst.ID} $inIdSet))"""
+
+    val locationIds = written(LocationKind.Location, s"${sortedIn(membershipTable)} UNION ALL ${sortedIn(keptTable)}")
+    locationIds ++ written(LocationKind.Category, inBrowseOrNotLocked, List(idSet(lockedIds)))
+
+  override def moveChildrenToRoot(categoryId: String): Set[String] =
     // Locked in ID order by the subquery, as `clearTriaged` locks the Locations it writes: the update's own scan would lock
     // them in its scan's order, and a delete of the Category would then deadlock with an entry of two of them into Browse
     val sql = s"""
@@ -236,7 +259,22 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
                 WHERE ${FieldConst.REPO_ID} = ?
                   AND ${FieldConst.Location.CATEGORY_ID} = ?
                 ORDER BY ${FieldConst.ID} $forNoKeyUpdate)
+      RETURNING ${FieldConst.ID}
     """
 
     val repositoryId = RequestContext.getRepository.persistedId
-    updateByBySql(sql, List(repositoryId, repositoryId, categoryId))
+    idsOf(sql, List(repositoryId, repositoryId, categoryId))
+
+  override def lockAtTopLevel(locationIds: Set[String]): List[Location] =
+    if locationIds.isEmpty then return Nil
+
+    val sql = s"""
+      SELECT *
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+         AND ${FieldConst.Location.CATEGORY_ID} IS NULL
+    ORDER BY ${FieldConst.ID}
+         $forNoKeyUpdate
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(locationIds))).map(makeModel)

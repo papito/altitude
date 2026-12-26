@@ -10,9 +10,10 @@ import altitude.core.dao.sql.tables.AlbumRow
 import altitude.core.models.Album
 import altitude.core.util.SortKey
 
-abstract class AlbumDao(override val config: Config) extends BaseDao[Album] with altitude.core.dao.AlbumDao:
+abstract class AlbumDao(override val config: Config) extends MembershipDao[Album] with altitude.core.dao.AlbumDao:
   final override val tableName = "album"
-  private val membershipTable = "album_asset"
+  override protected val membershipTable = "album_asset"
+  override protected val groupColumn: String = FieldConst.Album.ALBUM_ID
 
   final override type Row[T[_]] = AlbumRow[T]
   final override protected def table: Table[Row] = AlbumRow
@@ -36,11 +37,19 @@ abstract class AlbumDao(override val config: Config) extends BaseDao[Album] with
 
     val sql = s"""
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Album.NAME}, ${FieldConst.Album.NAME_KEY},
-                                ${FieldConst.Album.NAME_SORT})
-             VALUES (?, ?, ?, ?, ?)
+                                ${FieldConst.Album.NAME_SORT}, ${FieldConst.CREATED_AT})
+             VALUES (?, ?, ?, ?, ?, $createdAtOrNow)
     """
 
-    addRecord(sql, List(id, RequestContext.getRepository.persistedId, album.name, album.nameKey, SortKey.of(album.name).bytes))
+    addRecord(
+      sql,
+      List(
+        id,
+        RequestContext.getRepository.persistedId,
+        album.name,
+        album.nameKey,
+        SortKey.of(album.name).bytes,
+        createdAtOf(album)))
     album.copy(id = Some(id))
 
   override def getAll: List[Album] =
@@ -59,37 +68,6 @@ abstract class AlbumDao(override val config: Config) extends BaseDao[Album] with
 
     val repositoryId = RequestContext.getRepository.persistedId
     manyBySqlQuery(sql, List(repositoryId, repositoryId)).map(makeModel)
-
-  override def addAssets(albumId: String, assetIds: Set[String]): Int =
-    // Selected from `asset` to drop unknown, foreign and recycled IDs. A member is skipped by the unique index rather than by a
-    // test of the table, which cannot see a concurrent add's uncommitted row: that add's row is waited for, then skipped. The
-    // rows are written in ID order, so two adds of the same assets wait on each other's rows in one order whatever each reads
-    // them by. The count is of the rows that were new. The `WHERE` stays ahead of the `ORDER BY`: SQLite reads an upsert after
-    // a `SELECT` with none as a join's `ON`.
-    val sql = s"""
-      INSERT INTO $membershipTable (${FieldConst.REPO_ID}, ${FieldConst.Album.ALBUM_ID}, ${FieldConst.Album.ASSET_ID})
-      SELECT asset.${FieldConst.REPO_ID}, ?, asset.${FieldConst.ID}
-        FROM asset
-       WHERE asset.${FieldConst.REPO_ID} = ?
-         AND asset.${FieldConst.ID} $inIdSet
-         AND asset.${FieldConst.Asset.IS_RECYCLED} = ?
-       ORDER BY asset.${FieldConst.ID}
-          ON CONFLICT DO NOTHING
-    """
-
-    val values: List[Any] = List(albumId, RequestContext.getRepository.persistedId, idSet(assetIds), nativeBool(false))
-
-    updateByBySql(sql, values)
-
-  override def removeAssets(albumId: String, assetIds: Set[String]): Int =
-    val sql = s"""
-      DELETE FROM $membershipTable
-       WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.Album.ALBUM_ID} = ?
-         AND ${FieldConst.Album.ASSET_ID} $inIdSet
-    """
-
-    updateByBySql(sql, List(RequestContext.getRepository.persistedId, albumId, idSet(assetIds)))
 
   override def removeAssetsFromAllAlbums(assetIds: Set[String]): Int =
     val sql = s"""

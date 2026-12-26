@@ -6,6 +6,7 @@ import { refreshFolderCounts } from "./common/folder-tree.js"
 import { reloadNav } from "./common/navigation.js"
 import { createAfterChange } from "./assets/after-change.js"
 import { createAssetActions } from "./assets/asset-actions.js"
+import { createUndoAction } from "./assets/undo.js"
 import { bindAppDragDrop } from "./dragdrop/index.js"
 import { hydrateAppFragments } from "./fragments/index.js"
 import { openCurationInLocation } from "./listeners/curation.js"
@@ -51,7 +52,12 @@ export class FrontendApp {
         })
         this.afterChange = afterChange
         this.afterResultsReplaced = afterResultsReplaced
-        this.assetActions = createAssetActions({ context, afterChange })
+        this.undoAction = createUndoAction({ context, afterChange })
+        this.assetActions = createAssetActions({
+            context,
+            afterChange,
+            undoAction: this.undoAction,
+        })
         this.detailUrl = createDetailUrl({ context })
         this.detailPanel = createDetailPanel({
             context,

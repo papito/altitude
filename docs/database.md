@@ -58,7 +58,7 @@ the members of `BaseDao` that differ by engine, so one hand-written statement in
 | A vector | `vectorPlaceholder`, `vectorBind`, `getVectorField` | A pgvector literal or a BLOB |
 | An instant, a wall-clock time, a day | `nativeUtcTimestamp`, `nativeLocalDateTime`, `nativeLocalDate`; `getDateTimeField` to read | SQLite compares stored text, which orders as the times do in one form only |
 | A row lock or a turn | `forUpdate`, `forNoKeyUpdate`, `forKeyShare`, `advisoryLock(key)` | Empty on SQLite, whose one write connection serializes the writers |
-| Rows from memory in one statement, however many | `FROM ${jsonRows(alias, columns, json)}`, each column read as `jsonRowColumn(alias, column)`, with `jsonRowsBind(rows)` (`ExternalHistoryDao.addFiles`) | One parameter, a JSON array of an object for each row, where a multi-row `VALUES` binds one for each value |
+| Rows from memory in one statement, however many | `FROM ${jsonRows(alias, columns, json)}`, each column read as `jsonRowColumn(alias, column)`, or an instant as `jsonRowInstant`, with `jsonRowsBind(rows)` (`ExternalHistoryDao.addFiles`) | One parameter, a JSON array of an object for each row, where a multi-row `VALUES` binds one for each value |
 | A new ID for each row that an `INSERT … SELECT` writes | `newId` | `BaseDao.genId` gives one ID for the statement |
 
 - The generic path takes sets too: a `Query.IN` of strings binds as one parameter, so `getByIds` and `updateByQuery`

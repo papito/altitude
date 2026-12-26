@@ -7,6 +7,7 @@ import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
@@ -235,7 +236,13 @@ trait AssetDao extends BaseDao[Asset]:
   def shareLockLive(assetIds: Set[String]): Unit
 
   /**
-   * Whether any of the assets is out of the trash and sorted, read with no lock: an add to a Location reads it once it holds the
+   * As [[shareLockLive]], but also those in the Trash and Recoverable assets, so that none is restored, returned or purged before
+   * the transaction ends. Leaves out only assets waiting to be purged.
+   */
+  def shareLockRemaining(assetIds: Set[String]): Unit
+
+  /**
+   * Whether any of the assets is sorted, in the Trash or not, read with no lock: an add to a Location reads it once it holds the
    * assets' rows ([[shareLockLive]]), so a sort of one of them has committed by then or waits for the add
    */
   def anySorted(assetIds: Set[String]): Boolean
@@ -291,10 +298,10 @@ trait AssetDao extends BaseDao[Asset]:
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime], leavingStack: Set[String] = Set.empty): Int
 
   /**
-   * Moves each asset's capture date by `minutes`, marks it as shifted and stamps the Date Updated. All of the assets have a date.
-   * How many rows changed.
+   * Moves each asset's capture date by `minutes`, gives it the `source` and stamps the Date Updated. All of the assets have a
+   * date. How many rows changed.
    */
-  def shiftDates(assetIds: Set[String], minutes: Long): Int
+  def shiftDates(assetIds: Set[String], minutes: Long, source: Option[CaptureDateSource]): Int
 
   /**
    * Puts the assets in the trash stamped with when they were removed, marks them for purging, and marks them as Recoverable
@@ -326,6 +333,13 @@ trait AssetDao extends BaseDao[Asset]:
    * How many rows changed.
    */
   def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String] = Set.empty): Int
+
+  /**
+   * Puts each asset back where its model has it, for an Undo: in its folder or in none, in triage and its Sequence or out of
+   * either, under its Stack's primary or none, and out of the trash or in it, with its stamp in `recycledAt` if any. The caller
+   * has locked the rows and writes them nowhere else. Answers how many rows changed.
+   */
+  def putBack(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime] = Map.empty): Int
 
   /** The owner the asset's row holds now, which an account's delete may have changed since the asset was read; None for none */
   def getOwner(assetId: String): Option[String]
@@ -444,8 +458,8 @@ trait AssetDao extends BaseDao[Asset]:
    * Makes the repository's Sequence writers take turns. Row locks cannot: a resolve's locking read misses a frame completing
    * until it commits, and each writer picks the rows it locks by a read made before its locks (an assignment's matches, a
    * resolve's Picks), which another writer's changes would make stale. So it orders the Sequence writers among themselves alone.
-   * A library operation does not take it: each writer locks the rows it writes in one pass in ID order, as those operations do,
-   * so neither waits on the other in a cycle.
+   * A library operation does not take it, but for the Undo of a sort: each writer locks the rows it writes in one pass in ID
+   * order, as those operations do, so neither waits on the other in a cycle.
    */
   def lockSequences(): Unit
 

@@ -62,7 +62,7 @@ Dialogs below name these sets in bold.
   - Forbidden: the account is deactivated
   - Forbidden: Grant only the access you’re allowed to share.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
-- **A Feature that is off**, where a page was open before it was turned off, as a warning in the snackbar: "This Library has {Triage / Folders / Albums / Locations / People} turned off."
+- **A Feature that is off**, where a page was open before it was turned off: "This Library has {Triage / Folders / Albums / Locations / People} turned off." It is a warning in the snackbar, or the `{error}` of a request whose message ends with one, such as a move or a sort of picked assets or an Undo: "Error undoing the change: This Library has Triage turned off."
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
 - **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
@@ -103,7 +103,24 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}"
+**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Shift Created Date,
+Move out of Triage, and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
+where nothing changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add
+that only created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and
+**Delete location and Delete category** always have one. The message of **Delete folder** has one, unless the folder was
+already in the Trash. The message of a folder dropped on another (**Explorer: folders, albums and Locations**) has one
+if the folder moved. Screen readers are told ". Undo is available" after the message.
+
+**After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
+
+- "Undoing…", as information, once it takes longer than a second
+- "Change undone for {assets}", or "Change undone" where the change involved no assets, such as a Move that only added its
+  folder, or the delete of a category
+- "Change undone for {assets}; {x} skipped because of later changes", or "Change undone; {x} skipped because of later
+  changes" where no asset went back but something else was undone, a warning
+- "Nothing undone because of later changes", a warning
+
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}" · "Error undoing the change: {error}", with an Undo button unless the {error} is "Undo is no longer available."
 
 **Refused, as the `{error}` of a Stack or an Unstack:**
 
@@ -648,7 +665,7 @@ Opens from Delete in a folder's ⋯ menu.
 
 Join the last two Watch folder names with "and".
 
-**Snackbar:** "Folder "{name}" deleted"
+**Snackbar:** "Folder "{name}" deleted", with Undo
 
 ### Add album
 
@@ -684,7 +701,7 @@ Opens from Delete in an album's ⋯ menu.
 
 **Buttons:** Cancel · Delete
 
-**Snackbar:** "Album "{name}" deleted"
+**Snackbar:** "Album "{name}" deleted", with Undo
 
 ### Add location
 
@@ -760,7 +777,7 @@ Opens from Delete in a Location's or a category's ⋯ menu.
 
 > Delete category **"{name}"**? Its Locations will move to the top level, and their assets will not be affected.
 
-**Snackbar** (both): ""{name}" deleted"
+**Snackbar** (both): ""{name}" deleted", with Undo
 
 ### Rename person
 
@@ -1917,8 +1934,8 @@ all results (in new tab)" in Triage.
 **Select all tooltip:** "Select all results ({keys})"
 
 **Snackbars:**
-- "This folder is no longer in the Library", a warning, where the folder searched was deleted for good. The search runs
-  again without it.
+- "This folder is no longer in the Library" · "This album is no longer in the Library" · "This Location is no longer in the
+  Library", a warning, where the one searched was deleted for good. The search runs again without it.
 - "The search took too long", where a read of the results or the map passes the time limit.
 - "Triage to-dos took too long to load.", where Triage's TODO rows pass it.
 - "Locations took too long to load.", where the cells' Location rows pass it.
@@ -1932,6 +1949,8 @@ all results (in new tab)" in Triage.
 The snackbar's More button opens a list titled "Messages". Where {n} other messages wait, the button reads "+{n}", and for
 screen readers "Show all {total} messages", `{total}` being {n} + 1. Where only the text is cut, it reads "More", and for
 screen readers "Show the whole message".
+
+**Undo tooltip**, on the button of the message on show alone: "Undo ({keys})"
 
 ### Background tasks
 
@@ -1964,7 +1983,10 @@ for a chip.
 **A tab, for an account without Organize**, a warning notice at its top: "Creating {folders / albums / Locations} requires Organize."
 
 **A folder dropped on another folder:**
-- "Folder "{name}" moved into "{parent}""
+- "Folder "{name}" moved from "{former parent}" into "{parent}"", with Undo. The root folder, at either end, is "the root
+  folder", with no quotes.
+- "Folder "{name}" is already in "{parent}"" · "Folder "{name}" is already in the root folder", a warning, where it was
+  dropped on the folder it is in
 - Refused, a warning: "Choose a destination outside this folder." · "Cannot move a folder into a folder in the Trash" ·
   "Cannot move a folder in the Trash"
 - Error: "Error moving folder "{name}": {error}"
@@ -2613,9 +2635,9 @@ and is left out where it says nothing.
 sentence as the label. For a customizable shortcut, Change shortcut shows the full description.
 
 - Everywhere: "Dismisses the active menu, dialog, or panel"
-- Results grid: "Select all. Press again to include excluded assets." · "Toggles asset selection" · "Includes or excludes
-  an asset after Select all" · "Selects assets inside the box" · "Excludes boxed assets from Select all" ·
-  "Cancels box selection"
+- Results grid: "Select all. Press again to include excluded assets." · "Undoes the last change while its message shows" ·
+  "Toggles asset selection" · "Includes or excludes an asset after Select all" · "Selects assets inside the box" ·
+  "Excludes boxed assets from Select all" · "Cancels box selection"
 - Asset detail: "Shows or hides the members of a stack" · "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
   "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" ·

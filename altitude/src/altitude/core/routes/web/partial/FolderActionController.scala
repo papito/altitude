@@ -131,7 +131,10 @@ class FolderActionController extends BaseController:
       }
     }
 
-  /** A destination that is not the repository's is a 400, not a 404. A folder of an External folder at either end is a 409. */
+  /**
+   * Answers JSON with the Undo of the move. A destination that is not the repository's is a 400, not a 404. A folder of an
+   * External folder at either end is a 409.
+   */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/move")
@@ -141,9 +144,7 @@ class FolderActionController extends BaseController:
     if movedFolderId == newParentId then return cask.Response("", 400, Seq(("Content-Type", "text/html")))
 
     answering {
-      try
-        App.altitude.service.folder.move(movedFolderId, newParentId)
-        cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      try jsonResponse(withUndo(ujson.Obj(), App.altitude.service.folder.move(movedFolderId, newParentId)))
       catch
         case ex: DuplicateException =>
           cask.Response(FolderForm.nameTaken(ex), 409, Seq(("Content-Type", "text/html")))
@@ -155,8 +156,7 @@ class FolderActionController extends BaseController:
   @cask.delete(Urls.Folder.delete.path)
   def htmxDeleteFolder(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
-      App.altitude.service.library.deleteFolderById(id)
-      cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.library.deleteFolderById(id)))
     }
 
   initialize()

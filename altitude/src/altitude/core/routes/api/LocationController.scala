@@ -34,21 +34,24 @@ class LocationController extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/assets")
   def addAssetsToLocation(repoId: String)(using request: Request): Response[String] =
-    membershipChange("added", App.altitude.service.location.addAssets)
+    answeringJson {
+      val (locationId, assetIds) = membershipRequest(unscrubbedJson.get)
+      val change = App.altitude.service.location.addAssets(locationId, assetIds)
+      jsonResponse(withUndo(ujson.Obj("added" -> change.assetIds.size), change))
+    }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(f"/$prefix/r/:repoId/assets")
   def removeAssetsFromLocation(repoId: String)(using request: Request): Response[String] =
-    membershipChange("removed", App.altitude.service.location.removeAssets)
-
-  /** A category as the target is a client error, as a bad payload is */
-  private def membershipChange(countKey: String, change: (String, Set[String]) => Int)(using request: Request): Response[String] =
     answeringJson {
-      val jsonIn = unscrubbedJson.get
-      val locationId = uuidOf(jsonIn, Api.Field.Location.LOCATION_ID)
-      jsonResponse(ujson.Obj(countKey -> change(locationId, uuidsOf(jsonIn, Api.Field.ASSET_IDS))))
+      val (locationId, assetIds) = membershipRequest(unscrubbedJson.get)
+      val change = App.altitude.service.location.removeAssets(locationId, assetIds)
+      jsonResponse(withUndo(ujson.Obj("removed" -> change.assetIds.size), change))
     }
+
+  private def membershipRequest(jsonIn: ujson.Obj): (String, Set[String]) =
+    (uuidOf(jsonIn, Api.Field.Location.LOCATION_ID), uuidsOf(jsonIn, Api.Field.ASSET_IDS))
 
   // Hand-built rather than the model codec: the API is camelCase
   private def toJson(location: Location): ujson.Obj =

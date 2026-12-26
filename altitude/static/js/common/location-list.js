@@ -24,8 +24,8 @@ import {
     buildModalTriggerCtrl,
     buildNoMenuCell,
 } from "./context-menu-markup.js"
-import { focusBack, keepFocusWithin } from "./focus.js"
-import { isDialogOpenedByPointer, ModalHost } from "./modal.js"
+import { keepFocusWithin } from "./focus.js"
+import { ModalHost } from "./modal.js"
 import { showErrorSnackBar } from "./snackbar.js"
 import { markTriagedRow } from "./triaged-row.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
@@ -115,25 +115,6 @@ export function expandLocationCategory(categoryId) {
     }
 }
 
-/**
- * Moves focus to whichever add control is visible, if focus was lost: adding the first Location
- * hides the empty-state button, and deleting the last row hides the top buttons.
- */
-export function focusAddLocationControlIfFocusLost() {
-    // A control hidden after it took focus can keep it for a while; that counts as lost too
-    const active = document.activeElement
-    if (active && active !== document.body && !active.closest("[hidden]")) {
-        return
-    }
-
-    focusBack(
-        document.querySelector(
-            "#locationActions:not([hidden]) button, #noLocations:not([hidden]) button",
-        ),
-        isDialogOpenedByPointer(),
-    )
-}
-
 // ─── rendering ──────────────────────────────────────────────────────────────
 
 /**
@@ -148,6 +129,8 @@ function _fetchList(repoId) {
 
 // What the rendered list was rendered from, counts aside (`shapeOf`)
 let _renderedShape = null
+// Categories that were expanded when a change left them no Locations or took them away. An Undo can bring them back
+let _heldExpandedIds = []
 
 function _render(locations, repoId) {
     const container = document.getElementById("locationList")
@@ -156,9 +139,15 @@ function _render(locations, repoId) {
     _renderedShape = shapeOf(locations)
 
     // Snapshot only now: expansion or focus may have changed while the fetch was in flight (a
-    // dialog returns focus to a menu control as its operation completes)
-    const expandedIds = _getExpandedCategoryIds(container)
-    const refocus = keepFocusWithin(container)
+    // dialog returns focus to a menu or an add control as its operation completes)
+    const expandedIds = [
+        ..._heldExpandedIds,
+        ..._getExpandedCategoryIds(container),
+    ]
+    const refocus = keepFocusWithin(container, [
+        document.getElementById("locationActions"),
+        document.getElementById("noLocations"),
+    ])
 
     container.replaceChildren(..._buildNodes(locations, repoId))
     _ensureAddControls(repoId)
@@ -174,6 +163,8 @@ function _render(locations, repoId) {
     bindSearchTriggers(container)
 
     expandedIds.forEach(expandLocationCategory)
+    const nowExpandedIds = _getExpandedCategoryIds(container)
+    _heldExpandedIds = expandedIds.filter((id) => !nowExpandedIds.includes(id))
 
     _applyViewedLocation()
 

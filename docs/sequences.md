@@ -160,26 +160,28 @@ of a Library at a time, in upload order, so the earlier uploads of a burst are c
 4. Join the matches' Sequence, or a new one where they have none. Several merge, since a burst is transitive. With no
    match there is none, as a lone image is never a Sequence.
 
-**Locking.** An assignment, a resolve and a reopen take turns in a Library (`lockSequences`): by an advisory lock on
-PostgreSQL, by the one write connection on SQLite. Row locks cannot do it. A frame still completing is in no row that a
-resolve's `FOR UPDATE` finds until it commits, and each writer picks the rows to lock by a read made before its locks,
-which another writer's changes would make stale.
+**Locking.** An assignment, a resolve, a reopen and the Undo of a sort take turns in a Library (`lockSequences`): by an
+advisory lock on PostgreSQL, by the one write connection on SQLite. Row locks cannot do it. A frame still completing is
+in no row that a resolve's `FOR UPDATE` finds until it commits, and each writer picks the rows to lock by a read made
+before its locks, which another writer's changes would make stale.
 
-The turn orders these three alone. A recycle, a move, a sort, a restore and a purge do not take it, which is why each of
-the three also locks all its rows in one pass (**Lock order**, `docs/concurrency.md`): an assignment by
-`lockSequenceFrames`, a resolve by `lockLiveFrames`, a reopen by `lockWithPrimaries` once it has the tree's turn.
+The turn orders these four alone. A recycle, a move, a sort, a restore and a purge do not take it, which is why each of
+the four also locks all its rows in one pass (**Lock order**, `docs/concurrency.md`): an assignment by
+`lockSequenceFrames`, a resolve by `lockLiveFrames`, a reopen by `lockWithPrimaries`, and the Undo of a sort by
+`lockLiveStacks`, the last two once they have the tree's turn.
 
 A completion, which makes an import's assignment, locks its own asset before the turn, on purpose (**The one exception**,
 `docs/concurrency.md`).
 
-**What changes membership.** Four writers do, and nothing else:
+**What changes membership.** Five writers do, and nothing else:
 
 | Writer | Effect |
 |---|---|
 | An assignment | Stamps the asset and its matches, and merges Sequences |
 | A sort out of triage | Clears it. A frame in the trash is not sorted, and keeps its Sequence |
 | A resolve, Keep all and a Stack included | Decides for each Sequence of its Picks. Where the set holds every live frame of it that the account is shown, its Picks leave it. Otherwise they stay, to be compared later with the rest. The frames it recycles keep theirs |
-| A reopen | Puts back a Pick that is still in triage and in no Sequence, and only into a Sequence where it would not be alone |
+| A reopen | Puts back a Pick that is still in triage and in no Sequence, and only into a Sequence where it would not be alone (`stampsOf`) |
+| The Undo of a sort | Puts back a frame that goes back to Triage, by the same rule |
 
 A move, a recycle, a restore and a date shift leave it. So a frame imported while another of its burst is in the trash
 joins that one, and a restore brings the two together. A Pick that left its Sequence stays a candidate too.
@@ -255,6 +257,6 @@ access**, `docs/requests-and-access.md`).
 - One recycle stamps all it takes with one moment, `asset.recycled_at`, and a reopen restores only the frames that still
   carry it. So an Undo replayed after its frames were recycled again, by anyone, undoes nothing of the later recycle.
   For that, whatever puts an asset in the trash or takes it out writes the stamp with `is_recycled` in one statement
-  (`setRecycled`, `setRemoved`, `moveTo`).
+  (`setRecycled`, `setRemoved`, `moveTo`, `putBack`).
 - A reopen restores as any restore does, so its frames go back in the albums and Locations they left, those still there,
   and take back the covers that their recycle moved off their Faces.

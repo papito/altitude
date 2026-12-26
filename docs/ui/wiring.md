@@ -171,7 +171,7 @@ reports its own refusals (**What a dialog submits**, **A dialog that goes stale*
 | A plain-text 409 | Its text, as a warning |
 | A plain-text 403, or 503 (a read past its time limit, files that cannot be reached) | Its text, as an error |
 | Any other 400 or above | Plain words, or a message the caller of `reportFailure` passes, as an error. The path and status go to the console. The text of a 400 or a 404 is not shown |
-| A 404 of a search, with `App-Not-Found` | No failure: the header names the parameter, a folder no longer in the Library. The page says so in the server's words, searches on without the folder and reads the tree again (`js/search-results/not-found.js`) |
+| A 404 of a search, with `App-Not-Found` | No failure: the header names the parameter, of a folder, an album or a Location no longer in the Library. The page says so in the server's words, searches on without it and reads the explorer's list again (`js/search-results/not-found.js`) |
 | A 200 with `HX-Retarget: this` | A refused form, swapped in with its errors. No success event, unless a dialog's answer has `App-Success-Detail` too: it was carried out, and has more to say |
 | Any other success | The declared event. A source with `role="tab"` is marked selected |
 | None at all | Nothing is said, except of a dialog's submit |

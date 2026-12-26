@@ -7,6 +7,7 @@ import { keysText, shortcutOf } from "./shortcut-keys.js"
 
 export const Shortcut = Object.freeze({
     selectAll: "select-all",
+    undoChange: "undo-change",
     previousAsset: "previous-asset",
     nextAsset: "next-asset",
     play: "play",

@@ -4,7 +4,6 @@ import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
     expandLocationCategory,
-    focusAddLocationControlIfFocusLost,
     reloadLocationList,
 } from "../common/location-list.js"
 import { showSuccessSnackBar } from "../common/snackbar.js"
@@ -24,8 +23,6 @@ export function registerLocationListeners(app) {
             await reloadLocationList(repoId())
             // The server names the category in the success detail (null at the top level)
             expandLocationCategory(event.detail?.categoryId)
-            // The first Location hides the empty-state button that opened the dialog
-            focusAddLocationControlIfFocusLost()
 
             // In Browse, a name a Triaged Location holds adds nothing: that Location enters Browse
             // instead, where it was, so the pin and the Category the form asked for are dropped
@@ -78,9 +75,10 @@ export function registerLocationListeners(app) {
             app.afterChange({ only: LOCATIONS })
 
             await reloadLocationList(repoId())
-            // Deleting the last row hides the top button the dialog returned focus to
-            focusAddLocationControlIfFocusLost()
-            showSuccessSnackBar(`"${name}" deleted`)
+            showSuccessSnackBar(
+                `"${name}" deleted`,
+                app.undoAction(event.detail.undo),
+            )
 
             // The search goes on without the deleted Location, keeping its other filters
             const searchParams = Alpine.store(Const.state.searchParams)

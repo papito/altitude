@@ -12,6 +12,7 @@ import altitude.core.QueryTimeoutException
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
+import altitude.core.models.LibraryChange
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Permission
@@ -264,15 +265,15 @@ class LocationActionController extends BaseController:
     }
 
   /** Assets already in the Location are skipped, so the dialog reports this count rather than how many it was to add */
-  private def addedResponse(added: Int): Response[String] = dialogSuccessResponse(ujson.Obj("added" -> added))
+  private def addedResponse(change: LibraryChange.AddToLocation): Response[String] =
+    dialogSuccessResponse(withUndo(ujson.Obj("added" -> change.assetIds.size), change))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(Urls.Location.delete.path)
   def delete(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
-      App.altitude.service.location.deleteById(locationOf(id).persistedId)
-      empty
+      dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.location.delete(locationOf(id).persistedId)))
     }
 
   /**

@@ -28,9 +28,10 @@ enum BulkyMetadata:
  *
  * The bulky Scene embeddings (`dinov2_embedding`, `siglip2_embedding`) are not in this row, so [[AssetRow.columnList]] leaves
  * them out too; only the hand-written Sequence candidates statements select them. Nor is `recycled_at`, a recycle's stamp, which
- * only the recycle, the removal of External assets, the restore paths, a Curation reopen, the purge of a whole search and the
- * returns and reads of Recoverable assets name (`AssetDao.setRecycled`, `setRemoved`, `setReturned`, `setRestored`, `moveTo`,
- * `getRecycledAt`, `getLatestRecycle`, `getAssetsToPurge`, `standingOf`; `ExternalFileDao.removedBy`, `removedAt`).
+ * only the recycle, the removal of External assets, the restore paths, a move and its Undo, the Undo of a recycle, the purge of a
+ * whole search and the returns and reads of Recoverable assets name (`AssetDao.setRecycled`, `setRemoved`, `setReturned`,
+ * `setRestored`, `moveTo`, `putBack`, `getRecycledAt`, `getLatestRecycle`, `getAssetsToPurge`, `standingOf`;
+ * `ExternalFileDao.removedBy`, `removedAt`).
  */
 case class AssetRow[T[_]](
     id: T[String],

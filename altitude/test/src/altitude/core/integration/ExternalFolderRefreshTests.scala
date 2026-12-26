@@ -505,34 +505,34 @@ import altitude.core.util.Sha256
     (personOf(after).name, after.personId) shouldBe (Some("Carol"), before.personId)
   }
 
-  test("Refreshing keeps a shifted capture date") {
+  test("Refreshing keeps a shifted capture date unless the shift was undone") {
 
     /**
      * Setup:
      *
-     * An External folder with two pictures that have a capture date. The date of one is shifted by an hour. Both files are then
-     * rewritten with another date.
+     * An External folder with three pictures that have a capture date. The dates of two are shifted by an hour, and one of these
+     * shifts is undone. All three files are then rewritten with another date.
      *
      * Assertions:
      *
-     * Both assets are refreshed, with the checksum of the file as it is now. The shifted one keeps its shifted date, still marked
-     * as shifted, and the other has the date of the file.
+     * Every asset is refreshed, with the checksum of the file as it is now. The shifted one keeps its shifted date, still marked
+     * as shifted, and the others have the date of the file.
      */
     def dated(size: Int, date: String): Array[Byte] =
       pngWithTextChunk(IntegrationTestUtil.generateRandomImagBytesBgr(size), "Creation Time", s"Thu, $date 08:09:10 GMT")
-    val (dir, archive) = archiveOf("shifted.png" -> dated(60, "4 Jul 2024"), "other.png" -> dated(61, "4 Jul 2024"))
-    val List(shifted, other) = List("shifted.png", "other.png").map(assetAt(archive, _)): @unchecked
-    library.shiftDates(Set(shifted.persistedId), minutes = 60) shouldBe 1
+    val names = List("shifted.png", "undone.png", "other.png")
+    val (dir, archive) = archiveOf(names.zipWithIndex.map((name, n) => name -> dated(60 + n, "4 Jul 2024"))*)
+    val assets @ List(shifted, undone, _) = names.map(assetAt(archive, _)): @unchecked
+    val List(_, shift) = List(shifted, undone).map(asset => library.shiftDates(Set(asset.persistedId), minutes = 60)): @unchecked
+    library.undoShift(shift) shouldBe Set(undone.persistedId)
 
-    written(dir, "shifted.png", dated(60, "11 Jul 2024"))
-    written(dir, "other.png", dated(61, "11 Jul 2024"))
+    names.zipWithIndex.foreach((name, n) => written(dir, name, dated(60 + n, "11 Jul 2024")))
     refreshed(dir, archive)
 
-    now(shifted).checksum shouldBe Sha256.hex(dir.resolve("shifted.png"))
-    (now(shifted).originalCreatedAt, now(shifted).originalCreatedAtSource) shouldBe
-      (Some(LocalDateTime.of(2024, 7, 4, 9, 9, 10)), Some(CaptureDateSource.Shifted))
-    now(other).checksum shouldBe Sha256.hex(dir.resolve("other.png"))
-    now(other).originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 11, 8, 9, 10))
+    assets.map(now(_).checksum) shouldBe names.map(name => Sha256.hex(dir.resolve(name)))
+    assets.map(now(_).originalCreatedAt.get.toString) shouldBe
+      List("2024-07-04T09:09:10", "2024-07-11T08:09:10", "2024-07-11T08:09:10")
+    now(shifted).originalCreatedAtSource shouldBe Some(CaptureDateSource.Shifted)
   }
 
   test("Refreshing preserves the saved Edit and recalculates its size for the new image") {

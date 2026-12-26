@@ -1239,7 +1239,7 @@ import altitude.core.util.Util
           name =>
             library.moveAssetsToNewFolder(Set(asset().persistedId), name, root, fromTriage = false, isRecycled = None)._1.row),
       "a rename" -> (name => folders.rename(folders.add(s"Old $name").persistedId, name)),
-      "a move" -> (name => folders.move(folders.add(name, folders.add(s"Above $name").id).persistedId, root)._1),
+      "a move" -> (name => folders.move(folders.add(name, folders.add(s"Above $name").id).persistedId, root).folder),
       "a path" -> (name => folders.getPath(folders.ensurePath(root, Seq(name, "2026")).persistedId).head),
       "an External folder" -> (name => topOf(external(directory(), name)))
     )

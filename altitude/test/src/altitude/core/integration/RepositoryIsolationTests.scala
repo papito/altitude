@@ -502,31 +502,34 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * From the first repository, `updateById`, `deleteById` and `increment` of the asset, album, Location and Person services,
-     * and `updateById` of the folder service, given the second repository's IDs, fail with `NotFoundException`, as they do given
-     * an ID that no row has. Every row of the second repository is as it was.
+     * From the first repository, `updateById`, `deleteById` and `increment` of the asset and Person services, `updateById`,
+     * `delete` and `increment` of the album and Location services, and `updateById` of the folder service, given the second
+     * repository's IDs, fail with `NotFoundException`, as they do given an ID that no row has. Every row of the second repository
+     * is as it was.
      */
     val repos = twoRepositories()
     val before = testContext.rowsOf(repos.second)
     val idOf: Map[String, String] = repos.rows.flatMap(row => row.id.map(row.table -> _)).toMap
 
-    val services: List[(String, BaseService[?], (String, Any), Option[String])] = List(
-      ("asset", testApp.service.asset, FieldConst.Asset.FILENAME -> "changed", Some(FieldConst.Asset.SIZE_BYTES)),
-      ("folder", testApp.service.folder, FieldConst.Folder.NAME -> "changed", None),
-      ("album", testApp.service.album, FieldConst.Album.NAME -> "changed", None),
-      ("location", testApp.service.location, FieldConst.Location.NAME -> "changed", Some(FieldConst.Location.LATITUDE)),
-      ("person", testApp.service.person, FieldConst.Person.IS_HIDDEN -> true, Some(FieldConst.Person.NUM_OF_FACES))
+    val (assets, albums, locations, people) =
+      (testApp.service.asset, testApp.service.album, testApp.service.location, testApp.service.person)
+    // A folder is never deleted by ID: the library service recycles it
+    val services: List[(String, BaseService[?], (String, Any), Option[String], Option[String => Any])] = List(
+      ("asset", assets, FieldConst.Asset.FILENAME -> "changed", Some(FieldConst.Asset.SIZE_BYTES), Some(assets.deleteById)),
+      ("folder", testApp.service.folder, FieldConst.Folder.NAME -> "changed", None, None),
+      ("album", albums, FieldConst.Album.NAME -> "changed", None, Some(albums.delete)),
+      ("location", locations, FieldConst.Location.NAME -> "changed", Some(FieldConst.Location.LATITUDE), Some(locations.delete)),
+      ("person", people, FieldConst.Person.IS_HIDDEN -> true, Some(FieldConst.Person.NUM_OF_FACES), Some(people.deleteById))
     )
 
     services.foreach {
-      case (table, service, update, counter) =>
+      case (table, service, update, counter, delete) =>
         List(idOf(table), "unknown").foreach {
           id =>
             withClue(s"$table [$id]: ") {
               intercept[NotFoundException](service.updateById(id, Map(update)))
               counter.foreach(field => intercept[NotFoundException](service.increment(id, field)))
-              // A folder is never deleted by ID: the library service recycles it
-              if (table != "folder") intercept[NotFoundException](service.deleteById(id))
+              delete.foreach(delete => intercept[NotFoundException](delete(id)))
             }
         }
     }
@@ -640,9 +643,9 @@ import altitude.core.util.Util
     val albumId = idOf(repos, "album")
     val assetId = idOf(repos, "asset")
 
-    testApp.txManager.withTransaction(testApp.DAO.album.removeAssets(albumId, Set(assetId))) shouldBe 0
+    testApp.txManager.withTransaction(testApp.DAO.album.removeAssets(albumId, Set(assetId))) shouldBe empty
     intercept[NotFoundException](testApp.service.album.removeAssets(albumId, Set(assetId)))
-    intercept[NotFoundException](testApp.service.album.deleteById(albumId))
+    intercept[NotFoundException](testApp.service.album.delete(albumId))
     testApp.service.album.getAssetIds(albumId) shouldBe empty
 
     testContext.rowsOf(repos.second) shouldEqual before
@@ -666,7 +669,7 @@ import altitude.core.util.Util
     val locationId = idOf(repos, "location")
     val assetId = idOf(repos, "asset")
 
-    testApp.txManager.withTransaction(testApp.DAO.location.removeAssets(locationId, Set(assetId))) shouldBe 0
+    testApp.txManager.withTransaction(testApp.DAO.location.removeAssets(locationId, Set(assetId))) shouldBe empty
     intercept[NotFoundException](testApp.service.location.removeAssets(locationId, Set(assetId)))
     testApp.service.location.getAssetIds(locationId) shouldBe empty
 
@@ -709,17 +712,17 @@ import altitude.core.util.Util
         personIds: Set[String] = Set.empty): SearchQuery =
       new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = folderIds, locationIds = locationIds, personIds = personIds)
 
-    testApp.service.triage.sortAssets(Set(theirs.persistedId)) shouldBe 0
+    testApp.service.triage.sortAssets(Set(theirs.persistedId)).numOfAssets shouldBe 0
     val narrowedToTheirs = List(
       triage(folderIds = Set(folder.persistedId)),
       triage(locationIds = Set(location.persistedId)),
       triage(personIds = Set(person.persistedId)))
     for (search <- narrowedToTheirs) withClue(s"$search: ") {
-      testApp.service.triage.sortMatching(search, description = None) shouldBe 0
+      testApp.service.triage.sortMatching(search, description = None).numOfAssets shouldBe 0
     }
     mineIsTriaged shouldBe true
 
-    testApp.service.triage.sortMatching(triage(), description = None) shouldBe 1
+    testApp.service.triage.sortMatching(triage(), description = None).numOfAssets shouldBe 1
     mineIsTriaged shouldBe false
     testContext.rowsOf(second) shouldEqual secondBefore
   }
@@ -749,7 +752,7 @@ import altitude.core.util.Util
       new SearchQuery(params = SearchQuery.TRIAGE_VIEW, exceptIds = assets.map(_.persistedId).toSet)
 
     testApp.service.librarySearch.count(triageExcluding(theirs)) shouldBe 3
-    testApp.service.triage.sortMatching(triageExcluding(theirs, mine.head), description = None) shouldBe 2
+    testApp.service.triage.sortMatching(triageExcluding(theirs, mine.head), description = None).numOfAssets shouldBe 2
 
     mine.map(asset => testApp.service.asset.getById(asset.persistedId).isTriaged) shouldBe List(true, false, false)
     testContext.rowsOf(second) shouldEqual secondBefore
@@ -793,14 +796,14 @@ import altitude.core.util.Util
 
     library.moveMatching(browse, None, folder).counts shouldBe BatchCounts(taken = 1, duplicates = 0)
     library.moveMatchingToNewFolder(browse, None, "new", folder)._2.moved.size shouldBe 1
-    albums.addMatching(album, browse, None) shouldBe 1
-    albums.addMatchingToNewAlbum("new", browse, None)._2 shouldBe 1
-    albums.removeMatching(album, browse, None) shouldBe 1
-    locations.addMatching(location, browse, None) shouldBe 1
-    locations.removeMatching(location, browse, None) shouldBe 1
-    library.recycleMatching(browse, None).taken shouldBe 1
+    albums.addMatching(album, browse, None).assetIds.size shouldBe 1
+    albums.addMatchingToNewAlbum("new", browse, None).assetIds.size shouldBe 1
+    albums.removeMatching(album, browse, None).assetIds.size shouldBe 1
+    locations.addMatching(location, browse, None).assetIds.size shouldBe 1
+    locations.removeMatching(location, browse, None).assetIds.size shouldBe 1
+    library.recycleMatching(browse, None).recycled.size shouldBe 1
     library.restoreMatching(trash, None) shouldBe BatchCounts(taken = 1, duplicates = 0)
-    library.recycleMatching(browse, None).taken shouldBe 1
+    library.recycleMatching(browse, None).recycled.size shouldBe 1
     testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound) shouldBe 1
 
     testContext.rowsOf(repos.second) shouldEqual secondBefore
@@ -812,18 +815,19 @@ import altitude.core.util.Util
      * Setup:
      *
      * Two repositories. The second holds, all added in Triage, the folder Trips with Beach under it and a Category with a
-     * Location in it, and a triaged asset in Beach and in that Location. The first holds a folder, a Location and a sorted asset
-     * of its own.
+     * Location in it, and a triaged asset in Beach and in that Location. It also has an empty folder and an empty Location of
+     * Browse. The first holds a folder, a Location and a sorted asset of its own.
      *
      * Assertions:
      *
      * From the first repository nothing takes the second repository's folders, Location or Category into Browse. Entering Browse
      * by their IDs writes nothing, through the services and through the DAO statements, which read none of them as triaged. A
-     * sort naming their asset sorts nothing. Moving the first repository's sorted asset into their folder, adding it to their
-     * Location, adding a folder under their folder, moving a Location into their Category, adding a Location into it and ensuring
-     * a path under their folder fail with `NotFoundException`, and moving the first repository's folder under theirs is refused
-     * as a move into a folder that does not exist (`ValidationException`). Every row of both repositories is as it was: all four
-     * of the second repository's rows are still triaged.
+     * return to Triage by the IDs of the two of Browse writes nothing either. A sort naming their asset sorts nothing. Moving the
+     * first repository's sorted asset into their folder, adding it to their Location, adding a folder under their folder, moving
+     * a Location into their Category, adding a Location into it and ensuring a path under their folder fail with
+     * `NotFoundException`, and moving the first repository's folder under theirs is refused as a move into a folder that does not
+     * exist (`ValidationException`). Every row of both repositories is as it was: all four of the second repository's rows are
+     * still triaged.
      */
     val first = testContext.repository
     val second = testContext.persistRepository()
@@ -835,6 +839,8 @@ import altitude.core.util.Util
     val theirs = testContext.insertAsset(testContext.makeAsset(repository = Some(second), isTriaged = true))
     testApp.service.library.moveAssetsToFolder(Set(theirs.persistedId), beach.persistedId)
     testApp.service.location.addAssets(location.persistedId, Set(theirs.persistedId))
+    val theirBrowseFolder = testApp.service.folder.add("Work")
+    val theirBrowseLocation = testApp.service.location.addLocation("Oslo", 59.9, 10.7)
     switchContextRepo(first)
     val myFolder = testApp.service.folder.add("mine")
     val myLocation = testApp.service.location.addLocation("mine", 48.8566, 2.3522)
@@ -844,14 +850,16 @@ import altitude.core.util.Util
     val theirFolders = Set(trips.persistedId, beach.persistedId)
     val theirLocations = Set(location.persistedId, category.persistedId)
 
-    testApp.service.folder.enterBrowse(theirFolders) shouldBe 0
-    testApp.service.location.enterBrowse(theirLocations) shouldBe 0
+    testApp.service.folder.enterBrowse(theirFolders) shouldBe Set.empty
+    testApp.service.location.enterBrowse(theirLocations) shouldBe Set.empty
+    testApp.service.folder.returnToTriage(Set(theirBrowseFolder.persistedId)) shouldBe Set.empty
+    testApp.service.location.returnToTriage(Set(theirBrowseLocation.persistedId)) shouldBe Set.empty
     testApp.txManager.withTransaction {
-      testApp.DAO.folder.clearTriaged(theirFolders) shouldBe 0
+      testApp.DAO.folder.clearTriaged(theirFolders) shouldBe Set.empty
       testApp.DAO.location.anyTriaged(theirLocations) shouldBe false
-      for (kind <- LocationKind.values) testApp.DAO.location.clearTriaged(theirLocations, kind) shouldBe 0
+      for (kind <- LocationKind.values) testApp.DAO.location.clearTriaged(theirLocations, kind) shouldBe Set.empty
     }
-    testApp.service.triage.sortAssets(Set(theirs.persistedId)) shouldBe 0
+    testApp.service.triage.sortAssets(Set(theirs.persistedId)).numOfAssets shouldBe 0
 
     intercept[NotFoundException](testApp.service.library.moveAssetsToFolder(Set(mySorted.persistedId), beach.persistedId))
     intercept[NotFoundException](testApp.service.location.addAssets(location.persistedId, Set(mySorted.persistedId)))

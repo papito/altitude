@@ -93,7 +93,9 @@ have filed them.
 Good to know:
 
 - The to-dos are reminders, not rules. You can move a photo out of Triage with any of them open.
-- Moving out of Triage is for good: nothing puts a photo back. One with no folder lands in the top folder.
+- A photo with no folder lands in the top folder when it moves out of Triage.
+- Moved photos out of Triage by mistake? Press **Undo** on the message before it goes away. After that, you cannot put them
+  back in Triage.
 - Triaged photos also show in Browse. To hide them there, open **⚙ View** and turn off **Show triaged items**.
 
 ## 4. Put names to faces
@@ -273,9 +275,15 @@ opens a menu of the places they can go:
   choose where it should go, press **New folder**, type its name and press **Move**.
 - **Location** and **Album** add the photos to a Location or an album, and the photos stay in their folder.
 
+Moved photos to the wrong place or out of Triage, added them to the wrong album or Location, or removed them from one by
+mistake? Press **Undo** on the message at the bottom of the page, or Ctrl+Z (Cmd+Z on a Mac), before the message goes
+away. Undo also brings back a folder, an album, a Location or a category that you just deleted, and puts back a folder
+that you dropped in the wrong place.
+
 If a camera's clock was wrong, select its photos and choose **Shift Created Date** in the **Tools** menu. Set the right
-date and time for the earliest photo, and the dates of all the selected photos shift by the same amount. The original
-files do not change. **Export**, in the same menu, downloads copies (section 11).
+date and time for the earliest photo, and the dates of all the selected photos shift by the same amount. To get the old
+dates back, press **Undo** on the message at the bottom of the page. The original files do not change. **Export**, in the
+same menu, downloads copies (section 11).
 
 You can also drag one of the selected photos onto a folder, an album or a Location, and the whole selection goes with
 it.

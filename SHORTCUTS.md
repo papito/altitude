@@ -35,7 +35,7 @@ control" is the template's own, and none of its keys can change.
 
 ## Where the keys are handled
 
-- `altitude/static/js/global.js`: `Esc`, Select all, Asset detail, the Edit panel and the Crop tool
+- `altitude/static/js/global.js`: `Esc`, Select all, the Undo of a message, Asset detail, the Edit panel and the Crop tool
 - `altitude/static/js/alpine/components/curation.js`: Curation. More detail is in
   [docs/curation-batch-detection.md](docs/curation-batch-detection.md)
 - `altitude/static/js/search-results/selection.js` and `box-selection.js`: clicks and drags on the results grid
