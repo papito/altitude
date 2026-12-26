@@ -1,9 +1,5 @@
 # Migrations: schema versions and the code that runs them
 
-**Until the schema freezes, add no version.** A schema change still edits both `all.sql` files, and
-`Migrations.VERSIONS` stays empty (**Schema migrations**, [database.md](database.md)). The rules below for versions,
-scripts and data steps are for the time after the freeze.
-
 How the database and the stored files of an older Altitude become what this build needs. Read it before you add a
 schema version or a Migration step, or change what runs them: `service/migration/`, `App.prepareDatabase`,
 `MigrationApp` or the migration feed. The terms are in [CONTEXT.md](../CONTEXT.md).

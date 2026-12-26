@@ -6,10 +6,9 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 
 ## Do
 
-- **Never add a migration or raise the schema version.** A schema change edits the original `CREATE` statements in both
-  `altitude/resources/migrations/postgres/all.sql` and `sqlite/all.sql`. The registry of versions (`Migrations.VERSIONS`)
-  stays empty, which keeps `Altitude.schemaVersion` at 1, and a database is recreated from scratch (**Schema
-  migrations**).
+- **Make every schema change with a new schema version.** The schema is frozen. A change edits the original `CREATE`
+  statements in both `altitude/resources/migrations/postgres/all.sql` and `sqlite/all.sql`, and adds a version to
+  `Migrations.VERSIONS` whose steps make the same change to an existing database (**Schema migrations**).
 - **Put `repository_id = ?` in every hand-written statement on a Library's table**, in both arms of a recursive one and
   in the `SELECT` of one that picks the rows it writes. Without it the statement reaches every Library
   (**Repository scoping**).
@@ -163,13 +162,11 @@ is a 503, never a short result. `withFaceVector` and `withFaceVectorReadOnly` ke
 
 ## Schema migrations
 
-Until the schema freezes, a changed schema is written as if it had always been so, in both `all.sql` files, and never as
-an `ALTER` of an earlier definition. PostgreSQL's few `ALTER TABLE … ADD CONSTRAINT` are keys between tables that refer
-to each other, added once both exist. A database made before the change has to be recreated. `make clear-db` does so for
-the dev database and deletes the stored files with it, and `TestDatabase.reset` for a test. What has to come before
-anyone has real data is in [READINESS.md](READINESS.md).
+The two `all.sql` files create the newest schema in an empty database. A change is written there as if it had always been
+so, never as an `ALTER` of an earlier definition. PostgreSQL's few `ALTER TABLE … ADD CONSTRAINT` are keys between tables
+that refer to each other, added once both exist.
 
-What brings an older database to a later schema version, and the rules for a version after the freeze, are in
+An existing database gets the change from the steps of a new version. The rules for a version, and what runs it, are in
 [migrations.md](migrations.md).
 
 `Altitude`'s constructor never migrates: `App` has already done that (**Startup**, [runtime.md](runtime.md)). Once the DAOs

@@ -11,8 +11,8 @@ Altitude may set is in [README-DOCKER.md](../README-DOCKER.md) and [README-NATIV
   database is open, or what the machine alone decides.
 - **Read a Setting when it is needed, never in a constructor**, and all those of one operation from one snapshot. A
   value that is kept goes stale with no error (**Reading a Setting**).
-- **Seed a new Setting in both `all.sql` files**, even one of a single engine: the start fails on a Setting with no row
-  (**Adding a Setting**).
+- **Seed a new Setting in both `all.sql` files and in a new schema version**, even one of a single engine: the start
+  fails on a Setting with no row (**Adding a Setting**).
 - **Refuse a bad value by throwing, before anything is opened**, with a message that names the variable and the key.
   `App.main` logs it and exits with status 1. Never log a bad value and go on.
 - **Read the process environment nowhere new.** A key takes its variable through `environment.conf`, so a test can pass
@@ -252,8 +252,9 @@ first Library follows the Defaults.
 - **What a change of the switch sets off is a listener of `SettingsService.onFeatures`.** It runs after the commit, on the
   thread of the save, once for each Library whose Features have changed, by its own save or by one on Defaults.
 
-A new Feature is a case of the enum, its seed in both `all.sql` files and in `TestSettings`, its name in `Const.features`,
-and a row of traces in `FeatureControllerTests`, whose tests then cover its routes, searches and pages.
+A new Feature is a case of the enum, its seed in both `all.sql` files, in a new schema version and in `TestSettings`, its
+name in `Const.features`, and a row of traces in `FeatureControllerTests`, whose tests then cover its routes, searches and
+pages.
 
 ### Reading a Setting
 
@@ -279,11 +280,10 @@ bound to the thread. Reading one where no Library is bound throws (**Thread hand
    stored changes.
 2. Its row in both `all.sql` files, `value` and `default_value` alike. One of a single `engine` has its row on both: the
    other engine neither shows nor saves it.
-3. A database without the row no longer opens (`Settings missing from the database: …`) and has to be recreated
-   (**Schema migrations**, `docs/database.md`): tell the developer. The PostgreSQL test database is one too (**Settings
-   in a test**, `docs/testing-patterns.md`). Retiring a Setting, or making it Server, has no such cost, as a leftover
-   row or override is only a WARN. A tighter bound, or a new rule between two Library settings, can make a Library's
-   stored override invalid, and the start then fails until it is fixed.
+3. The same row in a script of a new schema version (`docs/migrations.md`), as an existing database without it no longer
+   opens (`Settings missing from the database: …`). Retiring a Setting, or making it Server, needs no version, as a
+   leftover row or override is only a WARN. A tighter bound, or a new rule between two Library settings, can make a
+   Library's stored override invalid, and the start then fails until it is fixed.
 4. `TestSettings.seeds`, or every unit suite that builds a snapshot fails, and the seeds test of `SettingsServiceTests`.
 
 The forms render whatever the registry holds, the notice of a Restart setting included. A new `SettingType` needs its

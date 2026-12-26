@@ -130,12 +130,12 @@ folder takes names that differ only in other characters for one file and skips a
 show a photo with such a name, and the start logs a warning. Date Imported's day is a day in the machine's own time
 zone, which each start logs.
 
-A newer jar is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md). So before you change the jar, read
-[Upgrade to a newer version](#upgrade-to-a-newer-version). This version does not open a database from before Altitude had
-upgrades: the start fails with `no such column: upgrading_to`, or on PostgreSQL with
-`column "upgrading_to" does not exist`. Start anew then: move the `data/` folder away (and give PostgreSQL an empty
-database), run Setup, and import your photos again.
+A newer jar upgrades the database of an older one, so before you change the jar, read
+[Upgrade to a newer version](#upgrade-to-a-newer-version).
+
+**A database from a version before 26 December 2026 cannot be upgraded.** Altitude may not start with it, or may fail
+later. Start anew then: move the `data/` folder away (and give PostgreSQL an empty database), run Setup, and import your
+photos again.
 
 ## Back up
 
@@ -162,8 +162,10 @@ too. The server must use the same database as the old one, SQLite or PostgreSQL,
 ### On a new computer
 
 1. Install Java, and put the jar in a folder of its own, but **do not start it yet**. If you already have, stop it and do
-   step 2 of [On the same computer](#on-the-same-computer), which deletes nothing. Use the same version as before if you can:
-   a newer one is not promised to open an older database.
+   step 2 of [On the same computer](#on-the-same-computer), which deletes nothing. Use the same version as before
+   or a newer one, as an older one may refuse the Backup. A newer one may ask an Admin to
+   [upgrade the database](#upgrade-to-a-newer-version) after step 4. If the old version is from before 26 December 2026, use
+   that same version.
 2. Put your copy of `application.conf` beside the jar, if you had one. If the old server used PostgreSQL, create a new, empty
    database with the pgvector extension, as step 4 of
    [Move between SQLite and PostgreSQL](#move-between-sqlite-and-postgresql) shows, and enter its address, user and password
@@ -261,9 +263,9 @@ that the list gives, **before you start Altitude**, and it keeps its albums, peo
 ## Upgrade to a newer version
 
 [Upgrade to a newer version](README-DOCKER.md#upgrade-to-a-newer-version) in the Docker guide says what an upgrade does, and
-[If the upgrade stops](README-DOCKER.md#if-the-upgrade-stops) says what to do then. Both hold for the jar too. **Upgrades
-begin with the first release**, which is not out yet: until then, a newer jar may not open an older version's database at
-all.
+[If the upgrade stops](README-DOCKER.md#if-the-upgrade-stops) says what to do then. Both hold for the jar too. A
+database from a version before 26 December 2026 cannot be upgraded:
+[Where the jar keeps its files](#where-the-jar-keeps-its-files) says how to start anew.
 
 1. With the jar you have, make a [Backup](#back-up) with **Back up now**, and make sure that you know an Admin's password.
 2. [Stop Altitude](#stopping-the-jar). Put the new jar in the same folder and keep the old one, so that you can go back to it.

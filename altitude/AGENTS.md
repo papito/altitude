@@ -35,8 +35,8 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   you need broader coverage, and save the full suite for the end.
 - Keep the implementation as small as possible while preserving readability and maintainability. Remove dead or
   redundant code when you change or refactor it.
-- **DO NOT add new migrations or bump the schema version.** Edit the original schema definitions in both `all.sql`
-  files, then recreate the database (**Schema migrations**, `docs/database.md`).
+- **The schema is frozen, so every change to it needs a new schema version.** Edit both `all.sql` files, and add a
+  version whose steps make the same change to an existing database (`docs/migrations.md`).
 - **Controllers call services, and services call DAOs.** Only services open transactions. Wrap DAO access in
   `withTransaction` or `asReadOnly` within the same public service method. Keep all work that must be atomic within
   one method and one wrapper (**Transaction boundaries**, `docs/database.md`).

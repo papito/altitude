@@ -41,12 +41,13 @@ Changes to the container itself (a folder of the host, another user) go in a fil
 beside `compose.yaml`, which Compose reads with it. The sections below each show the lines they need; one file holds
 them all, under one `services:` key.
 
-Altitude is a technology preview. After a `git pull`, `docker compose up -d --build` builds the image again, but a
-newer version is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md). So before you update, read
-[Upgrade to a newer version](#upgrade-to-a-newer-version). This version does not open a database from before Altitude had
-upgrades: the log says `no such column: upgrading_to`, or under PostgreSQL `column "upgrading_to" does not exist`. Start
-anew then, which deletes your Libraries, so have your photos elsewhere first. With the Data directory in its volume:
+Altitude is a technology preview. After a `git pull`, `docker compose up -d --build` builds the image again. A newer
+version upgrades the database of an older one, so before you update, read
+[Upgrade to a newer version](#upgrade-to-a-newer-version).
+
+**A database from a version before 26 December 2026 cannot be upgraded.** Altitude may not start with it, or may fail
+later. Start anew then, which deletes your Libraries, so have your photos elsewhere first. With the Data directory in its
+volume:
 
 ```sh
 docker compose down -v
@@ -216,8 +217,10 @@ Do not run `docker compose up` before step 7. If you already have, run `docker c
    cd altitude
    ```
 
-2. If you noted the version of the old server, switch to it, as a newer one is not promised to open an older database.
-   Replace `<version>` with what you noted. Before a later update, run `git checkout trunk` to leave this version.
+2. Use the version of the old server or a newer one, as an older one may refuse the Backup. A newer one may ask an Admin
+   to [upgrade the database](#upgrade-to-a-newer-version) after step 7. If the old version is from before 26 December 2026,
+   use that same version. To switch to the version you noted, put it in place of `<version>`. Before a later update, run
+   `git checkout trunk` to leave it.
 
    ```sh
    git checkout <version>
@@ -380,9 +383,7 @@ Some newer versions of Altitude have to change the database first. Altitude then
 starts the upgrade there. Nobody can use Altitude until the upgrade is done, which can take hours with a large Library. You
 can skip versions, as one upgrade does all that is needed. It never changes your originals.
 
-**Upgrades begin with the first release**, which is not out yet. Until then, a newer version may not open an older version's
-database at all, as the top of this page says, and you can only go back or start anew. So make the Backup of step 1 and note
-your version even now.
+A database from a version before 26 December 2026 cannot be upgraded. The top of this page says how to start anew.
 
 Run all the commands below in Altitude's folder, the one with `compose.yaml`.
 

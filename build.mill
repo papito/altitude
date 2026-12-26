@@ -112,7 +112,7 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     mvn"software.amazon.awssdk:apache5-client:$awsSdkVersion",
 
     // ICU's root collation behind SortKey, the stored order of every list of names: a new version can reorder names, and a
-    // stored key is then stale until the database is recreated (SortKey's scaladoc)
+    // stored key is then stale until a Migration writes it again (SortKey's scaladoc)
     mvn"com.ibm.icu:icu4j:79.1",
 
     mvn"com.drewnoakes:metadata-extractor:2.19.0",

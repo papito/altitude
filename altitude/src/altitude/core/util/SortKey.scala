@@ -28,9 +28,8 @@ import java.util.Arrays
  * Stability: a key is ICU's, so it depends on the ICU version `build.mill` pins (and on the collator settings here), never on the
  * JDK or the JVM's locale. A new ICU version can change the keys of names whose order a new Unicode or CLDR release changes, and
  * a change to this function changes every key. A stored key is then stale: the lists the database orders and those ordered in
- * memory disagree until every `*_sort` column is written again, by recreating the database (as every schema change does) or by a
- * manual re-key. No key version is stored and nothing re-keys at startup. A stale key only misorders: no `*_sort` column is
- * unique or looked up by.
+ * memory disagree until every `*_sort` column is written again, by a data step of a new schema version. No key version is stored
+ * and nothing re-keys at startup. A stale key only misorders: no `*_sort` column is unique or looked up by.
  *
  * Computing a key costs a collation pass over the name, so a sort of many names computes each name's key once (`sortBy` on
  * `SortKey.of`), never once per comparison. Each thread computes keys with a collator of its own, so threads keying names at once
