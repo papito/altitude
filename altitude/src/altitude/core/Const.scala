@@ -36,7 +36,7 @@ object Const:
     // DEV-only: when both are set, unauthenticated requests log in as this user
     val DEV_USER = "dev.user"
     val DEV_PASSWORD = "dev.password"
-    // DEV-only: explain each new query once, into sql-debug.log
+    // DEV-only: explain each new query once, into the table `dev_sql_debug`
     val DEV_SQL_EXPLAIN = "dev.sql_explain"
     // DEV-only: a pipeline queue whose stream fails restarts it after a backoff
     val DEV_RESTART_PIPELINE = "dev.restart_pipeline"

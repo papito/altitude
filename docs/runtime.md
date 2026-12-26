@@ -334,6 +334,8 @@ What step 4 does depends on the state of the database (`MigrationService.state`)
 
 If a Migration fails while the page is served, `MigrationApp.run` waits for an Admin to try again.
 
+In dev, `SqlDebugService.start` runs before everything below (**SQL explain log**, `docs/database.md`).
+
 Ahead of the startup tasks, `FileStores.start` has the Libraries on Object stores checked in the background. A task that
 uses the files of one waits for its check (**Object stores**).
 
@@ -388,16 +390,17 @@ during the startup tasks therefore runs only the last, which also stops the serv
 4. The import and refresh queues and the scans for missed faces side by side, as they share a dispatcher, then the purge
    queue, then the Edit renders and the Previews, side by side for the same reason.
 5. The clients of the Object stores and the embedders, which those threads used.
-6. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
+6. The other scheduled tasks, the SQL explain log, which gets 5 seconds to save its last entries, and the database. The
+   actor system is Pekko's to terminate, in a later phase.
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.
 
 - **A new queue, thread or timer is stopped in `cleanup`**, after what feeds it and before what it uses.
 - **The time a stop may take is written in several places, which change together.** Each of the three drains gets the
-  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 among them: 120 seconds by default. A
-  Migration gets what the three drains get by default. The places are `MIGRATION_GRACE`, the Setting's help,
-  `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in `README-NATIVE.md`,
-  and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
+  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 and the SQL explain log's 5 among them: 120
+  seconds by default. A Migration gets what the three drains get by default. The places are `MIGRATION_GRACE`, the
+  Setting's help, `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in
+  `README-NATIVE.md`, and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
 
 **A stop during a Migration** is a coordinated shutdown too, but of the Migration's own actor system. Its one task runs
 `MigrationService.stop`, closes the connections and stops the HTTP server, which serves the migration page until then.

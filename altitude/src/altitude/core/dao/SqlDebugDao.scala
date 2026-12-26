@@ -1,0 +1,16 @@
+package altitude.core.dao
+
+import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.SqlDebugEntry
+
+object SqlDebugDao:
+  val TABLE = "dev_sql_debug"
+
+/** The SQL explain log's table, which is in neither `all.sql`: only a dev start makes it */
+trait SqlDebugDao extends BaseDao[SqlDebugEntry]:
+  /** Drops the table, if it is there */
+  def drop(): Unit
+
+  def create(): Unit
+
+  def newestFirst: List[SqlDebugEntry]

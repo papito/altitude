@@ -25,6 +25,15 @@ object FieldConst:
     val STARTED_AT = "started_at"
     val ENDED_AT = "ended_at"
 
+  object SqlDebug:
+    val NUMBER = "number"
+    val EXPLAINED_AT = "explained_at"
+    val ORIGIN = "origin"
+    val CALLER = "caller"
+    val STATEMENT = "statement"
+    val RUNNABLE = "runnable"
+    val PLAN = "plan"
+
   object Backup:
     val DESTINATION = "destination"
     val MARKER_ID = "marker_id"

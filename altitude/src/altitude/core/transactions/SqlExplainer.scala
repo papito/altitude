@@ -1,13 +1,12 @@
 package altitude.core.transactions
 
-import java.io.File
-import java.nio.file.Files
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -17,10 +16,11 @@ import scala.util.control.NonFatal
 import scala.util.matching.Regex
 
 import altitude.core.Const
+import altitude.core.dao.SqlDebugDao
+import altitude.core.models.SqlDebugEntry
 
-/** The rules of the SQL explain log: which statements it explains, which of them are one query, and how an entry reads */
+/** The rules of the SQL explain log: which statements it explains, which of them are one query, and what an entry holds */
 object SqlExplainer:
-  val FILE_NAME = "sql-debug.log"
 
   /** A value bound to a placeholder, and how to bind it again to another statement */
   case class Bind(value: Any, replay: PreparedStatement => Unit)
@@ -53,10 +53,6 @@ object SqlExplainer:
   private val DAO_PACKAGE = "altitude.core.dao."
   // Where the explainer and its proxies are: never where a statement comes from
   private val OWN_PACKAGE = "altitude.core.transactions."
-
-  private val ENTRY_RULE = "=" * 80
-  private val SECTION_RULE = "-" * 80
-  private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
 
   /** Whether the statement is DML, going by its first keyword: housekeeping and DDL are not explained */
   def isExplainable(sql: String): Boolean = EXPLAINABLE.findPrefixOf(sql).isDefined
@@ -125,32 +121,23 @@ object SqlExplainer:
         (Some(named(origin)), frames.find(!_.className.startsWith(DAO_PACKAGE)).map(named))
       case origin => (origin.map(named), None)
 
-  /**
-   * One entry of the log: a header, where the statement comes from, the statement as prepared, its runnable form when it has
-   * bound values, and the plan.
-   */
   def entry(
       number: Int,
-      time: LocalTime,
+      explainedAt: LocalDateTime,
       origin: Option[Frame],
       caller: Option[Frame],
       sql: String,
       values: Map[Int, Any],
-      plan: String): String =
+      plan: String): SqlDebugEntry =
     val statement = dedent(sql)
-    val runnableStatement = dedent(runnable(sql, values))
-
-    List(
-      Some(ENTRY_RULE),
-      Some(s"#$number  ${if isWrite(sql) then "WRITE" else "READ"}  ${time.format(TIME_FORMAT)}"),
-      origin.map(frame => s"Origin:      $frame"),
-      caller.map(frame => s"Called from: $frame"),
-      Some(SECTION_RULE),
-      Some(statement),
-      Option.when(runnableStatement != statement)(s"\nRunnable:\n$runnableStatement"),
-      Some(SECTION_RULE),
-      Some(plan)
-    ).flatten.mkString("", "\n", "\n")
+    SqlDebugEntry(
+      number,
+      explainedAt,
+      origin.map(_.toString),
+      caller.map(_.toString),
+      statement,
+      Some(dedent(runnable(sql, values))).filter(_ != statement),
+      plan)
 
   /** The statement without the indentation of the source it was written in, and without the blank lines around it */
   private def dedent(sql: String): String = sql.replaceFirst("^\\s*\\n", "").stripTrailing.stripIndent
@@ -166,13 +153,13 @@ object SqlExplainer:
 
 /**
  * The SQL explain log, a development aid: the first time a query of a new shape ([[SqlExplainer.shapeKey]]) is about to run, it
- * is explained on the connection it runs on and the plan is appended to `file` with the statement's origin. The file is emptied
- * when the explainer is created, so it holds each query of the running process once.
+ * is explained on the connection it runs on, and an entry with the plan and the statement's origin waits in memory for whoever
+ * reads the [[entries]].
  *
  * PostgreSQL explains a read with `ANALYZE`, which runs it one extra time, and a write without, so nothing is written twice.
  * SQLite's `EXPLAIN QUERY PLAN` runs nothing.
  */
-class SqlExplainer(engine: String, file: File) extends AutoCloseable:
+class SqlExplainer(engine: String) extends AutoCloseable:
   import SqlExplainer.*
 
   final private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -180,18 +167,24 @@ class SqlExplainer(engine: String, file: File) extends AutoCloseable:
   // The shapes offered since the explainer was created, explained or not
   private val seenShapes = ConcurrentHashMap.newKeySet[String]()
 
-  // Creates the file, or empties the one of an earlier process
-  private val writer = Files.newBufferedWriter(file.toPath)
+  private val entryCount = AtomicInteger()
 
-  private var entryCount = 0
+  // A None ends the log
+  private val queue = LinkedBlockingQueue[Option[SqlDebugEntry]]()
+
+  /** Takes the entries as they are logged, waiting for each next one, until the log is closed */
+  def entries: Iterator[SqlDebugEntry] = Iterator.continually(queue.take()).takeWhile(_.isDefined).flatten
+
+  def close(): Unit = queue.add(None): Unit
 
   /**
-   * Logs the statement if its shape is new. Explaining on `conn`, the statement's own connection, sees what the statement will:
-   * the transaction's snapshot, uncommitted rows and settings. Never throws: a failed explain is logged in place of the plan.
+   * Logs the statement if its shape is new and it is not on the log's own table. Explaining on `conn`, the statement's own
+   * connection, sees what the statement will: the transaction's snapshot, uncommitted rows and settings. Never throws: a failed
+   * explain is logged in place of the plan.
    */
   def offer(conn: Connection, sql: String, binds: Map[Int, Bind]): Unit =
     // `add` admits a shape once, also when two threads meet it at the same time
-    if !seenShapes.add(shapeKey(sql)) then return
+    if sql.contains(SqlDebugDao.TABLE) || !seenShapes.add(shapeKey(sql)) then return
 
     try
       val (origin, caller) = SqlExplainer.origin(stack())
@@ -203,10 +196,10 @@ class SqlExplainer(engine: String, file: File) extends AutoCloseable:
             s"Could not explain: ${ex.getMessage}"
 
       val values = binds.view.mapValues(_.value).toMap
-      append(number => entry(number, LocalTime.now, origin, caller, sql, values, plan))
-    catch case NonFatal(ex) => logger.warn(s"Could not write to the SQL explain log: ${ex.getMessage}")
-
-  def close(): Unit = synchronized(writer.close())
+      val number = entryCount.incrementAndGet()
+      queue.add(Some(entry(number, LocalDateTime.now, origin, caller, sql, values, plan)))
+      logger.debug(s"Explained query #$number")
+    catch case NonFatal(ex) => logger.warn(s"Could not add to the SQL explain log: ${ex.getMessage}")
 
   /** The stack of the calling thread, innermost frame first */
   private def stack(): Seq[Frame] =
@@ -259,11 +252,3 @@ class SqlExplainer(engine: String, file: File) extends AutoCloseable:
       val resultSet = statement.executeQuery()
       Iterator.continually(resultSet).takeWhile(_.next()).map(read).toList
     finally statement.close()
-
-  /** Appends one whole entry, numbered in the order entries are written */
-  private def append(entry: Int => String): Unit = synchronized {
-    entryCount += 1
-    writer.write(entry(entryCount))
-    writer.flush()
-    logger.debug(s"Explained query #$entryCount")
-  }

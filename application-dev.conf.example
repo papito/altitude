@@ -16,7 +16,7 @@ dev.password=password
 #   secret_key = ${ALTITUDE_GARAGE_SECRET_KEY}
 # }
 
-# Explain each new query once, into sql-debug.log
+# Explain each new query once, into the table dev_sql_debug
 # dev.sql_explain=true
 
 # Restart a pipeline queue whose stream fails, after a backoff, instead of leaving it down until the server restarts

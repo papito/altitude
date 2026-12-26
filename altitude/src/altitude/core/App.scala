@@ -134,6 +134,8 @@ object App extends ServerApp:
     // which a shutdown thread would wait for while the start is still under way.
     onStop(instance.actorSystem)(instance.cleanup())
 
+    if Environment.isDev then instance.service.sqlDebug.start()
+
     instance.setIsInitializedState()
 
     // Ahead of whatever uses files, which waits for a check that has not ended
