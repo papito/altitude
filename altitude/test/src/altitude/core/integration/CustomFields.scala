@@ -4,6 +4,7 @@ import java.time.OffsetDateTime
 
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.CustomFieldForm
 import altitude.core.models.FieldValues
 import altitude.core.service.CustomFieldService
 import altitude.core.service.CustomFieldValueService
@@ -30,5 +31,15 @@ trait CustomFields extends IntegrationTestCore {
     readOf(asset).map(read => read.field.name -> read.values.map(_.value.plain))
 
   /** The field's Presets as text, in their order */
-  protected def presetsOf(fieldId: String): List[String] = fields.getPresets(fieldId).map(_.value.plain)
+  protected def presetsOf(fieldId: String): List[String] = testContext.getPresets(fieldId).map(_.value.plain)
+
+  /** The form with the Preset deleted, and so many assets confirmed to lose it */
+  protected def deleting(preset: String, confirmed: Int = 0)(form: CustomFieldForm): CustomFieldForm =
+    form.copy(presets = form.presets.map {
+      row => if (row.text == preset) row.copy(isDeleted = true, confirmed = confirmed) else row
+    })
+
+  /** The form with another text for the Preset */
+  protected def renaming(preset: String, text: String)(form: CustomFieldForm): CustomFieldForm =
+    form.copy(presets = form.presets.map(row => if (row.text == preset) row.copy(text = text) else row))
 }

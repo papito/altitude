@@ -10,12 +10,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { clippingMask, readClipping } from "../common/clipping.js"
 import { createDock } from "../common/dock.js"
-import {
-    closeModal,
-    getActiveModalHost,
-    ModalHost,
-    setCloseGuard,
-} from "../common/modal.js"
+import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { http } from "../http/client.js"
@@ -39,7 +34,7 @@ import {
     closeLeaveDialog,
     isLeaveDialogOpen,
     LeaveChoice,
-} from "./leave-dialog.js"
+} from "../search-results/leave-dialog.js"
 import { isIdentity, normalize, sameRecipe } from "./recipe.js"
 import { refreshAfterRender, swapGridPreviews } from "./render-status.js"
 import { isRendererSupported } from "./renderer.js"
@@ -157,10 +152,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     const renderTokens = new Map()
     let renderFollows = 0
     let view = null
-    // The pending answer of `beforeLeave` (a leave asked meanwhile does not wait for it), and whether Asset detail's
-    // close was approved, so its guard lets it through
+    // The pending answer of `beforeLeave` (a leave asked meanwhile does not wait for it)
     let leaving = null
-    let closeApproved = false
 
     const cropTool = createCropTool({
         recipe: () => working,
@@ -236,9 +229,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             }
         })
 
-        // Closing Asset detail with a change pending asks first; a close that bypasses the guard (another dialog
-        // replacing Asset detail) ends the asset below, saving held changes as Done
-        setCloseGuard(ModalHost.assetDetail, guardClose)
         // Leaving the page asks too, also for a save another asset's session still has on its way
         window.addEventListener("beforeunload", (event) => {
             if (
@@ -250,6 +240,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             }
         })
         window.addEventListener("pageshow", reloadSessionsOnShow)
+        // A close that asked nothing (another dialog replacing Asset detail) saves held changes as Done
         let wasActive = false
         Alpine.effect(() => {
             const active = getActiveModalHost() === ModalHost.assetDetail
@@ -1111,24 +1102,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     /**
-     * Asset detail's close guard (`modal.js`): with a change pending the close is held for the warning's answer, and the
-     * guard answers a promise of whether Asset detail closed after all
-     */
-    function guardClose() {
-        if (closeApproved || !hasPending()) {
-            closeApproved = false
-            return true
-        }
-        return beforeLeave().then((ok) => {
-            if (ok && getActiveModalHost() === ModalHost.assetDetail) {
-                closeApproved = true
-                closeModal()
-            }
-            return ok
-        })
-    }
-
-    /**
      * The page is shown again from the browser's cache (`pageshow`, `persisted`): every session reads the Edit again, which
      * may have been saved elsewhere while the page was away
      */
@@ -1433,6 +1406,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         undo,
         redo,
         beforeLeave,
+        hasUnsaved: hasPending,
         isOpen: () => open,
     }
 }

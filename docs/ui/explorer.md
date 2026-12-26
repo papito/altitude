@@ -1,6 +1,6 @@
 # The explorer
 
-The panel beside the results that lists folders, albums, Locations and people: how its lists load and stay current, what
+The panel beside the results that lists folders, albums, Locations, people and Custom fields: how its lists load and stay current, what
 marks a row, the Location pin editor, and how the panel docks. Read it before changing any of them. Paths such as
 `js/common/folder-tree.js` are under `altitude/static/`, and templates such as `htmx/people` under `altitude/views/`.
 What the server stores and decides is in [organizing.md](../organizing.md),
@@ -9,7 +9,7 @@ What the server stores and decides is in [organizing.md](../organizing.md),
 
 ## Do
 
-- **Send `context.triagedVals()` with every request for a list of folders, Locations or people**, a reload and a count
+- **Send `context.triagedVals()` with every request for a list of folders, Locations, people or fields**, a reload and a count
   refresh alike. Never send the store's `triaged`: it is `null` for a Guest and outside Browse, and `triaged=null` is a
   400. A refresh that asks otherwise than the reload did writes counts of another scope into the rows.
 - **Take the viewed row from the results on show, never from the search parameters.** A superseded or failed search
@@ -38,14 +38,14 @@ What the server stores and decides is in [organizing.md](../organizing.md),
 
 ## How the lists load
 
-Three tabs are shells whose rows the page builds from one JSON list that holds every row, so opening a branch or a menu
+Four tabs are shells whose rows the page builds from one JSON list that holds every row, so opening a branch or a menu
 sends no request. The People tab's lists are the server's markup.
 
-| | Folders | Albums | Locations | People |
-|---|---|---|---|---|
-| Built by | `js/common/folder-tree.js` | `js/common/album-list.js` | `js/common/location-list.js` | `htmx/people_list`, loaded by `peopleTab` |
-| Triaged rows | Where triaged assets are in scope | There are none | As the folders | Everyone in Triage, else whoever has something to find |
-| A row counts | Its assets and those below it, triaged ones only where they are in scope | All its members | All its members | What opening the Person finds (**People**, `docs/faces.md`) |
+| | Folders | Albums | Locations | Fields | People |
+|---|---|---|---|---|---|
+| Built by | `js/common/folder-tree.js` | `js/common/album-list.js` | `js/common/location-list.js` | `js/common/field-list.js` | `htmx/people_list`, loaded by `peopleTab` |
+| Triaged rows | Where triaged assets are in scope | There are none | As the folders | There are none | Everyone in Triage, else whoever has something to find |
+| A row counts | Its assets and those below it, triaged ones only where they are in scope | All its members | All its members | The assets with the value, triaged ones only where they are in scope | What opening the Person finds (**People**, `docs/faces.md`) |
 
 Triaged assets are in scope in Triage, and in Browse with "Show triaged items" on.
 
@@ -62,7 +62,7 @@ in place, so expansion, focus and an open menu stay. An answer that a later read
   changes as often as a count has to be left out of it and patched, or every refresh builds the rows again.
 - A new cell of a row joins `grid-template-columns` of its `.controls` (`css/htmx/folders.css`, `albums.css`,
   `locations.css`), which name the cells in order. Hidden text is out of the flow and needs no column.
-- The folder tree and the Location list follow "Show triaged items" through `context.onTriagedValsChange`, and only the
+- The folder tree, the Location list and the Fields tab follow "Show triaged items" through `context.onTriagedValsChange`, and only the
   one on show fetches. The answer also changes when a search brings a triage filter of its own, and when a later search
   drops that one (**Search parameters**, `docs/ui/search-panel.md`).
 
@@ -198,6 +198,34 @@ The Add to location dialog announces `assetsAddedToLocation` with the same detai
 only their cells' TODO and Location rows are read again, and after a whole search, which names none, those of every
 loaded cell (**TODO row**, **Location row**, `docs/ui/results.md`).
 
+## Fields tab
+
+The Fields tab only gives values, so it is there for holders of Edit metadata, and not in the Trash. A page has it if the
+Library has a Custom field as the page loads (`index.scala.html`).
+
+- **What takes a drop** is a value's row, or the row of a field whose values are typed, for which the Edit fields dialog
+  opens. A field that uses Presets and has none takes nothing.
+- **A drop either way round is one event**, `fieldValueDropped`: assets on a value, or a value on an asset, which goes to
+  the whole Selection if the asset is in it. So both have the same message, Undo and count refresh
+  (`giveFieldValue`, `js/assets/asset-actions.js`).
+- Fields are open at first, and this browser remembers the closed ones by Library (`Const.localStore.closedFields`). A
+  field that a drag opened is closed again the next time.
+- A click on a value does nothing.
+- A save in Asset detail refreshes the counts too (**The Fields section**, `docs/ui/detail.md`).
+
+## Drags in the explorer
+
+A drag is bound only where the account may do what its drop does (`js/dragdrop/index.js`).
+
+- **A thumbnail held over a tab or a closed field opens it** (`js/dragdrop/hold-over.js`), for the tabs that take a drop
+  from this account: Folders, Albums, Locations and Fields. A drag of a folder or a Person opens no tab, as it would lose
+  the row that it started from.
+- `interact.js` looks the dropzones up on every move, so rows that come during a drag take the drop. But it
+  announces the drag only to the rows there at its start, so the script marks the new ones itself (`drop-active`). That
+  mark keeps the background reads of the tree from replacing them.
+- A thumbnail's drag scrolls the explorer near its upper and lower edges.
+- What leaves the explorer in a drag needs a `z-index` over the results (`.lifted`, `css/htmx/custom_fields_tab.css`).
+
 ## Location pin editor
 
 A Location's pin is placed on a map and never typed (`js/fragments/location-editor.js`). The form's hidden `latitude`
@@ -230,8 +258,8 @@ the People buckets it asks for. The **Main pane**, **Split view** and the **Dupl
 
 ## Explorer dock
 
-**A view with no tab has no explorer.** Each tab is of a Feature (**Features**, `docs/runtime.md`), and Triage has no
-Albums tab. Where none is left, `index.scala.html` renders neither the explorer nor its divider, and the results fill
+**A view with no tab has no explorer.** Each tab but Fields is of a Feature (**Features**, `docs/runtime.md`), and Triage
+has no Albums tab. Where none is left, `index.scala.html` renders neither the explorer nor its divider, and the results fill
 the page as in the Trash. So a script of the main page must do without `#explorer` and everything in it.
 
 The main page is a grid of the explorer, the divider and the results, shaped by the **Dock side** (the glossary's):

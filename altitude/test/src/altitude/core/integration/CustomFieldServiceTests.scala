@@ -13,8 +13,10 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.ValidationException
 import altitude.core.models.CustomField
+import altitude.core.models.CustomFieldForm.Row
 import altitude.core.models.CustomFieldType
 import altitude.core.models.FieldColor
+import altitude.core.models.FieldValue
 
 @DoNotDiscover class CustomFieldServiceTests(override val testApp: Altitude) extends CustomFields {
 
@@ -84,13 +86,13 @@ import altitude.core.models.FieldColor
     val approved = fields.add("Approved", Bool, Some("red")).persistedId
     def colors = fields.getAll.map(field => field.persistedId -> field.color).toMap
 
-    intercept[ValidationException](fields.recolor(text, Some("red")))
-    intercept[ValidationException](fields.recolor(approved, Some("mauve")))
+    intercept[ValidationException](testContext.saveField(text)(_.copy(color = Some("red"))))
+    intercept[ValidationException](testContext.saveField(approved)(_.copy(color = Some("mauve"))))
     colors shouldBe Map(text -> None, approved -> Some(FieldColor.Red))
 
-    fields.recolor(approved, Some("blue"))
+    testContext.saveField(approved)(_.copy(color = Some("blue")))
     colors(approved) shouldBe Some(FieldColor.Blue)
-    fields.recolor(approved, None)
+    testContext.saveField(approved)(_.copy(color = None))
     colors(approved) shouldBe None
   }
 
@@ -112,7 +114,7 @@ import altitude.core.models.FieldColor
 
     for (name <- List("", " \t ", "\u00a0\u3000", "\u200b", longest + "é", "Mo\u0007od")) withClue(s"[$name]: ") {
       intercept[ValidationException](fields.add(name, CustomFieldType.Text))
-      intercept[ValidationException](fields.rename(id, name))
+      intercept[ValidationException](testContext.saveField(id)(_.copy(name = name)))
     }
     fields.getAll.map(_.name) shouldBe List(longest)
   }
@@ -131,18 +133,17 @@ import altitude.core.models.FieldColor
      *
      * Edge cases:
      *
-     * Mood can be renamed to its own name in capitals. A rename of an unknown field finds nothing.
+     * Mood can be renamed to its own name in capitals.
      */
     fields.add("Caf\u00e9", CustomFieldType.Keyword)
     val mood = fields.add("Mood", CustomFieldType.Keyword).persistedId
 
     for (name <- List("CAF\u00c9", "Cafe\u0301")) withClue(s"[$name]: ") {
       intercept[DuplicateException](fields.add(name, CustomFieldType.Date))
-      intercept[DuplicateException](fields.rename(mood, name))
+      intercept[DuplicateException](testContext.saveField(mood)(_.copy(name = name)))
     }
-    fields.rename(mood, "MOOD")
+    testContext.saveField(mood)(_.copy(name = "MOOD"))
     fields.getAll.map(_.name) shouldBe List("Caf\u00e9", "MOOD")
-    intercept[NotFoundException](fields.rename("unknown", "Client"))
 
     switchContextRepo(testContext.persistRepository())
     fields.add("caf\u00e9", CustomFieldType.Keyword)
@@ -163,7 +164,7 @@ import altitude.core.models.FieldColor
     val renamed = fields.add("zzz", CustomFieldType.Keyword).persistedId
     Random.shuffle(TestContext.NATURAL_NAMES.tail).foreach(fields.add(_, CustomFieldType.Keyword))
 
-    fields.rename(renamed, TestContext.NATURAL_NAMES.head)
+    testContext.saveField(renamed)(_.copy(name = TestContext.NATURAL_NAMES.head))
 
     fields.getAll.map(_.name) shouldBe TestContext.NATURAL_NAMES
   }
@@ -185,44 +186,42 @@ import altitude.core.models.FieldColor
      * A Preset that is changed keeps its place.
      */
     val mood = fieldWithPresets("Mood")
-    val List(wild, calm, sad) = List("wild", "calm", "sad").map(fields.addPreset(mood, _).persistedId): @unchecked
+    List("wild", "calm", "sad").foreach(fields.addPreset(mood, _))
     presetsOf(mood) shouldBe List("wild", "calm", "sad")
 
-    fields.reorderPresets(mood, List(sad, wild, calm))
+    testContext.saveField(mood) {
+      form =>
+        val List(wild, calm, sad) = form.presets: @unchecked
+        form.copy(presets = List(sad, wild, calm))
+    }
     presetsOf(mood) shouldBe List("sad", "wild", "calm")
 
     fields.addPreset(mood, "bright")
-    fields.changePreset(mood, wild, "untamed")
+    testContext.saveField(mood)(renaming("wild", "untamed"))
     presetsOf(mood) shouldBe List("sad", "untamed", "calm", "bright")
   }
 
-  test("An order of Presets that is not exactly the field's Presets is refused") {
+  test("A Preset that a form leaves out stays after the others, and one of another field is not found") {
 
     /**
      * Setup:
      *
-     * A field with the Presets calm and wild, and another field with a Preset of its own.
+     * A field with the Presets calm, wild and sad, and another field with a Preset of its own.
      *
      * Assertions:
      *
-     * An order that leaves a Preset out, one that names a Preset twice, and one that names the other field's Preset are refused,
-     * and the Presets stay in their order.
-     *
-     * Edge cases:
-     *
-     * An order of as many IDs as there are Presets is refused too when it names one twice or the other field's.
+     * A save that lists sad alone puts it first, and leaves the others after it in their order. One that lists the other field's
+     * Preset is refused, and the Presets stay as they are.
      */
     val mood = fieldWithPresets("Mood")
-    val calm = fields.addPreset(mood, "calm").persistedId
-    val wild = fields.addPreset(mood, "wild").persistedId
-    val foreign = fields.addPreset(fieldWithPresets("Client"), "Acme").persistedId
+    List("calm", "wild", "sad").foreach(fields.addPreset(mood, _))
+    val foreign = Row("Acme", presetId = fields.addPreset(fieldWithPresets("Client"), "Acme").id)
 
-    val refused =
-      List(Nil, List(wild), List(wild, wild), List(wild, calm, wild), List(wild, foreign), List(wild, calm, foreign))
-    for (order <- refused) withClue(s"$order: ") {
-      intercept[IllegalOperationException](fields.reorderPresets(mood, order))
-    }
-    presetsOf(mood) shouldBe List("calm", "wild")
+    testContext.saveField(mood)(form => form.copy(presets = form.presets.takeRight(1)))
+    presetsOf(mood) shouldBe List("sad", "calm", "wild")
+
+    intercept[NotFoundException](testContext.saveField(mood)(form => form.copy(presets = foreign :: form.presets)))
+    presetsOf(mood) shouldBe List("sad", "calm", "wild")
   }
 
   test("A Preset is held to its field's type, and one that is the same value as another is a duplicate") {
@@ -240,8 +239,7 @@ import altitude.core.models.FieldColor
      *
      * Edge cases:
      *
-     * The first Preset can be changed to the other spelling of its own value. A change of an unknown Preset finds nothing, and
-     * neither does one of another field's.
+     * The first Preset can be changed to the other spelling of its own value. A change of an unknown Preset finds nothing.
      */
     val cases = List(
       (CustomFieldType.Keyword, "calm", "wild", "Calm\u00a0", "two\nlines"),
@@ -249,33 +247,31 @@ import altitude.core.models.FieldColor
       (CustomFieldType.Number, "0.00001", "-123456789012345", "0.000010", "1e5"),
       (CustomFieldType.Url, "https://example.com/a", "https://example.com/b", "HTTPS://EXAMPLE.com/a", "example.com")
     )
-    val otherField = fieldWithPresets("Other")
-    val otherPreset = fields.addPreset(otherField, "other").persistedId
-
     for ((fieldType, one, two, sameAsOne, invalid) <- cases) withClue(s"$fieldType: ") {
       val id = fieldWithPresets(fieldType.dbValue, fieldType)
       val first = fields.addPreset(id, one)
       val second = fields.addPreset(id, two)
-      fields.getPresets(id).map(preset => preset.persistedId -> preset.value) shouldBe
+      testContext.getPresets(id).map(preset => preset.persistedId -> preset.value) shouldBe
         List(first, second).map(preset => preset.persistedId -> preset.value)
       presetsOf(id) shouldBe List(one, two)
 
       intercept[DuplicateException](fields.addPreset(id, sameAsOne))
-      intercept[DuplicateException](fields.changePreset(id, second.persistedId, sameAsOne))
+      intercept[ValidationException](testContext.saveField(id)(renaming(two, sameAsOne)))
       intercept[ValidationException](fields.addPreset(id, invalid))
-      intercept[ValidationException](fields.changePreset(id, second.persistedId, invalid))
-      intercept[NotFoundException](fields.changePreset(id, "unknown", one))
-      intercept[NotFoundException](fields.changePreset(id, otherPreset, one))
+      intercept[ValidationException](testContext.saveField(id)(renaming(two, invalid)))
+      intercept[NotFoundException] {
+        testContext.saveField(id)(form => form.copy(presets = List(form.presets.head, Row(two, presetId = Some("unknown")))))
+      }
       presetsOf(id) shouldBe List(one, two)
 
-      val respelled = fields.changePreset(id, first.persistedId, sameAsOne)
-      presetsOf(id) shouldBe List(respelled.value.plain, two)
-      respelled.value.key shouldBe first.value.key
+      testContext.saveField(id)(renaming(one, sameAsOne))
+      val respelled = testContext.getPresets(id).head
+      presetsOf(id) shouldBe List(FieldValue.read(fieldType, sameAsOne).plain, two)
+      (respelled.persistedId, respelled.value.key) shouldBe (first.persistedId, first.value.key)
     }
-    presetsOf(otherField) shouldBe List("other")
   }
 
-  test("A Preset cannot be added or changed in a Custom field that does not use Presets") {
+  test("A Preset cannot be added to a Custom field that does not use Presets") {
 
     /**
      * Setup:
@@ -284,12 +280,11 @@ import altitude.core.models.FieldColor
      *
      * Assertions:
      *
-     * An add and a change of a Preset are refused for each, and no field has one.
+     * An add of a Preset is refused for each, and no field has one.
      */
     for (fieldType <- List(CustomFieldType.Boolean, CustomFieldType.Text, CustomFieldType.Keyword)) withClue(s"$fieldType: ") {
       val id = fields.add(fieldType.dbValue, fieldType).persistedId
       intercept[IllegalOperationException](fields.addPreset(id, "true"))
-      intercept[IllegalOperationException](fields.changePreset(id, "unknown", "true"))
       presetsOf(id) shouldBe empty
     }
   }
@@ -311,7 +306,7 @@ import altitude.core.models.FieldColor
     intercept[DuplicateException](contend(first = add("calm"), second = add("Calm")))
     contend(first = add("wild"), second = add("sad"))
 
-    fields.getPresets(mood).map(preset => preset.value.plain -> preset.position) shouldBe
+    testContext.getPresets(mood).map(preset => preset.value.plain -> preset.position) shouldBe
       List("calm" -> 0, "wild" -> 1, "sad" -> 2)
   }
 }

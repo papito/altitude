@@ -88,6 +88,8 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
   `--popover-background-color` and the `--*-border-color` tokens.
 - The four semantic fills, computed from their semantic color.
 - The Histogram's channels, drawn as light on a dark strip, so both sides of each pair are the same.
+- The colors that a Custom field can have, `--custom-field-*`, one for each `FieldColor`. They stand for no outcome, so none is
+  a semantic color. `data-field-color` names an element's color, and rules read it as `--field-color`.
 - The `--edit-track-*` gradients of the Edit panel's sliders.
 
 **A color scoped to a component** is a custom property that its rule declares from the tokens: `--view-tint` and
@@ -95,7 +97,7 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the two dialog hosts, from their main action),
 `--notice-color` (a notice's glyph and edge, by its kind), `--message-color` (the same for a snackbar message),
 `--folder-color` (an External folder's in its history), `--tally-color` (a tile's or a row's of Library statistics, by
-what it counts), `--button-fill`, `--chip-fill`, `--edit-slider-track`.
+what it counts), `--button-fill`, `--chip-fill`, `--field-color` (a Custom field's), `--edit-slider-track`.
 
 **A new color** is the first of these that fits:
 

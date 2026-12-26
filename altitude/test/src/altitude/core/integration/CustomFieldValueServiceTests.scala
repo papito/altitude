@@ -5,17 +5,21 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.FieldAssetsChangedException
+import altitude.core.FieldLossException
 import altitude.core.ForbiddenException
-import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
+import altitude.core.models.FieldChange
 import altitude.core.models.FieldValue
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
+import altitude.core.models.ValuesChanged
+import altitude.core.util.SearchQuery
 
 @DoNotDiscover class CustomFieldValueServiceTests(override val testApp: Altitude)
   extends Stacks
@@ -25,6 +29,9 @@ import altitude.core.models.Permissions
 
   private def withoutManageMetadata[T](f: => T): T =
     RequestContext.permissions.withValue(Permissions.of(Permission.EditMetadata))(f)
+
+  private def updated(asset: Asset): AnyRef =
+    testApp.txManager.asReadOnly(query("SELECT updated_at FROM asset WHERE id = ?", asset.persistedId)).head("updated_at")
 
   test("A value of each type reads back as it was given, as a value of the asset's own and as a Preset") {
 
@@ -66,7 +73,7 @@ import altitude.core.models.Permissions
         val withPresets = testContext.addFieldWithPresets(s"${fieldType.dbValue} Presets", fieldType, isMultiple = false, text)
         values.add(ids(asset), withPresets, Seq(text)) shouldBe 1
         readBack(withPresets) shouldBe
-          List((FieldValue.read(fieldType, text), fields.getPresets(withPresets).head.id))
+          List((FieldValue.read(fieldType, text), testContext.getPresets(withPresets).head.id))
       }
     }
     values.getValues(ids(asset, bare)).keySet shouldBe ids(asset)
@@ -166,7 +173,7 @@ import altitude.core.models.Permissions
     val mood = fields.add("Mood", CustomFieldType.Keyword).persistedId
     for (fieldId <- List(notes, rating, mood)) values.add(ids(asset), fieldId, Seq("1"))
 
-    for (fieldId <- List(notes, rating)) intercept[IllegalOperationException](values.add(ids(asset), fieldId, Seq("2", "3")))
+    for (fieldId <- List(notes, rating)) intercept[ValidationException](values.add(ids(asset), fieldId, Seq("2", "3")))
     values.add(ids(asset), mood, Seq("2", "3")) shouldBe 1
     valuesOf(asset) shouldBe List("Mood" -> List("1", "2", "3"), "Notes" -> List("1"), "Rating" -> List("1"))
 
@@ -265,6 +272,112 @@ import altitude.core.models.Permissions
     having shouldBe ofTrash ++ ids(other).map(_ -> List("calm"))
   }
 
+  test("A write to one asset leaves the assets that its Stack hides as they were") {
+
+    /**
+     * Setup:
+     *
+     * A Stack of two assets. Both have the client Acme in a field of several values, the rating 3 in a field of one value, and a
+     * note.
+     *
+     * Assertions:
+     *
+     * Through its own writes, the primary gets a second client and another rating, and loses its first client and its note. The
+     * asset it hides keeps all its values.
+     *
+     * Edge cases:
+     *
+     * Adding a value that the primary already has, in another case, changes nothing.
+     */
+    val List(primary, hidden) = List.fill(2)(insert()): @unchecked
+    stacked(primary, hidden)
+    val client = fields.add("Client", CustomFieldType.Keyword).persistedId
+    val notes = fields.add("Notes", CustomFieldType.Text).persistedId
+    val rating = testContext.addFieldWithPresets("Rating", CustomFieldType.Number, isMultiple = false, "3", "5")
+    for ((fieldId, text) <- List(client -> "Acme", notes -> "by the sea", rating -> "3"))
+      values.add(ids(primary), fieldId, Seq(text)) shouldBe 2
+    val before = valuesOf(hidden)
+
+    values.addToOne(primary.persistedId, client, "Zenith") shouldBe 1
+    values.addToOne(primary.persistedId, client, "ZENITH") shouldBe 0
+    values.addToOne(primary.persistedId, rating, "5") shouldBe 1
+    values.removeFromOne(primary.persistedId, client, "Acme") shouldBe 1
+    values.clearOne(primary.persistedId, notes) shouldBe 1
+
+    valuesOf(primary) shouldBe List("Client" -> List("Zenith"), "Rating" -> List("5"))
+    valuesOf(hidden) shouldBe before
+  }
+
+  test("Several fields are changed at once, or none if one value is refused") {
+
+    /**
+     * Setup:
+     *
+     * Three assets, the first of them a Stack's primary, and three fields: one with Presets that takes several values, a number
+     * of one value, and a text. The first asset has a value in each, and the last has a number. Their Date Updated is in the
+     * past. A Preset, a number and a text are given at once, a new Preset with them: to the first two assets by their IDs, and to
+     * all that a whole search matches, the last asset excluded.
+     *
+     * Assertions:
+     *
+     * Either way the first two assets and the one that the Stack hides have the values, and the last asset has its own still. The
+     * answer counts the three, and one of them as having had another number. Each is found by the new text, and its Date Updated
+     * has moved.
+     *
+     * Edge cases:
+     *
+     * With a text that is not a number and an empty text among them, the whole change is refused, with a reason for each of these
+     * two fields and none for the third. With a value that is no Preset, it is refused for that field. No row of the Library
+     * changes, and no Preset is made. The same change made again changes nothing, and has no Undo.
+     */
+    import FieldChange.Action.Add
+    for (isWholeSearch <- List(false, true)) withClue(s"a whole search: $isWholeSearch: ") {
+      val library = testContext.persistRepository()
+      val all @ List(primary, hidden, plain, other) =
+        List.fill(4)(
+          testContext.insertAsset(
+            testContext.makeAsset(repository = Some(library), user = RequestContext.account.value))): @unchecked
+      stacked(primary, hidden)
+      val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "Calm", "Wild")
+      val rating = fields.add("Rating", CustomFieldType.Number).persistedId
+      val notes = fields.add("Notes", CustomFieldType.Text).persistedId
+      values.addToOne(primary.persistedId, mood, "Wild")
+      values.addToOne(primary.persistedId, rating, "3")
+      values.addToOne(primary.persistedId, notes, "sunrise")
+      values.addToOne(other.persistedId, rating, "3")
+      age(all*)
+      val aged = updated(other)
+
+      def change(changes: FieldChange*): ValuesChanged =
+        if (isWholeSearch) values.changeMatching(new SearchQuery(exceptIds = ids(other)), None, changes)
+        else values.change(ids(primary, plain), changes)
+      val asked = List(
+        FieldChange(mood, Add, Seq("Calm"), newPresets = Seq("Dark")),
+        FieldChange(rating, Add, Seq("5")),
+        FieldChange(notes, Add, Seq("sunset")))
+
+      val before = testContext.rowsOf(library)
+      def refusedAt(changes: FieldChange*): Set[String] = intercept[ValidationException](change(changes*)).errors.keySet.toSet
+      refusedAt(asked.head, FieldChange(rating, Add, Seq("five")), FieldChange(notes, Add, Seq(" "))) shouldBe Set(rating, notes)
+      refusedAt(FieldChange(mood, Add, Seq("Clam"), newPresets = Seq("Dark")), asked(1), asked(2)) shouldBe Set(mood)
+      testContext.rowsOf(library) shouldBe before
+
+      val done = change(asked*)
+      (done.changed, done.replaced) shouldBe (3, 1)
+      val received = List("Mood" -> List("Calm", "Dark"), "Notes" -> List("sunset"), "Rating" -> List("5"))
+      valuesOf(primary) shouldBe ("Mood" -> List("Calm", "Wild", "Dark")) :: received.tail
+      List(hidden, plain).map(valuesOf) shouldBe List(received, received)
+      valuesOf(other) shouldBe List("Rating" -> List("3"))
+      testApp.service.librarySearch.count(new SearchQuery(text = Some("sunset"))) shouldBe 3
+      testApp.service.librarySearch.count(new SearchQuery(text = Some("sunrise"))) shouldBe 0
+      all.map(updated(_) == aged) shouldBe List(false, false, false, true)
+
+      val again = change(asked*)
+      again.changed shouldBe 0
+      again.undoable.forall(_.isNothing) shouldBe true
+    }
+  }
+
   test("Date Updated moves for the assets whose values changed and for no other") {
 
     /**
@@ -293,8 +406,6 @@ import altitude.core.models.Permissions
     values.add(ids(two), rating, Seq("2"))
     values.remove(ids(two), mood, "wild")
 
-    def updated(asset: Asset): AnyRef =
-      testApp.txManager.asReadOnly(query("SELECT updated_at FROM asset WHERE id = ?", asset.persistedId)).head("updated_at")
     val selection = ids(one, two, trashed)
     val changes = List[(String, () => Int, Set[String])](
       ("a value added to one", () => values.add(selection, mood, Seq("Wild")), ids(two)),
@@ -410,7 +521,7 @@ import altitude.core.models.Permissions
     add(rating, "4.50") shouldBe 1
     presetsOf(mood) shouldBe List("wild", "calm", "sad", "bright")
     presetsOf(rating) shouldBe List("4.5")
-    fields.getPresets(client) shouldBe empty
+    testContext.getPresets(client) shouldBe empty
     valuesOf(asset) shouldBe
       List("Client" -> List("Acme"), "Mood" -> List("wild", "calm", "sad", "bright"), "Rating" -> List("4.5"))
   }
@@ -436,7 +547,7 @@ import altitude.core.models.Permissions
 
     intercept[ValidationException](add(ids(asset), mood, "calm", "two\nlines"))
     intercept[NotFoundException](add(ids(asset) + "unknown", mood, "calm"))
-    intercept[IllegalOperationException](add(ids(asset), rating, "1", "2"))
+    intercept[ValidationException](add(ids(asset), rating, "1", "2"))
     val allowStamping = refuse("UPDATE", "asset", asset.persistedId)
     try intercept[SQLException](add(ids(asset), mood, "calm"))
     finally allowStamping()
@@ -470,8 +581,11 @@ import altitude.core.models.Permissions
     for ((name, fieldType, texts) <- unordered)
       values.add(ids(asset), fields.add(name, fieldType, isMultiple = Some(true)).persistedId, texts)
     val mood = testContext.addFieldWithPresets("Field 3", Keyword, isMultiple = true, "calm", "sad", "wild")
-    val List(calm, sad, wild) = fields.getPresets(mood).map(_.persistedId): @unchecked
-    fields.reorderPresets(mood, List(wild, calm, sad))
+    testContext.saveField(mood) {
+      form =>
+        val List(calm, sad, wild) = form.presets: @unchecked
+        form.copy(presets = List(wild, calm, sad))
+    }
     values.add(ids(asset), mood, Seq("sad", "calm", "wild"))
 
     valuesOf(asset) shouldBe List(
@@ -599,25 +713,28 @@ import altitude.core.models.Permissions
      * The second waits for the first. The add then finds no Preset, or no field, and leaves no value. The delete is refused with
      * the one asset that has the value by then, which keeps it.
      */
-    def withCalm(name: String): (String, String) = {
-      val fieldId = testContext.addFieldWithPresets(name, CustomFieldType.Keyword, isMultiple = true, "calm")
-      (fieldId, fields.getPresets(fieldId).head.persistedId)
-    }
+    def withCalm(name: String): String =
+      testContext.addFieldWithPresets(name, CustomFieldType.Keyword, isMultiple = true, "calm")
     val asset = insert()
     def add(fieldId: String): Unit = values.add(ids(asset), fieldId, Seq("calm")): Unit
     def refusedWithOne(delete: => Unit): Unit = intercept[FieldAssetsChangedException](delete).assetCount shouldBe 1
 
-    val (losingPreset, preset) = withCalm("Preset first")
+    val losingPreset = withCalm("Preset first")
     contend(
-      first = fields.deletePreset(losingPreset, preset, confirmed = 0),
+      first = testContext.saveField(losingPreset)(deleting("calm")): Unit,
       second = intercept[ValidationException](add(losingPreset)): Unit)
-    val (lost, _) = withCalm("Field first")
+    val lost = withCalm("Field first")
     contend(first = fields.delete(lost, confirmed = 0), second = intercept[NotFoundException](add(lost)): Unit)
     testContext.rowsOf(testContext.repository)("custom_field_value") shouldBe empty
 
-    val (keepingPreset, keptPreset) = withCalm("Value before the Preset")
-    contend(first = add(keepingPreset), second = refusedWithOne(fields.deletePreset(keepingPreset, keptPreset, confirmed = 0)))
-    val (kept, _) = withCalm("Value before the field")
+    val keepingPreset = withCalm("Value before the Preset")
+    contendOutside(add(keepingPreset)) {
+      def save(): Unit = testContext.saveField(keepingPreset)(deleting("calm")): Unit
+      // On SQLite the save begins once the add has ended, so it counts the asset rather than finding it unlocked
+      if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) refusedWithOne(save())
+      else intercept[FieldLossException](save()).assetCounts shouldBe Map(0 -> 1)
+    }
+    val kept = withCalm("Value before the field")
     contend(first = add(kept), second = refusedWithOne(fields.delete(kept, confirmed = 0)))
     valuesOf(asset) shouldBe List("Value before the field" -> List("calm"), "Value before the Preset" -> List("calm"))
   }

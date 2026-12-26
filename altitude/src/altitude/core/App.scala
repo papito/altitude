@@ -20,6 +20,7 @@ import altitude.core.actors.MigrationWsActor
 import altitude.core.routes.api.AlbumController
 import altitude.core.routes.api.AssetController
 import altitude.core.routes.api.CurationController
+import altitude.core.routes.api.CustomFieldController
 import altitude.core.routes.api.EditController
 import altitude.core.routes.api.FolderController
 import altitude.core.routes.api.HealthController
@@ -29,6 +30,7 @@ import altitude.core.routes.api.StackController
 import altitude.core.routes.api.UndoController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
+import altitude.core.routes.web.CustomFieldsController
 import altitude.core.routes.web.ExportController
 import altitude.core.routes.web.ImportController
 import altitude.core.routes.web.ImportOffController
@@ -46,6 +48,7 @@ import altitude.core.routes.web.partial.AssetActionController
 import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
+import altitude.core.routes.web.partial.CustomFieldActionController
 import altitude.core.routes.web.partial.ExternalFolderController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
@@ -336,6 +339,7 @@ object App extends ServerApp:
   private def appRoutes: Seq[cask.Routes] = importRoutes ++ Seq(
     new HealthController,
     new AlbumController,
+    new CustomFieldController,
     new LocationController,
     new MapController,
     new AssetController,
@@ -351,6 +355,7 @@ object App extends ServerApp:
     new ProgressController,
     new SettingsController,
     new UsersController,
+    new CustomFieldsController,
     new ContentViewController,
     new ExportController,
 
@@ -370,6 +375,7 @@ object App extends ServerApp:
     new AssetActionController,
     new BatchController,
     new CurationActionController,
+    new CustomFieldActionController,
     new FolderActionController,
     new ExternalFolderController,
     new PeopleActionController,

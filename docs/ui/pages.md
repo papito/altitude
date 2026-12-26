@@ -1,8 +1,8 @@
 # The nav, Permissions in the frontend, and the pages outside the main app
 
 The nav bar and its reload, which controls each Permission shows, what the page does once assets have changed, and the
-Login, Migration, Settings, Import, Users and Setup pages. Read **Do** before you add an action control to any page, and
-the rest before you change the nav, the counts or one of those pages.
+Login, Migration, Settings, Custom fields, Import, Users and Setup pages. Read **Do** before you add an action control
+to any page, and the rest before you change the nav, the counts or one of those pages.
 
 Paths such as `js/context.js` are under `altitude/static/`, and templates such as `includes/nav` under
 `altitude/views/`. How a page starts (`startNavPage()`, `html_common`, where its components are registered) is in
@@ -43,7 +43,8 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
 | Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
 | Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; the Batch ops' Trash and the drop on the Trash in Triage; Restore |
-| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, and Shift Created Date in the Tools menu |
+| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, the forms of its Fields, Shift Created Date in the Tools menu, and in a Library with Custom fields Edit fields beside it and the explorer's Fields tab with its drags |
+| Holds Manage metadata | Custom fields in the Settings menu |
 | Holds Edit images | The Edit toggle, the Edit panel and its stage tools. Show original and the "Edited" badge are every viewer's |
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
@@ -101,10 +102,10 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
 - **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults, Library overrides,
-  Library: Statistics, Backup and User Preferences. A Guest has the last alone, and a User the statistics too. Its host
-  is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its trigger is the whole entry, and on a settings page it
-  names that page. It is no `hx-preserve`: a nav reload renders it anew by `current`, and the swap's hydration builds
-  it.
+  Library: Statistics, Custom fields, Backup and User Preferences. A Guest has the last alone, and a User the statistics
+  too. Custom fields is there for whoever holds Manage metadata. Its host is a nav entry (**Choice menus**,
+  `docs/ui/dialogs.md`), so its trigger is the whole entry, and on a settings page it names that page. It is no
+  `hx-preserve`: a nav reload renders it anew by `current`, and the swap's hydration builds it.
 - **The mark of the backups** is a warning icon on the menu's Backup and on the Settings entry, for an Admin alone, while
   `BackupService.status` has an `attention`. Its tooltip and its name say why. The server renders it on the option, and the
   build of the menu copies it to the entry, over the corner of the icon, so it does not widen the nav. Every render of the
@@ -127,11 +128,11 @@ The focus goes to the new control of the same ID, so give each control of the na
 **The counts.** Call `afterChange` after asset mutations, Curation and changes to External folders. Its
 module, `js/assets/after-change.js`, has the list of the counts, each asked for once, and what `only` narrows
 it to. The folder tree refreshes even while another tab is active, because the grid reads folder paths from
-it. Album and Location counts refresh only while their tabs are active.
+it. Album, Location and Custom field counts refresh only while their tabs are active.
 [Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover Triage's part.
 
-A caller says `only: ALBUMS` where album memberships alone changed, and `only: LOCATIONS` where Location
-memberships alone did. A list that has to be built again is reloaded after `afterChange`, whose count read
+A caller says `only: ALBUMS` where album memberships alone changed, `only: LOCATIONS` where Location
+memberships alone did, and `only: FIELDS` where values in Custom fields alone did. A list that has to be built again is reloaded after `afterChange`, whose count read
 then stands down. Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder recycles its
 assets, so the delete calls `afterChange()` before reloading the tree, and deleting a Location calls
 `afterChange({ only: LOCATIONS })` before reloading its list. For a move that creates a folder, let
@@ -140,8 +141,8 @@ assets, so the delete calls `afterChange()` before reloading the tree, and delet
 
 ### After an action on assets
 
-`js/assets/asset-actions.js` sends the move, the recycle, the sort and the album and Location changes of assets given by
-ID, and owns the words in which every operation is reported. A drop and a button reach it through a listener and
+`js/assets/asset-actions.js` sends the move, the recycle, the sort, the album and Location changes and a dropped value of
+assets given by ID, and owns the words in which every operation is reported. A drop and a button reach it through a listener and
 `app.assetActions`. An operation on a whole search, and the purge and restore that a dialog sends, are followed up by
 the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.md`).
 
@@ -304,6 +305,32 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 - A bar is a row's share of its card's assets, not of their size. A row's class gives it its color (`--tally-color`).
 - Years taken is a chart (`includes/years_chart`) hidden from a screen reader, which has the same table as the other cards,
   with their hidden column headings.
+
+## Custom fields page
+
+`custom_fields.scala.html` has a row for each field, and is open to whoever holds Manage metadata. The rules are in
+**Custom fields** (`docs/organizing.md`).
+
+- The filter is the state of `main` (`customFieldsPage`), above `#customFields`, as on the Users page. Every change
+  declares `CUSTOM_FIELDS_CHANGED_EVENT`, whose listener shows the message and reads the list again.
+- The number of assets is counted as the delete dialog counts it (`CustomFieldService.countAssets`), so the two agree.
+- A row shows at most 12 Presets, and how many more there are.
+
+**The dialog** (`htmx/custom_field_form`, `js/alpine/components/custom-field-form.js`) is that of a new field and of an edit:
+
+- **The server renders every row of the Presets** (`includes/custom_field_preset`), those of the values in use too, which are
+  read as the switch turns Presets on. The DOM alone holds their order and their text, and the script sends them from it
+  as the form's `formdata` event fires. A new row is a copy of a template.
+- Over 1,000 values in use are not listed, only counted (`MAX_VALUES_LISTED`): every save sends the rows, and the server
+  makes Presets of the values without them.
+- A stored Preset, or a value in use, stays in the list, marked as deleted, until the save, with a Keep button. A new one
+  is removed at once.
+- **A save that would lose something comes back as the form** with a notice of what, which takes the focus, and with
+  "Delete and save" as the main action. That sends the numbers of the notice as confirmed. Any change of what would be lost
+  takes the notice and the numbers away (`asksLoss`), so the next save asks again.
+- With Presets turned off, what was done to them in the list is not saved. The list is kept in the open form, in case they
+  are turned on again.
+- What a type may not have is hidden. The script sends its switch as off, and the fieldset of the colors is disabled.
 
 ## Import page
 

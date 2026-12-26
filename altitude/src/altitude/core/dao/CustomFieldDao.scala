@@ -35,6 +35,9 @@ trait CustomFieldDao extends BaseDao[CustomField]:
   /** In the order set for the field */
   def getPresets(field: CustomField): List[Preset]
 
+  /** [[getPresets]] of each of the fields, by the field's ID; an empty list for a field with none */
+  def getPresetsOf(fields: List[CustomField]): Map[String, List[Preset]]
+
   /** Adds the value after the field's other Presets. The caller has locked the field, or two adds could take the same position. */
   def addPreset(field: CustomField, value: FieldValue): Preset
 
@@ -44,14 +47,20 @@ trait CustomFieldDao extends BaseDao[CustomField]:
    */
   def addPresets(fieldId: String, values: Seq[FieldValue]): Unit
 
+  /**
+   * Frees the values that these Presets hold, so that others of the field can take them. The caller then gives each a new value
+   * by [[setPresetValue]], in the same transaction.
+   */
+  def freePresetKeys(fieldId: String, presetIds: Set[String]): Unit
+
   /** Returns the changed Preset, or none if the field has no such Preset */
   def setPresetValue(field: CustomField, presetId: String, value: FieldValue): Option[Preset]
 
   /** Deletes the Preset with the values that name it */
   def deletePreset(fieldId: String, presetId: String): Unit
 
-  /** Deletes the field's Presets with the values that name them, and returns how many Presets it deleted */
-  def deletePresets(fieldId: String): Int
+  /** Deletes the field's Presets with the values that name them */
+  def deletePresets(fieldId: String): Unit
 
   /** Puts the field's Presets in the order of the IDs, writing only those that move */
   def setPresetOrder(fieldId: String, presetIds: Seq[String]): Unit

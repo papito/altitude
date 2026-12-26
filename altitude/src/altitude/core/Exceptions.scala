@@ -55,19 +55,20 @@ class ContentImportedMeanwhileException extends IllegalOperationException(Const.
 class UndoGoneException extends IllegalOperationException(Const.Msg.Err.UNDO_GONE)
 
 /**
- * A change of a Custom field that reaches all its values, or all those of one Preset, was refused: the assets that have one are
- * not those that the caller confirmed, or have changed while it waited for them. `assetCount` is how many have one now
- * (`CustomFieldService.countAssets`). Not a case class: a case class cannot extend another.
+ * A delete of a Custom field, or a save of its form, was refused: the assets that it would reach changed while it waited for
+ * them, or are not as many as the delete confirmed. `assetCount` is how many there are now. Not a case class: a case class cannot
+ * extend another.
  */
 class FieldAssetsChangedException(val assetCount: Int)
   extends IllegalOperationException(Const.Msg.Err.FIELD_ASSETS_CHANGED.format(Util.count(assetCount)))
 
 /**
- * Presets of a Custom field were not turned off: `unusedCount`, the number of its Presets that no asset has now, is not the one
- * that the caller confirmed (`CustomFieldService.countUnusedPresets`). Not a case class: a case class cannot extend another.
+ * A save of a Custom field's form was refused: it would lose something for good that the user has not confirmed with the current
+ * numbers. `assetCounts` has how many assets have each deleted Preset, by its place in the form. `unusedPresets` is how many
+ * unused Presets would be deleted by turning Presets off (`CustomFieldService.saveForm`).
  */
-class UnusedPresetsChangedException(val unusedCount: Int)
-  extends IllegalOperationException(Const.Msg.Err.UNUSED_PRESETS_CHANGED.format(Util.count(unusedCount)))
+class FieldLossException(val assetCounts: Map[Int, Int], val unusedPresets: Int)
+  extends Exception(s"Unconfirmed loss: assets by Preset ${assetCounts.values.mkString(", ")}; unused Presets $unusedPresets")
 
 /** Setup of an instance that a Setup has already set up (`SystemService.initializeSystem`) */
 case class AlreadyInitializedException() extends Exception(Const.Msg.Err.ALREADY_INITIALIZED)
@@ -99,6 +100,7 @@ object NotFoundException:
     case Folder extends Row("Folder")
     case WatchFolder extends Row("Watch folder")
     case ExternalFolder extends Row("External folder")
+    case CustomField extends Row("Custom field")
     case Library extends Row("Library")
     case Account extends Row("Account")
 

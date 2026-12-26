@@ -287,6 +287,10 @@ One of the values that a Custom field offers. A Custom field with Presets takes
 no other value, so a new value becomes a Preset first.
 _Avoid_: Option, Choice, Suggestion, Default, Predefined value.
 
+**Field value**:
+One value that an asset has in a Custom field: a Preset, or a value of its own.
+_Avoid_: Tag, Metadata value.
+
 **Name key**:
 The folded form of a name under which two names are the same name: names that
 differ only in letter case, in any script ("Weiß" and "WEISS"), or in how their
@@ -453,13 +457,13 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
-Add to location, Remove from location, Date shift and Export; in Triage, Sort and
+Add to location, Remove from location, Date shift, Edit fields and Export; in Triage, Sort and
 Curate Selected too; in the Trash, Purge and Restore. Stack and Unstack are Batch
 ops of picked assets alone. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
 own, are confirmed, though another may open a dialog to choose its target,
-amount or format. A Move or a Move to Trash leaves the Selection's External assets
+amount, values or format. A Move or a Move to Trash leaves the Selection's External assets
 as they are, and says how many.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
@@ -711,7 +715,7 @@ _Avoid_: Lightbox, Image detail, Viewer.
 
 **Detail panel**:
 One of Asset detail's two docked panels, with the Edit panel, holding the
-asset's People and its Details.
+asset's People, its values in Custom fields and its Details.
 _Avoid_: Metadata panel, Info panel, Sidebar.
 
 **Face highlight**:

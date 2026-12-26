@@ -77,8 +77,8 @@ reading it asks `AssetService.requireNotMarkedForPurging`. The work that goes on
 | The daily job's repair of covers | Locks them so, and moves covers off their Faces |
 | An account write | Rewrites the owner and importer record of every asset of the account (`reassignOwner`, `rewriteImporterRecords`) |
 | A merge of people | Moves its Faces to the destination with the Person's others, as for a Face in the Trash |
-| A delete of a Custom field or a Preset (`CustomFieldService.delete`, `deletePreset`) | Counts it among the assets that the delete is confirmed for, locks it with them (`lockInAnyState`) and deletes its values, which would come back with it |
-| Presets turned on or off for a Custom field (`CustomFieldService.turnPresetsOn`, `turnPresetsOff`) | Locks it so, and has its values name their Presets, or hold them as its own. A Preset that it has is not among the unused ones, which have to be confirmed to turn Presets off |
+| A delete of a Custom field or a Preset (`CustomFieldService.delete`, `saveForm`) | Counts it among the assets that the delete is confirmed for, locks it with them (`lockInAnyState`) and deletes its values, which would come back with it |
+| Presets turned on or off for a Custom field (`CustomFieldService.saveForm`) | Locks it so, and has its values name their Presets, or hold them as its own. A Preset that it has is not among the unused ones, which have to be confirmed to turn Presets off |
 
 The purge queue leaves one alone: neither a start nor the daily job queues it (`getPurgePending`), its first stage
 drops it before a cover moves or a file goes, and its last locks no row of one (`lockPurged`).

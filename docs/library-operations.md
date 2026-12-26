@@ -215,7 +215,7 @@ that rolls back whole. What follows from it:
 | The page asks for the dialog (`BatchController.confirmDialog`) | The op, the search's parameters, the Exclusions (`exceptIds`), and the `targetId` of a move or an add that was dropped on a row | `BatchOpForm.wholeSearch`, which reads the submit too |
 | The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge` |
 | The submit | Those fields | The op's twin, which resolves the search again |
-| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export; for a move, a recycle, a sort, a date shift, an add and a removal that changed anything, `undo` (**Undo**) | What was done, which can differ from the dialog's number |
+| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export; for a move, a recycle, a sort, a date shift, a change of fields, an add and a removal that changed anything, `undo` (**Undo**) | What was done, which can differ from the dialog's number |
 
 - A submit answers numbers, never lists of IDs: its success detail is a response header, which cannot hold thousands.
 - The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
@@ -233,7 +233,7 @@ that rolls back whole. What follows from it:
 2. Its views in `BatchOp.actsIn`, and a place in `leavesExternal` if it leaves External assets where they are.
 3. A twin over `onMatching`, and a submit that reads its form with `BatchOpForm.wholeSearch(form, op)`.
 4. Its words in `htmx/batch_confirm_dialog`. `BatchOp.Confirmed`, the type of the ops that dialog takes, leaves out the
-   two adds, the date shift and the export, which have dialogs of their own.
+   two adds, the date shift, the change of fields and the export, which have dialogs of their own.
 
 An op that writes nothing has no Permission and no twin. Each of its routes that is no GET says so in `RouteTableTests`
 (`.onlyReading`).
@@ -273,10 +273,9 @@ with the stamp it had. Emptying the whole Trash has no bound, and neither has a 
 
 ### Picked assets or a whole search
 
-The submits of a move, a purge, a restore, a date shift, an export and the two adds take either, and so does the dialog
-of a purge, of a restore, of a date shift and of an export. The field `assetIds` decides by being there, whatever it
-holds: an empty or malformed list is refused as a list, never read as a search. Beside it any field of a search is a
-400, but for those the op's form of picked assets has for a reason of its own (`fieldsBesidePickedAssets`).
+The submits of a move, a purge, a restore, a date shift, a change of fields, an export and the two adds take either, and
+so do their dialogs, but those of a move and the adds. The field `assetIds` decides by being there, whatever it holds: an
+empty or malformed list is refused as a list, never read as a search. Beside it any field of a search is a 400, but for those the op's form of picked assets has for a reason of its own (`fieldsBesidePickedAssets`).
 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.
@@ -306,6 +305,15 @@ is then the folder to make it in. An empty name is refused as a name, never read
 own routes (`WholeSearchAdds`). An error of a field answers the form again, with a new count, so that it states what the
 next submit adds. A malformed search, or one with no `targetId` at all, is a plain-text 400: an empty `targetId` asks
 Add to album for a new album, and a missing one must never be read so.
+
+**A change of fields.** The dialog (`htmx/edit_fields_dialog`) says what the assets have now in each field, from a tally in
+SQL (`CustomFieldValueService.tally`), as the values of a whole search would take too much memory. With a `fieldId` in
+the request it shows that field alone, and with a `value` that one is filled in.
+
+- The form sends its rows as one JSON text, `changes`, which `FieldChangeForm` reads. What was typed is apart from what was
+  picked, as it alone may become a Preset.
+- It is applied whole or not at all, in one transaction. A value that a field refuses answers the form again, with the
+  reason at the row of each refused one.
 
 ## Undo
 
@@ -350,6 +358,7 @@ What holds for all of them:
 | `RemoveFromAlbum`, `RemoveFromLocation` | An asset live and not in the album or the Location. One added again since stays in it | `MembershipService.undoRemoval`, which adds it back |
 | `DeleteAlbum`, `DeleteLocation` | An asset that is live, in the Trash or a Recoverable asset, whatever it was at the delete | `MembershipService.undoDelete`, which brings the album or the Location back with it |
 | `DeleteCategory` | A Location at the top level. The change has no assets | `LocationService.undoCategoryDelete`, which brings the Category back with it |
+| `EditFields` | An asset that is live and has in the field what the change left there, field by field | `CustomFieldValueService.undoChange`, which gives it the values that it had there |
 | `MoveFolder` | A folder that is live and under the parent that the move gave it, renamed or not. The change has no assets | `FolderService.undoMove`, which puts it back under its former parent |
 | `DeleteFolder` | A folder in the Trash, and an asset as for `Recycle`. A folder that was in the Trash before the delete is not part of the change | `LibraryService.undoFolderDelete`, which brings back the folders, then the assets as `undoRecycle` does |
 
@@ -369,6 +378,15 @@ What holds for all of them:
 
 With Triage off, the Undo of a sort is refused, by its route and again once it has the tree's turn. If the switch is
 turned off after that, what it put into Triage is sorted once it commits (`TriageService.endTriageIfOffAfterCommit`).
+
+**The Undo of a change of values** keeps to the rules that the field has by now:
+
+- An asset does not get its former values back in a field that is gone, that now takes one value where the asset had
+  several, or that has lost a Preset that the asset had. A Preset whose value was changed since comes back with its new one.
+- An asset is `back` only if it got its former values back in every field in which the change altered them. If only some
+  were put back, the change still counts as undone.
+- A Preset that the change added stays.
+- With former texts of over `Const.Undo.MAX_FORMER_CHARACTERS` in all, a change has no Undo.
 
 **The Undo of a folder's move** brings a former parent back from the Trash, with the folders above it. Where a live folder
 there already has its current name, the folder that goes back is numbered, as in a restore. It stays where it is if the

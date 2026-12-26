@@ -37,6 +37,8 @@ import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.CustomField
+import altitude.core.models.CustomFieldForm
 import altitude.core.models.CustomFieldType
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
@@ -52,6 +54,7 @@ import altitude.core.models.ImportOutcome
 import altitude.core.models.Location
 import altitude.core.models.Permissions
 import altitude.core.models.Person
+import altitude.core.models.Preset
 import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.Storage
@@ -417,6 +420,23 @@ class TestContext(val testApp: Altitude) {
     val id = fields.add(name, fieldType, isMultiple = Some(isMultiple), hasPresets = true).persistedId
     presets.foreach(fields.addPreset(id, _))
     id
+  }
+
+  /** The Custom field's Presets, in their order */
+  def getPresets(fieldId: String): List[Preset] = testApp.service.customField.openForEdit(fieldId).presets.map(_._1)
+
+  /** The Custom field's form as it opens, with the state it was opened over */
+  def openedForm(fieldId: String): (CustomFieldForm, String) = {
+    val opened = testApp.service.customField.openForEdit(fieldId)
+    val field = opened.field
+    val rows = opened.presets.map((preset, _) => CustomFieldForm.Row(preset.value.plain, presetId = preset.id))
+    (CustomFieldForm(field.name, field.color.map(_.dbValue), field.isMultiple, field.hasPresets, rows), opened.state)
+  }
+
+  /** Opens the Custom field's form and saves it with `change` made in it */
+  def saveField(fieldId: String)(change: CustomFieldForm => CustomFieldForm): CustomField = {
+    val (form, state) = openedForm(fieldId)
+    testApp.service.customField.saveForm(fieldId, state, change(form))
   }
 
   /** Rewrites an asset's capture time (camera wall-clock) and import time (an instant) in each engine's storage form */

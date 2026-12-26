@@ -21,8 +21,8 @@
 @* An entry shows only where the account may open what it leads to in this Library: Triage and Trash for a member (a
    Guest sees Browse alone), Import for the holder of Import on a server with Import on, Users for the holder of Create
    Users or Create Guests in any Library (`RequestContext.createsAccounts`), New library for an Admin or the Create Libraries
-   flag. Settings is every account's, as User Preferences is; its menu lists Library statistics for a member, and the other
-   settings pages for an Admin alone. *@
+   flag. Settings is every account's, as User Preferences is; its menu lists Library statistics for a member, Custom
+   fields for the holder of Manage metadata, and the other settings pages for an Admin alone. *@
 @isAdmin = @{ RequestContext.getAccount.accountType == AccountType.Admin }
 
 @hasTriage = @{ App.altitude.settings.library.has(Feature.Triage) }
@@ -47,7 +47,8 @@
 </div>
 @* A nav reload renders the Library menu's host empty: htmx swaps the page's built host back in by its ID and
    `hx-preserve`, so a list would be read for nothing. On Library overrides and Library statistics, which are of the
-   current Library, a Library picked opens its own. *@
+   current Library, a Library picked opens its own. From Custom fields it opens the
+   main page, as the account may not hold Manage metadata in the one picked. *@
 <div class="menu repository"@currentAttr(Const.NavEntry.BROWSE)>
     @includes.html.library_menu(
         hostId = libraryMenuHostId,
@@ -112,6 +113,9 @@
         }
         @if(RequestContext.isMember) {
         <a href="@Urls.Page.statistics()"@checkedAttr(Const.NavEntry.STATISTICS)>Library: Statistics</a>
+        }
+        @if(RequestContext.holds(Permission.ManageMetadata)) {
+        <a href="@Urls.Page.customFields()"@checkedAttr(Const.NavEntry.CUSTOM_FIELDS)>Custom fields</a>
         }
         @if(isAdmin) {
         <a href="@Urls.Page.backup()"@checkedAttr(Const.NavEntry.BACKUP)>Backup @backupMark</a>

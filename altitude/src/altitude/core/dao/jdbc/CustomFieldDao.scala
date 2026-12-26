@@ -110,6 +110,13 @@ abstract class CustomFieldDao(override val config: Config)
     val sql = s"SELECT * FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ? ORDER BY ${P.POSITION}"
     manyBySqlQuery(sql, List(repositoryId, field.persistedId)).map(presetOf(field))
 
+  override def getPresetsOf(fields: List[CustomField]): Map[String, List[Preset]] =
+    if fields.isEmpty then return Map.empty
+
+    val sql = s"SELECT * FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} $inIdSet ORDER BY ${P.POSITION}"
+    val ofField = manyBySqlQuery(sql, List(repositoryId, idSet(fields.map(_.persistedId).toSet))).groupBy(_(P.FIELD_ID).toString)
+    fields.map(field => field.persistedId -> ofField.getOrElse(field.persistedId, Nil).map(presetOf(field))).toMap
+
   override def addPreset(field: CustomField, value: FieldValue): Preset =
     val (columns, values) = columnsOf(value).unzip
     val nextPosition =
@@ -143,6 +150,14 @@ abstract class CustomFieldDao(override val config: Config)
     // With old statistics, PostgreSQL's foreign key check of each value that names a Preset can read all of the field's Presets
     if values.size > MAX_PRESETS_WITHOUT_STATISTICS then gatherStatistics(PRESETS)
 
+  override def freePresetKeys(fieldId: String, presetIds: Set[String]): Unit =
+    val sql = s"""
+      UPDATE $PRESETS
+         SET ${FieldConst.CustomFieldValue.VALUE_KEY} = ${FieldConst.ID}
+       WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    if presetIds.nonEmpty then updateByBySql(sql, List(repositoryId, fieldId, idSet(presetIds))): Unit
+
   override def setPresetValue(field: CustomField, presetId: String, value: FieldValue): Option[Preset] =
     val (columns, values) = columnsOf(value).unzip
     val sql = s"""
@@ -157,9 +172,9 @@ abstract class CustomFieldDao(override val config: Config)
     val sql = s"DELETE FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ? AND ${FieldConst.ID} = ?"
     updateByBySql(sql, List(repositoryId, fieldId, presetId)): Unit
 
-  override def deletePresets(fieldId: String): Int =
+  override def deletePresets(fieldId: String): Unit =
     val sql = s"DELETE FROM $PRESETS WHERE ${FieldConst.REPO_ID} = ? AND ${P.FIELD_ID} = ?"
-    updateByBySql(sql, List(repositoryId, fieldId))
+    updateByBySql(sql, List(repositoryId, fieldId)): Unit
 
   override def setPresetOrder(fieldId: String, presetIds: Seq[String]): Unit =
     val position = s"CAST(${jsonRowColumn("ordered", P.POSITION)} AS INTEGER)"

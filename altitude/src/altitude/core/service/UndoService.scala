@@ -27,7 +27,8 @@ class UndoService(
     folderService: FolderService,
     albumService: AlbumService,
     locationService: LocationService,
-    triageService: TriageService):
+    triageService: TriageService,
+    customFieldValueService: CustomFieldValueService):
   import UndoService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -89,6 +90,7 @@ class UndoService(
       case move: LibraryChange.Move => libraryService.undoMove(move)
       case sort: LibraryChange.Sort => triageService.undoSort(sort)
       case shift: LibraryChange.ShiftDate => (libraryService.undoShift(shift), false)
+      case edit: LibraryChange.EditFields => customFieldValueService.undoChange(edit)
       case add: LibraryChange.AddToAlbum => albumService.undoAdd(add)
       case add: LibraryChange.AddToLocation => locationService.undoAdd(add)
       case LibraryChange.RemoveFromAlbum(album, assetIds) => (albumService.undoRemoval(album, assetIds), false)

@@ -31,7 +31,7 @@ enum FieldValue:
   def key: Option[String] = this match
     case Keyword(value) => Some(NameKey.of(value))
     case Text(_) => None
-    case Url(value) => FieldValue.asciiUrl(value)
+    case Url(_) => href
     case Date(_) | Number(_) | Boolean(_) => Some(plain)
 
   /** The value as text, which `FieldValue.read` reads as the same value */
@@ -44,6 +44,17 @@ enum FieldValue:
     case Boolean(value) => value.toString
     case Url(value) => value
 
+  /** The value as a page shows it: an address without its scheme, a day as "12 Mar 2026", a boolean as Yes or No */
+  def shown: String = this match
+    case Date(value) => Util.humanReadableShortDate(value)
+    case Boolean(value) => if value then "Yes" else "No"
+    case _ => searched
+
+  /** What a link to a web address opens: the ASCII form that was validated, which starts with `http` or `https` */
+  def href: Option[String] = this match
+    case Url(value) => FieldValue.asciiUrl(value)
+    case _ => None
+
   /** The text whose words a search finds the value by, if it looks for values of the type (`CustomFieldType.isSearched`) */
   def searched: String = this match
     case Url(value) => SearchWords.withoutScheme(value)
@@ -53,6 +64,7 @@ enum FieldValue:
   private lazy val sortKey: SortKey = SortKey.of(plain)
 
 object FieldValue:
+  val YES_NO: List[FieldValue] = List(Boolean(true), Boolean(false))
 
   /** The natural order of the values of one field. A day is ordered by its text, which starts with the year. */
   given Ordering[FieldValue] =

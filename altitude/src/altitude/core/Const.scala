@@ -76,6 +76,8 @@ object Const:
     val MAX_CHANGES = 3
     // The server never learns that a message has gone, so without a limit it would keep the last changes until a restart
     val LIFETIME: java.time.Duration = java.time.Duration.ofHours(1)
+    // An Undo keeps the former values of Custom fields in memory. A change with more text than this has none
+    val MAX_FORMER_CHARACTERS = 20_000_000L
 
   object Edit:
     // The Display image's longest edge, at most; a smaller edited image keeps its own size
@@ -321,10 +323,11 @@ object Const:
     val STATISTICS = "statistics"
     val PREFERENCES = "preferences"
     val USERS = "users"
+    val CUSTOM_FIELDS = "custom-fields"
     val STYLE_GUIDE = "style-guide"
 
     /** The settings pages, which the nav's Settings menu lists */
-    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, BACKUP, PREFERENCES)
+    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, CUSTOM_FIELDS, BACKUP, PREFERENCES)
 
   /**
    * The MDC keys of a request's log lines. The logback patterns read them (`%X{REQUEST_ID}`, `%X{USER}`) and the JSON format
@@ -484,10 +487,12 @@ object Const:
       val EXPORT_UNREADABLE = "None of these assets can be read right now."
       // A purge of a whole search that would take other assets than its confirmation counted
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
-      // A change of a Custom field or a Preset that would reach other assets than were confirmed, with how many it would reach now
+      // A change of a Custom field that would reach other assets than were confirmed or locked, with how many it would reach now
       val FIELD_ASSETS_CHANGED = "The affected assets have changed. Nothing was done. Assets affected now: %s."
-      // Presets not turned off, as the number of unused ones that would be lost is not the one confirmed, with the number now
-      val UNUSED_PRESETS_CHANGED = "The unused Presets have changed. Nothing was done. Unused Presets now: %s."
+      // A save refused because the field or its Presets changed after the form was opened
+      val FIELD_CHANGED = "This Custom field has changed. Nothing was saved. Reopen the form."
+      val FIELD_NAME_EXISTS = "A Custom field with this name already exists"
+      val PRESET_REPEATED = "This Preset is already in the list"
       // A Custom field that cannot go back to one value, with "3 assets have" or "1 asset has"
       val FIELD_HAS_SEVERAL_VALUES = "This Custom field can’t be limited to one value because %s more than one."
       // A file under a folder name the folder rule refuses, with the rule's own words
@@ -600,6 +605,8 @@ object Const:
       val FACE_TARGET_REQUIRED = "Name one person, by ID or by name"
       // A Face correction on a trashed asset, whose Faces the panel shows read-only
       val FACE_OF_RECYCLED_ASSET = "The faces of an asset in the trash cannot be changed"
+      // A change to a trashed asset's values in Custom fields, which the panel shows read-only
+      val FIELDS_OF_RECYCLED_ASSET = "The fields of an asset in the trash cannot be changed"
       // Naming or merging a Face's Person, offered only for an unnamed Person, who was named since the panel was shown
       val FACE_PERSON_NAMED_SINCE = "This person has a name now"
       val MERGE_INTO_NAMELESS = "Merge into a person with a name"
@@ -685,7 +692,11 @@ object Const:
     val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
     val SHIFT_DATE_DIALOG_TITLE = "Shift created date"
+    val EDIT_FIELDS_DIALOG_TITLE = "Edit fields"
     val EXPORT_DIALOG_TITLE = "Export"
+    val ADD_FIELD_DIALOG_TITLE = "Add field"
+    val EDIT_FIELD_DIALOG_TITLE = "Edit %s"
+    val DELETE_FIELD_DIALOG_TITLE = "Delete field?"
     // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
     val NOTHING_TO_MOVE = "There is nothing to move."
     val NEW_LIBRARY_DIALOG_TITLE = "New library"

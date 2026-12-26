@@ -59,6 +59,7 @@ object Urls:
     val backup: InLibrary = InLibrary("/settings/backup/r/:repoId")
     val statistics: InLibrary = InLibrary("/settings/statistics/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
+    val customFields: InLibrary = InLibrary("/custom-fields/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
 
     /** The results of a search in the request's Library, by the search's parameters (`Api.Field.Search`) in their order */
@@ -128,8 +129,25 @@ object Urls:
     val restore: InLibrary = InLibrary("/htmx/batch/r/:repoId/restore")
     val purge: InLibrary = InLibrary("/htmx/batch/r/:repoId/purge")
     val shiftDate: InLibrary = InLibrary("/htmx/batch/r/:repoId/shift-date")
+    val editFields: InLibrary = InLibrary("/htmx/batch/r/:repoId/edit-fields")
     val removeFromAlbum: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-album")
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
+
+  object CustomField:
+    val tab: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/tab")
+    val options: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/options")
+    val valueOfAsset: OfItem = OfItem("/htmx/asset/r/:repoId/asset/:assetId/value")
+    val valuesOfAsset: OfItem = OfItem("/htmx/asset/r/:repoId/asset/:assetId/values")
+
+    // The Custom fields page: its list, its dialogs, and the requests that they send
+    val list: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/list")
+    val addDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/add")
+    val add: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/add")
+    val editDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/edit")
+    val valuesInUse: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/values")
+    val edit: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/edit")
+    val deleteDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/delete")
+    val delete: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/field")
 
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")

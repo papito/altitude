@@ -1,0 +1,7 @@
+@import altitude.core.models.FieldColor
+@import altitude.core.models.FieldValue
+
+@(color: Option[FieldColor], value: FieldValue)(after: Html)
+
+@* A value of a Custom field in the field's color. `after` follows its text: a count, a remove button. *@
+<span class="custom-field-value"@for(chosen <- color) { data-field-color="@{chosen.dbValue}"}><span class="name">@{value.shown}</span>@after</span>

@@ -110,7 +110,7 @@
           <h2>Colors</h2>
           <h3>Theme colors</h3>
           @tokenCards("color", "theme")
-          <h3>Status, shadow and channels</h3>
+          <h3>Status, shadow, channels and Custom fields</h3>
           @tokenCards("color", "status-and-shadow")
           <h3>Derived</h3>
           @tokenCards("color", "derived")
@@ -379,6 +379,7 @@
             <span class="status-chip on_hold">On hold</span>
             <span class="status-chip unavailable">Unavailable</span>
             <span>.status-chip</span>
+            <span>@includes.html.custom_field_dot(Some(altitude.core.models.FieldColor.Teal)) @includes.html.custom_field_value(Some(altitude.core.models.FieldColor.Teal), altitude.core.models.FieldValue.Keyword("Calm"))(Html("")) .custom-field-dot, .custom-field-value</span>
             <i class="fas fa-folder external-icon" aria-hidden="true"></i>
             <span>.external-icon</span>
             <i class="fas fa-folder external-icon unavailable" aria-hidden="true"></i>

@@ -64,7 +64,7 @@ Dialogs below name these sets in bold.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
 - **A Feature that is off**, where a page was open before it was turned off: "This Library has {Triage / Folders / Albums / Locations / People} turned off." It is a warning in the snackbar, or the `{error}` of a request whose message ends with one, such as a move or a sort of picked assets or an Undo: "Error undoing the change: This Library has Triage turned off."
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
-- **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
+- **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Custom field · Library · Account. Anything else: "Not found."
 - **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
 
 ## 1. Batch ops and the dialogs that choose a target
@@ -80,7 +80,7 @@ Exclusions.
 - **Skipped assets** (Move and Move to Trash): "Altitude will skip {x} excluded assets and {y} assets in External folders."
   For a single reason, use "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one, use "1 excluded asset" or "1 asset in an External folder".
 - **Assets hidden in stacks**, in every dialog of an op that states a number: "This includes {x} assets hidden in stacks." For
-  one, use "1 asset hidden in stacks". Shift created date and Export say it for picked assets too. In the Trash nothing is hidden.
+  one, use "1 asset hidden in stacks". Shift created date, Edit fields and Export say it for picked assets too. In the Trash nothing is hidden.
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
 **Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "{n} assets" or "No assets", with those
@@ -93,6 +93,7 @@ hidden in the stacks taken:
 - Remove from album: "{assets} removed from album "{name}""
 - Remove from location: "{assets} removed from Location "{name}""
 - Shift Created Date: "{assets} shifted by {change}"
+- Edit fields: "Changed {field} on {n} assets" · "Changed {n} fields on {n} assets" · "No assets changed. They already match.", a warning. For one, use "1 asset"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 - Stack: "{n} assets in the stack"
 - Unstack: "1 asset no longer hidden in a stack" · "{n} assets no longer hidden in a stack" · "No assets are in a stack", a warning
@@ -104,7 +105,7 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
 **With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Shift Created Date,
-Move out of Triage, and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
+Edit fields, Move out of Triage, a drop of a Custom field's value (**Fields tab**), and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
 where nothing changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add
 that only created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and
 **Delete location and Delete category** always have one. The message of **Delete folder** has one, unless the folder was
@@ -322,6 +323,37 @@ Opens in Triage after Select all, or with nothing selected.
 #### Nothing to move out of Triage
 
 > There is nothing to move out of Triage.
+
+### Edit fields
+
+Opens from Tools › Edit fields… in the toolbar of the selection. A drop on a field without Presets in the Fields tab opens it with that
+field alone, and so does a drop of a value after Select all, with the value chosen.
+
+**Title:** Edit fields
+
+**Buttons:** Cancel · Apply
+
+> Altitude will apply your changes to **{n} assets**.
+
+For one, use "**1 asset**". The assets hidden in stacks come last, as in the confirmation.
+
+**Rows**, one for each Custom field, under the headings Field · Now · Change · To:
+
+- Now: "None" · up to three values, each with "{x} of {n}", or "all" where every asset has it, then "+{x} more" · for a text field "Text on 1 asset" or "Text on {x} assets". With one asset the values have no number.
+- Change: "Leave" · "Set", or "Add" in a field of several values · "Remove", in a field of several values · "Clear". The last two only where an asset has a value.
+- To: the values to pick from, and a text field. Its placeholder is "Find a value or type another" in a keyword field without Presets · "Or add a Preset", or "Add a Preset" where there is none yet, for a holder of Manage metadata · "Find a value or add a Preset" or "Find a value" where there are more Presets than the row lists · "Or type another" for Remove, where the assets have more values than the row lists · "https://" · "Replaces any text the assets have". For Clear, "Clears this field on 1 asset" or "Clears this field on {x} assets".
+
+#### No assets
+
+> There is nothing to edit.
+
+#### No Custom fields, where the last one was deleted meanwhile
+
+> This Library has no Custom fields.
+
+**Errors**, under the row's value: This field is required · Choose one of the options · Enter a date, such as 2024-06-01 · Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits · Use an HTTP or HTTPS URL. · Use no more than {n} characters · Remove tabs, line breaks, or other control characters. · Remove control characters. · This Custom field takes only one value *(it was limited to one while the dialog was open)*
+
+**Snackbar, where the search for values fails:** "Could not load the options"
 
 ### Shift created date
 
@@ -566,6 +598,14 @@ No field.
 - Over the form, if no assets were submitted: "Select at least one asset."
 
 **Snackbar:** "{assets} added to Location "{name}"" · "Already in Location "{name}"" · "Error adding assets to a Location: {error}"
+
+### Fields tab
+
+It has no dialog of its own. A drop of assets on a value, or of a value on an asset, runs at once. A drop on a field whose values are typed, or of a value after Select all, opens **Edit fields**.
+
+- A field that uses Presets and has none says "No Presets". A row under a drag says "Add" or "Set", or "Add…" or "Set…" where the dialog asks for the value.
+
+**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
 
 ### Move to category
 
@@ -866,9 +906,10 @@ person is on fewer than 3 assets.
 
 After it, the title reads "Discarded" in place of its buttons.
 
-### Unsaved changes (the Edit panel)
+### Unsaved changes (Asset detail)
 
-Opens when the Edit panel is closed or Asset detail is left with an Edit not saved.
+Opens when Asset detail is left, or one of its panels closed, with an Edit not saved or something typed in the Detail
+panel's Fields and not saved.
 
 **Title:** Unsaved changes
 
@@ -881,6 +922,14 @@ Opens when the Edit panel is closed or Asset detail is left with an Edit not sav
 #### A save still on its way after a second
 
 > Save the last change to this photo?
+
+#### Something typed in the Fields
+
+> Save what you typed in “{field}”?
+
+For several fields:
+
+> Save what you typed in {n} fields?
 
 ## 3. Accounts, Libraries, Watch folders and View settings
 
@@ -1236,6 +1285,119 @@ An Admin opens it from a Watch folder's Remove on the Import page.
 **Buttons:** Cancel · Remove
 
 **Snackbar:** "Watch folder {name} removed"
+
+### Add field
+
+A holder of Manage metadata opens it from Add field on the Custom fields page.
+
+**Title:** Add field
+
+- **Name**
+- **Type**, one of six cards:
+  - Keyword: "A word or a short phrase"
+  - Text: "Notes, with line breaks"
+  - Date: "A day, with no time"
+  - Number: "Whole or with a fraction"
+  - Boolean: "Yes or no"
+  - URL: "A web address"
+- **Color**, not for Text
+- A switch, not for Text and Boolean: An asset can have several values
+- A switch, not for Text and Boolean: Choose values from a list of Presets
+
+With Presets on and none in the list:
+
+> Assets can’t have a value in this field until you add a Preset.
+
+Beside a Preset: "new" · "unused" · "1 asset" · "{n} assets" · "in use", for a value that assets have and that the save makes a
+Preset. After a move with the arrow keys, a screen reader hears the Preset and its place: "{Preset}, 2 of 5".
+
+**Buttons:** Cancel · Add field
+
+**Errors:**
+
+- Name: This field is required · Use no more than 80 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter value. · A Custom field with this name already exists
+- A Preset, under its row:
+  - This field is required · This Preset is already in the list
+  - Keyword: Use no more than 250 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter value.
+  - Number: Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits
+  - Date: Enter a date, such as 2024-06-01
+  - URL: Use an HTTP or HTTPS URL. · Use no more than 2048 characters · Remove tabs, line breaks, or other control characters.
+
+**Snackbar:** "Custom field {name} added"
+
+### Edit field
+
+A holder of Manage metadata opens it from a field's row, or its Edit, on the Custom fields page.
+
+**Title:** Edit {name}
+
+The same as Add field, with the field's values filled in, except for the type, which is shown as text:
+
+> A field’s type can’t be changed.
+
+#### Presets turned on
+
+Where assets have values in the field:
+
+> Values already in use will become Presets. Different spellings of the same value will be merged.
+
+With more than 1,000 of them, in place of their rows:
+
+> {n} values are in use, too many to list here.
+
+If they cannot be read, in the snackbar: "Could not load the values in use: {error}"
+
+#### Presets turned off
+
+> Assets will keep their values. Unused Presets will be deleted, and the order of the Presets will be lost.
+
+**Buttons:** Cancel · Save
+
+#### A save that would lose something
+
+A red notice shows at the end of the form. It has a line for each deleted Preset that assets have, or one for the unused Presets
+as Presets are turned off, then its last line once:
+
+> **{Preset}** will be removed from **{n} assets**.
+>
+> This can’t be undone. Nothing has been saved.
+
+> **{n} unused Presets** will be deleted.
+>
+> This can’t be undone. Nothing has been saved.
+
+For one: "1 asset" or "1 unused Preset". If the dialog was closed before the answer came, the snackbar says "Nothing has been
+saved."
+
+**Buttons:** Cancel · Delete and save
+
+**Errors:** those of Add field, and
+
+- Under the first switch: "This Custom field can’t be limited to one value because {n} assets have more than one.", or "1 asset has"
+- At the end of the form:
+  - "This Custom field has changed. Nothing was saved. Reopen the form." *(the field or its Presets were changed since the form was opened)*
+  - "The affected assets have changed. Nothing was done. Assets affected now: {n}." *(while the save was under way)*
+
+**Snackbar:** "Custom field {name} saved"
+
+### Delete field
+
+A holder of Manage metadata opens it from a field's Delete on the Custom fields page.
+
+**Title:** Delete field?
+
+> Permanently delete **{name}** and its **{n} Presets**? **{n} assets** will lose their values in this field.
+
+- With no Presets, " and its **{n} Presets**" is left out. For one: "1 Preset".
+- For one asset: "**1 asset** will lose its values in this field." For none: "No assets have a value in this field."
+
+If the number of assets has changed by the time Delete is pressed, the dialog stays open with the new number, and a notice above it:
+
+> The number of assets has changed. Nothing was deleted.
+
+**Buttons:** Cancel · Delete
+
+**Snackbar:** "Custom field {name} deleted"
 
 ### View settings
 
@@ -2083,6 +2245,31 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **Errors, in the snackbar:** "Could not change the face" · "Could not load the people"
 
+### Custom fields in the Detail panel
+
+**Refused, under the field; nothing changes, and what was typed stays:**
+- Keyword: Use no more than 250 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter
+  value.
+- Text: Use no more than 10000 characters · Remove control characters.
+- Date: Enter a date, such as 2024-06-01
+- Number: Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits
+- URL: Use an HTTP or HTTPS URL. · Use no more than 2048 characters · Remove tabs, line breaks, or other control
+  characters.
+- A field with Presets, for a value that is none of them: Choose one of the options
+
+**The options of a field with Presets:** "No matches" where none matches what was typed, "No options available." where all
+are chosen or there are none.
+
+**Status**, for screen readers alone: "Saved “{field}”"
+
+**Snackbar:** "Could not save “{field}”: {error}", or "Could not save “{text}” in “{field}”: {error}" where another text has
+been typed by then or the asset is no longer on show. A long text is cut to 60 characters and "…". A refusal above comes this
+way too where the field cannot show it. Where the asset went to the Trash or the field was deleted since the panel
+was read, the panel is read again, and the reason is one of these:
+- The fields of an asset in the trash cannot be changed
+- Custom field no longer available.
+- Asset no longer available.
+
 ### Edit panel
 
 **Why an asset cannot be edited**, in the panel, in the Edit toggle's tooltip, and as a warning on E:
@@ -2430,6 +2617,17 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
 **An empty tab:** "No Admins" · "No Users" · "No Guests"
 
 **Snackbars:** "{name} deactivated" · "{name} reactivated"
+
+### Custom fields
+
+A page for holders of Manage metadata, opened from the nav's Settings menu.
+
+- Under the heading: "Guests can see every value on assets in Browse, including notes."
+- With no field: "No Custom fields yet", then "Add a field to record something about your assets, such as the client or the
+  mood."
+- With a filter that no name matches: "No fields match the filter."
+- In the Presets column: "Any value", for a field without Presets · "—", for a type that cannot have any · "No Presets yet, so
+  assets can’t have a value", a warning · "+{n} more", after the first 12
 
 ### Settings
 

@@ -1,4 +1,5 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
+import { FIELDS } from "../assets/after-change.js"
 import {
     requestPickedAssetsDialog,
     requestPickedBatchOpDialog,
@@ -83,6 +84,7 @@ export function registerAssetListeners(app) {
         [Const.events.batchAssetsPurged, Const.batchOps.purge],
         [Const.events.batchAssetsRestored, Const.batchOps.restore],
         [Const.events.batchShiftDateRequested, Const.batchOps.shiftDate],
+        [Const.events.batchEditFieldsRequested, Const.batchOps.editFields],
         [Const.events.batchExportRequested, Const.batchOps.export],
     ]) {
         document.body.addEventListener(event, () => {
@@ -92,6 +94,35 @@ export function registerAssetListeners(app) {
             })
         })
     }
+
+    // A value is given at once, and a field whose values are typed asks for one in its dialog. That names the assets only for one
+    // outside the Selection: it is asked for again where the Selection has changed by its answer
+    document.body.addEventListener(Const.events.fieldValueDropped, (event) => {
+        const { field, value, assetId } = event.detail
+        const op = Const.batchOps.editFields
+        const values = {
+            fieldId: field.id,
+            ...(value && { value: value.value }),
+        }
+        const isPicked = selectedAssets().contains(assetId)
+
+        startBatchOp({
+            op,
+            values,
+            droppedId: assetId,
+            onPicked: (assetIds) =>
+                value
+                    ? app.assetActions.giveFieldValue({
+                          field,
+                          value,
+                          assetIds,
+                      })
+                    : requestPickedBatchOpDialog(op, {
+                          values,
+                          ...(!isPicked && { assetIds }),
+                      }),
+        })
+    })
 
     // Neither is offered after Select all, where there are no IDs to send
     document.body.addEventListener(Const.events.batchStackRequested, () => {
@@ -105,9 +136,9 @@ export function registerAssetListeners(app) {
     })
 
     /**
-     * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`), or a date shift, is done. The dialogs a folder, an
-     * album or a Location is chosen in announce events of their own. The numbers reported are the server's, which can differ from
-     * the one the dialog stated.
+     * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`), a date shift or a change of fields, is done. The
+     * dialogs a folder, an album or a Location is chosen in announce events of their own. The numbers reported are the server's,
+     * which can differ from the one the dialog stated.
      */
     document.body.addEventListener(Const.events.batchOpDone, (event) => {
         app.assetActions.reportBatchOp(event.detail)
@@ -170,9 +201,15 @@ export function registerAssetListeners(app) {
      * server left out because it had left the Trash already, or everything `search` matched. A restore says how many it left in
      * the Trash (`duplicates`) and not which, as the header it answers in cannot hold thousands of IDs. A shifted asset may
      * still match the search, at another place in the results, so after a date shift every picked one counts as `stayed`. The
-     * folder to which a move took any of a search's assets (`targetId`) is kept as a Recent destination.
+     * folder to which a move took any of a search's assets (`targetId`) is kept as a Recent destination. A change of fields leaves
+     * the assets in the results.
      */
     function followUp({ op, assetIds, search, targetId, taken, duplicates }) {
+        if (op === Const.batchOps.editFields) {
+            app.afterChange({ assetIds, search, only: FIELDS })
+            return
+        }
+
         if (op === Const.batchOps.move) {
             app.assetActions.recordDestination(targetId, taken)
         }

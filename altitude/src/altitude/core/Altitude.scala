@@ -301,13 +301,21 @@ class Altitude(
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
     val customField: CustomFieldService = CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search)
-    val customFieldValue: CustomFieldValueService =
-      CustomFieldValueService(txManager, DAO.asset, asset, customField, DAO.customField, DAO.customFieldValue, search)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
+    val customFieldValue: CustomFieldValueService =
+      CustomFieldValueService(
+        txManager,
+        DAO.asset,
+        asset,
+        customField,
+        DAO.customField,
+        DAO.customFieldValue,
+        search,
+        librarySearch)
     val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
     val triage: TriageService =
       TriageService(txManager, settings, DAO.asset, search, librarySearch, asset, sequence, folder, location, stats, repository)
-    val undo: UndoService = UndoService(library, folder, album, location, triage)
+    val undo: UndoService = UndoService(library, folder, album, location, triage, customFieldValue)
     val purge: PurgeService = PurgeService(
       txManager,
       DAO.asset,

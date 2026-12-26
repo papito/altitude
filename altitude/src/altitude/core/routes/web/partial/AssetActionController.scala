@@ -101,7 +101,7 @@ class AssetActionController extends BaseController:
       stack = App.altitude.service.stack.stackOf(asset)
     )
 
-  /** The Detail panel's People and Details sections, read in one snapshot; for an asset in the trash, People is read-only */
+  /** The Detail panel's sections, read in one snapshot; for an asset in the trash, People and Fields are read-only */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/detail-panel/:assetId")
   def showDetailPanel(repoId: String, assetId: String)(using request: Request): Response[String] =

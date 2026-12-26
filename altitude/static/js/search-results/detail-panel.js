@@ -1,5 +1,5 @@
 /**
- * The Detail panel of Asset detail (the asset's People and Details, `htmx/detail_panel`) and the Face
+ * The Detail panel of Asset detail (the asset's People, Fields and Details, `htmx/detail_panel`) and the Face
  * highlights drawn from its People rows. The fragment loads only while the panel is open or the
  * highlights are on, and an answer that arrives after a step or a close is dropped.
  *
@@ -14,10 +14,12 @@ import { createDock } from "../common/dock.js"
 import { focusBack } from "../common/focus.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
+import { FIELDS } from "../assets/after-change.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { http } from "../http/client.js"
 import { mapBox } from "../edit/geometry.js"
 import { removeAssetsFromGrid } from "./cell-removal.js"
+import { createDetailFields } from "./detail-fields.js"
 import { createFaceCorrections } from "./face-corrections.js"
 import {
     createFaceHighlights,
@@ -37,7 +39,7 @@ const CONTENT_ID = "detailPanelContent"
 const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
 
-export function createDetailPanel({ context, detailUrl }) {
+export function createDetailPanel({ context, detailUrl, afterChange }) {
     // The remembered settings but the dock's, which the dock keeps
     const state = rememberedState()
 
@@ -71,6 +73,10 @@ export function createDetailPanel({ context, detailUrl }) {
         afterEdit,
         reloadSection,
         cancelChange,
+    })
+    const fields = createDetailFields({
+        reload,
+        onSaved: () => afterChange({ only: FIELDS }),
     })
 
     const dock = createDock({
@@ -116,6 +122,7 @@ export function createDetailPanel({ context, detailUrl }) {
     function start() {
         dock.start()
         corrections.bind()
+        fields.start()
 
         // Closing Asset detail flushes what the corrections left pending. The flush runs in a
         // microtask, outside the effect's tracking, so the effect follows the active host alone and
@@ -221,7 +228,11 @@ export function createDetailPanel({ context, detailUrl }) {
         drawHighlights()
     }
 
-    function toggle() {
+    /** Closing asks first about text typed in the Fields and not saved. Opening is done as this returns */
+    async function toggle() {
+        if (state.panelOpen && !(await fields.beforeLeave())) {
+            return
+        }
         state.panelOpen = !state.panelOpen
         remember({ panelOpen: state.panelOpen })
         applyOpenState()
@@ -313,7 +324,9 @@ export function createDetailPanel({ context, detailUrl }) {
                 return
             }
 
+            const putTypedBack = fields.keepTyped()
             hostEl.innerHTML = response.data
+            putTypedBack()
             htmx.process(hostEl)
             writeDimensions()
             paintRows()
@@ -682,6 +695,8 @@ export function createDetailPanel({ context, detailUrl }) {
         setShownSize,
         toggle,
         toggleHighlights,
+        beforeLeave: fields.beforeLeave,
+        hasUnsaved: fields.hasUnsaved,
         dockSide: () => dock.side(),
         isOpen: () => state.panelOpen,
         /** Calls `listener` after the panel's side changes and after it opens or closes */

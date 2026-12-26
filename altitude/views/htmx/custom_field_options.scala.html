@@ -1,0 +1,10 @@
+@import altitude.core.models.FieldValue
+
+@(values: List[FieldValue])
+
+@* What a combobox offers in a Custom field. An option's ID is the value in the text form that a write takes. *@
+@for(value <- values) {
+<li role="option" data-option-id="@{value.plain}" data-option-label="@{value.shown}">
+    <span class="name" data-option-name>@{value.shown}</span>
+</li>
+}

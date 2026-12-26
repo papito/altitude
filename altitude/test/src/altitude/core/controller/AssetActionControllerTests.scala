@@ -19,6 +19,7 @@ import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.CustomFieldType
 import altitude.core.models.EditRecipe
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
@@ -975,6 +976,142 @@ import altitude.core.util.ImageMeasurement
         testApp.service.library.recycleAssets(Set(second.persistedId))
 
         (detailPanel(host, repoId, first.persistedId).text() should not).include(curationRow)
+    }
+  }
+
+  test("A value is set, removed and cleared from Asset detail, and a refused one comes back with its reason") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's Library with an asset, a number field of one value and a keyword field of several, both without Presets,
+     * and a keyword field with the Preset Calm.
+     *
+     * Assertions:
+     *
+     * Each change is a 200 with the Fields section and shows in the asset's values: a value is set, one beside another is
+     * removed, and a field is cleared. A value that its field refuses is a 200 too, with the reason, and changes nothing.
+     *
+     * Edge cases:
+     *
+     * A removal that names no value is a 400 and clears nothing. An unknown Preset is refused and never made, even for a holder
+     * of Manage metadata. Once the asset is in the Trash, each change is a 409 and changes nothing.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val fields = testApp.service.customField
+        val rating = fields.add("Rating", CustomFieldType.Number).persistedId
+        val client = fields.add("Client", CustomFieldType.Keyword).persistedId
+        val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "Calm")
+        val assetId = testContext.persistAsset().persistedId
+        val asset = s"$host/htmx/asset/r/$repoId/asset/$assetId"
+
+        def put(fieldId: String, value: String): requests.Response =
+          putJson(s"$asset/value", ujson.Obj(Api.Field.CustomField.FIELD_ID -> fieldId, Api.Field.CustomField.VALUE -> value))
+        def delete(path: String, params: (String, String)*): requests.Response =
+          requests.delete(s"$asset/$path", params = params, cookies = testContext.cookies, check = false)
+        def values: Map[String, List[String]] =
+          testApp.service.customFieldValue
+            .getValues(Set(assetId))
+            .getOrElse(assetId, Nil)
+            .map(read => read.field.name -> read.values.map(_.value.plain))
+            .toMap
+        def shouldAnswerSection(response: requests.Response, says: String*): Unit = {
+          response.statusCode shouldBe 200
+          for (text <- "detailPanelFields" +: says) response.text() should include(text)
+        }
+
+        shouldAnswerSection(put(rating, "4"))
+        shouldAnswerSection(put(rating, "5"))
+        List("ACME", "Zenith").foreach(name => shouldAnswerSection(put(client, name), name))
+        shouldAnswerSection(put(mood, "calm"))
+        values shouldBe Map("Rating" -> List("5"), "Client" -> List("ACME", "Zenith"), "Mood" -> List("Calm"))
+
+        shouldAnswerSection(put(rating, "high"), Const.Msg.Err.NUMBER_INVALID)
+        shouldAnswerSection(put(mood, "Wild"), Const.Msg.Err.CHOICE_UNKNOWN)
+        delete("value", "fieldId" -> client).statusCode shouldBe 400
+        values shouldBe Map("Rating" -> List("5"), "Client" -> List("ACME", "Zenith"), "Mood" -> List("Calm"))
+        testContext.getPresets(mood).map(_.value.plain) shouldBe List("Calm")
+
+        shouldAnswerSection(delete("value", "fieldId" -> client, "value" -> "ACME"))
+        shouldAnswerSection(delete("values", "fieldId" -> rating))
+        val left = Map("Client" -> List("Zenith"), "Mood" -> List("Calm"))
+        values shouldBe left
+
+        testApp.service.library.recycleAssets(Set(assetId))
+        val refused =
+          List(put(rating, "3"), delete("value", "fieldId" -> client, "value" -> "Zenith"), delete("values", "fieldId" -> client))
+        for (response <- refused) {
+          response.statusCode shouldBe 409
+          response.text() shouldBe Const.Msg.Err.FIELDS_OF_RECYCLED_ASSET
+        }
+        values shouldBe left
+    }
+  }
+
+  test("The Fields section is a form for Edit metadata, and shows a Guest only the fields with a value") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an asset, whose Notes hold markup and whose Link is an address, and an empty Client field. An account with
+     * Edit metadata alone, one with no Permission and a Guest, each logged in.
+     *
+     * Assertions:
+     *
+     * The holder of Edit metadata gets a form with all three fields. The other two get no form, and the Notes and the Link but
+     * not the Client. Everyone gets the notes escaped, and the address as a link.
+     *
+     * Edge cases:
+     *
+     * An asset in the Trash has no form, even for the holder. Before the Library has a Custom field there is no section.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val fields = testApp.service.customField
+        val values = testApp.service.customFieldValue
+        val asset = testContext.persistAsset()
+        (detailPanel(host, repoId, asset.persistedId).text() should not).include("detailPanelFields")
+
+        val notes = fields.add("Notes", CustomFieldType.Text).persistedId
+        val link = fields.add("Link", CustomFieldType.Url).persistedId
+        fields.add("Client", CustomFieldType.Keyword)
+        values.addToOne(asset.persistedId, notes, "<b>Roof</b>")
+        values.addToOne(asset.persistedId, link, "https://example.com/a?b=1&c=2")
+
+        val editor = sessionOf(host, library, AccountType.User, Permissions.of(Permission.EditMetadata))
+        val viewers = List(
+          sessionOf(host, library, AccountType.User, Permissions.none),
+          sessionOf(host, library, AccountType.Guest, Permissions.none))
+
+        def panel(cookies: Map[String, HttpCookie]): String =
+          requests.get(s"$host/htmx/asset/r/$repoId/detail-panel/${asset.persistedId}", cookies = cookies).text()
+        def shouldShowValues(html: String): Unit = {
+          html should include("&lt;b&gt;Roof&lt;/b&gt;")
+          (html should not).include("<b>Roof")
+          html should include("""href="https://example.com/a?b=1&amp;c=2"""")
+        }
+
+        val form = panel(editor)
+        form should include("<form")
+        List("Notes", "Link", "Client").foreach(name => form should include(name))
+        shouldShowValues(form)
+        for (html <- viewers.map(panel)) {
+          (html should not).include("<form")
+          (html should not).include("Client")
+          shouldShowValues(html)
+        }
+
+        testApp.service.library.recycleAssets(Set(asset.persistedId))
+        (panel(editor) should not).include("<form")
     }
   }
 

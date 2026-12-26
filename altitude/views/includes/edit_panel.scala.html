@@ -5,9 +5,7 @@
 @* The Edit panel, docked opposite the Detail panel. Its state is the `editPanel` Alpine component over the coordinator
    js/edit/edit-panel.js, which keeps the Edit, its session and the stage. Every change is held until Done or Cancel on the
    stage's bar. Docked top or bottom, the section flows into columns, the Histogram sits at the left, the status row joins
-   the header and the keys are left out.
-
-   After the panel, `dialog#editLeaveDialog` is the native modal warning of changes not saved. *@
+   the header and the keys are left out. *@
 
 @* A section's sliders, by the keys of its specs in js/edit/recipe.js. Enter sets the value's field, a range counts as one
    change on release, and a double-click on the label or the track resets it *@
@@ -148,12 +146,3 @@
         <p><span>@ShortcutHints.html(Shortcuts.Id.EDIT_PANEL) Close</span><span>@ShortcutHints.html(Shortcuts.Id.CROP_TOOL) Crop</span><span>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span><span>@ShortcutHints.html(Shortcuts.Id.UNDO) Undo</span></p>
     </footer>
 </aside>
-<dialog id="editLeaveDialog" aria-labelledby="editLeaveTitle" aria-describedby="editLeaveMessage">
-    <h2 id="editLeaveTitle">Unsaved changes</h2>
-    <p id="editLeaveMessage" data-app-edit-leave-message></p>
-    <div class="edit-leave-actions">
-        <button type="button" class="action-button" data-app-edit-leave="stay">Keep editing</button>
-        <button type="button" class="action-button error" data-app-edit-leave="discard">Discard</button>
-        <button type="button" class="action-button primary" data-app-edit-leave="save" autofocus>Save</button>
-    </div>
-</dialog>

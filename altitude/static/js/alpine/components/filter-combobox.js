@@ -1,13 +1,14 @@
 /**
- * A combobox of the advanced search panel (folder, people, Locations) and of a destination folder (the
- * Import page's uploads, the Watch folder form), hand-built on the ARIA combobox pattern as
- * `face-combobox.js` is; focus stays in the input throughout. The fields differ only in their markup's
- * data attributes.
+ * A combobox of the advanced search panel (folder, people, Locations), of a destination folder (the
+ * Import page's uploads, the Watch folder form) and of a Custom field in Asset detail, hand-built on the
+ * ARIA combobox pattern as `face-combobox.js` is; focus stays in the input throughout. The fields differ
+ * only in their markup's data attributes.
  *
  * The server matches and renders the options; the component only places them, minus the ones
  * already chosen, each with an element ID scoped to its listbox, since several comboboxes on a page
  * can offer the same name. The chips are the state: their IDs, comma-separated, are the hidden
- * input's value, the search parameter.
+ * input's value, the search parameter. Where a pick submits the form (`data-submits-picks`), the server
+ * renders the chips, and no script here changes them.
  */
 import { Const } from "../../constants.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
@@ -183,6 +184,16 @@ export function filterCombobox() {
             return this.$root.hasAttribute(Const.attributes.multiple)
         },
 
+        /** The host is a form that saves a pick: the pick goes into the input, and no chip is made here */
+        get submitsPicks() {
+            return this.$root.hasAttribute(Const.attributes.submitsPicks)
+        },
+
+        /** Beside a pick the host's form takes any text, so no option is active until an arrow moves to one */
+        get takesText() {
+            return this.$root.hasAttribute(Const.attributes.takesText)
+        },
+
         get isFull() {
             const max = Number(
                 this.$root.getAttribute(Const.attributes.maxChosen),
@@ -222,7 +233,7 @@ export function filterCombobox() {
         /**
          * Requests the options of the typed text and shows them. `activate` (`first` or `last`) is
          * the option to make active on arrival, for the arrow that opened the listbox; `pick` chooses
-         * the first on arrival, for an Enter that came before them. A full field requests nothing.
+         * the likeliest on arrival, for an Enter that came before them. A full field requests nothing.
          */
         loadOptions({
             whenTypingPauses = false,
@@ -281,23 +292,30 @@ export function filterCombobox() {
         },
 
         /**
-         * With text typed the first option is active, so Enter picks it; with nothing typed none is
-         * active until an arrow moves to one.
+         * With text typed the first option is active, so Enter picks it; with nothing typed, or in a field that takes
+         * any text, none is active until an arrow moves to one.
          */
         showOptions(html, { activate = null, pick = false, announce = true }) {
             const listboxEl = this.$refs.listbox
             const query = this.query()
+            if (this.submitsPicks) {
+                // An answer has replaced the chips since
+                this.chosen = this.chipEls().map(
+                    (chipEl) => carriedBy(chipEl).id,
+                )
+            }
             const words = typedWords(query)
 
             listboxEl.innerHTML = html
-            this.optionEls().forEach((optionEl) => {
+            this.optionEls().forEach((optionEl, index) => {
                 if (this.chosen.includes(carriedBy(optionEl).id)) {
                     optionEl.remove()
                     return
                 }
 
-                // Scoped to this listbox: another combobox on the page may offer the same name
-                optionEl.id = `${listboxEl.id}-${carriedBy(optionEl).id}`
+                // Scoped to this listbox: another combobox on the page may offer the same name. By index, as
+                // an option's own ID can hold a space
+                optionEl.id = `${listboxEl.id}-${index}`
                 optionEl.setAttribute("aria-selected", "false")
                 markMatches(
                     optionEl.querySelector(`[${Const.attributes.optionName}]`),
@@ -307,7 +325,12 @@ export function filterCombobox() {
 
             const options = this.optionEls()
             if (pick && query && options.length > 0) {
-                this.pick(options[0])
+                this.pick(this.likeliest(options, query))
+                return
+            }
+            if (this.takesText && options.length === 0) {
+                this.status = ""
+                this.hideListbox()
                 return
             }
 
@@ -324,11 +347,24 @@ export function filterCombobox() {
                 this.setActive(options.at(-1))
             } else {
                 this.setActive(
-                    activate === "first" || query ? options[0] : null,
+                    activate === "first" || (query && !this.takesText)
+                        ? this.likeliest(options, query)
+                        : null,
                 )
             }
 
             this.showListbox()
+        },
+
+        /** The first option, or where a pick is saved at once the one that is typed in full, as "1" beside "10" */
+        likeliest(options, query) {
+            const typed = this.submitsPicks
+                ? options.find(
+                      (optionEl) =>
+                          fold(carriedBy(optionEl).label) === fold(query),
+                  )
+                : null
+            return typed ?? options[0]
         },
 
         buildNotice(query) {
@@ -398,8 +434,9 @@ export function filterCombobox() {
         },
 
         /**
-         * Enter never submits the panel; while options are on their way it requests them at once and
-         * picks the first. Escape is consumed, so the panel stays open.
+         * Enter picks the active option, and submits the form only in a field that takes any text, with none
+         * active. In the other fields, while options are on their way, it requests them at once and picks the
+         * likeliest. Escape is consumed, so the panel stays open.
          */
         onKeydown(event) {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -412,6 +449,11 @@ export function filterCombobox() {
                     this.loadOptions({ activate: down ? "first" : "last" })
                 }
             } else if (event.key === "Enter") {
+                if (this.takesText && !this.activeOptionEl()) {
+                    // The browser submits the form
+                    this.hideListbox()
+                    return
+                }
                 event.preventDefault()
 
                 if (isLoading) {
@@ -425,7 +467,11 @@ export function filterCombobox() {
                 event.preventDefault()
                 event.stopPropagation()
                 this.hideListbox()
-            } else if (event.key === "Backspace" && event.target.value === "") {
+            } else if (
+                event.key === "Backspace" &&
+                event.target.value === "" &&
+                !this.submitsPicks
+            ) {
                 const lastChipEl = this.chipEls().at(-1)
                 if (lastChipEl) {
                     this.removeChip(lastChipEl)
@@ -434,7 +480,7 @@ export function filterCombobox() {
         },
 
         onBoxClick(event) {
-            if (event.target.closest(CHIP)) {
+            if (event.target.closest(`${CHIP}, button`)) {
                 return
             }
 
@@ -453,6 +499,10 @@ export function filterCombobox() {
         },
 
         onOptionHover(event) {
+            // Enter would pick what the pointer happens to rest on, and not save what is typed
+            if (this.takesText) {
+                return
+            }
             const optionEl = event.target.closest(OPTION)
             if (optionEl && optionEl.id !== this.activeOptionId) {
                 this.setActive(optionEl)
@@ -475,6 +525,12 @@ export function filterCombobox() {
         pick(optionEl) {
             const option = carriedBy(optionEl)
 
+            if (this.submitsPicks) {
+                this.$refs.input.value = option.id
+                this.hideListbox()
+                this.$root.requestSubmit()
+                return
+            }
             if (!this.multiple) {
                 this.chipEls().forEach((chipEl) => chipEl.remove())
             } else if (this.isFull) {

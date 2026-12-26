@@ -495,6 +495,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         folderPath = folderPath,
         albums = app.service.album.getAlbumsOfAsset(assetId),
         locations = app.service.location.getLocationsOfAsset(assetId),
+        fields = app.service.customFieldValue.getFieldsOf(assetId),
         curationSetSize = app.service.curation.setSizeOf(asset),
         stack = stack,
         stackPrimary = stack.flatMap(_ => asset.stackPrimaryId).map {

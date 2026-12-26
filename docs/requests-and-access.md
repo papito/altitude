@@ -237,7 +237,8 @@ that transaction (**Libraries**).
 | `@requireMember()` | No Guest | Library statistics, the Triage summary, the TODO and Location rows, the dialog that confirms a Batch op, the Undo of a change; the progress WebSocket checks the same itself |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, merge suggestions, cover, hide, show and delete |
-| `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face; a date shift |
+| `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face; a date shift; the values that assets have in Custom fields, the lists of values to pick from, and the explorer's Fields tab |
+| `@requirePermission(ManageMetadata)` | Its holder | The Custom fields page, its list, and every dialog and write of a Custom field and its Presets |
 | `@requirePermission(EditImages)` | Its holder | The Edit (`/api/edit/`) |
 | `@requirePermission(CurateOwn, CurateAll)` | The holder of either | Curation |
 | `@requirePermission(Recycle, CurateOwn, CurateAll)` | The holder of any; then `AssetRules` per asset | Recycle and restore |
@@ -245,9 +246,6 @@ that transaction (**Libraries**).
 | `@requireAccountCreator()` | An Admin, or Create Users or Create Guests in any Library, not only the path's | The Users page, its cards, adding an account |
 | `@requireLibraryCreator()` | An Admin, or the Create Libraries flag | The New library dialog |
 | `@requireAdmin()` | An Admin | Settings; the Backup page; why a Library's files cannot be reached, and taking them over from another server; Watch folders but their cards; External folders; every other write of another's account |
-
-Manage metadata covers a Library's Custom fields and their Presets. No route asks for it yet, only a service (**Rules past
-the decorators**).
 
 An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
 `@rememberRepository()`, so that a refused page records nothing.
@@ -286,7 +284,7 @@ in the table.
 | An upload with a destination folder also takes Organize, as its files arrive sorted | `ImportService.openUpload`, once it has read the folder |
 | Recycling a sorted asset takes Recycle; a triaged one, or one recycled from Triage, a Curate Permission. A restore takes what the recycle did | `AssetRules.requireRecycle`, in a recycle, a folder's delete, a restore and a move out of the Trash, over a whole search too, and in the Undo of each |
 | Curate own reaches only assets whose `owner_user_id` is the account, the one rule that reads the owner | `AssetRules.requireCurate`, over the triaged Picks of a resolve and a reopen |
-| A new value given to assets becomes a Preset of its Custom field only with Manage metadata | `CustomFieldValueService.add`, once it has read the assets and the field |
+| A new value given to assets becomes a Preset of its Custom field only with Manage metadata | `CustomFieldValueService.heldIn`, in `add` and in `change`, once they have read the assets and the field |
 | A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. The crop of a Face that the Library has is served, as it may be the cover of a Person the Guest sees. An Export of picked assets leaves out what the Guest does not see | `refusedView`, `visibleOnly`, `ExportService.contents` |
 
 With Curate own alone, Curation shows the account its own frames and no others. A new read of Curation takes

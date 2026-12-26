@@ -31,8 +31,8 @@ createTokenTweaks({
         { id: "theme", title: "Theme colors", match: /^--theme-/ },
         {
             id: "status",
-            title: "Status, shadow and channels",
-            match: /^--(?:(?:success|warning|error|info)-.+|shadow-color|histogram-(?:red|green|blue))$/,
+            title: "Status, shadow, channels and Custom fields",
+            match: /^--(?:(?:success|warning|error|info)-.+|shadow-color|histogram-(?:red|green|blue)|custom-field-(?!dot-).+)$/,
         },
         { id: "derived", title: "Derived", kinds: ["color"] },
         {

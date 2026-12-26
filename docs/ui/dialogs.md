@@ -45,8 +45,8 @@ messages that say what came of an action. Read it before adding or changing any 
    does. The root is the `<form>` where there are fields. It holds a `.dialog-body`, then the band, written by
    `includes/dialog_actions` and never by hand (**The dialog base**).
 3. **Add `x-data` to the root if anything in it uses Alpine**, as the band's Cancel does: the popover host is in no
-   component. A component of its own joins `js/alpine/components/index.js`. For the Import, Users and settings pages
-   it is registered in the page's script, before `startNavPage()`.
+   component. A component of its own joins `js/alpine/components/index.js`. For the Import, Users, Custom fields and
+   settings pages it is registered in the page's script, before `startNavPage()`.
 4. **Open it** from a control, in one of the ways below.
 5. **Submit** with `hx-target="this"`, `hx-swap="none"` and `hx-json-enc`. Return submits a form through its submit
    button, the main action; with more than one text field and no such button it does nothing.
@@ -126,7 +126,7 @@ trigger's anchor name, so a rebuilt trigger of the same ID anchors it again with
 ### The dialog base
 
 Every `modal` fragment in the general modal and the popover dialog has one look, in the MODAL section of `core.css`. Its
-rules name the two hosts' IDs, never `.modal-box`, which Asset detail and Curation share: they, the Edit panel's
+rules name the two hosts' IDs, never `.modal-box`, which Asset detail and Curation share: they, Asset detail's
 "Unsaved changes", the advanced search panel and View settings keep their own. A dialog's own CSS has what is its
 alone, the text of its body and the rows inside it.
 
@@ -189,7 +189,7 @@ A dialog opens where the control was that asked for it, so its Delete can lie un
 that opened it. `isStrayPress` (`js/common/stray-press.js`) tells a later click of a double click, and any press in the
 first half second that the dialog is on show, but for Return in a field. The repeats of a held Enter are dropped too
 (`js/common/held-key.js`). Both hold for every `modal` fragment, so a new dialog that deletes something needs nothing
-for them. The Edit panel's warning is no fragment, and asks `isStrayPress` for its Discard.
+for them. Asset detail's warning is no fragment, and asks `isStrayPress` for its Discard.
 
 A field that records a press, as Change shortcut's does (`js/alpine/components/shortcut-editor.js`), takes every key
 but Esc and Tab, with `preventDefault` and `stopPropagation`, so the page's own shortcuts never see the press. Return

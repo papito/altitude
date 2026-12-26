@@ -51,6 +51,10 @@ export const Const = {
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
         // The Tools menu's Shift Created Date
         batchShiftDateRequested: "BATCH_SHIFT_DATE_REQUESTED_EVENT",
+        // An asset was dropped on a field or a value of the Fields tab, or a value on an asset: `detail.assetId`, `detail.field`
+        // and, but for a field whose values are typed, `detail.value`, as the list of the tab has them
+        fieldValueDropped: "FIELD_VALUE_DROPPED_EVENT",
+        batchEditFieldsRequested: "BATCH_EDIT_FIELDS_REQUESTED_EVENT",
         // Stack the picked assets, and end the Stacks that they are in
         batchStackRequested: "BATCH_STACK_REQUESTED_EVENT",
         batchUnstackRequested: "BATCH_UNSTACK_REQUESTED_EVENT",
@@ -130,6 +134,8 @@ export const Const = {
         backupStarted: "BACKUP_STARTED_EVENT",
         // An account was added, changed or deleted; `detail.message` says which
         accountsChanged: "ACCOUNTS_CHANGED_EVENT",
+        // A Custom field was added, changed or deleted; `detail.message` says which
+        customFieldsChanged: "CUSTOM_FIELDS_CHANGED_EVENT",
         // A Watch folder was added, changed or removed, here or as the status feed reports; `detail.message`, if any,
         // says what
         watchFoldersChanged: "WATCH_FOLDERS_CHANGED_EVENT",
@@ -160,10 +166,11 @@ export const Const = {
         // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
         // left in the Trash as duplicates (`detail.duplicates`), how many External ones it left
         // (`detail.external`), of a move, what its folder is called by then, and the ID of the change's Undo, if it has one
-        // (`detail.undo`). What the op was of is `detail.search`, or for a purge, a restore or a date shift of picked assets
-        // their `detail.assetIds`. A date shift's own dialog announces it too, with its amount in words (`detail.shift`). The
-        // dialogs a folder, an album or a Location is chosen in announce events of their own (`assetsMovedToFolder`,
-        // `assetsAddedToAlbum`, `assetsAddedToLocation`)
+        // (`detail.undo`). What the op was of is `detail.search`, or for a purge, a restore, a date shift or a change of fields
+        // of picked assets their `detail.assetIds`. A date shift's own dialog announces it too, with its amount in words
+        // (`detail.shift`), and so does that of a change of fields, with the names of the fields (`detail.fieldNames`). The dialogs a folder, an album or
+        // a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
+        // `assetsAddedToLocation`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
         // A change in Curation was saved; the counts refresh
         curationChanged: "CURATION_CHANGED_EVENT",
@@ -200,6 +207,9 @@ export const Const = {
         parentFolderId: "data-parent-folder-id",
         folderId: "data-folder-id",
         albumId: "data-album-id",
+        // On a value's row in the Fields tab: its Preset's ID, or `true` or `false`
+        valueId: "data-value-id",
+        fieldColor: "data-field-color",
         locationId: "data-location-id",
         categoryId: "data-category-id",
         kind: "data-kind",
@@ -302,9 +312,9 @@ export const Const = {
         editCancel: "data-app-edit-cancel",
         editDone: "data-app-edit-done",
         editHeldCount: "data-app-edit-held-count",
-        // The warning of changes not saved: a choice's button, valued `save`, `discard` or `stay`, and the message
-        editLeave: "data-app-edit-leave",
-        editLeaveMessage: "data-app-edit-leave-message",
+        // Asset detail's warning of what is not saved: a choice's button, valued `save`, `discard` or `stay`, and the message
+        detailLeave: "data-app-detail-leave",
+        detailLeaveMessage: "data-app-detail-leave-message",
         // A People row's button that selects its Face, and under a selected row Change (opens the combobox) and Remove,
         // which carries the label its first click switches to
         faceRow: "data-app-face-row",
@@ -319,6 +329,18 @@ export const Const = {
         deletedPersonMessage: "data-app-deleted-person-message",
         mergedPersonId: "data-app-merged-person-id",
         mergedIntoId: "data-app-merged-into-id",
+        // The Fields section: on its root the routes that change a value and clear a field, and its status line; on a field, and in the explorer's Fields tab too, its
+        // ID, its name, its kind (what it is typed in or picked from) and whether something typed is not saved; in it a
+        // button's value and the parts that an answer replaces
+        valueUrl: "data-app-value-url",
+        valuesUrl: "data-app-values-url",
+        customFieldsStatus: "data-app-custom-fields-status",
+        customFieldId: "data-app-custom-field-id",
+        customFieldName: "data-app-custom-field-name",
+        customFieldKind: "data-app-custom-field-kind",
+        customFieldTyped: "data-app-custom-field-typed",
+        customFieldValue: "data-app-custom-field-value",
+        customFieldPart: "data-app-custom-field-part",
         // The Detail panel's dimensions row, filled from the shown element's size
         detailDimensions: "data-app-detail-dimensions",
         // On the Asset detail fragment while the Detail panel is open (the grid lays out by it), and the asset the
@@ -330,10 +352,13 @@ export const Const = {
         // On the same host for a member, absent for a Guest: the account sees triaged items (`context.seesTriaged`)
         seesTriaged: "data-app-sees-triaged",
         // On a combobox field of the panel: its options' route and the form inputs sent with it, whether it takes
-        // several names, the most it takes and the line shown at that limit
+        // several names, whether a pick submits its form in place of making a chip, whether Enter then also submits text that
+        // is no option, the most it takes and the line shown at that limit
         optionsUrl: "data-options-url",
         optionsParams: "data-options-params",
         multiple: "data-multiple",
+        submitsPicks: "data-submits-picks",
+        takesText: "data-takes-text",
         maxChosen: "data-max-chosen",
         maxChosenMessage: "data-max-chosen-message",
         // On an option of such a field and a chosen one's chip: the ID a search takes, the chip's label, the element
@@ -413,6 +438,8 @@ export const Const = {
         assetDetailView: "assetDetailView",
         // The Recent destinations: under each Library's ID, the IDs of the folders last moved into, most recent first
         recentDestinations: "recentDestinations",
+        // The Custom fields closed in the Fields tab: under each Library's ID, their IDs
+        closedFields: "closedFields",
     },
 
     sessionStore: {
@@ -470,6 +497,7 @@ export const Const = {
         addToLocation: "addToLocation",
         sort: "sort",
         shiftDate: "shiftDate",
+        editFields: "editFields",
         export: "export",
     },
 
@@ -480,8 +508,9 @@ export const Const = {
         // page can search again without it (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
         notFoundHeader: "App-Not-Found",
         // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
-        // count, the rows of cells. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on
-        // it for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)
+        // count, the rows of cells, a save in Asset detail's Fields. One that never answers (a dropped connection, a proxy)
+        // then fails, so nothing waits on it for good. Curation's writes count on it outlasting the server's write limit
+        // (`curation-writes.js`)
         requestTimeoutMs: 60_000,
     },
 

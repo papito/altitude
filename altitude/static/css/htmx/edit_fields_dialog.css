@@ -1,0 +1,122 @@
+/* The dialog that changes the Custom fields of many assets. The text about them is styled in batch_confirm_dialog.css */
+
+#modalContent:has(#editFields) {
+  --modal-content-width: 50rem;
+}
+
+#editFields .rows {
+  display: grid;
+  margin-top: var(--space-6);
+}
+
+#editFields .row {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 11rem) 7rem minmax(0, 1fr);
+  gap: var(--space-4) var(--space-6);
+  align-items: center;
+  padding: var(--space-4) 0;
+  border-top: var(--border-hairline) var(--panel-border-color);
+}
+
+#editFields .row.head {
+  border: none;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#editFields .field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* A name can be long with nowhere to break */
+#editFields .field .name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+#editFields :is(.now, .choices) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+#editFields :is(.count, .none) {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#editFields .choices {
+  max-height: 9rem;
+  overflow-y: auto;
+  /* Room for the focus ring, which the scrolling box would cut */
+  padding: var(--space-2);
+  margin: calc(-1 * var(--space-2));
+}
+
+#editFields .choices:not(:has(button)) {
+  display: none;
+}
+
+#editFields .choices > button {
+  cursor: pointer;
+}
+
+#editFields .choices > button:not([aria-pressed="true"]) {
+  border-color: hsl(from var(--theme-neutral-3) h s l / 0.4);
+  background: none;
+  color: var(--theme-neutral-3);
+}
+
+#editFields .choices > button:not([aria-pressed="true"]):hover {
+  color: var(--theme-neutral-4);
+  border-color: var(--status-color);
+}
+
+#editFields .choices > button[aria-pressed="true"] {
+  border-color: var(--status-color);
+  background: var(--status-color);
+  color: var(--theme-neutral-2);
+  font-weight: var(--font-weight-semibold);
+}
+
+#editFields [data-app-edit-part]:not([hidden]) {
+  display: grid;
+  gap: var(--space-4);
+}
+
+#editFields :is(select, input, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#editFields .clears {
+  color: var(--warning-color);
+}
+
+/* Narrower than the four columns: what the assets have goes under the field's name, and the new value under both */
+@media (width < 52rem) {
+  #editFields .row {
+    grid-template-columns: minmax(0, 1fr) 7rem;
+  }
+
+  #editFields .row.head {
+    display: none;
+  }
+
+  #editFields .row > .now {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  #editFields .row > .to {
+    grid-column: 1 / -1;
+  }
+
+  #editFields .row:not(:has([data-app-edit-part]:not([hidden]), .error)) > .to {
+    display: none;
+  }
+}

@@ -207,13 +207,14 @@ export const EVERY_COUNT = [
     "folders",
     "albums",
     "locations",
+    "fields",
     "triage",
     "sequences",
     "people",
 ]
 
 /**
- * The nine reloads that the after-change module takes (`js/assets/after-change.js`). Each tells `note` its name and
+ * The ten reloads that the after-change module takes (`js/assets/after-change.js`). Each tells `note` its name and
  * what it was asked for: nothing for a count, the assets for a kind of row
  */
 export function notingReloads(note) {

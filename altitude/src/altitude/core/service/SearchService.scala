@@ -259,22 +259,15 @@ class SearchService(val app: Altitude):
   /**
    * The first `Const.Search.MAX_FILTER_OPTIONS` names that have the typed text and that `holding` keeps, ordered by `sortKey`
    * segment by segment, compared in natural order (`SortKey`). The text is matched as a Search text matches a name
-   * ([[SearchTerm.isIn]]): every group must be in the name, an excluded term must not, and text with no usable term is in every
-   * name. The first are picked without sorting the rest ([[firstOf]]), so a Library's whole folder tree, which an empty text
-   * matches, costs one pass. `holding` is given the names that may be offered, as many at a time as are offered, in order: the
-   * first, and then, where it kept fewer, the next until there are enough or no more.
+   * ([[SearchExpression.isIn]]): every group must be in the name, an excluded term must not, and text with no usable term is in
+   * every name. The first are picked without sorting the rest ([[firstOf]]), so a Library's whole folder tree, which an empty
+   * text matches, costs one pass. `holding` is given the names that may be offered, as many at a time as are offered, in order:
+   * the first, and then, where it kept fewer, the next until there are enough or no more.
    */
   private def offered(names: Seq[SearchName], typed: String)(sortKey: SearchName => List[String])(
       holding: Seq[SearchName] => Seq[SearchName] = identity): List[SearchName] =
     val started = System.currentTimeMillis
-    val matching = SearchText.parse(typed).fold(names) {
-      expression =>
-        names.filter {
-          name =>
-            val readings = SearchWords.variants(name.name)
-            expression.groups.forall(_.alternatives.exists(term => term.isIn(readings) != term.isExcluded))
-        }
-    }
+    val matching = SearchText.parse(typed).fold(names)(expression => names.filter(name => expression.isIn(name.name)))
     // A segment's sort key is computed once, however many paths it is a segment of
     val segmentKeys = mutable.Map.empty[String, SortKey]
     val keyed =

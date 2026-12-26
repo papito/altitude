@@ -30,7 +30,7 @@ They are in `stand-ins.mjs`:
 | A storage that remembers | `globalThis.localStorage = keepingStorage()` in `beforeEach`. Those of `standInForBrowser` drop what is written |
 | A storage that the browser refuses | `refusingStorage()`, set as late in the test as it allows: from there on every module that reads the storage gets it |
 | Elements that it builds | `StandInElement`, which keeps its children and attributes (`folder-menu.test.mjs`) |
-| The reloads that follow a change to assets | `notingReloads(note)`: the nine reloads `createAfterChange` takes, each telling `note` what it was asked for. `EVERY_COUNT` names the seven that are counts, in the order asked |
+| The reloads that follow a change to assets | `notingReloads(note)`: the ten reloads `createAfterChange` takes, each telling `note` what it was asked for. `EVERY_COUNT` names the eight that are counts, in the order asked |
 | htmx | A `globalThis.htmx` of the suite's that notes each request (`batch-op.test.mjs`), or holds it until the test answers and tells of it by htmx's own events (`batch-op-dialog.test.mjs`) |
 
 ## Requests and time

@@ -11,6 +11,7 @@ import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.models.Album
 import altitude.core.models.BatchCounts
+import altitude.core.models.FieldChange
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.MoveResult
@@ -18,6 +19,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.CountedSearch
 import altitude.core.routes.BatchOpForm.WholeSearch
+import altitude.core.routes.FieldChangeForm
 import altitude.core.routes.decorators.requireAnyOf
 import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
@@ -31,17 +33,17 @@ import altitude.core.util.BatchOp
  * submits to. The submits here are those of every op but the sort, which is Triage's (`TriageController.sort`), and the two adds,
  * which submit to the routes their own dialogs use for picked assets. The dialog and the submit of an export are not here.
  *
- * A purge, a restore and a date shift are confirmed on picked assets too, each by the dialog and submit it uses for a search,
- * which take their IDs (`Api.Field.ASSET_IDS`) in place of a search. The submit of a move takes them as well, from the dialog
- * their folder is chosen in, which `FolderActionController` serves. Anything else here refuses them: the two adds have a dialog
- * of their own for them, where the target is picked (`AlbumActionController`, `LocationActionController`), and the rest act on
- * them with no dialog.
+ * A purge, a restore, a date shift and a change of fields are confirmed on picked assets too, each by the dialog and submit it
+ * uses for a search, which take their IDs (`Api.Field.ASSET_IDS`) in place of a search. The submit of a move takes them as well,
+ * from the dialog their folder is chosen in, which `FolderActionController` serves. Anything else here refuses them: the two adds
+ * have a dialog of their own for them, where the target is picked (`AlbumActionController`, `LocationActionController`), and the
+ * rest act on them with no dialog.
  */
 class BatchController extends BaseController:
   private val prefix = "htmx/batch"
 
   /** An op [[confirmDialog]] serves: any but an export, which a Guest may run, while this route refuses Guests */
-  private type Confirmable = BatchOp.Counted | BatchOp.ShiftDate.type
+  private type Confirmable = BatchOp.Counted | BatchOp.ShiftDate.type | BatchOp.EditFields.type
 
   /**
    * The confirmation of an op over a whole search: how many assets it takes now, exactly and without the Exclusions, and what its
@@ -54,7 +56,7 @@ class BatchController extends BaseController:
    *
    * The body of a purge or a restore may name picked assets in place of the search (`Api.Field.ASSET_IDS`), of which its dialog
    * then counts and hands on those in the Trash ([[overPicked]]). So may the body of a date shift, whose dialog has the date
-   * field ([[shiftForm]]).
+   * field ([[shiftForm]]), and of a change of fields ([[fieldsForm]]).
    *
    * An add is confirmed by the dialog its target is picked in, in its form for a search (`WholeSearchAdds`). Its body may name
    * the album or the Location too, as a drop on one does, which the form then shows chosen. A move that names no folder is
@@ -79,11 +81,12 @@ class BatchController extends BaseController:
       requireFeatures(op.feature)
 
       htmlResponse(op match
-        // The dialogs of these three take picked assets; a search is read for any other op, which refuses them
+        // The dialogs of these four take picked assets; a search is read for any other op, which refuses them
         case BatchOp.Purge => pickedIn(form, BatchOp.Purge).map(overPicked(BatchOp.Purge, _)).getOrElse(overTrash(form))
         case BatchOp.Restore =>
           pickedIn(form, BatchOp.Restore).map(overPicked(BatchOp.Restore, _)).getOrElse(overSearch(BatchOp.Restore, form))
         case BatchOp.ShiftDate => shiftForm(form)
+        case BatchOp.EditFields => fieldsForm(form, rowsAskedFor(form))
         case op: BatchOp.Counted => overSearch(op, form))
     }
 
@@ -167,6 +170,32 @@ class BatchController extends BaseController:
           library.shiftDatesMatching(search.query, search.scope.description, BatchOpForm.dateShift(form)))
     }
 
+  /**
+   * Makes the changes of the dialog ([[fieldsForm]]) in picked assets, or in what a search matches, all or none. A value that a
+   * field refuses answers the form again, with the reason at the field's row. A new Preset needs Manage metadata too.
+   */
+  @requireLogin()
+  @requirePermission(BatchOp.EditFields.anyOf*)
+  @cask.post(Urls.Batch.editFields.path)
+  def editFields(repoId: String)(using request: Request): Response[String] =
+    answering {
+      val form = unscrubbedJson.get
+      val rows = FieldChangeForm.rowsIn(form)
+      val changes = rows.map(_.change)
+      val values = App.altitude.service.customFieldValue
+      val change = pickedIn(form, BatchOp.EditFields) match
+        case Some(assetIds) => () => values.change(assetIds, changes)
+        case None =>
+          val search = BatchOpForm.wholeSearch(form, BatchOp.EditFields)
+          // The form answered again states a count, which knows nothing of a description
+          search.refuseDescription()
+          () => values.changeMatching(search.query, search.scope.description, changes)
+      submitting(again = fieldsForm(form, rows, _)) {
+        val changed = change()
+        batchOpResponse(BatchCounts(changed.changed), changed.undoable.map(withUndo(ujson.Obj(), _)).getOrElse(ujson.Obj()))
+      }
+    }
+
   @requireLogin()
   @requirePermission(BatchOp.RemoveFromAlbum.anyOf*)
   @cask.post(Urls.Batch.removeFromAlbum.path)
@@ -199,8 +228,8 @@ class BatchController extends BaseController:
     }
 
   /**
-   * The picked assets the form of a purge, a restore, a date shift or a move names in place of a search, each ID a UUID and at
-   * least one; none for a form with no such field, which names a search (`BatchOpForm.namesPickedAssets`)
+   * The picked assets the form of a purge, a restore, a date shift, a change of fields or a move names in place of a search, each
+   * ID a UUID and at least one; none for a form with no such field, which names a search (`BatchOpForm.namesPickedAssets`)
    */
   private def pickedIn(form: ujson.Obj, op: BatchOp): Option[Set[String]] =
     Option.when(BatchOpForm.namesPickedAssets(form, op))(selectionIds(form))
@@ -295,6 +324,33 @@ class BatchController extends BaseController:
         (library.countDatesMatching(search.query), search.filters, search.exceptIds)
     logger.debug(s"Dialog of ${BatchOp.ShiftDate.apiValue}: ${dates.dated} assets, ${dates.undated} with no date left")
     htmx.html.shift_date_dialog(dates, assets, exceptIds)
+
+  /** The rows that the dialog of a change of fields opens with: the one field and the value that a drop names, if it names any */
+  private def rowsAskedFor(form: ujson.Obj): List[FieldChangeForm.Row] =
+    fieldIn(form).map {
+      fieldId =>
+        val value = Option.when(form.value.contains(Api.Field.CustomField.VALUE))(fieldText(form, Api.Field.CustomField.VALUE))
+        FieldChangeForm.Row(fieldId, FieldChange.Action.Add, value.toSeq)
+    }.toList
+
+  /** The one field that the dialog of a change of fields is for, or none where it shows all */
+  private def fieldIn(form: ujson.Obj): Option[String] =
+    Option.when(form.value.contains(Api.Field.CustomField.FIELD_ID))(uuidOf(form, Api.Field.CustomField.FIELD_ID))
+
+  /** The dialog of a change of fields, of the picked assets or the whole search the form names, with the rows as they are filled */
+  private def fieldsForm(form: ujson.Obj, rows: List[FieldChangeForm.Row], errors: Map[String, String] = Map.empty): Html =
+    val values = App.altitude.service.customFieldValue
+    val fieldId = fieldIn(form)
+    val (toEdit, assets, exceptIds) = pickedIn(form, BatchOp.EditFields) match
+      case Some(assetIds) =>
+        (values.tally(assetIds, fieldId), Seq(Api.Field.ASSET_IDS -> assetIds.mkString(",")), Set.empty[String])
+      case None =>
+        val search = BatchOpForm.wholeSearch(form, BatchOp.EditFields)
+        search.refuseDescription()
+        (values.tallyMatching(search.query, fieldId), search.filters, search.exceptIds)
+    logger.debug(s"Dialog of ${BatchOp.EditFields.apiValue}: ${toEdit.count} assets, ${toEdit.fields.size} fields")
+    val only = fieldId.map(Api.Field.CustomField.FIELD_ID -> _)
+    htmx.html.edit_fields_dialog(toEdit, assets ++ only, exceptIds, rows.map(row => row.fieldId -> row).toMap, errors)
 
   /** The dialog of any other op over the whole search the form names */
   private def overSearch(op: BatchOp.Counted, form: ujson.Obj): Html =
