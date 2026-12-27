@@ -138,8 +138,10 @@ class CustomFieldValueService(
   def changeMatching(query: SearchQuery, description: Option[String], changes: Seq[FieldChange]): ValuesChanged =
     librarySearch.onMatching("Edit fields", query, description)(change(_, changes))
 
+  def offersFields: Boolean = offeredWithValues.nonEmpty
+
   def getOffered(countedIn: Option[SearchQuery]): List[OfferedField] =
-    val offered = txManager.asReadOnly(withSearchableValues(customFieldDao.getAll))
+    val offered = offeredWithValues
     val searchable = offered.collect { case (field, values) if values.nonEmpty => field.persistedId }.toSet
     val counts = countedIn.flatMap {
       query =>
@@ -150,6 +152,11 @@ class CustomFieldValueService(
       (field, values) =>
         OfferedField(field, values.map((id, value) => OfferedValue(id, value, counts.map(_(field.persistedId).getOrElse(id, 0)))))
     }
+
+  private def offeredWithValues: List[(CustomField, List[(String, FieldValue)])] =
+    val fields = txManager.asReadOnly(withSearchableValues(customFieldDao.getAll))
+    if RequestContext.holds(Permission.EditMetadata) then fields
+    else fields.filter((_, values) => values.nonEmpty)
 
   /** Also throws a `QueryTimeoutException` if too many requests are already counting */
   def countByValue(query: SearchQuery, fieldIds: Set[String]): Map[String, Map[String, Int]] =

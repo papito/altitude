@@ -5,7 +5,6 @@ import cask.Response
 
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.RequestContext
 import altitude.core.models.FieldChange
 import altitude.core.models.OfferedField
 import altitude.core.models.Permission
@@ -23,8 +22,7 @@ class CustomFieldController extends BaseController:
       case Left(refusal) => return refusal
       case Right(scope) => scope
     val offered = App.altitude.service.customFieldValue.getOffered(Option.when(scope.description.isEmpty)(scope.query))
-    val listed = if RequestContext.holds(Permission.EditMetadata) then offered else offered.filter(_.values.nonEmpty)
-    jsonResponse(ujson.Arr.from(listed.map(toJson)))
+    jsonResponse(ujson.Arr.from(offered.map(toJson)))
 
   @requireLogin()
   @requirePermission(Permission.EditMetadata)

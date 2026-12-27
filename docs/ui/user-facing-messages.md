@@ -605,7 +605,7 @@ It has no dialog of its own. A drop of assets on a value, or of a value on an as
 
 - A field that uses Presets and has none says "No Presets". A row under a drag says "Add" or "Set", or "Add…" or "Set…" where the dialog asks for the value.
 
-**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
+**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "At most 50 Field values in one search", a warning, where a click would pick one more · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
 
 ### Move to category
 
@@ -2135,6 +2135,9 @@ screen readers "Show the whole message".
 nothing to pick, and, once the field holds 10 chips, "At most 10 people in one search" or "At most 10 Locations in one
 search". Screen readers are told "1 option" or "{n} options" as the list changes, and "{label} added" or "{label} removed"
 for a chip.
+
+**The Fields row**, shown only while the search has Field values: "{field}: {value}" on each chip. Screen readers are told
+"{field}: {value} removed".
 
 **Snackbars:** "Could not load the search panel" · "Could not load the calendar" · "Could not load the options"
 

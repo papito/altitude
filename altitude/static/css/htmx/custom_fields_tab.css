@@ -63,15 +63,46 @@
   padding-left: var(--name-indent);
 }
 
+#fieldList :is(.field, .value, .value button) {
+  min-width: 0;
+}
+
 #fieldList .value .draggable {
   touch-action: none;
   user-select: none;
 }
 
-#fieldList .lifted {
-  z-index: 3;
+#fieldList .value button {
+  font-family: inherit;
+}
+
+#fieldList .value button:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+#fieldList .value button:not([aria-disabled="true"]):hover {
+  border-color: var(--status-color);
+}
+
+/* Not by opacity, which would dim the focus ring too */
+#fieldList [aria-disabled="true"] {
+  border-color: hsl(from var(--status-color) h s l / 0.3);
+  background-color: hsl(from var(--status-color) h s l / 0.08);
+  color: hsl(from var(--theme-neutral-4) h s l / 0.5);
+}
+
+#fieldList [aria-pressed="true"] {
+  font-weight: var(--font-weight-semibold);
+}
+
+#fieldList :is(.lifted, [aria-pressed="true"]) {
+  border-color: var(--status-color);
   background-color: var(--status-color);
   color: var(--theme-neutral-2);
+}
+
+#fieldList .lifted {
+  z-index: 3;
 }
 
 #fieldList .verb {
@@ -85,7 +116,7 @@
   display: block;
 }
 
-#fieldList .drop-target :is(.custom-field-value, .asset-count) {
+#fieldList .drop-target :is([aria-pressed="false"], .asset-count) {
   color: inherit;
 }
 

@@ -146,7 +146,7 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
   margin-left: calc(-1 * var(--view-band-width));
 }
 
-:where(body.index) main:has(> #content.triage) #explorer .asset-count,
+:where(body.index) main:has(> #content.triage) #explorer .asset-count:not(#fieldList *),
 :where(body.index) main:has(> #content.triage) #people .cell .count {
   display: none;
 }

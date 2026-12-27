@@ -846,7 +846,7 @@ import altitude.core.util.Sha256
     },
     none(GET, "/api/map/r/:repoId/geocode").needs(Permission.Organize),
     // Custom fields
-    none(GET, "/htmx/custom-fields/r/:repoId/tab").needs(Permission.EditMetadata),
+    none(GET, "/htmx/custom-fields/r/:repoId/tab"),
     probed(GET, "/api/custom-field/r/:repoId/list") {
       fx =>
         val filters = List(

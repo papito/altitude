@@ -65,7 +65,7 @@ export function hydrateAppFragments({ root, app }) {
     })
 
     findFragmentRoots(root, "field-list").forEach(() => {
-        hydrateFieldListFragment({ context: app.context })
+        hydrateFieldListFragment()
     })
 
     bindDialogOpeners({ root, hydrate: (el) => app.hydrateFragments(el) })

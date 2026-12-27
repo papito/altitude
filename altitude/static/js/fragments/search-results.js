@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { setViewedAlbum } from "../common/album-list.js"
+import { showFieldsOfResults } from "../common/field-list.js"
 import { recountIfEmpty } from "../common/folder-tree.js"
 import { setViewedLocation } from "../common/location-list.js"
 import { setViewedFolderScope } from "../common/viewed-folder-scope.js"
@@ -38,6 +39,7 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
             fragmentEl.dataset.resultsRequest,
         )
         syncViewedScope(fragmentEl)
+        showFieldsOfResults()
         if (total > 0) {
             recountIfEmpty(
                 fragmentEl.dataset.resultsRepoId,

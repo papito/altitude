@@ -59,7 +59,8 @@ class SearchPanelController extends BaseController:
       htmx.html.search_panel(
         description = scope.description.getOrElse(""),
         text = scope.request.q.getOrElse(""),
-        names = App.altitude.service.search.filterNames(scope.query.folderIds.headOption, scope.personIds, scope.locationIds),
+        names = App.altitude.service.search
+          .filterNames(scope.query.folderIds.headOption, scope.personIds, scope.locationIds, scope.query.fieldValues),
         peopleMatch = scope.query.peopleMatch,
         takenRange = scope.query.takenRange,
         importedRange = scope.query.importedRange,

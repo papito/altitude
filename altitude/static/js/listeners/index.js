@@ -3,6 +3,7 @@ import { registerExternalFolderListeners } from "./external-folders.js"
 import { registerAlbumListeners } from "./albums.js"
 import { registerLocationListeners } from "./locations.js"
 import { registerPeopleListeners } from "./people.js"
+import { registerFieldListeners } from "./fields.js"
 import { registerAssetListeners } from "./assets.js"
 import { registerCurationListeners } from "./curation.js"
 import { registerTriageListeners } from "./triage.js"
@@ -20,6 +21,7 @@ export function registerAppEventListeners(app) {
     registerAlbumListeners(app)
     registerLocationListeners(app)
     registerPeopleListeners(app)
+    registerFieldListeners()
     registerAssetListeners(app)
     registerCurationListeners(app)
     registerTriageListeners(app)

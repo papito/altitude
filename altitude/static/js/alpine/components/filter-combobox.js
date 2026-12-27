@@ -97,7 +97,7 @@ function markMatches(el, words) {
     })
 }
 
-function carriedBy(el) {
+export function carriedBy(el) {
     return {
         id: el.getAttribute(Const.attributes.optionId),
         label: el.getAttribute(Const.attributes.optionLabel),

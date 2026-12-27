@@ -132,6 +132,11 @@ export class StandInElement extends EventTarget {
         return this.attributes.get(name) ?? null
     }
 
+    toggleAttribute(name, isOn) {
+        if (isOn) this.attributes.set(name, "")
+        else this.attributes.delete(name)
+    }
+
     appendChild(child) {
         this.children.push(child)
         return child
@@ -141,6 +146,10 @@ export class StandInElement extends EventTarget {
         this.children.push(...children)
     }
 
+    replaceChildren(...children) {
+        this.children = children
+    }
+
     set innerHTML(html) {
         assert.equal(html, "")
         this.children = []
@@ -148,6 +157,15 @@ export class StandInElement extends EventTarget {
 
     contains() {
         return false
+    }
+
+    /** By one class alone, such as `.values` */
+    querySelector(selector) {
+        return (
+            [...this.all()].find((el) =>
+                el.classList.contains(selector.slice(1)),
+            ) ?? null
+        )
     }
 
     querySelectorAll() {

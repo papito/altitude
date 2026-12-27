@@ -1,7 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { literalsOf } from "../fragments/helpers.js"
-import { ID_LISTS, idsOf } from "../stores/search-params.js"
 import { openSearchPanel, searchByFilters } from "./search-panel.js"
 import { runSearch } from "./search.js"
 
@@ -49,9 +48,8 @@ function filtersOf(chipEls) {
     chipEls.forEach((chipEl) => {
         Object.entries(literalsOf(chipEl, FILTER_KEY)).forEach(
             ([param, value]) => {
-                filters[param] = ID_LISTS.includes(param)
-                    ? [...idsOf(filters[param]), value].join(",")
-                    : value
+                filters[param] =
+                    param in filters ? `${filters[param]},${value}` : value
             },
         )
     })

@@ -105,6 +105,17 @@
         }
         }
 
+        @if(names.fieldValues.nonEmpty) {
+        <div class="field" role="group" aria-labelledby="searchPanelFieldValues" x-ref="fieldValues">
+            <span class="label" id="searchPanelFieldValues">Fields</span>
+            <input type="hidden" name="@{Api.Field.Search.FIELD_VALUES}" value="@{names.fieldValues.map(_.id).mkString(",")}">
+            <ul class="chips" x-on:click="onFieldValueClick($event)" x-on:keydown="dropRepeat($event)">
+                @for(picked <- names.fieldValues) {@chosen("field-value", picked.id, picked.label, lead = Some(includes.html.custom_field_dot(picked.field.color)))}
+            </ul>
+        </div>
+        <span class="visually-hidden" role="status" x-text="fieldValuesStatus"></span>
+        }
+
         <div class="dates">
             @includes.html.date_range_field("searchPanelTaken", "Date Taken", Api.Field.Search.TAKEN_FROM, Api.Field.Search.TAKEN_TO, takenRange)
             @includes.html.date_range_field("searchPanelImported", "Date Imported", Api.Field.Search.IMPORTED_FROM, Api.Field.Search.IMPORTED_TO, importedRange)

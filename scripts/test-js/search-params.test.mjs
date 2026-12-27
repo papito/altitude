@@ -1,6 +1,6 @@
 /**
- * The search parameters' rules for a description, for the map area in what the results count, and for
- * the Triage subsets (`altitude/static/js/stores/search-params.js`).
+ * The search parameters' rules for a description, for the map area in what the results count, for the
+ * Triage subsets, and for the picked Field values (`altitude/static/js/stores/search-params.js`).
  * The store's module is loaded as the browser runs it: `constants.js` publishes itself on `window`,
  * and the store reads remembered choices from `localStorage` and the tab's own from `sessionStorage`,
  * so a stand-in for each is in place before the module is loaded. Run by `make test-js`.
@@ -256,6 +256,7 @@ test("The panel sets the description alongside its filters and clears it when om
         locationId: null,
         describe: "woman in a park",
         peopleMatch: null,
+        fieldValues: null,
         takenFrom: null,
         takenTo: null,
         importedFrom: null,
@@ -488,6 +489,35 @@ test("A failed search restores all parameters of the displayed search and leaves
     const described = showing("view=repository&describe=a+cactus&layout=map")
     described.returnToShown()
     assert.equal(described.layout, "map")
+
+    // The page's first search failed, so nothing is on show: what the page was opened on is searched again
+    const opened = createSearchParamsStore()
+    opened.seedFromLocation("?view=triage&folderId=trips&layout=map")
+    const first = opened.snapshot()
+    opened.toggleFieldValue("colour:red")
+    opened.returnToShown()
+    assert.deepEqual(opened.snapshot(), first)
+})
+
+test("The results on show go by a place, by its Triage subset and by any name under a text search", () => {
+    const cases = [
+        ["view=repository&albumId=best", "albumId", true],
+        ["view=repository&albumId=best", "locationId", false],
+        ["view=triage&subset=noLocation", "locationId", true],
+        ["view=triage&subset=noLocation", "personId", false],
+        ["view=triage&subset=unknownPeople", "personId", true],
+        ["view=triage&subset=noDateTaken", "albumId", false],
+        ["view=repository&q=beach", "albumId", true],
+        ["view=repository&folderId=trips", "q", false],
+    ]
+
+    for (const [query, param, goesBy] of cases) {
+        assert.equal(
+            showing(query).showsBy(param),
+            goesBy,
+            `${param}: ${query}`,
+        )
+    }
 })
 
 test("An unfiltered Browse search covers the entire scoped folder or Library", () => {
@@ -512,6 +542,7 @@ test("An unfiltered Browse search covers the entire scoped folder or Library", (
         "view=repository&locationId=lisbon",
         "view=repository&takenFrom=2024-06-01",
         "view=repository&importedTo=2024-06-01",
+        "view=repository&folderId=trips&fieldValues=colour:red",
     ]) {
         assert.equal(showing(query).showsWholeFolder(), false, query)
     }
@@ -545,4 +576,145 @@ test("A valid Triage subset opens from Triage, survives reload and clears on ret
 
     const unknown = seedSearchParams("?view=triage&subset=everything")
     assert.equal(unknown.subset, null)
+})
+
+test("Picked Field values survive a reload and count as one filter for each field", () => {
+    const url =
+        "view=repository&albumId=best&fieldValues=colour%3Ared%2Ccolour%3Ablue%2Cprinted%3Atrue"
+    const picked = seedSearchParams(`?${url}`)
+
+    assert.equal(serializeSearchParams(picked), url)
+    assert.equal(countSearchFilters(picked), 2)
+})
+
+test("Toggling a Field value narrows the search in force, and toggling it again widens it back", () => {
+    const searches = [
+        "view=repository",
+        "view=repository&folderId=trips&triaged=false&sort=filename0&groupBy=dateTaken",
+        "view=repository&albumId=best",
+        "view=repository&personId=ann",
+        "view=repository&locationId=lisbon&q=beach&takenFrom=2024-06-01",
+        "view=repository&bbox=1,2,3,4",
+        "view=repository&describe=a+cactus&sort=similarity",
+        "view=triage&subset=noFolder",
+        "view=repository&fieldValues=colour:blue,printed:true",
+    ]
+
+    for (const query of searches) {
+        const store = showing(query)
+        const { fieldValues, ...rest } = store.shownParams()
+
+        assert.equal(store.toggleFieldValue("colour:red"), true, query)
+        assert.deepEqual(
+            sent(store.toQueryString()),
+            {
+                ...rest,
+                fieldValues: [fieldValues, "colour:red"]
+                    .filter(Boolean)
+                    .join(","),
+            },
+            query,
+        )
+
+        // The pick is on show once its results are
+        assert.equal(store.shownFieldValues().includes("colour:red"), false)
+        store.resultsLanded(store.toQueryString())
+        assert.equal(store.shownFieldValues().includes("colour:red"), true)
+
+        assert.equal(store.toggleFieldValue("colour:red"), true, query)
+        assert.deepEqual(sent(store.toQueryString()), sent(query), query)
+    }
+})
+
+test("A new place, view or quick search clears the picked Field values, and a sort, a grouping or a layout keeps them", () => {
+    const picked = seedSearchParams("?folderId=trips&fieldValues=colour:red")
+    const elsewhere = [
+        { folderId: "home" },
+        { albumId: "best" },
+        { personId: "ann" },
+        { locationId: "lisbon" },
+        { subset: "noLocation" },
+        { personId: "" },
+        { view: "triage" },
+        { q: "sunset" },
+    ]
+
+    for (const change of elsewhere) {
+        assert.equal(
+            applySearchParamChanges(picked, change).fieldValues,
+            null,
+            JSON.stringify(change),
+        )
+    }
+    assert.equal(
+        applySearchParamChanges(picked, {
+            sort: "filename0",
+            groupBy: "dateTaken",
+            layout: "map",
+        }).fieldValues,
+        "colour:red",
+    )
+})
+
+test("A filter added in the panel keeps the picked Field values, while a value missing from the panel is dropped", () => {
+    const store = showing("view=repository&fieldValues=colour:red")
+
+    store.replaceFilters({ ...store.filters(), takenFrom: "2024-06-01" })
+    assert.deepEqual(sent(store.toQueryString()), {
+        view: "repository",
+        fieldValues: "colour:red",
+        takenFrom: "2024-06-01",
+    })
+
+    store.replaceFilters({ takenFrom: "2024-06-01" })
+    assert.equal(store.fieldValues, null)
+
+    // The panel has no field for an album, so its search leaves the album
+    const inAlbum = showing(
+        "view=repository&albumId=best&fieldValues=colour:red",
+    )
+    inAlbum.replaceFilters({ ...inAlbum.filters(), folderId: "trips" })
+    assert.deepEqual(sent(inAlbum.toQueryString()), {
+        view: "repository",
+        folderId: "trips",
+        fieldValues: "colour:red",
+    })
+})
+
+test("Picked Field values never make a search that the server refuses", () => {
+    const seeded = (query) =>
+        sent(serializeSearchParams(seedSearchParams(`?${query}`)))
+    const picks = (count) =>
+        Array.from({ length: count }, (_, i) => `colour:${i}`).join(",")
+
+    // Several other filters still drop the album, and the Trash takes no picks
+    assert.deepEqual(
+        seeded("albumId=best&q=beach&folderId=trips&fieldValues=colour:red"),
+        {
+            view: "repository",
+            folderId: "trips",
+            fieldValues: "colour:red",
+            q: "beach",
+        },
+    )
+    assert.deepEqual(seeded("view=trashbin&fieldValues=colour:red"), {
+        view: "repository",
+        fieldValues: "colour:red",
+    })
+
+    // Malformed and repeated picks go, and so do those over the limit
+    assert.equal(
+        seeded("fieldValues=red,colour:,:red,a:b:c,colour:red,colour:red")
+            .fieldValues,
+        "colour:red",
+    )
+    assert.equal(seedSearchParams("?fieldValues=red").fieldValues, null)
+    assert.equal(seeded(`fieldValues=${picks(51)}`).fieldValues, picks(50))
+
+    // At the limit a pick can only be taken away
+    const full = showing(`view=repository&fieldValues=${picks(50)}`)
+    assert.equal(full.toggleFieldValue("colour:red"), false)
+    assert.equal(full.fieldValues, picks(50))
+    assert.equal(full.toggleFieldValue("colour:49"), true)
+    assert.equal(full.fieldValues, picks(49))
 })

@@ -8,6 +8,7 @@ const SCOPE_PARAMS = [
     "albumId",
     "locationId",
     "peopleMatch",
+    "fieldValues",
     "takenFrom",
     "takenTo",
     "importedFrom",
