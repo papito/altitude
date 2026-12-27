@@ -168,7 +168,8 @@ Attributes:
 - **An element has one request out at a time.** By default the next one waits for it, and any after that is silently
   dropped until it lands. `hx-sync="replace"` aborts the one that is out, for a load of which only the latest counts,
   and `hx-sync="drop"` is for a submit that must not be sent twice. An `htmx.ajax` call with no `source` is issued from
-  its target, so all such calls into one target take turns.
+  its target, so all such calls into one target take turns. `#content` has `hx-sync="queue last"`, or the last
+  of several quick searches would be dropped.
 
 `htmx.ajax`:
 

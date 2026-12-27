@@ -32,10 +32,11 @@ and People in [faces.md](faces.md).
   values are the same, compare their `key`, never their text. A text value has no key, as an asset has only one in a
   field.
 - **Change the values that assets have through `CustomFieldValueService`.** It stamps the Date Updated of the assets
-  that changed and writes their Search documents. No trigger does either.
+  that changed, writes their Search documents and keeps **The Fields tab's counts** right. No trigger does any of these.
 - **Start a change that writes all the values in a field, or all those of a Preset, with
   `CustomFieldService.lockedWithAssets`**, which locks the assets before the field. Also write those assets' Search
-  documents if they held the values before the change or hold them after it (`CustomField.isInSearchDocuments`).
+  documents if they held the values before the change or hold them after it (`CustomField.isInSearchDocuments`), and drop
+  the field's bitmaps (**The Fields tab's counts**).
 - **Have an asset name its Preset, and never copy the Preset's value to it.** A Preset can then get another value
   without a write to any asset.
 - **Ask for the Permission in every route that changes a Custom field, a Preset or a value.** The services check only
@@ -259,8 +260,10 @@ that assets have. The fields' own page is **Custom fields page** (`docs/ui/pages
 - `addToOne`, `removeFromOne` and `clearOne`, for Asset detail, reach the one asset, even where it is a Stack's primary,
   and are refused for one in the Trash.
 
-**The Fields tab's counts** (`CustomFieldValueDao.countShown`) are of the assets that a search would show: an asset that
-a Stack hides counts only where its primary does not have the value, and triaged ones only where they are in scope.
+**The Fields tab's counts** are made from bitmaps in memory of which assets have each value (`FieldValueIndex`). They are not dropped automatically: a new method that writes values, in either service, ends in `CustomFieldValueService.recorded` or
+calls `FieldValueIndex.invalidateAfterCommit` in its transaction. Otherwise the counts stay wrong until the field's next
+recorded change or a restart. A move, a recycle or a purge drops nothing, as each count asks SQL what matches
+(**Counts of Field values**, `docs/search.md`).
 
 ### What a change to a field does to its values
 

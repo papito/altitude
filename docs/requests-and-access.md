@@ -187,8 +187,9 @@ transaction, so of two submissions at once the second is refused.
 - **Import** covers the Watch folders' cards too.
 - **Organize** covers the folders, albums and Locations with the geocoder, moves and sorts, and a Person's merge, merge
   suggestions, cover, hide, show and delete.
-- **Edit metadata** covers a Person's name, whose Face it is and the removal of a Face, date shifts, and the values of
-  Custom fields with the explorer's Fields tab. **Manage metadata** covers the Custom fields themselves.
+- **Edit metadata** covers a Person's name, whose Face it is and the removal of a Face, date shifts, and changes to the
+  values of Custom fields. **Manage metadata** covers the Custom fields themselves. Searching by the values, in the
+  explorer's Fields tab, needs neither.
 - **Curate own or Curate all** opens Curation. With **Trash** (`Recycle`) as a third choice they open recycle and restore,
   and with **Organize** the changes of a Stack: `AssetRules` then judges each asset.
 - **Purge** covers emptying the Trash.
