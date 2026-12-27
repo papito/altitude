@@ -177,14 +177,14 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The User holding every Permission gets every gated control: the nav's Import, the Actions menu with its moves to
-     * a folder, an album and a Location, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the
-     * title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks, and a
-     * read-only People section. Organize alone offers the moves, Stack and Unstack and the two removals in Browse and in Triage, and beside
-     * them only Export, which every account has. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in
-     * Triage. Either Curate Permission alone offers Curate Selected in Triage and not in Browse, and so does Curate own with
-     * Recycle. A rename to a taken name offers the merge only to a holder of Organize, and renames nobody. New library is offered
-     * to the Admin and the flagged User only.
+     * The User holding every Permission gets every gated control: the nav's Import, the Actions menu with its moves to a folder,
+     * an album and a Location, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename
+     * pencil and the title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the
+     * Guest lacks, and a read-only People section. Organize alone offers the moves, Stack and Unstack and the two removals in
+     * Browse and in Triage, and beside them only Export, which every account has. Recycle follows the view: Recycle alone offers
+     * it in Browse, Curate own alone in Triage. Either Curate Permission alone offers Curate Selected in Triage and not in
+     * Browse, and so does Curate own with Recycle. A rename to a taken name offers the merge only to a holder of Organize, and
+     * renames nobody. New library is offered to the Admin and the flagged User only.
      *
      * Edge cases:
      *

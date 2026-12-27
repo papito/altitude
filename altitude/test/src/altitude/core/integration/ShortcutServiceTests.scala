@@ -261,9 +261,9 @@ import altitude.core.models.Shortcuts.Id
 
     shortcuts.change(accountId, Id.LOUPE_UP, "g")
     shortcuts.change(accountId, Id.LOUPE_DOWN, "=")
-    shortcuts.change(accountId, Id.LOUPE, "+")
+    shortcuts.change(accountId, Id.HISTOGRAM, "+")
     intercept[ValidationException](shortcuts.change(accountId, Id.LOUPE_UP, "+")).message shouldBe
-      "“Shows or hides the Loupe” already uses + in Curation."
+      "“Shows or hides the Histogram” already uses + in Curation."
     keysNow(Id.LOUPE_DOWN) shouldBe "="
   }
 
@@ -286,7 +286,7 @@ import altitude.core.models.Shortcuts.Id
         update(s"UPDATE account SET shortcuts = ${if (isSqlite) "?" else "CAST(? AS jsonb)"} WHERE id = ?", json, accountId)
       }: Unit
 
-    store("""{"gone":"d","detail-panel":"d","fullscreen":"Shift F","undo":"mod z","loupe":"x","histogram":"x","pin":7}""")
+    store("""{"gone":"d","detail-panel":"d","fullscreen":"Shift F","undo":"mod z","sequence-rail":"x","histogram":"x","pin":7}""")
     shortcuts.keysOf(accountId) shouldBe ShortcutKeys(Map("detail-panel" -> "d", "histogram" -> "x"))
 
     // PostgreSQL's jsonb column refuses it

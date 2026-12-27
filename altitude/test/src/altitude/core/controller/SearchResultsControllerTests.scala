@@ -2292,10 +2292,10 @@ import altitude.core.util.Util
      *
      * Browse's and Triage's results offer Select all to every account, a User with no Permission and a Guest included, and the
      * Trash's to a holder of Purge, Recycle or a Curate Permission alone: exactly those to whom the Batch ops bar of the same
-     * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three moves
-     * of the Actions menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle. In the
-     * Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a grouped one,
-     * on the map and over a map area, where it also follows the chip.
+     * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three moves of the
+     * Actions menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle.
+     * In the Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a
+     * grouped one, on the map and over a map area, where it also follows the chip.
      *
      * Edge cases:
      *

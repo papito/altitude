@@ -26,7 +26,6 @@ export const Shortcut = Object.freeze({
     stackSet: "stack-set",
     recycleBundle: "recycle-bundle",
     histogram: "histogram",
-    loupe: "loupe",
     loupeUp: "loupe-up",
     loupeDown: "loupe-down",
     curationUndo: "curation-undo",
