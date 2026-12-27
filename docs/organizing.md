@@ -260,10 +260,11 @@ that assets have. The fields' own page is **Custom fields page** (`docs/ui/pages
 - `addToOne`, `removeFromOne` and `clearOne`, for Asset detail, reach the one asset, even where it is a Stack's primary,
   and are refused for one in the Trash.
 
-**The Fields tab's counts** are made from bitmaps in memory of which assets have each value (`FieldValueIndex`). They are not dropped automatically: a new method that writes values, in either service, ends in `CustomFieldValueService.recorded` or
-calls `FieldValueIndex.invalidateAfterCommit` in its transaction. Otherwise the counts stay wrong until the field's next
-recorded change or a restart. A move, a recycle or a purge drops nothing, as each count asks SQL what matches
-(**Counts of Field values**, `docs/search.md`).
+**The Fields tab's counts** are made from bitmaps in memory of which assets have each value (`FieldValueIndex`). They
+are not dropped automatically: a new method that writes values, in either service, ends in
+`CustomFieldValueService.recorded` or calls `FieldValueIndex.invalidateAfterCommit` in its transaction. Otherwise the
+counts stay wrong until the field's next recorded change or a restart. A move, a recycle or a purge drops nothing, as
+each count asks SQL what matches (**Counts of Field values**, `docs/search.md`).
 
 ### What a change to a field does to its values
 
