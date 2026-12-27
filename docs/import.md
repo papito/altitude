@@ -206,7 +206,7 @@ The Import page opens an Import, sends each file as a request of its own and clo
   `failOnArrival`, unread and unstaged, and `upload` asks the same again. A new reason of the kind goes into
   `failedOnArrival`, which both share.
 - `util/IgnoredFiles` is the one list of names an import never takes, for the page, the uploads and the scans.
-- **An upload has no size limit** ([READINESS.md](READINESS.md)). Stream it to a file, never into memory.
+- **An upload has no size limit.** Stream it to a file, never into memory.
 
 ## Sorted on arrival
 
@@ -319,8 +319,7 @@ the unedited Preview of an External asset by content key. The asset's row says w
 ### Signed URLs
 
 `ContentSigner` signs the path of one item, so whoever holds the URL gets that item without a login until it expires
-(`@requireLoginOrSignature()`; **Request Lifecycle**, `docs/requests-and-access.md`). Nothing issues one yet
-([READINESS.md](READINESS.md)).
+(`@requireLoginOrSignature()`; **Request Lifecycle**, `docs/requests-and-access.md`). Nothing issues one yet.
 
 - The signature covers the path and the expiry, no other parameter. So `v` and `c` may be added to a signed URL, and
   **nothing that decides access may be a parameter**.

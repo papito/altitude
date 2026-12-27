@@ -97,8 +97,7 @@ of the Trash leaves it out by that flag, and a route that serves what is stored 
   (`requeuePurgePending`), so every step must change nothing the second time.
 - A discarded import whose files could not all be deleted, or with a failed upload that may still arrive, is
   purge-pending too, with its import unfinished.
-- All Libraries share the queue and take turns by the whole purge, so a large one holds up the next
-  ([READINESS.md](READINESS.md)).
+- All Libraries share the queue and take turns by the whole purge, so a large one holds up the next.
 - A Recoverable asset is marked for purging as well, but is not purged while it is one (**The end of the window**,
   `docs/external-recovery.md`).
 

@@ -88,7 +88,7 @@ join it. The purge, refresh and preview queues each have one.
 - **Give the queue a `whenFailed` that calls `failAll`** (**The queues**, `docs/import.md`).
 - **An item that is never settled or lost keeps its key's task from ending**, as when the queue's own supervision drops
   it before the stage that settles it. Later items of the key join that task, which stays short of its total until a
-  restart or `failAll` ([READINESS.md](READINESS.md)). An item settled twice can end the task while another is still in
+  restart or `failAll`. An item settled twice can end the task while another is still in
   the queue.
 
 ### A purge

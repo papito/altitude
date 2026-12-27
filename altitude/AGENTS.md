@@ -10,7 +10,6 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   - An ordering rule, invariant or contract that spans several files and that no single file explains: its topic guide.
   - What every change must follow: this guide, or [views/AGENTS.md](views/AGENTS.md) for the frontend.
   - A domain term: the glossary, [CONTEXT.md](../CONTEXT.md).
-  - A security, data safety or operational gap that a change opens or closes: [docs/READINESS.md](../docs/READINESS.md).
   - The words of a message a user reads: [docs/ui/user-facing-messages.md](../docs/ui/user-facing-messages.md). Other
     guides describe the behavior and link to it.
   - Keep lists of tests or callers, verification notes and accounts of past behavior out of the guides.

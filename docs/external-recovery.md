@@ -120,8 +120,8 @@ A file that cannot be compared, as the stored Preview of a Video of its name can
 with no attempt counted. Never offer it to the import, which would claim the content of an asset that may be the file's.
 
 A file that was renamed and rewritten both, or that went to another External folder, is a new asset, and nothing records
-the Recoverable asset that it may be. That and the gap of a return by picture, beside an import of the file's new
-content that has not committed, are in the [Data safety backlog](READINESS.md#data-safety).
+the Recoverable asset that it may be. A return by picture has a gap too: it does not stop an import of the file's new
+content that has not committed.
 
 ## The end of the window
 
@@ -223,7 +223,7 @@ and who acted as an `AccountSnapshot`, none for a scan and the daily job.
   entry read through, as SQLite seeks by one bound at each end.
 - **The prune** (`ExternalHistory.prune`), daily and at a start, deletes entries older than
   `external_folder.history_days`, but never one with a file whose asset is still a Recoverable asset, nor a deletion
-  while its External folder has one. The history keeps account emails and file names until then (`docs/READINESS.md`).
+  while its External folder has one. The history keeps account emails and file names until then.
 
 ## The Settings
 

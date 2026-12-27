@@ -43,7 +43,6 @@ Run the `fix-english` skill on the message if you have it.
 - The statements in **What must stay readable** (`docs/migrations.md`), if the change touches a column they use.
 - The test versions (**Trying a Migration**, `docs/migrations.md`): renumber `TestMigrations`, its script folders, and the
   numbers in `MigrationTests`, `StartupTests` and `MigrationServerTests`.
-- `docs/READINESS.md`, if an item there is no longer true.
 
 ## 5. Check it
 

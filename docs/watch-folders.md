@@ -75,7 +75,7 @@ Each file is first written `imported`, then judged (`judge`), written `handled` 
 leaves empty go too, up to the watched one, which stays. A `handled` file that is still there, as after a failed delete,
 is not tried again until it changes or deletion is switched off and on.
 
-Three things are not checked yet, so rely on none of them ([READINESS.md](READINESS.md)):
+Three things are not checked yet, so rely on none of them:
 
 - That the stored original still has the content that was imported. With the same size, it counts.
 - That the file still has the content that was imported. With the same size and modified time, it goes.
@@ -89,7 +89,7 @@ nothing makes anew. Neither the file system nor the store can tell, so the path 
 Library, on this server or not: a file whose name begins with an ID, whatever follows, in a directory named by the first
 two characters of that ID (`FileStoreService.looksStored`). It is imported if it is new, and never deleted. Nor is a
 person's own file that happens to look so. A store's directory that is mounted alone under another name is not
-recognized, so its files are deleted ([READINESS.md](READINESS.md)).
+recognized, so its files are deleted.
 
 ### Without a whole original
 
@@ -195,14 +195,14 @@ makes an unrelated Watch folder unavailable.
 
 `OwnDirectories` tells them by file key, so under a second path too, for the path rules, the walk and the check before a
 delete. The walk alone finds a store *inside* the watched directory under a second path. It then stops, and nothing that
-it found is remembered or read. A store on a share that is mounted twice under two identities is not recognized
-([READINESS.md](READINESS.md)); its files are still not deleted (**What may be a stored file**).
+it found is remembered or read. A store on a share that is mounted twice under two identities is not recognized;
+its files are still not deleted (**What may be a stored file**).
 
 **The Backups' destination** is one of them, but may be on a drive that hangs or is away, so `OwnDirectories` never reads
 it and has its `Place` from `RealPaths`. While it is away or does not answer, only its path is compared, and **files of
 Watch folders are still deleted**: keeping them all would stop every deletion whenever the backup drive is unplugged. A
 second path to a drive that hangs hangs as well, so nothing on it is deleted. But a backup drive that is mounted at
-another place, inside a Watch folder, is not recognized ([READINESS.md](READINESS.md)).
+another place, inside a Watch folder, is not recognized.
 
 ### A directory that hangs
 
@@ -213,8 +213,8 @@ A call to a directory on a mount whose server is gone may never return, and noth
 - Ask them, and the Backups' destination, before you open the transaction (`RealPaths.askAhead`), as an add, an edit and a
   Restore do. The transaction asks again, without waiting again for one that had its time.
 - The path being added, edited or scanned is asked directly, with no limit. While it hangs, an add or an edit holds the
-  paths' turn and SQLite's one write connection, and a scan holds a thread of the import dispatcher. This gap is open
-  ([READINESS.md](READINESS.md)): do not widen it.
+  paths' turn and SQLite's one write connection, and a scan holds a thread of the import dispatcher. This gap is open:
+  do not widen it.
 
 ### What a walk vouches for
 

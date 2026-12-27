@@ -291,8 +291,6 @@ they keep to:
 - Files that are no asset's are forgotten by the same rules, but that none of them is in doubt. One that is elsewhere in
   the directory, by its content or by its size and time, is forgotten at once and counts for nothing.
 
-What these rules cannot tell is in [READINESS.md](READINESS.md).
-
 ### A Removal hold
 
 A **Removal hold** (`CONTEXT.md`) is `external_folder.held_up_to`. It holds every file that was gone by then, whatever
