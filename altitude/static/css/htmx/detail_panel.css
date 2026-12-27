@@ -91,6 +91,34 @@
     padding-block: var(--space-2);
 }
 
+#detailPanelFields .box textarea {
+    box-sizing: content-box;
+    min-height: 3lh;
+    max-height: 8lh;
+}
+
+#detailPanelFields .box textarea[readonly] {
+    min-height: 1lh;
+    max-height: none;
+}
+
+#detailPanelFields .box:has(textarea[readonly]),
+#detailPanelFields textarea[readonly] {
+    cursor: pointer;
+}
+
+#detailPanelFields .box:has(textarea[readonly]):not(:focus-within) {
+    border-color: var(--dashed-border-color);
+    border-style: dashed;
+    background: hsl(from var(--theme-accent) h s l / 0.06);
+}
+
+#detailPanelFields .box:has(textarea:not([readonly], [aria-invalid])):not(:focus-within) {
+    border-color: hsl(from var(--theme-accent) h s l / 0.45);
+    border-style: dashed;
+    background: hsl(from var(--shadow-color) h s l / 0.09);
+}
+
 #detailPanelFields .chips li {
     display: flex;
     min-width: 0;
@@ -127,11 +155,28 @@
     gap: var(--space-3);
 }
 
+#detailPanelFields .field:has(.saved) {
+    position: relative;
+}
+
+#detailPanelFields .saved {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: var(--space-3);
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-xs);
+}
+
+#detailPanelFields .field:not(:has(textarea[readonly])) .saved {
+    display: none;
+}
+
 #detailPanelFields .typed-only .primary {
     --button-fill: var(--theme-accent);
 }
 
-#detailPanelFields .field:not([data-app-custom-field-typed]) .typed-only {
+#detailPanelFields .field:is(:not([data-app-custom-field-typed]), :has(textarea[readonly])) .typed-only {
     display: none;
 }
 

@@ -91,6 +91,20 @@
   box-sizing: border-box;
 }
 
+#editFields textarea {
+  min-height: calc(3lh + 2 * var(--space-4) + 2px);
+  max-height: calc(8lh + 2 * var(--space-4) + 2px);
+  resize: none;
+  field-sizing: content;
+  font-family: inherit;
+}
+
+#editFields textarea:not(:focus-visible, .error) {
+  border-color: hsl(from var(--theme-accent) h s l / 0.45);
+  border-style: dashed;
+  background: hsl(from var(--shadow-color) h s l / 0.09);
+}
+
 #editFields .clears {
   color: var(--warning-color);
 }

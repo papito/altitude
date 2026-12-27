@@ -212,7 +212,7 @@ A Location is a place you name and pin on a map: a home, a beach, a venue. Any n
 1. Open the **Locations** tab in the explorer and press **Add location**.
 2. Give it a name and click the map where it is. That places its pin.
 3. Press **Add**.
-4. Select some photos, press **Move to…** and choose **Location**, or drag them onto the Location.
+4. Select some photos, open the **Actions** menu and choose **Move to location**, or drag them onto the Location.
 
 Good to know:
 
@@ -266,21 +266,21 @@ Several sections above start with "select some photos". There are three ways:
 - Press **Select all**, beside the total, or Ctrl+A (Cmd+A on a Mac). This selects everything the results hold, the
   photos you have not scrolled to included, and Altitude asks you to confirm before it acts on that many.
 
-Once photos are selected, the buttons for them appear above the grid. **Trash** sends them to the Trash. **Move to…**
-opens a menu of the places they can go:
+Once photos are selected, the buttons for them appear above the grid. **Trash** sends them to the Trash. The
+**Actions** menu has the places they can go:
 
-- **Folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the folders
-  inside it. The folders you last moved photos into are at the top, under **Recent**. To find another folder quickly,
+- **Move to folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the
+  folders inside it. The folders you last moved photos into are at the top, under **Recent**. To find another folder quickly,
   type part of its name in **Filter folders**, above the list. To move the photos to a folder you do not have yet,
   choose where it should go, press **New folder**, type its name and press **Move**.
-- **Location** and **Album** add the photos to a Location or an album, and the photos stay in their folder.
+- **Move to album** and **Move to location** add the photos to an album or a Location, and the photos stay in their folder.
 
 Moved photos to the wrong place or out of Triage, added them to the wrong album or Location, or removed them from one by
 mistake? Press **Undo** on the message at the bottom of the page, or Ctrl+Z (Cmd+Z on a Mac), before the message goes
 away. Undo also brings back a folder, an album, a Location or a category that you just deleted, and puts back a folder
 that you dropped in the wrong place.
 
-If a camera's clock was wrong, select its photos and choose **Shift Created Date** in the **Tools** menu. Set the right
+If a camera's clock was wrong, select its photos and choose **Shift created date** in the **Tools** menu. Set the right
 date and time for the earliest photo, and the dates of all the selected photos shift by the same amount. To get the old
 dates back, press **Undo** on the message at the bottom of the page. The original files do not change. **Export**, in the
 same menu, downloads copies (section 11).

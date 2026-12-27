@@ -106,7 +106,7 @@ function leavesCellsUntold(assetId) {
 export function registerCurationListeners(app) {
     let resumeDetail = null
 
-    document.body.addEventListener("click", (event) => {
+    document.body.addEventListener("click", async (event) => {
         const linkEl = event.target.closest?.(
             `[${Const.attributes.curateSequence}]`,
         )
@@ -122,7 +122,7 @@ export function registerCurationListeners(app) {
         }
 
         event.preventDefault()
-        app.dispatch(Const.events.curateRequested, {
+        const detail = {
             sequenceId: linkEl.getAttribute(Const.attributes.curateSequence),
             resumeDetail: {
                 assetId: linkEl
@@ -130,7 +130,10 @@ export function registerCurationListeners(app) {
                     .getAttribute(Const.attributes.appAssetId),
                 cellEl: app.searchDetailCoordinator.currentCellEl(),
             },
-        })
+        }
+        if (await app.detailPanel.beforeLeave()) {
+            app.dispatch(Const.events.curateRequested, detail)
+        }
     })
 
     document.body.addEventListener(Const.events.curateRequested, (event) => {

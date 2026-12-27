@@ -9,36 +9,41 @@
 @organizes = @{ RequestContext.holds(Permission.Organize) }
 @curates = @{ view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) }
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
+@places = @{ organizes && List(Feature.Folders, Feature.Locations, Feature.Albums).exists(has) }
+@editsFields = @{ RequestContext.holds(Permission.EditMetadata) && App.altitude.service.customField.getAll.nonEmpty }
+@stacks = @{ organizes || curates }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
     <span class="selected-count" :title="$store.selectedAssets.label"><span class="label" x-text="$store.selectedAssets.label"></span><span class="short" aria-hidden="true" x-text="$store.selectedAssets.shortLabel"></span></span>
     <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
-            @if(organizes && List(Feature.Folders, Feature.Locations, Feature.Albums).exists(has)) {
-            @includes.html.menu_ctrl(s"moveToMenuBtn-$copy", s"moveToMenu-$copy", title = "Move to…", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-truck-moving" aria-hidden="true"></i><span class="label">Move to…</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
-                @if(has(Feature.Folders)) {
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)">Folder</button>
+            @if(places || editsFields || stacks) {
+            <div class="actions-menu"@if(!places && !editsFields) { x-show="$store.selectedAssets.size > 1 || $store.selectedAssets.hiddenCount > 0"}>
+            @includes.html.menu_ctrl(s"actionsMenuBtn-$copy", s"actionsMenu-$copy", title = "Actions", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-bolt" aria-hidden="true"></i><span class="label">Actions</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
+                @if(organizes && has(Feature.Folders)) {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)"><i class="fas fa-fw fa-folder" aria-hidden="true"></i>Move to folder</button>
                 }
-                @if(has(Feature.Locations)) {
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)">Location</button>
+                @if(organizes && has(Feature.Albums)) {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToAlbumRequested)"><i class="fas fa-fw fa-images" aria-hidden="true"></i>Move to album</button>
                 }
-                @if(has(Feature.Albums)) {
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToAlbumRequested)">Album</button>
+                @if(organizes && has(Feature.Locations)) {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)"><i class="fas fa-fw fa-map-marker-alt" aria-hidden="true"></i>Move to location</button>
+                }
+                @if(editsFields) {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchEditFieldsRequested)"><i class="fas fa-fw fa-tags" aria-hidden="true"></i>Edit fields</button>
+                }
+                @if(stacks) {
+                <button type="button" x-show="$store.selectedAssets.size > 1" @@click="handleActionClick($event); $dispatch(window.Const.events.batchStackRequested)"><i class="fas fa-fw fa-layer-group" aria-hidden="true"></i>Stack together</button>
+                <button type="button" x-show="$store.selectedAssets.hiddenCount > 0" @@click="handleActionClick($event); $dispatch(window.Const.events.batchUnstackRequested)"><i class="fas fa-fw fa-object-ungroup" aria-hidden="true"></i>Unstack</button>
                 }
             }
+            </div>
             }
             @includes.html.menu_ctrl(s"toolsMenuBtn-$copy", s"toolsMenu-$copy", title = "Tools", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-tools" aria-hidden="true"></i><span class="label">Tools</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
                 @if(RequestContext.holds(Permission.EditMetadata)) {
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchShiftDateRequested)">Shift Created Date</button>
-                @if(App.altitude.service.customField.getAll.nonEmpty) {
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchEditFieldsRequested)">Edit fields…</button>
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchShiftDateRequested)"><i class="fas fa-fw fa-calendar-alt" aria-hidden="true"></i>Shift created date</button>
                 }
-                }
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchExportRequested)">Export</button>
-                @if(organizes || curates) {
-                <button type="button" x-show="$store.selectedAssets.size > 1" @@click="handleActionClick($event); $dispatch(window.Const.events.batchStackRequested)">Stack</button>
-                <button type="button" x-show="$store.selectedAssets.hiddenCount > 0" @@click="handleActionClick($event); $dispatch(window.Const.events.batchUnstackRequested)">Unstack</button>
-                }
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchExportRequested)"><i class="fas fa-fw fa-download" aria-hidden="true"></i>Export</button>
             }
             @if(RequestContext.recyclesIn(view)) {
             <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRecycled)" title="Trash"><i class="fas fa-trash" aria-hidden="true"></i><span class="label">Trash</span></button>

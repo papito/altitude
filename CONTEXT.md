@@ -428,16 +428,17 @@ its folder. An External asset is never moved, and nothing is moved into an
 External folder.
 _Avoid_: Move for an add to an album or a Location; File, Transfer.
 
-**Move to menu**:
-The Batch ops' menu of the places the Selection can go, opened by the button
-that reads "Move to…": Folder, Location and Album. Only Folder starts a Move.
-The other two add, and their dialogs and messages say "add".
-_Avoid_: Move button, Destination menu, Add menu.
+**Actions menu**:
+The Batch ops' menu of what changes the Selection's place, fields or Stack: Move
+to folder, Move to album, Move to location, Edit fields, Stack together and
+Unstack. Only Move to folder starts a Move. The album and Location items add,
+and their dialogs and messages say "add".
+_Avoid_: Move to menu, Destination menu, Add menu.
 
 **Date shift**:
 Moving the Date Taken of every asset of the Selection by the same amount, for
-example to correct a camera's wrong clock. In the Tools menu it is Shift Created
-Date. It changes only the Library, never an original file.
+example to correct a camera's wrong clock. In the Tools menu it is Shift created
+date. It changes only the Library, never an original file.
 _Avoid_: Date change, Time adjustment.
 
 **Export**:

@@ -508,7 +508,7 @@ const taking = [
     ],
     [
         "move",
-        "The Move to button",
+        "Move to folder in the Actions menu",
         () => app.dispatch(events.batchMoveToFolderRequested),
     ],
     [

@@ -207,7 +207,7 @@ import altitude.core.models.Storage
     }
   }
 
-  test("Each Move to menu opens its own panel, and the page has unique IDs") {
+  test("Each Actions menu opens its own panel, and the page has unique IDs") {
 
     /**
      * Setup:
@@ -217,9 +217,9 @@ import altitude.core.models.Storage
      *
      * Assertions:
      *
-     * The results and the footer hold a copy of the Batch ops each, with one menu whose trigger names the panel beside it, by an
-     * ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to a Location and an add to an album,
-     * in that order. No ID appears twice in the main page, in the results or across both.
+     * The results and the footer hold a copy of the Batch ops each, with an Actions menu whose trigger names the panel beside it, by an
+     * ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to an album, an add to a Location, a
+     * Stack and an Unstack, in that order. No ID appears twice in the main page, in the results or across both.
      *
      * Edge cases:
      *
@@ -247,7 +247,12 @@ import altitude.core.models.Storage
             val items = divIn(menu, """<div class="context-menu"""")
             valuesOf(items, "id") shouldBe List(panel)
             """Const\.events\.(\w+)\)""".r.findAllMatchIn(items).map(_.group(1)).toList shouldBe
-              List("batchMoveToFolderRequested", "batchAddToLocationRequested", "batchAddToAlbumRequested")
+              List(
+                "batchMoveToFolderRequested",
+                "batchAddToAlbumRequested",
+                "batchAddToLocationRequested",
+                "batchStackRequested",
+                "batchUnstackRequested")
 
             val opening = menu.substring(menu.indexOf("<button"), menu.indexOf("</button>"))
             opening should include(s"""id="$trigger"""")

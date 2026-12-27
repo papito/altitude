@@ -81,7 +81,7 @@ export class FrontendApp {
             detailPanel: this.detailPanel,
         })
         this.detailLeave = createDetailLeave({
-            panels: [this.editPanel, this.detailPanel],
+            panels: [this.detailPanel, this.editPanel],
         })
         this.searchDetailCoordinator = createSearchDetailCoordinator({
             context,

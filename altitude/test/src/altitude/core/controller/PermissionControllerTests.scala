@@ -177,10 +177,10 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The User holding every Permission gets every gated control: the nav's Import, the Move to menu with its Folder, Location
-     * and Album, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the
+     * The User holding every Permission gets every gated control: the nav's Import, the Actions menu with its moves to
+     * a folder, an album and a Location, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the
      * title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks, and a
-     * read-only People section. Organize alone offers the whole menu and the two removals in Browse and in Triage, and beside
+     * read-only People section. Organize alone offers the moves, Stack and Unstack and the two removals in Browse and in Triage, and beside
      * them only Export, which every account has. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in
      * Triage. Either Curate Permission alone offers Curate Selected in Triage and not in Browse, and so does Curate own with
      * Recycle. A rename to a taken name offers the merge only to a holder of Organize, and renames nobody. New library is offered
@@ -216,9 +216,9 @@ import altitude.core.models.Permissions
     val taken = testApp.service.person.addPerson(altitude.core.models.Person(name = Some("Taken")))
 
     val newLibrary = s"/htmx/library/r/$repoId/dialogs/new"
-    val moveToMenuTrigger = """popovertarget="moveToMenu-footer""""
-    val moveToMenu = List("batchMoveToFolderRequested", "batchAddToLocationRequested", "batchAddToAlbumRequested")
-    val organizes = moveToMenuTrigger :: moveToMenu
+    val actionsMenuTrigger = """popovertarget="actionsMenu-footer""""
+    val places = List("batchMoveToFolderRequested", "batchAddToAlbumRequested", "batchAddToLocationRequested")
+    val organizes = actionsMenuTrigger :: places
     val controls = Map(
       "main" -> ("""class="menu import"""" :: "batchAssetsRecycled" :: organizes),
       "triage" -> List("batchCurateRequested"),
@@ -266,12 +266,12 @@ import altitude.core.models.Permissions
 
         val organizing = pages(cookiesOf(host, organizer))
         for (page <- List("main", "triage")) withClue(s"The Batch ops of [$page], holding Organize alone: ") {
-          organizing(page) should include(moveToMenuTrigger)
+          organizing(page) should include(actionsMenuTrigger)
           batchEventsIn(organizing(page)) shouldBe
-            moveToMenu ++ List(
-              "batchExportRequested",
+            places ++ List(
               "batchStackRequested",
               "batchUnstackRequested",
+              "batchExportRequested",
               "batchAssetsRemovedFromAlbum",
               "batchAssetsRemovedFromLocation")
         }
