@@ -12,14 +12,12 @@ import {
     previewAt,
     previewsOf,
     showExplorerAndGrid,
-    waitForPickedCount,
 } from "../helpers.mjs"
 
-export const proseHash = "4c4b436d8a99"
+export const proseHash = "c8848b002300"
 
 const FROM = "Family Road Trip"
 const TO = "Summer Vacation in Lake Tahoe"
-const MOVED = 3
 
 export async function play(stage) {
     const { page } = stage
@@ -31,22 +29,19 @@ export async function play(stage) {
     const before = await counts()
 
     await openFolder(page, FROM, { count: before.from })
-    for (let index = 0; index < MOVED; index++) {
-        await previewAt(page, index).click({ modifiers: ["Shift"] })
-    }
-    await waitForPickedCount(page)
     const previews = await previewsOf(page)
-    const picked = await pickedIds(page)
+    const dragged = previews[1]
     await showExplorerAndGrid(stage, { height: 480 })
 
     const name = await folderNameBox(page, TO)
     const end = { x: name.x + 60, y: middleOf(name).y }
+    const picked = await pickedIds(page)
     expect(
-        picked.length === MOVED && picked.includes(previews[1].assetId),
-        `${picked.length} photos are selected, not ${MOVED} with the dragged one among them`,
+        picked.length === 0,
+        `${picked.length} photos are selected before the drag`,
     )
 
-    await stage.pointAt(middleOf(previews[1]))
+    await stage.pointAt(middleOf(dragged))
     await stage.capture()
     stage.wait(800)
 
@@ -57,30 +52,30 @@ export async function play(stage) {
         photos: (await previewsOf(page)).length,
     }
     expect(
-        held.count === MOVED,
-        `the dragged photo says that ${held.count} are moving, not ${MOVED}`,
+        held.count === null,
+        `the dragged photo says that ${held.count} are moving`,
     )
     expect(
         held.folder === TO,
         `the drop would go to ${held.folder}, not to ${TO}`,
     )
     expect(
-        held.photos === before.from,
+        held.photos === previews.length,
         "photos leave the grid before the button is released",
     )
 
     await stage.release()
     const left = await eventually(
         () => previewsOf(page),
-        (photos) => photos.length === before.from - MOVED,
+        (photos) => photos.length === previews.length - 1,
     )
     expect(
-        left.length === before.from - MOVED &&
-            left.every(({ assetId }) => !picked.includes(assetId)),
-        `the grid holds ${left.length} photos: it should hold ${before.from - MOVED}, and none of the moved ones`,
+        left.length === previews.length - 1 &&
+            left.every(({ assetId }) => assetId !== dragged.assetId),
+        `the grid holds ${left.length} photos: it should hold ${previews.length - 1}, without the moved one`,
     )
     const moved = ({ from, to }) =>
-        from === before.from - MOVED && to === before.to + MOVED
+        from === before.from - 1 && to === before.to + 1
     const after = await eventually(counts, moved)
     expect(
         moved(after),

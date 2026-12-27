@@ -1,96 +1,36 @@
-import { createHash } from "node:crypto"
-import { constants } from "node:fs"
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
 
 import { compareWithPage, picturesAt, problemsOf } from "./check.mjs"
 import {
-    LIBRARY_KEY,
-    fetchPhotos,
-    importPhotos,
-    organizePhotos,
-    setUp,
-    signIn,
-} from "./library.mjs"
-import { hintMarkup, loadScene, manifestWith, sceneNames } from "./scenes.mjs"
-import { findJar, startServer } from "./server.mjs"
+    chosenScenes,
+    hintMarkup,
+    manifestWith,
+    sceneNames,
+} from "./scenes.mjs"
+import { outFolder, repoRoot, seededLibrary, withLibrary } from "./seeded.mjs"
+import { findJar } from "./server.mjs"
 import { launchBrowser, openStage } from "./stage.mjs"
 
-const THEMES = ["light", "dark"]
+// Dark only, to save build time. For both themes, use ["light", "dark"]
+const THEMES = ["dark"]
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const repoRoot = path.resolve(here, "../..")
-const outFolder = path.join(repoRoot, "out/guide-figures")
+const runFolder = path.join(outFolder, "run")
 const reviewFolder = path.join(outFolder, "review")
 const figuresFolder = path.join(repoRoot, "altitude/static/images/guide")
 const manifestFile = path.join(figuresFolder, "figures.json")
 
-async function seededLibrary(jar) {
-    const schema = await readFile(
-        path.join(repoRoot, "altitude/resources/migrations/sqlite/all.sql"),
-    )
-    const key = createHash("sha256")
-        .update(LIBRARY_KEY)
-        .update(schema)
-        .digest("hex")
-        .slice(0, 12)
-    const folder = path.join(outFolder, `library-${key}`)
-    const dataDir = path.join(folder, "data")
-    const stamp = path.join(folder, "seeded.json")
-
-    if (process.env.FRESH !== "1") {
-        const seeded = await readFile(stamp, "utf8").catch(() => null)
-        if (seeded) {
-            return { dataDir, ...JSON.parse(seeded) }
-        }
-    }
-
-    const photos = await fetchPhotos(path.join(outFolder, "photos"))
-    await rm(folder, { recursive: true, force: true })
-    await mkdir(dataDir, { recursive: true })
-
-    console.log(`Importing ${photos.length} photos into a blank Library`)
-    const server = await startServer({
-        jar,
-        dataDir,
-        logFile: path.join(folder, "server.log"),
-    })
-    let session
-    try {
-        session = await setUp(server.url)
-        await importPhotos(session, photos)
-        await organizePhotos(session)
-    } finally {
-        await server.stop()
-    }
-
-    const { libraryId } = session
-    await writeFile(stamp, JSON.stringify({ libraryId }))
-    return { dataDir, libraryId }
-}
-
-async function scenesToMake() {
-    const names = await sceneNames()
-    const chosen = process.env.SCENE
-
-    if (chosen && !names.includes(chosen)) {
-        throw new Error(`No scene ${chosen}: there are ${names.join(", ")}`)
-    }
-
-    return Promise.all(
-        (chosen ? [chosen] : names).map(async (name) => ({
-            name,
-            ...(await loadScene(name)),
-        })),
-    )
-}
-
 async function makeFigure(browser, { session, scene, theme }) {
     const name = `${scene.name}.${theme}`
-    const { title, description, play, view } = scene
+    const { title, description, play, view, viewport, setUp, maxBytes } = scene
 
-    const stage = await openStage(browser, { session, theme, path: view })
+    const stage = await openStage(browser, {
+        session,
+        theme,
+        path: view,
+        viewport,
+        setUp,
+    })
     const hint =
         scene.hint && hintMarkup(scene.hint, await stage.shortcutKeys())
     await writeFile(
@@ -125,7 +65,7 @@ async function makeFigure(browser, { session, scene, theme }) {
     }
 
     const problems = [
-        ...problemsOf(svg),
+        ...problemsOf(svg, maxBytes),
         ...comparisons
             .filter(({ isAlike }) => !isAlike)
             .map(
@@ -193,7 +133,7 @@ ${items.join("\n")}
 }
 
 async function main() {
-    const scenes = await scenesToMake()
+    const scenes = await chosenScenes("scenes")
     const jar = await findJar(repoRoot)
     const seeded = await seededLibrary(jar)
     await rm(reviewFolder, { recursive: true, force: true })
@@ -205,7 +145,7 @@ async function main() {
     try {
         for (const scene of scenes) {
             for (const theme of THEMES) {
-                await withLibrary(jar, seeded, async (session) =>
+                await withLibrary(jar, seeded, runFolder, async (session) =>
                     figures.push(
                         await makeFigure(browser, { session, scene, theme }),
                     ),
@@ -222,29 +162,6 @@ async function main() {
         previewPage(figures),
     )
     console.log(`To review: ${path.join(reviewFolder, "preview.html")}`)
-}
-
-async function withLibrary(jar, { dataDir, libraryId }, work) {
-    const folder = path.join(outFolder, "run")
-    const copy = path.join(folder, "data")
-    await rm(folder, { recursive: true, force: true })
-    await mkdir(folder, { recursive: true })
-    await cp(dataDir, copy, {
-        recursive: true,
-        mode: constants.COPYFILE_FICLONE,
-    })
-
-    const server = await startServer({
-        jar,
-        dataDir: copy,
-        logFile: path.join(folder, "server.log"),
-    })
-    try {
-        const token = await signIn(server.url)
-        await work({ url: server.url, libraryId, token })
-    } finally {
-        await server.stop()
-    }
 }
 
 await main()

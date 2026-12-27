@@ -1,6 +1,7 @@
 /**
- * The scenes of the guide figures (`scripts/guide-figures/scenes.mjs`): each script records the hash of its current prose, and
- * the manifest lists only existing scenes. The review page's hint has the keys of the shortcuts it names. Run by `make test-js`.
+ * The figure and screenshot scenes (`scripts/guide-figures/scenes.mjs`): each script records the hash of its current prose, and
+ * the manifest lists only existing figures. Screenshot scenes load from their own folder. The review page's hint has the keys
+ * of the shortcuts it names. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -20,6 +21,15 @@ test("Every scene's script records the hash of its current prose", async () => {
     assert.ok(names.length > 0)
     for (const name of names) {
         await assert.doesNotReject(loadScene(name))
+    }
+})
+
+test("A screenshot's scene is read from the screenshots' own folder", async () => {
+    const names = await sceneNames("screenshots")
+
+    assert.ok(names.includes("library-overview"))
+    for (const name of names) {
+        await assert.doesNotReject(loadScene(name, "screenshots"))
     }
 })
 

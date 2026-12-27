@@ -49,13 +49,21 @@ const CAPTURE_STYLES = `
 const DRAWN_BY_PSEUDO_ELEMENTS =
     "#assets .checkmark, .histogram .crushed, .histogram .blown"
 
+// domotion draws no hole in a shadow that spreads around a box, so a child with
+// an outline of the same width takes its place
+const DIMMED_AROUND = "#cropRect"
+
+// A canvas is captured as a PNG, many times the size of the photo it shows
+const RASTER_MAX_LENGTH = 100_000
+
 const ACCOUNT_KEY_STYLES = ".account-keys { display: none !important; }"
 
-// domotion draws only the first tile of a repeated gradient, and no shadow
-// around a box with a backdrop blur
+// domotion draws only the first tile of a repeated gradient, no shadow around a
+// box with a backdrop blur, and an ellipsis as a white block
 const UNDRAWN_STYLES = `
     .divider::before { display: none; }
-    #modalContainer .modal-box { box-shadow: var(--sheen-shadow) !important; }
+    #modalContainer .modal-box, .listbox { box-shadow: var(--sheen-shadow) !important; }
+    #assets .metadata * { text-overflow: clip !important; }
 `
 
 // The figures' fonts have no glyph for these
@@ -71,9 +79,12 @@ export async function launchBrowser() {
     return domotion.launchChromium()
 }
 
-export async function openStage(browser, { session, theme, path: view = "" }) {
+export async function openPage(
+    browser,
+    { session, theme, path: view = "", viewport = VIEWPORT },
+) {
     const context = await browser.newContext({
-        viewport: VIEWPORT,
+        viewport,
         deviceScaleFactor: DEVICE_SCALE,
         colorScheme: theme,
     })
@@ -91,6 +102,17 @@ export async function openStage(browser, { session, theme, path: view = "" }) {
 
     const page = await context.newPage()
     await page.goto(`${session.url}/r/${session.libraryId}${view}`)
+
+    return page
+}
+
+export async function openStage(browser, { setUp, ...options }) {
+    const page = await openPage(browser, options)
+    if (setUp) {
+        const address = page.url()
+        await setUp(page)
+        await page.goto(address)
+    }
     await page.addStyleTag({
         content: [await fontStyles(), ACCOUNT_KEY_STYLES, UNDRAWN_STYLES].join(
             "\n",
@@ -101,7 +123,7 @@ export async function openStage(browser, { session, theme, path: view = "" }) {
     return new Stage(page)
 }
 
-class Stage {
+export class Stage {
     #clip = null
     #now = 0
     #pointer = []
@@ -154,7 +176,7 @@ class Stage {
         this.#carrying?.places.push({ at: this.#now, rect: null })
     }
 
-    async moveTo(point, { ms, carrying }) {
+    async moveTo(point, { ms, carrying, captureEvery }) {
         const from = this.#pointer.at(-1)
         const start = this.#now
         const steps = Math.round(ms / DRAG_STEP_MS)
@@ -174,6 +196,9 @@ class Stage {
             }
             if (carrying) {
                 await this.#follow(carrying, at)
+            }
+            if (step % captureEvery === 0 && step < steps) {
+                await this.#captureAt(at)
             }
         }
 
@@ -355,7 +380,7 @@ class Stage {
 
     async #drawable(clip, root) {
         const { page } = this
-        const screenshot = await this.#still(clip)
+        const screenshot = await still(page, clip)
         const restore = await this.#makeDrawable()
         const altered = await page.screenshot({ clip })
         if (!screenshot.equals(altered)) {
@@ -364,31 +389,28 @@ class Stage {
             )
         }
 
+        const releaseFocus = await this.#muteFocusEvents()
         const tree = await domotion.captureElementTree(page, root, clip)
+        await releaseFocus()
         await restore()
         await this.#inlinePhotos(tree)
 
         return { tree, screenshot }
     }
 
-    async #still(clip) {
-        const deadline = Date.now() + 5000
-        let last = await this.page.screenshot({ clip })
+    // domotion moves the focus away and back as it captures, and an open list
+    // closes as its field loses the focus
+    async #muteFocusEvents() {
+        const muted = await this.page.evaluateHandle(() => {
+            const types = ["blur", "focus", "focusout", "focusin"]
+            const mute = (event) => event.stopImmediatePropagation()
+            types.forEach((type) => addEventListener(type, mute, true))
 
-        for (;;) {
-            await this.page.waitForTimeout(100)
-            const next = await this.page.screenshot({ clip })
-            if (next.equals(last)) {
-                return next
-            }
-            if (Date.now() > deadline) {
-                throw new Error(
-                    "The page did not stop changing within 5 seconds",
-                )
-            }
+            return () =>
+                types.forEach((type) => removeEventListener(type, mute, true))
+        })
 
-            last = next
-        }
+        return () => muted.evaluate((unmute) => unmute())
     }
 
     #selectionBox() {
@@ -411,16 +433,23 @@ class Stage {
         const photos = []
         const collect = (nodes) => {
             for (const node of nodes) {
-                if (node.imageSrc && !node.imageSrc.startsWith("data:")) {
-                    photos.push(node)
+                const sources = [
+                    [node, "imageSrc"],
+                    [node.replacedSnapshot, "dataUri"],
+                ]
+                for (const [holder, property] of sources) {
+                    if (holder?.[property] && isFullSize(holder[property])) {
+                        photos.push({ node, holder, property })
+                    }
                 }
                 collect(node.children ?? [])
             }
         }
         collect(tree)
 
-        for (const node of photos) {
-            const { imageSrc, width, height } = node
+        for (const { node, holder, property } of photos) {
+            const { width, height } = node
+            const imageSrc = holder[property]
             const key = `${imageSrc} ${width} ${height}`
             if (!this.#photos.has(key)) {
                 this.#photos.set(
@@ -433,7 +462,7 @@ class Stage {
                     ]),
                 )
             }
-            node.imageSrc = this.#photos.get(key)
+            holder[property] = this.#photos.get(key)
         }
     }
 
@@ -501,9 +530,23 @@ class Stage {
 
     async #makeDrawable() {
         const added = await this.page.evaluateHandle(
-            ([styles, selector]) => {
+            ([styles, selector, dimmed]) => {
                 const style = document.createElement("style")
                 const standIns = []
+
+                for (const host of document.querySelectorAll(dimmed)) {
+                    const { boxShadow, outlineWidth } = getComputedStyle(host)
+                    const [, color, spread] =
+                        boxShadow.match(/^(.+) 0px 0px 0px ([\d.]+px)$/) ?? []
+                    if (!spread) {
+                        continue
+                    }
+
+                    const standIn = document.createElement("div")
+                    standIn.style.cssText = `position: absolute; inset: 0; outline: ${spread} solid ${color}; outline-offset: ${outlineWidth}; pointer-events: none;`
+                    standIns.push([host, standIn, "::before"])
+                    host.style.setProperty("--crop-dim-shadow", "none")
+                }
 
                 for (const host of document.querySelectorAll(selector)) {
                     for (const pseudo of ["::before", "::after"]) {
@@ -533,13 +576,18 @@ class Stage {
 
                 return [style, ...standIns.map(([, standIn]) => standIn)]
             },
-            [CAPTURE_STYLES, DRAWN_BY_PSEUDO_ELEMENTS],
+            [CAPTURE_STYLES, DRAWN_BY_PSEUDO_ELEMENTS, DIMMED_AROUND],
         )
 
         return () =>
-            added.evaluate((elements) =>
-                elements.forEach((element) => element.remove()),
-            )
+            added.evaluate((elements, dimmed) => {
+                elements.forEach((element) => element.remove())
+                document
+                    .querySelectorAll(dimmed)
+                    .forEach((host) =>
+                        host.style.removeProperty("--crop-dim-shadow"),
+                    )
+            }, DIMMED_AROUND)
     }
 
     #colors() {
@@ -559,6 +607,24 @@ class Stage {
             probe.remove()
             return colors
         })
+    }
+}
+
+export async function still(page, clip) {
+    const deadline = Date.now() + 5000
+    let last = await page.screenshot({ clip })
+
+    for (;;) {
+        await page.waitForTimeout(100)
+        const next = await page.screenshot({ clip })
+        if (next.equals(last)) {
+            return next
+        }
+        if (Date.now() > deadline) {
+            throw new Error("The page did not stop changing within 5 seconds")
+        }
+
+        last = next
     }
 }
 
@@ -594,6 +660,10 @@ async function photoAsDataUri([url, box, scale, quality]) {
         reader.onerror = () => reject(reader.error)
         reader.readAsDataURL(blob)
     })
+}
+
+function isFullSize(source) {
+    return !source.startsWith("data:") || source.length > RASTER_MAX_LENGTH
 }
 
 function easeInOut(share) {

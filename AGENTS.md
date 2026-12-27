@@ -51,5 +51,5 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 - [CONTEXT.md](CONTEXT.md): the glossary. Search it for each term you use in code, UI text or docs.
 - [docs/ui/user-facing-messages.md](docs/ui/user-facing-messages.md): the words of every dialog and message.
 - [docs/curation-batch-detection.md](docs/curation-batch-detection.md): the measurements behind the defaults of Sequences and Describe search.
-- [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures.
+- [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures and the app's screenshots.
 - [altitude/static/js/lib/README.md](altitude/static/js/lib/README.md): vendored libraries.
