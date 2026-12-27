@@ -480,17 +480,20 @@ it, Triage and Trash included.
 _Avoid_: Scope, Search scope, Mode.
 
 **Search filter**:
-One thing an Advanced search narrows by: a Description, the Search text, one
-folder (with the folders below it), people (all of them, or any of them),
-Locations (any of them), a Date Taken range or a Date Imported range of whole
-days. Every filter must hold for an asset to match.
+One thing a search narrows by: a Description, the Search text, one folder (with
+the folders below it), people (all of them, or any of them), Locations (any of
+them), Field values (any of those in one Custom field, and all of the fields), a
+Date Taken range or a Date Imported range of whole days. Every filter must hold
+for an asset to match. Only Presets, and the Yes and No of a boolean field, can
+be used in a search. They are picked in the explorer, also within an album or a
+Triage subset.
 _Avoid_: Facet, Criterion, Condition.
 
 **Filtered search**:
-A search with a Description, whatever else it holds, a date range, two people or
-more, two Locations or more, or more than one of the Search text, a folder, a
-person and a Location: one that no single scope names. Its Results title shows
-each Search filter as a chip that removes it.
+A search with a Description, whatever else it holds, a Field value, a date
+range, two people or more, two Locations or more, or more than one of the Search
+text, a folder, a person and a Location: one that no single scope names. Its
+Results title shows each Search filter as a chip that removes it.
 _Avoid_: Advanced search when referring to the results, Combined search, Multi-search.
 
 **Description**:
@@ -687,8 +690,8 @@ _Avoid_: Display options, Grid options, View options.
 
 **Browse**:
 The view of the sorted library, where the explorer finds assets by folder,
-album, Person or Location. It shows the triaged assets, the Triaged folders and
-the Triaged Locations beside the sorted ones until "Show triaged items" is
+album, Person, Location or Field value. It shows the triaged assets, the Triaged
+folders and the Triaged Locations beside the sorted ones until "Show triaged items" is
 turned off in the ⚙ View popover, a choice each browser remembers.
 _Avoid_: Browse mode, Repository view in user-facing text.
 
