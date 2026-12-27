@@ -72,11 +72,12 @@
 }
 
 @text(shown: AssetField, id: String, isRefused: Boolean) = {
-<div class="box"><textarea rows="2" @inputAttributes(id, isRefused)>@{shown.values.headOption.fold("")(_.plain)}</textarea></div>
+<div class="box"><textarea readonly @inputAttributes(id, isRefused)>@{shown.values.headOption.fold("")(_.plain)}</textarea></div>
 <div class="typed-only">
     <button type="reset" class="action-button small">Cancel</button>
     <button type="submit" class="action-button small primary">Save</button>
 </div>
+<span class="saved" aria-hidden="true" data-app-custom-field-saved hidden>Saved</span>
 }
 
 @buttons(shown: AssetField, id: String) = {

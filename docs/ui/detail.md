@@ -124,6 +124,9 @@ alone, and leaves those that its Stack hides as they are. It never makes a Prese
 - A date, number, URL or text field of one value without Presets has its value in its input, and saving the input
   empty clears the field. In the others the values are chips and the input is empty. So in every input, a `value` that
   differs from `defaultValue` is typed and not saved.
+- A Text field is a read-only `<textarea>` until it is pressed (`startEditing`). It saves itself as it loses the focus
+  (`leaveField`), but not to what leaves the asset or closes the panel: the warning asks then. A save makes it read-only at once, before the answer, so its text can still differ from `defaultValue` then. A refusal or a
+  failure opens it again with that text.
 - **An answer never replaces an input**, which may be in use. It is the whole section, and only the saved field's parts
   are taken from it (`data-app-custom-field-part`). A new thing that an answer can change is such a part, there even while
   it is empty.
@@ -215,8 +218,10 @@ with a text in the Fields that is not saved, and either with a save that is not 
 - `js/search-results/detail-leave.js` asks one panel after the other. Its guard holds Asset detail's close
   (`setCloseGuard`, `js/common/modal.js`). Back has changed the URL by then, so if the user stays, the entry is pushed
   again.
-- Another dialog that opens in Asset detail's place, as Curation does from the Details, asks nothing. The changes held are
-  then saved as Done would, and what is typed as a submit of its field would.
+- Another dialog that opens in Asset detail's place asks nothing. The changes held are then saved as Done would, and what is
+  typed as a submit of its field would. The Curation link of the Details has the Detail panel ask first.
+- The Detail panel comes first in `panels`, since it has to know at once that the press on its way leaves the asset, or a
+  Text field would save itself.
 - Leaving the page has the browser ask, also for a save of another asset still on its way. Nothing is saved as the page
   goes.
 - It is a native modal `<dialog>` inside the fragment, since a dialog in another host would replace Asset detail rather than

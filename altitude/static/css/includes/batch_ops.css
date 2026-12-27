@@ -34,6 +34,19 @@
     margin-left: var(--space-5);
 }
 
+.batch-ops .actions-menu {
+    display: contents;
+}
+
+.batch-ops .context-menu .actions button {
+    grid-template-columns: auto 1fr;
+    column-gap: var(--space-4);
+}
+
+.batch-ops .context-menu .actions button::before {
+    content: none;
+}
+
 #searchControl .batch-ops {
     anchor-name: --batch-ops;
     flex-wrap: wrap;

@@ -206,6 +206,7 @@ export const Const = {
         customFieldName: "data-app-custom-field-name",
         customFieldKind: "data-app-custom-field-kind",
         customFieldTyped: "data-app-custom-field-typed",
+        customFieldSaved: "data-app-custom-field-saved",
         customFieldValue: "data-app-custom-field-value",
         customFieldPart: "data-app-custom-field-part",
         detailDimensions: "data-app-detail-dimensions",
