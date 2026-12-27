@@ -213,6 +213,30 @@ test("A click past the limit on picked values warns and searches nothing", async
     assert.deepEqual(messages, ["warning"])
 })
 
+test("A click on a value asks before it clears the selection, and searches only once the user agrees", async () => {
+    const asked = []
+    const note = ({ detail }) => asked.push(detail)
+    document.body.addEventListener(Const.events.leaveSelectionRequested, note)
+    Alpine.store(Const.state.selectedAssets, { isEmpty: false })
+    try {
+        await openTab("folderId=trips")
+
+        click("colour:red")
+        asked[0].stay()
+        assert.deepEqual(searches, [])
+
+        click("colour:blue")
+        asked[1].leave()
+        assert.deepEqual(searches.map(pickedIn), ["colour:blue"])
+    } finally {
+        Alpine.store(Const.state.selectedAssets, { isEmpty: true })
+        document.body.removeEventListener(
+            Const.events.leaveSelectionRequested,
+            note,
+        )
+    }
+})
+
 const FIRST = "view=repository&folderId=trips"
 
 test("Counts are read for each search that lands, and not for a new order, grouping, layout or page size", async () => {

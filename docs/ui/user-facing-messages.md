@@ -637,6 +637,17 @@ Opens from the "Empty Trash" button at the top of the Trash.
 
 After it, the Trash reads "Trash emptied".
 
+### Clear selection
+
+Opens before a search, sort, grouping, layout or map area that the user picks would clear the Selection. Leaving or
+reloading the page has the browser ask instead, in its own words.
+
+**Title:** Clear selection
+
+> Clear the selection and continue?
+
+**Buttons:** Cancel · Clear selection
+
 ## 2. Folders, albums, Locations, People and the Edit panel
 
 ### Add folder

@@ -2,6 +2,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { http } from "../http/client.js"
+import { leaveSelection } from "../search-results/leave-selection.js"
 import { isSearchOut, runSearch } from "../search-results/search.js"
 import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import { keepFocusWithin } from "./focus.js"
@@ -281,7 +282,7 @@ function _buildValue(field, value) {
     valueEl.addEventListener("keydown", dropRepeat)
     valueEl.addEventListener("click", () => {
         if (valueEl.getAttribute("aria-disabled") !== "true") {
-            _togglePick(_pickOf(field, value))
+            leaveSelection(() => _togglePick(_pickOf(field, value)))
         }
     })
 

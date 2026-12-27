@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { totalLabel } from "../common/total-label.js"
+import { leaveSelection } from "../search-results/leave-selection.js"
 import { runSearch } from "../search-results/search.js"
 
 export function openMapPanel({ bbox }) {
@@ -9,18 +10,20 @@ export function openMapPanel({ bbox }) {
         return
     }
 
-    panelEl.hidden = false
-    bindPanelControls(panelEl)
+    leaveSelection(() => {
+        panelEl.hidden = false
+        bindPanelControls(panelEl)
 
-    return runSearch({
-        params: { bbox },
-        transient: {
-            layout: Const.search.layout.grid,
-            groupBy: null,
-            groupDirection: null,
-        },
-        target: "#mapPanelContent",
-        source: panelEl,
+        runSearch({
+            params: { bbox },
+            transient: {
+                layout: Const.search.layout.grid,
+                groupBy: null,
+                groupDirection: null,
+            },
+            target: "#mapPanelContent",
+            source: panelEl,
+        })
     })
 }
 
@@ -29,7 +32,7 @@ export function closeMapPanel() {
         return false
     }
 
-    runSearch({ params: { bbox: null } })
+    leaveSelection(() => runSearch({ params: { bbox: null } }))
 
     return true
 }
@@ -66,7 +69,9 @@ function bindPanelControls(panelEl) {
     panelEl
         .querySelector("#mapPanelShowInGrid")
         .addEventListener("click", () => {
-            runSearch({ params: { layout: Const.search.layout.grid } })
+            leaveSelection(() =>
+                runSearch({ params: { layout: Const.search.layout.grid } }),
+            )
         })
 }
 

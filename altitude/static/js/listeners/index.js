@@ -8,6 +8,7 @@ import { registerAssetListeners } from "./assets.js"
 import { registerCurationListeners } from "./curation.js"
 import { registerTriageListeners } from "./triage.js"
 import { registerSearchListeners } from "./search.js"
+import { registerSelectionListeners } from "./selection.js"
 import { registerMapListeners } from "./map.js"
 import { registerHtmxRequestListeners } from "./htmx-requests.js"
 import { registerDialogListeners } from "./dialogs.js"
@@ -26,6 +27,7 @@ export function registerAppEventListeners(app) {
     registerCurationListeners(app)
     registerTriageListeners(app)
     registerSearchListeners(app)
+    registerSelectionListeners(app)
     registerMapListeners()
     registerHtmxRequestListeners(app)
     registerDialogListeners(app)

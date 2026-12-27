@@ -143,6 +143,15 @@
       <div id="content" hx-sync="queue last"></div>
     </main>
 
+    <template id="leaveSelectionDialog">
+      <div x-data data-app-fragment="modal" data-app-modal-title="Clear selection">
+        <div class="dialog-body">
+          <p>Clear the selection and continue?</p>
+        </div>
+        @includes.html.dialog_actions() {<button type="button" class="action-button warning" data-app-leave-selection>Clear selection</button>}
+      </div>
+    </template>
+
     <footer id="batchOpRequests" x-data hx-json-enc hx-sync="replace">
       @if(RequestContext.isMember) {
       @includes.html.background_tasks()

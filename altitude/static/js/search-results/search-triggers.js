@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { literalsOf } from "../fragments/helpers.js"
+import { leaveSelection } from "./leave-selection.js"
 import { runSearch } from "./search.js"
 
 const PREFIX = "appSearch"
@@ -33,7 +34,7 @@ export function bindSearchTriggers(root) {
             const params = searchParamsOf(triggerEl)
 
             if (routeOf(params) === Route.search) {
-                runSearch({ params })
+                leaveSelection(() => runSearch({ params }))
                 return
             }
 

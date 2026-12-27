@@ -1,5 +1,21 @@
 import { expectHeldOpen } from "../common/modal.js"
 
+export function openTemplateDialog({ templateEl, anchorId, hydrate }) {
+    const hostEl = document.getElementById(
+        anchorId ? "popoverContent" : "modalContent",
+    )
+
+    if (!(templateEl instanceof HTMLTemplateElement) || !hostEl) {
+        console.warn("Dialog template or dialog host not found")
+        return
+    }
+
+    expectHeldOpen({ anchorId })
+    hostEl.replaceChildren(templateEl.content.cloneNode(true))
+    htmx.process(hostEl)
+    hydrate(hostEl)
+}
+
 export function bindDialogOpeners({ root, hydrate }) {
     openerElements(root).forEach((openerEl) => {
         if (openerEl.dataset.appOpenDialogBound === "true") {
@@ -9,23 +25,13 @@ export function bindDialogOpeners({ root, hydrate }) {
         openerEl.dataset.appOpenDialogBound = "true"
 
         openerEl.addEventListener("click", () => {
-            const anchorId = openerEl.dataset.appDialogAnchor
-            const templateEl = document.querySelector(
-                openerEl.dataset.appOpenDialog,
-            )
-            const hostEl = document.getElementById(
-                anchorId ? "popoverContent" : "modalContent",
-            )
-
-            if (!(templateEl instanceof HTMLTemplateElement) || !hostEl) {
-                console.warn("Dialog template or dialog host not found")
-                return
-            }
-
-            expectHeldOpen({ anchorId })
-            hostEl.replaceChildren(templateEl.content.cloneNode(true))
-            htmx.process(hostEl)
-            hydrate(hostEl)
+            openTemplateDialog({
+                templateEl: document.querySelector(
+                    openerEl.dataset.appOpenDialog,
+                ),
+                anchorId: openerEl.dataset.appDialogAnchor,
+                hydrate,
+            })
         })
     })
 }
