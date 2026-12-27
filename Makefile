@@ -36,14 +36,17 @@ vendor-tokentweak:
 sample-images:
 	@sh scripts/sample-images.sh
 
-guide-figures:
-	./mill altitude.platformJar
+GUIDE_FIGURES_PACKAGES = scripts/guide-figures/node_modules/.package-lock.json
+
+$(GUIDE_FIGURES_PACKAGES): scripts/guide-figures/package-lock.json
 	cd scripts/guide-figures && npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
+
+guide-figures: $(GUIDE_FIGURES_PACKAGES)
+	./mill altitude.platformJar
 	SCENE=$(SCENE) FRESH=$(FRESH) node scripts/guide-figures/build.mjs
 
-screenshots:
+screenshots: $(GUIDE_FIGURES_PACKAGES)
 	./mill altitude.platformJar
-	cd scripts/guide-figures && npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
 	SCENE=$(SCENE) FRESH=$(FRESH) node scripts/guide-figures/screenshots.mjs
 
 migration-demo:

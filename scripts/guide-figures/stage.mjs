@@ -34,14 +34,19 @@ const FONTS = [
     },
 ]
 const FONT_WEIGHTS = [400, 500, 600, 700]
+// Not data URIs in the page's styles: domotion reads every style sheet at each
+// capture, and takes seconds over one that long
+const FONTS_PATH = "/guide-figure-fonts/"
 
 const FORM_FONT_STYLES =
     "button, input, select, textarea { font-family: var(--font); }"
 
-// domotion leaves out the children of `display: contents`, and paints the
+// domotion leaves out the children of `display: contents`, takes two
+// screenshots for each element that could have a scrollbar, and paints the
 // shadow of a box with no background under the box too
 const CAPTURE_STYLES = `
     #searchControl .batch-ops > .actions { display: flex; }
+    * { scrollbar-width: none !important; }
     #content, #explorer { box-shadow: none; }
 `
 // domotion draws no ::before or ::after that has a mask or a clip path, or
@@ -52,6 +57,10 @@ const DRAWN_BY_PSEUDO_ELEMENTS =
 // domotion draws no hole in a shadow that spreads around a box, so a child with
 // an outline of the same width takes its place
 const DIMMED_AROUND = "#cropRect"
+
+// domotion takes five screenshots for each ::before or ::after of an element
+// that is not rendered
+const UNRENDERED = "data-figure-unrendered"
 
 // A canvas is captured as a PNG, many times the size of the photo it shows
 const RASTER_MAX_LENGTH = 100_000
@@ -113,10 +122,20 @@ export async function openStage(browser, { setUp, ...options }) {
         await setUp(page)
         await page.goto(address)
     }
+    await page.context().route(
+        (url) => url.pathname.startsWith(FONTS_PATH),
+        (route) =>
+            route.fulfill({
+                path: fontFile(
+                    ...path
+                        .basename(new URL(route.request().url()).pathname)
+                        .split("."),
+                ),
+                contentType: "font/woff2",
+            }),
+    )
     await page.addStyleTag({
-        content: [await fontStyles(), ACCOUNT_KEY_STYLES, UNDRAWN_STYLES].join(
-            "\n",
-        ),
+        content: [fontStyles(), ACCOUNT_KEY_STYLES, UNDRAWN_STYLES].join("\n"),
     })
     await page.evaluate(() => document.fonts.ready)
 
@@ -530,7 +549,7 @@ export class Stage {
 
     async #makeDrawable() {
         const added = await this.page.evaluateHandle(
-            ([styles, selector, dimmed]) => {
+            ([styles, selector, dimmed, unrendered]) => {
                 const style = document.createElement("style")
                 const standIns = []
 
@@ -571,23 +590,47 @@ export class Stage {
                         ? host.prepend(standIn)
                         : host.append(standIn),
                 )
-                style.textContent = `${styles} :is(${selector})::before, :is(${selector})::after { content: none !important; }`
+                for (const element of document.body.querySelectorAll("*")) {
+                    if (getComputedStyle(element).display === "none") {
+                        element.setAttribute(unrendered, "")
+                    }
+                }
+                const inUnrendered = ["", " *"]
+                    .flatMap((within) => [
+                        `[${unrendered}]${within}::before`,
+                        `[${unrendered}]${within}::after`,
+                    ])
+                    .join(", ")
+                style.textContent = `${styles} :is(${selector})::before, :is(${selector})::after, ${inUnrendered} { content: none !important; }`
                 document.head.append(style)
 
                 return [style, ...standIns.map(([, standIn]) => standIn)]
             },
-            [CAPTURE_STYLES, DRAWN_BY_PSEUDO_ELEMENTS, DIMMED_AROUND],
+            [
+                CAPTURE_STYLES,
+                DRAWN_BY_PSEUDO_ELEMENTS,
+                DIMMED_AROUND,
+                UNRENDERED,
+            ],
         )
 
         return () =>
-            added.evaluate((elements, dimmed) => {
-                elements.forEach((element) => element.remove())
-                document
-                    .querySelectorAll(dimmed)
-                    .forEach((host) =>
-                        host.style.removeProperty("--crop-dim-shadow"),
-                    )
-            }, DIMMED_AROUND)
+            added.evaluate(
+                (elements, [dimmed, unrendered]) => {
+                    elements.forEach((element) => element.remove())
+                    document
+                        .querySelectorAll(dimmed)
+                        .forEach((host) =>
+                            host.style.removeProperty("--crop-dim-shadow"),
+                        )
+                    document
+                        .querySelectorAll(`[${unrendered}]`)
+                        .forEach((element) =>
+                            element.removeAttribute(unrendered),
+                        )
+                },
+                [DIMMED_AROUND, UNRENDERED],
+            )
     }
 
     #colors() {
@@ -711,13 +754,11 @@ function fontFile(name, weight) {
     )
 }
 
-async function fontStyles() {
-    const faces = await Promise.all(
-        FONTS.flatMap(({ family, package: name }) =>
-            FONT_WEIGHTS.map(async (weight) => {
-                const bytes = await readFile(fontFile(name, weight))
-                return `@font-face { font-family: "${family}"; font-weight: ${weight}; src: url("data:font/woff2;base64,${bytes.toString("base64")}") format("woff2"); }`
-            }),
+function fontStyles() {
+    const faces = FONTS.flatMap(({ family, package: name }) =>
+        FONT_WEIGHTS.map(
+            (weight) =>
+                `@font-face { font-family: "${family}"; font-weight: ${weight}; src: url("${FONTS_PATH}${name}.${weight}") format("woff2"); }`,
         ),
     )
     const tokens = FONTS.map(({ token, family }) => `${token}: "${family}";`)

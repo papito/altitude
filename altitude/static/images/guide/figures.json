@@ -10,6 +10,11 @@
         "width": 1240,
         "height": 480
     },
+    "front-page-demo": {
+        "description": "A photo in the Sophie’s Graduation folder is opened, three of its Fields are filled in, and it is cropped. Asset detail is then closed, and the photo is dragged onto The Family Cabin in Locations.",
+        "width": 1240,
+        "height": 900
+    },
     "image-detail": {
         "description": "Asset detail shows a photo of an artist at her canvas, with the Detail panel docked on the left. The pointer changes the Number of prints Field from 3 to 4 and saves it, and Asset detail stays open.",
         "width": 960,
