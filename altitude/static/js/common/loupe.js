@@ -10,7 +10,6 @@ const WHEEL_LINE_PX = WHEEL_STEP_PX / 3
 export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
     let level = validLevel(levels, readLevel())
     let pointer = null
-    let centered = null
     const wheelSteps = wheelStepper()
     const bindings = []
 
@@ -21,25 +20,20 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
 
     const hideAll = () => panes.forEach(({ lensEl }) => hideLens(lensEl))
 
-    const shownAt = () =>
-        pointer ??
-        (centered && isShown(centered.imageEl) ? centerOf(centered) : null)
-
     const place = () => {
-        const at = shownAt()
-        const spot = at && pixelUnder(at)
+        const spot = pointer && pixelUnder(pointer)
         if (!spot) {
             hideAll()
             return
         }
 
         const placement = measureLens(
-            at.pane,
+            pointer.pane,
             spot.pixel,
             effectiveLevel(levels, level, spot.fit * deviceRatio()),
         )
         for (const pane of panes) {
-            if (pane === at.pane) {
+            if (pane === pointer.pane) {
                 drawLens(pane.lensEl, placement)
             } else {
                 hideLens(pane.lensEl)
@@ -108,16 +102,8 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
 
     return {
         refresh: place,
-        toggleCentered(imageEl) {
-            centered = centered
-                ? null
-                : (panes.find((pane) => pane.imageEl === imageEl) ?? null)
-            place()
-            return centered !== null
-        },
         step(steps) {
-            const at = shownAt()
-            const spot = at && pixelUnder(at)
+            const spot = pointer && pixelUnder(pointer)
             if (!spot) {
                 return
             }
@@ -127,7 +113,6 @@ export function attachLoupe({ panes, levels, readLevel, saveLevel }) {
         detach() {
             bindings.splice(0).forEach((unbind) => unbind())
             pointer = null
-            centered = null
             for (const { lensEl } of panes) {
                 hideLens(lensEl)
                 lensEl.removeAttribute("style")
@@ -213,24 +198,6 @@ function paintedBox(imageEl) {
         left: rect.left + (rect.width - naturalWidth * fit) / 2,
         top: rect.top + (rect.height - naturalHeight * fit) / 2,
         fit,
-    }
-}
-
-function centerOf(pane) {
-    const { imageEl } = pane
-    return {
-        ...paintedCenter(paintedBox(imageEl), {
-            width: imageEl.naturalWidth,
-            height: imageEl.naturalHeight,
-        }),
-        pane,
-    }
-}
-
-export function paintedCenter({ left, top, fit }, naturalSize) {
-    return {
-        x: left + (naturalSize.width * fit) / 2,
-        y: top + (naturalSize.height * fit) / 2,
     }
 }
 

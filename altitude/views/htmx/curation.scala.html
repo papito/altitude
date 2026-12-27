@@ -22,7 +22,7 @@
 
 @isKeyList = @{
   offButtons.nonEmpty ||
-    List(Id.HISTOGRAM, Id.LOUPE, Id.LOUPE_UP, Id.LOUPE_DOWN, Id.RECYCLE_BUNDLE).exists(ShortcutHints.isLong)
+    List(Id.HISTOGRAM, Id.LOUPE_UP, Id.LOUPE_DOWN, Id.RECYCLE_BUNDLE).exists(ShortcutHints.isLong)
 }
 
 @hint(label: String, onQueue: Boolean = false, needsSet: Boolean = true)(keys: Html) = {
@@ -48,7 +48,7 @@
       </div>
       <div class="group">
         @hint("Histogram") {@ShortcutHints.html(Id.HISTOGRAM)}
-        @hint("Loupe and zoom") {@ShortcutHints.html(Id.LOUPE)@ShortcutHints.html(Id.LOUPE_UP)@ShortcutHints.html(Id.LOUPE_DOWN)}
+        @hint("Loupe zoom") {@ShortcutHints.html(Id.LOUPE_UP)@ShortcutHints.html(Id.LOUPE_DOWN)}
       </div>
       <div class="group">
         @hint("Recycle Bundle") {@ShortcutHints.html(Id.RECYCLE_BUNDLE)}

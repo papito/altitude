@@ -75,7 +75,6 @@ const CURATION_SHORTCUTS = [
     Shortcut.stackSet,
     Shortcut.recycleBundle,
     Shortcut.histogram,
-    Shortcut.loupe,
     Shortcut.loupeUp,
     Shortcut.loupeDown,
     Shortcut.curationUndo,
@@ -1832,7 +1831,6 @@ export function curation() {
                 [Shortcut.nextSequence]: () => this.moveNext(),
                 [Shortcut.previousSequence]: () => this.movePrevious(),
                 [Shortcut.curationUndo]: () => this.undo(),
-                [Shortcut.loupe]: () => this.toggleCenteredLoupe(),
             }
 
             const id = pressedShortcut(event, CURATION_SHORTCUTS)
@@ -1842,12 +1840,6 @@ export function curation() {
             } else if (Object.hasOwn(once, id) && !event.repeat) {
                 event.preventDefault()
                 once[id]()
-            }
-        },
-
-        toggleCenteredLoupe() {
-            if (this.showsSet) {
-                loupe?.toggleCentered(document.getElementById(FOCUSED_IMAGE_ID))
             }
         },
 
