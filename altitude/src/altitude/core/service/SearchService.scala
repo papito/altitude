@@ -524,6 +524,13 @@ class SearchService(val app: Altitude):
     logger.trace(s"Read the IDs of ${ids.size} matching assets in ${System.currentTimeMillis - started}ms")
     ids
 
+  def foreachInMask(query: SearchQuery)(f: (String, Option[String]) => Unit): Unit =
+    val started = System.currentTimeMillis
+    txManager.asReadOnly {
+      searchDao.foreachInMask(query)(f)
+    }
+    logger.trace(s"Read the mask of a search in ${System.currentTimeMillis - started}ms")
+
   def mapCells(query: SearchQuery, bbox: BoundingBox, zoom: Int): MapCells =
     val started = System.currentTimeMillis
     val result = txManager.asReadOnly {

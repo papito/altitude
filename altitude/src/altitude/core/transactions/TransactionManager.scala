@@ -175,6 +175,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     isOpen = true
     opened
 
+  def maxReadConnections: Int = pools._1.source.getMaximumPoolSize
+
   private def poolFor(readOnly: Boolean): TransactionManager.Pool = if readOnly then pools._1 else pools._2
 
   def withConnection[A](readOnly: Boolean)(f: Connection => A): A =

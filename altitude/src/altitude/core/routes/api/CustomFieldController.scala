@@ -5,6 +5,7 @@ import cask.Response
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.RequestContext
 import altitude.core.models.FieldChange
 import altitude.core.models.OfferedField
 import altitude.core.models.Permission
@@ -16,11 +17,14 @@ class CustomFieldController extends BaseController:
   private val prefix = "api/custom-field"
 
   @requireLogin()
-  @requirePermission(Permission.EditMetadata)
   @cask.get(f"/$prefix/r/:repoId/list")
-  def getFieldList(repoId: String, triaged: Option[Boolean] = None)(using request: Request): Response[String] =
-    val fields = App.altitude.service.customFieldValue.getOffered(countTriaged = triaged.contains(true))
-    jsonResponse(ujson.Arr.from(fields.map(toJson)))
+  def getFieldList(repoId: String, params: cask.QueryParams): Response[String] =
+    val scope = searchNamedIn(params, json = true) match
+      case Left(refusal) => return refusal
+      case Right(scope) => scope
+    val offered = App.altitude.service.customFieldValue.getOffered(Option.when(scope.description.isEmpty)(scope.query))
+    val listed = if RequestContext.holds(Permission.EditMetadata) then offered else offered.filter(_.values.nonEmpty)
+    jsonResponse(ujson.Arr.from(listed.map(toJson)))
 
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
@@ -51,7 +55,7 @@ class CustomFieldController extends BaseController:
             "id" -> value.id,
             "value" -> value.value.plain,
             "label" -> value.value.shown,
-            "numOfAssets" -> value.numOfAssets
+            "numOfAssets" -> value.numOfAssets.map(ujson.Num(_)).getOrElse(ujson.Null)
           )
       }
     )

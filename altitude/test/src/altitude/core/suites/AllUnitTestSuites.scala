@@ -4,6 +4,8 @@ import org.scalatest.Suites
 
 import altitude.core.unit.ApiValidatorTests
 import altitude.core.unit.AppStartTests
+import altitude.core.unit.AssetNumberSetTests
+import altitude.core.unit.AssetNumbersTests
 import altitude.core.unit.BackupScheduleTests
 import altitude.core.unit.BaseControllerTests
 import altitude.core.unit.BatchConfirmDialogTests
@@ -121,6 +123,8 @@ abstract class AllUnitTestSuites
     new NaturalOrderTests,
     new NameKeyTests,
     new FieldValueTests,
+    new AssetNumbersTests,
+    new AssetNumberSetTests,
     new ExportNamesTests,
     new ExifCopyTests,
     new PermissionsTests,

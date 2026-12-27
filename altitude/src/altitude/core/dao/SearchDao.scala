@@ -38,6 +38,8 @@ trait SearchDao:
 
   def matchingIds(query: SearchQuery): Set[String]
 
+  def foreachInMask(query: SearchQuery)(f: (String, Option[String]) => Unit): Unit
+
   def countByFolder(counted: CountedAssets): Map[String, Int]
 
   def foldersHolding(folders: Seq[(String, Set[String])], counted: CountedAssets): Set[String]

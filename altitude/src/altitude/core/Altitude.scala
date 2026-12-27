@@ -49,6 +49,7 @@ import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
 import altitude.core.service.FaceScanService
+import altitude.core.service.FieldValueIndex
 import altitude.core.service.FolderService
 import altitude.core.service.GeocoderService
 import altitude.core.service.ImportPipelineService
@@ -267,7 +268,9 @@ class Altitude(
 
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
-    val customField: CustomFieldService = CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search)
+    val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
+    val customField: CustomFieldService =
+      CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
     val customFieldValue: CustomFieldValueService =
       CustomFieldValueService(
@@ -278,7 +281,8 @@ class Altitude(
         DAO.customField,
         DAO.customFieldValue,
         search,
-        librarySearch)
+        librarySearch,
+        fieldValueIndex)
     val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
     val triage: TriageService =
       TriageService(txManager, settings, DAO.asset, search, librarySearch, asset, sequence, folder, location, stats, repository)

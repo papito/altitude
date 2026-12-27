@@ -250,9 +250,10 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Browse's pages by either date, its count and the folder counts, and Triage's count, read their index alone, as without a
-     * Stack. A page of a Person looks the primary of a hidden asset up by its key, which nothing in the plan does with the hidden
-     * assets shown: it must not search the Person a second time. The hidden assets of a whole search are read from `asset_stack`.
+     * Browse's pages by either date, its count, its mask and the folder counts, and Triage's count, read their index alone, as
+     * without a Stack. A page of a Person looks the primary of a hidden asset up by its key, which nothing in the plan does with
+     * the hidden assets shown: it must not search the Person a second time. The hidden assets of a whole search are read from
+     * `asset_stack`.
      */
     val template = insertTaken(1)
     testContext.insertAsset(testContext.makeAsset(isTriaged = true))
@@ -276,13 +277,14 @@ import altitude.core.util.TriageSubset
         "UPDATE asset SET stack_primary_id = (SELECT MIN(id) FROM asset WHERE id LIKE '%0') WHERE id LIKE '%5' AND id NOT LIKE '%-%'")
     }
 
-    val (byImport, byDay, count, triage, ofPerson, unfolded, hidden) = atScale(seed()) {
+    val (byImport, byDay, count, mask, triage, ofPerson, unfolded, hidden) = atScale(seed()) {
       (
         indexOnlyPlanOf(SearchQueries.flat(searchDialect, browse, repositoryId), "asset"),
         indexOnlyPlanOf(
           SearchQueries.grouped(searchDialect, browse.copy(grouping = Some(SearchGrouping(GroupBy.DateTaken))), repositoryId),
           "asset"),
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse, repositoryId), "asset"),
+        indexOnlyPlanOf(SearchQueries.mask(searchDialect, browse, repositoryId), "asset"),
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse.copy(params = SearchQuery.TRIAGE_VIEW), repositoryId), "asset"),
         planOf(SearchQueries.flat(searchDialect, ofThePerson, repositoryId)),
         planOf(SearchQueries.flat(searchDialect, ofThePerson.copy(showsHidden = true), repositoryId)),
@@ -297,6 +299,7 @@ import altitude.core.util.TriageSubset
         byImport -> "asset_search_created",
         byDay -> "asset_search_date_taken",
         count -> "asset_search_",
+        mask -> "asset_search_",
         triage -> "asset_triage_")
     ) withClue(plan) {
       alone(if (index.endsWith("_")) s"$index\\w+" else index).r.findFirstIn(plan) should not be None

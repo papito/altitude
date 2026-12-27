@@ -163,6 +163,21 @@ object SearchQueries:
   def allIds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(engine, query, repositoryId, Nil, matchingIds(engine, matching(engine, query, repositoryId), None))
 
+  def mask(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    import engine.dialect.*
+
+    def foundPrimaryOf(asset: AssetRow[Expr]): Expr[Option[String]] =
+      if !query.foldsStacks then Expr[Option[String]](implicit ctx => sql"NULL")
+      else if !query.canSplitStacks then asset.stackPrimaryId
+      else
+        val isFound = findsPrimaryOf(engine, query.ofPrimaries, repositoryId, asset)
+        Expr[Option[String]] {
+          implicit ctx => sql"CASE WHEN ${asset.stackPrimaryId} IS NOT NULL AND $isFound THEN ${asset.stackPrimaryId} END"
+        }
+
+    val rows = unfolded(engine, query, repositoryId).map(asset => (asset.id, foundPrimaryOf(asset)))
+    statement(engine, query, repositoryId, Nil, Db.render(rows, engine.dialect).withCompleteQuery(false))
+
   def todoCounts(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     import engine.dialect.*
 

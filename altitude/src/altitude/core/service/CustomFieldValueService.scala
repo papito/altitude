@@ -1,5 +1,7 @@
 package altitude.core.service
 
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -7,6 +9,7 @@ import altitude.core.Api
 import altitude.core.Const
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
+import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
@@ -37,6 +40,8 @@ import altitude.core.util.SearchQuery
 
 object CustomFieldValueService:
 
+  private val COUNT_TURN_LIMIT_MS = 5000L
+
   private case class Ready(field: CustomField, action: Action, values: Seq[HeldValue])
 
   private case class Written(ready: Ready, changed: Set[String], replaced: Set[String], former: Option[List[CustomFieldValue]])
@@ -49,12 +54,15 @@ class CustomFieldValueService(
     customFieldDao: CustomFieldDao,
     valueDao: CustomFieldValueDao,
     searchService: SearchService,
-    librarySearch: LibrarySearchService):
+    librarySearch: LibrarySearchService,
+    fieldValueIndex: FieldValueIndex):
   import CustomFieldValueService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private val MAX_PRESET_BUTTONS = 5
+
+  private[core] val countTurns = Semaphore(Math.ceilDiv(txManager.maxReadConnections, 3), true)
 
   def getValues(assetIds: Set[String]): Map[String, List[FieldValues]] =
     txManager.asReadOnly {
@@ -130,14 +138,34 @@ class CustomFieldValueService(
   def changeMatching(query: SearchQuery, description: Option[String], changes: Seq[FieldChange]): ValuesChanged =
     librarySearch.onMatching("Edit fields", query, description)(change(_, changes))
 
-  def getOffered(countTriaged: Boolean): List[OfferedField] =
-    txManager.asReadOnly {
-      val counts = valueDao.countShown(countTriaged)
-      withSearchableValues(customFieldDao.getAll).map {
-        (field, values) =>
-          OfferedField(field, values.map((id, value) => OfferedValue(id, value, counts.getOrElse((field.persistedId, id), 0))))
-      }
+  def getOffered(countedIn: Option[SearchQuery]): List[OfferedField] =
+    val offered = txManager.asReadOnly(withSearchableValues(customFieldDao.getAll))
+    val searchable = offered.collect { case (field, values) if values.nonEmpty => field.persistedId }.toSet
+    val counts = countedIn.flatMap {
+      query =>
+        try Some(countByValue(query, searchable))
+        catch case _: QueryTimeoutException => None
     }
+    offered.map {
+      (field, values) =>
+        OfferedField(field, values.map((id, value) => OfferedValue(id, value, counts.map(_(field.persistedId).getOrElse(id, 0)))))
+    }
+
+  /** Also throws a `QueryTimeoutException` if too many requests are already counting */
+  def countByValue(query: SearchQuery, fieldIds: Set[String]): Map[String, Map[String, Int]] =
+    if !countTurns.tryAcquire(COUNT_TURN_LIMIT_MS, TimeUnit.MILLISECONDS) then
+      throw QueryTimeoutException("Too many requests are already counting the values of Custom fields")
+    try
+      val loaded = fieldValueIndex.load(fieldIds)
+      txManager.asReadOnly {
+        val resolved = searchService.withResolvedScope(query)
+        fieldIds.groupBy(query.fieldValues - _).flatMap {
+          (picksInForce, ids) =>
+            val mask = loaded.mask(searchService.foreachInMask(resolved.copy(fieldValues = picksInForce)))
+            ids.map(id => id -> mask.count(id))
+        }
+      }
+    finally countTurns.release()
 
   def getPicked(picks: Map[String, Set[String]]): List[PickedValue] =
     if picks.isEmpty then return Nil
@@ -354,5 +382,7 @@ class CustomFieldValueService(
 
     assetDao.stampUpdated(assetIds)
     searchService.indexAssets(changed.filter(_._1.isInSearchDocuments).flatMap(_._2).toSet)
-    val fieldIds = changed.map(_._1.persistedId).distinct.mkString(", ")
-    txManager.afterCommit(logger.info(s"Changed the values of ${assetIds.size} asset(s) in Custom fields [$fieldIds]"))
+    val fieldIds = changed.filter(_._2.nonEmpty).map(_._1.persistedId).toSet
+    fieldValueIndex.invalidateAfterCommit(fieldIds)
+    txManager.afterCommit(
+      logger.info(s"Changed the values of ${assetIds.size} asset(s) in Custom fields [${fieldIds.mkString(", ")}]"))

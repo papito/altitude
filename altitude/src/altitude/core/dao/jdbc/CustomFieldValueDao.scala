@@ -8,8 +8,10 @@ import scala.collection.mutable
 
 import altitude.core.FieldConst
 import altitude.core.RequestContext
+import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.tables.CustomFieldValueRow
 import altitude.core.models.CustomField
+import altitude.core.models.CustomFieldType
 import altitude.core.models.CustomFieldValue
 import altitude.core.models.FieldTally
 import altitude.core.models.FieldValue
@@ -105,26 +107,25 @@ abstract class CustomFieldValueDao(override val config: Config)
         fieldId -> FieldTally(getIntField(rec("assets")), getIntField(rec("different")), ofField)
     }.toMap
 
-  override def countShown(countTriaged: Boolean): Map[(String, String), Int] =
-    val A = FieldConst.Asset
-    def isSame(column: String) = s"beside.$column IS NOT DISTINCT FROM given.$column"
+  override def foreachSearchable(fieldId: String)(f: (String, String) => Unit): Unit =
+    import dialect.*
+
+    val P = FieldConst.CustomFieldPreset
     val sql = s"""
-      SELECT given.${V.FIELD_ID}, given.${V.PRESET_ID}, given.${V.VALUE_BOOLEAN}, COUNT(*) AS assets
-        FROM $tableName given
-             JOIN asset ON asset.${FieldConst.ID} = given.${V.ASSET_ID}
-             LEFT JOIN $tableName beside ON beside.${V.ASSET_ID} = asset.${A.STACK_PRIMARY_ID}
-                   AND beside.${V.FIELD_ID} = given.${V.FIELD_ID} AND ${isSame(V.PRESET_ID)} AND ${isSame(V.VALUE_BOOLEAN)}
-       WHERE given.${FieldConst.REPO_ID} = ? AND (given.${V.PRESET_ID} IS NOT NULL OR given.${V.VALUE_BOOLEAN} IS NOT NULL)
-         AND asset.${A.IS_RECYCLED} = FALSE AND asset.${A.IS_PURGED} = FALSE
-         ${if countTriaged then "" else s"AND asset.${A.IS_TRIAGED} = FALSE"}
-         AND beside.${V.ASSET_ID} IS NULL
-    GROUP BY given.${V.FIELD_ID}, given.${V.PRESET_ID}, given.${V.VALUE_BOOLEAN}
+      SELECT given.${V.PRESET_ID}, given.${V.ASSET_ID}
+        FROM custom_field_preset preset
+             JOIN $tableName given ON given.${V.PRESET_ID} = preset.${FieldConst.ID}
+                  AND given.${V.FIELD_ID} = preset.${P.FIELD_ID}
+       WHERE preset.${FieldConst.REPO_ID} = ? AND preset.${P.FIELD_ID} = ?
+   UNION ALL
+      SELECT given.${V.VALUE_KEY}, given.${V.ASSET_ID}
+        FROM custom_field field
+             JOIN $tableName given ON given.${V.FIELD_ID} = field.${FieldConst.ID}
+       WHERE field.${FieldConst.REPO_ID} = ? AND field.${FieldConst.ID} = ?
+         AND field.${FieldConst.CustomField.FIELD_TYPE} = '${CustomFieldType.Boolean.dbValue}'
     """
-    manyBySqlQuery(sql, List(repositoryId)).map {
-      rec =>
-        val value = Option(rec(V.PRESET_ID)).map(_.toString).getOrElse(getBooleanField(rec(V.VALUE_BOOLEAN)).toString)
-        (rec(V.FIELD_ID).toString, value) -> getIntField(rec("assets"))
-    }.toMap
+    val values = List(repositoryId, fieldId, repositoryId, fieldId)
+    Db.read(dialect)(_.streamRaw[(String, String)](sql, values, BaseDao.ID_PAIRS_FETCH_SIZE).foreach(f.tupled))
 
   override def getAssetIds(fieldId: String, presetIds: Option[Set[String]]): Set[String] =
     if presetIds.exists(_.isEmpty) then return Set.empty
