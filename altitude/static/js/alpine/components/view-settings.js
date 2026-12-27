@@ -2,6 +2,7 @@ import { Alpine } from "../../lib/alpine.esm.min.js"
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
 import { reloadLocationRows } from "../../search-results/location-rows.js"
+import { leaveSelection } from "../../search-results/leave-selection.js"
 import {
     LOCATION_FIELD,
     TRIAGE_TODOS_FIELD,
@@ -43,9 +44,8 @@ export function viewSettings() {
         },
 
         toggleTriaged() {
-            runSearch({
-                params: { triaged: String(!this.showsTriaged()) },
-            })
+            const params = { triaged: String(!this.showsTriaged()) }
+            leaveSelection(() => runSearch({ params }))
         },
     }
 }

@@ -228,7 +228,9 @@ the **all state** (`isAll`): everything the results hold, in the grid or not, bu
 - **Code that puts cells into a grid has the store paint them** (`paintCells`), as the server renders every cell
   unpainted. Code that adds or removes cells calls `noteGridChange()`, by which the group headers count again.
 - Leave the thumbnail box in place when you change anything else of a loaded cell, or its paint is lost.
-- Every results fragment that lands clears the Selection, that of the map's crowded-pin panel too.
+- Every results fragment that lands clears the Selection, that of the map's crowded-pin panel too. So a search that the
+  user starts goes through `leaveSelection` (`js/search-results/leave-selection.js`), which asks first. One that a script
+  starts, such as `searchAgain()`, does not.
 - An action unpicks the assets it took, shown in the grid or not. What was picked while it ran stays, and so do the
   assets that the answer names as left where they were.
 - A modifier counts as Ctrl or Cmd on every platform, since a Mac's browser turns Ctrl+click into its context menu.
