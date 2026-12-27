@@ -39,6 +39,7 @@ import altitude.core.routes.web.ProgressController
 import altitude.core.routes.web.SessionController
 import altitude.core.routes.web.SettingsController
 import altitude.core.routes.web.SetupController
+import altitude.core.routes.web.SqlDebugController
 import altitude.core.routes.web.StaticController
 import altitude.core.routes.web.StyleGuideController
 import altitude.core.routes.web.UsersController
@@ -120,6 +121,8 @@ object App extends ServerApp:
     val instance = newInstance(config, objectStores)
 
     onStop(instance.actorSystem)(instance.cleanup())
+
+    if Environment.isDev then instance.service.sqlDebug.start()
 
     instance.setIsInitializedState()
 
@@ -275,8 +278,8 @@ object App extends ServerApp:
 
   private def devRoutes: Seq[cask.Routes] =
     if Environment.isDev then
-      logger.info("Style guide enabled at /style-guide/r/<repoId>")
-      Seq(new StyleGuideController)
+      logger.info("Style guide enabled at /style-guide/r/<repoId>, SQL Debug at /sql-debug/r/<repoId>")
+      Seq(new StyleGuideController, new SqlDebugController)
     else Seq.empty
 
   private def importRoutes: Seq[cask.Routes] =

@@ -120,8 +120,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
         val id = account.persistedId
         val session = txManager.withTransaction {
           val isAsChecked = dao.lockWithPasswordHash(id).exists {
-            (locked, hash) =>
-              locked.isActive && (hash == checkedHash || PasswordHash.matches(password, hash))
+            (locked, hash) => locked.isActive && (hash == checkedHash || PasswordHash.matches(password, hash))
           }
           Option.when(isAsChecked) {
             dao.recordLogin(id)

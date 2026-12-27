@@ -2,7 +2,6 @@ package altitude.core.unit
 
 import altitude.test.TestFocus
 import java.time.LocalDateTime
-import java.time.LocalTime
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.when
 import org.scalatest.DoNotDiscover
@@ -10,6 +9,7 @@ import org.scalatest.OptionValues
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
+import altitude.core.models.SqlDebugEntry
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.SqlExplainer.Frame
 
@@ -183,58 +183,46 @@ import altitude.core.transactions.SqlExplainer.Frame
     stack(5).toString shouldBe "FolderService.scala:91 (getTree)"
   }
 
-  test("The explanation formats the header, origin, dedented SQL, runnable form, and plan as one block") {
+  test("An entry has the statement without its indentation, and a runnable form only where values are bound") {
 
     /**
      * Setup:
      *
-     * A read statement indented as it is in the source, with one bound value, its origin and caller, and a two-line plan.
+     * A read statement indented as it is in the source, with one bound value, its origin and caller, and a plan; then a statement
+     * with no bound value from outside a DAO.
      *
      * Assertions:
      *
-     * The entry is laid out exactly, the statement stripped of its common indentation and surrounding blank lines.
+     * The statement and its runnable form lose their common indentation and surrounding blank lines. The origin and the caller
+     * each give the file, line and method.
      *
      * Edge cases:
      *
-     * A statement with no bound values has no runnable form, which would repeat it, and one outside a DAO has no caller line.
+     * A statement with no bound values has no runnable form, which would repeat it, and one outside a DAO has no caller.
      */
-    val sql = "\n      SELECT id FROM asset\n       WHERE repository_id = ?\n    "
+    val time = LocalDateTime.of(2026, 3, 9, 14, 2, 31)
     val origin = Frame("altitude.core.dao.jdbc.SearchDao", "SearchDao.scala", 275, "countByFolder")
     val caller = Frame("altitude.core.service.FolderService", "FolderService.scala", 91, "getTree")
 
     SqlExplainer.entry(
       number = 12,
-      time = LocalTime.of(14, 2, 31, 482000000),
+      explainedAt = time,
       origin = Some(origin),
       caller = Some(caller),
-      sql = sql,
+      sql = "\n      SELECT id FROM asset\n       WHERE repository_id = ?\n    ",
       values = Map(1 -> "a3f1"),
-      plan = "Seq Scan on asset\nPlanning Time: 0.12 ms"
-    ) shouldBe
-      s"""${"=" * 80}
-         |#12  READ  14:02:31.482
-         |Origin:      SearchDao.scala:275 (countByFolder)
-         |Called from: FolderService.scala:91 (getTree)
-         |${"-" * 80}
-         |SELECT id FROM asset
-         | WHERE repository_id = ?
-         |
-         |Runnable:
-         |SELECT id FROM asset
-         | WHERE repository_id = 'a3f1'
-         |${"-" * 80}
-         |Seq Scan on asset
-         |Planning Time: 0.12 ms
-         |""".stripMargin
+      plan = "Seq Scan on asset"
+    ) shouldBe SqlDebugEntry(
+      number = 12,
+      explainedAt = time,
+      origin = Some("SearchDao.scala:275 (countByFolder)"),
+      caller = Some("FolderService.scala:91 (getTree)"),
+      statement = "SELECT id FROM asset\n WHERE repository_id = ?",
+      runnable = Some("SELECT id FROM asset\n WHERE repository_id = 'a3f1'"),
+      plan = "Seq Scan on asset"
+    )
 
-    SqlExplainer.entry(3, LocalTime.of(1, 2, 3), Some(caller), None, "DELETE FROM asset", Map.empty, "DELETE") shouldBe
-      s"""${"=" * 80}
-         |#3  WRITE  01:02:03.000
-         |Origin:      FolderService.scala:91 (getTree)
-         |${"-" * 80}
-         |DELETE FROM asset
-         |${"-" * 80}
-         |DELETE
-         |""".stripMargin
+    SqlExplainer.entry(3, time, Some(caller), None, "DELETE FROM asset", Map.empty, "DELETE") shouldBe
+      SqlDebugEntry(3, time, Some("FolderService.scala:91 (getTree)"), None, "DELETE FROM asset", None, "DELETE")
   }
 }

@@ -13,6 +13,7 @@ object Daos:
 trait Daos:
   val systemMetadata: jdbc.SystemMetadataDao
   val migrationStep: MigrationStepDao
+  val sqlDebug: SqlDebugDao
   val backup: BackupDao
   val user: UserDao
   val repository: RepositoryDao

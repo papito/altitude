@@ -944,10 +944,7 @@ object SearchQueries:
   private[search] def assetColumn(relation: Select[AssetRow[Expr], AssetRow[Sc]], name: String): Expr[?] =
     Select.toSimpleFrom(relation).from match
       case Seq(asset: TableRef) =>
-        Expr[Any] {
-          implicit ctx =>
-            SqlStr.raw(ctx.fromNaming.get(asset).filter(_.nonEmpty).fold(name)(table => s"$table.$name"))
-        }
+        Expr[Any](implicit ctx => SqlStr.raw(ctx.fromNaming.get(asset).filter(_.nonEmpty).fold(name)(table => s"$table.$name")))
       case other => throw IllegalStateException(s"A search reads the asset table alone, not $other")
 
   private[search] def embedded(relation: Select[AssetRow[Expr], AssetRow[Sc]]): Select[AssetRow[Expr], AssetRow[Sc]] =

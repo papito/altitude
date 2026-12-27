@@ -19,6 +19,7 @@ import altitude.core.MigrationStopped
 import altitude.core.RequestContext
 import altitude.core.dao.Daos
 import altitude.core.dao.MigrationStepDao
+import altitude.core.dao.SqlDebugDao
 import altitude.core.dao.SystemMetadataDao
 import altitude.core.models.MigrationState
 import altitude.core.models.MigrationStatus
@@ -327,13 +328,15 @@ object MigrationService:
     // sqlite-jdbc reports a missing table as a plain SQLITE_ERROR, so only the message tells it apart
     ex.getSQLState == "42P01" || Option(ex.getMessage).exists(_.contains("no such table"))
 
-  // An extension can have relations of its own in the schema, such as the views of pg_stat_statements
+  // An extension can have relations of its own in the schema, such as the views of pg_stat_statements. No `all.sql` creates the
+  // SQL explain log's table, so a Backup that held it could not be restored.
   val IS_OURS: String =
-    """c.relnamespace = quote_ident(current_schema())::regnamespace AND NOT EXISTS (
+    s"""c.relnamespace = quote_ident(current_schema())::regnamespace AND c.relname <> '${SqlDebugDao.TABLE}' AND NOT EXISTS (
           SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')"""
 
   // sqlite-vector creates its table in every database that it is loaded into
-  val IS_OURS_ON_SQLITE: String = """name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name <> '_sqliteai_vector'"""
+  val IS_OURS_ON_SQLITE: String =
+    raw"""name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name NOT IN ('_sqliteai_vector', '${SqlDebugDao.TABLE}')"""
 
   private def firstColumn(conn: Connection, sql: String): List[String] =
     TransactionManager.rowsOf(conn, sql)(row => Option(row.getString(1))).flatten
