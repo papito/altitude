@@ -227,8 +227,11 @@ object Const:
     val USERS = "users"
     val CUSTOM_FIELDS = "custom-fields"
     val STYLE_GUIDE = "style-guide"
+    val SQL_DEBUG = "sql-debug"
 
     val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, CUSTOM_FIELDS, BACKUP, PREFERENCES)
+
+    val DEV_PAGES: Set[String] = Set(STYLE_GUIDE, SQL_DEBUG)
 
   object LogContext:
     val REQUEST_ID = "REQUEST_ID"

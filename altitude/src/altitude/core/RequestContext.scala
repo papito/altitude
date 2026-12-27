@@ -35,6 +35,7 @@ object RequestContext:
   val sessionExpiresAt: RequestVariable[Option[Instant]] = new RequestVariable(None)
   val shortcutKeys: RequestVariable[Option[ShortcutKeys]] = new RequestVariable(None)
   val readQueryCount: RequestVariable[Int] = new RequestVariable(0)
+  val isForSqlDebug: RequestVariable[Boolean] = new RequestVariable(false)
 
   def getConn: Connection = conn.value.getOrElse(throw RuntimeException("No connection in context"))
   def getAccount: User = account.value.getOrElse(throw RuntimeException("No account in context"))
@@ -68,3 +69,4 @@ object RequestContext:
     sessionExpiresAt.value = None
     readQueryCount.value = 0
     shortcutKeys.value = None
+    isForSqlDebug.value = false

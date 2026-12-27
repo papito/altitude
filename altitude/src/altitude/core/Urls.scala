@@ -48,8 +48,12 @@ object Urls:
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val customFields: InLibrary = InLibrary("/custom-fields/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
+    val sqlDebug: InLibrary = InLibrary("/sql-debug/r/:repoId")
 
     def results(params: (String, String)*): String = withQuery(library(), params*)
+
+  object SqlDebug:
+    val clear: InLibrary = InLibrary("/sql-debug/r/:repoId/clear")
 
   object Session:
     val login: Fixed = Fixed("/login")
