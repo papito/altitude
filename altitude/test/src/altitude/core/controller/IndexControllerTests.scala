@@ -217,9 +217,9 @@ import altitude.core.models.Storage
      *
      * Assertions:
      *
-     * The results and the footer hold a copy of the Batch ops each, with an Actions menu whose trigger names the panel beside it, by an
-     * ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to an album, an add to a Location, a
-     * Stack and an Unstack, in that order. No ID appears twice in the main page, in the results or across both.
+     * The results and the footer hold a copy of the Batch ops each, with an Actions menu whose trigger names the panel beside it,
+     * by an ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to an album, an add to a
+     * Location, a Stack and an Unstack, in that order. No ID appears twice in the main page, in the results or across both.
      *
      * Edge cases:
      *

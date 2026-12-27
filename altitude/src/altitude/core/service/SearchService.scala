@@ -180,7 +180,12 @@ class SearchService(val app: Altitude):
       offered(names, typed)(person => List(person.name))().map(person => listed(person.id))
     }
 
-  def filterNames(folderId: Option[String], personIds: List[String], locationIds: List[String]): SearchFilterNames =
+  def filterNames(
+      folderId: Option[String],
+      personIds: List[String],
+      locationIds: List[String],
+      fieldValues: Map[String, Set[String]] = Map.empty,
+      albumId: Option[String] = None): SearchFilterNames =
     txManager.asReadOnly {
       val folders = app.service.folder
       val folderPath = folderId.filterNot(folders.isRootFolder).map(folders.getPath).filter(_.lastOption.exists(!_.isRecycled))
@@ -191,11 +196,14 @@ class SearchService(val app: Altitude):
       val found = SearchFilterNames(
         folder = folderPath.map(path => NamedPath(path.last.persistedId, path.map(_.name), path.last.externalFolderId)),
         people = personIds.flatMap(people.get),
-        locations = locationIds.flatMap(locations.get).map(_.namedPath)
+        locations = locationIds.flatMap(locations.get).map(_.namedPath),
+        fieldValues = app.service.customFieldValue.getPicked(fieldValues),
+        album = app.service.album.getAlbumsByIds(albumId.toSet).headOption
       )
       logger.debug(
         s"Search filters named: ${found.folder.size} of ${folderId.size} folders, ${found.people.size} of " +
-          s"${personIds.size} people and ${found.locations.size} of ${locationIds.size} Locations")
+          s"${personIds.size} people, ${found.locations.size} of ${locationIds.size} Locations, ${found.fieldValues.size} of " +
+          s"${fieldValues.values.map(_.size).sum} Field values and ${found.album.size} of ${albumId.size} albums")
       found
     }
 

@@ -22,6 +22,7 @@ import altitude.core.dao.sql.DynamicFilter
 import altitude.core.dao.sql.tables.AlbumAssetRow
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
+import altitude.core.dao.sql.tables.CustomFieldRow
 import altitude.core.dao.sql.tables.CustomFieldValueRow
 import altitude.core.dao.sql.tables.FaceRow
 import altitude.core.dao.sql.tables.LocationAssetRow
@@ -30,6 +31,8 @@ import altitude.core.dao.sql.tables.PersonRow
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
 import altitude.core.models.CountedAssets
+import altitude.core.models.CustomFieldType
+import altitude.core.models.FieldValue
 import altitude.core.models.LocationKind
 import altitude.core.models.SceneModel
 import altitude.core.util.BoundingBox
@@ -88,6 +91,7 @@ object SearchQueries:
       .filterIf(query.personIds.nonEmpty)(asset => peopleFilter(engine, asset, query.personIds, query.peopleMatch))
       .filterIf(query.albumIds.nonEmpty)(asset => albumFilter(engine, asset, query.albumIds))
       .filterIf(query.locationIds.nonEmpty)(asset => locationFilter(engine, asset, query.locationIds))
+      .filterIf(query.fieldValues.nonEmpty)(asset => fieldValuesFilter(engine, asset, repositoryId, query.fieldValues))
       .filterIf(query.subset.isDefined)(asset => subsetFilter(engine, asset, repositoryId, query.subset.get))
       .filterIf(query.bbox.isDefined)(asset => bboxFilter(engine, asset, query, repositoryId, query.bbox.get))
       .filterIf(query.exceptIds.nonEmpty)(asset => !Columns.isInSet(asset.id, query.exceptIds, engine.dialect))
@@ -1212,6 +1216,45 @@ object SearchQueries:
       .filter(link => Columns.isInSet(link.locationId, locationIds, engine.dialect))
       .map(_.assetId)
       .contains(asset.id)
+
+  private def fieldValuesFilter(
+      engine: SearchDialect,
+      asset: AssetRow[Expr],
+      repositoryId: String,
+      fieldValues: Map[String, Set[String]]): Expr[Boolean] =
+    import engine.dialect.*
+
+    fieldValues.toList.sortBy(_._1).map((id, valueIds) => fieldFilter(engine, asset, repositoryId, id, valueIds)).reduce(_ && _)
+
+  private def fieldFilter(
+      engine: SearchDialect,
+      asset: AssetRow[Expr],
+      repositoryId: String,
+      fieldId: String,
+      valueIds: Set[String]): Expr[Boolean] =
+    import engine.dialect.*
+
+    def isHeld(isPicked: CustomFieldValueRow[Expr] => Expr[Boolean]): Expr[Boolean] =
+      CustomFieldValueRow.select.filter(isPicked).map(_.assetId).contains(asset.id)
+
+    val booleanField = CustomFieldRow.select
+      .filter {
+        field =>
+          (field.id `=` fieldId) && (field.repositoryId `=` repositoryId) &&
+          (field.fieldType `=` CustomFieldType.Boolean.dbValue)
+      }
+      .map(_.id)
+
+    val (yesNo, presetIds) = valueIds.partition(YES_NO_KEYS)
+    def isPreset = isHeld(held => (held.fieldId `=` fieldId) && Columns.isInSet(held.presetId, presetIds, engine.dialect))
+    // The keyword "true" has the same key as Yes, and telling them apart by value_boolean would read the table for each match
+    def isYesNo = isHeld(held => booleanField.contains(held.fieldId) && Columns.isInSet(held.valueKey, yesNo, engine.dialect))
+
+    if yesNo.isEmpty then isPreset
+    else if presetIds.isEmpty then isYesNo
+    else isPreset || isYesNo
+
+  private val YES_NO_KEYS: Set[String] = FieldValue.YES_NO.flatMap(_.key).toSet
 
   private def todoMask(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Int] =
     Expr[Int] {

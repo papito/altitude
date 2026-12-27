@@ -133,21 +133,23 @@ object SearchRequestParserTests {
     browse(fields.PERSON_ID -> s"${ids(10)},").value.personIds should have size 10
   }
 
-  test("Advanced search rejects an album or Triage subset combined with other filters") {
+  test("An album or Triage subset can be combined with Field values but not with several other filters") {
 
     /**
      * Setup:
      *
-     * Requests with an album or a Triage subset beside filters only the advanced search combines: a date range, several people or
-     * Locations, or two of the Search text, a folder, a person and a Location.
+     * Requests with an album or a Triage subset beside Field values of two Custom fields, and beside filters only the advanced
+     * search combines: a date range, several people or Locations, or two of the Search text, a folder, a person and a Location.
      *
      * Assertions:
      *
-     * Each is refused with a message naming the album and the subset.
+     * The Field values are taken, and add only themselves to the query of the album or the subset. The other filters are refused
+     * with a message naming the album and the subset, with Field values or without.
      *
      * Edge cases:
      *
-     * An album or a subset beside a single one of those filters is taken, and so are the combined filters alone.
+     * An album or a subset beside only one of those filters is accepted, with Field values too. So are the combined filters
+     * without an album or a subset.
      */
     val combined = List(
       List(fields.TAKEN_FROM -> "2024-06-01"),
@@ -158,8 +160,9 @@ object SearchRequestParserTests {
       List(fields.PERSON_ID -> "alice", fields.LOCATION_ID -> "lisbon")
     )
     val scopes = List(fields.ALBUM_ID -> "best", fields.SUBSET -> "noLocation")
+    val picks = fields.FIELD_VALUES -> "colour:red,colour:blue,country:france"
 
-    for (filters <- combined; scope <- scopes) withClue(s"$filters with $scope: ") {
+    for (filters <- combined ++ combined.map(_ :+ picks); scope <- scopes) withClue(s"$filters with $scope: ") {
       val refusal = browse((filters :+ scope)*).left.value
       refusal should include("album")
       refusal should include("subset")
@@ -168,7 +171,11 @@ object SearchRequestParserTests {
 
     val single =
       List(fields.QUERY_TEXT -> "beach", fields.FOLDER_ID -> "trips", fields.PERSON_ID -> "alice", fields.LOCATION_ID -> "lisbon")
-    for (filter <- single; scope <- scopes) withClue(s"$filter with $scope: ")(browse(filter, scope).isRight shouldBe true)
+    for (filters <- Nil :: single.map(List(_)); scope <- scopes) withClue(s"$filters with $scope: ") {
+      val withoutPicks = browse((filters :+ scope)*).value.query
+      browse((filters ++ List(scope, picks))*).value.query shouldBe
+        withoutPicks.copy(fieldValues = Map("colour" -> Set("red", "blue"), "country" -> Set("france")))
+    }
   }
 
   test("A search parameter accepts at most 10 IDs") {
@@ -193,6 +200,71 @@ object SearchRequestParserTests {
 
     browse(fields.PERSON_ID -> ids(11)).left.value should include("10 people")
     browse(fields.LOCATION_ID -> ids(11)).left.value should include("10 Locations")
+  }
+
+  test("Field value picks are read as the values picked in each Custom field") {
+
+    /**
+     * Setup:
+     *
+     * Requests with no pick, with two values of one field and one of another, and with a boolean field's Yes and No.
+     *
+     * Assertions:
+     *
+     * The built query has the picked values of each field, and none when there is no pick.
+     *
+     * Edge cases:
+     *
+     * A repeated pick counts once, and empty segments are ignored.
+     */
+    browse().value.query.fieldValues shouldBe empty
+
+    browse(fields.FIELD_VALUES -> "colour:red,country:france,colour:blue").value.query.fieldValues shouldBe
+      Map("colour" -> Set("red", "blue"), "country" -> Set("france"))
+    browse(fields.FIELD_VALUES -> "printed:true,printed:false").value.query.fieldValues shouldBe
+      Map("printed" -> Set("true", "false"))
+
+    browse(fields.FIELD_VALUES -> ",colour:red,,colour:red,").value.query.fieldValues shouldBe Map("colour" -> Set("red"))
+    browse(fields.FIELD_VALUES -> ",").value.query.fieldValues shouldBe empty
+  }
+
+  test("Malformed Field value picks are rejected") {
+
+    /**
+     * Setup:
+     *
+     * Requests with a pick that has no colon, two colons, no field or no value, alone and after a well-formed pick.
+     *
+     * Assertions:
+     *
+     * Each is refused with a message naming the parameter.
+     */
+    for (pick <- List("red", "colour:red:blue", ":red", "colour:", ":"); value <- List(pick, s"country:france,$pick"))
+      withClue(s"'$value': ") {
+        browse(fields.FIELD_VALUES -> value).left.value should include(fields.FIELD_VALUES)
+      }
+  }
+
+  test("A search accepts at most 50 Field values") {
+
+    /**
+     * Setup:
+     *
+     * Requests with 50 and 51 picks, spread over two fields.
+     *
+     * Assertions:
+     *
+     * Fifty picks are accepted; fifty-one are refused with a message that gives the limit.
+     *
+     * Edge cases:
+     *
+     * The limit counts distinct picks: fifty and a repeat are accepted.
+     */
+    def picks(count: Int): String = (1 to count).map(n => s"field-${n % 2}:value-$n").mkString(",")
+
+    browse(fields.FIELD_VALUES -> picks(50)).value.query.fieldValues.values.map(_.size).sum shouldBe 50
+    browse(fields.FIELD_VALUES -> s"${picks(50)},field-1:value-1").isRight shouldBe true
+    browse(fields.FIELD_VALUES -> picks(51)).left.value should include("50")
   }
 
   test("Multiple People match all by default and can be set to match any") {
@@ -285,12 +357,12 @@ object SearchRequestParserTests {
     imported should include(fields.IMPORTED_TO)
   }
 
-  test("Trash searches reject date ranges, multiple IDs, and Search text") {
+  test("Trash searches reject date ranges, multiple IDs, Field values, and Search text") {
 
     /**
      * Setup:
      *
-     * Requests of the trash, repository and triage views with a date range, two people or two Locations.
+     * Requests of the trash, repository and triage views with a date range, two people, two Locations or a Field value.
      *
      * Assertions:
      *
@@ -305,7 +377,8 @@ object SearchRequestParserTests {
       List(fields.TAKEN_TO -> "2024-06-30"),
       List(fields.IMPORTED_FROM -> "2024-06-01"),
       List(fields.PERSON_ID -> "alice,bob"),
-      List(fields.LOCATION_ID -> "lisbon,sintra")
+      List(fields.LOCATION_ID -> "lisbon,sintra"),
+      List(fields.FIELD_VALUES -> "colour:red")
     )
 
     for (params <- advanced) withClue(s"$params: ") {
@@ -384,6 +457,7 @@ object SearchRequestParserTests {
       List(fields.PERSON_ID -> "alice"),
       List(fields.PERSON_ID -> "bob,alice", fields.PEOPLE_MATCH -> "any"),
       List(fields.LOCATION_ID -> "sintra,lisbon"),
+      List(fields.FIELD_VALUES -> "colour:red"),
       List(fields.TAKEN_FROM -> "2024-06-01"),
       List(fields.TAKEN_TO -> "2024-06-30"),
       List(fields.IMPORTED_FROM -> "2025-01-08"),
@@ -402,6 +476,7 @@ object SearchRequestParserTests {
     all.query.personIds shouldBe Set("alice", "bob")
     all.query.peopleMatch shouldBe PeopleMatch.Any
     all.query.locationIds shouldBe Set("lisbon", "sintra")
+    all.query.fieldValues shouldBe Map("colour" -> Set("red"))
     all.query.takenRange shouldBe Some(DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30"))))
     all.query.importedRange shouldBe Some(DateRange(Some(LocalDate.parse("2025-01-08")), Some(LocalDate.parse("2025-01-09"))))
     all.query.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false)

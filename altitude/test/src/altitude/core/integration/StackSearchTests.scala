@@ -17,6 +17,7 @@ import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
 import altitude.core.models.BatchCounts
 import altitude.core.models.CountedAssets
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Folder
 import altitude.core.models.Person
 import altitude.core.util.DateRange
@@ -118,7 +119,7 @@ import altitude.core.util.TriageSubset
      * Setup:
      *
      * Two Stacks of two in Browse. In the first, the hidden asset alone has a Person, a name that a text finds, an album, a
-     * Location and a day. In the second, the primary has all of these too.
+     * Location, a Field value and a day. In the second, the primary has all of these too.
      *
      * Assertions:
      *
@@ -133,9 +134,11 @@ import altitude.core.util.TriageSubset
     val person = testApp.service.person.addPerson(Person())
     val album = testApp.service.album.add("Best")
     val location = testApp.service.location.addLocation("Beach", 38.7, -9.1)
+    val printed = testApp.service.customField.add("Printed", CustomFieldType.Boolean).persistedId
     def matching(): Asset = {
       val asset = insertTaken(20, name = "beach.jpg")
       testContext.addTestFace(person, asset, TestContext.unitVector(1)): Unit
+      testApp.service.customFieldValue.add(ids(asset), printed, Seq("true"))
       asset
     }
     val (plain, alone) = (insertTaken(1), matching())
@@ -155,6 +158,7 @@ import altitude.core.util.TriageSubset
         browse.copy(text = Some("beach")),
         browse.copy(albumIds = Set(album.persistedId)),
         browse.copy(locationIds = Set(location.persistedId)),
+        browse.copy(fieldValues = Map(printed -> Set("true"))),
         browse.copy(takenRange = onTheDay),
         browse.copy(importedRange = importedThen),
         browse.copy(personIds = Set(person.persistedId), text = Some("beach"), takenRange = onTheDay)

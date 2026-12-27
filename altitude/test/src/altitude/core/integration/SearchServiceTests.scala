@@ -120,6 +120,95 @@ import altitude.core.util.*
     matching(PeopleMatch.Any, alice, dave) shouldBe List(both, aliceOnly, allThree).sorted
   }
 
+  test("A search by Field values matches any of the values picked in a field, and must match in every picked field") {
+
+    /**
+     * Setup:
+     *
+     * The keyword fields Colour, which takes several values, and Country, both with Presets, the keyword field Note without them,
+     * and the boolean field Printed. Five assets: one red, from France and printed; one red and blue, from Spain and not printed;
+     * one blue and from France; one red with the note "true"; and one with no value. Another Library has a field Colour with a
+     * Preset of its own, and an asset that has it.
+     *
+     * Assertions:
+     *
+     * Each search finds the assets that have, in every field with picks, any of the values picked there. The page, its total, the
+     * exact count and the IDs of the whole search agree.
+     *
+     * Edge cases:
+     *
+     * An asset with two of the picked values is found once. An asset with no value in a boolean field is found by neither Yes nor
+     * No. A pick finds nothing if its value or its field does not exist, if its Preset belongs to another field or another
+     * Library, or if it names Yes in a field that is not boolean, even where an asset has the typed keyword "true". Such a pick
+     * takes nothing away from another pick in its field, but alone in its field it leaves no result. Once Presets are turned off,
+     * their old IDs find nothing.
+     */
+    val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = true, "red", "blue", "green")
+    val country = testContext.addFieldWithPresets("Country", CustomFieldType.Keyword, isMultiple = false, "France", "Spain")
+    val printed = fields.add("Printed", CustomFieldType.Boolean).persistedId
+    val note = fields.add("Note", CustomFieldType.Keyword).persistedId
+    def presetIds(fieldId: String): List[String] = testContext.getPresets(fieldId).map(_.persistedId)
+    val List(red, blue, green) = presetIds(colour)
+    val List(france, spain) = presetIds(country)
+
+    def assetOf(held: (String, String)*): String = {
+      val asset = insertNamed("one.jpg")
+      held.foreach((fieldId, text) => values.add(Set(asset), fieldId, Seq(text)))
+      asset
+    }
+    val redFrench = assetOf(colour -> "red", country -> "France", printed -> "true")
+    val bothSpanish = assetOf(colour -> "red", colour -> "blue", country -> "Spain", printed -> "false")
+    val blueFrench = assetOf(colour -> "blue", country -> "France")
+    val redAlone = assetOf(colour -> "red", note -> "true")
+    assetOf()
+
+    val home = RequestContext.getRepository
+    switchContextRepo(testContext.persistRepository())
+    val foreign = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = true, "red")
+    val foreignRed = presetIds(foreign).head
+    assetOf(foreign -> "red")
+    switchContextRepo(home)
+
+    def found(picks: (String, Set[String])*): Set[String] = {
+      val query = new SearchQuery(rpp = PAGE_SIZE, fieldValues = picks.toMap)
+      val result = search(query)
+      result.total shouldBe Some(result.records.size)
+      val ids = result.records.map(_.persistedId)
+      matching(query) shouldBe ids.toSet
+      ids.distinct shouldBe ids
+      ids.toSet
+    }
+
+    val unknown = Util.randomStr(36)
+    for (
+      (picks, expected) <- List(
+        List(colour -> Set(red)) -> Set(redFrench, bothSpanish, redAlone),
+        List(colour -> Set(red, blue)) -> Set(redFrench, bothSpanish, blueFrench, redAlone),
+        List(colour -> Set(green)) -> Set(),
+        List(colour -> Set(red), country -> Set(france)) -> Set(redFrench),
+        List(colour -> Set(red, blue), country -> Set(france, spain)) -> Set(redFrench, bothSpanish, blueFrench),
+        List(printed -> Set("true")) -> Set(redFrench),
+        List(printed -> Set("false")) -> Set(bothSpanish),
+        List(printed -> Set("true", "false")) -> Set(redFrench, bothSpanish),
+        List(colour -> Set(blue), country -> Set(spain), printed -> Set("false")) -> Set(bothSpanish),
+        List(colour -> Set(blue), printed -> Set("true")) -> Set(),
+        List(colour -> Set(blue, unknown)) -> Set(bothSpanish, blueFrench),
+        List(printed -> Set("true", unknown)) -> Set(redFrench),
+        List(colour -> Set(red), country -> Set(unknown)) -> Set(),
+        List(unknown -> Set(red)) -> Set(),
+        List(unknown -> Set("true")) -> Set(),
+        List(country -> Set(red)) -> Set(),
+        List(colour -> Set("true")) -> Set(),
+        List(note -> Set("true")) -> Set(),
+        List(foreign -> Set(foreignRed)) -> Set(),
+        List(colour -> Set(foreignRed)) -> Set()
+      )
+    ) withClue(s"$picks: ")(found(picks*) shouldBe expected)
+
+    testContext.saveField(colour)(_.copy(hasPresets = false, confirmedUnused = 1))
+    found(colour -> Set(red, blue)) shouldBe Set()
+  }
+
   test("A Date Taken range includes whole endpoint days, allows open ends and excludes undated assets") {
 
     /**
@@ -1325,6 +1414,71 @@ import altitude.core.util.*
       faceReads.size shouldBe 4
       faceReads.foreach(read => indexAlone.r.findFirstIn(read).isDefined shouldBe true)
       byPerson.r.findFirstIn(plan).isDefined shouldBe true
+    }
+  }
+
+  test("A search by Field values reads the values from indexes only", SkipCi) {
+
+    /**
+     * Setup:
+     *
+     * An asset and 5,000 copies of it in a Library with a boolean field and five fields of ten Presets. Each copy has one Preset
+     * of every field, and one in ten has Yes in the boolean field. The capped count of the default view is planned twice: with
+     * two Presets of one field and one of another, and with Yes.
+     *
+     * Assertions:
+     *
+     * No read of the values scans the table. The assets with a picked Preset are found in the index that leads with the Preset,
+     * and those with Yes in the index that leads with the field, without reading the table.
+     */
+    val template = testContext.persistAsset()
+    val fieldIds = (1 to 5).map {
+      field =>
+        val presets = (1 to 10).map(preset => s"preset $preset")
+        testContext.addFieldWithPresets(s"Field $field", CustomFieldType.Keyword, isMultiple = true, presets*)
+    }
+    val printed = fields.add("Printed", CustomFieldType.Boolean).persistedId
+    val repositoryId = RequestContext.getRepository.persistedId
+    val List(two, one) = fieldIds.take(2).map(testContext.getPresets(_).map(_.persistedId)).toList
+    def seed(): Unit = {
+      seedCopies(template.persistedId, copies = 5000, folders = 500)
+      update(
+        """INSERT INTO custom_field_value (repository_id, asset_id, field_id, preset_id)
+          |SELECT asset.repository_id, asset.id, preset.field_id, preset.id
+          |  FROM asset JOIN custom_field_preset preset ON preset.repository_id = asset.repository_id
+          |                                            AND CAST(preset.position AS CHAR(1)) = substr(asset.id, 36, 1)
+          | WHERE asset.repository_id = ? AND asset.id NOT LIKE '%-%'""".stripMargin,
+        repositoryId
+      )
+      update(
+        """INSERT INTO custom_field_value (repository_id, asset_id, field_id, value_boolean, value_key)
+          |SELECT repository_id, id, ?, TRUE, 'true'
+          |  FROM asset
+          | WHERE repository_id = ? AND id LIKE '%5' AND id NOT LIKE '%-%'""".stripMargin,
+        printed,
+        repositoryId
+      )
+    }
+
+    atScale(seed()) {
+      for (
+        (picks, index, key) <- List(
+          (Map(fieldIds(0) -> two.take(2).toSet, fieldIds(1) -> one.take(1).toSet), "custom_field_value_03", "preset_id"),
+          (Map(printed -> Set("true")), "custom_field_value_02", "field_id")
+        )
+      ) {
+        val query = new SearchQuery(params = browsingView, fieldValues = picks)
+        val plan = indexOnlyPlanOf(SearchQueries.cappedCount(searchDialect, query, repositoryId), "asset", "custom_field_value")
+        val ofValues = (if (isPostgres) " on custom_field_value " else raw"(SEARCH|SCAN) custom_field_value\d* ").r
+        val byIndex = if (isPostgres) "using custom_field_value_" else "INDEX custom_field_value_"
+        val byKey =
+          if (isPostgres) raw"Index Only Scan using $index on custom_field_value [^\n]*\n\s*Index Cond: \(+$key = "
+          else raw"USING COVERING INDEX $index \($key="
+        withClue(plan) {
+          plan.linesIterator.filter(ofValues.findFirstIn(_).isDefined).filterNot(_.contains(byIndex)).toList shouldBe Nil
+          byKey.r.findAllIn(plan).size should be >= picks.size
+        }
+      }
     }
   }
 
@@ -3462,13 +3616,15 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Two repositories. The first has a nested folder, a Location in a Category and one in none, and the people Alice, a hidden
-     * one, an unnamed one, one merged into Alice and a bad match; the second a folder, a Location and a person of its own.
+     * Two repositories. The first has a nested folder, a Location in a Category and one in none, the people Alice, a hidden one,
+     * an unnamed one, one merged into Alice and a bad match, an album, and a field with two Presets; the second a folder, a
+     * Location, a person, an album and a field with a Preset of its own.
      *
      * Assertions:
      *
      * The folder is named by its path, the Locations by Category and name, and the people are read whole, each list in the order
-     * given. A hidden or unnamed person is named, since a search can be scoped to them.
+     * given. The Field values are named in the order of the Presets, and the album by its name. A hidden or unnamed person is
+     * named, since a search can be scoped to them.
      *
      * Edge cases:
      *
@@ -3488,11 +3644,20 @@ import altitude.core.util.*
     testApp.service.person.merge(dest = alice, source = gone)
     val bad = testApp.service.person.markAsBadMatch(addPerson("Bad"))
 
+    val best = testApp.service.album.add("Best")
+    def presetsOf(presets: String*): (String, List[String]) = {
+      val id = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, presets*)
+      id -> testContext.getPresets(id).map(_.persistedId)
+    }
+    val (mood, List(sunny, calm)) = presetsOf("sunny", "calm"): @unchecked
+
     val second = testContext.persistRepository()
     switchContextRepo(second)
     val theirFolder = testApp.service.folder.add("Theirs")
     val theirLocation = testApp.service.location.addLocation("Theirs", 1, 2)
     val theirPerson = addPerson("Theirs")
+    val theirAlbum = testApp.service.album.add("Theirs")
+    val (theirMood, theirPresets) = presetsOf("theirs")
     switchContextRepo(first)
     def unknown = java.util.UUID.randomUUID.toString
 
@@ -3500,7 +3665,9 @@ import altitude.core.util.*
     val names = testApp.service.search.filterNames(
       folderId = Some(folder.persistedId),
       personIds = List(unknown, live(0), theirPerson.persistedId, live(1), gone.persistedId, bad.persistedId, live(2)),
-      locationIds = List(sintra.persistedId, theirLocation.persistedId, portugal.persistedId, lisbon.persistedId, unknown)
+      locationIds = List(sintra.persistedId, theirLocation.persistedId, portugal.persistedId, lisbon.persistedId, unknown),
+      fieldValues = Map(mood -> (Set(calm, sunny, unknown) ++ theirPresets), theirMood -> theirPresets.toSet),
+      albumId = best.id
     )
     names.folder shouldBe Some(NamedPath(folder.persistedId, List("Trips", "Lisbon")))
     names.people.map(_.persistedId) shouldBe live
@@ -3508,11 +3675,17 @@ import altitude.core.util.*
     names.locations shouldBe List(
       NamedPath(sintra.persistedId, List("Sintra")),
       NamedPath(lisbon.persistedId, List("Portugal", "Lisbon")))
+    names.fieldValues.map(picked => picked.id -> picked.label) shouldBe List(
+      s"$mood:$sunny" -> "Mood: sunny",
+      s"$mood:$calm" -> "Mood: calm")
+    names.album.map(_.name) shouldBe Some("Best")
 
     for (folderId <- List(unknown, theirFolder.persistedId, first.rootFolderId)) withClue(s"folder $folderId: ") {
       testApp.service.search.filterNames(Some(folderId), Nil, Nil) shouldBe SearchFilterNames(None, Nil, Nil)
     }
-    testApp.service.search.filterNames(None, Nil, Nil) shouldBe SearchFilterNames(None, Nil, Nil)
+    for (albumId <- List(None, theirAlbum.id, Some(unknown))) withClue(s"album $albumId: ") {
+      testApp.service.search.filterNames(None, Nil, Nil, albumId = albumId) shouldBe SearchFilterNames(None, Nil, Nil)
+    }
 
     testApp.service.person
       .getLive(Set(alice, zed, unnamed, gone, bad, theirPerson).map(_.persistedId) + unknown)

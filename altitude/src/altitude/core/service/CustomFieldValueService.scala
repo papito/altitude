@@ -30,6 +30,7 @@ import altitude.core.models.LibraryChange.HeldValue
 import altitude.core.models.OfferedField
 import altitude.core.models.OfferedValue
 import altitude.core.models.Permission
+import altitude.core.models.PickedValue
 import altitude.core.models.ValuesChanged
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.SearchQuery
@@ -132,16 +133,32 @@ class CustomFieldValueService(
   def getOffered(countTriaged: Boolean): List[OfferedField] =
     txManager.asReadOnly {
       val counts = valueDao.countShown(countTriaged)
-      val fields = customFieldDao.getAll
-      val presets = customFieldDao.getPresetsOf(fields)
-      fields.map {
-        field =>
-          val values =
-            if field.hasPresets then presets(field.persistedId).map(preset => preset.persistedId -> preset.value)
-            else if field.fieldType == CustomFieldType.Boolean then FieldValue.YES_NO.map(value => value.plain -> value)
-            else Nil
+      withSearchableValues(customFieldDao.getAll).map {
+        (field, values) =>
           OfferedField(field, values.map((id, value) => OfferedValue(id, value, counts.getOrElse((field.persistedId, id), 0))))
       }
+    }
+
+  def getPicked(picks: Map[String, Set[String]]): List[PickedValue] =
+    if picks.isEmpty then return Nil
+
+    txManager.asReadOnly {
+      for
+        (field, values) <- withSearchableValues(customFieldDao.getAll.filter(field => picks.contains(field.persistedId)))
+        (id, value) <- values
+        if picks(field.persistedId)(id)
+      yield PickedValue(field, id, value)
+    }
+
+  private def withSearchableValues(fields: List[CustomField]): List[(CustomField, List[(String, FieldValue)])] =
+    val presets = customFieldDao.getPresetsOf(fields)
+    fields.map {
+      field =>
+        val values =
+          if field.hasPresets then presets(field.persistedId).map(preset => preset.persistedId -> preset.value)
+          else if field.fieldType == CustomFieldType.Boolean then FieldValue.YES_NO.map(value => value.plain -> value)
+          else Nil
+        field -> values
     }
 
   def tally(assetIds: Set[String], fieldId: Option[String]): FieldsToEdit =

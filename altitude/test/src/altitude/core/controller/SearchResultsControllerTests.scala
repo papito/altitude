@@ -21,6 +21,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
+import altitude.core.models.CustomFieldType
 import altitude.core.models.EditRecipe
 import altitude.core.models.Folder
 import altitude.core.models.Permission
@@ -2292,10 +2293,10 @@ import altitude.core.util.Util
      *
      * Browse's and Triage's results offer Select all to every account, a User with no Permission and a Guest included, and the
      * Trash's to a holder of Purge, Recycle or a Curate Permission alone: exactly those to whom the Batch ops bar of the same
-     * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three moves
-     * of the Actions menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle. In the
-     * Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a grouped one,
-     * on the map and over a map area, where it also follows the chip.
+     * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three moves of the
+     * Actions menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle.
+     * In the Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a
+     * grouped one, on the map and over a map area, where it also follows the chip.
      *
      * Edge cases:
      *
@@ -3506,6 +3507,97 @@ import altitude.core.util.Util
         response.statusCode shouldBe 200
         response.text() should include("""data-results-total="0"""")
         filterChipsIn(response.text()) shouldBe List(FilterChip(Map("person-id" -> alice.persistedId), "Alice"))
+    }
+  }
+
+  test("A search by Field values has a chip for each value, and one for the album or Triage subset it is in") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an asset that has no value, the album Best, the boolean field Printed and, added after
+     * it, the keyword field Colour with the Presets "red" and "Black & <b>white</b>". The deleted field Mood had the Preset
+     * "calm". A second repository of theirs has a field with the Preset "secret".
+     *
+     * Assertions:
+     *
+     * A search by values alone, in the album or in a Triage subset has the filtered title. Its chips name the album or the
+     * subset, then each value with its field. The fields are in order of name and the values in order of their Presets,
+     * regardless of their order in the request. Each chip carries the parameters its × removes. A Guest sees the same chips.
+     *
+     * Edge cases:
+     *
+     * Markup in a value is escaped. A value or a field that does not exist, or belongs to another repository, has no chip, while
+     * the other filters keep theirs. The same goes for a deleted album. A search by such values alone finds nothing and keeps the
+     * filtered title, with no chip. Without values the album and the subset keep their own titles, with no chip.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        testContext.persistAsset()
+        val (albums, fields) = (testApp.service.album, testApp.service.customField)
+        val best = albums.add("Best").persistedId
+        val gone = albums.add("Gone").persistedId
+        albums.delete(gone)
+        val printed = fields.add("Printed", CustomFieldType.Boolean).persistedId
+        def fieldWith(name: String, presets: String*): (String, List[String]) = {
+          val id = testContext.addFieldWithPresets(name, CustomFieldType.Keyword, isMultiple = true, presets*)
+          id -> testContext.getPresets(id).map(preset => s"$id:${preset.persistedId}")
+        }
+        val (colour, List(red, blackAndWhite)) = fieldWith("Colour", "red", "Black & <b>white</b>"): @unchecked
+        val (mood, List(calm)) = fieldWith("Mood", "calm"): @unchecked
+        fields.delete(mood, confirmed = 0)
+        testApp.service.repository.switchContextToRepository(testContext.persistRepository())
+        val (_, List(secret)) = fieldWith("Theirs", "secret"): @unchecked
+        testApp.service.repository.switchContextToRepository(repo)
+
+        def picking(picks: String*): (String, String) = Api.Field.Search.FIELD_VALUES -> picks.mkString(",")
+        val inBest = Api.Field.Search.ALBUM_ID -> best
+        val noFolder = Api.Field.Search.SUBSET -> TriageSubset.NoFolder.apiValue
+        def chipOf(pick: String, text: String) = FilterChip(Map("field-values" -> pick), text)
+        val valueChips = List(
+          chipOf(blackAndWhite, "Colour: Black &amp; &lt;b&gt;white&lt;/b&gt;"),
+          chipOf(s"$printed:true", "Printed: Yes"),
+          chipOf(s"$printed:false", "Printed: No")
+        )
+        val redChip = chipOf(red, "Colour: red")
+        val bestChip = FilterChip(Map("album-id" -> best), "Best")
+        val subsetChip = FilterChip(Map("subset" -> TriageSubset.NoFolder.apiValue), TriageSubset.NoFolder.label)
+        val picks = picking(s"$printed:false", blackAndWhite, s"$printed:true", red)
+        val unknown = java.util.UUID.randomUUID.toString
+        val vanished = List(s"$colour:$unknown", s"$unknown:$unknown", s"$colour:true", s"$printed:$unknown", calm, secret)
+
+        val guest = sessionOf(host, repo, AccountType.Guest, Permissions.none)
+        val allChips = redChip :: valueChips
+        for (
+          (params, chips) <- List(
+            Map(picks) -> allChips,
+            Map(picks, inBest) -> (bestChip :: allChips),
+            Map(picks, noFolder) -> (subsetChip :: allChips),
+            Map(picks, Api.Field.Search.ALBUM_ID -> gone) -> allChips,
+            Map(picking(red :: vanished*), inBest) -> List(bestChip, redChip),
+            Map(picking(vanished*)) -> Nil
+          );
+          (who, cookies) <- List("member" -> testContext.cookies, "Guest" -> guest)
+        ) withClue(s"$who $params: ") {
+          val response =
+            requests.get(s"$host/htmx/search/r/$repoId", params = params, cookies = cookies, check = false)
+          response.statusCode shouldBe 200
+          val page = response.text()
+          page should include(editFilters)
+          page should include("""data-results-total="0"""")
+          filterChipsIn(page) shouldBe chips
+        }
+
+        for ((scope, name) <- List(inBest -> "Best", noFolder -> TriageSubset.NoFolder.label)) withClue(s"$scope: ") {
+          val page = htmlSearch(host, repoId, Map(scope)).text()
+          page should include(s"""<span class="name">$name</span>""")
+          (page should not).include(editFilters)
+          filterChipsIn(page) shouldBe Nil
+        }
     }
   }
 
