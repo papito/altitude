@@ -158,19 +158,23 @@ class CustomFieldValueService(
     if RequestContext.holds(Permission.EditMetadata) then fields
     else fields.filter((_, values) => values.nonEmpty)
 
-  /** Also throws a `QueryTimeoutException` if too many requests are already counting */
+  /**
+   * A picked field that `fieldIds` does not name counts as one that no asset matches, so the counts of the other fields are 0.
+   * Also throws a `QueryTimeoutException` if too many requests are already counting.
+   */
   def countByValue(query: SearchQuery, fieldIds: Set[String]): Map[String, Map[String, Int]] =
     if !countTurns.tryAcquire(COUNT_TURN_LIMIT_MS, TimeUnit.MILLISECONDS) then
       throw QueryTimeoutException("Too many requests are already counting the values of Custom fields")
     try
       val loaded = fieldValueIndex.load(fieldIds)
-      txManager.asReadOnly {
-        val resolved = searchService.withResolvedScope(query)
-        fieldIds.groupBy(query.fieldValues - _).flatMap {
-          (picksInForce, ids) =>
-            val mask = loaded.mask(searchService.foreachInMask(resolved.copy(fieldValues = picksInForce)))
-            ids.map(id => id -> mask.count(id))
-        }
+      val withoutPicks = txManager.asReadOnly {
+        val resolved = searchService.withResolvedScope(query.copy(fieldValues = Map.empty))
+        loaded.mask(resolved.primariesAreMatches)(searchService.foreachInMask(resolved))
+      }
+      fieldIds.groupBy(query.fieldValues - _).flatMap {
+        (picksInForce, ids) =>
+          val mask = withoutPicks.withPicks(picksInForce)
+          ids.map(id => id -> mask.count(id))
       }
     finally countTurns.release()
 

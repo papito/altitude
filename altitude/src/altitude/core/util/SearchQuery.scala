@@ -98,6 +98,8 @@ case class SearchQuery(
   def ofPrimaries: SearchQuery =
     copy(exceptIds = Set.empty, bbox = None, subset = None, described = None)
 
+  def primariesAreMatches: Boolean = ofPrimaries == this
+
   def isRecycled: Option[Boolean] = params.get(FieldConst.Asset.IS_RECYCLED).collect { case flag: Boolean => flag }
 
   val isGrouped: Boolean = grouping.isDefined

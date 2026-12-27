@@ -209,6 +209,145 @@ import altitude.core.util.*
     found(colour -> Set(red, blue)) shouldBe Set()
   }
 
+  test("Pages, group totals and totals are the same whether picks or an album narrow a search to the same assets") {
+
+    /**
+     * Setup:
+     *
+     * Seven assets with values in three fields, all in one album, and a new asset with one of the values, in no album. The seven
+     * share file names, two of them share a Date Taken, two have none, and three are at a Location.
+     *
+     * Assertions:
+     *
+     * In every sort and grouping, the pages of three assets are the same for the album, for a pick in one field and for picks in
+     * all three: the assets in their order, the groups with their totals, and the total on the first page.
+     */
+    val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = false, "red", "blue")
+    val country = testContext.addFieldWithPresets("Country", CustomFieldType.Keyword, isMultiple = false, "France")
+    val printed = fields.add("Printed", CustomFieldType.Boolean).persistedId
+    val List(red, france) = List(colour, country).map(testContext.getPresets(_).head.persistedId): @unchecked
+
+    val days = List(Some(1), Some(2), Some(2), Some(3), Some(4), None, None)
+    val narrowed = days.zipWithIndex.map {
+      (day, n) =>
+        val taken = day.map(LocalDateTime.of(2024, 6, _, 12, 0))
+        testContext.insertAsset(testContext.makeAsset(filename = s"beach ${n % 3}.jpg", originalCreatedAt = taken)).persistedId
+    }
+    for ((fieldId, value) <- List(colour -> "red", country -> "France", printed -> "true"))
+      values.add(narrowed.toSet, fieldId, Seq(value))
+    values.add(Set(insertNamed("beach 1.jpg")), country, Seq("France"))
+    val album = testApp.service.album.add("Best").persistedId
+    testApp.service.album.addAssets(album, narrowed.toSet)
+    val lisbon = testApp.service.location.addLocation("Lisbon", 38.7, -9.1).persistedId
+    testApp.service.location.addAssets(lisbon, narrowed.take(3).toSet)
+
+    def pagesOf(query: SearchQuery): List[(Option[Int], List[(Option[SearchGroupKey], Int, List[String])])] =
+      List.unfold(Option(query))(_.map {
+        asked =>
+          val (total, groups, next) =
+            if (asked.isGrouped) {
+              val page = searchGrouped(asked)
+              val groups = page.groups.map(group => (Option(group.key), group.total, group.assets.map(_.persistedId)))
+              (page.total, groups, page.nextCursor)
+            } else {
+              val page = search(asked)
+              (page.total, List((None, 0, page.records.map(_.persistedId))), page.nextCursor)
+            }
+          ((total, groups), next.map(cursor => asked.copy(cursor = Some(cursor))))
+      })
+
+    val sorts = SearchSort.Relevance ::
+      (for (field <- Const.Search.SORT_FIELDS.toList; direction <- SortDirection.values) yield SearchSort(field, direction))
+    val groupings = None ::
+      (for (by <- GroupBy.values.toList; direction <- SortDirection.values) yield Some(SearchGrouping(by, direction)))
+    for (sort <- sorts; grouping <- groupings) {
+      val beach =
+        new SearchQuery(params = browsingView, text = Some("beach"), rpp = 3, searchSort = List(sort), grouping = grouping)
+      val ofAlbum = pagesOf(beach.copy(albumIds = Set(album)))
+      ofAlbum.head._1 shouldBe Some(7)
+      ofAlbum.flatMap(_._2).flatMap(_._3).sorted shouldBe narrowed.sorted
+
+      val oneField = Map(colour -> Set(red))
+      for (picks <- List(oneField, oneField ++ Map(country -> Set(france), printed -> Set("true"))))
+        withClue(s"$sort, $grouping, ${picks.size} picks: ")(pagesOf(beach.copy(fieldValues = picks)) shouldBe ofAlbum)
+    }
+  }
+
+  test("No page, count or map finds an asset by a Preset picked in a field other than its own") {
+
+    /**
+     * Setup:
+     *
+     * An asset on the map with Red as its Colour, in a Library that also has the field Country.
+     *
+     * Assertions:
+     *
+     * Everything that reads a search finds the asset for Red picked in Colour, and nothing for Red picked in Country, alone or
+     * beside Red in Colour.
+     */
+    val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = false, "red")
+    val country = testContext.addFieldWithPresets("Country", CustomFieldType.Keyword, isMultiple = false, "France")
+    val red = testContext.getPresets(colour).head.persistedId
+    val asset = insertNamed("one.jpg")
+    values.add(Set(asset), colour, Seq("red"))
+    testContext.setAssetCoordinates(asset, 38.7, -9.1)
+
+    val searches = testApp.service.librarySearch
+    val byImported = List(SearchSort(FieldConst.CREATED_AT, SortDirection.DESC))
+    def grouped(by: GroupBy)(query: SearchQuery) =
+      searchGrouped(query.copy(searchSort = byImported, grouping = Some(SearchGrouping(by)))).total.value
+    val reads = List[(String, SearchQuery => Int)](
+      "page" -> (search(_).total.value),
+      "sorted page" -> (query => search(query.copy(searchSort = byImported)).total.value),
+      "day groups" -> grouped(GroupBy.DateTaken),
+      "Location groups" -> grouped(GroupBy.Location),
+      "Sequence groups" -> grouped(GroupBy.Sequence),
+      "capped count" -> searches.cappedCount,
+      "IDs and count" -> (matching(_).size),
+      "count of an operation" -> (searches.countManaged(_).taken),
+      "map" -> (searches.mapCells(_, BoundingBox(38, -10, 39, -9), 10).cells.map(_.count).sum),
+      "map bounds" -> (searches.mapBounds(_).fold(0)(_.count)),
+      "values to edit" -> (values.tallyMatching(_, None).count)
+    )
+
+    for ((name, read) <- reads) withClue(s"$name: ") {
+      def found(picks: (String, Set[String])*) = read(new SearchQuery(params = browsingView, rpp = 5, fieldValues = picks.toMap))
+      found(colour -> Set(red)) shouldBe 1
+      found(country -> Set(red)) shouldBe 0
+      found(colour -> Set(red), country -> Set(red)) shouldBe 0
+    }
+  }
+
+  test("Paging continues after a picked Preset is deleted") {
+
+    /**
+     * Setup:
+     *
+     * Three red assets and one blue, searched by Red and Blue in pages of two. Blue is deleted after the first page.
+     *
+     * Assertions:
+     *
+     * The first page's cursor still belongs to the search, whose next pages hold the red assets that the first did not.
+     */
+    val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = false, "red", "blue")
+    val reds = List.fill(3)(insertNamed("red.jpg"))
+    values.add(reds.toSet, colour, Seq("red"))
+    values.add(Set(insertNamed("blue.jpg")), colour, Seq("blue"))
+    val query = new SearchQuery(
+      rpp = 2,
+      searchSort = List(SearchSort(FieldConst.Asset.FILENAME, SortDirection.DESC)),
+      fieldValues = Map(colour -> testContext.getPresets(colour).map(_.persistedId).toSet)
+    )
+
+    val first = search(query)
+    first.total shouldBe Some(4)
+    testContext.saveField(colour)(deleting("blue", confirmed = 1))
+
+    val second = search(query.copy(cursor = first.nextCursor))
+    (first.records ++ second.records).map(_.persistedId).sorted shouldBe reds.sorted
+    second.nextCursor shouldBe None
+  }
+
   test("A Date Taken range includes whole endpoint days, allows open ends and excludes undated assets") {
 
     /**

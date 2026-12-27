@@ -21,7 +21,7 @@ import altitude.core.util.AssetNumberSet
      * Assertions:
      *
      * Each set contains its own numbers, but not the ones that follow them. It counts and finds the numbers that it shares with
-     * the even ones.
+     * the even ones. The union of the sets has the numbers of them all.
      */
     val others = (0 until 50000 by 2).toSet
     val otherBits = BitSet()
@@ -42,5 +42,8 @@ import altitude.core.util.AssetNumberSet
       set.countIn(otherBits) shouldBe shared.size
       set.numbersIn(otherBits).toArray.toList shouldBe shared
     }
+
+    AssetNumberSet.union(cases.map((_, numbers) => AssetNumberSet(numbers.toArray))).stream.toArray.toList shouldBe
+      cases.flatMap(_._2).distinct.sorted
   }
 }

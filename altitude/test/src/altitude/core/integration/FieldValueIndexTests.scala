@@ -15,6 +15,7 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.RequestContext
 import altitude.core.dao.jdbc.CustomFieldValueDao
 import altitude.core.dao.postgres.PostgresOverrides
 import altitude.core.dao.sqlite.SqliteOverrides
@@ -33,6 +34,7 @@ import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
 import altitude.core.util.TriageSubset
+import altitude.core.util.Util
 
 @DoNotDiscover class FieldValueIndexTests(override val testApp: Altitude) extends Stacks with CustomFields with WholeSearches {
   import FieldValueIndexTests.*
@@ -65,6 +67,8 @@ import altitude.core.util.TriageSubset
       Map(colour -> Seq("Blue"), country -> Seq("Spain"), printed -> Seq("true"))
     )
 
+    private val excluded = Set.newBuilder[String]
+
     for (isTriaged <- List(false, true); (one, i) <- valueSets.zipWithIndex; (other, j) <- valueSets.zipWithIndex) {
       val folder = if ((i + j) % 2 == 0) trips else lisbon
       val pair = List(one, other).zipWithIndex.map {
@@ -83,10 +87,13 @@ import altitude.core.util.TriageSubset
           asset
       }
       if (areStacked) stacked(pair*)
+      if (i == 2 || j == 2) excluded += pair.head.persistedId
     }
 
     val browse: SearchQuery = new SearchQuery(params = BROWSE)
     private val triage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
+    private val nearLisbon = Some(BoundingBox(38, -10, 39, -9))
+    private val noDateTaken = Some(TriageSubset.NoDateTaken)
 
     val searches: List[(String, SearchQuery)] = List(
       "no pick" -> browse,
@@ -98,11 +105,15 @@ import altitude.core.util.TriageSubset
       "an album" -> browse.copy(albumIds = Set(album.persistedId)),
       "a pick in an album" -> browse.copy(albumIds = Set(album.persistedId), fieldValues = Map(country -> Set(france))),
       "a text" -> browse.copy(text = Some("beach")),
-      "a pick in the map area" ->
-        browse.copy(bbox = Some(BoundingBox(38, -10, 39, -9)), fieldValues = Map(country -> Set(france))),
+      "a pick in the map area" -> browse.copy(bbox = nearLisbon, fieldValues = Map(country -> Set(france))),
+      "a pick and a text in the map area" ->
+        browse.copy(text = Some("beach"), bbox = nearLisbon, fieldValues = Map(colour -> Set(red))),
+      "a pick beside Exclusions" -> browse.copy(exceptIds = excluded.result(), fieldValues = Map(colour -> Set(red))),
+      "a pick that no longer exists" -> browse.copy(fieldValues = Map(colour -> Set(Util.randomStr(36)))),
       "triaged items shown" -> new SearchQuery(params = SearchQuery.repositoryView(withTriaged = true)),
       "a pick in Triage" -> triage.copy(fieldValues = Map(colour -> Set(blue))),
-      "a Triage subset" -> triage.copy(subset = Some(TriageSubset.NoDateTaken)),
+      "a Triage subset" -> triage.copy(subset = noDateTaken),
+      "a pick in a Triage subset" -> triage.copy(subset = noDateTaken, fieldValues = Map(printed -> Set("false"))),
       "hidden assets shown" -> browse.copy(showsHidden = true)
     )
   }
@@ -136,7 +147,10 @@ import altitude.core.util.TriageSubset
 
   /** The counts of the field's values, by their IDs, over these assets */
   private def countsOf(index: FieldValueIndex, fieldId: String)(assets: Asset*): Map[String, Int] =
-    index.load(Set(fieldId)).mask(add => assets.foreach(asset => add(asset.persistedId, None))).count(fieldId)
+    index
+      .load(Set(fieldId))
+      .mask(primariesAreMatches = false)(add => assets.foreach(asset => add(asset.persistedId, None)))
+      .count(fieldId)
 
   /** A new keyword field with the Preset "Red", and the Preset's ID */
   private def addColour(): (String, String) = {
@@ -159,8 +173,8 @@ import altitude.core.util.TriageSubset
      * Setup:
      *
      * Assets with different values in two keyword fields and a boolean field, in Browse and in Triage. The searches have no pick,
-     * two picks in one field, picks in two fields, or a pick in the boolean field, and narrow a folder, an album, a text, the map
-     * area, Triage or one of its subsets.
+     * two picks in one field, picks in two fields, a pick in the boolean field, or one that no longer exists, and narrow a
+     * folder, an album, a text, the map area, Triage or one of its subsets, or have Exclusions.
      *
      * Assertions:
      *
@@ -204,6 +218,42 @@ import altitude.core.util.TriageSubset
 
     resultsOf(pairs.browse) shouldBe 16
     values.countByValue(pairs.browse, Set(pairs.colour))(pairs.colour)(pairs.red) shouldBe 12
+  }
+
+  test("A count reads its matches once, whatever is picked, and picks add two reads to a page") {
+
+    /**
+     * Setup:
+     *
+     * The assets of the first test, whose fields have been counted once.
+     *
+     * Assertions:
+     *
+     * A count reads its matches alone, with no pick, with one and with five in three fields. A page with picks also reads the
+     * fields and their Presets, once each.
+     *
+     * Edge cases:
+     *
+     * A pick in a field that does not exist leaves every count at 0.
+     */
+    val pairs = ValuedPairs(areStacked = false)
+    def count(query: SearchQuery) = values.countByValue(query, pairs.valueIds.keySet)
+    def readsOf(read: => Any): Int = {
+      val before = RequestContext.readQueryCount.value
+      read
+      RequestContext.readQueryCount.value - before
+    }
+    count(pairs.browse)
+
+    val onePick = Map(pairs.colour -> Set(pairs.red))
+    val manyPicks = pairs.valueIds.view.mapValues(_.toSet).toMap
+    for ((picks, readsOfPage) <- List(Map.empty[String, Set[String]] -> 1, onePick -> 3, manyPicks -> 3)) withClue(s"$picks: ") {
+      val query = pairs.browse.copy(rpp = 5, fieldValues = picks)
+      readsOf(count(query)) shouldBe 1
+      readsOf(testApp.service.librarySearch.search(query)) shouldBe readsOfPage
+    }
+
+    count(pairs.browse.copy(fieldValues = Map(Util.randomStr(36) -> Set("true")))).values.flatMap(_.values).toSet shouldBe Set(0)
   }
 
   test("Recycling, sorting and purging change the counts even though no value changes") {

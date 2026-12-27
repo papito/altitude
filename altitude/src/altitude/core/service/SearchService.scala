@@ -117,8 +117,13 @@ class SearchService(val app: Altitude):
 
   def withResolvedScope(query: SearchQuery): SearchQuery =
     txManager.asReadOnly {
-      withResolvedText(withResolvedFolderScope(query)).copy(plotsLocations = app.settings.library.has(Feature.Locations))
+      withResolvedPicks(withResolvedText(withResolvedFolderScope(query)))
+        .copy(plotsLocations = app.settings.library.has(Feature.Locations))
     }
+
+  private def withResolvedPicks(query: SearchQuery): SearchQuery =
+    val picked = app.service.customFieldValue.getPicked(query.fieldValues).groupMap(_.field.persistedId)(_.valueId)
+    query.copy(fieldValues = query.fieldValues.map((fieldId, _) => fieldId -> picked.getOrElse(fieldId, Nil).toSet))
 
   private def withResolvedText(query: SearchQuery): SearchQuery =
     query.textExpression.fold(query)(expression => query.withResolvedText(resolveText(expression, query.textProbeLimit)))

@@ -24,8 +24,11 @@ object FieldValueIndex:
 
   final class LoadedFields private[FieldValueIndex] (numbers: AssetNumbers, fields: Map[String, Holders]):
 
-    /** `read` passes on each match of a search and, for one that a Stack hides, its primary if the search finds that too */
-    def mask(read: ((String, Option[String]) => Unit) => Unit): AssetMask =
+    /**
+     * `read` passes on each match of a search and, for one that a Stack hides, its primary if the search finds that too. With
+     * `primariesAreMatches` it can pass on any primary: the search finds those that are matches themselves.
+     */
+    def mask(primariesAreMatches: Boolean)(read: ((String, Option[String]) => Unit) => Unit): AssetMask =
       val matching, hidden = BitSet()
       val primaries = mutable.Map.empty[Int, Int]
       read {
@@ -39,13 +42,30 @@ object FieldValueIndex:
                 primaries(number) = primary
             }
       }
-      AssetMask(fields, matching, hidden, primaries)
+      AssetMask(fields, matching, if primariesAreMatches then hiddenBy(matching, hidden, primaries) else hidden, primaries)
+
+  private def hiddenBy(found: BitSet, hidden: BitSet, primaries: collection.Map[Int, Int]): BitSet =
+    val kept = BitSet()
+    hidden.stream.filter(number => found.get(primaries(number))).forEach(number => kept.set(number))
+    kept
 
   final class AssetMask private[FieldValueIndex] (
       fields: Map[String, Holders],
       matching: BitSet,
       hidden: BitSet,
       primaries: collection.Map[Int, Int]):
+
+    def withPicks(picks: Map[String, Set[String]]): AssetMask =
+      if picks.isEmpty then this
+      else
+        val picked = picks
+          .map((fieldId, valueIds) => AssetNumberSet.union(valueIds.flatMap(fields.getOrElse(fieldId, Map.empty).get)))
+          .reduce(AssetNumberSet.intersection)
+        AssetMask(
+          fields,
+          AssetNumberSet.intersection(matching, picked),
+          hiddenBy(picked, AssetNumberSet.intersection(hidden, picked), primaries),
+          primaries)
 
     /** The counts by value ID, without the values that no asset of the Library has */
     def count(fieldId: String): Map[String, Int] = fields(fieldId).view.mapValues(countIn).toMap

@@ -32,7 +32,10 @@ read the same searches and are in [organizing.md](organizing.md).
 - **Split text into words with `SearchWords` alone**: the documents, the names and the typed text have to agree on what
   a word is.
 - **Resolve a search again for every page, and fingerprint what was asked**, not what it resolved to: the folder as
-  given, the text as typed, a date range as its days.
+  given, the text as typed, a date range as its days, a picked value even if it is gone.
+- **Run no statement on picked Field values that `SearchService.withResolvedScope` has not resolved.** The SQL tests
+  neither that a Preset is of the field it is picked in, nor that a field picked with Yes or No is a boolean one, so an
+  unresolved pick can find assets it should not.
 - **Read what a page's cells need in one statement a page**, after its rows, and in none where no asset of the page
   needs it (`SearchResultsController.cellReadsOf`).
 - **Embed a description before the transaction, and rank inside `TransactionManager.withVectorSearch`** (**A vector
@@ -68,11 +71,14 @@ The number beside a value in the explorer's Fields tab is what the search on sho
 pick in its field (`CustomFieldValueService.countByValue`). What keeps it right after a change of values is in
 **The Fields tab's counts** (`docs/organizing.md`).
 
-- **SQL alone decides what matches, and the bitmaps in memory (`FieldValueIndex`) only count.** Never filter by a bitmap:
-  one that is out of date may show a wrong number, but never wrong assets.
-- **A count has its own rule for what Stacks hide**, so change it together with `matching`. `SearchQueries.mask` reads
-  `unfolded`, with the primary of each hidden asset if the search finds it, and `AssetMask` leaves out a hidden asset
-  whose primary has the value too.
+- **Never filter results by the bitmaps in memory (`FieldValueIndex`).** One that is out of date may show a wrong number,
+  but never wrong assets.
+- **A count applies the picks itself**, so change `SearchQueries.assetsWith` and `AssetMask.withPicks` together. SQL reads
+  the matches of the search without its picks once (`SearchQueries.mask`), and the bitmaps then narrow them for each field.
+- **A count has its own rule for what Stacks hide**, so change it together with `matching`. `mask` reads `unfolded`, with
+  the primary of each hidden asset, and `AssetMask` leaves out a hidden asset if the search finds its primary and that has
+  the value too. A primary is found if it is a match itself, but beside a filter that `SearchQuery.ofPrimaries` drops it
+  need not be one: there SQL decides (`primariesAreMatches`).
 - **Yes and No are values of a boolean field alone**, for the filter and for the bitmaps. A keyword typed as "true" has the
   same `value_key`.
 - Load the bitmaps before the transaction that reads the matches. A transaction that is already open may not see the
@@ -203,7 +209,8 @@ through it and `parse`. A GET route takes its whole query string (`cask.QueryPar
    would be lost: only the capture time has the second slice.
 5. If its value is large, the cursor carries something short to compute it from, as the file name sort's carries the
    name (`SearchService.cursorAt`, `SearchQueries.cursorSortValue`).
-6. If it is computed, `SearchSort.isScored` and `SearchQueries.scoredCte`.
+6. If it is computed, `SearchSort.isScored` and `SearchQueries.scoredCte`. That CTE also holds the matches of a flat page or
+   a day grouping where the engine would read them again for the totals (`SearchDialect.readsMatchesOnce`).
 
 ### A new grouping
 

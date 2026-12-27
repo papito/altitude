@@ -15,8 +15,20 @@ object AssetNumberSet:
       numbers.foreach(bits.set)
       Many(bits)
 
+  def union(sets: Iterable[AssetNumberSet]): BitSet =
+    val all = BitSet()
+    sets.foreach(_.addTo(all))
+    all
+
+  def intersection(some: BitSet, others: BitSet): BitSet =
+    val both = some.clone.asInstanceOf[BitSet]
+    both.and(others)
+    both
+
   private class Few(sorted: Array[Int]) extends AssetNumberSet:
     def contains(number: Int): Boolean = Arrays.binarySearch(sorted, number) >= 0
+
+    def addTo(others: BitSet): Unit = sorted.foreach(others.set)
 
     def countIn(others: BitSet): Int = sorted.count(others.get)
 
@@ -25,17 +37,16 @@ object AssetNumberSet:
   private class Many(bits: BitSet) extends AssetNumberSet:
     def contains(number: Int): Boolean = bits.get(number)
 
-    def countIn(others: BitSet): Int = shared(others).cardinality
+    def addTo(others: BitSet): Unit = others.or(bits)
 
-    def numbersIn(others: BitSet): IntStream = shared(others).stream
+    def countIn(others: BitSet): Int = intersection(bits, others).cardinality
 
-    private def shared(others: BitSet): BitSet =
-      val both = bits.clone.asInstanceOf[BitSet]
-      both.and(others)
-      both
+    def numbersIn(others: BitSet): IntStream = intersection(bits, others).stream
 
 sealed trait AssetNumberSet:
   def contains(number: Int): Boolean
+
+  def addTo(others: BitSet): Unit
 
   def countIn(others: BitSet): Int
 

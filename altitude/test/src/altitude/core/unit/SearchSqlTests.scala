@@ -1026,6 +1026,39 @@ import altitude.core.util.TriageSubset
     }
   }
 
+  test("A page with picks reads its matches once where the engine would read them all more than once") {
+
+    /**
+     * Setup:
+     *
+     * First pages without picks, with one in a single field and with one in each of two fields, in a list sorted by file name and
+     * grouped by Date Taken.
+     *
+     * Assertions:
+     *
+     * Without picks, the rows, the total and the counts of the days each read the matches. With picks they are read once, on
+     * PostgreSQL only from two fields on. The values of the picks are read once wherever the matches are.
+     *
+     * Edge cases:
+     *
+     * A list whose total is not counted, as on a later page, reads the matches for its rows alone and does not hold them all.
+     */
+    val byName = new SearchQuery(rpp = 50, searchSort = List(SearchSort("filename", SortDirection.ASC)))
+    val oneField = Map("field-1" -> Set("preset-1"))
+    val twoFields = oneField + ("field-2" -> Set("preset-2"))
+    for ((engine, dialect) <- engines; picks <- List(Map.empty, oneField, twoFields)) {
+      val flat = byName.copy(fieldValues = picks)
+      val byDay = flat.copy(grouping = Some(SearchGrouping(GroupBy.DateTaken)))
+      val readsOnce = picks.size > (if (engine == "postgres") 1 else 0)
+      for ((sql, reads) <- List(flatSql(dialect, flat) -> 2, SearchQueries.grouped(dialect, byDay, "repo-1").toString -> 4))
+        withClue(s"$engine, ${picks.size} fields: $sql") {
+          "FROM asset asset0".r.findAllIn(sql).size shouldBe (if (readsOnce) 1 else reads)
+          if (readsOnce) "FROM custom_field_value".r.findAllIn(sql).size shouldBe picks.size
+        }
+      (flatSql(dialect, flat.withoutTotal) should not).include("scored")
+    }
+  }
+
   test("The grouped statement selects the asset columns in row-class order") {
 
     /**
