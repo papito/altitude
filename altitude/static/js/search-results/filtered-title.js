@@ -2,6 +2,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { literalsOf } from "../fragments/helpers.js"
 import { ID_LISTS, idsOf } from "../stores/search-params.js"
+import { leaveSelection } from "./leave-selection.js"
 import { openSearchPanel, searchByFilters } from "./search-panel.js"
 import { runSearch } from "./search.js"
 
@@ -15,8 +16,10 @@ export function bindFilteredTitle({ fragmentEl }) {
         chipEl
             .querySelector(`[${Const.attributes.chipRemove}]`)
             .addEventListener("click", () => {
-                chipEl.remove()
-                searchByFilters(filtersOf(chipEls()))
+                leaveSelection(() => {
+                    chipEl.remove()
+                    searchByFilters(filtersOf(chipEls()))
+                })
             })
     })
 

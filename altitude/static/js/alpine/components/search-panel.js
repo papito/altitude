@@ -1,5 +1,7 @@
 import { Const } from "../../constants.js"
+import { leaveSelection } from "../../search-results/leave-selection.js"
 import {
+    openSearchPanel,
     searchByFilters,
     searchOfForm,
     showFormFilterCount,
@@ -88,7 +90,10 @@ export function searchPanel() {
                 filters.peopleMatch = null
             }
 
-            searchByFilters(filters)
+            leaveSelection(
+                () => searchByFilters(filters),
+                () => openSearchPanel(filters),
+            )
         },
     }
 }
