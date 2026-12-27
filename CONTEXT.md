@@ -303,6 +303,18 @@ Video it is one of its Sampled frames. An edited asset's Preview shows its Edit,
 except in Curation, which shows the original's.
 _Avoid_: Thumbnail, Poster.
 
+**Raw original**:
+An original that holds a camera's unprocessed sensor data, which neither a
+browser nor the Library can show as it is. Its asset is a still image like any
+other, shown by its Camera picture.
+_Avoid_: Negative, RAW image.
+
+**Camera picture**:
+The full picture that a camera put inside a Raw original, which the Library
+saves beside it and shows, measures and edits in its place. It can be smaller
+than what the sensor recorded.
+_Avoid_: Embedded JPEG, Thumbnail, Preview (the grid's small image), Proxy.
+
 **Sampled frame**:
 One of the evenly spaced frames of a Video from which its Faces and its Preview
 are chosen.
