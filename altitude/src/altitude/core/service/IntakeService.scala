@@ -47,8 +47,7 @@ class IntakeService(
 
   def checkMediaType(asset: Asset): Unit = if !isSupported(asset) then throw UnsupportedMediaTypeException(asset)
 
-  def isSupported(asset: Asset): Boolean =
-    IntakeService.SUPPORTED_MEDIA_TYPES.contains(asset.assetType.mediaType) && !asset.isRaw
+  def isSupported(asset: Asset): Boolean = IntakeService.SUPPORTED_MEDIA_TYPES.contains(asset.assetType.mediaType)
 
   def fileToAsset(fileName: String, file: Path): AssetWithData =
     assetOf(

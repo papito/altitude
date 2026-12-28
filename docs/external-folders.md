@@ -121,7 +121,8 @@ with a path of its own.
   meanwhile is under **Serving** (`docs/import.md`).
 - **An Export takes External assets as any other**, and each file as it is when its turn comes. One that is away is left
   out. One that was rewritten is exported as it is now and, until the asset is refreshed, without its Edit, which was
-  made on the old content (**An export only reads**, `docs/library-operations.md`).
+  made on the old content (**An export only reads**, `docs/library-operations.md`). An edited raw asset is
+  exported with its Edit in both cases, as that needs only the Camera picture.
 - `isOriginalUnavailable` asks the disk whether it is there now, within a time limit and for one asset. For a page of
   assets ask `ExternalFolderService.unreadable`, one statement over what the last scan left.
 - An External original that is not there is `ORIGINAL_UNAVAILABLE` and no fault of the asset: the drive can be back at

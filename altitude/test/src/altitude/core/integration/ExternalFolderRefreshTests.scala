@@ -4,6 +4,7 @@ import altitude.test.IntegrationTestUtil
 import altitude.test.IntegrationTestUtil.pngWithTextChunk
 import altitude.test.LoggedLine
 import altitude.test.TestContext
+import altitude.test.TestRawFiles
 import altitude.test.TestResources
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
@@ -173,6 +174,10 @@ import altitude.core.util.Sha256
 
   /** The Preview of the content with this checksum, as `TestContext.storedImages` names it */
   private def previewOf(checksum: String): String = s"preview-c${Asset.contentKeyOf(checksum)}.webp"
+
+  /** The Preview and the Camera picture of the content with this checksum, named the same way */
+  private def imagesOf(checksum: String): Set[String] =
+    Set(previewOf(checksum), s"camera-c${Asset.contentKeyOf(checksum)}.jpg")
 
   private def now(asset: Asset): Asset = assets.getById(asset.persistedId)
 
@@ -577,6 +582,52 @@ import altitude.core.util.Sha256
     edits.get(asset.persistedId).width shouldBe Some(Math.round(now(asset).width / 2.0).toInt)
   }
 
+  test("Refreshing a raw file replaces its Camera picture and recalculates the size of its Edit") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a raw file, shot in portrait. It is rewritten with another raw file, and the database refuses the
+     * last write of the first refresh. The file is then rewritten with a JPEG, of which an Edit keeps the left half, and finally
+     * put back as it was at first.
+     *
+     * Assertions:
+     *
+     * After the refused refresh the store has only the Preview and the Camera picture of the first raw file, and after the next
+     * one only those of the second. The JPEG has a Preview and no Camera picture. The first raw file gets both images again, and
+     * the size of the Edit is calculated from its Camera picture as shown upright.
+     */
+    val List(first, second) = List(1400, 1500).map(width => TestRawFiles.portrait(TestRawFiles.jpeg(width, 900))): @unchecked
+    val (dir, archive) = archiveOf("photo.rw2" -> first)
+    val asset = assetAt(archive, "photo.rw2")
+    def images = testContext.storedImages(asset.persistedId)
+    images shouldBe imagesOf(Sha256.hex(first))
+
+    written(dir, "photo.rw2", second)
+    readOnly(archive)
+    val allow = refuse("UPDATE OF accepted_checksum", "external_file", fileAt(archive, "photo.rw2").persistedId)
+    try scanAndSettle(archive)
+    finally allow()
+    memory(archive)("photo.rw2") shouldBe (State.Changed, 1)
+    images shouldBe imagesOf(Sha256.hex(first))
+    refreshed(dir, archive)
+    images shouldBe imagesOf(Sha256.hex(second))
+
+    val jpeg = fixture("images/1.jpg")
+    written(dir, "photo.rw2", jpeg)
+    refreshed(dir, archive)
+    images shouldBe Set(previewOf(Sha256.hex(jpeg)))
+    edits.save(asset.persistedId, 0, leftHalf, admin)
+    rendered(asset)
+
+    written(dir, "photo.rw2", first)
+    refreshed(dir, archive)
+    rendered(asset)
+    images.filter(_.contains("-c")) shouldBe imagesOf(Sha256.hex(first))
+    val edit = edits.get(asset.persistedId)
+    (edit.width, edit.height) shouldBe (Some(450), Some(1400))
+  }
+
   test("A file rewritten and put back during a backup keeps its Preview") {
 
     /**
@@ -812,13 +863,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External asset that shows edited images of revision 1. The store also has the Preview of a content that it does not
-     * have, and edited images of revision 2. A transaction that has it show those is held open until a discard of all these
-     * images waits for it, as where a server that has lost the answer to a commit discards what it wrote.
+     * An External asset that shows edited images of revision 1. The store also has the Preview and the Camera picture of its
+     * content and of another content, and edited images of revision 2. A transaction that has the asset show those is held open
+     * until a discard of all these images waits for it, as where a server that has lost the answer to a commit discards what it
+     * wrote.
      *
      * Assertions:
      *
-     * The Preview of the asset's content and the images of revision 2 stay. The others are deleted.
+     * The Preview and the Camera picture of the asset's content and the images of revision 2 stay. The others are deleted.
      *
      * Edge cases:
      *
@@ -826,11 +878,11 @@ import altitude.core.util.Sha256
      */
     val (_, archive) = archiveOf("picture.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(60))
     val asset = assetAt(archive, "picture.png")
-    val previews = List(asset.contentKey, Some("0123456789abcdef")).map(AssetImage.Preview(_))
-    val images = previews ++ List(1, 2).flatMap(AssetImage.editedAt)
+    val unedited = List(asset.contentKey, Some("0123456789abcdef")).flatMap(AssetImage.uneditedAt)
+    val images = unedited ++ List(1, 2).flatMap(AssetImage.editedAt)
     def addImages(id: String): Unit = images.foreach(testApp.service.fileStore.addImage(id, _, Array[Byte](1)))
     def show(rev: Int): Unit = assets.updateById(asset.persistedId, Map(FieldConst.Asset.EDIT_REV -> rev)): Unit
-    val current = Set(previewOf(asset.checksum), "preview-r2.webp", "display-r2.webp")
+    val current = imagesOf(asset.checksum) ++ Set("preview-r2.webp", "display-r2.webp")
     addImages(asset.persistedId)
     show(1)
 
@@ -1139,6 +1191,60 @@ import altitude.core.util.Sha256
       renders.render(asset.persistedId) shouldBe Outcome.Rendered(2, 3)
       shape shouldBe (90, 90)
     } finally renders.debounce = EditRenderService.DEBOUNCE
+  }
+
+  test("An Edit of a raw file can be saved and rendered while the drive is away, but is never rendered from other content") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a raw file, shot in portrait. While the drive with the directory is away, an Edit that keeps the
+     * left half is saved and rendered. With the drive back, another Edit is saved. As its render is about to read the Camera
+     * picture, the file is rewritten and the asset refreshed. If that render reached its write, the test would first put the file
+     * back, so that the asset would have its first content again. Only the renders that the test asks for run.
+     *
+     * Assertions:
+     *
+     * While the drive is away, the Edit is saved with the upright size and rendered, and auto-straighten works. The render that
+     * finds the new Camera picture waits and stores nothing. The next one is made from the new content and has its shape.
+     */
+    val renders = testApp.service.editRender
+    val List(first, second) = List(1400, 1500).map(width => TestRawFiles.portrait(TestRawFiles.jpeg(width, 900))): @unchecked
+    val (dir, archive) = archiveOf("photo.rw2" -> first)
+    val asset = assetAt(archive, "photo.rw2")
+    def replacedBy(content: Array[Byte]): Unit = {
+      written(dir, "photo.rw2", content)
+      refreshed(dir, archive)
+    }
+    def height: Int = {
+      val image = IntegrationTestUtil.decodePreview(testContext.editedImage(asset.persistedId, Const.DataStore.DISPLAY))
+      try image.rows
+      finally image.release()
+    }
+
+    renders.debounce = DurationInt(1).hour
+    try {
+      val away = Files.move(dir, dir.resolveSibling(s"away-${UUID.randomUUID}"))
+      try {
+        edits.save(asset.persistedId, 0, leftHalf, admin).upright shouldBe Some((900, 1400))
+        edits.autoStraighten(asset.persistedId, EditRecipe.Identity) shouldBe None
+        renders.render(asset.persistedId) shouldBe Outcome.Rendered(1, 1)
+        height shouldBe 1400
+      } finally Files.move(away, dir)
+
+      edits.save(asset.persistedId, 1, leftHalf.copy(exposure = 1), admin)
+      assets.beforeImageRead = _ => {
+        assets.beforeImageRead = _ => ()
+        replacedBy(second)
+      }
+      renders.render(asset.persistedId, beforeWrite = () => replacedBy(first)) shouldBe Outcome.Waiting
+      (edits.status(asset.persistedId).renderedVersion, now(asset).editRev) shouldBe (None, 1)
+      renders.render(asset.persistedId) should matchPattern { case Outcome.Rendered(2, _) => }
+      height shouldBe 1500
+    } finally {
+      assets.beforeImageRead = _ => ()
+      renders.debounce = EditRenderService.DEBOUNCE
+    }
   }
 
   test("Rendering waits for an unavailable original while the asset retains the last rendered result") {

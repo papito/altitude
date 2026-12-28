@@ -53,9 +53,9 @@ app:
 - Keep logic that can run without Alpine in a plain module beside its component, for the tests under Node.
 - The theme and explorer dock boot scripts run before the first paint and cannot import. Keep their storage keys, sides
   and default shares equal to those of the modules that change these settings.
-- `js/common/content-urls.js` alone builds the URL of an asset's content, as `Urls.Content` does on the server. Whoever
-  keeps an External asset keeps its content key too (`data-content-key` on a cell's image, `contentKey` elsewhere): the
-  URLs of its original and its unedited Preview need it.
+- `js/common/content-urls.js` alone builds the URL of an asset's Preview or Display image. The server gives the URL of
+  any other content (`Urls.Content`). Whoever keeps an External asset keeps its content key too (`data-content-key`
+  on a cell's image, `contentKey` elsewhere): the URL of its unedited Preview needs it.
 - A new drag source swallows the click of its release by `js/search-results/click-suppression.js`. One with inertia arms
   `suppressClickAfterRelease()` as the drag starts, since its `end` can come after the click.
 

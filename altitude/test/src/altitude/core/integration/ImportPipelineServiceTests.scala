@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
+import altitude.test.TestRawFiles
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
 import java.awt.Color
@@ -57,6 +58,7 @@ import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.ImageException
 import altitude.core.ImportDestinationException
+import altitude.core.NoCameraPictureException
 import altitude.core.NotFoundException
 import altitude.core.QueueRefusedException
 import altitude.core.RequestContext
@@ -65,6 +67,7 @@ import altitude.core.UnsupportedMediaTypeException
 import altitude.core.VideoException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExtractedMetadata
@@ -76,6 +79,7 @@ import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.Person
+import altitude.core.models.RawFormat
 import altitude.core.models.Repository
 import altitude.core.models.Stats
 import altitude.core.pipeline.PipelineTypes.InvalidAsset
@@ -90,6 +94,7 @@ import altitude.core.pipeline.sinks.VoidAssetSink
 import altitude.core.service.ImportPipelineService
 import altitude.core.util.ImageUtil
 import altitude.core.util.Query
+import altitude.core.util.RawFile
 
 @DoNotDiscover class ImportPipelineServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
@@ -838,24 +843,28 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A store that takes no original, then a portrait imported, whose Face starts a Person and whose Preview is stored before the
-     * file store stage fails.
+     * A store that takes no original, then two imports: a portrait, whose Face starts a Person, and a raw file. Their images are
+     * stored before the file store stage fails.
      *
      * Assertions:
      *
-     * The asset is dropped with `StorageException`, leaving no Preview, no face file and no staged file. No asset of the content
-     * is found. Once the store can say that it has no original, there is no asset, face, person or search document row either.
+     * Each asset is dropped with `StorageException`, leaving no Preview, no Camera picture, no face file and no staged file. No
+     * asset of the content is found. Once the store can say that it has no original, there is no asset, face, person or search
+     * document row either.
      */
     breakFileStore(testContext.repository)
-    val photo = staged("people/woman-in-park.jpg")
+    val portrait = staged("people/woman-in-park.jpg")
+    val raw = testApp.service.staging.stage(TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
 
-    val result = dropped(runPipeline(photo))
-    result.cause.failure shouldBe a[StorageException]
+    for (upload <- List(portrait, (testApp.service.intake.fileToAsset("photo.nef", raw), portrait._2))) {
+      val result = dropped(runPipeline(upload))
+      result.cause.failure shouldBe a[StorageException]
 
-    testApp.service.asset.getByChecksum(photo._1.asset.checksum) shouldBe None
-    testContext.storedImages(result.payload.persistedId) shouldBe empty
-    testContext.faceFiles shouldBe empty
-    Files.exists(photo._1.path) shouldBe false
+      testApp.service.asset.getByChecksum(upload._1.asset.checksum) shouldBe None
+      testContext.storedImages(result.payload.persistedId) shouldBe empty
+      testContext.faceFiles shouldBe empty
+      Files.exists(upload._1.path) shouldBe false
+    }
 
     restoreFileStore(testContext.repository)
     purgeAllBut(assets = 0)
@@ -1158,6 +1167,42 @@ import altitude.core.util.Query
 
     dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.failure shouldBe a[
       ImageException]
+  }
+
+  test("Importing a raw file stores it unchanged with its Camera picture, and finds the Faces in that picture") {
+
+    /**
+     * Setup:
+     *
+     * An imported Nikon raw file that contains a thumbnail and a larger photo of a man.
+     *
+     * Assertions:
+     *
+     * The original is stored byte for byte, and the asset is still known to be raw. The larger photo is stored as the asset's
+     * Camera picture, a JPEG. The asset has the dimensions of that photo, a Preview and the man's Face.
+     *
+     * Edge cases:
+     *
+     * A raw file that contains only the thumbnail is dropped with `NoCameraPictureException`.
+     */
+    def run(content: Array[Byte]) =
+      val upload = testApp.service.intake.fileToAsset("photo.nef", testApp.service.staging.stage(content))
+      runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))
+
+    val thumbnail = TestRawFiles.jpeg(160, 120)
+    val content = TestRawFiles.raw(RawFormat.Nef, thumbnail, IntegrationTestUtil.getImportAsset("people/smiling-man.jpg").bytes)
+    val asset = testApp.service.asset.getById(imported(run(content)).persistedId)
+
+    testApp.service.asset.readOriginal(asset)(_.readAllBytes()) shouldBe content
+    asset.isRaw shouldBe true
+    val cameraPicture = testApp.service.fileStore.getImage(asset.persistedId, AssetImage.Camera(None))
+    cameraPicture.mimeType shouldBe "image/jpeg"
+    cameraPicture.data shouldBe RawFile.cameraPicture(content)
+    (asset.width, asset.height, asset.durationMs) shouldBe (1400, 932, None)
+    IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data).empty shouldBe false
+    testApp.service.person.getAllAssetFaces(asset.persistedId) should have size 1
+
+    dropped(run(TestRawFiles.raw(RawFormat.Nef, thumbnail))).cause.failure shouldBe a[NoCameraPictureException]
   }
 
   /** The element as a pending file of the Import, which it carries as its origin */

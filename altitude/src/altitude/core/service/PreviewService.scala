@@ -76,12 +76,13 @@ class PreviewService(
           Sha256.hex(original.path): Unit
           logger.warn(s"The original of asset [$assetId] cannot be decoded, so the asset has no Preview", failure)
 
-      if original.asset.editRev > 0 then editRenderService.render(assetId): Unit
+      if original.asset.editRev > 0 || original.asset.isRaw then editRenderService.render(assetId): Unit
 
       val isThere = txManager.withTransaction(assetDao.clearNeedsPreview(assetId)) > 0
       if !isThere then
+        val store = fileStores.of(RequestContext.getRepository)
         FileStoreService.deleteOrLog(
-          fileStores.of(RequestContext.getRepository).deleteImage(assetId, AssetImage.Preview(contentKey = None)))
+          FileStoreService.deleteEach(AssetImage.uneditedAt(contentKey = None))(store.deleteImage(assetId, _)))
     catch
       case _: NotFoundException => logger.debug(s"Asset [$assetId] is gone: its Preview is not made")
       case NonFatal(failure) =>

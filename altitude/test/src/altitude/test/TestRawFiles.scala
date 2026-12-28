@@ -1,6 +1,7 @@
 package altitude.test
 
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_ORIENTATION
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_SUB_IFD_OFFSET
 import java.awt.image.BufferedImage
@@ -63,6 +64,9 @@ object TestRawFiles {
         header = "MM\u0000*\u0000\u0000\u0000\b"
       )
   }
+
+  /** An RW2 shot in portrait: its own tag says so, while the JPEGs inside carry no orientation */
+  def portrait(jpegs: Array[Byte]*): Array[Byte] = tiff(Directory(TAG_ORIENTATION -> 6), jpegs, RW2_HEADER)
 
   /**
    * A TIFF with this first directory, followed by the JPEGs. The directory comes right after the header, which has to give that

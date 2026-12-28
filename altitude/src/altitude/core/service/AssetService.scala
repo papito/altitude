@@ -6,7 +6,6 @@ import com.drew.metadata.webp.WebpDirectory
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.IOException
-import java.nio.file.Files
 import java.sql.SQLException
 import javax.imageio.ImageIO
 
@@ -244,7 +243,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
           throw AnimatedWebpException(s"${dataAsset.path} is an animated WebP")
         (webp.getInt(WebpDirectory.TAG_IMAGE_WIDTH), webp.getInt(WebpDirectory.TAG_IMAGE_HEIGHT), None)
       case "image" =>
-        val input = ImageIO.createImageInputStream(dataAsset.path.toFile)
+        val source = if dataAsset.asset.isRaw then ByteArrayInputStream(dataAsset.bytes) else dataAsset.path.toFile
+        val input = ImageIO.createImageInputStream(source)
         try
           val readers = ImageIO.getImageReaders(input)
           if !readers.hasNext then throw ImageException(s"No image reader takes ${dataAsset.path}")
@@ -272,13 +272,14 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     if previewData.nonEmpty then
       logger.trace(s"Preview of asset [${asset.persistedId}]: ${previewData.length} bytes")
       val contentKey = dataAsset.external.map(_ => Asset.contentKeyOf(asset.checksum))
+      if asset.isRaw then app.service.fileStore.addImage(asset.persistedId, AssetImage.Camera(contentKey), dataAsset.bytes)
       app.service.fileStore.addImage(asset.persistedId, AssetImage.Preview(contentKey), previewData)
     else logger.trace(s"No preview for asset [${asset.persistedId}] of media type [${asset.assetType.mediaType}]")
 
-  def uprightSize(asset: Asset): (Int, Int) = readOriginal(asset)(uprightSize(asset, _))
+  def uprightSize(asset: Asset): (Int, Int) = readShown(asset)(uprightSize(asset, _))
 
   def uprightSize(dataAsset: AssetWithData): (Int, Int) =
-    Using.resource(Files.newInputStream(dataAsset.path))(uprightSize(dataAsset.asset, _))
+    uprightSize(dataAsset.asset, ByteArrayInputStream(dataAsset.bytes))
 
   private def uprightSize(asset: Asset, original: InputStream): (Int, Int) =
     val orientation =
@@ -302,9 +303,14 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def requireOriginal(asset: Asset): OpenOriginal =
     try openOriginal(asset)
-    catch
-      case _: NotFoundException =>
-        throw IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
+    catch case _: NotFoundException => throw withoutOriginal(asset)
+
+  private def withoutOriginal(asset: Asset): IllegalOperationException =
+    IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
+
+  private def cameraPictureOf(asset: Asset): (MimedPreviewData, Option[String]) =
+    try getKeyedImage(asset.persistedId, AssetImage.Camera(_))
+    catch case _: NotFoundException => throw withoutOriginal(asset)
 
   @throws[IllegalOperationException]
   @throws[StorageException]
@@ -314,16 +320,23 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def isOfItsOriginal(asset: Asset): Boolean =
     !asset.isExternal || app.service.externalFolder.contentOf(asset.persistedId).contains(asset.checksum)
 
-  def bytesOfItsOriginal(asset: Asset): Option[Array[Byte]] =
-    val original = readOriginal(asset)(_.readAllBytes())
-    // Checked after the read, as another program can rewrite an External asset's file during it
-    Option.when(isOfItsOriginal(asset))(original)
+  def readShown[A](asset: Asset)(read: InputStream => A): A =
+    if asset.isRaw then read(ByteArrayInputStream(cameraPictureOf(asset)._1.data)) else readOriginal(asset)(read)
 
-  def getPreview(assetId: String): MimedPreviewData = getKeyedPreview(assetId)._1
+  def bytesToEdit(asset: Asset): Option[Array[Byte]] =
+    if asset.isRaw then
+      val (picture, contentKey) = cameraPictureOf(asset)
+      Option.when(contentKey == asset.contentKey)(picture.data)
+    else
+      val original = readOriginal(asset)(_.readAllBytes())
+      // Checked after the read, as another program can rewrite an External asset's file during it
+      Option.when(isOfItsOriginal(asset))(original)
 
-  def getKeyedPreview(assetId: String): (MimedPreviewData, Option[String]) =
+  def getPreview(assetId: String): MimedPreviewData = getKeyedImage(assetId, AssetImage.Preview(_))._1
+
+  def getKeyedImage(assetId: String, imageOf: Option[String] => AssetImage): (MimedPreviewData, Option[String]) =
     ofCurrentImages(assetId) {
-      current => (app.service.fileStore.getImage(assetId, AssetImage.Preview(current.contentKey)), current.contentKey)
+      current => (app.service.fileStore.getImage(assetId, imageOf(current.contentKey)), current.contentKey)
     }
 
   private[service] def ofCurrentImages[A](assetId: String)(read: CurrentImages => A): A =

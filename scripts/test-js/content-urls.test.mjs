@@ -1,6 +1,6 @@
 /**
  * The content URLs the client builds (`altitude/static/js/common/content-urls.js`), which must
- * match the server's `Urls.Content.preview`, `Urls.Content.original` and content route, and the repointing of a grid cell's image
+ * match the server's `Urls.Content.preview` and content route, and the repointing of a grid cell's image
  * at a new Preview after a render, and whether an original is there. Run by `make test-js`.
  */
 import { test } from "node:test"
@@ -10,7 +10,6 @@ import {
     displayUrl,
     isOriginalGone,
     isOutOfReach,
-    originalUrl,
     previewUrl,
     repointImage,
 } from "../../altitude/static/js/common/content-urls.js"
@@ -34,15 +33,14 @@ test("A positive revision uses the edited Preview, while zero or no revision use
     )
 })
 
-test("A Display image URL carries its revision, while the original URL omits it", () => {
+test("A Display image URL carries its revision", () => {
     assert.equal(
         displayUrl(repo, asset, 2),
         `/content/r/${repo}/display/${asset}?v=2`,
     )
-    assert.equal(originalUrl(repo, asset), `/content/r/${repo}/file/${asset}`)
 })
 
-test("External originals and unedited Previews use the content key, and edited images use only the revision", () => {
+test("Unedited Previews use the content key, and edited ones use only the revision", () => {
     const key = "0f3a5c7e9b1d2f46"
     assert.equal(
         previewUrl(repo, asset, 0, key),
@@ -52,18 +50,10 @@ test("External originals and unedited Previews use the content key, and edited i
         previewUrl(repo, asset, 3, key),
         `/content/r/${repo}/preview/${asset}?v=3`,
     )
-    assert.equal(
-        originalUrl(repo, asset, key),
-        `/content/r/${repo}/file/${asset}?c=${key}`,
-    )
     for (const none of [null, undefined]) {
         assert.equal(
             previewUrl(repo, asset, 0, none),
             `/content/r/${repo}/preview/${asset}`,
-        )
-        assert.equal(
-            originalUrl(repo, asset, none),
-            `/content/r/${repo}/file/${asset}`,
         )
     }
 })
@@ -110,7 +100,7 @@ test("An unloaded image updates only data-src, and an image already pointing to 
 })
 
 test("A fresh single-byte request tells a missing original and files out of reach from any other failure", async (t) => {
-    const url = originalUrl(repo, asset)
+    const url = `/content/r/${repo}/file/${asset}`
     const answers = [206, 200, 404, 403, 500, 503]
     const found = []
     const outOfReach = []

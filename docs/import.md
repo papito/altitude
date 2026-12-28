@@ -51,8 +51,10 @@ Import records:
 
 Content:
 
-- **Build the URL of an asset's original or Preview with `Urls.Content.original` and `preview`**, and in the client with
-  `common/content-urls.js`, handing on the content key that the server gives (**Serving**).
+- **Build the URL of an asset's original or Preview with `Urls.Content.original` and `preview`**, and that of the image
+  or Video shown in full with `shown`, as no browser can draw a Raw original. The server gives that URL to the client,
+  which builds a Preview's itself with `common/content-urls.js`, handing on the content key that it is given
+  (**Serving**).
 - **Send stored content through `ContentViewController.withContentHeaders`.** An original is a user's upload served on
   the app's origin with its cookie; `nosniff` and the sandbox keep it from acting as the user. `immutable` is only for a
   URL whose bytes never change.
@@ -164,10 +166,10 @@ An External asset whose file was rewritten goes through the stages that read the
 (`RefreshPipelineService`). What it replaces and what it keeps of the asset is **A file that was rewritten**
 (`docs/external-folders.md`).
 
-- **No stage before the completion may write anything of the asset** but the Preview of the new content, beside the one it
-  has. A drop has only that to undo, and no stage that undoes an import is in this flow: the asset is live, with what its
-  users gave it.
-- `ExternalAssetService.completeRefresh` writes all rows in one transaction, whose commit makes that Preview the asset's
+- **No stage before the completion may write anything of the asset** but the Preview and the Camera picture of the new
+  content, beside those it has. A drop has only these to undo, and no stage that undoes an import is in this flow: the
+  asset is live, with what its users gave it.
+- `ExternalAssetService.completeRefresh` writes all rows in one transaction, whose commit makes these images the asset's
   (**Versions of an image**).
 - A refresh is no file of an Import. `AssetWithData.refresh` says that the element is one.
 - Every element has to reach `SettleRefreshFlow`, a dropped one too: a stage that took one out of the stream would keep
@@ -285,8 +287,8 @@ the `Content-Length`. Where no byte has been sent yet, Undertow changes that hea
 the browser would keep half a photo for good. So `RangeStreaming` has the headers sent as a read fails. A new body that
 is read while it is sent needs the same.
 
-**The content key.** An External asset's content changes under its one ID, so the URLs of its original and its unedited
-Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
+**The content key.** An External asset's content changes under its one ID, so the URLs of its original, its Camera
+picture and its unedited Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
 
 - Whatever shows External assets hands the key on. An External Preview asked for with no key is cached for good, and goes
   on showing the old content after a refresh. Curation builds URLs without one, which is safe only because it shows no
@@ -298,8 +300,9 @@ Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
 ### Versions of an image
 
 An image that changes under its asset's ID has a name for each version (`AssetImage`): the edited images by revision,
-the unedited Preview of an External asset by content key. The asset's row says which is current (`edit_rev`,
-`checksum`), so the commit that changes the row is what replaces the image. For a new version, in this order:
+the unedited Preview and the Camera picture of an External asset by content key. The asset's row says which is current
+(`edit_rev`, `checksum`), so the commit that changes the row is what replaces the image. For a new version, in this
+order:
 
 1. **Write it before the transaction** (`FileStoreService.addImage`), beside the current one.
 2. **Commit the row.** Where that fails, the old version is still current. `AssetService.discardImages` deletes the new

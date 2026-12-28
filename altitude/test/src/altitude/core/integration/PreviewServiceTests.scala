@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.LoggedLine
 import altitude.test.TestAltitudeApp
+import altitude.test.TestRawFiles
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
 import java.nio.file.Files
@@ -11,15 +12,21 @@ import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.concurrent.duration.DurationInt
+
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.IllegalOperationException
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.models.EditRecipe
+import altitude.core.models.RawFormat
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
+import altitude.core.service.EditRenderService
+import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.PreviewService
 import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupService
@@ -243,6 +250,41 @@ import altitude.core.util.Sha256
     testApp.service.preview.make(assetId)
     testContext.editedImage(assetId, Const.DataStore.PREVIEW) should not be empty
     marked() shouldBe empty
+  }
+
+  test("The Edit of a raw file waits until its Camera picture is made again") {
+
+    /**
+     * Setup:
+     *
+     * A raw file with an Edit that was never rendered, as a Server restore without Previews leaves it: with no image but its
+     * original, and waiting for its Preview. Only the renders that the test asks for run.
+     *
+     * Assertions:
+     *
+     * Without the Camera picture, a save is refused as it is when the original is missing. A render waits, and the Edit still
+     * counts as not rendered. Making the Preview makes the Camera picture too and renders the Edit.
+     */
+    val assetId = imported("photo.nef", TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900))).persistedId
+    val edits = testApp.service.assetEdit
+    val renders = testApp.service.editRender
+    val brighter = EditRecipe.Identity.copy(exposure = 1)
+    renders.debounce = 1.hour
+    try {
+      edits.save(assetId, 0, brighter, admin)
+      AssetImage.uneditedAt(None).foreach(testApp.service.fileStore.deleteImage(assetId, _))
+      markNeedingPreview(assetId)
+
+      intercept[IllegalOperationException](edits.save(assetId, 1, brighter.copy(contrast = 10), admin)).msg shouldBe
+        Const.Msg.Err.ORIGINAL_MISSING
+      renders.render(assetId) shouldBe Outcome.Waiting
+      edits.status(assetId).renderedVersion shouldBe None
+
+      testApp.service.preview.make(assetId)
+      testContext.storedImages(assetId) shouldBe Set("preview.webp", "camera.jpg", "preview-r1.webp", "display-r1.webp")
+      edits.status(assetId).renderedVersion shouldBe Some(1)
+      marked() shouldBe empty
+    } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
   private def markNeedingPreview(assetId: String): Unit =

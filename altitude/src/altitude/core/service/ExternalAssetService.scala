@@ -160,6 +160,6 @@ class ExternalAssetService(
       externalFolderService.setRefreshed(file, fresh)
       txManager.afterCommit(faceScanService.startFor(fresh))
       if stored.contentKey != refreshed.contentKey then
-        txManager.afterCommit(assetService.deleteImages(assetId, List(AssetImage.Preview(stored.contentKey))))
+        txManager.afterCommit(assetService.deleteImages(assetId, AssetImage.uneditedAt(stored.contentKey)))
       refreshed
     }

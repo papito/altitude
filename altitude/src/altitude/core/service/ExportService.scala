@@ -96,7 +96,7 @@ class ExportService(val app: Altitude):
       case Some(recipe) =>
         renderSlots.acquire()
         try
-          app.service.asset.bytesOfItsOriginal(asset) match
+          app.service.asset.bytesToEdit(asset) match
             case None => unrenderable("its original may have changed")
             case Some(original) =>
               Try(rendered(asset, original, recipe))

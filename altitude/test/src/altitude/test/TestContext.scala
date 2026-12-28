@@ -520,7 +520,7 @@ class TestContext(val testApp: Altitude) {
    * and what its name has after the asset's ID, such as `preview.webp` or `display-r2.webp`
    */
   def storedImages(assetId: String): Set[String] =
-    Set(C.DataStore.PREVIEW, C.DataStore.DISPLAY).flatMap {
+    Set(C.DataStore.PREVIEW, C.DataStore.DISPLAY, C.DataStore.CAMERA).flatMap {
       kind => testApp.service.fileStore.namesOf(assetId, kind).map(name => kind + name.stripPrefix(assetId))
     }
 
@@ -624,6 +624,10 @@ class TestContext(val testApp: Altitude) {
 
   /** Imports a copy of the file, as [[addAsset]] does */
   def addImportAsset(importAsset: ImportAsset): Asset = addAsset(convImportAsset2dataAsset(importAsset))
+
+  /** Imports a file with this name and content, as [[addAsset]] does */
+  def addFile(fileName: String, content: Array[Byte]): Asset =
+    addAsset(testApp.service.intake.fileToAsset(fileName, testApp.service.staging.stage(content)))
 
   /** Stages a copy of the file to import and describes it */
   def convImportAsset2dataAsset(importAsset: ImportAsset): AssetWithData =

@@ -13,10 +13,6 @@ export function displayUrl(repoId, assetId, rev) {
     return `${contentUrl(repoId, "display", assetId)}?v=${rev}`
 }
 
-export function originalUrl(repoId, assetId, contentKey = null) {
-    return contentUrl(repoId, "file", assetId, contentKey)
-}
-
 export async function isOriginalGone(url) {
     return (await statusOf(url)) === 404
 }

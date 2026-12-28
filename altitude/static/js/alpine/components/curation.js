@@ -95,10 +95,6 @@ function repoPath(prefix, rest) {
     return `/${prefix}/r/${context.getRepoId()}${rest}`
 }
 
-function fileUrl(frameId) {
-    return frameId ? repoPath("content", `/file/${frameId}`) : null
-}
-
 function reportUndone(answer) {
     if (answer.restored.length > 0 || answer.duplicates.length > 0) {
         reportRestore(answer)
@@ -178,9 +174,9 @@ async function readSelectionSet(assetIds) {
     return response.data
 }
 
-function preloadFrame(frameId) {
+function preloadImage(url) {
     const image = new Image()
-    image.src = fileUrl(frameId)
+    image.src = url
     return image
 }
 
@@ -191,7 +187,12 @@ function preloadOpeningFrames(html) {
 
     return [setEl?.dataset.openingPinnedId, setEl?.dataset.openingFocusedId]
         .filter(Boolean)
-        .map(preloadFrame)
+        .map((frameId) =>
+            setEl.querySelector(
+                `[${Const.attributes.frameId}="${CSS.escape(frameId)}"]`,
+            ),
+        )
+        .map((frameEl) => preloadImage(frameEl.dataset.imageUrl))
 }
 
 const PRELOADED_SET_LIFETIME_MS = 60_000
@@ -392,16 +393,16 @@ export function curation() {
     const recycledIds = new Set()
     const clearedSequenceIds = new Set()
 
-    function preloadOnly(frameIds, keepIds = []) {
-        for (const [frameId, image] of neighbourPreloads) {
-            if (!frameIds.includes(frameId) && !keepIds.includes(frameId)) {
+    function preloadOnly(urls, keepUrls = []) {
+        for (const [url, image] of neighbourPreloads) {
+            if (!urls.includes(url) && !keepUrls.includes(url)) {
                 image.src = ""
-                neighbourPreloads.delete(frameId)
+                neighbourPreloads.delete(url)
             }
         }
-        for (const frameId of frameIds) {
-            if (!neighbourPreloads.has(frameId)) {
-                neighbourPreloads.set(frameId, preloadFrame(frameId))
+        for (const url of urls) {
+            if (!neighbourPreloads.has(url)) {
+                neighbourPreloads.set(url, preloadImage(url))
             }
         }
     }
@@ -628,19 +629,21 @@ export function curation() {
                 : `${count} frames marked for Trash belong to an album or Location.`
         },
 
-        fileUrl,
+        imageUrlOf(frameId) {
+            return this.frameOf(frameId)?.imageUrl ?? null
+        },
 
         isPaneLoading(imageId, frameId) {
             return (
                 frameId !== null &&
-                this.settledSrcs[imageId] !== fileUrl(frameId)
+                this.settledSrcs[imageId] !== this.imageUrlOf(frameId)
             )
         },
 
         isImageUnreadable(imageId, frameId) {
             return (
                 frameId !== null &&
-                this.unreadableSrcs[imageId] === fileUrl(frameId)
+                this.unreadableSrcs[imageId] === this.imageUrlOf(frameId)
             )
         },
 
@@ -885,8 +888,10 @@ export function curation() {
 
         preloadNeighbours() {
             preloadOnly(
-                [this.neighbourOf(-1), this.neighbourOf(1)].filter(Boolean),
-                [this.focusedId],
+                [this.neighbourOf(-1), this.neighbourOf(1)]
+                    .filter(Boolean)
+                    .map((frameId) => this.imageUrlOf(frameId)),
+                [this.imageUrlOf(this.focusedId)],
             )
         },
 
@@ -1004,6 +1009,7 @@ export function curation() {
             ].map((frameEl) => ({
                 id: frameEl.dataset.frameId,
                 fileName: frameEl.dataset.fileName,
+                imageUrl: frameEl.dataset.imageUrl,
                 bundleKind: frameEl.dataset.bundleKind ?? null,
                 inAlbumOrLocation: frameEl.dataset.inAlbumOrLocation === "true",
                 problems: frameEl.dataset.problems?.split(",") ?? [],

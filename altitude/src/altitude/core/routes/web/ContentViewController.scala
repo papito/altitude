@@ -15,6 +15,7 @@ import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.Validators
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.Feature
 import altitude.core.routes.RangeStreaming
 import altitude.core.routes.decorators.featuresOff
@@ -61,7 +62,9 @@ class ContentViewController extends cask.Routes:
       case C.DataStore.PREVIEW =>
         if RequestContext.isGuest then visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
         revision match
-          case None => uneditedPreview(itemId, contentKey)
+          case None =>
+            App.altitude.service.asset.requireNotMarkedForPurging(itemId)
+            keyedImage(itemId, contentKey, AssetImage.Preview(_))
           case Some(rev) => editedImage(C.DataStore.PREVIEW, itemId, rev)
 
       case C.DataStore.DISPLAY =>
@@ -70,6 +73,10 @@ class ContentViewController extends cask.Routes:
           case Some(rev) =>
             if RequestContext.isGuest then visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
             editedImage(C.DataStore.DISPLAY, itemId, rev)
+
+      case C.DataStore.CAMERA =>
+        visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
+        keyedImage(itemId, contentKey, AssetImage.Camera(_))
 
       case C.DataStore.FILE =>
         val asset = visibleOnly(App.altitude.service.asset.getById(itemId))
@@ -114,14 +121,11 @@ class ContentViewController extends cask.Routes:
   private def isAmong(tag: String, asked: String): Boolean =
     asked.split(",").map(_.trim.stripPrefix("W/")).exists(one => one == tag || one == "*")
 
-  private def uneditedPreview(itemId: String, askedKey: Option[String]): Response.Raw =
-    App.altitude.service.asset.requireNotMarkedForPurging(itemId)
-    val (preview, key) = App.altitude.service.asset.getKeyedPreview(itemId)
-    if askedKey.forall(key.contains) then image(preview.data, preview.mimeType)
+  private def keyedImage(itemId: String, askedKey: Option[String], imageOf: Option[String] => AssetImage): Response.Raw =
+    val (stored, key) = App.altitude.service.asset.getKeyedImage(itemId, imageOf)
+    if askedKey.forall(key.contains) then image(stored.data, stored.mimeType)
     else
-      withContentHeaders(
-        cask.Response(preview.data, headers = Seq("Content-Type" -> preview.mimeType)),
-        cacheControl = "no-store")
+      withContentHeaders(cask.Response(stored.data, headers = Seq("Content-Type" -> stored.mimeType)), cacheControl = "no-store")
 
   private def editedImage(kind: String, itemId: String, rev: Int)(using request: Request): Response.Raw =
     App.altitude.service.assetEdit.editedImage(itemId, rev, kind) match

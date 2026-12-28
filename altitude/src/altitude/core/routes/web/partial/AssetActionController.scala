@@ -47,7 +47,9 @@ class AssetActionController extends BaseController:
       answeringJson {
         val detail = detailOf(assetId)
         import detail.asset
-        val json = asset.toBrowserJson ++ ujson.Obj(Api.Field.Edit.EDITABLE -> detail.isEditable)
+        val json = asset.toBrowserJson ++ ujson.Obj(
+          Api.Field.Edit.EDITABLE -> detail.isEditable,
+          Api.Field.Asset.SHOWN_URL -> Urls.Content.shown(asset))
         detail.edit.foreach(edit => json(Api.Field.Edit.EDIT) = edit)
         detail.refusal.foreach(why => json(Api.Field.Edit.REFUSAL) = why)
         asset.contentKey.foreach(key => json(Api.Field.Asset.CONTENT_KEY) = key)
@@ -78,7 +80,7 @@ class AssetActionController extends BaseController:
 
   private def detailOf(assetId: String): ShownAsset =
     val asset = visibleOnly(App.altitude.service.asset.getById(assetId))
-    val isUnavailable = App.altitude.service.asset.isOriginalUnavailable(asset)
+    val isUnavailable = !asset.isRaw && App.altitude.service.asset.isOriginalUnavailable(asset)
     val holdsEdit = RequestContext.holds(Permission.EditImages)
     val whyNot =
       AssetEditService.whyNotEditable(asset).orElse(Option.when(isUnavailable)(C.Msg.Err.ORIGINAL_UNAVAILABLE))

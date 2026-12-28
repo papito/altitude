@@ -72,6 +72,8 @@ Video's too, and nothing asks for the original.
 
 - **No message to a viewer says where the original is or why it is away.** Everybody sees the same.
 - An edited asset still shows its rendered Display image, which is the store's.
+- A raw asset still opens in full and can be edited, as its Camera picture is the store's too. Only its download is
+  refused.
 - An original can go while Asset detail is open. What fails to load or to play gives way to the Preview only once the
   server has answered 404 for the original (`isOriginalGone`). Any other failure is an error in the snackbar.
 
