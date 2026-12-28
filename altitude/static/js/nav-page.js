@@ -10,6 +10,7 @@ import { hydrateModalFragment } from "./fragments/modal.js"
 import { registerAccountListeners } from "./listeners/account.js"
 import { registerDialogListeners } from "./listeners/dialogs.js"
 import { registerHtmxRequestListeners } from "./listeners/htmx-requests.js"
+import { bindSearchInput } from "./search-results/search-input.js"
 import { bindSearchPanel } from "./search-results/search-panel.js"
 import { registerHtmlCommonBindings } from "./stores/html-common.js"
 
@@ -39,6 +40,7 @@ export function startNavPage() {
 
     ensureChoiceMenus(document)
     Alpine.start()
+    bindSearchInput()
     bindSearchPanel()
 
     return app

@@ -20,6 +20,12 @@
 
 @hasTriage = @{ App.altitude.settings.library.has(Feature.Triage) }
 
+@keywordPlaceholder = @{ if (current == Const.NavEntry.TRIAGE) "search triage" else "quick search" }
+
+@searchMode(mode: String, icon: String, name: String, hint: String, placeholder: String, checked: Boolean = false) = {
+<button type="button" title="@name"@if(checked) { aria-checked="true"} data-app-search-mode="@mode" data-app-search-placeholder="@placeholder"><i class="fas @icon glyph" aria-hidden="true"></i><span>@name<small>@hint</small></span></button>
+}
+
 @libraryMenuHostId = @{ "libraryMenuHost" }
 
 @backupMark = {@for(attention <- App.altitude.service.backup.status.attention) {@attentionIcon(attention, attention match {
@@ -51,10 +57,13 @@
 
 <div class="search">
   <form id="searchForm" role="search" method="get" action="@Urls.Page.library()" hx-preserve>
-    <i class="fas fa-search"></i>
-    <input type="search" id="quickSearch" name="@{Api.Field.Search.QUERY_TEXT}" aria-label="Quick search" placeholder="@if(current == Const.NavEntry.TRIAGE) {search triage} else {quick search}" autocomplete="off">
+    <div id="searchModeHost" data-choice-menu="Search by" data-choice-menu-choice-only data-choice-menu-trigger-class="search-mode">
+        @searchMode(Api.Field.Search.QUERY_TEXT, "fa-search", "Keyword", "Names and words", keywordPlaceholder, checked = true)
+        @searchMode(Api.Field.Search.DESCRIBE, "fa-magic", "Describe", "How the photo looks", "describe a photo")
+        @searchMode("all", "fa-sliders-h", "All options", "Every filter in one panel", "edit filters")
+    </div>
+    <input type="search" id="quickSearch" name="@{Api.Field.Search.QUERY_TEXT}" aria-label="Quick search" placeholder="@keywordPlaceholder" autocomplete="off">
     <button type="button" id="clearQuickSearch" class="clear" aria-label="Clear search"><i class="fas fa-times"></i></button>
-    <button type="button" id="searchPanelBtn" class="filters" popovertarget="searchPanel" title="Advanced search" aria-label="Advanced search"><i class="fas fa-sliders-h" aria-hidden="true"></i><span aria-hidden="true" data-app-filter-count></span></button>
   </form>
   <dialog id="searchPanel" class="search-panel" popover="auto" aria-label="Advanced search" data-panel-url="@Urls.Search.panel()"@if(RequestContext.isMember && hasTriage) { data-app-sees-triaged} hx-preserve></dialog>
 </div>

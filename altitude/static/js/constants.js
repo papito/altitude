@@ -233,7 +233,7 @@ export const Const = {
         chipRemove: "data-chip-remove",
         filter: "data-app-filter",
         editFilters: "data-app-edit-filters",
-        filterCount: "data-app-filter-count",
+        searchMode: "data-app-search-mode",
         importId: "data-import-id",
         importFiles: "data-app-import-files",
         viewUrl: "data-app-view-url",

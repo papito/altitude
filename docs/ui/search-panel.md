@@ -23,8 +23,9 @@
 - **Change a server rule and the client's copy of it together** (**Copies of server rules**).
 - **Report a server-side change by an event and let a script search.** A redirect to a search URL would drop what the
   store holds.
-- **Keep `#searchForm` working with no script.** It is in the nav of every page, but `search-input.js` binds it on the
-  main page alone. Elsewhere its own GET opens Browse.
+- **Keep `#searchForm` working with no script.** It is in the nav of every page, but searches by script on the main page
+  alone. Elsewhere its own GET opens Browse, so the field's `name` is the parameter of its mode (**The quick search's
+  mode**).
 
 ## Search parameters
 
@@ -69,6 +70,18 @@ them out unless asked, but the switch starts on, so every such request states it
 A link that opens Browse in a new tab with `triaged=true` must have no opener (`target="_blank"` implies `noopener`). A
 tab with an opener copies this one's `sessionStorage`, and so keeps its choice.
 
+### The quick search's mode
+
+`js/search-results/search-mode.js` says which mode of the nav's menu a search is: Keyword, Describe, or All options, a
+search that the field alone cannot hold.
+
+- **The search in force decides the mode, not the last pick**, which counts only while no words are searched, as in a
+  folder. Keep no other flag for it.
+- A pick of another mode searches at once by the words in the field, through `leaveSelection`. On a page without results
+  it only switches: a search there would leave the page, and end an upload.
+- All options opens the advanced search panel. The menu's button names that mode, with the count of the form's filters,
+  while the panel is open.
+
 ### Search triggers
 
 `data-app-search="click"` names the event, and each `data-app-search-<param>` a parameter, in kebab case
@@ -106,7 +119,7 @@ Do the server first (**A new search parameter**, `docs/search.md`). Then, in `js
 - **A script opens it with `openSearchPanel(filters)`**, which lays `filters` over those in force. `view` and `triaged`
   always follow the page.
 - **Search in is no filter.** It sets `view` and `triaged`, in hidden inputs that exist only where the account sees
-  triaged assets. The filter button does not count it and Clear leaves it. Its "Library" means `triaged=false`, not the
+  triaged assets. The mode menu's button does not count it and Clear leaves it. Its "Library" means `triaged=false`, not the
   whole Library.
 - **Render every chip with `includes/search_chip`.**
 
@@ -115,8 +128,8 @@ Do the server first (**A new search parameter**, `docs/search.md`). Then, in `js
 A component in the form, as `filterCombobox` and `dateRange`:
 
 - Puts its icon, chips and input in a `.box`, which wears the field style and draws the focus ring around them all.
-- Holds its value in a named hidden input, and fires a bubbling `change` there each time a script writes it: the filter
-  button counts by that.
+- Holds its value in a named hidden input, and fires a bubbling `change` there each time a script writes it: the mode
+  menu's button counts by that.
 - Empties itself on `search-panel-clear`, which Clear dispatches on every `[x-data]` root. The form's `clear()` empties
   by name whatever is no component.
 - Opens its listbox or calendar as a manual popover inside the field, placed by CSS anchor positioning. In `body` it
