@@ -597,7 +597,7 @@ test("Toggling a Field value narrows the search in force, and toggling it again 
         "view=repository&bbox=1,2,3,4",
         "view=repository&describe=a+cactus&sort=similarity",
         "view=triage&subset=noFolder",
-        "view=repository&fieldValues=colour:blue,printed:true",
+        "view=repository&fieldValues=country:france,printed:true",
     ]
 
     for (const query of searches) {
@@ -624,6 +624,26 @@ test("Toggling a Field value narrows the search in force, and toggling it again 
         assert.equal(store.toggleFieldValue("colour:red"), true, query)
         assert.deepEqual(sent(store.toQueryString()), sent(query), query)
     }
+})
+
+test("A toggled Field value takes the place of the other values picked in its field", () => {
+    const store = showing("view=repository&fieldValues=colour:red,printed:true")
+
+    store.toggleFieldValue("colour:blue")
+    assert.equal(store.fieldValues, "printed:true,colour:blue")
+
+    // A link can pick several values of one field, and a pressed one of them is released alone
+    const linked = () =>
+        showing(
+            "view=repository&fieldValues=colour:red,printed:true,colour:blue",
+        )
+    const replaced = linked()
+    replaced.toggleFieldValue("colour:gold")
+    assert.equal(replaced.fieldValues, "printed:true,colour:gold")
+
+    const released = linked()
+    released.toggleFieldValue("colour:red")
+    assert.equal(released.fieldValues, "printed:true,colour:blue")
 })
 
 test("A new place, view or quick search clears the picked Field values, and a sort, a grouping or a layout keeps them", () => {
@@ -711,10 +731,16 @@ test("Picked Field values never make a search that the server refuses", () => {
     assert.equal(seedSearchParams("?fieldValues=red").fieldValues, null)
     assert.equal(seeded(`fieldValues=${picks(51)}`).fieldValues, picks(50))
 
-    // At the limit a pick can only be taken away
+    // At the limit a pick can only be taken away, or give its place to another value of its field
     const full = showing(`view=repository&fieldValues=${picks(50)}`)
-    assert.equal(full.toggleFieldValue("colour:red"), false)
+    assert.equal(full.toggleFieldValue("country:france"), false)
     assert.equal(full.fieldValues, picks(50))
-    assert.equal(full.toggleFieldValue("colour:49"), true)
-    assert.equal(full.fieldValues, picks(49))
+    assert.equal(full.toggleFieldValue("colour:red"), true)
+    assert.equal(full.fieldValues, "colour:red")
+
+    const fullOfFields = showing(
+        `view=repository&fieldValues=${picks(49)},country:france`,
+    )
+    assert.equal(fullOfFields.toggleFieldValue("country:france"), true)
+    assert.equal(fullOfFields.fieldValues, picks(49))
 })

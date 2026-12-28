@@ -235,7 +235,7 @@ test("A value counted at 0 is dimmed and searches nothing, unless it is picked",
 
 test("A click past the limit on picked values warns and searches nothing", async () => {
     const most = Const.search.maxFieldValues
-    const picks = Array.from({ length: most }, (_, i) => `colour:${i}`)
+    const picks = Array.from({ length: most }, (_, i) => `field${i}:value`)
     await openTab(`fieldValues=${picks}`)
 
     click("colour:red")

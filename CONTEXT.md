@@ -485,8 +485,9 @@ the folders below it), people (all of them, or any of them), Locations (any of
 them), Field values (any of those in one Custom field, and all of the fields), a
 Date Taken range or a Date Imported range of whole days. Every filter must hold
 for an asset to match. Only Presets, and the Yes and No of a boolean field, can
-be used in a search. They are picked in the explorer, also within an album or a
-Triage subset.
+be used in a search. They are picked in the explorer, one for each Custom field,
+also within an album or a Triage subset. Only a link picks several values of one
+field.
 _Avoid_: Facet, Criterion, Condition.
 
 **Filtered search**:

@@ -185,7 +185,8 @@ list anything as the page loads, but never in the Trash. So decide by the Permis
 
 - **A click on a value adds it to the search on show or takes it out** (`toggleFieldValue`,
   `js/stores/search-params.js`). So a value is a toggle and not a search trigger, and the results on show decide whether
-  it is pressed.
+  it is pressed. An added value replaces the others picked in its field: only a link picks several values of one
+  field.
 - **The counts can take seconds in a large Library, or not come** (**Counts of Field values**, `docs/search.md`), and
   the rows work without them. Only a 0 dims a value and stops its click, never a missing number, and a dimmed value still
   takes a drop. Send one request at a time, since the server finishes a count even if the page no longer waits for it.

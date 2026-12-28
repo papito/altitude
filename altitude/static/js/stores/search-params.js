@@ -209,6 +209,8 @@ export function idsOf(value) {
     return value ? String(value).split(",").filter(Boolean) : []
 }
 
+const fieldIdOf = (pick) => pick.split(":")[0]
+
 function listOf(items, max) {
     return [...new Set(items)].slice(0, max).join(",") || null
 }
@@ -319,9 +321,7 @@ export function searchFiltersOf(params) {
 }
 
 export function countSearchFilters(params) {
-    const pickedFields = new Set(
-        idsOf(params.fieldValues).map((pick) => pick.split(":")[0]),
-    )
+    const pickedFields = new Set(idsOf(params.fieldValues).map(fieldIdOf))
 
     return [
         params.describe,
@@ -452,15 +452,19 @@ export function createSearchParamsStore() {
 
         toggleFieldValue(pick) {
             const picks = idsOf(this.fieldValues)
-            const isPicked = picks.includes(pick)
+            const next = picks.includes(pick)
+                ? picks.filter((other) => other !== pick)
+                : [
+                      ...picks.filter(
+                          (other) => fieldIdOf(other) !== fieldIdOf(pick),
+                      ),
+                      pick,
+                  ]
 
-            if (!isPicked && picks.length >= Const.search.maxFieldValues) {
+            if (next.length > Const.search.maxFieldValues) {
                 return false
             }
 
-            const next = isPicked
-                ? picks.filter((other) => other !== pick)
-                : [...picks, pick]
             this.merge({ fieldValues: next.join(",") })
             return true
         },
