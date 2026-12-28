@@ -163,14 +163,9 @@ function _render() {
     if (!listEl) return
 
     const repoId = context.getRepoId()
-    const closedIds = _closedIds(repoId)
     const refocus = keepFocusWithin(listEl)
 
-    listEl.replaceChildren(
-        ..._fields.map((field) =>
-            _buildField(field, !closedIds.includes(field.id), repoId),
-        ),
-    )
+    listEl.replaceChildren(..._buildGroups(repoId))
     _paint()
     refocus({ preventScroll: true })
 }
@@ -224,6 +219,53 @@ function _toggle(fieldEl, field, repoId) {
     writeStoredFields(Const.localStore.closedFields, {
         [repoId]: isExpanded ? others : [...others, field.id],
     })
+}
+
+function _buildGroups(repoId) {
+    const canTag = context.holds(Const.permission.editMetadata)
+
+    return [
+        {
+            id: "discoverFields",
+            icon: "compass",
+            title: canTag ? "Tag & Discover" : "Discover",
+            help: canTag
+                ? "Click a value to search by it. To add a tag, drag/drop in either direction (one photo or many)."
+                : "Click a value to search by it.",
+            fields: _fields.filter((field) => !field.takesAnyValue),
+        },
+        {
+            id: "tagFields",
+            icon: "tag",
+            title: "Tag",
+            help: "Drag photos onto a field, then type the value.",
+            fields: _fields.filter((field) => field.takesAnyValue),
+        },
+    ]
+        .filter(({ fields }) => fields.length > 0)
+        .map((group) => _buildGroup(group, repoId))
+}
+
+function _buildGroup({ id, icon, title, help, fields }, repoId) {
+    const closedIds = _closedIds(repoId)
+
+    const titleEl = _build("h2", "title")
+    titleEl.id = `${id}Title`
+    const iconEl = _build("i", `fas fa-${icon}`)
+    iconEl.setAttribute("aria-hidden", "true")
+    titleEl.append(iconEl, _build("span", "", title))
+
+    const groupEl = _build("section", "field-group")
+    groupEl.id = id
+    groupEl.setAttribute("aria-labelledby", titleEl.id)
+    groupEl.append(
+        titleEl,
+        _build("p", "help", help),
+        ...fields.map((field) =>
+            _buildField(field, !closedIds.includes(field.id), repoId),
+        ),
+    )
+    return groupEl
 }
 
 function _buildField(field, isExpanded, repoId) {

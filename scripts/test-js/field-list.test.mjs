@@ -147,6 +147,36 @@ beforeEach(() => {
     ]
 })
 
+test("Fields whose values are typed are listed after the others, and a group with no field is left out", async () => {
+    const groups = () =>
+        listEl.children.map((groupEl) => [
+            groupEl.id,
+            [...groupEl.all()]
+                .map((el) => el.getAttribute(Const.attributes.customFieldId))
+                .filter(Boolean),
+        ])
+    const typed = { ...fieldOf("caption", {}), takesAnyValue: true }
+    const lacksPresets = fieldOf("season", {})
+    const [colour] = fields
+
+    fields = [typed, colour, lacksPresets]
+    await openTab("folderId=trips")
+    assert.deepEqual(groups(), [
+        ["discoverFields", ["colour", "season"]],
+        ["tagFields", ["caption"]],
+    ])
+
+    fields = [typed]
+    openFieldList()
+    await turn()
+    assert.deepEqual(groups(), [["tagFields", ["caption"]]])
+
+    fields = [colour]
+    openFieldList()
+    await turn()
+    assert.deepEqual(groups(), [["discoverFields", ["colour"]]])
+})
+
 test("Clicks on values add up while a search is out, and only a value whose results landed is pressed and kept", async () => {
     await openTab("folderId=trips")
 

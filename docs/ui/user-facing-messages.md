@@ -603,6 +603,8 @@ No field.
 
 It has no dialog of its own. A drop of assets on a value, or of a value on an asset, runs at once. A drop on a field whose values are typed, or of a value after Select all, opens **Edit fields**.
 
+- The heading "Tag & Discover", with "Click a value to search by it. To add a tag, drag/drop in either direction (one photo or many)." An account without Edit metadata has "Discover", with "Click a value to search by it."
+- The heading "Tag", with "Drag photos onto a field, then type the value."
 - A field that uses Presets and has none says "No Presets". A row under a drag says "Add" or "Set", or "Add…" or "Set…" where the dialog asks for the value.
 
 **Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "At most 50 Field values in one search", a warning, where a click would pick one more · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
