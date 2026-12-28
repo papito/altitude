@@ -184,6 +184,11 @@
     flex: 1;
 }
 
+#detailPanelFields [data-app-custom-field-kind^="boolean"] button[aria-pressed="true"] {
+    background: var(--theme-accent);
+    color: var(--theme-on-accent);
+}
+
 #detailPanelFields .detail-rows {
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
 }
