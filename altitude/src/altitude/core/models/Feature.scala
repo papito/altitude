@@ -17,7 +17,7 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       "Folders",
       about = "A tree of folders for your photos, including External folders.",
       whenOff =
-        "Turning this off hides the folders and keeps what is in them. Watch folders and External folders still import new " +
+        "Turning this off hides the folders and keeps the contents. Watch folders and External folders still import new " +
           "photos, but you cannot manage External folders until this is on again.",
       paths = Set("folder", "external-folders")
     )
@@ -26,7 +26,7 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       "albums",
       "Albums",
       about = "Sets of photos that you put together.",
-      whenOff = "Turning this off hides the albums and keeps what is in them.",
+      whenOff = "Turning this off hides the albums and keeps the contents.",
       paths = Set("album")
     )
   case Locations
@@ -35,7 +35,7 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       "Locations",
       about = "Places that you pin on the map.",
       whenOff =
-        "Turning this off hides the Locations and keeps what is in them. The map then shows only photos with a position " +
+        "Turning this off hides the Locations and keeps the contents. The map then shows only photos with a position " +
           "of their own.",
       paths = Set("location")
     )
@@ -43,10 +43,9 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
     extends Feature(
       "people",
       "People",
-      about = "Finds the faces in photos and videos and groups them by person.",
+      about = "Detects the faces in photos and videos and groups them by person.",
       whenOff =
-        "Turning this off looks for no faces, hides the people and keeps them. Turned on again, it finds the faces that " +
-          "were missed.",
+        "Turning this off disables this pipeline, but the system catches up when this is turned on again.",
       paths = Set("people")
     )
 

@@ -100,7 +100,7 @@
               }
             }
 
-            @if(!isFeaturesPage) {
+            @if(setting.group != SettingGroup.Features) {
             <button type="button"
                     class="action-button small"
                     data-app-reset-setting
