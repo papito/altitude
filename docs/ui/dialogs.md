@@ -126,10 +126,11 @@ the rows inside it.
 ### A dialog that goes stale
 
 The options of `htmx.ajax` take `isStale`, which answers whether what the dialog was asked for has changed since. It is
-asked as the answer lands, which then opens nothing and calls `onStale`, and for as long as the dialog is open, which
-then closes with a warning. The second is an Alpine effect: `isStale` must read every store it decides by on every call,
-or a change of the one it skipped goes unseen (`openWhileOnShow`, `js/assets/batch-op.js`). An `onFailure` option takes
-a refused open's failure in place of the snackbar.
+asked as the answer lands: a stale one opens nothing and calls `onStale`, and any other calls `onOpen` as the dialog
+opens. It is then asked for as long as the dialog is open, and a stale dialog closes with a warning. This second check
+is an Alpine effect: `isStale` must read every store it decides by on every call, or a change of the one it skipped goes
+unseen (`openWhileOnShow`, `js/assets/batch-op.js`). An `onFailure` option takes a refused open's failure in place of
+the snackbar.
 
 ### What a dialog submits
 

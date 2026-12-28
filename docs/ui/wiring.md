@@ -245,7 +245,8 @@ Exclusions.
 The button beside the total and the shortcut dispatch one event, `selectAllRequested`. It always enters the all state,
 also when every match is picked or loaded already, so that what follows is always confirmed. In a Describe search, whose
 matches could change before the op, it picks the matches that the server lists at the press
-(`js/search-results/select-matches.js`). The list is dropped if the results or the Selection change before it arrives.
+(`js/search-results/select-matches.js`). The list is dropped if, before it arrives, the results or the Selection change,
+or a dialog on the Selection is asked for or opens. Any other dialog leaves it alone.
 
 - `global.js` keeps the key from the browser only where a listener cancelled the event. No other event here is answered.
 - The key is the browser's while anything is open over the page. A new menu or panel that is no popover has to be added

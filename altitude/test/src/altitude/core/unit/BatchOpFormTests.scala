@@ -199,12 +199,12 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * A form of picked assets may hold its op's own fields, though they share a filter's name: a move's target, which names its
-     * folder as in its form of a search; the target of an add or a removal, its album or Location; the `triaged` that a move's
-     * and the Location dialog were opened with; and a move's `view`, to which a folder made with the move belongs. Each is
-     * accepted only in its own op's form: a `folderId` beside picked assets belongs to a search, even in a move's form, and so
-     * does the `view` in any form but a move's. The sort and the layout, which narrow no search, are ignored, as in a whole
-     * search. A form with no `assetIds` names no picked assets, whether it has a search, only an op's own fields or nothing, and
-     * is read as a search. The last two are then refused, except for a move's own fields with a valid `view`.
+     * folder as in its form of a search; the target of an add, its album or Location, and of a removal from a Location; the
+     * `triaged` that a move's and the Location dialog were opened with; and a move's `view`, to which a folder made with the move
+     * belongs. Each is accepted only in its own op's form: a `folderId` beside picked assets belongs to a search, even in a
+     * move's form, and so does the `view` in any form but a move's. The sort and the layout, which narrow no search, are ignored,
+     * as in a whole search. A form with no `assetIds` names no picked assets, whether it has a search, only an op's own fields or
+     * nothing, and is read as a search. The last two are then refused, except for a move's own fields with a valid `view`.
      */
     val picked = UUID.randomUUID.toString
     val ofSearch = Api.Field.EXCEPT_IDS :: Api.Field.TARGET_ID ::
@@ -213,7 +213,7 @@ import altitude.core.util.Sha256
     def ownFields(op: BatchOp): Set[String] = op match {
       case BatchOp.Move => Set(Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED)
       case BatchOp.AddToLocation => Set(Api.Field.TARGET_ID, fields.TRIAGED)
-      case BatchOp.AddToAlbum | BatchOp.RemoveFromAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
+      case BatchOp.AddToAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
       case _ => Set.empty
     }
 

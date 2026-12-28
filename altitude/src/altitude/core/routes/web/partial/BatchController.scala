@@ -15,7 +15,6 @@ import altitude.core.models.FieldChange
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.MoveResult
-import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.CountedSubject
 import altitude.core.routes.BatchOpForm.PickedAssets
@@ -29,7 +28,7 @@ import altitude.core.routes.decorators.requirePermission
 import altitude.core.service.Added
 import altitude.core.util.BatchOp
 
-class BatchController extends BaseController:
+class BatchController extends TargetForms:
   private val prefix = "htmx/batch"
 
   private type Confirmable = BatchOp.Counted | BatchOp.ShiftDate.type | BatchOp.EditFields.type
@@ -52,10 +51,11 @@ class BatchController extends BaseController:
         case BatchOp.Restore =>
           pickedIn(form, BatchOp.Restore)
             .map(overPickedInTrash(BatchOp.Restore, _))
-            .getOrElse(countedDialog(BatchOp.Restore, form))
+            .getOrElse(overSearch(BatchOp.Restore, form))
         case BatchOp.ShiftDate => shiftForm(form)
         case BatchOp.EditFields => fieldsForm(form, rowsAskedFor(form))
-        case op: BatchOp.Counted => countedDialog(op, form))
+        case BatchOp.RemoveFromAlbum => overSearch(BatchOp.RemoveFromAlbum, form)
+        case op: BatchOp.CountedPicked => pickedIn(form, op).map(overPicked(op, form, _)).getOrElse(overSearch(op, form)))
     }
 
   @requireLogin()
@@ -156,12 +156,9 @@ class BatchController extends BaseController:
     answering {
       requireFeatures(BatchOp.RemoveFromAlbum.feature)
       val form = unscrubbedJson.get
-      val album = App.altitude.service.album
-      batchOpResponse(pickedIn(form, BatchOp.RemoveFromAlbum) match
-        case Some(assetIds) => album.removeAssets(uuidOf(form, Api.Field.TARGET_ID), assetIds)
-        case None =>
-          val search = BatchOpForm.wholeSearch(form, BatchOp.RemoveFromAlbum)
-          album.removeMatching(albumOf(search).persistedId, search.query, search.scope.description))
+      val search = BatchOpForm.wholeSearch(form, BatchOp.RemoveFromAlbum)
+      batchOpResponse(
+        App.altitude.service.album.removeMatching(albumOf(search).persistedId, search.query, search.scope.description))
     }
 
   @requireLogin()
@@ -179,13 +176,10 @@ class BatchController extends BaseController:
           location.removeMatching(locationOf(search).persistedId, search.query, search.scope.description))
     }
 
-  private def pickedIn(form: ujson.Obj, op: BatchOp): Option[Set[String]] =
-    Option.when(BatchOpForm.namesPickedAssets(form, op))(selectionIds(form))
-
   private def movePicked(form: ujson.Obj, assetIds: Set[String]): Response[String] =
     val library = App.altitude.service.library
     if asksForNewFolder(form) then
-      movedToNew(form, moveFormOfPicked(form, assetIds, _)) {
+      movedToNew(form, moveFormOfPicked(form, _)) {
         (name, parentId) =>
           library.moveAssetsToNewFolder(assetIds, name, parentId, submittedInTriage(form), isRecycled = Some(false))
       }
@@ -276,16 +270,17 @@ class BatchController extends BaseController:
     val only = fieldId.map(Api.Field.CustomField.FIELD_ID -> _)
     htmx.html.edit_fields_dialog(toEdit, assets ++ only, exceptIds, rows.map(row => row.fieldId -> row).toMap, errors)
 
-  private def countedDialog(op: BatchOp.Counted, form: ujson.Obj): Html =
-    val (over, target) = pickedIn(form, op) match
-      case Some(assetIds) =>
-        val target = targetOf(op, form, None)
-        (pickedFor(op, form, assetIds, target).counted(op, target.map(_.id)), target)
-      case None =>
-        val search = BatchOpForm.wholeSearch(form, op)
-        search.refuseDescription()
-        val target = targetOf(op, form, Some(search))
-        (search.counted(op), target)
+  private def overPicked(op: BatchOp.CountedPicked, form: ujson.Obj, assetIds: Set[String]): Html =
+    val target = targetOf(op, form, None)
+    countedDialog(op, form, pickedFor(op, form, assetIds, target).counted(op, target.map(_.id)), target)
+
+  private def overSearch(op: BatchOp.Counted, form: ujson.Obj): Html =
+    val search = BatchOpForm.wholeSearch(form, op)
+    search.refuseDescription()
+    val target = targetOf(op, form, Some(search))
+    countedDialog(op, form, search.counted(op), target)
+
+  private def countedDialog(op: BatchOp.Counted, form: ujson.Obj, over: CountedSubject, target: Option[BatchOp.Target]): Html =
     logger.debug(
       s"Dialog of ${op.apiValue}: ${over.count} assets, ${over.hidden} of them hidden in Stacks, " +
         s"${over.external} External ones left")
@@ -300,17 +295,16 @@ class BatchController extends BaseController:
           target,
           external = over.external,
           hidden = over.hidden)
-      case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
-      case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)
+      case BatchOp.AddToAlbum => addToAlbumForm(over, form)
+      case BatchOp.AddToLocation => addToLocationForm(over, form)
 
   private def pickedFor(
-      op: BatchOp.Counted,
+      op: BatchOp.CountedPicked,
       form: ujson.Obj,
       assetIds: Set[String],
       target: Option[BatchOp.Target]): PickedAssets =
     op match
-      case BatchOp.RemoveFromAlbum | BatchOp.RemoveFromLocation =>
-        PickedAssets(assetIds, target.map(Api.Field.TARGET_ID -> _.id).toSeq)
+      case BatchOp.RemoveFromLocation => PickedAssets(assetIds, target.map(Api.Field.TARGET_ID -> _.id).toSeq)
       case BatchOp.Move if target.isEmpty => pickedForTargetForm(op, assetIds, form)
       case BatchOp.AddToAlbum | BatchOp.AddToLocation => pickedForTargetForm(op, assetIds, form)
       case _ => PickedAssets(assetIds)
@@ -322,10 +316,8 @@ class BatchController extends BaseController:
       formJson = form,
       over = Some(over))
 
-  private def moveFormOfPicked(form: ujson.Obj, assetIds: Set[String], errors: Map[String, String]): Html =
-    if BatchOpForm.statesCount(form) then
-      moveForm(pickedForTargetForm(BatchOp.Move, assetIds, form).counted(BatchOp.Move), errors, form)
-    else
+  private def moveFormOfPicked(form: ujson.Obj, errors: Map[String, String]): Html =
+    formOverPicked(BatchOp.Move, form)(moveForm(_, errors, form)) {
       val showTriaged = submittedOfferingTriaged(form)
       htmx.html.move_to_folder_dialog(
         App.altitude.service.folder.getDestinationTree(showTriaged),
@@ -334,13 +326,13 @@ class BatchController extends BaseController:
         offersTriaged = showTriaged,
         fromTriage = submittedInTriage(form)
       )
+    }
 
   private def targetOf(op: BatchOp.Counted, form: ujson.Obj, search: Option[WholeSearch]): Option[BatchOp.Target] = op match
     case BatchOp.Move =>
       folderOfMove(form).map(folder => BatchOp.Target(folder.persistedId, folder.name))
     case BatchOp.RemoveFromAlbum =>
-      val album = search.fold(App.altitude.service.album.getById(uuidOf(form, Api.Field.TARGET_ID)))(albumOf)
-      Some(BatchOp.Target(album.persistedId, album.name))
+      search.map(albumOf).map(album => BatchOp.Target(album.persistedId, album.name))
     case BatchOp.RemoveFromLocation =>
       val location =
         search.fold(App.altitude.service.location.requireLocation(uuidOf(form, Api.Field.TARGET_ID)))(locationOf)

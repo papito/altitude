@@ -12,14 +12,13 @@ import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Album
 import altitude.core.models.LibraryChange
 import altitude.core.models.Permission
-import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
-class AlbumActionController extends BaseController:
+class AlbumActionController extends TargetForms:
   private val prefix = "htmx/album"
 
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Album.NAME))
@@ -112,20 +111,16 @@ class AlbumActionController extends BaseController:
     answering {
       val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
       if BatchOpForm.namesPickedAssets(jsonIn, BatchOp.AddToAlbum) then addPicked(jsonIn)
-      else addMatching(jsonIn, WholeSearchAdds.searchToAdd(jsonIn, BatchOp.AddToAlbum))
+      else addMatching(jsonIn, searchToAdd(jsonIn, BatchOp.AddToAlbum))
     }
 
   private def addPicked(json: ujson.Obj): Response[String] =
     val albums = App.altitude.service.album
     submitting(
       errors =>
-        if BatchOpForm.statesCount(json) then
-          val picked = pickedForTargetForm(BatchOp.AddToAlbum, selectionIds(json), json)
-          WholeSearchAdds.addToAlbumForm(picked.counted(BatchOp.AddToAlbum), json, errors)
-        else
-          htmx.html
-            .add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, albums.getAll, fieldErrors = errors, formJson = json)
-      ,
+        formOverPicked(BatchOp.AddToAlbum, json)(addToAlbumForm(_, json, errors)) {
+          htmx.html.add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, albums.getAll, fieldErrors = errors, formJson = json)
+        },
       taken = albumNameTaken,
       refusedAt = Some(Api.Field.TARGET_ID)
     ) {
@@ -139,7 +134,7 @@ class AlbumActionController extends BaseController:
     val albums = App.altitude.service.album
     val (query, description) = (search.query, search.scope.description)
     submitting(
-      errors => WholeSearchAdds.addToAlbumForm(search.counted(BatchOp.AddToAlbum), json, errors),
+      errors => addToAlbumForm(search.counted(BatchOp.AddToAlbum), json, errors),
       taken = albumNameTaken,
       refusedAt = Some(Api.Field.TARGET_ID)
     ) {

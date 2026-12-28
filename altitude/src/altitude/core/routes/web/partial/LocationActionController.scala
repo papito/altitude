@@ -16,7 +16,6 @@ import altitude.core.models.LibraryChange
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Permission
-import altitude.core.routes.BaseController
 import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
@@ -25,7 +24,7 @@ import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
-class LocationActionController extends BaseController:
+class LocationActionController extends TargetForms:
   private val prefix = "htmx/location"
   private val fields = Api.Field.Location
   private val scrubber =
@@ -208,7 +207,7 @@ class LocationActionController extends BaseController:
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
       if BatchOpForm.namesPickedAssets(json, BatchOp.AddToLocation) then addPicked(json)
-      else addMatching(json, WholeSearchAdds.searchToAdd(json, BatchOp.AddToLocation))
+      else addMatching(json, searchToAdd(json, BatchOp.AddToLocation))
     }
 
   private def addPicked(json: ujson.Obj): Response[String] =
@@ -216,10 +215,7 @@ class LocationActionController extends BaseController:
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
-        if BatchOpForm.statesCount(json) then
-          val picked = pickedForTargetForm(BatchOp.AddToLocation, selectionIds(json), json)
-          WholeSearchAdds.addToLocationForm(picked.counted(BatchOp.AddToLocation), json, errors)
-        else
+        formOverPicked(BatchOp.AddToLocation, json)(addToLocationForm(_, json, errors)) {
           val assetIds = Api.Field.ASSET_IDS
           val dialogErrors =
             if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
@@ -232,7 +228,7 @@ class LocationActionController extends BaseController:
               dialogErrors,
               json,
               showTriaged)
-      ,
+        },
       Some(target)
     ) {
       normalize(json)
@@ -244,7 +240,7 @@ class LocationActionController extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val target = Api.Field.TARGET_ID
     respond(
-      errors => WholeSearchAdds.addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
+      errors => addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
       Some(target)
     ) {
       validate(json, required = List(target), uuid = List(target))

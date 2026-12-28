@@ -99,8 +99,10 @@ export function requestPickedAssetsDialog(url, values = {}) {
 async function openWhileOnShow(request) {
     const asked = onShow()
     const search = searchParams().shownParams()
+    const dropListing = () => (selectedAssets().listing = null)
     let cameTooLate = false
 
+    dropListing()
     await request({
         swap: "innerHTML",
         target: "#modalContent",
@@ -112,6 +114,7 @@ async function openWhileOnShow(request) {
             )
         },
         onStale: () => (cameTooLate = true),
+        onOpen: dropListing,
     })
 
     if (
@@ -125,14 +128,15 @@ async function openWhileOnShow(request) {
 }
 
 function onShow() {
-    const { isAll, isEmpty } = selectedAssets()
+    const { isAll, isEmpty, mayIncludeUnseen } = selectedAssets()
     const assetIds = isAll
         ? selectedAssets().excludedIds()
         : selectedAssets().toArray()
+    const pickedForm = mayIncludeUnseen ? "listed" : "picked"
 
     return {
         results: searchParams().shown,
-        form: isAll ? "all" : isEmpty ? "none" : "picked",
+        form: isAll ? "all" : isEmpty ? "none" : pickedForm,
         assetIds: assetIds.sort().join(","),
     }
 }

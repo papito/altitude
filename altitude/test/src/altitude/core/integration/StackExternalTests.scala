@@ -25,9 +25,9 @@ import altitude.core.util.BatchOp
      * Setup:
      *
      * For each op, five picked assets and an ID that no asset has: the primaries of three Stacks, an asset in the Trash and an
-     * asset in no Stack. One Stack has three assets, one two, and one is of two External assets. For a removal, the album or the
-     * Location holds four of them: the first Stack's primary and one asset it hides, the asset that the second Stack hides, and
-     * an External primary. For a sort, all but the External ones are in Triage.
+     * asset in no Stack. One Stack has three assets, one two, and one is of two External assets. For a removal, the Location
+     * holds four of them: the first Stack's primary and one asset it hides, the asset that the second Stack hides, and an
+     * External primary. For a sort, all but the External ones are in Triage.
      *
      * Assertions:
      *
@@ -36,25 +36,22 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * A removal takes a hidden asset whose primary is not in the album or the Location, and counts it as shown on its own. IDs of
-     * no asset count nothing.
+     * A removal takes a hidden asset whose primary is not in the Location, and counts it as shown on its own. IDs of no asset
+     * count nothing.
      */
     val library = testApp.service.library
     val (albums, locations) = (testApp.service.album, testApp.service.location)
     val folder = testApp.service.folder.add("Trips").persistedId
-    val List(album, albumToLeave) = List("Best", "Rest").map(albums.add(_).persistedId): @unchecked
+    val album = albums.add("Best").persistedId
     val List(place, placeToLeave) = List("Beach", "Lake").map(locations.addLocation(_, 38.7, -9.1).persistedId): @unchecked
     val archive = withImages(directory(), List("1.png", "2.png"))
     val external = List("1.png", "2.png").map(assetAt(archive, _))
-    def hold(assets: Asset*): Unit = {
-      albums.addAssets(albumToLeave, ids(assets*)): Unit
-      locations.addAssets(placeToLeave, ids(assets*)): Unit
-    }
+    def hold(assets: Asset*): Unit = locations.addAssets(placeToLeave, ids(assets*)): Unit
     hold(external.head)
     stacked(external*)
 
     def moved(ids: Set[String]) = library.moveAssetsToFolder(ids, folder, isRecycled = Some(false)).counts
-    val ops = List[(BatchOp, Option[String], Set[String] => BatchCounts, BatchCounts)](
+    val ops = List[(BatchOp.CountedPicked, Option[String], Set[String] => BatchCounts, BatchCounts)](
       (BatchOp.Move, Some(folder), moved, BatchCounts(taken = 6, external = 2, hidden = 3)),
       (BatchOp.Recycle, None, library.recycleAssets(_).counts, BatchCounts(taken = 6, external = 2, hidden = 3)),
       (BatchOp.Sort, None, ids => BatchCounts(testApp.service.triage.sortAssets(ids).numOfAssets), BatchCounts(6, hidden = 3)),
@@ -69,20 +66,13 @@ import altitude.core.util.BatchOp
         ids => BatchCounts(locations.addAssets(place, ids).assetIds.size),
         BatchCounts(8, hidden = 4)),
       (
-        BatchOp.RemoveFromAlbum,
-        Some(albumToLeave),
-        ids => BatchCounts(albums.removeAssets(albumToLeave, ids).assetIds.size),
-        BatchCounts(4, hidden = 1)),
-      (
         BatchOp.RemoveFromLocation,
         Some(placeToLeave),
         ids => BatchCounts(locations.removeAssets(placeToLeave, ids).assetIds.size),
-        BatchCounts(4, hidden = 1)),
-      (BatchOp.Restore, None, library.restoreRecycledAssets(_).counts, BatchCounts(1)),
-      (BatchOp.Purge, None, ids => BatchCounts(testApp.service.purge.purgeSelectedAssets(ids)), BatchCounts(1))
+        BatchCounts(4, hidden = 1))
     )
 
-    for ((op, targetId, run, expected) <- ops) withClue(s"$op: ") {
+    for (case (op: BatchOp.CountedPicked, targetId, run, expected) <- ops) withClue(s"$op: ") {
       def insert(): Asset = testContext.insertAsset(testContext.makeAsset(user = Some(admin), isTriaged = op == BatchOp.Sort))
       val List(primary, beside, hidden, elsewhere, alone, single, recycled) = List.fill(7)(insert()): @unchecked
       hold(primary, beside, alone)
@@ -95,8 +85,7 @@ import altitude.core.util.BatchOp
       val unknown = UUID.randomUUID.toString
       counted(Set(unknown)) shouldBe BatchCounts(0)
       counted(picked + unknown) shouldBe expected
-      // A restore refuses an ID of no asset
-      run(if (op == BatchOp.Restore) picked else picked + unknown) shouldBe expected.copy(hidden = 0)
+      run(picked + unknown) shouldBe expected.copy(hidden = 0)
     }
   }
 

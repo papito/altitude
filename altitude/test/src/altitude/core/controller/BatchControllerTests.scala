@@ -2088,24 +2088,24 @@ import altitude.core.util.TriageSubset
      *
      * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in the album "Portfolio" and the
      * Location "Lisbon", three in Triage and three in the Trash, the empty folder "Summer" and the Triaged folder "Drafts" and
-     * Location "Sintra". The dialog of a move, a recycle, a sort, the two removals and the two adds is asked for over two assets
-     * of Browse, one of Triage and one in the Trash: for a move and the adds with a target, and with none. The forms of the two
-     * removals, the sort and the recycle are then submitted, in this order, each twice.
+     * Location "Sintra". The dialog of a move, a recycle, a sort, a removal from the Location and the two adds is asked for over
+     * two assets of Browse, one of Triage and one in the Trash: for a move and the adds with a target, and with none. The forms
+     * of the removal, the sort and the recycle are then submitted, in this order, each twice.
      *
      * Assertions:
      *
-     * Each asks about the assets that its op can take, three, or two for a removal and one for a sort, names the target chosen or
-     * offers a choice, and posts to the op's submit route. Its hidden fields are the IDs and what the submit takes beside them: a
-     * chosen folder, or the album or the Location of a removal, and in a form that can be refused, that it states a number. No
-     * row changes. Each submit then changes the assets that its dialog counted and no other, and answers with their number and an
+     * Each asks about the assets that its op can take, three, or two for the removal and one for a sort, names the target chosen
+     * or offers a choice, and posts to the op's submit route. Its hidden fields are the IDs and what the submit takes beside
+     * them: a chosen folder, or the Location of the removal, and in a form that can be refused, that it states a number. No row
+     * changes. Each submit then changes the assets that its dialog counted and no other, and answers with their number and an
      * Undo.
      *
      * Edge cases:
      *
      * The Triaged folder and Location are offered only with the triaged items shown, which the form carries on. Over an asset
      * that no op can take each dialog says so, with no field and no action. An unknown target is a 404, a target that cannot be
-     * chosen a 409, and a removal that names none a 400. A second submit of the same form finds its assets already changed: it
-     * takes none, has no Undo and changes no row.
+     * chosen a 409, and a removal that names none a 400, as is a removal from an album, which takes a search alone. A second
+     * submit of the same form finds its assets already changed: it takes none, has no Undo and changes no row.
      */
     val library = testContext.persistRepository()
     login()
@@ -2129,7 +2129,6 @@ import altitude.core.util.TriageSubset
       (Move, ofTriage ++ showing, "Move all 3 assets?", counted ++ ofTriage ++ showing),
       (Recycle, nothing, "Move 3 assets to Trash?", nothing),
       (Sort, nothing, "Move 1 asset out of Triage?", nothing),
-      (RemoveFromAlbum, to(album), """Remove 2 assets from the album "Portfolio"?""", to(album)),
       (RemoveFromLocation, to(location), """Remove 2 assets from Location "Lisbon"?""", to(location)),
       (AddToAlbum, to(album), "Add all 3 assets to the album?", counted),
       (AddToAlbum, nothing, "Add all 3 assets to the album?", counted),
@@ -2138,7 +2137,6 @@ import altitude.core.util.TriageSubset
     )
     // The op, what its request has beside the IDs, the assets it takes and whether an asset is as the op leaves it
     val submits = List[(BatchOp, Map[String, String], List[Asset], Asset => Boolean)](
-      (RemoveFromAlbum, to(album), browsed.take(2), it => !testApp.service.album.getAssetIds(album).contains(it.persistedId)),
       (
         RemoveFromLocation,
         to(location),
@@ -2150,8 +2148,8 @@ import altitude.core.util.TriageSubset
     val refusals = List[(BatchOp, Map[String, String], Int)](
       (Move, to(UUID.randomUUID.toString), 404),
       (Move, to(archive), 409),
-      (RemoveFromAlbum, to(UUID.randomUUID.toString), 404),
-      (RemoveFromAlbum, nothing, 400),
+      (RemoveFromAlbum, to(album), 400),
+      (RemoveFromLocation, nothing, 400),
       (RemoveFromLocation, to(portugal), 409),
       (AddToAlbum, to(UUID.randomUUID.toString), 404),
       (AddToLocation, to(portugal), 409)
@@ -2724,7 +2722,8 @@ import altitude.core.util.TriageSubset
      * so, a Category in place of a Location. A 400: a search with no view, a sort's among them, an Exclusion that is not an ID, a
      * move to no folder or to one that is not an ID, and a removal from no album, from no Location and from several. A move of a
      * picked asset is refused for its folder as a search's is, and a move of an empty list is a 400. So is a removal of a picked
-     * asset for its album or Location, and a recycle of picked assets of Triage for its account.
+     * asset for its Location, and one from an album for naming picked assets at all, and a recycle of picked assets of Triage for
+     * its account.
      *
      * Edge cases:
      *
@@ -2782,8 +2781,8 @@ import altitude.core.util.TriageSubset
       (RemoveFromAlbum, move, 400),
       (RemoveFromLocation, move, 400),
       (RemoveFromLocation, ofLocation(s"${lisbon.persistedId},$unknown"), 400),
-      (RemoveFromAlbum, picked(unknown), 404),
-      (RemoveFromAlbum, picking(browsed.head.persistedId), 400),
+      (RemoveFromAlbum, picked(portfolio.persistedId), 400),
+      (RemoveFromLocation, picking(browsed.head.persistedId), 400),
       (RemoveFromLocation, picked(unknown), 404),
       (RemoveFromLocation, picked(portugal.persistedId), 409)
     )

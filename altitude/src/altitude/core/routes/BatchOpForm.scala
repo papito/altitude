@@ -33,7 +33,7 @@ object BatchOpForm:
 
     def exceptIds: Set[String] = Set.empty
 
-    def counted(op: BatchOp, targetId: Option[String] = None): CountedSubject =
+    def counted(op: BatchOp.CountedPicked, targetId: Option[String] = None): CountedSubject =
       CountedSubject(this, App.altitude.service.librarySearch.countPicked(op, assetIds, targetId))
 
   case class WholeSearch(exceptIds: Set[String], scope: Scope) extends Subject:
@@ -54,8 +54,6 @@ object BatchOpForm:
   object CountedSubject:
     def apply(subject: Subject, counts: BatchCounts): CountedSubject =
       CountedSubject(subject, counts.taken, counts.external, counts.hidden)
-
-  def statesCount(form: ujson.Obj): Boolean = form.value.contains(Api.Field.IS_COUNTED)
 
   private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)
 
@@ -99,7 +97,7 @@ object BatchOpForm:
   private def fieldsBesidePickedAssets(op: BatchOp): Set[String] = op match
     case BatchOp.Move => Set(Api.Field.TARGET_ID, Api.Field.Search.VIEW, Api.Field.Search.TRIAGED)
     case BatchOp.AddToLocation => Set(Api.Field.TARGET_ID, Api.Field.Search.TRIAGED)
-    case BatchOp.AddToAlbum | BatchOp.RemoveFromAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
+    case BatchOp.AddToAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
     case _ => Set.empty
 
   def fieldsOf(bound: PurgeBound): Seq[(String, String)] =
