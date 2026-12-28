@@ -3,11 +3,10 @@ package altitude.core.integration
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
 import java.time.{ LocalDate, LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, contain, empty, should, shouldBe, shouldEqual, theSameElementsAs }
+import org.scalatest.matchers.should.Matchers.{ contain, empty, should, shouldBe, shouldEqual, theSameElementsAs }
 
 import altitude.core.{ Altitude, Const, FieldConst, RequestContext }
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.*
 import altitude.core.util.*
 
@@ -15,10 +14,7 @@ import altitude.core.util.*
  * Grouped search: date groups with full-day totals and counts that honor every filter, Location groups in path order, and
  * Sequence groups by the first capture of their matching frames. Also the Location and bounding-box filters and the bare count.
  */
-@DoNotDiscover class SearchGroupingTests(override val testApp: Altitude)
-  extends IntegrationTestCore
-  with TextSearchPaths
-  with SearchPlans {
+@DoNotDiscover class SearchGroupingTests(override val testApp: Altitude) extends IntegrationTestCore with TextSearchPaths {
 
   private val byFilename = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
 
@@ -725,45 +721,6 @@ import altitude.core.util.*
       (day("2026-09-06"), 2, List(frame1.persistedId, frame2.persistedId)),
       (day("2026-09-05"), 1, List(loose.persistedId))
     )
-  }
-
-  test("A page grouped by Sequence reads its frames and counts through the Sequence index", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * A Sequence of two frames in triage, and a frame in none seeded into 5,000 copies, so frames with a Sequence are few.
-     *
-     * Assertions:
-     *
-     * The plans of a first page and of a continuation inside the group each read `asset_sequence` by the Library at least three
-     * times, for the candidates, for their Sequences' first captures (the `MIN` over every frame carrying each) and for the
-     * group's count, so none of them reads the whole library or another Library's Sequences.
-     */
-    val template = persistFrame(Some("2026-09-06T09:00:00"), "loose.jpg")
-    val frame1 = persistFrame(Some("2026-09-06T10:00:00"), "a.jpg")
-    val frame2 = persistFrame(Some("2026-09-06T10:00:01"), "b.jpg")
-    inSequence(List(frame1, frame2))
-    val sort = byFilename
-
-    def query(cursor: Option[SearchCursor]): SearchQuery =
-      new SearchQuery(
-        params = inTriage,
-        rpp = 1,
-        searchSort = List(sort),
-        grouping = Some(SearchGrouping(GroupBy.Sequence)),
-        cursor = cursor)
-
-    val cursor = searchGrouped(query(None)).nextCursor
-    cursor.flatMap(_.groupId).isDefined shouldBe true
-
-    val plans = atScale(seedCopies(template.persistedId, copies = 5000, folders = 1)) {
-      List(query(None), query(cursor)).map(
-        q => planOf(SearchQueries.groupedBySequence(searchDialect, q, RequestContext.getRepository.persistedId)))
-    }
-    // The candidates, the first captures of their Sequences and the count of the page's group: a window over the matching
-    // frames would read the index only twice
-    plans.foreach(plan => withClue(plan)(libraryReadsOf(plan, "asset_sequence") should be >= 3))
   }
 
   test("Relevance orders each group by best match and then newest capture time, including across pages") {

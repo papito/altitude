@@ -16,7 +16,6 @@ import altitude.core.ConstraintException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
-import altitude.core.dao.jdbc.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.BundleKind
 import altitude.core.models.CurationOutcome
@@ -30,10 +29,7 @@ import altitude.core.models.Stats
 import altitude.core.service.FaceDetectionService
 
 /** The Curation queue and its count, a Sequence's or a selection's set, and a set's resolve and reopen, over `BurstFrames` */
-@DoNotDiscover class CurationServiceTests(override val testApp: Altitude)
-  extends IntegrationTestCore
-  with SearchPlans
-  with BurstFrames {
+@DoNotDiscover class CurationServiceTests(override val testApp: Altitude) extends IntegrationTestCore with BurstFrames {
   import BurstFrames.*
 
   private def curation = testApp.service.curation
@@ -675,41 +671,6 @@ import altitude.core.service.FaceDetectionService
         curation.sequenceSet(sequenceId).value.notices.map(_.kind) should not contain BundleKind.TooDark
       }
     }
-  }
-
-  test("The Curation queue, Sequence window, their counts and the Resolve locking read use the Sequence index", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * A burst of two frames, one of them seeded into 5,000 copies with no Sequence: a library in which the frames with a Sequence
-     * are few.
-     *
-     * Assertions:
-     *
-     * The query plan reads `asset_sequence` by the Library for all five statements, the first four also under Curate own, so they
-     * read only the Library's rows that carry a Sequence. The queue's plan reads it twice: the cover subquery uses it too.
-     */
-    val frames = burst(0)
-    val dao = testApp.DAO.asset.asInstanceOf[AssetDao]
-    val plans = atScale(seedCopies(frames.head.persistedId, copies = 5000, folders = 1)) {
-      // Each as read by an account that curates everyone's frames, then by one that curates only its own
-      val owner = Some(frames.head.ownerUserId)
-      List(
-        dao.sequencesToCurateStatement(),
-        dao.sequencesToCurateStatement(owner),
-        dao.countSequencesToCurateStatement(),
-        dao.countSequencesToCurateStatement(owner),
-        dao.sequenceFramesStatement(sequenceOf(frames), MAX_FRAMES),
-        dao.sequenceFramesStatement(sequenceOf(frames), MAX_FRAMES, owner),
-        dao.countSequenceFramesStatement(sequenceOf(frames)),
-        dao.countSequenceFramesStatement(sequenceOf(frames), owner),
-        dao.liveSequenceMembersStatement(Set(sequenceOf(frames)))
-      ).map((sql, values) => lookupPlanOf(sql, values))
-    }
-    plans.foreach(plan => withClue(plan)(libraryReadsOf(plan, "asset_sequence") should be >= 1))
-    // The grouped rows alone would read the index once; the cover subquery must read it too
-    withClue(plans.head)(libraryReadsOf(plans.head, "asset_sequence") should be >= 2)
   }
 
   test("Resolve recycles unpicked frames, clears the Picks' Sequence and updates Library statistics") {

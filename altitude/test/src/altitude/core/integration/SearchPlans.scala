@@ -11,10 +11,8 @@ import altitude.core.dao.sql.search.SearchDialect
 import altitude.core.dao.sql.search.SqliteSearchDialect
 
 /**
- * Reads the engine's plan for a statement, for the suites that check which index a search or a lookup reads.
- *
- * Over the handful of rows a test holds, every index on the repository costs the same, so the planner's choice is a tie.
- * [[atScale]] gives it a library's worth of rows to choose by, and then removes them.
+ * What the suites need of the engine's planner: its plan for a statement, a library's worth of rows that are removed again
+ * ([[atScale]]), and misleading statistics ([[withStatisticsOfOneRow]]).
  */
 trait SearchPlans { self: IntegrationTestCore =>
 
@@ -34,18 +32,6 @@ trait SearchPlans { self: IntegrationTestCore =>
   }
 
   /**
-   * The plan of a hand-written statement with its bind values. It is read in a write transaction so a `FOR UPDATE` statement can
-   * be explained, and PostgreSQL is told to scan only when nothing else answers.
-   */
-  protected def lookupPlanOf(sql: String, values: List[Any]): String =
-    testApp.txManager.withTransaction {
-      if (isPostgres) {
-        update("SET LOCAL enable_seqscan = off")
-        query(s"EXPLAIN $sql", values*).map(_("QUERY PLAN").toString).mkString("\n")
-      } else query(s"EXPLAIN QUERY PLAN $sql", values*).map(_("detail").toString).mkString("\n")
-    }
-
-  /**
    * Runs `read` over the rows `seed` adds, with the tables analyzed, in one transaction that is rolled back: later suites share
    * the schema, so neither the rows nor their statistics may outlive the test. A rollback keeps PostgreSQL's in-place row-count
    * estimates, so its tables are analyzed again afterwards.
@@ -60,21 +46,14 @@ trait SearchPlans { self: IntegrationTestCore =>
       }
     finally if (isPostgres) testApp.txManager.withTransaction(update("ANALYZE"))
 
-  /** Runs `read` on SQLite with statistics as they are gathered while the table has one row ([[withStatistics]]) */
-  protected def withStatisticsOfOneRow[T](table: String)(read: => T): T =
-    withStatistics(update("UPDATE sqlite_stat1 SET stat = '1 1' WHERE tbl = ?", table))(read)
-
-  /** Runs `read` on SQLite with no statistics, as in a new database ([[withStatistics]]) */
-  protected def withoutStatistics[T](read: => T): T = withStatistics(update("DELETE FROM sqlite_stat1"))(read)
-
   /**
-   * Runs `read` on SQLite with its statistics gathered and then changed by `change`, in a transaction that is rolled back. The
-   * connection keeps those statistics in memory past a rollback, so it reads the stored ones again.
+   * Runs `read` on SQLite with statistics as they are gathered while the table has one row, in a transaction that is rolled back.
+   * The connection keeps those statistics in memory past a rollback, so it reads the stored ones again.
    */
-  private def withStatistics[T](change: => Any)(read: => T): T =
+  protected def withStatisticsOfOneRow[T](table: String)(read: => T): T =
     testApp.txManager.withTransaction {
       update("ANALYZE")
-      change
+      update("UPDATE sqlite_stat1 SET stat = '1 1' WHERE tbl = ?", table)
       // Has the connection read them
       update("ANALYZE sqlite_schema")
       try read
@@ -86,27 +65,18 @@ trait SearchPlans { self: IntegrationTestCore =>
 
   /**
    * Adds `copies` copies of the asset, spread over `folders` new folders under the repository's root, each created a minute
-   * before the last. Each copy has its own `id`, `checksum`, `folder_id` and `created_at`. `prefix`, with no dash, leads the
-   * copies' and folders' IDs, so the seeds of two Libraries take IDs of their own.
+   * before the last. Each copy has its own `id`, `checksum`, `folder_id` and `created_at`.
    */
-  protected def seedCopies(templateId: String, copies: Int, folders: Int, prefix: String = ""): Unit = {
-    require(!prefix.contains("-"), "A copy's ID has no dash")
+  protected def seedCopies(templateId: String, copies: Int, folders: Int): Unit = {
     val (copyId, checksum, createdAt) =
       if (isPostgres)
-        (
-          s"'$prefix' || lpad(g.n::text, ${36 - prefix.length}, '0')",
-          "lpad((1000000 + g.n)::text, 64, '0')",
-          "created_at - g.n * interval '1 minute'")
+        ("lpad(g.n::text, 36, '0')", "lpad((1000000 + g.n)::text, 64, '0')", "created_at - g.n * interval '1 minute'")
       else
-        (
-          s"'$prefix' || printf('%0${36 - prefix.length}d', g.n)",
-          "printf('%064d', 1000000 + g.n)",
-          "datetime(created_at, '-' || g.n || ' minutes')")
+        ("printf('%036d', g.n)", "printf('%064d', 1000000 + g.n)", "datetime(created_at, '-' || g.n || ' minutes')")
     // Padded to 36 characters, as every ID is
     def folderId(n: String): String =
-      val width = 22 - prefix.length
-      if (isPostgres) s"'seeded-${prefix}folder-' || lpad(($n)::text, $width, '0')"
-      else s"'seeded-${prefix}folder-' || printf('%0${width}d', $n)"
+      if (isPostgres) s"'seeded-folder-' || lpad(($n)::text, 22, '0')"
+      else s"'seeded-folder-' || printf('%022d', $n)"
 
     update(
       s"""WITH RECURSIVE g (n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM g WHERE n < ${folders - 1})
@@ -132,73 +102,4 @@ trait SearchPlans { self: IntegrationTestCore =>
       templateId
     )
   }
-
-  /**
-   * Adds a Face to each copy [[seedCopies]] added under `prefix` in the Face's repository: a copy of the Face on a copy of its
-   * person, as clustering leaves many people with a few Faces each. A copied Face is not enrolled, so recognition's vector index
-   * takes none of them.
-   */
-  protected def seedFaces(templateFaceId: String, prefix: String = ""): Unit = {
-    // A copy's person and Face take the copy's ID with the first digit after the prefix replaced: 36 characters, unique across
-    // prefixes
-    def idOf(kind: String): String = s"'$prefix$kind' || substr(asset.id, ${prefix.length + 2})"
-    val copies =
-      "JOIN asset ON asset.repository_id = face.repository_id WHERE face.id = ? AND asset.id LIKE ? AND asset.id NOT LIKE '%-%'"
-
-    update(
-      s"""INSERT INTO person (id, repository_id, name, name_key, name_sort, num_of_faces, is_named, is_hidden, is_deleted,
-         |                    is_bad_match)
-         |SELECT ${idOf("p")}, person.repository_id, person.name || ' ' || asset.id, person.name_key || ' ' || asset.id,
-         |       person.name_sort, 1, person.is_named, person.is_hidden, person.is_deleted, person.is_bad_match
-         |  FROM face JOIN person ON person.id = face.person_id $copies""".stripMargin,
-      templateFaceId,
-      s"$prefix%"
-    )
-    update(
-      s"""INSERT INTO face (id, repository_id, asset_id, person_id, x1, y1, width, height, detection_score, features, checksum,
-         |                  frame_time_ms, quality, is_enrolled, sharpness)
-         |SELECT ${idOf("f")}, face.repository_id, asset.id, ${idOf("p")}, face.x1, face.y1, face.width, face.height,
-         |       face.detection_score, face.features, face.checksum, face.frame_time_ms, face.quality, FALSE, face.sharpness
-         |  FROM face $copies""".stripMargin,
-      templateFaceId,
-      s"$prefix%"
-    )
-  }
-
-  /**
-   * The plan of a statement an index alone should answer, read inside [[atScale]]. PostgreSQL is told each table's pages are
-   * all-visible, as vacuuming would leave them, since an index-only scan of unvacuumed rows is costed as a table read too. It is
-   * also told to scan or bitmap only when nothing else answers, since over narrow seeded rows a full read costs less. SQLite
-   * picks a covering index by itself.
-   */
-  protected def indexOnlyPlanOf(statement: SqlStr, tables: String*): String = {
-    if (isPostgres) {
-      tables.foreach(table => update("UPDATE pg_class SET relallvisible = relpages WHERE relname = ?", table))
-      List("seqscan", "bitmapscan").foreach(path => update(s"SET LOCAL enable_$path = off"))
-    }
-    planOf(statement)
-  }
-
-  /**
-   * The plan of a lookup that only an index can serve. PostgreSQL is told to scan only when nothing else answers; SQLite has no
-   * statistics to weigh a scan against. Over a handful of rows PostgreSQL ranks the indexes that lead with the repository by
-   * size, so a lookup on a wide key, such as the checksum, runs inside [[atScale]] for the selective column to decide.
-   */
-  protected def lookupPlanOf(statement: SqlStr): String =
-    if (isPostgres)
-      testApp.txManager.withTransaction {
-        update("SET LOCAL enable_seqscan = off")
-        planOf(statement)
-      }
-    else planOf(statement)
-
-  /**
-   * How often the plan reads `index` by its leading `repository_id`, a condition on the index rather than a pass over every
-   * Library's entries: PostgreSQL's `Index Cond` under the index's scan, SQLite's `USING INDEX <index> (repository_id=?`
-   */
-  protected def libraryReadsOf(plan: String, index: String): Int =
-    val read =
-      if (isPostgres) s"$index[^\\n]*\\n\\s*Index Cond: \\(+repository_id".r
-      else s"USING (?:COVERING )?INDEX $index \\(repository_id=".r
-    read.findAllIn(plan).size
 }

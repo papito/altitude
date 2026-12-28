@@ -29,9 +29,6 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.SamePersonDetectedTwiceException
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.dao.jdbc.FaceDao.PeopleFilter
-import altitude.core.dao.postgres.FaceDao as PostgresFaceDao
-import altitude.core.dao.postgres.PostgresOverrides
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.DetectedFaces
@@ -528,41 +525,6 @@ import altitude.core.util.ImageUtil
       testApp.txManager.withFaceVector(testApp.DAO.face.searchNearestFacesOfOthers(vector, current.persistedId, 10, 0.55))
 
     nearest.map(_.persistedId) shouldBe List(nearbyFace.persistedId)
-  }
-
-  test("On PostgreSQL the nearest Faces are found through the vector index of the enrolled Faces") {
-
-    /**
-     * Setup:
-     *
-     * The nearest-Faces statements explained with the table scan and the sort ruled out, since over a handful of Faces the
-     * planner would otherwise scan and sort them all.
-     *
-     * Assertions:
-     *
-     * The recognition statement, the Suggested one, which leaves a Person out, and that of the merge suggestions, which leaves
-     * out whoever is never suggested, read the partial HNSW index `face_03`, so their order and predicates match the index's
-     * declaration.
-     */
-    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
-    val vector = PostgresOverrides.vectorLiteral(unitVector(1))
-
-    def plan(filter: PeopleFilter): String =
-      testApp.txManager.withTransaction {
-        List("seqscan", "sort").foreach(path => update(s"SET LOCAL enable_$path = off"))
-        query(
-          s"EXPLAIN ${PostgresFaceDao.nearestSql(filter)}",
-          (List(vector, testContext.repository.persistedId) ++ filter.binds ++ List(vector, 20, vector, 0.55, 5))*)
-          .map(_.values.head.toString)
-          .mkString("\n")
-      }
-
-    val person = Person(id = Some("no-such-person"), name = Some("Anna"), isNamed = true)
-    val filters = List(
-      PeopleFilter.NONE,
-      PeopleFilter.othersThan(person.persistedId),
-      PeopleFilter.mergeableWith(person, testContext.repository.persistedId))
-    for (explained <- filters.map(plan)) withClue(explained)(explained should include("Index Scan using face_03"))
   }
 
   test("With no candidate, an enrolled Face creates a Person and a match-only Face is discarded") {

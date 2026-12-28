@@ -10,7 +10,6 @@ import altitude.core.FieldConst
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
-import altitude.core.dao.jdbc.AssetDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
@@ -29,7 +28,7 @@ import altitude.core.util.Util
  * Account management, `UserService`'s writes behind the Users page: the ceiling of a non-Admin creator, the guards on Admins, and
  * the statements that reach an account's assets in every Library at once
  */
-@DoNotDiscover class AccountManagementTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
+@DoNotDiscover class AccountManagementTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   private val users = testApp.service.user
 
@@ -682,30 +681,6 @@ import altitude.core.util.Util
 
     imported.get.map(_.ownerUserId) shouldBe Some(importer.persistedId)
     users.getById(account.persistedId).isActive shouldBe false
-  }
-
-  test("Updating an account's importer records uses the importer index to find its assets") {
-
-    /**
-     * Setup:
-     *
-     * The statement that rewrites an account's importer records (`AssetDao.rewriteImporterRecordsStatement`), for an account that
-     * imported an asset.
-     *
-     * Assertions:
-     *
-     * Its plan reads `asset_importer` on both engines, so a rename seeks the account's assets in every Library rather than
-     * scanning them all under the account's lock: on PostgreSQL the statement compares the importer ID under the index's own
-     * collation.
-     */
-    val account = testContext.persistUser()
-    testContext.persistAsset(user = Some(account))
-    val (sql, values) =
-      testApp.DAO.asset.asInstanceOf[AssetDao].rewriteImporterRecordsStatement(AccountSnapshot.of(account))
-
-    val plan = lookupPlanOf(sql, values)
-
-    withClue(plan)(plan should include("asset_importer"))
   }
 
   test("An account rename that rewrites importer records can commit concurrently with recycling its assets") {

@@ -77,7 +77,7 @@ Albums and Locations share `MembershipService` and `MembershipDao`.
 - its API value in `Const.search.subsets` (`static/js/constants.js`)
 - if a Feature gates it, the case's `feature` and an entry in `FEATURE_PARAMS` (`js/stores/search-params.js`)
 - the `asset` columns its filter reads, in the index `asset_triage_date_taken` on both engines: the summary counts from
-  that index alone (a `SkipCi` plan test in `SearchServiceTests`)
+  that index alone
 - its badge's color (**TODO row**, `docs/ui/results.md`) and its name in the glossary.
 
 **Empty results.** `SearchResultsController.foundWithTriaged` runs where narrowed Triage results, or Browse results that

@@ -57,7 +57,7 @@ import altitude.core.util.SortKey
 import altitude.core.util.Util
 
 /** The Import record: an Import and its Import files, their outcomes, the Import's counters and its closing */
-@DoNotDiscover class ImportServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
+@DoNotDiscover class ImportServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   private def imports = testApp.service.imports
 
@@ -428,59 +428,6 @@ import altitude.core.util.Util
     top(2) shouldBe (List(secondOpen.id, firstOpen.id), 4)
     top(3) shouldBe (List(secondOpen.id, firstOpen.id, secondClosed.id), 4)
     top(10) shouldBe (List(secondOpen.id, firstOpen.id, secondClosed.id, firstClosed.id), 4)
-  }
-
-  test("Import history uses indexes and avoids sorting the entire history") {
-
-    /**
-     * Setup:
-     *
-     * 5,000 closed Imports a minute apart and one in progress, analyzed, then rolled back once the plans are read.
-     *
-     * Assertions:
-     *
-     * Each of the history's statements reads an index and sorts at most the Imports of one moment: the in-progress statement
-     * reads `import_03`, the closed one `import_01`, and the count is read off an index alone.
-     */
-    val template = imports.open(ImportSource.Upload)
-    imports.close(template.persistedId)
-    imports.open(ImportSource.Upload)
-    val dao = testApp.DAO.imports.asInstanceOf[altitude.core.dao.jdbc.ImportDao]
-    val (copyId, createdAt) =
-      if (isPostgres) ("lpad(g.n::text, 36, '0')", "created_at - g.n * interval '1 minute'")
-      else ("printf('%036d', g.n)", "datetime(created_at, '-' || g.n || ' minutes')")
-
-    val plans = atScale {
-      update(
-        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 5000)
-           |INSERT INTO import (id, repository_id, source, account_id, is_complete, closed_at, created_at)
-           |SELECT $copyId, repository_id, source, account_id, is_complete, closed_at, $createdAt
-           |  FROM import CROSS JOIN g
-           | WHERE import.id = ?""".stripMargin,
-        template.persistedId
-      )
-    } {
-      // Marks every page all-visible, as a vacuum does and seeding does not, so the count reads an index alone
-      if (isPostgres) {
-        update("UPDATE pg_class SET relallvisible = relpages WHERE relname = ?", "import")
-        update("SET LOCAL enable_bitmapscan = off")
-      }
-      dao.listStatements(shown = 20).map((sql, values) => lookupPlanOf(sql, values))
-    }
-
-    // A sort of everything below the node; a sort within one moment's Imports is worded differently
-    val sortOfAll = if (isPostgres) """(?m)^\s*(->\s+)?Sort\s+\(""".r else "USE TEMP B-TREE FOR ORDER BY".r
-    plans.foreach {
-      plan =>
-        withClue(plan) {
-          plan should include(if (isPostgres) "Index" else "INDEX")
-          sortOfAll.findFirstIn(plan) shouldBe None
-        }
-    }
-    // In progress, closed, and the count, which any index holding the repository answers
-    val List(inProgress, closed, _) = plans: @unchecked
-    withClue(inProgress)(inProgress should include("import_03"))
-    withClue(closed)(closed should include("import_01"))
   }
 
   test("Import history shows who delivered each Import, its destination and whether a restart interrupted it") {

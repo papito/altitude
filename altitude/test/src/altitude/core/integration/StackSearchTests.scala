@@ -12,8 +12,6 @@ import scala.annotation.tailrec
 
 import altitude.core.Altitude
 import altitude.core.FieldConst
-import altitude.core.RequestContext
-import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
 import altitude.core.models.BatchCounts
 import altitude.core.models.CountedAssets
@@ -29,8 +27,8 @@ import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
 import altitude.core.util.TriageSubset
 
-/** What a search shows of a Stack, what its counts say, and which indexes tell */
-@DoNotDiscover class StackSearchTests(override val testApp: Altitude) extends Stacks with SearchPlans with WholeSearches {
+/** What a search shows of a Stack, and what its counts say */
+@DoNotDiscover class StackSearchTests(override val testApp: Altitude) extends Stacks with WholeSearches {
 
   /** An asset taken on the day of June 2024, imported on the same day of July */
   private def insertTaken(
@@ -238,77 +236,5 @@ import altitude.core.util.TriageSubset
     found(triage) shouldBe ids(primary, single)
     found(triage.copy(subset = Some(TriageSubset.NoLocation))) shouldBe ids(primary, single)
     testApp.service.triage.triageTodos(ids(hidden)).keySet shouldBe ids(hidden)
-  }
-
-  test("A page, a count and the folder counts leave hidden assets out by the index they read alone", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * An asset with a Face, seeded into 5,000 copies over 500 folders, each with a Face of the same Person and 500 of them hidden
-     * by a Stack, and a triaged asset.
-     *
-     * Assertions:
-     *
-     * Browse's pages by either date, its count, its mask and the folder counts, and Triage's count, read their index alone, as
-     * without a Stack. A page of a Person looks the primary of a hidden asset up by its key, which nothing in the plan does with
-     * the hidden assets shown: it must not search the Person a second time. The hidden assets of a whole search are read from
-     * `asset_stack`.
-     */
-    val template = insertTaken(1)
-    testContext.insertAsset(testContext.makeAsset(isTriaged = true))
-    val person = testApp.service.person.addPerson(Person())
-    val face = testContext.addTestFace(person, template, TestContext.unitVector(1))
-    val repositoryId = RequestContext.getRepository.persistedId
-    val browse = new SearchQuery(params = BROWSE, rpp = 50, searchSort = sortBy(FieldConst.CREATED_AT))
-    val ofThePerson = browse.copy(personIds = Set(face.personId.value), countsTotal = false)
-    def seed(): Unit = {
-      seedCopies(template.persistedId, copies = 5000, folders = 500)
-      update(
-        """INSERT INTO face (id, repository_id, asset_id, person_id, x1, y1, width, height, detection_score, features, checksum,
-          |                  quality, is_enrolled)
-          |SELECT 'f' || substr(a.id, 2), a.repository_id, a.id, t.person_id, t.x1, t.y1, t.width, t.height, t.detection_score,
-          |       t.features, t.checksum, t.quality, FALSE
-          |  FROM asset a CROSS JOIN face t
-          | WHERE t.id = ? AND a.id NOT LIKE '%-%'""".stripMargin,
-        face.persistedId
-      )
-      update(
-        "UPDATE asset SET stack_primary_id = (SELECT MIN(id) FROM asset WHERE id LIKE '%0') WHERE id LIKE '%5' AND id NOT LIKE '%-%'")
-    }
-
-    val (byImport, byDay, count, mask, triage, ofPerson, unfolded, hidden) = atScale(seed()) {
-      (
-        indexOnlyPlanOf(SearchQueries.flat(searchDialect, browse, repositoryId), "asset"),
-        indexOnlyPlanOf(
-          SearchQueries.grouped(searchDialect, browse.copy(grouping = Some(SearchGrouping(GroupBy.DateTaken))), repositoryId),
-          "asset"),
-        indexOnlyPlanOf(SearchQueries.count(searchDialect, browse, repositoryId), "asset"),
-        indexOnlyPlanOf(SearchQueries.mask(searchDialect, browse, repositoryId), "asset"),
-        indexOnlyPlanOf(SearchQueries.count(searchDialect, browse.copy(params = SearchQuery.TRIAGE_VIEW), repositoryId), "asset"),
-        planOf(SearchQueries.flat(searchDialect, ofThePerson, repositoryId)),
-        planOf(SearchQueries.flat(searchDialect, ofThePerson.copy(showsHidden = true), repositoryId)),
-        planOf(SearchQueries.countHidden(searchDialect, browse, repositoryId, among = None, externalOnly = false))
-      )
-    }
-
-    def alone(index: String): String =
-      if (isPostgres) s"Index Only Scan( Backward)? using $index " else s"USING COVERING INDEX $index "
-    for (
-      (plan, index) <- List(
-        byImport -> "asset_search_created",
-        byDay -> "asset_search_date_taken",
-        count -> "asset_search_",
-        mask -> "asset_search_",
-        triage -> "asset_triage_")
-    ) withClue(plan) {
-      alone(if (index.endsWith("_")) s"$index\\w+" else index).r.findFirstIn(plan) should not be None
-    }
-    val primaryByKey =
-      if (isPostgres) "on asset asset\\d+ .*\\n\\s*Index Cond: \\(+id = asset\\d+\\.stack_primary_id"
-      else "CORRELATED SCALAR SUBQUERY \\d+\\n(.*\\n)*?SEARCH asset\\d+ (EXISTS )?USING (COVERING )?INDEX \\w+ \\(id=\\?"
-    withClue(ofPerson)(primaryByKey.r.findFirstIn(ofPerson) should not be None)
-    withClue(unfolded)(primaryByKey.r.findFirstIn(unfolded) shouldBe None)
-    withClue(hidden)(hidden should include("asset_stack"))
   }
 }

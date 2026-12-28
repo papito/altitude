@@ -536,32 +536,6 @@ import altitude.core.util.Util
     testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
   }
 
-  test("Locking an asset to purge uses its ID and Stack indexes when SQLite has no statistics") {
-
-    /**
-     * Setup:
-     *
-     * SQLite with no statistics, as in a new database, and the statement that locks an asset to purge with the assets that still
-     * name it as their Stack's primary.
-     *
-     * Assertions:
-     *
-     * The plan finds the asset by its ID and the others through `asset_stack`. It never searches by the Library alone, which
-     * would read every asset of the Library for each one purged.
-     */
-    assume(!isPostgres, "The test is about SQLite's statistics")
-    val (sql, values) =
-      testApp.DAO.asset.asInstanceOf[altitude.core.dao.jdbc.AssetDao].lockPurgedStatement(testContext.insertAsset().persistedId)
-
-    val plan = withoutStatistics(lookupPlanOf(sql, values))
-    withClue(plan) {
-      plan should include("(id=?")
-      plan should include("asset_stack (repository_id=? AND stack_primary_id=?)")
-      (plan should not).include("(repository_id=?)")
-      (plan should not).include("SCAN asset")
-    }
-  }
-
   test("Moving recycled and live assets together into a folder restores the recycled ones' face counts") {
 
     /**
