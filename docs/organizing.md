@@ -120,7 +120,7 @@ reports no adoption.
 - `ensurePath` and `addExternal` use neither. Add the rule there too if it holds for them.
 
 **The success detail.** The add of a Location or Category answers `adopted` and `name` as stored, a Location also
-`categoryId`. An add of folders answers `adoptedNames`, and so does a move's `newFolder`.
+`categoryId`, and so does Set location. An add of folders answers `adoptedNames`, and so does a move's `newFolder`.
 
 **Who lists them.** Triaged folders and Locations are listed or offered only in Triage, and in Browse while "Show
 triaged items" is on.

@@ -151,11 +151,14 @@ by the tab, what can be dragged.
 
 ## Location pin editor
 
-A pin is placed on the map, never typed (`js/fragments/location-editor.js`). The server sees only the form's hidden
-`latitude` and `longitude`, and a refused form returns them. A map in any dialog needs:
+Add location and Set location share it (`includes/location_fields`). A pin is placed on the map, never typed
+(`js/fragments/location-editor.js`). The server sees only the form's hidden `latitude` and `longitude`, and a refused form
+returns them. A map in any dialog needs:
 
 - `tabindex="-1"` on its container, or Alpine's focus trap fights Leaflet's keyboard handling.
-- `invalidateSize` once the dialog is displayed: Leaflet measures zero while the modal host is hidden.
+- A start only once its fields show. Leaflet measures zero while they are hidden, and a dialog where they stay hidden
+  must load neither Leaflet nor map tiles.
+- `invalidateSize` whenever its container changes size: the fields can be hidden as the window resizes.
 - A check, once Leaflet has loaded, that its fragment is still in the page: a refusal or a close can remove it.
 - The previous map removed first, as a refused form brings a new editor.
 

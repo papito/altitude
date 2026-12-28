@@ -355,9 +355,9 @@ category, its last option "New location…". With it chosen, or with no Location
 Location, the errors of **Add location**. Over the form, with no assets submitted: "Select at least one asset."
 
 **Snackbar:** "{assets} set to Location "{name}"", then ". {n} had another Location." if any had, or ". It had another
-Location." for one asset · "Already in Location "{name}"" · "Error setting the Location of assets: {error}". Where the name
-of a new Location was a Triaged Location's, the first one ends with: "“{name}” keeps its own pin and Category.", or "“{name}”
-keeps its own pin." for one in no category.
+Location." for one asset · "Already in Location "{name}"" · "Error setting the Location of assets: {error}" · the "Place
+search failed" of **Add location**. Where the name of a new Location was a Triaged Location's, the first one ends with:
+"“{name}” keeps its own pin and Category.", or "“{name}” keeps its own pin." for one in no category.
 
 ### Fields tab
 
