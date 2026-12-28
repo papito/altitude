@@ -216,7 +216,7 @@ is then the folder to make it in. An empty name is refused as a name, never read
 - A refused name or parent answers the form again, with a new count if it stated one.
 - Read a folder's name in a form through `FolderForm`, the one place of its rules.
 
-**The adds.** Add to album and Add to location have one submit each for both forms (`TargetForms`). An error of a field
+**The adds.** Add to album and Set location have one submit each for both forms (`TargetForms`). An error of a field
 answers the form again, with a new count if it stated one. A malformed search, or one with no `targetId` at all, is a
 plain-text 400: an empty `targetId` asks Add to album for a new album, and a missing one must never be read so.
 
@@ -251,7 +251,7 @@ former values go back into a field that is gone, that now takes one value where 
 a Preset the asset had. A Preset that the change added stays. With former texts of over
 `Const.Undo.MAX_FORMER_CHARACTERS` in all, a change has no Undo.
 
-**Back to Triage.** A sort, a move of assets or of a folder, and an add to a Location can take Triaged folders and Triaged
+**Back to Triage.** A sort, a move of assets or of a folder, and a set of a Location can take Triaged folders and Triaged
 Locations into Browse (**Entering Browse**, `docs/organizing.md`). The change records which ones it took there, as
 `enterBrowse` answers them, and its Undo makes those alone triaged again (`returnToTriage` of `FolderService` and
 `LocationService`). One stays in Browse where something else keeps it there, as `setTriaged` of the two DAOs says: an

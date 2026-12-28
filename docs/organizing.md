@@ -18,8 +18,8 @@ The server side. The browser's side is in [ui/explorer.md](ui/explorer.md) and [
   `Validators.validName` answers, not what was typed, with its `name_key`.
 - **Order every list of names by `SortKey.of` and then by ID**, in SQL by the `*_sort` column, never by the name or its
   `name_key` (**Natural order**).
-- **Share-lock the assets (`AssetDao.shareLockLive`) before you write album or Location memberships**, unless you hold
-  their rows already (**Lock order**, `docs/concurrency.md`).
+- **Lock the assets before you write memberships**, unless you hold their rows already: `AssetDao.shareLockLive` for an
+  album's, `lockInAnyState` for a Location's (**Lock order**, `docs/concurrency.md`).
 - **Test a Triage to-do with `SearchQueries.subsetFilter` alone**, so that counts, badges and results agree.
 - **Count a new search filter among what narrows the results** (`isFiltered`, `isNarrowed` in
   `SearchResultsController`; **A new search parameter**, `docs/search.md`), or Triage shows the summary of all of Triage
@@ -167,8 +167,11 @@ the switch as on can commit after the sort of all of Triage.
 
 A row of `location` is a Location or a Category. Memberships: **Albums**.
 
-- **Path order** (the Locations tab, the dialogs' lists, an asset's Locations, results grouped by Location) is the top
-  level in natural order, each Category directly followed by its Locations: the `ORDER BY` of `LocationDao.getAll`.
+- **An asset is in one Location at most.** Unique indexes hold it, also for the memberships kept of assets in the Trash
+  and Recoverable ones. So `LocationService.setLocation` first takes the assets out of their other Locations, and an
+  Undo or a return leaves an asset that has another Location by then.
+- **Path order** (the Locations tab, the dialogs' lists, results grouped by Location) is the top level in natural order,
+  each Category directly followed by its Locations: the `ORDER BY` of `LocationDao.getAll`.
 - `category_id` has no cascade on purpose: a Category's delete that does not first move its Locations to the top level
   fails.
 

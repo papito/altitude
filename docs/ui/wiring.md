@@ -80,7 +80,7 @@ Components:
 - A dialog, or an element that issues a request, declares its success by `data-app-success-event` and
   `data-app-success-detail`. The `App-Success-Detail` header of a dialog's answer is merged over that detail.
 - A drop and a dialog of the same action follow up through one function of `js/assets/asset-actions.js`
-  (`assetsMoved`, `assetsAddedToAlbum`, `assetsAddedToLocation`).
+  (`assetsMoved`, `assetsAddedToAlbum`, `assetsSetToLocation`).
 - `hydrateAppFragments` runs on a swap's inserted nodes in the turn of the swap, before Alpine and htmx have processed
   them.
 

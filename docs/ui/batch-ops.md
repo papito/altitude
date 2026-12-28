@@ -47,8 +47,8 @@ follow Permissions**, `docs/ui/pages.md`).
 |---|---|---|
 | Move by a drop on a folder, Move to Trash (button or drop), the two removals | Runs at once | **Batch op confirmation** |
 | Purge, Restore (in the Trash) | **Batch op confirmation** | **Batch op confirmation** |
-| Add to album or location, by a drop | Runs at once | The add's dialog, target chosen |
-| Add to album or location, by the Actions menu | The add's dialog | The same dialog over the search |
+| Add to album, Set location, by a drop | Runs at once | The add's dialog, target chosen |
+| Add to album, Set location, by the Actions menu | The add's dialog | The same dialog over the search |
 | Move, by the Actions menu | **Move to folder dialog** | The same dialog over the search |
 | Edit fields, Shift created date, Export | The op's dialog | The same dialog over the search |
 | Drop of a Custom field's value, either way round (**Fields tab**, `docs/ui/explorer.md`) | Runs at once | **Edit fields dialog**, field and value filled in |
@@ -66,8 +66,7 @@ follow Permissions**, `docs/ui/pages.md`).
   (**Stacks**, `docs/library-operations.md`). The bar and the dialogs say how many more there are.
 - **Stack** makes a picked Stack's primary the primary, else the asset picked first, so send the IDs in the order picked.
   Afterwards nothing stays picked, not even the primary: the next Stack would take it in.
-- "Move to album" and "Move to location" are the menu items' names alone. They add, so their dialogs and messages say
-  "add".
+- "Move to album" is the menu item's name alone. It adds, so its dialog and messages say "add".
 
 **The page's side of a new Batch op** (the server's: **A new Batch op**, `docs/library-operations.md`):
 
@@ -124,7 +123,8 @@ it, so that its close searches again: the results on show are out of date, and e
 - `dialogSubject` (`js/fragments/dialog-subject.js`) puts what the op is of into the detail of every op's dialog but an
   Export's: the picked `assetIds`, the `search`, or both for listed matches.
 - The server's answer is merged over it: numbers, never asset IDs, and `undo` where the op has one and changed anything.
-- The adds' events carry `albumId` or `locationId`, `name` and `added`, and for an album `created`.
+- The event of Add to album carries `albumId`, `name`, `added` and `created`, that of Set location `locationId`, `name`,
+  `set` and `replaced`.
 - The `assetIds` of a purge or a restore are the whole Selection, with those that had left the Trash, so that the page
   unpicks these too.
 

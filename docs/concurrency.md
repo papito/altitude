@@ -44,8 +44,8 @@ Folder rows are not in the order: whoever writes one holds `lockTree`.
 | An account's sessions (`account_session`) | after the account; delete several only while you hold it |
 | An asset's Edit (`AssetEditDao.getForUpdate`) | after its asset |
 | Pairs of people kept as different (`person_distinct`) | after the people, by `person_id`, then `other_person_id` (`PersonDao.deleteFaceless`) |
-| Albums, then Locations: share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`; `MembershipDao.shareLock` for the Undo of a removal or delete), or one locked for its delete (`lockById`) | after the people, before the memberships, each in ID order. An entry into Browse and a move into a Category lock `location` rows `FOR NO KEY UPDATE`, which the share lock passes, so they keep those last. A return to Triage locks `FOR UPDATE`, so the Undo of an add takes its `location` rows before it deletes memberships |
-| Album and Location memberships | after the assets, which an add and a removal share-lock first. Written in asset ID order, several albums in ID order |
+| Albums, then Locations: share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`; `MembershipDao.shareLock` for the Undo of a removal or delete), or one locked for its delete (`lockById`) | after the people, before the memberships, each in ID order. An entry into Browse and a move into a Category lock `location` rows `FOR NO KEY UPDATE`, which the share lock passes, so they keep those last. A return to Triage locks `FOR UPDATE`, so the Undo of a Location set takes its `location` rows before it deletes memberships |
+| Album and Location memberships | after the assets: a write for an album share-locks them, one for a Location locks them `FOR NO KEY UPDATE` (`lockInAnyState`). Written in asset ID order, several albums in ID order |
 | A Custom field, then its Presets, then assets' values in it | after the assets. A change of several fields locks them all in ID order before it writes any Preset or value. Every writer of a Preset or value locks the field first; one that holds it `FOR UPDATE` may write them in any order |
 | Watch folders, then External folders (`ScannedDirectoryDao.lock`) | before their files and Imports. Only account writes take both, or several of a kind, in no order: safe, as they take turns at rule 2 |
 | An External folder's files | after its row, before the Imports |
@@ -80,11 +80,13 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Stack made, changed, ended (`StackService`) | `lockTree`, its assets, Trashed and Recoverable too (`lockStacks`) |
 | Folder delete; Curation recycle | `lockTree`, then as a recycle |
 | Operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
-| Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
+| Album add, removal | share of the assets, memberships |
+| Location set, removal (`setLocation`, `removeAssets`) | the assets (`lockInAnyState`); a set then share of the Location and of those it takes assets out of, in one pass; memberships; a set then the Location and its Category |
 | Album, Location or Category delete (`delete`) | its row, then its memberships; a Category's Locations before its row |
-| Undo of an add (`undoAdd`) | share of its assets, the album if the add made it, memberships. If the add took its Location into Browse: `lockTree`, share of its assets, the Location with all others of its Category, the Category, memberships |
-| Undo of a removal (`undoRemoval`) | share of its assets; share of the album or Location or, if that is gone, share of the Location's Category, the row added again and, for a Location of Browse, its Category; then as an add |
-| Undo of an album's or Location's delete (`undoDelete`) | share of its assets, Trashed and Recoverable too, then as the Undo of a removal |
+| Undo of an album add (`undoAdd`) | share of its assets, the album if the add made it, memberships |
+| Undo of a Location set (`undoSet`) | `lockTree`, its assets (`lockInAnyState`); if the set took its Location into Browse, the Location with all others of its Category, the Category; share of the Location and the earlier ones, in one pass; memberships; then each earlier Location in ID order, as the Undo of a removal. Without the turn, two of them could add deleted Locations again in different orders |
+| Undo of a removal (`undoRemoval`) | its assets, as the removal locks them; share of the album or Location or, if that is gone, share of the Location's Category, the row added again and, for a Location of Browse, its Category; then as an add |
+| Undo of an album's or Location's delete (`undoDelete`) | its assets, Trashed and Recoverable too (share for an album, `lockInAnyState` for a Location), then as the Undo of a removal |
 | Undo of a Category's delete (`undoCategoryDelete`) | its Locations at the top level, then the Category added again. The reverse can deadlock with a rename of one to the Category's name |
 | Custom field values added, removed, cleared (`CustomFieldValueService.writeAll`) | live assets with those they hide (`lockLiveStacks`) or one asset (`lockCompleted`), share of each field in ID order, the values (each shares its Preset by the foreign key), then those assets' stamp and Search documents. An add that may make new Presets takes the field `FOR NO KEY UPDATE` from the start and Presets before values: with only a share, the second of two adds of one new value fails as a duplicate |
 | Undo of a change of values (`undoChange`) | its assets, share of its fields in ID order, then as the change |
@@ -136,10 +138,10 @@ wait for another Admin's write of a third account. The target's `FOR UPDATE` (`l
 **These take no turn**, so never count on `lockTree` to hold them off:
 
 - For assets given by ID: a recycle (except Curation's), a purge, a date shift, a change of Custom field values, an album
-  or Location add or removal. On a whole search each holds `lockTree`. What a recycle must therefore look for again:
-  **Stacks** (`docs/library-operations.md`).
-- The Undo of a date shift, of a change of values, and of an album or Location add, removal or delete (except of an add
-  that took its Location into Browse).
+  add or removal, a Location set or removal. On a whole search each holds `lockTree`. What a recycle must therefore look
+  for again: **Stacks** (`docs/library-operations.md`).
+- The Undo of a date shift, of a change of values, of an album add, and of an album or Location removal or delete. That
+  of a Location set does take it.
 - The end of the Recovery windows.
 
 ### The Imports

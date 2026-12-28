@@ -9,8 +9,8 @@ What a search puts in `#content`. `js/…` and `css/…` paths are under `altitu
   never `remove()`: it also keeps the header counts, the next page's cursor, the Selection and the total. To remove a
   cell for another reason, do it inside `keepingCursor` (`js/search-results/infinite-scroll.js`), or no further page
   loads, then call the Selection store's `noteGridChange()`.
-- **Reach an asset's cells through `js/search-results/cells.js`, and change every one.** Under a Location grouping an
-  asset has a cell per Location, so a lookup by element ID finds one of them or none.
+- **Reach an asset's cells through `js/search-results/cells.js`, and change every one.** An asset that
+  changed its group between two pages has a cell in each, and a lookup by element ID finds only one.
 - **Change the height of loaded cells only inside `keepingGridViewport`** (`js/search-results/page-window.js`), since
   `#assets` has `overflow-anchor: none`.
 - **Name the touched assets in `afterChange({ assetIds })`** (`js/assets/after-change.js`), which reads their cells'
@@ -173,10 +173,10 @@ Every cell has its asset's folder path (`includes/folder_path_row`; **Folder pat
 
 ## Location row
 
-Every cell has its asset's Locations (`includes/location_row`), in **Path order** (`docs/organizing.md`). The rows are
-read again only after the account's own changes. Others show at the next search, which is accepted.
+Every cell has its asset's Location (`includes/location_row`). The rows are read again only after the account's own
+changes. Others show at the next search, which is accepted.
 
-- After an add to or a removal from a Location, `afterChange` needs `only: LOCATIONS`: any other change that names its
+- After a set of or a removal from a Location, `afterChange` needs `only: LOCATIONS`: any other change that names its
   assets reads no Location row.
 - After a change of a Location's or a Category's name or place, call `reloadLocationRows()`.
 
@@ -199,8 +199,8 @@ can continue a group with no header.
 
 - `.count` is the group's number of matches on every page, loaded or not. Only `js/search-results/date-groups.js`
   changes it, and a header with a count above zero stays with no cell loaded.
-- The total counts assets and headers count cells: under a Location grouping an asset that leaves lowers the header of
-  each of its cells, and the total once.
+- The total counts assets and headers count cells: an asset with two cells that leaves lowers the header of each,
+  and the total once.
 - A Sequence can have two headers (**Group by Sequence**, `docs/search.md`), so change every one.
 - Give a header no `data-asset-id`, `img` or `.metadata`, which keeps it out of selection, drags, lazy loading and the
   metadata fields.
