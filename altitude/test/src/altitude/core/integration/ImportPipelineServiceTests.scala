@@ -3,8 +3,21 @@ package altitude.core.integration
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import altitude.test.TestRawFiles
+import altitude.test.TestRawFiles.COLOR_FILTER_ARRAY
+import altitude.test.TestRawFiles.Directory
+import altitude.test.TestRawFiles.Longs
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_IMAGE_HEIGHT
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_IMAGE_WIDTH
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_ORIENTATION
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_SUB_IFD_OFFSET
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorBottomBorder
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorLeftBorder
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorRightBorder
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorTopBorder
 import java.awt.Color
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -1203,6 +1216,66 @@ import altitude.core.util.RawFile
     testApp.service.person.getAllAssetFaces(asset.persistedId) should have size 1
 
     dropped(run(TestRawFiles.raw(RawFormat.Nef, thumbnail))).cause.failure shouldBe a[NoCameraPictureException]
+  }
+
+  test("Importing a raw file records the size of its raw image if the file provides it") {
+
+    /**
+     * Setup:
+     *
+     * Five raw files, four of which provide the size of their raw image, each as its format does: a Nikon file shot in portrait
+     * and a Sony file with a default crop, beside the sensor data; a Panasonic file, as borders on the sensor; and a Fujifilm
+     * file, in a directory of its own. The fifth, another Nikon file, provides none.
+     *
+     * Assertions:
+     *
+     * Each of the four assets has that size, without the unused edges of the sensor where the file tells them apart, and turned
+     * upright. The fifth file is imported without one.
+     */
+    val fujiDirectory = ByteBuffer.allocate(28).putInt(2)
+    for ((tag, height, width) <- List((0x100, 4182, 6384), (0x111, 4160, 6240)))
+      fujiDirectory.putShort(tag.toShort).putShort(4).putShort(height.toShort).putShort(width.toShort)
+    val fujiHeader = ByteBuffer.allocate(148).put("FUJIFILMCCD-RAW 0201".getBytes).putInt(92, 148)
+
+    val picture = Seq(TestRawFiles.jpeg(1400, 900))
+    val files = List(
+      ("portrait.nef", Some((4032, 6032))) -> TestRawFiles.tiff(
+        Directory(
+          TAG_MAKE -> "NIKON CORPORATION",
+          TAG_ORIENTATION -> 6,
+          TAG_SUB_IFD_OFFSET -> List(
+            Directory(TAG_IMAGE_WIDTH -> 6032, TAG_IMAGE_HEIGHT -> 4032, TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY))
+        ),
+        picture
+      ),
+      ("cropped.arw", Some((6000, 4000))) -> TestRawFiles.tiff(
+        Directory(
+          TAG_MAKE -> "SONY",
+          TAG_SUB_IFD_OFFSET -> List(
+            Directory(
+              TAG_IMAGE_WIDTH -> 6048,
+              TAG_IMAGE_HEIGHT -> 4024,
+              TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY,
+              0xc620 -> Longs(6000, 4000)))
+        ),
+        picture
+      ),
+      ("borders.rw2", Some((5184, 3888))) -> TestRawFiles.tiff(
+        Directory(
+          TagSensorTopBorder -> 8,
+          TagSensorLeftBorder -> 12,
+          TagSensorBottomBorder -> 3896,
+          TagSensorRightBorder -> 5196),
+        picture,
+        TestRawFiles.RW2_HEADER),
+      ("fuji.raf", Some((6240, 4160))) -> (fujiHeader.array ++ fujiDirectory.array ++ picture.head),
+      ("no-size.nef", None) -> TestRawFiles.raw(RawFormat.Nef, picture.head)
+    )
+
+    for (((name, size), content) <- files) withClue(s"$name: ") {
+      val asset = testContext.addFile(name, content)
+      testApp.service.asset.getById(asset.persistedId).uprightRawSize shouldBe size
+    }
   }
 
   /** The element as a pending file of the Import, which it carries as its origin */

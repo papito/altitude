@@ -11,6 +11,10 @@ case class AssetType(mediaType: String, mediaSubtype: String, mime: String) exte
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]
 
+  def rawFormat: Option[RawFormat] = RawFormat.values.find(_.assetType == this)
+
+  def isRaw: Boolean = rawFormat.isDefined
+
   override def equals(other: Any): Boolean = other match
     case that: AssetType =>
       that.mime == this.mime &&

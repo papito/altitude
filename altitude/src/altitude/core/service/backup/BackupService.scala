@@ -274,7 +274,7 @@ class BackupService(
     val took = Duration.between(run.startedAt, Util.utcNow.toLocalDateTime)
     logger.info(
       s"The Backup ${written.backup.name} is complete: ${manifest.files} files, ${manifest.bytes} bytes, " +
-        s"${manifest.leftOutPreviews} Previews left out, ${took.toSeconds} s")
+        s"${manifest.leftOutPreviews} Previews and Camera pictures left out, ${took.toSeconds} s")
     if written.missingFiles > 0 then
       logger.warn(
         s"The originals of ${written.missingFiles} assets are missing in the Data directory, cannot be read or are not whole. " +

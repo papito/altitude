@@ -22,7 +22,8 @@ object ExtractMetadataFlow:
     stage("Metadata extraction", app.importParallelism) {
       dataAsset =>
         debugInfo(s"\tExtracting metadata for asset: ${dataAsset.asset.fileName}")
-        val extractedMetadata = dataAsset.asset.extractedMetadata.merge(app.service.metadataExtractor.extract(dataAsset.path))
+        val extractedMetadata = dataAsset.asset.extractedMetadata.merge(
+          app.service.metadataExtractor.extract(dataAsset.path, dataAsset.asset.assetType.rawFormat))
         val capture = CaptureDateResolver.resolve(
           CaptureDateInputs(extractedMetadata, dataAsset.asset.fileName),
           LocalDateTime.now(ZoneOffset.UTC))

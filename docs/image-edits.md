@@ -246,7 +246,7 @@ too.
 
 - It runs on the export's own thread and stores nothing. Its slots (`renderSlots`) are its own, as many as the queue has
   and shared by all exports, so both together can hold twice `renderParallelism` originals in memory.
-- A JPEG stays a JPEG while every pixel is opaque. Anything else is a PNG.
+- If every pixel is opaque, a JPEG stays a JPEG and a raw file becomes one. Anything else is a PNG.
 - It has the original's EXIF, corrected for the new picture (`ExifCopy`), or none where that cannot be copied. What only
   the Library holds, such as a shifted date, is written into no file.
 - An Edit that cannot be rendered has the original exported in its place, and the archive says so. A stored original

@@ -46,7 +46,7 @@ object BackupWriter:
   final case class Written(backup: Backup, manifest: Backup.Manifest, missingFiles: Int)
 
   private val STORE_DIRECTORIES =
-    List(Const.DataStore.FILES, Const.DataStore.PREVIEW, Const.DataStore.DISPLAY, Const.DataStore.FACES)
+    List(Const.DataStore.FILES, Const.DataStore.PREVIEW, Const.DataStore.CAMERA, Const.DataStore.DISPLAY, Const.DataStore.FACES)
   private val START_OF_ID = "[0-9a-f]{2}".r
 
   final private case class Found(path: Path, relPath: String, size: Long, modifiedAt: Instant)
@@ -215,7 +215,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
   private def canBeMadeAgain(found: Found): Boolean =
     found.relPath.split(RelPath.SEPARATOR) match
-      case Array(_, Const.DataStore.PREVIEW, _, name) => storedAsImported(FileStoreService.idIn(name))
+      case Array(_, Const.DataStore.PREVIEW | Const.DataStore.CAMERA, _, name) => storedAsImported(FileStoreService.idIn(name))
       case _ => false
 
   private def checkSpace(target: Target): Int =

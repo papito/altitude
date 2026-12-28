@@ -26,8 +26,10 @@ import scala.util.Using
 import altitude.core.UnreadableFileException
 import altitude.core.models.AssetType
 import altitude.core.models.ExtractedMetadata
+import altitude.core.models.RawFormat
 import altitude.core.util.RawFile
 import altitude.core.util.RawFile.Detected
+import altitude.core.util.RawSize
 
 object MetadataExtractionService:
   private class Reading(file: InputStream, val size: Long) extends FilterInputStream(file):
@@ -52,20 +54,20 @@ class MetadataExtractionService:
 
   protected def open(path: Path): InputStream = FileInputStream(path.toFile)
 
-  def extract(path: Path): ExtractedMetadata =
+  def extract(path: Path, rawFormat: Option[RawFormat] = None): ExtractedMetadata =
     def unreadable(failure: IOException) = throw UnreadableFileException(failure)
 
     val reading =
       try Reading(open(path), Files.size(path))
       catch case failure: IOException => unreadable(failure)
     try
-      val extracted = extractFrom(path, reading)
+      val extracted = extractFrom(path, reading, rawFormat)
       // ImageMetadataReader swallows a failed read inside GIF blocks and video boxes and returns what it has
       reading.failure.foreach(unreadable)
       extracted
     finally reading.close()
 
-  private def extractFrom(path: Path, reading: Reading): ExtractedMetadata =
+  private def extractFrom(path: Path, reading: Reading, rawFormat: Option[RawFormat]): ExtractedMetadata =
     val extractedMetadata = ExtractedMetadata()
 
     try
@@ -89,6 +91,10 @@ class MetadataExtractionService:
             }
           case _ => ()
       }
+      for
+        format <- rawFormat
+        (width, height) <- reading.noting(RawSize.of(format, path, rawMetadata))
+      do extractedMetadata.addRawSize(width, height)
 
       logger.trace(
         s"Extracted ${extractedMetadata.data.values.map(_.size).sum} values " +

@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.test.LoggedLine
 import altitude.test.TestAltitudeApp
 import altitude.test.TestContext
+import altitude.test.TestRawFiles
 import ch.qos.logback.classic.Level
 import com.typesafe.config.Config
 import com.typesafe.config.ConfigValueFactory
@@ -34,6 +35,7 @@ import altitude.core.models.BackupFormat
 import altitude.core.models.BackupSchedule
 import altitude.core.models.BackupScheduleKind
 import altitude.core.models.Person
+import altitude.core.models.RawFormat
 import altitude.core.models.WatchFolderSpec
 import altitude.core.models.WatchFolderStatus
 import altitude.core.service.backup.Backup
@@ -366,6 +368,47 @@ import altitude.core.util.Sha256
         try {
           restored.service.preview.queueMissing()
           eventually(filesOf(storeOf(server)) shouldBe files - originals.last - pathOf(Const.DataStore.PREVIEW, missing))
+        } finally TestAltitudeApp.shutDown(restored)
+    }
+  }
+
+  test("A Camera picture that a Server restore did not bring back is made again") {
+
+    /**
+     * Setup:
+     *
+     * An Incremental backup of a photo and two raw files. The Camera picture of one raw file is damaged there. The Backup is
+     * restored into a new server with the option to skip damaged files, and the server is started.
+     *
+     * Assertions:
+     *
+     * The new server has every file except that Camera picture. Only the asset of that picture is marked as waiting for a
+     * Preview, although it has one. The start makes the Camera picture again, with the bytes that it had.
+     */
+    def raw(name: String, width: Int): Asset =
+      imported(name, TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, 900)))
+    val (damaged, whole, photo) = (raw("dunes.nef", 1400), raw("cliffs.nef", 1500), imported())
+    val destination = directory("backups")
+    val files = backedUp(destination, BackupFormat.Incremental, List(damaged, whole, photo))
+    files shouldBe filesOf(storeOf(testApp.config))
+
+    val backup = Backup.allIn(destination).head.path
+    val picture = testContext.storedName(Const.DataStore.CAMERA, damaged.persistedId, ".jpg")
+    damage(backup.resolve(Backup.read(backup)(_.files(_.find(_.path == picture))).get.storedAt).normalize)
+
+    withNewServer {
+      server =>
+        restoring(server, backup, skipDamaged = true)().run()
+        filesOf(storeOf(server)) shouldBe files - picture
+        onDatabaseOf(server)(needingPreview()) shouldBe Set(damaged.persistedId)
+
+        val restored = TestAltitudeApp.build(server)
+        try {
+          restored.service.preview.queueMissing()
+          eventually {
+            filesOf(storeOf(server)) shouldBe files
+            restored.txManager.asReadOnly(needingPreview()) shouldBe empty
+          }
         } finally TestAltitudeApp.shutDown(restored)
     }
   }

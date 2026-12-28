@@ -77,13 +77,17 @@ case class Asset(
 
   def contentKey: Option[String] = Option.when(isExternal)(Asset.contentKeyOf(checksum))
 
-  def uprightSize: (Int, Int) =
-    if extractedMetadata.getFieldValues("Exif IFD0").get("Orientation").exists(Asset.QUARTER_TURN.matches) then (height, width)
-    else (width, height)
+  def uprightSize: (Int, Int) = upright((width, height))
+
+  def uprightRawSize: Option[(Int, Int)] = extractedMetadata.rawSize.map(upright)
+
+  private def upright(size: (Int, Int)): (Int, Int) =
+    if extractedMetadata.getFieldValues("Exif IFD0").get("Orientation").exists(Asset.QUARTER_TURN.matches) then size.swap
+    else size
 
   def isStillImage: Boolean = Asset.isStill(assetType.mediaType, durationMs)
 
-  def isRaw: Boolean = RawFormat.values.exists(_.assetType == assetType)
+  def isRaw: Boolean = assetType.isRaw
 
   override def toString: String =
     s"Asset: [$id] [$fileName] Recycled: [$isRecycled] Triaged: [$isTriaged] Type: [${assetType.mediaType}:${assetType.mediaSubtype}]"

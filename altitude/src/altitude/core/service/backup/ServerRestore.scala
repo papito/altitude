@@ -36,6 +36,7 @@ import altitude.core.Altitude
 import altitude.core.BackupException
 import altitude.core.Const
 import altitude.core.models.AssetImage
+import altitude.core.models.AssetType
 import altitude.core.models.BackupFormat
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.migration.MigrationService
@@ -84,7 +85,8 @@ object ServerRestore:
         WHERE a.id = ? AND a.is_pipeline_processed = TRUE AND a.is_purged = FALSE"""
 
   private val COMPLETE_ASSETS =
-    "SELECT repository_id, id FROM asset WHERE is_pipeline_processed = TRUE AND is_purged = FALSE"
+    """SELECT repository_id, id, media_type, media_subtype, mime_type FROM asset
+        WHERE is_pipeline_processed = TRUE AND is_purged = FALSE"""
 
   final private case class DatabaseSource(file: Path, sha256: String, firstEntry: String, isJson: Boolean)
 
@@ -580,17 +582,19 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     def isRestored(path: String): Boolean = Files.exists(unfinishedStore.resolve(path))
 
     execute(conn, "UPDATE asset SET needs_preview = FALSE WHERE needs_preview = TRUE")
-    val withoutPreview = rowsOf(conn, COMPLETE_ASSETS)(row => (row.getString(1), row.getString(2))).filter {
-      (libraryId, assetId) =>
+    val withoutPreview = rowsOf(conn, COMPLETE_ASSETS) {
+      row => (row.getString(1), row.getString(2), AssetType(row.getString(3), row.getString(4), row.getString(5)).isRaw)
+    }.filter {
+      (libraryId, assetId, isRaw) =>
         val original = FileStoreService.nameIn(libraryId, Const.DataStore.FILES, assetId)
-        val preview =
-          FileStoreService.nameIn(libraryId, Const.DataStore.PREVIEW, assetId, AssetImage.Preview(contentKey = None).suffix)
-        (isRestored(original) || leftOutPaths(original)) && !isRestored(preview)
+        val images = AssetImage.Preview(contentKey = None) :: Option.when(isRaw)(AssetImage.Camera(contentKey = None)).toList
+        (isRestored(original) || leftOutPaths(original)) &&
+        !images.forall(image => isRestored(FileStoreService.nameIn(libraryId, image.kind, assetId, image.suffix)))
     }
     Using.resource(conn.prepareStatement("UPDATE asset SET needs_preview = TRUE WHERE id = ?")) {
       statement =>
         withoutPreview.foreach {
-          (_, assetId) =>
+          (_, assetId, _) =>
             statement.setString(1, assetId)
             statement.addBatch()
         }

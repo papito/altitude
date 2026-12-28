@@ -4,19 +4,8 @@ import altitude.test.TestFocus
 import altitude.test.TestRawFiles
 import altitude.test.TestRawFiles.COLOR_FILTER_ARRAY
 import altitude.test.TestRawFiles.Directory
-import altitude.test.TestRawFiles.Rationals
-import com.drew.metadata.exif.ExifDirectoryBase.TAG_DATETIME_ORIGINAL
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
-import com.drew.metadata.exif.ExifDirectoryBase.TAG_MODEL
-import com.drew.metadata.exif.ExifDirectoryBase.TAG_ORIENTATION
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
-import com.drew.metadata.exif.ExifDirectoryBase.TAG_SUBSECOND_TIME_ORIGINAL
-import com.drew.metadata.exif.ExifIFD0Directory.TAG_EXIF_SUB_IFD_OFFSET
-import com.drew.metadata.exif.ExifIFD0Directory.TAG_GPS_INFO_OFFSET
-import com.drew.metadata.exif.GpsDirectory.TAG_LATITUDE
-import com.drew.metadata.exif.GpsDirectory.TAG_LATITUDE_REF
-import com.drew.metadata.exif.GpsDirectory.TAG_LONGITUDE
-import com.drew.metadata.exif.GpsDirectory.TAG_LONGITUDE_REF
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -181,29 +170,15 @@ import altitude.core.util.RawFile.Detected
      *
      * A raw file whose metadata cannot be read still gives its Camera picture, with a normal orientation.
      */
-    val details = Directory(
-      TAG_MAKE -> "NIKON CORPORATION",
-      TAG_MODEL -> "NIKON Df",
-      TAG_ORIENTATION -> 6,
-      TAG_EXIF_SUB_IFD_OFFSET -> List(
-        Directory(TAG_DATETIME_ORIGINAL -> "2017:05:07 14:31:00", TAG_SUBSECOND_TIME_ORIGINAL -> "50")),
-      TAG_GPS_INFO_OFFSET -> List(
-        Directory(
-          TAG_LATITUDE_REF -> "S",
-          TAG_LATITUDE -> Rationals((34, 1), (60, 2), (0, 1)),
-          TAG_LONGITUDE_REF -> "W",
-          TAG_LONGITUDE -> Rationals((58, 1), (30, 1), (0, 1))
-        ))
-    )
     def segment(text: String) = Array[Byte](-1, 0xe2.toByte, 0, (text.length + 2).toByte) ++ text.getBytes
     val (profile, index) = (segment("ICC_PROFILE\u0000\u0001\u0001colors"), segment("MPF\u0000more"))
     val plain = TestRawFiles.jpeg(1600, 1200)
     val jpeg = plain.take(2) ++ profile ++ index ++ plain.drop(2)
 
     for (header <- List("II*\u0000\b\u0000\u0000\u0000", TestRawFiles.RW2_HEADER)) {
-      val picture = RawFile.cameraPicture(TestRawFiles.tiff(details, Seq(jpeg), header))
+      val picture = RawFile.cameraPicture(TestRawFiles.tiff(TestRawFiles.DETAILS, Seq(jpeg), header))
 
-      val metadata = fromFile(picture)(new MetadataExtractionService().extract)
+      val metadata = fromFile(picture)(new MetadataExtractionService().extract(_))
       metadata.getFieldValues("Exif IFD0") should contain.allOf("Make" -> "NIKON CORPORATION", "Model" -> "NIKON Df")
       CaptureDateResolver.resolve(CaptureDateInputs(metadata, "a.jpg"), LocalDateTime.now).map(_.at) shouldBe
         Some(LocalDateTime.of(2017, 5, 7, 14, 31, 0, 500_000_000))

@@ -43,13 +43,14 @@ object RawFile:
 
   private def detectTiff(file: Path): Detected =
     val directories = tiffMetadataOf(file).getDirectoriesOfType(classOf[ExifDirectoryBase]).asScala
-    val hasSensorData =
-      directories.flatMap(tags => Option(tags.getInteger(TAG_PHOTOMETRIC_INTERPRETATION))).exists(SENSOR_DATA(_))
-    if !hasSensorData then Detected.NotRaw
+    if !directories.exists(hasSensorData) then Detected.NotRaw
     else if directories.head.containsTag(TAG_DNG_VERSION) then Detected.Covered(RawFormat.Dng)
     else
       val make = Option(directories.head.getString(TAG_MAKE)).getOrElse("")
       RawFormat.values.find(_.make.exists(make.startsWith)).fold(Detected.NotCovered)(Detected.Covered(_))
+
+  def hasSensorData(directory: ExifDirectoryBase): Boolean =
+    Option(directory.getInteger(TAG_PHOTOMETRIC_INTERPRETATION)).exists(SENSOR_DATA(_))
 
   private def tiffMetadataOf(file: Path): Metadata =
     try TiffMetadataReader.readMetadata(file.toFile)

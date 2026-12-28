@@ -1,9 +1,18 @@
 package altitude.test
 
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_DATETIME_ORIGINAL
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_MODEL
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_ORIENTATION
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_SUB_IFD_OFFSET
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_SUBSECOND_TIME_ORIGINAL
+import com.drew.metadata.exif.ExifIFD0Directory.TAG_EXIF_SUB_IFD_OFFSET
+import com.drew.metadata.exif.ExifIFD0Directory.TAG_GPS_INFO_OFFSET
+import com.drew.metadata.exif.GpsDirectory.TAG_LATITUDE
+import com.drew.metadata.exif.GpsDirectory.TAG_LATITUDE_REF
+import com.drew.metadata.exif.GpsDirectory.TAG_LONGITUDE
+import com.drew.metadata.exif.GpsDirectory.TAG_LONGITUDE_REF
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -23,8 +32,10 @@ object TestRawFiles {
   private val LINEAR_RAW = 34892
   private val TAG_DNG_VERSION = 0xc612
 
-  /** What a tag holds: a SHORT, an ASCII text, BYTEs, RATIONALs, or the directories that it points to */
-  type Value = Int | String | Array[Byte] | Rationals | List[Directory]
+  /** What a tag holds: a SHORT, an ASCII text, BYTEs, LONGs, RATIONALs, or the directories that it points to */
+  type Value = Int | String | Array[Byte] | Longs | Rationals | List[Directory]
+
+  case class Longs(numbers: Int*)
 
   /** Fractions, each a numerator and a denominator */
   case class Rationals(fractions: (Int, Int)*)
@@ -37,6 +48,22 @@ object TestRawFiles {
 
   private val RGB = Directory(TAG_PHOTOMETRIC_INTERPRETATION -> 2)
   private val SENSOR = Directory(TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY)
+
+  /** The metadata of a photo: a camera, a quarter turn, a capture date and a position in the southwest */
+  val DETAILS: Directory = Directory(
+    TAG_MAKE -> "NIKON CORPORATION",
+    TAG_MODEL -> "NIKON Df",
+    TAG_ORIENTATION -> 6,
+    TAG_EXIF_SUB_IFD_OFFSET -> List(
+      Directory(TAG_DATETIME_ORIGINAL -> "2017:05:07 14:31:00", TAG_SUBSECOND_TIME_ORIGINAL -> "50")),
+    TAG_GPS_INFO_OFFSET -> List(
+      Directory(
+        TAG_LATITUDE_REF -> "S",
+        TAG_LATITUDE -> Rationals((34, 1), (60, 2), (0, 1)),
+        TAG_LONGITUDE_REF -> "W",
+        TAG_LONGITUDE -> Rationals((58, 1), (30, 1), (0, 1))
+      ))
+  )
 
   /** A black JPEG that decodes */
   def jpeg(width: Int, height: Int): Array[Byte] = {
@@ -91,6 +118,8 @@ object TestRawFiles {
       buffer.array
     }
 
+    def longs(numbers: Seq[Int]) = (4, numbers.size, bytes(4 * numbers.size)(buffer => numbers.foreach(buffer.putInt)))
+
     for ((tag, value) <- directory.entries) {
       val (kind, count, data) = value match {
         case bytes: Array[Byte] => (1, bytes.length, bytes)
@@ -101,9 +130,8 @@ object TestRawFiles {
             5,
             fractions.size,
             bytes(8 * fractions.size)(buffer => fractions.foreach { case (n, d) => buffer.putInt(n).putInt(d) }))
-        case directories: List[Directory] =>
-          val offsets = directories.map(write(file, _))
-          (4, offsets.size, bytes(4 * offsets.size)(buffer => offsets.foreach(buffer.putInt)))
+        case Longs(numbers*) => longs(numbers)
+        case directories: List[Directory] => longs(directories.map(write(file, _)))
       }
       table.putShort(tag.toShort).putShort(kind.toShort).putInt(count)
       if (data.length <= 4) table.put(data.padTo(4, 0.toByte))

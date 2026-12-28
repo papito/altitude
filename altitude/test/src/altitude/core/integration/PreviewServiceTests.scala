@@ -41,16 +41,16 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A photo with a rendered Edit, a Video, an asset in an External folder, and four photos whose originals are lost, cut short,
-     * damaged without a change of size, and unreadable. A backup runs in each format, with the option to leave out Previews. Each
-     * Backup is restored into a new server, on which an instance is then started.
+     * A photo with a rendered Edit, a Video, a raw file, an asset in an External folder, and four photos whose originals are
+     * lost, cut short, damaged without a change of size, and unreadable. A backup runs in each format, with the option to leave
+     * out Previews. Each Backup is restored into a new server, on which an instance is then started.
      *
      * Assertions:
      *
-     * Each Backup lacks the Previews of the photo and the Video, the edited one included, and has every other file that can be
-     * read. Its manifest counts the Previews left out apart from the files that it holds and the originals that it lacks, of
-     * which the damaged one of the right size is none. The photo and the Video alone wait for their Previews on the new server.
-     * After its start none does, and each Preview has the bytes that it had.
+     * Each Backup lacks the Previews of the photo, the Video and the raw file, the edited one included, and the raw file's Camera
+     * picture. It has every other file that can be read. Its manifest counts the images left out apart from the files that it
+     * holds and the originals that it lacks, of which the damaged one of the right size is none. Those three assets alone wait
+     * for their Previews on the new server. After its start none does, and each image has the bytes that it had.
      *
      * Edge cases:
      *
@@ -61,6 +61,8 @@ import altitude.core.util.Sha256
     testApp.service.assetEdit.save(photo.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), admin)
     eventually(testApp.service.assetEdit.status(photo.persistedId).renderedVersion should not be empty)
     val video = imported("clip.mp4", Files.readAllBytes(TestVideos.oneFace))
+    val raw = imported("photo.nef", TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
+    val remade = List(photo, video, raw).map(_.persistedId)
     withImages(directory("photos"), Seq("dunes.png"))
     val List(lost, cut, damaged, unreadable) = List.fill(4)(imported().persistedId): @unchecked
     Files.delete(testContext.storedFile(lost))
@@ -69,9 +71,8 @@ import altitude.core.util.Sha256
     Files.write(testContext.storedFile(damaged), Files.readAllBytes(testContext.storedFile(damaged)).map(byte => (~byte).toByte))
 
     val stored = filesOf(storeOf(testApp.config))
-    val leftOut =
-      previewsAmong(stored).keySet.filter(path => List(photo, video).exists(asset => path.contains(asset.persistedId)))
-    leftOut should have size 3
+    val leftOut = remakableAmong(stored).keySet.filter(path => remade.exists(path.contains(_)))
+    leftOut should have size 5
     if (unreadableFiles)
       Files.setPosixFilePermissions(testContext.storedFile(unreadable), PosixFilePermissions.fromString("---------"))
     else Files.delete(testContext.storedFile(unreadable))
@@ -91,7 +92,7 @@ import altitude.core.util.Sha256
       withNewServer {
         server =>
           ServerRestore(server, backup.path).run()
-          onDatabaseOf(server)(needingPreview()) shouldBe Set(photo.persistedId, video.persistedId)
+          onDatabaseOf(server)(needingPreview()) shouldBe remade.toSet
 
           val restored = TestAltitudeApp.build(server)
           try {
@@ -99,7 +100,7 @@ import altitude.core.util.Sha256
             restored.service.preview.queueMissing()
             eventually {
               restored.txManager.asReadOnly(needingPreview()) shouldBe empty
-              withoutRevisions(previewsAmong(filesOf(storeOf(server)))) shouldBe withoutRevisions(previewsAmong(stored))
+              withoutRevisions(remakableAmong(filesOf(storeOf(server)))) shouldBe withoutRevisions(remakableAmong(stored))
             }
           } finally TestAltitudeApp.shutDown(restored)
       }
@@ -294,9 +295,9 @@ import altitude.core.util.Sha256
 
   private def previewOf(asset: Asset): Path = testContext.storedImage(asset.persistedId, AssetImage.Preview(None))
 
-  /** The Previews, edited ones too, among the files by path that a store or a Backup has */
-  private def previewsAmong(files: Map[String, String]): Map[String, String] =
-    files.filter(_._1.contains(s"/${Const.DataStore.PREVIEW}/"))
+  /** The Previews, edited ones too, and the Camera pictures among the files by path that a store has */
+  private def remakableAmong(files: Map[String, String]): Map[String, String] =
+    files.filter((path, _) => List(Const.DataStore.PREVIEW, Const.DataStore.CAMERA).exists(kind => path.contains(s"/$kind/")))
 
   /** The files under names without the revision of an edited image, which a second render of the same Edit does not reuse */
   private def withoutRevisions(files: Map[String, String]): Map[String, String] =
