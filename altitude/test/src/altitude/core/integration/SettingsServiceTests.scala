@@ -101,7 +101,7 @@ import altitude.core.models.SettingType
     library.curationBrightLuminance shouldBe 0.75
     library.curationLuminanceGap shouldBe 0.1
     library.searchDescribeMinProbability shouldBe 0.00009
-    library.searchDescribeMaxResults shouldBe 1000
+    library.searchDescribeMaxResults shouldBe 15000
     library.searchDescribeWeakerMatchRatio shouldBe 0.75
     server.mapTileUrl shouldBe "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     server.mapTileAttribution shouldBe "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
@@ -684,14 +684,13 @@ import altitude.core.models.SettingType
      *
      * Assertions:
      *
-     * The three are Live settings of the Search section, which follows Triage, on both engines, with the defaults 0.00009, 1000
-     * and 0.75. The threshold is a probability strictly between 0 and 1, the limit a whole number from 1 to
-     * `Const.Search.TOTAL_CAP` (10,000), and the ratio a decimal from 0 to 1. Saved values apply at once, with no restart
-     * waiting.
+     * The three are Live settings of the Search section, which follows Triage, on both engines, with the defaults 0.00009, 15000
+     * and 0.75. The threshold is a probability strictly between 0 and 1, the limit a whole number from 1 to 15,000, and the ratio
+     * a decimal from 0 to 1. Saved values apply at once, with no restart waiting.
      *
      * Edge cases:
      *
-     * A threshold of 0 or 1, and a limit of 0, 10,001 or a fraction, are refused, each saying why. A ratio of 0 or 1 is valid;
+     * A threshold of 0 or 1, and a limit of 0, 15,001 or a fraction, are refused, each saying why. A ratio of 0 or 1 is valid;
      * under 0 or over 1 is refused.
      */
     val threshold = Settings.SEARCH_DESCRIBE_MIN_PROBABILITY
@@ -710,7 +709,7 @@ import altitude.core.models.SettingType
     testApp.settings.applicable.map(_.name) should contain allElementsOf List(threshold, limit, ratio)
 
     testApp.settings.defaults.default(threshold) shouldBe "0.00009"
-    testApp.settings.defaults.default(limit) shouldBe "1000"
+    testApp.settings.defaults.default(limit) shouldBe "15000"
     testApp.settings.defaults.default(ratio) shouldBe "0.75"
 
     testApp.settings.validate(Map(threshold -> "0.5")) shouldBe empty
@@ -722,13 +721,9 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(threshold -> "1.5")) shouldBe Map(threshold -> "Must be below 1")
 
     testApp.settings.validate(Map(limit -> "1")) shouldBe empty
-    // The most a first page's total counts to: a Describe search's total is exact, so its limit is no more than that
-    val cap = Const.Search.TOTAL_CAP
-    cap shouldBe 10000
-    Settings.byName(limit).valueType shouldBe SettingType.Integer(1, cap)
-    testApp.settings.validate(Map(limit -> cap.toString)) shouldBe empty
+    testApp.settings.validate(Map(limit -> "15000")) shouldBe empty
     testApp.settings.validate(Map(limit -> "0")) shouldBe Map(limit -> "Must be at least 1")
-    testApp.settings.validate(Map(limit -> (cap + 1).toString)) shouldBe Map(limit -> s"Must be at most $cap")
+    testApp.settings.validate(Map(limit -> "15001")) shouldBe Map(limit -> "Must be at most 15000")
     testApp.settings.validate(Map(limit -> "99.5")) shouldBe Map(limit -> "Must be a whole number")
 
     Settings.byName(ratio).valueType shouldBe SettingType.Decimal(0, 1)

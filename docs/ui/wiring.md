@@ -217,14 +217,13 @@ Swaps:
 ## Selection
 
 The `selectedAssets` store (`js/search-results/selection.js`) holds the IDs of the **picked assets**, or after Select
-all outside a Describe search the **all state** (`isAll`): everything the results hold, in the grid or not, but the
+all the **all state** (`isAll`): everything the results hold, in the grid or not, but the
 Exclusions.
 
 - **The all state has no IDs to send.** A request names the search (`shownParams()`) and the Exclusions
   (`excludedIds()`, as `exceptIds`). Its number is the results' total, which can be capped, so word it by the store's
   `label`, `allLabel` or `countLabel`, and ask `isAllExcluded` whether nothing is left to act on.
-- **Listed matches** (`mayIncludeUnseen`) are picked assets that Select all or Select strong listed in a Describe
-  search. Many can have no cell in the grid, so `startBatchOp` has every op on them confirmed first (**Batch ops**,
+- **Listed matches** (`mayIncludeUnseen`) are picked assets that Select strong listed in a Describe search. Many can have no cell in the grid, so `startBatchOp` has every op on them confirmed first (**Batch ops**,
   `docs/ui/batch-ops.md`). They stay listed as assets are unpicked or added, until the Selection is emptied or replaced.
 - Unpicking an asset ends the all state, and so does `deselect([])`: the assets with a cell in the grid are then the
   picked ones.
@@ -243,10 +242,12 @@ Exclusions.
 ### Select all
 
 The button beside the total and the shortcut dispatch one event, `selectAllRequested`. It always enters the all state,
-also when every match is picked or loaded already, so that what follows is always confirmed. In a Describe search, whose
-matches could change before the op, it picks the matches that the server lists at the press
-(`js/search-results/select-matches.js`). The list is dropped if, before it arrives, the results or the Selection change,
-or a dialog on the Selection is asked for or opens. Any other dialog leaves it alone.
+also when every match is picked or loaded already, so that what follows is always confirmed.
+
+A Describe search has no Select all, and the key only warns. Its matches could change before an op, so Select strong picks
+the ones that the server lists at the press (`js/search-results/select-strong.js`). The list is dropped if, before it
+arrives, the results or the Selection change, or a dialog on the Selection is asked for or opens. Any other dialog leaves
+it alone.
 
 - `global.js` keeps the key from the browser only where a listener cancelled the event. No other event here is answered.
 - The key is the browser's while anything is open over the page. A new menu or panel that is no popover has to be added

@@ -17,6 +17,7 @@ import altitude.core.SnapshotException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.CustomFieldType
 import altitude.core.models.MigrationStatus
+import altitude.core.models.Settings
 import altitude.core.models.StepMessage
 import altitude.core.models.StepState
 import altitude.core.service.migration.Batch
@@ -69,16 +70,16 @@ import altitude.core.util.SearchQuery
       row => (row("step"), row("item"), row("found_version"), row("upgrading_to"))
     }
 
-  /** The log of a Migration to version 4 in which everything ran once */
+  /** The log of a Migration to version 5 in which everything ran once */
   private val WHOLE_LOG = List(
-    ("add-log", 0, 2, 4),
-    ("log-items", 2, 2, 4),
-    ("log-items", 4, 2, 4),
-    ("log-items", 5, 2, 4),
-    ("write-files", 2, 3, 4),
-    ("write-files", 4, 3, 4),
-    ("write-files", 5, 3, 4),
-    ("finish-log", 0, 3, 4)
+    ("add-log", 0, 3, 5),
+    ("log-items", 2, 3, 5),
+    ("log-items", 4, 3, 5),
+    ("log-items", 5, 3, 5),
+    ("write-files", 2, 4, 5),
+    ("write-files", 4, 4, 5),
+    ("write-files", 5, 4, 5),
+    ("finish-log", 0, 4, 5)
   )
 
   test("A database two versions behind gets every step in order, and each version is stamped after its last step") {
@@ -106,7 +107,7 @@ import altitude.core.util.SearchQuery
     stepLog shouldBe WHOLE_LOG
     val filesDir = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES)
     for (item <- 1 to 5) Files.exists(TestMigrations.fileOf(filesDir, item)) shouldBe true
-    storedVersions shouldBe (4, None)
+    storedVersions shouldBe (5, None)
     testApp.txManager.asReadOnly(query("SELECT log_id FROM step_note")) should have size 1
   }
 
@@ -133,14 +134,14 @@ import altitude.core.util.SearchQuery
     })
     intercept[IllegalStateException](buildWith(stopped.take(1)).migrate(Map.empty))
 
-    val beforeStop = List(("add-log", 0, 2, 3), ("log-items", 2, 2, 3))
+    val beforeStop = List(("add-log", 0, 3, 4), ("log-items", 2, 3, 4))
     stepLog shouldBe beforeStop
-    storedVersions shouldBe (2, Some(3))
+    storedVersions shouldBe (3, Some(4))
 
     buildWith(TestMigrations.versions()).migrate(Map.empty)
 
     stepLog shouldBe beforeStop ++ WHOLE_LOG.drop(2)
-    storedVersions shouldBe (4, None)
+    storedVersions shouldBe (5, None)
   }
 
   test("A failed step keeps the finished work, leaves the version unstamped and completes on a second try") {
@@ -165,7 +166,7 @@ import altitude.core.util.SearchQuery
      *
      * The step of the earlier Migration is not among them.
      */
-    val earlier = MigrationVersion(2, List(ScriptStep("earlier", StepMessage("Of an earlier Migration"))))
+    val earlier = MigrationVersion(3, List(ScriptStep("earlier", StepMessage("Of an earlier Migration"))))
     val steps = testApp.DAO.migrationStep
     val failures = List[(String, Batch => Batch)](
       "The step throws" -> (_ => throw new RuntimeException("No space left")),
@@ -194,17 +195,17 @@ import altitude.core.util.SearchQuery
 
       val errors = LoggedLine.during(intercept[IllegalStateException](build.migrate(Map.empty))).filter(_.level == Level.ERROR)
       errors should have size 1
-      errors.head.message should (include("version 4").and(include("write-files")))
+      errors.head.message should (include("version 5").and(include("write-files")))
       stepLog shouldBe WHOLE_LOG.take(5)
-      storedVersions shouldBe (3, Some(4))
+      storedVersions shouldBe (4, Some(5))
 
       val status = statusFor(build)
       val (copies, ofVersions) = status.steps.partition(_.version.isEmpty)
       ofVersions.map(step => (step.version.get, step.key, step.state, step.done, step.total)) shouldBe List(
-        (3, "add-log", StepState.Finished, 0, None),
-        (3, "log-items", StepState.Finished, 5, Some(5)),
-        (4, "write-files", StepState.Waiting, 2, Some(5)),
-        (4, "finish-log", StepState.Waiting, 0, None)
+        (4, "add-log", StepState.Finished, 0, None),
+        (4, "log-items", StepState.Finished, 5, Some(5)),
+        (5, "write-files", StepState.Waiting, 2, Some(5)),
+        (5, "finish-log", StepState.Waiting, 0, None)
       )
       ofVersions.map(step => (step.startedAt.isDefined, step.endedAt.isDefined)) shouldBe
         List((true, true), (true, true), (true, false), (false, false))
@@ -215,7 +216,7 @@ import altitude.core.util.SearchQuery
       build.migrate(Map.empty)
 
       stepLog shouldBe WHOLE_LOG
-      storedVersions shouldBe (4, None)
+      storedVersions shouldBe (5, None)
     }
   }
 
@@ -224,23 +225,23 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A build at version 4, and a database at version 3 or 4 with a Migration to version 5 under way, then one at version 5. Each
-     * time the check that a start runs, and a Migration. Then a Migration from version 2, during whose last batch of version 3
-     * another server finishes the Migration to version 4.
+     * A build at version 5, and a database at version 4 or 5 with a Migration to version 6 under way, then one at version 6. Each
+     * time the check that a start runs, and a Migration. Then a Migration from version 3, during whose last batch of version 4
+     * another server finishes the Migration to version 5.
      *
      * Assertions:
      *
-     * Both refuse the newer database, naming version 5 and the build's, and the stored versions stay as they are. The Migration
-     * that was overtaken fails, naming the other server as the reason, and does not put version 3 back.
+     * Both refuse the newer database, naming version 6 and the build's, and the stored versions stay as they are. The Migration
+     * that was overtaken fails, naming the other server as the reason, and does not put version 4 back.
      */
     val build = buildWith(TestMigrations.versions())
 
-    for ((version, upgradingTo) <- List(3 -> Some(5), 4 -> Some(5), 5 -> None)) withClue(s"$version, $upgradingTo: ") {
+    for ((version, upgradingTo) <- List(4 -> Some(6), 5 -> Some(6), 6 -> None)) withClue(s"$version, $upgradingTo: ") {
       testApp.txManager.withTransaction(store(version, upgradingTo))
 
       for (attempt <- List(() => build.ensureSchema(), () => build.migrate(Map.empty))) {
         val refusal = intercept[IllegalStateException](attempt()).getMessage
-        raw"\d+".r.findAllIn(refusal).toSet shouldBe Set("5", "4")
+        raw"\d+".r.findAllIn(refusal).toSet shouldBe Set("6", "5")
       }
       storedVersions shouldBe (version, upgradingTo)
     }
@@ -248,12 +249,12 @@ import altitude.core.util.SearchQuery
     TestDatabase.reset(testApp)
     val overtaken = buildWith(TestMigrations.versions(beforeSave = {
       case ("log-items", batch @ Batch("5", _)) =>
-        store(4, upgradingTo = None)
+        store(5, upgradingTo = None)
         batch
       case (_, batch) => batch
     }))
     intercept[IllegalStateException](overtaken.migrate(Map.empty)).getMessage should include("Another server")
-    storedVersions shouldBe (4, None)
+    storedVersions shouldBe (5, None)
   }
 
   test("On SQLite a Migration first copies the database, and changes nothing if it cannot") {
@@ -262,7 +263,7 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * On SQLite alone, with other copies beside the database: one of version 1, whose name has a later time, and an older one of
-     * version 2. First a Migration that cannot give its copy of the database a name, as a directory already has it. Then one that
+     * version 3. First a Migration that cannot give its copy of the database a name, as a directory already has it. Then one that
      * can, although a crash left an unfinished copy. It stops during the second batch of its first data step, and is resumed.
      *
      * Assertions:
@@ -277,18 +278,18 @@ import altitude.core.util.SearchQuery
      */
     assume(testApp.dataSourceType == Const.DbEngineName.SQLITE)
     val now = Instant.now
-    for ((version, days) <- List(1 -> 1, 2 -> -1))
+    for ((version, days) <- List(1 -> 1, 3 -> -1))
       Files.createFile(database.resolveSibling(DatabaseSnapshot.nameAt(version, now.plus(days, ChronoUnit.DAYS))))
     val before = filesBesideDatabase
     val build = buildWith(TestMigrations.versions())
 
     // Two names, as the next minute may begin before the copy is made
-    val inTheWay = List(now, now.plusSeconds(60)).map(time => database.resolveSibling(DatabaseSnapshot.nameAt(2, time)))
+    val inTheWay = List(now, now.plusSeconds(60)).map(time => database.resolveSibling(DatabaseSnapshot.nameAt(3, time)))
     inTheWay.foreach(Files.createDirectory(_))
     try {
       intercept[SnapshotException](build.migrate(Map.empty))
       filesBesideDatabase shouldBe before ++ inTheWay.map(_.getFileName.toString)
-      storedVersions shouldBe (2, None)
+      storedVersions shouldBe (3, None)
     } finally inTheWay.foreach(Files.delete)
 
     Files.writeString(database.resolveSibling(s"${database.getFileName}.partial"), "Half a database")
@@ -300,7 +301,7 @@ import altitude.core.util.SearchQuery
     val snapshot = database.resolveSibling(statusFor(build).snapshot.get)
     build.migrate(Map.empty)
 
-    snapshot.getFileName.toString should fullyMatch.regex("""altitude-v2-\d{4}-\d{2}-\d{2}-\d{4}\.db""")
+    snapshot.getFileName.toString should fullyMatch.regex("""altitude-v3-\d{4}-\d{2}-\d{2}-\d{4}\.db""")
     filesBesideDatabase shouldBe before + snapshot.getFileName.toString
     val manager = new TransactionManager(Altitude.withSqliteFile(testApp.config, snapshot), None, () => None)
     try {
@@ -361,5 +362,31 @@ import altitude.core.util.SearchQuery
     val mood = testApp.service.customField.add("Mood", CustomFieldType.Text)
     testApp.service.customFieldValue.add(Set(asset), mood.persistedId, Seq("wild"))
     found("wild") shouldBe List(asset)
+  }
+
+  test("An upgrade raises the Describe result limit to its new default unless an Admin has changed it") {
+
+    /**
+     * Setup:
+     *
+     * A database with the frozen schema of version 1, where the limit is still the old default of 1,000, or was set to 250 or
+     * 10,000. Then the app's own Migration.
+     *
+     * Assertions:
+     *
+     * The untouched limit becomes 15,000 and the others stay as they were set. The default is 15,000 in each.
+     */
+    for ((stored, upgraded) <- List("1000" -> "15000", "250" -> "250", "10000" -> "10000")) withClue(s"$stored: ") {
+      TestDatabase.wipe(testApp)
+      MigrationService(testApp.config, testApp.txManager, versions = Nil, migrationsDir = "/schema-scripts/version-1")
+        .ensureSchema()
+      val limit = Settings.SEARCH_DESCRIBE_MAX_RESULTS
+      testApp.txManager.withTransaction(update("UPDATE setting SET value = ? WHERE name = ?", stored, limit))
+
+      MigrationService(testApp.config, testApp.txManager).migrate(Map.empty)
+
+      testApp.txManager.asReadOnly(query("SELECT value, default_value FROM setting WHERE name = ?", limit)) shouldBe
+        List(Map("value" -> upgraded, "default_value" -> "15000"))
+    }
   }
 }

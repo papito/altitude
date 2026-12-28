@@ -6,41 +6,41 @@ import {
     startBatchOp,
 } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
-import { announcePolitely } from "../common/snackbar.js"
+import { announcePolitely, showWarningSnackBar } from "../common/snackbar.js"
 import { isExternalAsset } from "../search-results/cells.js"
-import { selectMatches } from "../search-results/select-matches.js"
+import { selectStrong } from "../search-results/select-strong.js"
 import { visibleAssetIds } from "../search-results/visible-thumbnails.js"
 
 export function registerAssetListeners(app) {
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
     document.body.addEventListener(Const.events.selectAllRequested, (event) => {
-        const { canSelectAll, isAll, mayIncludeUnseen } = selectedAssets()
+        if (document.getElementById("selectStrong")) {
+            event.preventDefault()
+            if (!event.detail.repeat) {
+                showWarningSnackBar("Cannot select all on a Describe search")
+            }
+            return
+        }
 
-        if (
-            !document.getElementById("selectAll") ||
-            !(canSelectAll || isAll || mayIncludeUnseen)
-        ) {
+        const { canSelectAll, isAll } = selectedAssets()
+
+        if (!document.getElementById("selectAll") || !(canSelectAll || isAll)) {
             return
         }
 
         event.preventDefault()
 
-        if (!canSelectAll || event.detail.repeat) {
-            return
-        }
-
-        if (Alpine.store(Const.state.searchParams).shown.describe) {
-            selectMatches({ strongOnly: false })
-        } else {
+        if (canSelectAll && !event.detail.repeat) {
             selectedAssets().selectAll()
             announcePolitely(selectedAssets().label)
         }
     })
 
-    document.body.addEventListener(Const.events.selectStrongRequested, () => {
-        selectMatches({ strongOnly: true })
-    })
+    document.body.addEventListener(
+        Const.events.selectStrongRequested,
+        selectStrong,
+    )
 
     document.body.addEventListener(Const.events.selectVisibleRequested, () => {
         const assetIds = visibleAssetIds()

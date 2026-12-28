@@ -926,7 +926,7 @@ import altitude.core.util.Sha256
               )
           }
     },
-    probed(GET, "/api/search/r/:repoId/matches") {
+    probed(GET, "/api/search/r/:repoId/strong-matches") {
       fx =>
         val filters = List(
           "folderId" -> fx.folder,

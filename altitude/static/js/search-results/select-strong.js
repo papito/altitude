@@ -8,7 +8,7 @@ import { isSearchOut } from "./search.js"
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 const searchParams = () => Alpine.store(Const.state.searchParams)
 
-export async function selectMatches({ strongOnly }) {
+export async function selectStrong() {
     if (selectedAssets().isListing) {
         return
     }
@@ -25,8 +25,8 @@ export async function selectMatches({ strongOnly }) {
 
     try {
         const { data } = await http.get(
-            `/api/search/r/${context.getRepoId()}/matches`,
-            { params: { ...searchParams().shownParams(), strongOnly } },
+            `/api/search/r/${context.getRepoId()}/strong-matches`,
+            { params: searchParams().shownParams() },
         )
         if (!isStale()) {
             selectedAssets().replaceWithMatches(data.matches)
