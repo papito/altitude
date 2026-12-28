@@ -1,9 +1,6 @@
 #!/bin/sh
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
-# A JAVA_HOME other than the running Mill daemon's restarts the daemon, which kills `make watch`
-unset JAVA_HOME
-
 fail() {
   echo "Lint failed: run 'make lint', then stage the changes." >&2
   exit 1

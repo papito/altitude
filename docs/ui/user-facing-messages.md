@@ -1172,8 +1172,8 @@ Opens from "New library…", the last entry of the nav's Library menu.
 - Library name, with the same words as its placeholder
 - Storage, only on a server with an Object store: a drop-down that opens on "Choose…", then "This server" and each Object store by its name. Under it: "You can’t change this later."
 - Features: a checkbox for each of Triage, Folders, Albums, Locations and People, with what it is under it, from
-  [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later in
-  Library overrides."
+  [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later
+  under Settings → Library Features."
 
 **Buttons:** Cancel · Create
 
@@ -2649,18 +2649,18 @@ A page for holders of Manage metadata, opened from the nav's Settings menu.
 
 ### Settings
 
-The same on Defaults and on Library overrides, except where an entry names its page.
+The same on System Defaults, Library Features and Library Overrides, except where an entry names its page.
 
 **Snackbar:** "Settings saved"
 
 **Marks:**
 - On Defaults, after the label of a system-wide Setting, or on the heading of a group whose every Setting is: "System-wide"
-- On Library overrides, after the label of an overridden Setting: "Overridden", and beside its reset button:
+- On Library Overrides, after the label of an overridden Setting: "Overridden", and beside its reset button:
   "Default: {value}"
-- On Library overrides, under the heading: "Storage: This server" · "Storage: {name} · bucket {bucket}", for an Object
+- On Library Overrides, under the heading: "Storage: This server" · "Storage: {name} · bucket {bucket}", for an Object
   store · "Storage: {name} · no longer in the config file", for one that is not there any more · "Storage: unknown", where
   the Library's row names none
-- On Library overrides, the filter: "Show only overridden ({n})"; ticked, with nothing overridden: "No overrides."
+- On Library Overrides, the filter: "Show only overridden ({n})"; ticked, with nothing overridden: "No overrides."
 
 **Under a setting:**
 - Field labels and help are defined in the [Settings registry](../../altitude/src/altitude/core/models/Settings.scala).
@@ -2684,13 +2684,13 @@ The same on Defaults and on Library overrides, except where an entry names its p
     override of the other Setting: “{library}” overrides {setting} with {value}. Use {bound} here, or change that
     override. `{bound}` is "{n} or higher", "{n} or lower", "under {n}" or "over {n}". Where several Libraries break
     it, the one named is the one whose bound is tightest.
-  - On Library overrides, under Match count, where the system-wide Vector index search width is under four times it:
+  - On Library Overrides, under Match count, where the system-wide Vector index search width is under four times it:
     Vector index search width is {width} for every Library. Use {max} or lower. `{max}` is the width divided by 4,
     rounded down.
 
 ### Library statistics
 
-A member's page, "Library: Statistics" in the nav's Settings menu.
+A member's page, "Library Statistics" in the nav's Settings menu.
 
 - While the breakdowns are counted: "Counting assets…"
 - In their place, when there is nothing to count: "No assets in Browse or Triage." With Triage off:
@@ -2702,7 +2702,8 @@ A member's page, "Library: Statistics" in the nav's Settings menu.
 
 An Admin's page, opened from the nav's Settings menu.
 
-**The mark** on the nav's Settings entry and on the menu's Backup, a warning icon, says why on hover and to a screen reader:
+**The mark** on the nav's Settings entry and on the menu's System Backups, a warning icon, says why on hover and to a
+screen reader:
 
 - Backup stalled *(it has read and written nothing for an hour)*
 - Backup settings need to be saved *(after a Server restore)*
@@ -2761,7 +2762,7 @@ Else:
   - Another Altitude server owns {path}. Choose a different directory. If that server has been retired, you can delete
     altitude-backups.json and save again.
   - altitude-backups.json in {path} could not be read. If the file is damaged and no other server uses the directory, delete it
-    and save the Backup page again.
+    and save the System Backups page again.
   - altitude-backups.json could not be written to {path}{: reason}.
 - Format, Automatic backups and Day: Choose one of the options
 - Backups to keep: Must be a whole number · Must be at least 1 · Must be at most 365
@@ -2785,7 +2786,7 @@ Else:
 **Why the last backup failed:**
 
 - altitude-backups.json is not in {path}. The backup drive may not be connected. If this is the right directory, save the
-  Backup page again.
+  System Backups page again.
 - The marker’s two refusals under **Errors** above, where the file names another server or cannot be read
 - The Data directory is missing its repositories folder. Check the Data disk.
 - No intact original files were found in the Data directory. Check the Data disk.

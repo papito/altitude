@@ -9,7 +9,7 @@
 
 <html lang="en">
   <head>
-    @includes.html.page_title(Some("Custom fields"))
+    @includes.html.page_title(Some("Library Custom Fields"))
 
     @includes.html.header_common()
     <script src="/static/js/lib/json-enc.js" defer></script>
@@ -22,7 +22,7 @@
 
     <main x-data="customFieldsPage" data-app-custom-fields-url="@Urls.CustomField.list()">
       <header>
-        <h1>Custom fields</h1>
+        <h1>@includes.html.scope_pill("Library") Custom Fields</h1>
         <input type="search" x-model="filter" placeholder="Filter by name" aria-label="Filter by name" autocomplete="off">
         <button type="button"
                 id="addFieldBtn"

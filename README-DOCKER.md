@@ -181,7 +181,7 @@ can [move between SQLite and PostgreSQL](#move-between-sqlite-and-postgresql), a
 and needs more space.
 
 Altitude keeps the latest 7 Backups unless you change the number. If a backup fails, a warning icon shows on **Settings**,
-and the Backup page says why. Altitude does not notify you in any other way, so check that page now and then.
+and the **System Backups** page says why. Altitude does not notify you in any other way, so check that page now and then.
 
 If the backup drive was not connected when the container started, connect it and run `docker compose restart`. On a Mac, do
 not unplug the drive while Altitude runs: Docker Desktop cannot find it again, and Altitude then does not start. If you need
@@ -351,7 +351,7 @@ that has a JSON copy, and at its step 4 choose the other database in `.env`.
   hourglass. Reload the page to see new Previews.
 - Watch folders are paused, so that they do not import or delete files meant for the old server. Resume each one on the
   Import page.
-- Backups are off until an Admin saves the Backup page. The old directory is refused as long as the file
+- Backups are off until an Admin saves the **System Backups** page. The old directory is refused as long as the file
   `altitude-backups.json` in it names the old server. If you will not use that server again, delete the file and save the
   page. Otherwise choose another directory, which can be a new folder inside the old one, such as `/backups/second`.
 - The files of Libraries on Object stores stay out of reach until an Admin says that this server may use them. The config

@@ -21,13 +21,13 @@ function isEdited(row) {
 }
 
 function showRevert(row) {
-    if (row.dataset.settingSaved === undefined) {
+    const button = row.querySelector("[data-app-reset-setting]")
+    if (!button || row.dataset.settingSaved === undefined) {
         return
     }
 
     const overridden = row.hasAttribute(Const.attributes.settingOverridden)
-    row.querySelector("[data-app-reset-setting]").hidden =
-        !overridden && !isEdited(row)
+    button.hidden = !overridden && !isEdited(row)
 }
 
 document.body.addEventListener("click", (event) => {

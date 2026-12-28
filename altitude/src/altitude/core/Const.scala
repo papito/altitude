@@ -220,6 +220,7 @@ object Const:
     val TRASH: String = Search.View.TRASHBIN
     val IMPORT = "import"
     val DEFAULTS = "defaults"
+    val LIBRARY_FEATURES = "library-features"
     val LIBRARY_OVERRIDES = "library-overrides"
     val BACKUP = "backup"
     val STATISTICS = "statistics"
@@ -229,7 +230,8 @@ object Const:
     val STYLE_GUIDE = "style-guide"
     val SQL_DEBUG = "sql-debug"
 
-    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, CUSTOM_FIELDS, BACKUP, PREFERENCES)
+    val SETTINGS_PAGES: Set[String] =
+      Set(DEFAULTS, CUSTOM_FIELDS, LIBRARY_FEATURES, LIBRARY_OVERRIDES, STATISTICS, BACKUP, PREFERENCES)
 
     val DEV_PAGES: Set[String] = Set(STYLE_GUIDE, SQL_DEBUG)
 

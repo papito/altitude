@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Settings menu pills · playground</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 20rem 1fr; background: #1c1d20; color: #e6e8ec; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+#controls { overflow-y: auto; padding: 1.25rem; border-right: 1px solid #34363b; background: #232428; }
+#controls h1 { margin: 0 0 1rem; font-size: 1rem; }
+fieldset { margin: 0 0 1.25rem; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: .4rem; font-size: .75rem; font-weight: 600; color: #a5a9b3; }
+.options { display: flex; flex-wrap: wrap; gap: .3rem; }
+.options button, #copy { padding: .3rem .65rem; border: 1px solid #44474e; border-radius: .4rem; background: #2d2f34; color: inherit; font: inherit; font-size: .8rem; cursor: pointer; }
+.options button:hover { background: #383b41; }
+.options button[aria-pressed="true"] { border-color: #3bcfce; background: #3bcfce2e; }
+.swatches { display: grid; grid-template-columns: 4.5rem 1fr; gap: .5rem; align-items: center; margin-bottom: .55rem; font-size: .8rem; }
+.swatches > div { display: flex; flex-wrap: wrap; gap: .3rem; }
+.swatches button { width: 1.2rem; height: 1.2rem; padding: 0; border: 2px solid #232428; border-radius: 50%; outline: 1px solid #55585f; cursor: pointer; }
+.swatches button[aria-pressed="true"] { outline: 2px solid #fff; }
+label.check { display: flex; gap: .5rem; align-items: center; margin-bottom: .35rem; font-size: .8rem; }
+:focus-visible { outline: 2px solid #5b9bff !important; outline-offset: 2px; }
+#right { display: grid; grid-template-rows: 1fr auto; min-width: 0; min-height: 0; }
+#preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(25rem, 1fr)); overflow: auto; }
+#output { padding: 1rem 1.25rem; border-top: 1px solid #34363b; background: #232428; }
+#output header { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; font-weight: 600; }
+#prompt { margin: 0; max-height: 9.5rem; overflow: auto; white-space: pre-wrap; font: 12px/1.55 ui-monospace, "SF Mono", monospace; color: #c9ccd4; }
+
+.pane {
+  --primary: light-dark(#4159d4, #005bff); --primary-text: light-dark(#4057c2, #a4bbfe);
+  --accent: light-dark(#1e7777, #3bcfce); --n2: light-dark(#f4f5f7, #353639);
+  --n3: light-dark(#565b66, #babdc5); --n4: light-dark(#12161f, #f7f8fa);
+  --warning: light-dark(#976212, #ebb16b);
+  background: var(--n2); color: var(--n4); min-height: 36rem; font-size: 14px;
+}
+.nav { display: flex; justify-content: center; background: color-mix(in srgb, var(--primary) 10%, transparent); border-bottom: 1px solid #0003; color: var(--n3); font: 500 1rem ui-monospace, "SF Mono", monospace; }
+.trigger { position: relative; display: flex; align-items: center; gap: .5rem; padding: .625rem .9rem; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 700; white-space: nowrap; }
+.trigger .sep, .trigger .caret { opacity: .6; }
+.menu { width: max-content; margin: .15rem auto 0; padding: .125rem; border: 1px solid color-mix(in srgb, var(--n3) 30%, transparent); border-radius: .5rem; box-shadow: 0 12px 32px #0007; }
+.menu a { display: grid; align-items: center; column-gap: .5rem; padding: .625rem 1rem .625rem .5rem; border-radius: .1875rem; cursor: pointer; }
+.menu a::before { content: ""; font-size: .75rem; }
+.menu a[aria-checked="true"]::before { content: "✓"; }
+.menu a:hover { background: color-mix(in srgb, var(--n4) 8%, transparent); }
+.menu a[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.menu a.line { border-top: 1px solid color-mix(in srgb, var(--n3) 30%, transparent); }
+.mark { color: var(--warning); }
+.heading { margin: 2.5rem auto 0; max-width: 24rem; padding: 0 1rem; }
+.heading h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; font-size: 1.5rem; }
+.heading h2 .lib { color: var(--n3); font-weight: 400; }
+.caption, .contrast { font-size: .75rem; color: var(--n3); }
+.contrast { margin-top: 1rem; }
+.contrast .bad { color: light-dark(#be2229, #f88a81); font-weight: 600; }
+.pill { justify-self: start; display: inline-block; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.4; white-space: nowrap; text-align: center; border: 1px solid transparent; }
+</style>
+</head>
+<body>
+<div id="controls"><h1>Settings menu pills</h1></div>
+<div id="right">
+  <div id="preview"></div>
+  <div id="output"><header>Prompt <button id="copy" type="button">Copy prompt</button></header><p id="prompt"></p></div>
+</div>
+<script>
+const COLORS = {
+  neutral: ["--theme-neutral-3", "#565b66", "#babdc5"],
+  accent: ["--theme-accent", "#1e7777", "#3bcfce"],
+  primary: ["--theme-primary-text", "#4057c2", "#a4bbfe"],
+  info: ["--info-color", "#0e6a9b", "#69c1fb"],
+  success: ["--success-color", "#297612", "#87d575"],
+  warning: ["--warning-color", "#976212", "#ebb16b"],
+  error: ["--error-color", "#be2229", "#f88a81"],
+  magenta: ["--theme-magenta", "#a3329a", "#e07ad8"],
+}
+const PAGE = ["#f4f5f7", "#353639"], TEXT = ["#12161f", "#f7f8fa"], ON_SOLID = ["#f7f8fa", "#12161f"]
+const ITEMS = [["System", "Defaults"], ["Library", "Custom Fields"], ["Library", "Features"], ["Library", "Overrides"], ["Library", "Statistics"], ["System", "Backups"], ["User", "Preferences"]]
+const SCOPES = ["System", "Library", "User"]
+
+const DEFAULTS = { System: "magenta", Library: "info", User: "success", fill: "tint", shape: "pill", size: "small", textCase: "none", side: "left", width: "equal", lines: "all", trigger: "pill", heading: "pill", mark: false, themes: "both" }
+const PRESETS = {
+  "App chips": {},
+  "Quiet": { System: "neutral", Library: "neutral", User: "neutral", fill: "outline", lines: "scope" },
+  "Solid tags": { fill: "solid", shape: "tag", size: "xs", textCase: "uppercase" },
+  "Trailing": { side: "right", width: "fit", lines: "none", size: "xs", trigger: "name" },
+  "Color text": { fill: "text", size: "xs", textCase: "uppercase", lines: "scope" },
+}
+const CHOICES = [
+  ["fill", "Pill style", { tint: "Tint + edge", solid: "Solid", outline: "Outline", text: "Colored text + edge" }],
+  ["shape", "Corners", { pill: "Pill", tag: "Small radius" }],
+  ["size", "Text size", { xs: "10px", small: "12px" }],
+  ["textCase", "Case", { none: "Library", uppercase: "LIBRARY", lowercase: "library" }],
+  ["side", "Position", { left: "Before the name", right: "After the name" }],
+  ["width", "Width", { equal: "Equal", fit: "Fit the word" }],
+  ["lines", "Lines between entries", { all: "All", scope: "Where the pill changes", none: "None" }],
+  ["trigger", "In the nav bar, on a settings page", { pill: "Pill + name", name: "Name only", text: "Plain text" }],
+  ["heading", "Page heading", { pill: "Pill + name", colon: "Keep the colon", name: "Name only" }],
+  ["themes", "Preview", { both: "Both themes", dark: "Dark", light: "Light" }],
+]
+const state = { ...DEFAULTS }
+let current = 2
+
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+
+function group(title, ...kids) {
+  return el("fieldset", {}, el("legend", { textContent: title }), ...kids)
+}
+function button(text, isOn, onclick, title = "") {
+  const b = el("button", { type: "button", textContent: text, title, onclick })
+  b.isOn = isOn
+  return b
+}
+function buildControls() {
+  const root = document.getElementById("controls")
+  root.append(group("Presets", el("div", { className: "options" }, ...Object.entries(PRESETS).map(([name, values]) => {
+    const target = { ...DEFAULTS, ...values }
+    return button(name, () => Object.keys(target).every(k => k === "themes" || k === "mark" || state[k] === target[k]),
+      () => { Object.assign(state, target, { themes: state.themes, mark: state.mark }); update() })
+  }))))
+  root.append(group("Colors, from the app's tokens", ...SCOPES.map(scope => el("div", { className: "swatches" }, scope,
+    el("div", {}, ...Object.entries(COLORS).map(([key, [token, , dark]]) => {
+      const b = button("", () => state[scope] === key, () => { state[scope] = key; update() }, token)
+      b.setAttribute("aria-label", `${scope}: ${token}`)
+      b.style.background = dark
+      return b
+    }))))))
+  for (const [key, title, options] of CHOICES)
+    root.append(group(title, el("div", { className: "options" }, ...Object.entries(options).map(([value, text]) =>
+      button(text, () => state[key] === value, () => { state[key] = value; update() })))))
+  const mark = el("input", { type: "checkbox", onchange: () => { state.mark = mark.checked; update() } })
+  root.append(el("label", { className: "check" }, mark, "Show the failed backup mark"))
+}
+
+function pill(scope, light, big = false) {
+  const color = COLORS[state[scope]][light ? 1 : 2], t = light ? 0 : 1
+  const p = el("span", { className: "pill", textContent: scope })
+  const looks = {
+    tint: [`${color}29`, `${color}99`, TEXT[t]],
+    solid: [color, color, ON_SOLID[t]],
+    outline: ["transparent", `${color}99`, TEXT[t]],
+    text: ["transparent", `${color}99`, color],
+  }[state.fill]
+  Object.assign(p.style, {
+    background: looks[0], borderColor: looks[1], color: looks[2],
+    padding: "2px 8px", borderRadius: state.shape === "pill" ? "999px" : "3px",
+    fontSize: big ? "14px" : state.size === "xs" ? "10px" : "12px",
+    fontWeight: state.fill === "tint" || state.fill === "outline" ? 400 : 600,
+    textTransform: state.textCase, letterSpacing: state.textCase === "uppercase" ? ".05em" : "normal",
+  })
+  if (state.width === "equal" && !big) p.style.justifySelf = "stretch"
+  return p
+}
+const ordered = (p, name) => state.side === "left" ? [p, name] : [name, p]
+
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+const over = (top, base, a) => rgb(top).map((c, i) => c * a + rgb(base)[i] * (1 - a))
+function luminance(c) {
+  const [r, g, b] = c.map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+  return .2126 * r + .7152 * g + .0722 * b
+}
+function contrast(scope, light) {
+  const t = light ? 0 : 1, color = COLORS[state[scope]][light ? 1 : 2]
+  const ground = state.fill === "solid" ? rgb(color) : over(color, PAGE[t], state.fill === "tint" ? .16 : 0)
+  const text = rgb(state.fill === "solid" ? ON_SOLID[t] : state.fill === "text" ? color : TEXT[t])
+  const [a, b] = [luminance(ground), luminance(text)].sort((x, y) => y - x)
+  return (a + .05) / (b + .05)
+}
+
+function pane(light) {
+  const [scope, name] = ITEMS[current]
+  const root = el("div", { className: "pane" })
+  root.style.colorScheme = light ? "light" : "dark"
+
+  const label = { pill: () => ordered(pill(scope, light), name), name: () => [name], text: () => [`${scope} ${name}`] }[state.trigger]()
+  root.append(el("div", { className: "nav" }, el("div", { className: "trigger" }, "⚙ settings", el("span", { className: "sep", textContent: "·" }), ...label, el("span", { className: "caret", textContent: "▾" }))))
+
+  const menu = el("div", { className: "menu" })
+  ITEMS.forEach(([s, n], i) => {
+    const a = el("a", { onclick: () => { current = i; update() } }, ...ordered(pill(s, light), el("span", { textContent: n })))
+    if (i === current) a.setAttribute("aria-checked", "true")
+    if (i && (state.lines === "all" || state.lines === "scope" && ITEMS[i - 1][0] !== s)) a.className = "line"
+    const marked = state.mark && n === "Backups"
+    if (marked) a.append(el("span", { className: "mark", textContent: "⚠", title: "The last backup failed" }))
+    const column = state.width === "equal" ? (state.textCase === "uppercase" ? "5rem" : "4.25rem") : "max-content"
+    a.style.gridTemplateColumns = `1rem ${state.side === "left" ? `${column} 1fr` : `1fr ${column}`}${marked ? " auto" : ""}`
+    menu.append(a)
+  })
+  root.append(menu)
+
+  const title = { pill: () => ordered(pill(scope, light, true), name), colon: () => [`${scope}: ${name}`], name: () => [name] }[state.heading]()
+  const h2 = el("h2", {}, ...title)
+  if (["Features", "Overrides"].includes(name)) h2.append(el("span", { className: "lib", textContent: "· Family photos" }))
+  const ratios = el("div", { className: "contrast" }, "Pill text contrast: ")
+  SCOPES.forEach((s, i) => {
+    const r = contrast(s, light)
+    ratios.append(i ? " · " : "", el("span", { className: r < 4.5 ? "bad" : "", textContent: `${s} ${r.toFixed(1)}${r < 4.5 ? " (under 4.5)" : ""}` }))
+  })
+  root.append(el("div", { className: "heading" }, el("div", { className: "caption", textContent: "Page heading" }), h2, ratios))
+  return root
+}
+
+function promptText() {
+  const s = state, token = scope => COLORS[s[scope]][0]
+  const colors = new Set(SCOPES.map(token)).size === 1 ? `all three in ${token("System")}` : SCOPES.map(x => `${x} in ${token(x)}`).join(", ")
+  const fill = {
+    tint: "the .status-chip look: the color at 0.16 as the fill and at 0.6 as the edge, with --theme-neutral-4 text",
+    solid: "a solid fill of the color, with --theme-on-primary text in semibold",
+    outline: "an outline of the color at 0.6 with no fill, and --theme-neutral-4 text",
+    text: "semibold text in the color, with the color at 0.6 as the edge and no fill",
+  }[s.fill]
+  const lines = [
+    `In the nav's Settings menu (altitude/views/includes/nav.scala.html), replace the "System:", "Library:" and "User:" prefixes with colored pills and drop the colon. Keep the order of the entries and who sees them.`,
+    `Colors: ${colors}. Style: ${fill}.`,
+    `Shape: ${s.shape === "pill" ? "fully rounded (--chip-border-radius)" : "small corners (--radius-small)"}, --chip-padding, ${s.size === "xs" ? "--font-size-xs" : "--font-size-small"}${s.textCase === "none" ? "" : `, ${s.textCase}${s.textCase === "uppercase" ? " with --letter-spacing-medium" : ""}`}.`,
+    `Put the pill ${s.side === "left" ? "before" : "after"} the page's name, ${s.width === "equal" ? "all pills equally wide so the names line up" : "each as wide as its word"}. ${{ all: "Keep the line between every two entries.", scope: "Draw a line only where the pill changes from one entry to the next.", none: "Remove the lines between the entries of this menu." }[s.lines]}`,
+    `On a settings page, the nav's Settings entry shows ${{ pill: "the same pill with the page's name", name: "the page's name alone, without the pill", text: `the plain words, such as "Library Features"` }[s.trigger]}. The page's heading ${{ pill: "shows the pill in a larger size with the page's name", colon: `keeps the colon, as in "Library: Features"`, name: "shows the page's name alone" }[s.heading]}.`,
+    `The pill's word stays real text, so a screen reader hears "Library Features". The failed backup mark still fits at the end of Backups. Measure the nav's two breakpoints again.`,
+  ]
+  const low = SCOPES.flatMap(x => [true, false].filter(l => contrast(x, l) < 4.5).map(l => `${x} in the ${l ? "light" : "dark"} theme`))
+  if (low.length) lines.push(`These pills read under 4.5:1, so adjust their text color: ${low.join(", ")}.`)
+  return lines.join("\n")
+}
+
+function update() {
+  document.querySelectorAll("#controls button").forEach(b => b.setAttribute("aria-pressed", b.isOn()))
+  const themes = { both: [false, true], dark: [false], light: [true] }[state.themes]
+  document.getElementById("preview").replaceChildren(...themes.map(pane))
+  document.getElementById("prompt").textContent = promptText()
+}
+
+document.getElementById("copy").onclick = async ({ target }) => {
+  const text = promptText()
+  try { await navigator.clipboard.writeText(text) } catch {
+    const area = el("textarea", { value: text }); document.body.append(area); area.select(); document.execCommand("copy"); area.remove()
+  }
+  target.textContent = "Copied!"
+  setTimeout(() => { target.textContent = "Copy prompt" }, 1200)
+}
+buildControls()
+update()
+</script>
+</body>
+</html>

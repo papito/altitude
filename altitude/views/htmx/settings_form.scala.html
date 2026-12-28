@@ -11,31 +11,37 @@
 @import altitude.core.util.Util
 
 @(settings: List[SettingDef], values: Map[String, String], defaults: Map[String, String], errors: Map[String, String],
-  pending: Map[String, PendingRestart], notes: Map[String, String], leavesTriage: Int, overrides: Option[Map[String, String]])
+  pending: Map[String, PendingRestart], notes: Map[String, String], leavesTriage: Int, overrides: Option[Map[String, String]],
+  isFeaturesPage: Boolean)
 
-@onOverridesPage = @{ overrides.isDefined }
+@isDefaultsPage = @{ overrides.isEmpty }
+@isOverridesPage = @{ !isDefaultsPage && !isFeaturesPage }
+@saveUrl = @{
+  if (isDefaultsPage) Urls.Settings.save() else if (isFeaturesPage) Urls.Settings.saveFeatures() else Urls.Settings.saveOverrides()
+}
 @systemWide = {<span class="system-wide">System-wide</span>}
 @isServer(setting: SettingDef) = @{ setting.scope == SettingScope.Server }
 @allServer(group: SettingGroup) = @{ settings.filter(_.group == group).forall(isServer) }
-@overridden(setting: SettingDef) = @{ overrides.exists(_.contains(setting.name)) }
+@overridden(setting: SettingDef) = @{ isOverridesPage && overrides.exists(_.contains(setting.name)) }
 @saved(setting: SettingDef) = @{ overrides.map(_.getOrElse(setting.name, defaults(setting.name))) }
-@resetLabel = @{ if (onOverridesPage) "Revert to default" else "Reset" }
+@resetLabel = @{ if (isOverridesPage) "Revert to default" else "Reset" }
 
 <form action="#"
       id="settingsForm"
       data-app-success-event="SETTINGS_SAVED_EVENT"
       hx-target="this"
       hx-swap="outerHTML settle:0"
-      hx-post="@{ if (onOverridesPage) Urls.Settings.saveOverrides() else Urls.Settings.save() }"
+      hx-post="@saveUrl"
       hx-trigger="submit"
       hx-json-enc>
-  @if(!onOverridesPage) {
+  @if(isDefaultsPage) {
   @includes.html.shows_flags(settings.map(_.name).filter(name => App.altitude.settings.defaults.value(name) == "true"))
   }
 
   @for(own <- overrides) {
     <header>
-      <h1>Library overrides <span class="library">· @RequestContext.getRepository.name</span></h1>
+      <h1>@includes.html.scope_pill("Library") @if(isFeaturesPage) {Features} else {Overrides} <span class="library">· @RequestContext.getRepository.name</span></h1>
+      @if(isOverridesPage) {
       <p class="storage">Storage:
         @RequestContext.getRepository.storage match {
           case Some(Storage.OnObjectStore(name)) => {
@@ -50,16 +56,19 @@
         }
       </p>
       <label><input type="checkbox" id="onlyOverridden" hx-preserve> Show only overridden (@own.size)</label>
+      }
     </header>
 
-    @if(own.isEmpty) {
+    @if(isOverridesPage && own.isEmpty) {
       <p class="none-overridden">No overrides.</p>
     }
   }
 
   @for(group <- SettingGroup.values.toList if settings.exists(_.group == group)) {
     <section class="form-group">
+      @if(!isFeaturesPage) {
       <h2>@group.label@if(allServer(group)) { @systemWide}</h2>
+      }
 
       @for(setting <- settings.filter(_.group == group)) {
         <div class="setting@{ setting.valueType match { case _: (SettingType.Decimal | SettingType.Integer) => " number"; case _ => "" } }"
@@ -91,10 +100,12 @@
               }
             }
 
+            @if(setting.group != SettingGroup.Features) {
             <button type="button"
                     class="action-button small"
                     data-app-reset-setting
                     @if(!overridden(setting) && saved(setting).contains(values(setting.name))) { hidden }>@resetLabel</button>
+            }
 
             @if(overridden(setting)) {
               <span class="default-chip">Default: @defaults(setting.name)</span>
@@ -114,13 +125,13 @@
 
             @if(setting.name == Feature.Triage.setting && leavesTriage > 0) {
               <div class="pending while-unchecked" data-app-leaves-triage="@leavesTriage">
-                @if(leavesTriage == 1) {Saving moves 1 asset out of Triage} else {Saving moves @Util.count(leavesTriage) assets out of Triage}@if(!onOverridesPage) {, in every Library that uses this Default}.
+                @if(leavesTriage == 1) {Saving moves 1 asset out of Triage} else {Saving moves @Util.count(leavesTriage) assets out of Triage}@if(isDefaultsPage) {, in every Library that uses this Default}.
                 @if(leavesTriage == 1) {If it has no folder, it goes to the root folder.} else {Those with no folder go to the root folder.}
                 This cannot be undone.
               </div>
             }
 
-            <div class="help">@setting.help@if(!onOverridesPage) { Default: @defaults(setting.name)}</div>
+            <div class="help">@setting.help@if(isDefaultsPage) { Default: @defaults(setting.name)}</div>
           </div>
         </div>
       }

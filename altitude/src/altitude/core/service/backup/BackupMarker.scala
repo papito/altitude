@@ -23,7 +23,7 @@ object BackupMarker:
     if !isOurs(destination, serverId) then
       throw BackupException(
         s"$FILE is not in $destination. The backup drive may not be connected. If this is the right directory, save the " +
-          "Backup page again.")
+          "System Backups page again.")
 
   def write(destination: Path, serverId: String): Boolean =
     val isNew = !isOurs(destination, serverId)
@@ -49,6 +49,6 @@ object BackupMarker:
       case NonFatal(e) =>
         throw BackupException(
           s"$FILE in $destination could not be read. If the file is damaged and no other server uses the directory, delete it " +
-            "and save the Backup page again.",
+            "and save the System Backups page again.",
           Some(e)
         )

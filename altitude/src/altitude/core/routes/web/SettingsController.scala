@@ -21,14 +21,21 @@ class SettingsController extends BaseController:
   @rememberRepository()
   @cask.get(Urls.Page.defaults.path)
   def defaults(repoId: String): Response[String] =
-    settingsPage("Defaults", Const.NavEntry.DEFAULTS, SettingsFormController.form())
+    settingsPage("System Defaults", Const.NavEntry.DEFAULTS, SettingsFormController.form())
+
+  @requireLogin()
+  @requireAdmin()
+  @rememberRepository()
+  @cask.get(Urls.Page.libraryFeatures.path)
+  def libraryFeatures(repoId: String): Response[String] =
+    settingsPage("Library Features", Const.NavEntry.LIBRARY_FEATURES, SettingsFormController.featuresForm())
 
   @requireLogin()
   @requireAdmin()
   @rememberRepository()
   @cask.get(Urls.Page.libraryOverrides.path)
   def libraryOverrides(repoId: String): Response[String] =
-    settingsPage("Library overrides", Const.NavEntry.LIBRARY_OVERRIDES, SettingsFormController.overridesForm())
+    settingsPage("Library Overrides", Const.NavEntry.LIBRARY_OVERRIDES, SettingsFormController.overridesForm())
 
   @requireLogin()
   @requireAdmin()

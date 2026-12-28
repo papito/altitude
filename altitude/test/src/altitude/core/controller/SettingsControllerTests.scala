@@ -20,13 +20,14 @@ import altitude.core.models.SettingScope
 import altitude.core.models.Storage
 
 /**
- * The settings pages: Defaults and Library overrides, an Admin's pages and saves, refused to everyone else; Library statistics,
- * every member's; User Preferences, every account's own.
+ * The settings pages: Defaults, Library Features and Library Overrides, an Admin's pages and saves, refused to everyone else;
+ * Library Statistics, every member's; User Preferences, every account's own.
  */
 @DoNotDiscover class SettingsControllerTests extends ControllerTestCore {
 
   private def pageUrl(host: String, repoId: String) = s"$host/settings/defaults/r/$repoId"
   private def overridesUrl(host: String, repoId: String) = s"$host/settings/library/r/$repoId"
+  private def featuresUrl(host: String, repoId: String) = s"$host/settings/features/r/$repoId"
   private def preferencesUrl(host: String, repoId: String) = s"$host/settings/preferences/r/$repoId"
 
   private def save(host: String, repoId: String, values: ujson.Obj): requests.Response =
@@ -34,6 +35,9 @@ import altitude.core.models.Storage
 
   private def saveOverrides(host: String, repoId: String, values: ujson.Obj): requests.Response =
     postJson(s"$host/htmx/settings/r/$repoId/library", values)
+
+  private def saveFeatures(host: String, repoId: String, values: ujson.Obj): requests.Response =
+    postJson(s"$host/htmx/settings/r/$repoId/features", values)
 
   private def postJson(url: String, values: ujson.Obj): requests.Response =
     requests.post(
@@ -81,7 +85,8 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The page answers 200 with the form, a Setting's label and its name as a field. The nav's Settings menu links to every
-     * settings page and marks Defaults as the page shown.
+     * settings page, the server's Defaults first, then the Library's pages, the Backups and the account's own Preferences, and
+     * marks Defaults as the page shown.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -94,8 +99,16 @@ import altitude.core.models.Storage
         response.text() should include("Detector confidence threshold")
         response.text() should include(s"""name="${Settings.FACE_YUNET_CONFIDENCE_THRESHOLD}"""")
         (response.text() should include).regex(menuLink(s"/settings/defaults/r/$repoId", checked = true))
-        (response.text() should include).regex(menuLink(s"/settings/library/r/$repoId", checked = false))
-        (response.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = false))
+        val menu = divIn(response.text(), """<div id="settingsMenuHost"""")
+        """href="([^"]+)"""".r.findAllMatchIn(menu).map(_.group(1)).toList shouldBe List(
+          s"/settings/defaults/r/$repoId",
+          s"/custom-fields/r/$repoId",
+          s"/settings/features/r/$repoId",
+          s"/settings/library/r/$repoId",
+          s"/settings/statistics/r/$repoId",
+          s"/settings/backup/r/$repoId",
+          s"/settings/preferences/r/$repoId"
+        )
     }
   }
 
@@ -109,7 +122,7 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The page answers 403 as plain text to a browser and as JSON to a JSON request, and the save is refused too. The nav's
-     * Settings menu links to User Preferences, and to neither Defaults nor Library overrides.
+     * Settings menu links to User Preferences, and to none of Defaults, Library Features and Library Overrides.
      */
     for (accountType <- List(AccountType.User, AccountType.Guest)) {
       testContext = new TestContext(testApp)
@@ -139,6 +152,7 @@ import altitude.core.models.Storage
           mainPage.statusCode shouldBe 200
           (mainPage.text() should not).include(s"""href="/settings/defaults/r/$repoId"""")
           (mainPage.text() should not).include(s"""href="/settings/library/r/$repoId"""")
+          (mainPage.text() should not).include(s"""href="/settings/features/r/$repoId"""")
           (mainPage.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = false))
       }
     }
@@ -343,14 +357,14 @@ import altitude.core.models.Storage
      * Setup:
      *
      * A Library with two assets in Triage, one hidden by the other in a Stack, and one recycled from it, and one with an asset in
-     * Triage and an override that keeps Triage on. An Admin opens Library overrides in the first, then Defaults, before and after
+     * Triage and an override that keeps Triage on. An Admin opens Library Features in the first, then Defaults, before and after
      * that one asset comes to follow them too.
      *
      * Assertions:
      *
-     * Library overrides says that two would leave Triage, and the save that turns it off sorts these two. The form it answers
-     * with says nothing more of it. Defaults counts the Libraries that follow them alone, so its number falls by two with the
-     * first Library's override and rises by one as the other loses its own.
+     * Library Features says that two would leave Triage, and the save that turns it off sorts these two. The form it answers with
+     * says nothing more of it. Defaults counts the Libraries that follow them alone, so its number falls by two with the first
+     * Library's override and rises by one as the other loses its own.
      *
      * Edge cases:
      *
@@ -389,10 +403,10 @@ import altitude.core.models.Storage
             .map(_.group(1).toInt)
 
         overriding(other, Some("true"))
-        counted(overridesUrl(host, repoId)) shouldBe Some(2)
+        counted(featuresUrl(host, repoId)) shouldBe Some(2)
         val following = counted(pageUrl(host, repoId)).get
 
-        val saved = saveOverrides(host, repoId, ujson.Obj(Feature.Triage.setting -> "false"))
+        val saved = saveFeatures(host, repoId, ujson.Obj(Feature.Triage.setting -> "false"))
         saved.statusCode shouldBe 200
         (saved.text() should not).include("data-app-leaves-triage")
         RequestContext.repository.withValue(Some(library)) {
@@ -408,9 +422,9 @@ import altitude.core.models.Storage
         overriding(library, None)
         val left = inTriage(library, 1).head
         overriding(library, Some("false"))
-        counted(overridesUrl(host, repoId)) shouldBe Some(1)
-        val again = saveOverrides(host, repoId, ujson.Obj(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "60"))
-        (again.text() should not).include("data-app-leaves-triage")
+        counted(featuresUrl(host, repoId)) shouldBe Some(1)
+        saveOverrides(host, repoId, ujson.Obj(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "60")).statusCode shouldBe 200
+        counted(featuresUrl(host, repoId)) shouldBe None
         RequestContext.repository.withValue(Some(library)) {
           (testApp.service.asset.getById(left.persistedId): Asset).isTriaged shouldBe false
         }
@@ -582,7 +596,7 @@ import altitude.core.models.Storage
     }
   }
 
-  test("Library overrides shows an Admin the Library's name and current settings for its database engine") {
+  test("Library Overrides shows an Admin the Library's name and current settings for its database engine") {
 
     /**
      * Setup:
@@ -592,10 +606,10 @@ import altitude.core.models.Storage
      *
      * Assertions:
      *
-     * The page answers 200 under the heading "Library overrides · <the Library's name>", and the nav's Settings menu marks it as
-     * the page shown. It has a field for each Library setting of this engine, and for no Map or Operations Setting. The
-     * overridden Setting shows its override, the "Overridden" badge and the chip "Default: 0.78"; the other shows its Default
-     * with neither.
+     * The page answers 200 under the heading "Library Overrides · <the Library's name>", and the nav's Settings menu marks it as
+     * the page shown. It has a field for each Library setting of this engine but the Features, and for no Map or Operations
+     * Setting. The overridden Setting shows its override, the "Overridden" badge and the chip "Default: 0.78"; the other shows
+     * its Default with neither.
      *
      * Edge cases:
      *
@@ -613,12 +627,12 @@ import altitude.core.models.Storage
         response.statusCode shouldBe 200
         val page = response.text()
 
-        plain(page) should include(s"Library overrides · ${testContext.repository.name}")
+        plain(page) should include(s"Library Overrides · ${testContext.repository.name}")
         (page should include).regex(menuLink(s"/settings/library/r/$repoId", checked = true))
         fieldsOf(page) shouldBe Settings.all
           .filter(s => s.scope == SettingScope.Library && s.engine.forall(_ == App.altitude.dataSourceType))
           .map(_.name)
-          .toSet
+          .toSet -- Feature.values.map(_.setting)
 
         // Each Setting, the value its field shows, and the chip it carries when overridden
         for ((name, shown, chip) <- List((dinov2, "0.72", Some("Default: 0.78")), (siglip2, "0.85", None)))
@@ -634,7 +648,64 @@ import altitude.core.models.Storage
     }
   }
 
-  test("Library overrides names the Library's own Storage") {
+  test("Library Features shows and saves the Features of its Library alone") {
+
+    /**
+     * Setup:
+     *
+     * An Admin and two Libraries, the second with Sequence DINOv2 similarity overridden. Through the second Library's form, the
+     * Admin turns Albums off, sending a similarity along with it, then sends Albums as null, as for a Feature back at its
+     * Default.
+     *
+     * Assertions:
+     *
+     * The page answers 200 with the second Library's name, a field for each Feature and no other, and the nav's Settings menu
+     * marks it as the page shown. Each save answers the same form, the box as saved, with neither an "Overridden" badge nor a
+     * reset button. The first stores the override for the second Library alone, and the second removes it.
+     *
+     * Edge cases:
+     *
+     * Library Overrides counts its own overrides alone, and a save of either page leaves out what the other one shows.
+     */
+    loginAs(AccountType.Admin, Permissions.all)
+    val first = testContext.repository
+    val second = testContext.persistRepository()
+    val repoId = second.persistedId
+    val albums = Feature.Albums.setting
+    val dinov2 = Settings.SEQUENCE_DINOV2_MIN_SIMILARITY
+    RequestContext.repository.withValue(Some(second))(App.altitude.settings.saveOverrides(Map(dinov2 -> Some("0.72"))))
+
+    withServer(App) {
+      host =>
+        def get(url: String): String = requests.get(url, cookies = testContext.cookies).text()
+        val page = get(featuresUrl(host, repoId))
+        plain(page) should include(s"Library Features · ${second.name}")
+        fieldsOf(page) shouldBe Feature.values.map(_.setting).toSet
+        (page should include).regex(menuLink(s"/settings/features/r/$repoId", checked = true))
+
+        // Each value sent, and whether Albums is then on
+        for ((sent, isOn) <- List(ujson.Str("false") -> false, ujson.Null -> true))
+          withClue(s"[$sent]: ") {
+            val response = saveFeatures(host, repoId, ujson.Obj(albums -> sent, dinov2 -> "0.75"))
+            response.statusCode shouldBe 200
+            response.headers.contains("hx-retarget") shouldBe false
+            fieldsOf(response.text()) shouldBe Feature.values.map(_.setting).toSet
+            val row = rowOf(response.text(), albums)
+            """<input[^>]*\schecked""".r.findFirstIn(row).isDefined shouldBe isOn
+            (row should not).include("data-app-reset-setting")
+            (plain(row) should not).include("Overridden")
+
+            storedOverrides(second) shouldBe Map(dinov2 -> "0.72") ++ Option.unless(isOn)(albums -> "false")
+            storedOverrides(first) shouldBe empty
+            plain(get(overridesUrl(host, repoId))) should include("Show only overridden (1)")
+          }
+
+        saveOverrides(host, repoId, ujson.Obj(albums -> "false")).statusCode shouldBe 200
+        storedOverrides(second) shouldBe Map(dinov2 -> "0.72")
+    }
+  }
+
+  test("Library Overrides names the Library's own Storage") {
 
     /**
      * Setup:
@@ -670,7 +741,7 @@ import altitude.core.models.Storage
     }
   }
 
-  test("Saving Library overrides affects only the requested Library and removes overrides that match the defaults") {
+  test("Saving Library Overrides affects only the requested Library and removes overrides that match the defaults") {
 
     /**
      * Setup:
@@ -699,7 +770,7 @@ import altitude.core.models.Storage
             response.headers.contains("hx-retarget") shouldBe false
             val form = response.text()
             form should include("""data-app-success-event="SETTINGS_SAVED_EVENT"""")
-            plain(form) should include(s"Library overrides · ${second.name}")
+            plain(form) should include(s"Library Overrides · ${second.name}")
             (rowOf(form, dinov2) should include).regex(field(dinov2, sent))
             plain(rowOf(form, dinov2)).contains("Overridden") shouldBe stored.nonEmpty
 
@@ -710,7 +781,7 @@ import altitude.core.models.Storage
     }
   }
 
-  test("An invalid save on Library overrides re-renders the form with the error under its field and writes nothing") {
+  test("An invalid save on Library Overrides re-renders the form with the error under its field and writes nothing") {
 
     /**
      * Setup:

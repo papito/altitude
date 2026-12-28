@@ -105,7 +105,7 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
     finally if !isStored && claimed.contains(true) then destinations.release(destination)
     if isStored then
       logger.info(
-        s"Saved the Backup page: ${format.get} into $destination, Previews left out: ${spec.leavesOutPreviews}, " +
+        s"Saved the System Backups page: ${format.get} into $destination, Previews left out: ${spec.leavesOutPreviews}, " +
           s"JSON copy included: ${spec.includesJsonCopy}, schedule ${kind.get}, ${keepCount.get} to keep")
     else checkAndStore(spec)
 
