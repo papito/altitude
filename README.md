@@ -103,7 +103,7 @@ To enable, copy or rename the file as `application-dev.conf`
 Run `sh scripts/worktree.sh` inside the worktree to generate its dev server config.
 
 * `sqlite`: the database and the Library files are in the worktree's own `data/` folder.
-* `server.port -> 0`, the server picks a free port and logs it at startup.
+* `server.port`: a fixed port from 20000 to 29999, derived from the worktree's path. If it is taken, change it in `application-dev.conf`.
 * Dev account that does not need login
 
 Git runs `scripts/git-hooks/post-checkout` to set up new worktrees.

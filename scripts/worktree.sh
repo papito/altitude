@@ -23,4 +23,4 @@ set_key db.engine sqlite
 set_key dev.user developer
 set_key dev.password password
 set_key dev.restart_pipeline false
-set_key server.port 0
+set_key server.port $((20000 + $(pwd | cksum | cut -d' ' -f1) % 10000))
