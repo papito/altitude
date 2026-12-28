@@ -17,7 +17,9 @@ export function bindAppDragDrop(app) {
 
     const organizes = context.holds(Const.permission.organize)
     const recycles = context.recyclesHere()
-    const editsFields = Boolean(document.getElementById("fieldsTab"))
+    const editsFields =
+        context.holds(Const.permission.editMetadata) &&
+        Boolean(document.getElementById("fieldsTab"))
 
     if (organizes || recycles || editsFields) {
         bindAssetDragDrop({ dispatch, toTrash: recycles })
@@ -30,6 +32,7 @@ export function bindAppDragDrop(app) {
                     : []),
                 ...(editsFields ? ["fieldsTab"] : []),
             ],
+            opensFields: editsFields,
         })
     }
     if (editsFields) {

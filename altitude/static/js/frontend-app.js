@@ -40,7 +40,7 @@ export class FrontendApp {
                 folders: () => refreshFolderCounts(repoId()),
                 albums: () => refreshAlbumCounts(repoId()),
                 locations: () => refreshLocationCounts(repoId()),
-                fields: () => refreshFieldCounts(repoId()),
+                fields: refreshFieldCounts,
                 triage: reloadTriageSummary,
                 sequences: () =>
                     Alpine.store(Const.state.sequencesToCurate).refresh(),

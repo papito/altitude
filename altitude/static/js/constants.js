@@ -17,6 +17,7 @@ export const Const = {
         curateOwn: "CurateOwn",
         curateAll: "CurateAll",
         organize: "Organize",
+        editMetadata: "EditMetadata",
         recycle: "Recycle",
     },
 
@@ -298,6 +299,7 @@ export const Const = {
         sortSimilarity: "similarity",
         maxRpp: 500,
         maxIds: 10,
+        maxFieldValues: 50,
         maxDescriptionLength: 300,
         get maxRowAssets() {
             return this.maxRpp

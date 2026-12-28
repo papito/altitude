@@ -41,7 +41,8 @@ class CustomFieldService(
     assetDao: AssetDao,
     customFieldDao: CustomFieldDao,
     valueDao: CustomFieldValueDao,
-    searchService: SearchService):
+    searchService: SearchService,
+    fieldValueIndex: FieldValueIndex):
   import CustomFieldService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -133,6 +134,7 @@ class CustomFieldService(
       if field.isMultiple && !saved.isMultiple then requireOneValueEach(id)
       if isSwitched && field.fieldType.isSearched then searchService.indexAssets(assetIds)
 
+      fieldValueIndex.invalidateAfterCommit(Set(id))
       txManager.afterCommit(
         logger.info(
           s"Saved the form of Custom field [$id]: ${rows.count(!_.isDeleted)} Preset(s) listed, ${deleted.size} deleted" +
@@ -182,6 +184,7 @@ class CustomFieldService(
       requireConfirmed(id, assetIds, confirmed)
       customFieldDao.deleteById(id): Unit
       if field.isInSearchDocuments then searchService.indexAssets(assetIds)
+      fieldValueIndex.invalidateAfterCommit(Set(id))
       txManager.afterCommit(logger.info(s"Deleted Custom field [$id], in which $confirmed asset(s) had a value"))
     }
 

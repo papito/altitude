@@ -1,5 +1,7 @@
 package altitude.core.service
 
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -7,6 +9,7 @@ import altitude.core.Api
 import altitude.core.Const
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
+import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
@@ -30,11 +33,14 @@ import altitude.core.models.LibraryChange.HeldValue
 import altitude.core.models.OfferedField
 import altitude.core.models.OfferedValue
 import altitude.core.models.Permission
+import altitude.core.models.PickedValue
 import altitude.core.models.ValuesChanged
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.SearchQuery
 
 object CustomFieldValueService:
+
+  private val COUNT_TURN_LIMIT_MS = 5000L
 
   private case class Ready(field: CustomField, action: Action, values: Seq[HeldValue])
 
@@ -48,12 +54,15 @@ class CustomFieldValueService(
     customFieldDao: CustomFieldDao,
     valueDao: CustomFieldValueDao,
     searchService: SearchService,
-    librarySearch: LibrarySearchService):
+    librarySearch: LibrarySearchService,
+    fieldValueIndex: FieldValueIndex):
   import CustomFieldValueService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private val MAX_PRESET_BUTTONS = 5
+
+  private[core] val countTurns = Semaphore(Math.ceilDiv(txManager.maxReadConnections, 3), true)
 
   def getValues(assetIds: Set[String]): Map[String, List[FieldValues]] =
     txManager.asReadOnly {
@@ -129,19 +138,66 @@ class CustomFieldValueService(
   def changeMatching(query: SearchQuery, description: Option[String], changes: Seq[FieldChange]): ValuesChanged =
     librarySearch.onMatching("Edit fields", query, description)(change(_, changes))
 
-  def getOffered(countTriaged: Boolean): List[OfferedField] =
-    txManager.asReadOnly {
-      val counts = valueDao.countShown(countTriaged)
-      val fields = customFieldDao.getAll
-      val presets = customFieldDao.getPresetsOf(fields)
-      fields.map {
-        field =>
-          val values =
-            if field.hasPresets then presets(field.persistedId).map(preset => preset.persistedId -> preset.value)
-            else if field.fieldType == CustomFieldType.Boolean then FieldValue.YES_NO.map(value => value.plain -> value)
-            else Nil
-          OfferedField(field, values.map((id, value) => OfferedValue(id, value, counts.getOrElse((field.persistedId, id), 0))))
+  def offersFields: Boolean = offeredWithValues.nonEmpty
+
+  def getOffered(countedIn: Option[SearchQuery]): List[OfferedField] =
+    val offered = offeredWithValues
+    val searchable = offered.collect { case (field, values) if values.nonEmpty => field.persistedId }.toSet
+    val counts = countedIn.flatMap {
+      query =>
+        try Some(countByValue(query, searchable))
+        catch case _: QueryTimeoutException => None
+    }
+    offered.map {
+      (field, values) =>
+        OfferedField(field, values.map((id, value) => OfferedValue(id, value, counts.map(_(field.persistedId).getOrElse(id, 0)))))
+    }
+
+  private def offeredWithValues: List[(CustomField, List[(String, FieldValue)])] =
+    val fields = txManager.asReadOnly(withSearchableValues(customFieldDao.getAll))
+    if RequestContext.holds(Permission.EditMetadata) then fields
+    else fields.filter((_, values) => values.nonEmpty)
+
+  /**
+   * A picked field that `fieldIds` does not name counts as one that no asset matches, so the counts of the other fields are 0.
+   * Also throws a `QueryTimeoutException` if too many requests are already counting.
+   */
+  def countByValue(query: SearchQuery, fieldIds: Set[String]): Map[String, Map[String, Int]] =
+    if !countTurns.tryAcquire(COUNT_TURN_LIMIT_MS, TimeUnit.MILLISECONDS) then
+      throw QueryTimeoutException("Too many requests are already counting the values of Custom fields")
+    try
+      val loaded = fieldValueIndex.load(fieldIds)
+      val withoutPicks = txManager.asReadOnly {
+        val resolved = searchService.withResolvedScope(query.copy(fieldValues = Map.empty))
+        loaded.mask(resolved.primariesAreMatches)(searchService.foreachInMask(resolved))
       }
+      fieldIds.groupBy(query.fieldValues - _).flatMap {
+        (picksInForce, ids) =>
+          val mask = withoutPicks.withPicks(picksInForce)
+          ids.map(id => id -> mask.count(id))
+      }
+    finally countTurns.release()
+
+  def getPicked(picks: Map[String, Set[String]]): List[PickedValue] =
+    if picks.isEmpty then return Nil
+
+    txManager.asReadOnly {
+      for
+        (field, values) <- withSearchableValues(customFieldDao.getAll.filter(field => picks.contains(field.persistedId)))
+        (id, value) <- values
+        if picks(field.persistedId)(id)
+      yield PickedValue(field, id, value)
+    }
+
+  private def withSearchableValues(fields: List[CustomField]): List[(CustomField, List[(String, FieldValue)])] =
+    val presets = customFieldDao.getPresetsOf(fields)
+    fields.map {
+      field =>
+        val values =
+          if field.hasPresets then presets(field.persistedId).map(preset => preset.persistedId -> preset.value)
+          else if field.fieldType == CustomFieldType.Boolean then FieldValue.YES_NO.map(value => value.plain -> value)
+          else Nil
+        field -> values
     }
 
   def tally(assetIds: Set[String], fieldId: Option[String]): FieldsToEdit =
@@ -337,5 +393,7 @@ class CustomFieldValueService(
 
     assetDao.stampUpdated(assetIds)
     searchService.indexAssets(changed.filter(_._1.isInSearchDocuments).flatMap(_._2).toSet)
-    val fieldIds = changed.map(_._1.persistedId).distinct.mkString(", ")
-    txManager.afterCommit(logger.info(s"Changed the values of ${assetIds.size} asset(s) in Custom fields [$fieldIds]"))
+    val fieldIds = changed.filter(_._2.nonEmpty).map(_._1.persistedId).toSet
+    fieldValueIndex.invalidateAfterCommit(fieldIds)
+    txManager.afterCommit(
+      logger.info(s"Changed the values of ${assetIds.size} asset(s) in Custom fields [${fieldIds.mkString(", ")}]"))

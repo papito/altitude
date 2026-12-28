@@ -39,6 +39,7 @@ test("The client's search limits and sorts are the server's", () => {
             sortRelevance: Const.search.sortRelevance,
             sortSimilarity: Const.search.sortSimilarity,
             maxIds: Const.search.maxIds,
+            maxFieldValues: Const.search.maxFieldValues,
         },
         {
             maxRpp: search("MAX_RPP"),
@@ -46,6 +47,10 @@ test("The client's search limits and sorts are the server's", () => {
             sortRelevance: search("SORT_RELEVANCE"),
             sortSimilarity: search("SORT_SIMILARITY"),
             maxIds: scalaValue("routes/SearchRequestParser.scala", "MAX_IDS"),
+            maxFieldValues: scalaValue(
+                "routes/SearchRequestParser.scala",
+                "MAX_FIELD_VALUES",
+            ),
         },
     )
     assert.match(

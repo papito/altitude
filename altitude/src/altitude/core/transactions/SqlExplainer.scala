@@ -3,11 +3,13 @@ package altitude.core.transactions
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -123,17 +125,22 @@ object SqlExplainer:
       end = quoted.end
     (result ++= f(sql.substring(end))).toString
 
-class SqlExplainer(engine: String) extends AutoCloseable:
+class SqlExplainer(engine: String, clock: Clock = Clock.systemUTC) extends AutoCloseable:
   import SqlExplainer.*
 
   final private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private class Offered(val number: Int, val isWrite: Boolean):
-    @volatile var lastRanAt: Instant = Instant.now
+    @volatile var lastRun: (Long, Instant) = nextRun()
 
   private val offeredByShape = ConcurrentHashMap[String, Offered]()
 
   private val entryCount = AtomicInteger()
+
+  // Orders the runs: a system clock, as on Windows, can give two of them the same instant
+  private val runCount = AtomicLong()
+
+  private def nextRun(): (Long, Instant) = (runCount.incrementAndGet(), clock.instant)
 
   private val queue = LinkedBlockingQueue[Option[SqlDebugEntry]]()
 
@@ -147,11 +154,11 @@ class SqlExplainer(engine: String) extends AutoCloseable:
     offeredByShape.values.asScala.toList
       .filter(query => isWrite.forall(_ == query.isWrite))
       // Read once, as a run on another thread may change it while the list is sorted
-      .map(query => (query.number, query.lastRanAt))
-      .filter((_, ranAt) => since.forall(!ranAt.isBefore(_)))
-      .sortBy((_, ranAt) => ranAt)
-      .reverse
+      .map(query => (query.number, query.lastRun))
+      .filter { case (_, (_, ranAt)) => since.forall(!ranAt.isBefore(_)) }
+      .sortBy { case (_, (run, _)) => -run }
       .take(limit)
+      .map { case (number, (_, ranAt)) => (number, ranAt) }
 
   def offer(conn: Connection, sql: String, binds: Map[Int, Bind]): Unit =
     if sql.contains(SqlDebugDao.TABLE) || RequestContext.isForSqlDebug.value then return
@@ -163,7 +170,7 @@ class SqlExplainer(engine: String) extends AutoCloseable:
         isNew = true
         Offered(entryCount.incrementAndGet(), isWrite(sql)))
     if !isNew then
-      query.lastRanAt = Instant.now
+      query.lastRun = nextRun()
       return
 
     try

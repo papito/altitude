@@ -3,7 +3,31 @@
   /* Where a field's name starts. Its values line up with it */
   --name-indent: calc(var(--caret-width) + var(--custom-field-dot-size) + 2 * var(--list-control-gap));
   display: grid;
+  row-gap: var(--space-8);
+}
+
+#fieldList .field-group {
+  display: grid;
   row-gap: var(--list-row-gap);
+}
+
+#fieldList :is(.title, .help) {
+  margin: 0;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#fieldList .title {
+  display: flex;
+  align-items: center;
+  gap: var(--list-control-gap);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+#fieldList .help {
+  line-height: var(--line-height-text);
 }
 
 #fieldList .controls {
@@ -41,7 +65,7 @@
   font-weight: var(--font-weight-semibold);
 }
 
-#fieldList .controls:not(:has(.expand-ctrl)) {
+#fieldList .controls:has(.note) {
   padding-left: calc(var(--caret-width) + var(--list-control-gap));
 }
 
@@ -63,15 +87,46 @@
   padding-left: var(--name-indent);
 }
 
+#fieldList :is(.field-group, .field, .value, .value button) {
+  min-width: 0;
+}
+
 #fieldList .value .draggable {
   touch-action: none;
   user-select: none;
 }
 
-#fieldList .lifted {
-  z-index: 3;
+#fieldList .value button {
+  font-family: inherit;
+}
+
+#fieldList .value button:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+#fieldList .value button:not([aria-disabled="true"]):hover {
+  border-color: var(--status-color);
+}
+
+/* Not by opacity, which would dim the focus ring too */
+#fieldList [aria-disabled="true"] {
+  border-color: hsl(from var(--status-color) h s l / 0.3);
+  background-color: hsl(from var(--status-color) h s l / 0.08);
+  color: hsl(from var(--theme-neutral-4) h s l / 0.5);
+}
+
+#fieldList [aria-pressed="true"] {
+  font-weight: var(--font-weight-semibold);
+}
+
+#fieldList :is(.lifted, [aria-pressed="true"]) {
+  border-color: var(--status-color);
   background-color: var(--status-color);
   color: var(--theme-neutral-2);
+}
+
+#fieldList .lifted {
+  z-index: 3;
 }
 
 #fieldList .verb {
@@ -85,7 +140,7 @@
   display: block;
 }
 
-#fieldList .drop-target :is(.custom-field-value, .asset-count) {
+#fieldList .drop-target :is([aria-pressed="false"], .asset-count) {
   color: inherit;
 }
 

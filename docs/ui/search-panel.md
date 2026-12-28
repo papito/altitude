@@ -39,7 +39,7 @@ and the panel that combines filters. The server's side is in [search.md](../sear
 | What changed | Call | The other parameters |
 |---|---|---|
 | The one thing a control knows | `runSearch({ params })` | Cleared as `CLEARS` says |
-| All of the panel's filters, or a chip taken away | `searchByFilters(filters)` (`js/search-results/search-panel.js`) | A filter left out is none; the album, the Triage subset and the map area go |
+| All of the panel's filters, or a chip taken away | `searchByFilters(filters)` (`js/search-results/search-panel.js`) | A filter left out is cleared, and so are the album and the Triage subset, which only a chip names. The map area is always cleared |
 | A Person was merged, or a Person, Location or folder is gone | `replaceId(param, fromId, toId)`, then `runSearch()` | Kept, but for the map area |
 | Everything the results hold | `searchAgain()` | Those of the search on show |
 
@@ -100,13 +100,14 @@ The server comes first (**A new search parameter**, `docs/search.md`). Then, in 
 
 1. Add it to `DEFAULTS` at its place in the order, `null` for "no opinion", and to the table that checks its value:
    `NUMBER_RANGES`, `ALLOWED_VALUES`, `TEXT_LENGTHS`, `DATE_PARAMS` or `ID_LISTS`.
-2. Decide what clears it. A place joins `PLACES` and gets a row in `CLEARS`. A filter that the panel alone sets joins
+2. Decide what clears it. A place joins `PLACES` and gets a row in `CLEARS`. A filter that every new place clears joins
    `PANEL_FILTERS`. `showsWholeFolder` misses one that narrows and is in neither, and takes its empty results for a
    folder that has filled since.
 3. Where the server refuses it beside another parameter, settle the pair in `withoutRefusedCombinations`.
-4. A filter of the panel joins `hasPanelFilter` and `countSearchFilters`. It gets its field in `htmx/search_panel` and
-   its chip in `includes/search_filter_chips`, with the parameter as `data-app-filter-<param>`: the × of any chip
-   searches by what the other chips name, so a filter with no chip is lost at the first ×.
+4. A filter of the panel joins `countSearchFilters`, and `hasPanelFilter` too unless the server takes it beside an album
+   or a Triage subset, as it does `fieldValues` alone. The filter gets its field in `htmx/search_panel` and its
+   chip in `includes/search_filter_chips`, with the parameter as `data-app-filter-<param>`: the × of any chip searches by
+   what the other chips name, so a filter with no chip is lost at the first ×.
 5. A filter that changes what the map plots joins `SCOPE_PARAMS` (`js/map/map-state.js`), or the map opens where the
    last search left it.
 6. Cover it in `scripts/test-js/search-params.test.mjs`: seeding, a reload, what clears it and what it clears.
@@ -135,8 +136,8 @@ What a component inside the form must do, as `filterCombobox` and `dateRange` do
   and ring around them all.
 - Hold its value in a named hidden input, and fire a bubbling `change` there each time a script writes it. The filter
   button counts the form by those events.
-- Empty itself on `search-panel-clear`, which Clear dispatches on every `[x-data]` root in the form. A plain input is
-  emptied by the form's `clear()` instead.
+- Empty itself on `search-panel-clear`, which Clear dispatches on every `[x-data]` root in the form. The form's
+  `clear()` empties a plain input and removes the Fields row, which is no component.
 - Open its listbox or calendar as a manual popover inside the field, placed by CSS anchor positioning. In `body` it would
   be drawn beneath the panel, which is in the top layer, and a click on it would close the panel.
 - Consume Escape while something of its own is open or loading, or `js/global.js` closes the panel with it. Write the

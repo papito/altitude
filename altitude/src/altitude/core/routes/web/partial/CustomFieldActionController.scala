@@ -115,7 +115,6 @@ class CustomFieldActionController extends BaseController:
   private def fields = App.altitude.service.customField
 
   @requireLogin()
-  @requirePermission(Permission.EditMetadata)
   @cask.get(Urls.CustomField.tab.path)
   def showFieldsTab(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.custom_fields_tab())

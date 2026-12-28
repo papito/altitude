@@ -20,6 +20,7 @@ import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.SceneModel
 import altitude.core.util.DescribeRanking
 import altitude.core.util.SearchGrouping
+import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SearchTerm
 import altitude.core.util.SortDirection
@@ -47,6 +48,9 @@ object SqliteSearchDialect extends SearchDialect:
   override def standsForItself(primaryId: Expr[Option[String]], isFound: Expr[Boolean]): Expr[Boolean] =
     // SQLite looks for the primary as it reads each match; the NULL test avoids that for a match that names none
     primaryId.isEmpty || !isFound
+
+  // SQLite reads all the assets with a pick for the page, for the total and for each day
+  override def readsMatchesOnce(query: SearchQuery): Boolean = query.fieldValues.nonEmpty
 
   override def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows =
     val rowid = SearchQueries.assetColumn(matching, "rowid")

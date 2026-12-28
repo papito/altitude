@@ -223,6 +223,13 @@ abstract class SearchDao(override val config: Config)
     logger.trace(s"Read the IDs of ${ids.size} matching records")
     ids
 
+  override def foreachInMask(query: SearchQuery)(f: (String, Option[String]) => Unit): Unit =
+    import dialect.*
+
+    if matchesNothing(query) then return
+    val statement = SearchQueries.mask(searchDialect, query, RequestContext.getRepository.persistedId)
+    Db.read(dialect)(_.streamSql[(String, Option[String])](statement, BaseDao.ID_PAIRS_FETCH_SIZE).foreach(f.tupled))
+
   override def searchGrouped(query: SearchQuery): GroupedSearchPage =
     import dialect.*
     given TypeMapper[SortValue] = searchDialect.sortValueMapper

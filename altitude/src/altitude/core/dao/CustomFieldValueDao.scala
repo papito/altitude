@@ -13,7 +13,7 @@ trait CustomFieldValueDao extends BaseDao[CustomFieldValue]:
 
   def tally(assetIds: Set[String], fieldIds: Option[Set[String]], limit: Int): Map[String, FieldTally]
 
-  def countShown(countTriaged: Boolean): Map[(String, String), Int]
+  def foreachSearchable(fieldId: String)(f: (String, String) => Unit): Unit
 
   def getAssetIds(fieldId: String, presetIds: Option[Set[String]]): Set[String]
 

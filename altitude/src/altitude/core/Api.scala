@@ -249,6 +249,7 @@ object Api:
       val ALBUM_ID = "albumId"
       val LOCATION_ID = "locationId"
       val PEOPLE_MATCH = "peopleMatch"
+      val FIELD_VALUES = "fieldValues"
       val TAKEN_FROM = "takenFrom"
       val TAKEN_TO = "takenTo"
       val IMPORTED_FROM = "importedFrom"

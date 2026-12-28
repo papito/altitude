@@ -754,24 +754,26 @@ import altitude.core.transactions.TransactionManager
     inside.getMessage should include(TransactionManager.NATIVE_DIR_PROPERTY)
     inside.getMessage should include(NativeLibraries.BUILD)
   }
-  test("PostgreSQL reads use custom plans without JIT and enforce the statement timeout") {
+  test("PostgreSQL reads are planned as the config says and enforce the statement timeout") {
 
     /**
      * Setup:
      *
-     * A read transaction that reads the JIT and plan cache settings, then, with the read statement timeout at one second, a read
-     * statement that sleeps for two.
+     * A read transaction that reads the planner settings, then, with the read statement timeout at one second, a read statement
+     * that sleeps for two.
      *
      * Assertions:
      *
-     * JIT is off and plans are custom, and the statement past the time limit fails with a query timeout.
+     * JIT is off, plans are custom, a random page costs half as much again as the next one, and workers share no hash table. The
+     * statement past the time limit fails with a query timeout.
      */
     assume(!isSqlite)
     import AltitudePostgresDialect.*
 
     testApp.txManager.asReadOnly {
-      List("jit", "plan_cache_mode").map(name => query(s"SELECT current_setting('$name') AS v").head("v").toString) shouldBe
-        List("off", "force_custom_plan")
+      List("jit", "plan_cache_mode", "random_page_cost", "enable_parallel_hash")
+        .map(name => query(s"SELECT current_setting('$name') AS v").head("v").toString) shouldBe
+        List("off", "force_custom_plan", "1.5", "off")
     }
 
     withSetting(Settings.DB_POSTGRES_READ_STATEMENT_TIMEOUT, "1") {

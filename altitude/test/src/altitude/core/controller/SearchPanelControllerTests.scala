@@ -11,6 +11,7 @@ import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.Urls
 import altitude.core.models.AccountType
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
@@ -846,6 +847,57 @@ import altitude.core.models.Repository
           inputValue(dropped.text(), fields.FOLDER_ID) shouldBe ""
           carriedIn(dropped.text()) shouldBe empty
           (dropped.text() should not).include("Quxtheirs")
+        }
+    }
+  }
+
+  test("The panel shows the picked Field values as chips and drops those that no longer exist") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the boolean field Printed and the field Colour with the Presets red and blue. A third
+     * value names no Preset, as after a deletion.
+     *
+     * Assertions:
+     *
+     * Asked with a value of Printed, both of Colour and a text, the panel has a chip for each value with its field, in the order
+     * of the fields and their Presets. The hidden input holds the same values, and the text's field keeps the text.
+     *
+     * Edge cases:
+     *
+     * The value without a Preset has no chip and is not in the input. With no value, or with none that still exists, the form has
+     * neither chip nor input.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val customFields = testApp.service.customField
+        val printed = s"${customFields.add("Printed", CustomFieldType.Boolean).persistedId}:true"
+        val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = true, "red", "blue")
+        val List(red, blue) = testContext.getPresets(colour).map(preset => s"$colour:${preset.persistedId}"): @unchecked
+        val gone = s"$colour:${UUID.randomUUID}"
+
+        def panel(picks: String*): String = {
+          val response =
+            get(host, repoId, "panel", Map(fields.FIELD_VALUES -> picks.mkString(","), fields.QUERY_TEXT -> "beach"))
+          response.statusCode shouldBe 200
+          response.text()
+        }
+
+        val form = panel(printed, gone, blue, red)
+        carriedIn(form).map(chip => chip.id -> chip.label) shouldBe
+          List(red -> "Colour: red", blue -> "Colour: blue", printed -> "Printed: Yes")
+        inputValue(form, fields.FIELD_VALUES) shouldBe List(red, blue, printed).mkString(",")
+        inputValue(form, fields.QUERY_TEXT) shouldBe "beach"
+
+        for (picks <- List(Nil, List(gone))) withClue(s"$picks: ") {
+          val without = panel(picks*)
+          carriedIn(without) shouldBe empty
+          (without should not).include(s"""name="${fields.FIELD_VALUES}"""")
         }
     }
   }

@@ -16,11 +16,13 @@ class CustomFieldController extends BaseController:
   private val prefix = "api/custom-field"
 
   @requireLogin()
-  @requirePermission(Permission.EditMetadata)
   @cask.get(f"/$prefix/r/:repoId/list")
-  def getFieldList(repoId: String, triaged: Option[Boolean] = None)(using request: Request): Response[String] =
-    val fields = App.altitude.service.customFieldValue.getOffered(countTriaged = triaged.contains(true))
-    jsonResponse(ujson.Arr.from(fields.map(toJson)))
+  def getFieldList(repoId: String, params: cask.QueryParams): Response[String] =
+    val scope = searchNamedIn(params, json = true) match
+      case Left(refusal) => return refusal
+      case Right(scope) => scope
+    val offered = App.altitude.service.customFieldValue.getOffered(Option.when(scope.description.isEmpty)(scope.query))
+    jsonResponse(ujson.Arr.from(offered.map(toJson)))
 
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
@@ -51,7 +53,7 @@ class CustomFieldController extends BaseController:
             "id" -> value.id,
             "value" -> value.value.plain,
             "label" -> value.value.shown,
-            "numOfAssets" -> value.numOfAssets
+            "numOfAssets" -> value.numOfAssets.map(ujson.Num(_)).getOrElse(ujson.Null)
           )
       }
     )

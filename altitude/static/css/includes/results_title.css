@@ -37,13 +37,13 @@
   margin-right: var(--space-4);
 }
 
-.results-title .kind-icon.slashed,
+.results-title .slashed,
 #emptyResults .slashed {
   position: relative;
 }
 
 /* Font Awesome 5 Free has no slashed folder or map marker, so its slash glyph lies over the plain icon */
-.results-title .kind-icon.slashed::after,
+.results-title .slashed::after,
 #emptyResults .slashed::after {
   content: "\f715";
   position: absolute;

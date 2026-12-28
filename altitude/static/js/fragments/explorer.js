@@ -1,5 +1,5 @@
 import { reloadAlbumList } from "../common/album-list.js"
-import { reloadFieldList } from "../common/field-list.js"
+import { openFieldList } from "../common/field-list.js"
 import { reloadFolderTree } from "../common/folder-tree.js"
 import { reloadLocationList } from "../common/location-list.js"
 
@@ -17,9 +17,8 @@ export function hydrateLocationListFragment({ context }) {
     reloadLocationList(context.getRepoId())
 }
 
-export function hydrateFieldListFragment({ context }) {
-    followTriagedVals(context)
-    reloadFieldList(context.getRepoId())
+export function hydrateFieldListFragment() {
+    openFieldList()
 }
 
 let followsTriagedVals = false
@@ -33,6 +32,5 @@ function followTriagedVals(context) {
     context.onTriagedValsChange(() => {
         reloadFolderTree(context.getRepoId())
         reloadLocationList(context.getRepoId())
-        reloadFieldList(context.getRepoId())
     })
 }

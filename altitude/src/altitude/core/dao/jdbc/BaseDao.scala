@@ -71,6 +71,8 @@ object BaseDao:
   // PostgreSQL's driver loads the whole result into memory unless the fetch size is positive.
   private val STREAMING_FETCH_SIZE = 256
 
+  private[jdbc] val ID_PAIRS_FETCH_SIZE = 10000
+
   private def incrReadQueryCount(): Unit =
     RequestContext.readQueryCount.value = RequestContext.readQueryCount.value + 1
 

@@ -663,12 +663,13 @@ import altitude.core.util.TriageSubset
      *
      * A logged-in user's repository with an asset of Browse for each filter of a search, each matched by that filter alone: one
      * named "lighthouse.jpg", one in the folder "Trips", one with a Face of Alice, one in an album, one in the Location "Beach",
-     * one with a Face of Bob, two with a capture date (in 2021 and in 1999), two imported in 2091 and in 1999 (the rest are
-     * imported today), one with coordinates inside a map area that the Location's pin is outside of, one with a Face of an
-     * unnamed person, and a triaged one in the folder "Scans", which only a search with the triaged items shown finds. Also an
-     * asset no filter matches. A recycle's dialog is asked for over one filter at a time: the Search text, the folder, Alice, the
-     * album, the Location, Bob and Carol (who is in no asset) with the people matched by any, each of the four dates, the map
-     * area, the subset of Unknown people, and Scans with the triaged items shown.
+     * one with a Face of Bob, one that is calm and printed, two with a capture date (in 2021 and in 1999), two imported in 2091
+     * and in 1999 (the rest are imported today), one with coordinates inside a map area that the Location's pin is outside of,
+     * one with a Face of an unnamed person, and a triaged one in the folder "Scans", which only a search with the triaged items
+     * shown finds. Also an asset that is calm and not printed, which no filter matches. A recycle's dialog is asked for over one
+     * filter at a time: the Search text, the folder, Alice, the album, the Location, Bob and Carol (who is in no asset) with the
+     * people matched by any, the printed assets that are calm or wild, each of the four dates, the map area, the subset of
+     * Unknown people, and Scans with the triaged items shown.
      *
      * Assertions:
      *
@@ -694,6 +695,9 @@ import altitude.core.util.TriageSubset
         val bob = testApp.service.person.addPerson(Person(name = Some("Bob")))
         val carol = testApp.service.person.addPerson(Person(name = Some("Carol")))
         val unknown = testApp.service.person.addPerson(Person())
+        val mood = testContext.addFieldWithPresets("Mood", CustomFieldType.Keyword, isMultiple = true, "calm", "wild")
+        val List(calm, wild) = testContext.getPresets(mood).map(_.persistedId)
+        val printed = testApp.service.customField.add("Printed", CustomFieldType.Boolean).persistedId
 
         def having(change: Asset => Unit): Asset = {
           val made = asset()
@@ -706,6 +710,11 @@ import altitude.core.util.TriageSubset
         }
         def importedOn(day: String): Asset = having {
           made => testContext.setAssetDates(made.persistedId, None, LocalDate.parse(day).atTime(12, 0).atOffset(ZoneOffset.UTC))
+        }
+        def calmAnd(printedOrNot: String): Asset = having {
+          made =>
+            for ((fieldId, text) <- List(mood -> "calm", printed -> printedOrNot))
+              testApp.service.customFieldValue.add(Set(made.persistedId), fieldId, Seq(text))
         }
 
         val byFilter = List(
@@ -720,6 +729,7 @@ import altitude.core.util.TriageSubset
           Map(
             fields.PERSON_ID -> s"${bob.persistedId},${carol.persistedId}",
             fields.PEOPLE_MATCH -> PeopleMatch.Any.apiValue) -> withFaceOf(bob),
+          Map(fields.FIELD_VALUES -> s"$mood:$calm,$mood:$wild,$printed:true") -> calmAnd("true"),
           Map(fields.TAKEN_FROM -> "2021-01-01") -> takenOn("2021-06-15"),
           Map(fields.TAKEN_TO -> "2000-01-01") -> takenOn("1999-06-15"),
           Map(fields.IMPORTED_FROM -> "2090-01-01") -> importedOn("2091-06-15"),
@@ -728,7 +738,7 @@ import altitude.core.util.TriageSubset
           Map(fields.SUBSET -> TriageSubset.UnknownPeople.apiValue) -> withFaceOf(unknown),
           Map(fields.FOLDER_ID -> scans.persistedId, fields.TRIAGED -> "true") -> asset(Some(scans), isTriaged = true)
         )
-        val unmatched = asset()
+        val unmatched = calmAnd("false")
         val assets = byFilter.map(_._2) :+ unmatched
 
         byFilter.flatMap(_._1.keySet).toSet shouldBe Set(
@@ -738,13 +748,15 @@ import altitude.core.util.TriageSubset
           "albumId",
           "locationId",
           "peopleMatch",
+          "fieldValues",
           "takenFrom",
           "takenTo",
           "importedFrom",
           "importedTo",
           "bbox",
           "subset",
-          "triaged")
+          "triaged"
+        )
 
         for (((filters, _), index) <- byFilter.zipWithIndex) withClue(s"$filters: ") {
           val dialog = dialogOf(host, BatchOp.Recycle.apiValue, ofBrowse ++ filters)

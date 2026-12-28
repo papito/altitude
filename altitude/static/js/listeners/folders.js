@@ -1,5 +1,6 @@
 import { Const } from "../constants.js"
 import { Folder } from "../models/folder.js"
+import { refreshFieldCountsBy } from "../common/field-list.js"
 import { reloadFolderTree } from "../common/folder-tree.js"
 import {
     showErrorSnackBar,
@@ -40,6 +41,7 @@ export function registerFolderListeners(app) {
 
             const { undo } = response.data
             if (undo) {
+                refreshFieldCountsBy("folderId")
                 showSuccessSnackBar(
                     `Folder "${name}" moved from ${from} into ${into}`,
                     app.undoAction(undo),

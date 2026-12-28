@@ -22,8 +22,11 @@ const COUNTS_OF = {
     [LOCATIONS]: ["locations", "triage"],
     [FIELDS]: ["fields"],
 }
+const PARAM_OF = { [ALBUMS]: "albumId", [LOCATIONS]: "locationId" }
 
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
+
+const searchParams = () => Alpine.store(Const.state.searchParams)
 
 function unpickTaken(assetIds) {
     if (!selectedAssets().isAll) {
@@ -37,6 +40,9 @@ export function createAfterChange({ removeFromGrid, reloads }) {
     function reload(only, rows) {
         for (const count of COUNTS_OF[only] ?? EVERY_COUNT) {
             reloads[count]()
+        }
+        if (only in PARAM_OF && searchParams().showsBy(PARAM_OF[only])) {
+            reloads.fields()
         }
 
         if (rows && only !== ALBUMS && only !== FIELDS) {
@@ -70,9 +76,7 @@ export function createAfterChange({ removeFromGrid, reloads }) {
                 rows = assetIds
             }
         } else if (search) {
-            const isOnShow = Alpine.store(Const.state.searchParams).shows(
-                search,
-            )
+            const isOnShow = searchParams().shows(search)
             if (isOnShow && selectedAssets().isAll) {
                 selectedAssets().reset()
             }

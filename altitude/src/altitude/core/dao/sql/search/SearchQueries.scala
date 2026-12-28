@@ -30,6 +30,7 @@ import altitude.core.dao.sql.tables.PersonRow
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
 import altitude.core.models.CountedAssets
+import altitude.core.models.FieldValue
 import altitude.core.models.LocationKind
 import altitude.core.models.SceneModel
 import altitude.core.util.BoundingBox
@@ -88,6 +89,7 @@ object SearchQueries:
       .filterIf(query.personIds.nonEmpty)(asset => peopleFilter(engine, asset, query.personIds, query.peopleMatch))
       .filterIf(query.albumIds.nonEmpty)(asset => albumFilter(engine, asset, query.albumIds))
       .filterIf(query.locationIds.nonEmpty)(asset => locationFilter(engine, asset, query.locationIds))
+      .filterIf(query.fieldValues.nonEmpty)(asset => fieldValuesFilter(engine, asset, query.fieldValues))
       .filterIf(query.subset.isDefined)(asset => subsetFilter(engine, asset, repositoryId, query.subset.get))
       .filterIf(query.bbox.isDefined)(asset => bboxFilter(engine, asset, query, repositoryId, query.bbox.get))
       .filterIf(query.exceptIds.nonEmpty)(asset => !Columns.isInSet(asset.id, query.exceptIds, engine.dialect))
@@ -159,6 +161,21 @@ object SearchQueries:
   def allIds(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(engine, query, repositoryId, Nil, matchingIds(engine, matching(engine, query, repositoryId), None))
 
+  def mask(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
+    import engine.dialect.*
+
+    def foundPrimaryOf(asset: AssetRow[Expr]): Expr[Option[String]] =
+      if !query.foldsStacks then Expr[Option[String]](implicit ctx => sql"NULL")
+      else if !query.canSplitStacks || query.primariesAreMatches then asset.stackPrimaryId
+      else
+        val isFound = findsPrimaryOf(engine, query.ofPrimaries, repositoryId, asset)
+        Expr[Option[String]] {
+          implicit ctx => sql"CASE WHEN ${asset.stackPrimaryId} IS NOT NULL AND $isFound THEN ${asset.stackPrimaryId} END"
+        }
+
+    val rows = unfolded(engine, query, repositoryId).map(asset => (asset.id, foundPrimaryOf(asset)))
+    statement(engine, query, repositoryId, Nil, Db.render(rows, engine.dialect).withCompleteQuery(false))
+
   def todoCounts(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     import engine.dialect.*
 
@@ -188,7 +205,7 @@ object SearchQueries:
     val asset = WithSqlExpr.get(base)
     val sort = query.searchSort.headOption
     val byCaptureDay = sort.filter(_.field == FieldConst.Asset.ORIGINAL_CREATED_AT)
-    val isScored = sort.exists(_.isScored)
+    val readsOnce = readsScored(engine, query)
 
     def candidatesOf[Q, R](relation: Select[Q, R], position: Position): SqlStr =
       val after = query.cursor.map(_ => afterBySort(engine, query, position, idOnly = sort.isEmpty, seeks = true))
@@ -207,21 +224,22 @@ object SearchQueries:
 
     val candidates = byCaptureDay match
       case Some(byDay) => dayCandidates(engine, query, base, byDay.field, byDay.direction)
-      case None if isScored =>
+      case None if readsOnce =>
         val scored = ScoredRow.select
         candidatesOf(scored, scoredPosition(WithSqlExpr.get(scored)))
       case None =>
         val sortValue = sort.fold[Expr[?]](nullSortValue)(_ => sortColumn(engine, query, asset))
         candidatesOf(base, Position(asset.id, nullDay, sortValue, asset.originalCreatedAt))
 
-    val total = totalFragments(engine, base, query.isTotalCounted, query.totalCap)
+    val total = totalFragments(engine, base, query.isTotalCounted, query.totalCap, readsOnce)
 
     def order(prefix: String): SqlStr =
       SqlStr.raw(
         byCaptureDay.fold("")(byDay => s"${prefix}day ${byDay.direction}, ") +
           sort.fold(s"${prefix}id ASC")(candidateOrderWithinGroup(prefix, _)))
 
-    val ctes = Option.when(isScored)(scoredCte(engine, query, base, None)).toSeq ++ Seq(
+    val day = byCaptureDay.map(byDay => (row: AssetRow[Expr]) => engine.day(row, byDay.field))
+    val ctes = Option.when(readsOnce)(scoredCte(engine, query, base, day)).toSeq ++ Seq(
       candidates,
       sql"""page $narrowColumns AS MATERIALIZED (
         SELECT $narrowColumnList FROM candidates
@@ -244,6 +262,10 @@ object SearchQueries:
        ORDER BY ${order("p.")}
       """
     )
+
+  private def readsScored(engine: SearchDialect, query: SearchQuery): Boolean =
+    query.searchSort.exists(_.isScored) ||
+      (query.isSorted && (query.isTotalCounted || query.isGrouped) && engine.readsMatchesOnce(query))
 
   private def dayCandidates(
       engine: SearchDialect,
@@ -270,7 +292,7 @@ object SearchQueries:
       )
 
     def candidates(extra: Option[Position => Expr[Boolean]], limit: SqlStr): SqlStr =
-      if sort.isScored then slice(scored, scoredPosition(WithSqlExpr.get(scored)), extra, limit)
+      if readsScored(engine, query) then slice(scored, scoredPosition(WithSqlExpr.get(scored)), extra, limit)
       else
         slice(
           base,
@@ -313,35 +335,39 @@ object SearchQueries:
     def day(row: AssetRow[Expr]): Expr[Option[LocalDate]] = engine.day(row, dateField)
     def isUndated(row: AssetRow[Expr]): Expr[Boolean] = Expr[Boolean](implicit ctx => sql"${day(row)} IS NULL")
 
+    val readsOnce = readsScored(engine, query)
     val candidatesCte = dayCandidates(engine, query, base, dateField, grouping.direction)
 
     // One null-safe comparison would count both the dated days and the undated group, but could not use the day index
     val isCursorDay = (row: AssetRow[Expr]) => Expr[Boolean](implicit ctx => sql"${day(row)} = p.day")
     val datedDriver = if ownGroup then SqlStr.raw(" WHERE day IS NOT NULL") else SqlStr.empty
+    val datedCounts =
+      if readsOnce then sql"SELECT day, count(*) AS n FROM scored WHERE day IN (SELECT day FROM page) GROUP BY day"
+      else sql"""SELECT p.day AS day,
+               (SELECT count(*) FROM (${matchingIds(engine, base, Some(isCursorDay))}) AS m) AS n
+          FROM (SELECT DISTINCT day FROM page$datedDriver) AS p"""
+    val undatedIds =
+      if readsOnce then sql"SELECT id FROM scored WHERE day IS NULL" else matchingIds(engine, base, Some(isUndated))
     val nullCount =
       if ownGroup then sql""" UNION ALL SELECT p.day AS day,
-          (SELECT count(*) FROM (${matchingIds(engine, base, Some(isUndated))}) AS m) AS n
+          (SELECT count(*) FROM ($undatedIds) AS m) AS n
           FROM (SELECT DISTINCT day FROM page WHERE day IS NULL) AS p"""
       else SqlStr.empty
     val nullJoin = if ownGroup then SqlStr.raw(" OR (d.day IS NULL AND p.day IS NULL)") else SqlStr.empty
 
-    val total = totalFragments(engine, base, query.isTotalCounted, query.totalCap)
+    val total = totalFragments(engine, base, query.isTotalCounted, query.totalCap, readsOnce)
 
     def order(prefix: String): SqlStr =
       SqlStr.raw(s"${prefix}day ${grouping.direction}, ${candidateOrderWithinGroup(prefix, sort)}")
 
-    val ctes = Option.when(sort.isScored)(scoredCte(engine, query, base, Some(day))).toSeq ++ Seq(
+    val ctes = Option.when(readsOnce)(scoredCte(engine, query, base, Some(day))).toSeq ++ Seq(
       candidatesCte,
       sql"""page $narrowColumns AS MATERIALIZED (
         SELECT $narrowColumnList FROM candidates
          ORDER BY ${order("")}
          LIMIT ${SqlStr.raw(query.rpp.toString)}
       )""",
-      sql"""day_counts AS MATERIALIZED (
-        SELECT p.day AS day,
-               (SELECT count(*) FROM (${matchingIds(engine, base, Some(isCursorDay))}) AS m) AS n
-          FROM (SELECT DISTINCT day FROM page$datedDriver) AS p$nullCount
-      )"""
+      sql"day_counts AS MATERIALIZED ($datedCounts$nullCount)"
     ) ++ total.cte
 
     statement(
@@ -775,7 +801,7 @@ object SearchQueries:
       ctes: Seq[SqlStr],
       body: SqlStr): SqlStr =
     requireCursorFits(engine, query)
-    textCtes(engine, query) ++ describedCtes(engine, query, repositoryId) ++ ctes match
+    textCtes(engine, query) ++ pickedCte(engine, query) ++ describedCtes(engine, query, repositoryId) ++ ctes match
       case Seq() => body
       case all => sql"WITH " + SqlStr.join(all, SqlStr.raw(", ")) + sql" " + body
 
@@ -831,7 +857,7 @@ object SearchQueries:
       engine: SearchDialect,
       query: SearchQuery,
       base: Select[AssetRow[Expr], AssetRow[Sc]],
-      day: Option[AssetRow[Expr] => Expr[Option[LocalDate]]]): SqlStr =
+      day: Option[AssetRow[Expr] => Expr[Option[LocalDate]]])(using TypeMapper[SortValue]): SqlStr =
     import engine.dialect.*
 
     val scores =
@@ -843,10 +869,14 @@ object SearchQueries:
           described.map(_ => (row.id, day.fold(nullDay)(_(row)), similar.similarity, row.originalCreatedAt)),
           engine.dialect)
       else
-        val text = query.requireResolvedText
         Db.render(
-          base.map(row => (row.id, day.fold(nullDay)(_(row)), relevance(engine, row, text), row.originalCreatedAt)),
-          engine.dialect)
+          base.map {
+            row =>
+              val position = assetPositionIn(engine, query, row)
+              (row.id, day.fold(nullDay)(_(row)), sortValueOf(position), secondSortValueOf(query.searchSort.head, position))
+          },
+          engine.dialect
+        )
     sql"scored (id, day, sort_value, second_sort_value) AS MATERIALIZED (${scores.withCompleteQuery(false)})"
 
   private def afterDay(
@@ -967,10 +997,12 @@ object SearchQueries:
       engine: SearchDialect,
       base: Select[AssetRow[Expr], AssetRow[Sc]],
       isTotalCounted: Boolean,
-      cap: Int): TotalFragments =
+      cap: Int,
+      readsOnce: Boolean = false): TotalFragments =
     if isTotalCounted then
+      val ids = if readsOnce then SqlStr.raw(s"SELECT id FROM scored LIMIT ${cap + 1}") else cappedIds(engine, base, cap)
       TotalFragments(
-        Some(sql"total AS MATERIALIZED (SELECT count(*) AS n FROM (${cappedIds(engine, base, cap)}) AS m)"),
+        Some(sql"total AS MATERIALIZED (SELECT count(*) AS n FROM ($ids) AS m)"),
         SqlStr.raw(", t.n AS total"),
         SqlStr.raw("CROSS JOIN total AS t")
       )
@@ -1212,6 +1244,35 @@ object SearchQueries:
       .filter(link => Columns.isInSet(link.locationId, locationIds, engine.dialect))
       .map(_.assetId)
       .contains(asset.id)
+
+  private def fieldValuesFilter(
+      engine: SearchDialect,
+      asset: AssetRow[Expr],
+      fieldValues: Map[String, Set[String]]): Expr[Boolean] =
+    fieldValues.toList match
+      case List(pick) => assetsWith(engine, pick).contains(asset.id)
+      case _ => Expr[Boolean](implicit ctx => sql"${asset.id} IN (SELECT asset_id FROM picked)")
+
+  private def pickedCte(engine: SearchDialect, query: SearchQuery): Option[SqlStr] =
+    Option.when(query.fieldValues.size > 1) {
+      val ofFields = query.fieldValues.toList.sortBy(_._1).map {
+        pick => Db.render(assetsWith(engine, pick), engine.dialect).withCompleteQuery(false)
+      }
+      sql"picked (asset_id) AS MATERIALIZED (${SqlStr.join(ofFields, sql" INTERSECT ")})"
+    }
+
+  private def assetsWith(engine: SearchDialect, pick: (String, Set[String])): Select[Expr[String], String] =
+    import engine.dialect.*
+
+    val (fieldId, valueIds) = pick
+    def isPicked(held: CustomFieldValueRow[Expr]): Expr[Boolean] =
+      if valueIds.exists(YES_NO_KEYS) then (held.fieldId `=` fieldId) && Columns.isInSet(held.valueKey, valueIds, engine.dialect)
+      // Naming the field too would have PostgreSQL expect far too few assets, as it does not know that a Preset is of one field
+      else Columns.isInSet(held.presetId, valueIds, engine.dialect)
+
+    CustomFieldValueRow.select.filter(isPicked).map(_.assetId)
+
+  private val YES_NO_KEYS: Set[String] = FieldValue.YES_NO.flatMap(_.key).toSet
 
   private def todoMask(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Int] =
     Expr[Int] {

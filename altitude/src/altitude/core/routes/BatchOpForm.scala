@@ -65,7 +65,11 @@ object BatchOpForm:
         name => Option.unless(name == Api.Field.Search.TRIAGED && view == Const.Search.View.TRIAGE)(name).flatMap(textOf(form, _))
       }
       .fold(refusal, identity)
-    List(Api.Field.Search.PERSON_ID -> params.personId, Api.Field.Search.LOCATION_ID -> params.locationId).foreach {
+    List(
+      Api.Field.Search.PERSON_ID -> params.personId,
+      Api.Field.Search.LOCATION_ID -> params.locationId,
+      Api.Field.Search.FIELD_VALUES -> params.fieldValues
+    ).foreach {
       (name, ids) =>
         if ids.isDefined && SearchRequestParser.idsOf(ids).isEmpty then throw ValidationException(s"$name must name an ID")
     }

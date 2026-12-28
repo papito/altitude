@@ -5,7 +5,9 @@ import ch.qos.logback.classic.Level
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.sql.SQLException
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import org.scalatest.DoNotDiscover
@@ -37,8 +39,11 @@ import altitude.core.transactions.TransactionManager
     finally super.afterEach()
 
   /** Runs `f` with a new log, not yet started, and the manager whose queries it explains, then stops the log */
-  private def withLog[A](f: (SqlDebugService, TransactionManager) => A): A = {
-    val explainer = SqlExplainer(testApp.dataSourceType)
+  private def withLog[A](f: (SqlDebugService, TransactionManager) => A): A = withLogAt(Clock.systemUTC)(f)
+
+  /** As `withLog`, with a log that reads the time of each run from `clock` */
+  private def withLogAt[A](clock: Clock)(f: (SqlDebugService, TransactionManager) => A): A = {
+    val explainer = SqlExplainer(testApp.dataSourceType, clock)
     withExplainingManager(explainer) {
       manager =>
         val log = SqlDebugService(manager, testApp.DAO.sqlDebug, Some(explainer))
@@ -125,6 +130,31 @@ import altitude.core.transactions.TransactionManager
         statements(since = Some(since)) shouldBe List(countOf("asset"))
         statements(isWrite = Some(true), since = Some(since)) shouldBe empty
         statements(limit = 2) shouldBe List(countOf("asset"), countOf("folder"))
+    }
+  }
+
+  test("Queries that ran at the same instant are listed latest first") {
+
+    /**
+     * Setup:
+     *
+     * A started log whose clock stands still, as a coarse system clock does between two queries. A count of assets, a count of
+     * folders, and the count of assets again. Then the count of folders runs again.
+     *
+     * Assertions:
+     *
+     * Each time, the query that ran last is listed first.
+     */
+    withLogAt(Clock.fixed(Instant.now, ZoneOffset.UTC)) {
+      (log, manager) =>
+        log.start()
+        count(manager, "asset")
+        count(manager, "folder")
+        count(manager, "asset")
+        eventually(listed(log).map(_.statement) shouldBe List(countOf("asset"), countOf("folder")))
+
+        count(manager, "folder")
+        listed(log).map(_.statement) shouldBe List(countOf("folder"), countOf("asset"))
     }
   }
 

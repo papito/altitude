@@ -8,8 +8,8 @@ What the server stores and decides is in [organizing.md](../organizing.md),
 
 ## Do
 
-- **Send `context.triagedVals()` with every request for a list of folders, Locations, people or fields**, a reload and a
-  count refresh alike. Never send the store's `triaged`: it is `null` for a Guest and outside Browse, and `triaged=null`
+- **Send `context.triagedVals()` with every request for a list of folders, Locations or people**, a reload and a count
+  refresh alike. Never send the store's `triaged`: it is `null` for a Guest and outside Browse, and `triaged=null`
   is a 400. A refresh that asks otherwise than the reload did writes counts of another scope into the rows.
 - **Take the viewed row from the results on show, never from the search parameters.** A superseded or failed search
   would move the highlight (**Markers on a row**).
@@ -43,9 +43,10 @@ The People tab's lists are the server's markup (`htmx/people_list`).
 What a row counts differs:
 
 - A folder: its assets and those below it, triaged ones only where they are in scope: in Triage, and in Browse with "Show
-  triaged items" on. A value of a field: the assets that have it, by the same rule.
+  triaged items" on.
 - An album or a Location: all its members.
 - A Person: what opening the Person finds (**People**, `docs/faces.md`).
+- A value of a field: what the search on show would find with it (**Counts of Field values**, `docs/search.md`).
 
 A **reload** builds the rows again, after an operation on the rows themselves. A **count refresh** follows every asset
 mutation (`afterChange`, **Nav refresh** in `docs/ui/pages.md`) and patches the numbers in place, so expansion, focus and
@@ -178,9 +179,18 @@ loaded cell (**TODO row**, **Location row**, `docs/ui/results.md`).
 
 ## Fields tab
 
-The Fields tab only gives values, so it is there for holders of Edit metadata, and not in the Trash. A page has it if the
-Library has a Custom field as the page loads (`index.scala.html`). A click on a value does nothing.
+In the Fields tab every account can search by values, and holders of Edit metadata can also give them to assets. Holders
+see every Custom field, and other accounts only the fields that have values to search by. A page has the tab if it would
+list anything as the page loads, but never in the Trash. So decide by the Permission, not by the tab, what can be dragged.
 
+- **A click on a value adds it to the search on show or takes it out** (`toggleFieldValue`,
+  `js/stores/search-params.js`). So a value is a toggle and not a search trigger, and the results on show decide whether
+  it is pressed.
+- **The counts can take seconds in a large Library, or not come** (**Counts of Field values**, `docs/search.md`), and
+  the rows work without them. Only a 0 dims a value and stops its click, never a missing number, and a dimmed value still
+  takes a drop. Send one request at a time, since the server finishes a count even if the page no longer waits for it.
+- **The counts follow what the search on show matches.** They are read as results land and after `afterChange`. Anything
+  else that can change the matches, such as a new name under a text search, needs a row in `js/listeners/fields.js`.
 - **What takes a drop** is a value's row, or the row of a field whose values are typed, for which the Edit fields dialog
   opens. A field that uses Presets and has none takes nothing.
 - **A drop either way round is one event**, `fieldValueDropped`: assets on a value, or a value on an asset, which goes to
@@ -254,8 +264,8 @@ In Triage the explorer still manages what it lists, while a search finds triaged
 Browse, and differ in this:
 
 - The root folder searches nothing, as every triaged asset is there (`routeOf`, `js/search-results/search-triggers.js`).
-- No count is shown. `css/pages/index.css` hides the cells, and the code that patches them runs all the same, since the
-  menus go by the number.
+- Only the Fields tab shows counts. `css/pages/index.css` hides the cells, and the code that patches them
+  runs all the same, since the menus go by the number.
 - What is added is a Triaged folder, Location or Category, also the folder that a move makes. The page sends its view
   with these dialogs in every view (`context.viewVals()`), and the server decides (**Explorer action dialogs**,
   `docs/ui/dialogs.md`).

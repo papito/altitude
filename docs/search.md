@@ -32,7 +32,10 @@ read the same searches and are in [organizing.md](organizing.md).
 - **Split text into words with `SearchWords` alone**: the documents, the names and the typed text have to agree on what
   a word is.
 - **Resolve a search again for every page, and fingerprint what was asked**, not what it resolved to: the folder as
-  given, the text as typed, a date range as its days.
+  given, the text as typed, a date range as its days, a picked value even if it is gone.
+- **Run no statement on picked Field values that `SearchService.withResolvedScope` has not resolved.** The SQL tests
+  neither that a Preset is of the field it is picked in, nor that a field picked with Yes or No is a boolean one, so an
+  unresolved pick can find assets it should not.
 - **Read what a page's cells need in one statement a page**, after its rows, and in none where no asset of the page
   needs it (`SearchResultsController.cellReadsOf`).
 - **Embed a description before the transaction, and rank inside `TransactionManager.withVectorSearch`** (**A vector
@@ -61,6 +64,27 @@ A search finds a Stack as its primary alone, and `SearchQueries.matching` leaves
 - **An operation takes the hidden assets with their primary**, so its number is `LibrarySearchService.countTaken`: the
   matches, and those they hide.
 - A count that is about what assets hold, and not about results, sets `showsHidden`, as a Person's number of Faces does.
+
+### Counts of Field values
+
+The number beside a value in the explorer's Fields tab is what the search on show would find with that value as the only
+pick in its field (`CustomFieldValueService.countByValue`). What keeps it right after a change of values is in
+**The Fields tab's counts** (`docs/organizing.md`).
+
+- **Never filter results by the bitmaps in memory (`FieldValueIndex`).** One that is out of date may show a wrong number,
+  but never wrong assets.
+- **A count applies the picks itself**, so change `SearchQueries.assetsWith` and `AssetMask.withPicks` together. SQL reads
+  the matches of the search without its picks once (`SearchQueries.mask`), and the bitmaps then narrow them for each field.
+- **A count has its own rule for what Stacks hide**, so change it together with `matching`. `mask` reads `unfolded`, with
+  the primary of each hidden asset, and `AssetMask` leaves out a hidden asset if the search finds its primary and that has
+  the value too. A primary is found if it is a match itself, but beside a filter that `SearchQuery.ofPrimaries` drops it
+  need not be one: there SQL decides (`primariesAreMatches`).
+- **Yes and No are values of a boolean field alone**, for the filter and for the bitmaps. A keyword typed as "true" has the
+  same `value_key`.
+- Load the bitmaps before the transaction that reads the matches. A transaction that is already open may not see the
+  latest change of values, and the bitmaps it loads would be kept.
+- Only a few requests count at once (`countTurns`), or they would hold every read connection. The values come without
+  numbers, which is not the same as 0, for a description, and where a request gets no turn or runs out of time.
 
 ### Pages and totals
 
@@ -123,7 +147,8 @@ in memory as the search runs (`SearchService.resolveText`). The Search document 
 A description ranks the still images that the search's other filters match by how much they look like it.
 
 - **The description is beside the query, not in it** (`SearchRequestParser.Scope.description`). A route that counts or
-  acts on everything a search matches refuses a description first, or it takes every asset the filters match.
+  acts on everything a search matches refuses a description first, or leaves the counts out. Otherwise it takes
+  every asset the filters match.
 - **Rank `matching` itself.** Ranked first and filtered after, the limit would cut assets that the filters had yet to
   drop.
 - Every page ranks again, by the exact cosine distance, then the ID, on both engines. PostgreSQL ranks few matches one by
@@ -169,7 +194,8 @@ through it and `parse`. A GET route takes its whole query string (`cask.QueryPar
    `searchParameters`, and its rule in `parse`. Clear it in `descriptionOf` if a description takes it, or it is refused
    beside one.
 2. `SearchQuery`: the field, and its line in `toString` unless it must stay out of the logs.
-3. `SearchQueries.matching`, and an index for it (**Search indexes**).
+3. Its filter in `SearchQueries.unfolded` and nowhere else, since the results and the counts of Field values both read
+   that, and an index for it (**Search indexes**).
 4. `isFiltered`, `filtersOf` and `isNarrowed` in `SearchResultsController`, if the Results title names it.
 5. The browser's store (**A new parameter on the client**, `docs/ui/search-panel.md`).
 
@@ -183,7 +209,8 @@ through it and `parse`. A GET route takes its whole query string (`cask.QueryPar
    would be lost: only the capture time has the second slice.
 5. If its value is large, the cursor carries something short to compute it from, as the file name sort's carries the
    name (`SearchService.cursorAt`, `SearchQueries.cursorSortValue`).
-6. If it is computed, `SearchSort.isScored` and `SearchQueries.scoredCte`.
+6. If it is computed, `SearchSort.isScored` and `SearchQueries.scoredCte`. That CTE also holds the matches of a flat page or
+   a day grouping where the engine would read them again for the totals (`SearchDialect.readsMatchesOnce`).
 
 ### A new grouping
 

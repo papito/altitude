@@ -23,6 +23,7 @@ import altitude.core.dao.sql.tables.SearchDocumentRow
 import altitude.core.models.SceneModel
 import altitude.core.util.DescribeRanking
 import altitude.core.util.SearchGrouping
+import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SearchTerm
 import altitude.core.util.SortDirection
@@ -49,6 +50,9 @@ object PostgresSearchDialect extends SearchDialect:
   // This holds for a NULL `primaryId` too. In an OR with a test for it, PostgreSQL plans no anti-join, and every page would run
   // the whole search a second time.
   override def standsForItself(primaryId: Expr[Option[String]], isFound: Expr[Boolean]): Expr[Boolean] = !isFound
+
+  // With picks in one field, PostgreSQL can read the page in the order of the sort's index and stop the count at its cap
+  override def readsMatchesOnce(query: SearchQuery): Boolean = query.fieldValues.size > 1
 
   override def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows =
     if ranking.throughIndex then rankedByIndex(matching, ranking) else rankedExactly(matching, ranking)

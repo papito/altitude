@@ -396,7 +396,7 @@ kbd {
     display: contents;
 }
 
-.action-button, .toggle-group :is(button, label), .filter-chip, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
+.action-button, .toggle-group :is(button, label), .filter-chip, button.custom-field-value, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
     transition-timing-function: ease-out;

@@ -7,6 +7,7 @@ const DEFAULTS = {
     albumId: null,
     locationId: null,
     peopleMatch: null,
+    fieldValues: null,
     takenFrom: null,
     takenTo: null,
     importedFrom: null,
@@ -25,9 +26,16 @@ const DEFAULTS = {
 
 const PLACES = ["folderId", "personId", "albumId", "locationId", "subset"]
 
+const SUBSETS_WITHOUT = {
+    folderId: Const.search.subsets.noFolder,
+    personId: Const.search.subsets.unknownPeople,
+    locationId: Const.search.subsets.noLocation,
+}
+
 const PANEL_FILTERS = [
     "describe",
     "peopleMatch",
+    "fieldValues",
     "takenFrom",
     "takenTo",
     "importedFrom",
@@ -36,9 +44,11 @@ const PANEL_FILTERS = [
 
 const FILTERS = ["q", "folderId", "personId", "locationId", ...PANEL_FILTERS]
 
-const FILTER_RESETS = ["albumId", "subset", "bbox"]
+const CHIP_FILTERS = [...FILTERS, "albumId", "subset"]
 
 const DESCRIBED_UNSENT = ["layout"]
+
+const ARRANGEMENT = ["layout", "sort", "groupBy", "groupDirection", "rpp"]
 
 const elsewhere = (place) => [
     ...PLACES.filter((name) => name !== place),
@@ -80,7 +90,9 @@ const DATE_RANGES = [
     ["importedFrom", "importedTo"],
 ]
 
-export const ID_LISTS = ["personId", "locationId"]
+const ID_LISTS = ["personId", "locationId"]
+
+const FIELD_VALUE = /^[^:]+:[^:]+$/
 
 const PARAM_NAMES = Object.keys(DEFAULTS)
 
@@ -167,7 +179,11 @@ function withoutRefusedCombinations(params) {
 }
 
 function searchesOutsideTrash(params) {
-    return params.q !== null || hasPanelFilter(params)
+    return (
+        params.q !== null ||
+        params.fieldValues !== null ||
+        hasPanelFilter(params)
+    )
 }
 
 function hasPanelFilter(params) {
@@ -191,6 +207,10 @@ function combinesFilters(params) {
 
 export function idsOf(value) {
     return value ? String(value).split(",").filter(Boolean) : []
+}
+
+function listOf(items, max) {
+    return [...new Set(items)].slice(0, max).join(",") || null
 }
 
 function oneIdOf(value) {
@@ -273,15 +293,13 @@ export function applySearchFilters(current, filters) {
     const next = { ...current }
     const picks = "view" in filters
 
-    FILTERS.forEach((name) => {
+    CHIP_FILTERS.forEach((name) => {
         next[name] = normalize(name, filters[name])
     })
+    next.bbox = DEFAULTS.bbox
     if (next.describe !== null && next.describe !== current.describe) {
         next.sort = Const.search.sortSimilarity
     }
-    FILTER_RESETS.forEach((name) => {
-        next[name] = DEFAULTS[name]
-    })
 
     if (picks) {
         next.view = normalize("view", filters.view)
@@ -291,10 +309,9 @@ export function applySearchFilters(current, filters) {
     }
 
     const settled = withoutRefusedCombinations(next)
+    const isFiltered = CHIP_FILTERS.some((name) => settled[name] !== null)
 
-    return !picks && countSearchFilters(settled) === 0
-        ? withRememberedTriaged(settled)
-        : settled
+    return picks || isFiltered ? settled : withRememberedTriaged(settled)
 }
 
 export function searchFiltersOf(params) {
@@ -302,6 +319,10 @@ export function searchFiltersOf(params) {
 }
 
 export function countSearchFilters(params) {
+    const pickedFields = new Set(
+        idsOf(params.fieldValues).map((pick) => pick.split(":")[0]),
+    )
+
     return [
         params.describe,
         params.q,
@@ -309,6 +330,7 @@ export function countSearchFilters(params) {
         params.personId,
         params.locationId,
         ...DATE_RANGES.map(([from, to]) => params[from] ?? params[to]),
+        ...pickedFields,
     ].filter((value) => value !== null).length
 }
 
@@ -368,6 +390,8 @@ export function createSearchParamsStore() {
 
         shown: {},
 
+        seeded: {},
+
         seedFromLocation(search = window.location.search, options = {}) {
             const seeded = seedSearchParams(search, options)
 
@@ -375,7 +399,7 @@ export function createSearchParamsStore() {
                 adoptTabTriaged(search, seeded)
             }
 
-            Object.assign(this, seeded)
+            Object.assign(this, seeded, { seeded })
         },
 
         merge(changes) {
@@ -426,6 +450,21 @@ export function createSearchParamsStore() {
             )
         },
 
+        toggleFieldValue(pick) {
+            const picks = idsOf(this.fieldValues)
+            const isPicked = picks.includes(pick)
+
+            if (!isPicked && picks.length >= Const.search.maxFieldValues) {
+                return false
+            }
+
+            const next = isPicked
+                ? picks.filter((other) => other !== pick)
+                : [...picks, pick]
+            this.merge({ fieldValues: next.join(",") })
+            return true
+        },
+
         filters() {
             return searchFiltersOf(this.snapshot())
         },
@@ -472,8 +511,30 @@ export function createSearchParamsStore() {
             }).toString()
         },
 
+        hasResults() {
+            return Object.keys(this.shown).length > 0
+        },
+
+        queryStringToCount() {
+            const search = this.hasResults()
+                ? this.shownParams()
+                : shownParamsOf(this.toQueryString())
+            ARRANGEMENT.forEach((name) => delete search[name])
+            return new URLSearchParams(search).toString()
+        },
+
         shows(search) {
             return JSON.stringify(search) === JSON.stringify(this.shown)
+        },
+
+        showsBy(param) {
+            const { q, subset } = this.shown
+
+            return Boolean(
+                q ||
+                this.shown[param] ||
+                (subset && subset === SUBSETS_WITHOUT[param]),
+            )
         },
 
         showsWholeFolder() {
@@ -490,6 +551,11 @@ export function createSearchParamsStore() {
         },
 
         returnToShown() {
+            if (!this.hasResults()) {
+                Object.assign(this, this.seeded)
+                return
+            }
+
             const shown = paramsOf(this.shown)
             const asked = paramsOf(shownParamsOf(this.toQueryString()))
 
@@ -504,6 +570,10 @@ export function createSearchParamsStore() {
 
         shownLocationId() {
             return oneIdOf(this.shown.locationId)
+        },
+
+        shownFieldValues() {
+            return idsOf(this.shown.fieldValues)
         },
 
         allResultsQueryString() {
@@ -560,8 +630,12 @@ function normalize(name, value) {
     }
 
     if (ID_LISTS.includes(name)) {
-        const ids = [...new Set(idsOf(value))].slice(0, Const.search.maxIds)
-        return ids.join(",") || DEFAULTS[name]
+        return listOf(idsOf(value), Const.search.maxIds)
+    }
+
+    if (name === "fieldValues") {
+        const picks = idsOf(value).filter((pick) => FIELD_VALUE.test(pick))
+        return listOf(picks, Const.search.maxFieldValues)
     }
 
     return String(value)

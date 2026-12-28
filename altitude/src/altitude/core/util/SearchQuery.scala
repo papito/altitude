@@ -48,6 +48,7 @@ case class SearchQuery(
     peopleMatch: PeopleMatch = PeopleMatch.All,
     albumIds: Set[String] = Set(),
     locationIds: Set[String] = Set(),
+    fieldValues: Map[String, Set[String]] = Map(),
     takenRange: Option[DateRange] = None,
     importedRange: Option[DateRange] = None,
     bbox: Option[BoundingBox] = None,
@@ -97,6 +98,8 @@ case class SearchQuery(
   def ofPrimaries: SearchQuery =
     copy(exceptIds = Set.empty, bbox = None, subset = None, described = None)
 
+  def primariesAreMatches: Boolean = ofPrimaries == this
+
   def isRecycled: Option[Boolean] = params.get(FieldConst.Asset.IS_RECYCLED).collect { case flag: Boolean => flag }
 
   val isGrouped: Boolean = grouping.isDefined
@@ -106,7 +109,7 @@ case class SearchQuery(
     productElementNames.zip(productIterator).filterNot((name, _) => SearchQuery.BESIDE(name)).toSeq
 
   override def toString: String =
-    s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, exceptIds=${exceptIds.size}, showsHidden=$showsHidden, bbox=$bbox, rpp=$rpp)"
+    s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, fieldValues=$fieldValues, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, exceptIds=${exceptIds.size}, showsHidden=$showsHidden, bbox=$bbox, rpp=$rpp)"
 
   def withFolderIds(ids: Set[String]): SearchQuery =
     copy(folderIds = ids)

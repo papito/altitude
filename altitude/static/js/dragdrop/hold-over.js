@@ -2,17 +2,19 @@ import { openField } from "../common/field-list.js"
 
 const HOLD_MS = 500
 
-export function bindHoldOver({ tabIds }) {
+export function bindHoldOver({ tabIds, opensFields }) {
     bindHold(tabIds.map((id) => `#${id}`).join(", "), (tabEl) => {
         if (tabEl.getAttribute("aria-selected") !== "true") {
             markNewRows()
             tabEl.click()
         }
     })
-    bindHold(
-        "#fieldList .field:has(.expand-ctrl):not([data-expanded]) > .controls",
-        (controlsEl) => openField(controlsEl.parentElement),
-    )
+    if (opensFields) {
+        bindHold(
+            "#fieldList .field:has(.expand-ctrl):not([data-expanded]) > .controls",
+            (controlsEl) => openField(controlsEl.parentElement),
+        )
+    }
 }
 
 function bindHold(selector, open) {
