@@ -45,7 +45,7 @@ Beside the row, in other tables:
 | `recoverable_cover` | Each cover moved off one of its Faces: the Person, the Face, and the cover they were given or none; and those of each asset in the Trash (`docs/faces.md`) | When it comes back or leaves the Trash; with the Person or either Face |
 
 Its Faces are recycled with it and stay, with their people, and so do its Edit and Search document, and its Preview,
-edited images and face images in the store, until the purge queue takes it.
+Camera picture, edited images and face images in the store, until the purge queue takes it.
 
 A removal keeps the places (`ExternalFileDao.keepPlaces`) before its caller forgets the files. The External folder
 suites check the flag against the rows after each kind of change (`unheld`): a new one joins them.

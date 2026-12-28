@@ -21,6 +21,9 @@ The panel, its session, the stage and the tools are **Edit panel** (`docs/ui/det
   (**Edited images and caching**).
 - **Read, decode and render an original outside any transaction.** On SQLite a write holds the one write connection.
   Then compare the asset's checksum under its lock: an External asset may have become another picture meanwhile.
+- **Edit a raw asset from its Camera picture**, which both renderers and Auto-straighten treat as the original. Read it
+  through `AssetService.readShown` or `bytesToEdit`, and never decode the raw file itself: a decoder may find only its
+  thumbnail.
 - **Take an Edit in through `EditRecipe.parse` alone**, and give `recipe.js`'s `normalize` the same steps, ranges and
   rounding, so what the client sends is what the server keeps. `make check` compares the sliders alone.
 - **Size a new effect from the output**, never in fixed pixels, or it looks different at each size it is drawn at. On
@@ -223,6 +226,8 @@ comments say what each means. Beyond them:
   asset was made from, and while the Library is not Reachable or not checked yet, since all Libraries share the few
   render threads. The refresh or a later scan (`enqueueWaiting`) queues the first again. Once a Library is Reachable,
   all of its Edits that are not rendered are queued (**Object stores**, `docs/runtime.md`).
+- **The Edit of a raw asset waits only for its Camera picture**, not for the drive. After a Server restore that picture
+  can be missing: `PreviewService` makes it again and then renders the Edit.
 - **One render of an asset runs at a time in the queue**, as only the latest one's images are kept. `PreviewService`
   also renders the Edit of an asset whose Preview it makes, so that the asset waits for both. Where the two meet, the
   second to finish finds the Edit rendered and deletes its own images.
@@ -241,7 +246,7 @@ too.
 
 - It runs on the export's own thread and stores nothing. Its slots (`renderSlots`) are its own, as many as the queue has
   and shared by all exports, so both together can hold twice `renderParallelism` originals in memory.
-- A JPEG stays a JPEG while every pixel is opaque. Anything else is a PNG.
+- If every pixel is opaque, a JPEG stays a JPEG and a raw file becomes one. Anything else is a PNG.
 - It has the original's EXIF, corrected for the new picture (`ExifCopy`), or none where that cannot be copied. What only
   the Library holds, such as a shifted date, is written into no file.
 - An Edit that cannot be rendered has the original exported in its place, and the archive says so. A stored original

@@ -242,9 +242,10 @@ class EditRenderService(app: Altitude):
         outcome
 
   private def originalFor(asset: Asset): Either[Made, Array[Byte]] =
-    try app.service.asset.bytesOfItsOriginal(asset).toRight(Made.AwaitsOriginal)
+    try app.service.asset.bytesToEdit(asset).toRight(Made.AwaitsOriginal)
     catch
-      case _: IllegalOperationException | _: StorageException if asset.isExternal => Left(Made.AwaitsOriginal)
+      case _: StorageException if asset.isExternal && !asset.isRaw => Left(Made.AwaitsOriginal)
+      case _: IllegalOperationException if asset.isExternal || asset.isRaw => Left(Made.AwaitsOriginal)
       case _: IllegalOperationException => Left(Made.Failed("its original is missing"))
 
   private def editedImagesOf(original: Array[Byte], recipe: EditRecipe): (Array[Byte], Array[Byte]) =

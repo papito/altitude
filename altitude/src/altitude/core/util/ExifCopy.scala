@@ -136,7 +136,7 @@ object ExifCopy:
         case _ => ()
     if depth > 0 then blank(exif, start, exif.length)
 
-  private def intoJpeg(jpeg: Array[Byte], exif: Array[Byte]): Array[Byte] =
+  private[util] def intoJpeg(jpeg: Array[Byte], exif: Array[Byte]): Array[Byte] =
     val payload = PREAMBLE.length + exif.length
     if payload > MAX_SEGMENT_PAYLOAD then throw ImageException(s"The EXIF is too large for a JPEG, ${exif.length} bytes")
     ByteBuffer

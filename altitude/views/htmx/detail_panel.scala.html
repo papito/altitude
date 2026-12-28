@@ -58,8 +58,11 @@
                 @row("Duration") {@{Util.humanReadableDuration(duration)}}
             }
             @row("Dimensions") {<span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>}
+            @for((width, height) <- asset.uprightRawSize) {
+            @row("Raw dimensions") {@width × @height px}
+            }
             @row("MIME Type") {@{asset.assetType.mime}}
-            @for(fileType <- asset.extractedMetadata.getFieldValues("File Type").get("Detected File Type Name")) {
+            @for(fileType <- asset.assetType.rawFormat.map(_.label).orElse(asset.extractedMetadata.getFieldValues("File Type").get("Detected File Type Name"))) {
             @row("File Type") {@fileType}
             }
             @row("Size") {@{Util.humanReadableByteCount(asset.sizeBytes)}}

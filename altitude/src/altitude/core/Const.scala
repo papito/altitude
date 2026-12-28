@@ -245,6 +245,7 @@ object Const:
     val CONTENT = "content"
     val PREVIEW = "preview"
     val DISPLAY = "display"
+    val CAMERA = "camera"
     val FILE = "file"
     val FILES = "files"
     val FACE = "face"

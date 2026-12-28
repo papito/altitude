@@ -134,7 +134,7 @@ class AssetEditService(val app: Altitude):
       logger.info(s"Auto-straighten of asset [$assetId] refused: every slot is taken")
       throw BusyException(C.Msg.Err.AUTO_STRAIGHTEN_BUSY)
     try
-      val angle = EditRenderer.autoStraightenAngle(app.service.asset.readOriginal(asset)(_.readAllBytes()), recipe)
+      val angle = EditRenderer.autoStraightenAngle(app.service.asset.readShown(asset)(_.readAllBytes()), recipe)
       logger.debug(s"Edit of asset [$assetId]: auto-straighten answers [$angle]")
       angle
     catch

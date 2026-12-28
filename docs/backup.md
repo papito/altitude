@@ -163,10 +163,10 @@ for each of the Libraries' files, and `backup.json`.
 - **A file that changes while it is read** has a line with the size that was read and the modified time from before, so the
   next Incremental backup reads it again.
 - **An original of the wrong size** is copied and listed as it is, unless an earlier Backup has it whole.
-- **An Admin can leave out Previews**, and nothing else. The run then passes over the Previews of each asset whose original it
-  has stored with the SHA-256 that was imported, the edited one too, as the restored server makes both again. All others are
-  in the Backup: those of External assets, and those of originals that are missing or damaged, even if an earlier Backup has
-  these whole.
+- **An Admin can leave out Previews**, and with them the Camera pictures, but nothing else. The run then leaves out these
+  images, the edited Preview included, of each asset whose original it has stored with the SHA-256 that was imported, since
+  the restored server makes them again. All others are in the Backup: those of External assets, and those of originals that
+  are missing or damaged, even if an earlier Backup has these whole.
 
 ### What an Incremental backup copies
 
@@ -302,7 +302,7 @@ restore makes these changes whichever copy of the database it loaded (`adapt`, `
 | The Watch folders are paused, with a reason on their cards. One that was paused before keeps its own reason, or none | They would import, and delete, the files that the original server waits for |
 | The backup schedule is off, `is_restored` is set, and there is no last run | The destination is the original server's (**The marker**). The Backup was made during a run, which would look cut off |
 | No Edit counts as rendered (`asset_edit.rendered_version`) | An edited image may be newer than the database, or gone since. The start renders each again |
-| The assets marked as waiting for a Preview (`asset.needs_preview`) are those with an original and no unedited Preview among the restored files | The start makes these Previews (`PreviewService`). The files decide, not `left_out_previews`, so a damaged Preview is made again too. An original that `--skip-damaged` left out counts as restored, as an Admin may copy it back |
+| The assets marked as waiting for a Preview (`asset.needs_preview`) are those whose original is among the restored files, but whose unedited Preview, or a raw file's Camera picture, is not | The start makes these images (`PreviewService`). The files decide, not `left_out_previews`, so a damaged one is made again too. An original that `--skip-damaged` left out counts as restored, as an Admin may copy it back |
 | It has no sessions (`account_session`) | A logout on the original server would not end the session on this one |
 | It has no server ID (`system.server_id`), so its start makes a new one | The original server may still use the files of the Libraries on Object stores (**Which server uses a Library's files**, [runtime.md](runtime.md)) |
 

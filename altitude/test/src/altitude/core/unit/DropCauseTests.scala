@@ -20,6 +20,7 @@ import altitude.core.ImageException
 import altitude.core.ImportDestinationException
 import altitude.core.ImportDestinationException.Why
 import altitude.core.ImporterUnavailableException
+import altitude.core.NoCameraPictureException
 import altitude.core.QueryTimeoutException
 import altitude.core.QueueRefusedException
 import altitude.core.SamePersonDetectedTwiceException
@@ -44,11 +45,11 @@ import altitude.core.service.ImportService
     /**
      * Setup:
      *
-     * One failure for every cause that the classification names: a duplicate, an unsupported type, an undecodable image and
-     * Video, the same person detected twice, a missing importer, each reason for a refused destination, a closed External folder,
-     * a changed file, a closed Scene embedder, a refused queue, an unreadable file, a storage error, a read past its time limit,
-     * and a statement that each database refuses or fails by itself. One more is an exception that the classification does not
-     * name, whose message names a path.
+     * One failure for every cause that the classification names, except an animated WebP: a duplicate, an unsupported type, an
+     * undecodable image and Video, a raw file with no usable picture, the same person detected twice, a missing importer, each
+     * reason for a refused destination, a closed External folder, a changed file, a closed Scene embedder, a refused queue, an
+     * unreadable file, a storage error, a read past its time limit, and a statement that each database refuses or fails by
+     * itself. One more is an exception that the classification does not name, whose message names a path.
      *
      * Assertions:
      *
@@ -78,6 +79,7 @@ import altitude.core.service.ImportService
       (DuplicateException(), Kind.Duplicate, DropCause.DUPLICATE, true),
       (UnsupportedMediaTypeException(text), Kind.Unsupported, DropCause.UNSUPPORTED, true),
       (ImageException("no reader"), Kind.Undecodable, DropCause.UNDECODABLE_IMAGE, true),
+      (NoCameraPictureException("no JPEG"), Kind.Undecodable, DropCause.NO_CAMERA_PICTURE, true),
       (VideoException("no frame"), Kind.Undecodable, DropCause.UNDECODABLE_VIDEO, true),
       (SamePersonDetectedTwiceException("twice"), Kind.FaultOfFile, E.SAME_PERSON_DETECTED_TWICE, true),
       (ImporterUnavailableException(E.IMPORTER_GONE), Kind.NoFaultOfFile, E.IMPORTER_GONE, true),

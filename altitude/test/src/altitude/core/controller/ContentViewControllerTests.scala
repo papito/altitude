@@ -4,6 +4,7 @@ import altitude.test.IntegrationTestUtil
 import altitude.test.InterceptedHttp
 import altitude.test.LoggedLine
 import altitude.test.TestContext
+import altitude.test.TestRawFiles
 import altitude.test.TestVideos
 import ch.qos.logback.classic.{ Level, Logger }
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -28,10 +29,11 @@ import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 
-import altitude.core.{ App, Const, FieldConst, RequestContext }
+import altitude.core.{ App, Const, FieldConst, RequestContext, Urls }
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, Person }
+import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, Person, RawFormat }
 import altitude.core.routes.decorators
+import altitude.core.util.RawFile
 
 @DoNotDiscover class ContentViewControllerTests extends ControllerTestCore {
 
@@ -1002,6 +1004,7 @@ import altitude.core.routes.decorators
           get(detail(photo)) should include(s"data-app-image-detail-content-key=\"$key\"")
           get(detail(own)) should include(s"data-app-image-detail-url=\"${original(own)}\"")
           (get(detail(own)) should not).include("data-app-image-detail-content-key")
+          jsonOf(photo)("shownUrl").str shouldBe s"${original(photo)}?c=$key"
           jsonOf(photo)("contentKey").str shouldBe key
           jsonOf(own).contains("contentKey") shouldBe false
 
@@ -1365,9 +1368,9 @@ import altitude.core.routes.decorators
     /**
      * Setup:
      *
-     * A Library with a sorted and a triaged image, each edited and rendered, a Face with its image, and an External asset. Every
-     * kind of content is requested by a member, by a Guest, by an account with no access to the Library, with no login, and by
-     * signed URLs: first with the files on This server, and then on an Object store that does not answer.
+     * A Library with a sorted and a triaged image, each edited and rendered, a triaged raw file, a Face with its image, and an
+     * External asset. Every kind of content is requested by a member, by a Guest, by an account with no access to the Library,
+     * with no login, and by signed URLs: first with the files on This server, and then on an Object store that does not answer.
      *
      * Assertions:
      *
@@ -1384,6 +1387,7 @@ import altitude.core.routes.decorators
     login()
     val sorted = editedAsset(saves = 1)
     val triaged = editedAsset(saves = 1, isTriaged = true)
+    val raw = testContext.addFile("photo.nef", rawFile(width = 1400))
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, sorted, TestContext.unitVector(1), withFiles = true)
     val external = addExternalAsset(addExternalFolder("Archive"))
@@ -1395,7 +1399,7 @@ import altitude.core.routes.decorators
     val versions = List(files.FILE -> "", files.PREVIEW -> "", files.PREVIEW -> "?v=1", files.DISPLAY -> "?v=1")
     val items =
       List(sorted, triaged).flatMap(asset => versions.map((kind, query) => (kind, asset.persistedId, query))) ++
-        List((files.FACE, face.persistedId, ""), (files.PREVIEW, external.persistedId, ""))
+        List((files.CAMERA, raw.persistedId, ""), (files.FACE, face.persistedId, ""), (files.PREVIEW, external.persistedId, ""))
 
     withServer(App) {
       host =>
@@ -1539,6 +1543,100 @@ import altitude.core.routes.decorators
               .statusCode shouldBe status
           }
     }
+  }
+
+  private def rawFile(width: Int): Array[Byte] = TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, 900))
+
+  test("The Camera picture is served as a JPEG to those who may see the original") {
+
+    /**
+     * Setup:
+     *
+     * A Library with four raw files: one in Triage, one sorted, one in the Trash and one marked for purging. The original and the
+     * Camera picture of each are requested by a member, by a Guest, by an account with no access to the Library, with no login,
+     * and by signed URLs. The Library also has a JPEG of its own, and a raw file in an External folder.
+     *
+     * Assertions:
+     *
+     * Each request for a Camera picture has the same status as the one for the original. The Camera picture is a JPEG, cached
+     * indefinitely, served without MIME sniffing and sandboxed.
+     *
+     * Edge cases:
+     *
+     * The JPEG has no Camera picture, which is an uncached 404. The Camera picture of the External asset is cached only under its
+     * current content key. Once the file is gone from the External folder, the picture is still served, and Asset detail shows it
+     * and allows an Edit.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val sortedFile = rawFile(width = 1410)
+    val List(triaged, sorted, recycled, purged) =
+      List(rawFile(width = 1400), sortedFile, rawFile(width = 1420), rawFile(width = 1430))
+        .map(testContext.addFile("photo.nef", _)): @unchecked
+    testApp.service.triage.sortAssets(Set(sorted, recycled, purged).map(_.persistedId))
+    testApp.service.library.recycleAssets(Set(recycled, purged).map(_.persistedId))
+    testApp.service.asset.updateById(purged.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
+    val jpeg = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+    testContext.grant(guest, library, Permissions.none)
+    val stranger = testContext.persistUser()
+    val archive = addExternalFolder("Archive")
+    val externalFile = rawFile(width = 1440)
+    val shown = Files.write(Path.of(archive.path, "photo.nef"), externalFile)
+
+    try {
+      val external = testContext.importExternal(archive, "photo.nef").head.left.toOption.get
+      withServer(App) {
+        host =>
+          val people = List(testContext.cookies, cookiesOf(host, guest), cookiesOf(host, stranger), Map.empty)
+          for (
+            (asset, statuses) <- List(
+              triaged -> List(200, 404, 404, 302, 200),
+              sorted -> List(200, 200, 404, 302, 200),
+              recycled -> List(200, 404, 404, 302, 200),
+              purged -> List(404, 404, 404, 302, 404));
+            dataType <- List(Const.DataStore.FILE, Const.DataStore.CAMERA)
+          ) withClue(s"[$dataType of an asset of width ${asset.width}]: ") {
+            val requested = people.map(contentUrl(host, repoId, dataType, asset.persistedId) -> _) :+
+              (signedUrl(host, repoId, dataType, asset.persistedId) -> Map.empty)
+            requested.map(
+              (url, cookies) =>
+                requests.get(url, cookies = cookies, maxRedirects = 0, check = false).statusCode) shouldBe statuses
+          }
+
+          def get(url: String): requests.Response = requests.get(host + url, cookies = people.head, check = false)
+          def assertServed(response: requests.Response, raw: Array[Byte], cacheControl: String): Unit = {
+            response.statusCode shouldBe 200
+            response.headers("content-type") shouldBe Seq("image/jpeg")
+            response.bytes shouldBe RawFile.cameraPicture(raw)
+            response.headers("cache-control") shouldBe Seq(cacheControl)
+            response.headers("x-content-type-options") shouldBe Seq("nosniff")
+            response.headers("content-security-policy") shouldBe Seq("sandbox")
+          }
+          val forGood = "private, max-age=31536000, immutable"
+          assertServed(get(Urls.Content.camera(sorted)), sortedFile, forGood)
+          assertUncached(get(Urls.Content.camera(jpeg)), 404)
+
+          Files.delete(shown)
+          get(Urls.Content.original(external)).statusCode shouldBe 404
+          assertServed(get(Urls.Content.camera(external)), externalFile, forGood)
+          val underAnotherKey = contentPath(repoId, Const.DataStore.CAMERA, external.persistedId) + "?c=0123456789abcdef"
+          assertServed(get(underAnotherKey), externalFile, "no-store")
+
+          val detail = ujson
+            .read(
+              requests
+                .get(
+                  s"$host/htmx/asset/r/$repoId/modals/asset-detail/${external.persistedId}",
+                  headers = Map("Accept" -> "application/json"),
+                  cookies = people.head)
+                .text())
+            .obj
+          detail("shownUrl").str shouldBe Urls.Content.camera(external)
+          (detail("editable").bool, detail.contains("originalUnavailable")) shouldBe (true, false)
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
   private def contentPath(repoId: String, dataType: String, itemId: String): String =

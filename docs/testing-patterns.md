@@ -123,6 +123,7 @@ is added to git:
 - `IntegrationTestUtil.generateRandomImagBytesBgr(dimensions)`: a random PNG. Two of one size in pixels have one size in
   bytes, so a test in which files are told apart by size gives them different dimensions.
 - `TestVideos`: MP4 clips of stills.
+- `TestRawFiles`: raw files in every `RawFormat`, with the tags and JPEGs that a test needs.
 - `BurstFrames.frame(n)`: near-duplicates of one image, with different checksums and near hashes.
 
 ### Directories on the server

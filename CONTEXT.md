@@ -17,9 +17,9 @@ Triage: turning it off sorts everything in it.
 _Avoid_: Module, Option, Capability, Permission (what an account may do).
 
 **Storage**:
-Where a Library keeps its originals, Previews, edited images and face images:
-This server, or an Object store. It is chosen when the Library is created and
-does not change. An External asset's original is not in it.
+Where a Library keeps its originals, Previews, Camera pictures, edited images and
+face images: This server, or an Object store. It is chosen when the Library is
+created and does not change. An External asset's original is not in it.
 _Avoid_: Backend, Store, File store, Storage location in user-facing text.
 
 **This server**:
@@ -302,6 +302,18 @@ The small still image standing for an asset in the grid and on the map. For a
 Video it is one of its Sampled frames. An edited asset's Preview shows its Edit,
 except in Curation, which shows the original's.
 _Avoid_: Thumbnail, Poster.
+
+**Raw original**:
+An original that holds a camera's unprocessed sensor data, which neither a
+browser nor the Library can show as it is. Its asset, a **raw asset**, is a still
+image like any other, shown by its Camera picture.
+_Avoid_: Negative, RAW image.
+
+**Camera picture**:
+The full picture that a camera put inside a Raw original. The Library saves a
+copy in its Storage and shows, measures and edits that copy instead of the
+original. It can be smaller than what the sensor recorded.
+_Avoid_: Embedded JPEG, Thumbnail, Preview (the grid's small image), Proxy.
 
 **Sampled frame**:
 One of the evenly spaced frames of a Video from which its Faces and its Preview

@@ -39,7 +39,7 @@ object SettleRefreshFlow:
   private def settle(app: Altitude, asset: Asset, refresh: AssetRefresh, cause: Option[DropCause]): Unit =
     try
       if cause.isDefined then
-        val preview = AssetImage.Preview(Some(Asset.contentKeyOf(asset.checksum)))
-        app.service.asset.discardImages(asset.persistedId, List(preview))
+        val images = AssetImage.uneditedAt(Some(Asset.contentKeyOf(asset.checksum)))
+        app.service.asset.discardImages(asset.persistedId, images)
       app.service.externalFolder.refreshEnded(refresh.file, asset, cause)
     catch case NonFatal(e) => logger.error(s"Recording what came of the refresh of ${asset.fileName} failed", e)

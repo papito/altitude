@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.InterceptedHttp
 import altitude.test.LoggedLine
+import altitude.test.TestRawFiles
 import ch.qos.logback.classic.Level
 import java.net.ConnectException
 import java.nio.file.Files
@@ -465,6 +466,33 @@ import altitude.core.service.filestore.StorageState
       renders.render(large) shouldBe Outcome.Rendered(1, 1)
       val wide = decoded(large, Const.DataStore.DISPLAY)
       (wide.width, wide.height) shouldBe (3840, 288)
+    }
+  }
+
+  test("An Edit of a raw file is measured and rendered from its Camera picture") {
+
+    /**
+     * Setup:
+     *
+     * An imported raw file, shot in portrait, that contains a thumbnail and a black photo stored 1400 × 900. An Edit keeps the
+     * left half.
+     *
+     * Assertions:
+     *
+     * The upright size is 900 × 1400, and the edited size and the Display image are 450 × 1400. Auto-straighten reads the photo
+     * too, and finds no lines in it.
+     */
+    val content = TestRawFiles.portrait(TestRawFiles.jpeg(160, 120), TestRawFiles.jpeg(1400, 900))
+    withDebounce {
+      val assetId = testContext.addFile("photo.rw2", content).persistedId
+
+      val state = edits.save(assetId, 0, halfCrop, testContext.user)
+      (state.upright, state.width, state.height) shouldBe (Some((900, 1400)), Some(450), Some(1400))
+      edits.get(assetId).upright shouldBe Some((900, 1400))
+      renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
+      val display = decoded(assetId, Const.DataStore.DISPLAY)
+      (display.width, display.height) shouldBe (450, 1400)
+      edits.autoStraighten(assetId, EditRecipe.Identity) shouldBe None
     }
   }
 

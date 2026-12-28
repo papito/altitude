@@ -2,8 +2,23 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
+import altitude.test.TestRawFiles
+import altitude.test.TestRawFiles.COLOR_FILTER_ARRAY
+import altitude.test.TestRawFiles.Directory
+import altitude.test.TestRawFiles.Longs
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_IMAGE_HEIGHT
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_IMAGE_WIDTH
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_ORIENTATION
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_SUB_IFD_OFFSET
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorBottomBorder
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorLeftBorder
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorRightBorder
+import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorTopBorder
+import com.drew.metadata.exif.makernotes.CanonMakernoteDirectory.TAG_SENSOR_INFO_ARRAY
 import java.awt.Color
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -29,6 +44,9 @@ import org.apache.pekko.stream.Supervision
 import org.apache.pekko.stream.scaladsl.Flow
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.Scalar
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.*
 import org.scalatest.concurrent.Eventually
@@ -54,6 +72,7 @@ import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.ImageException
 import altitude.core.ImportDestinationException
+import altitude.core.NoCameraPictureException
 import altitude.core.NotFoundException
 import altitude.core.QueueRefusedException
 import altitude.core.RequestContext
@@ -62,6 +81,7 @@ import altitude.core.UnsupportedMediaTypeException
 import altitude.core.VideoException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExtractedMetadata
@@ -73,6 +93,7 @@ import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.Person
+import altitude.core.models.RawFormat
 import altitude.core.models.Repository
 import altitude.core.models.Stats
 import altitude.core.pipeline.PipelineTypes.InvalidAsset
@@ -85,7 +106,9 @@ import altitude.core.pipeline.flows.FileStoreFlow
 import altitude.core.pipeline.sinks.AssetSeqOutputSink
 import altitude.core.pipeline.sinks.VoidAssetSink
 import altitude.core.service.ImportPipelineService
+import altitude.core.util.ImageUtil
 import altitude.core.util.Query
+import altitude.core.util.RawFile
 
 @DoNotDiscover class ImportPipelineServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
@@ -834,24 +857,28 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A store that takes no original, then a portrait imported, whose Face starts a Person and whose Preview is stored before the
-     * file store stage fails.
+     * A store that takes no original, then two imports: a portrait, whose Face starts a Person, and a raw file. Their images are
+     * stored before the file store stage fails.
      *
      * Assertions:
      *
-     * The asset is dropped with `StorageException`, leaving no Preview, no face file and no staged file. No asset of the content
-     * is found. Once the store can say that it has no original, there is no asset, face, person or search document row either.
+     * Each asset is dropped with `StorageException`, leaving no Preview, no Camera picture, no face file and no staged file. No
+     * asset of the content is found. Once the store can say that it has no original, there is no asset, face, person or search
+     * document row either.
      */
     breakFileStore(testContext.repository)
-    val photo = staged("people/woman-in-park.jpg")
+    val portrait = staged("people/woman-in-park.jpg")
+    val raw = testApp.service.staging.stage(TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
 
-    val result = dropped(runPipeline(photo))
-    result.cause.failure shouldBe a[StorageException]
+    for (upload <- List(portrait, (testApp.service.intake.fileToAsset("photo.nef", raw), portrait._2))) {
+      val result = dropped(runPipeline(upload))
+      result.cause.failure shouldBe a[StorageException]
 
-    testApp.service.asset.getByChecksum(photo._1.asset.checksum) shouldBe None
-    testContext.storedImages(result.payload.persistedId) shouldBe empty
-    testContext.faceFiles shouldBe empty
-    Files.exists(photo._1.path) shouldBe false
+      testApp.service.asset.getByChecksum(upload._1.asset.checksum) shouldBe None
+      testContext.storedImages(result.payload.persistedId) shouldBe empty
+      testContext.faceFiles shouldBe empty
+      Files.exists(upload._1.path) shouldBe false
+    }
 
     restoreFileStore(testContext.repository)
     purgeAllBut(assets = 0)
@@ -1106,6 +1133,157 @@ import altitude.core.util.Query
     left(1) shouldBe 0.0 +- 8
     left(2) shouldBe 255.0 +- 8
     preview.get(100, 150)(3) shouldBe 0.0
+  }
+
+  /** A 120 by 80 lossy WebP, opaque red on the left and blue of the given alpha on the right */
+  private def webpBytes(rightAlpha: Int): Array[Byte] =
+    val image = new Mat(80, 120, CvType.CV_8UC4, new Scalar(0, 0, 255, 255))
+    image.colRange(60, 120).setTo(new Scalar(255, 0, 0, rightAlpha))
+    ImageUtil.dropOpaqueAlpha(image)
+    ImageUtil.encodeWebp(image, quality = 90)
+
+  test("Importing a still WebP, with or without transparency, stores its dimensions and Preview") {
+
+    /**
+     * Setup:
+     *
+     * Two 120 by 80 lossy WebP files imported: one opaque, and one whose right half is transparent.
+     *
+     * Assertions:
+     *
+     * Each is stored at 120 by 80 with no duration. Its Preview is opaque on the left and keeps the file's transparency on the
+     * right.
+     */
+    for rightAlpha <- List(255, 0) do
+      val upload =
+        testApp.service.intake.fileToAsset(s"alpha-$rightAlpha.webp", testApp.service.staging.stage(webpBytes(rightAlpha)))
+      val asset = testApp.service.asset.getById(
+        imported(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).persistedId)
+      (asset.width, asset.height, asset.durationMs) shouldBe (120, 80, None)
+
+      val preview = IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data)
+      (preview.get(100, 50)(3), preview.get(100, 150)(3)) shouldBe (255.0, rightAlpha.toDouble)
+  }
+
+  test("A WebP truncated within its header is dropped as undecodable") {
+
+    /**
+     * Setup:
+     *
+     * The first 20 bytes of a WebP, which show its type but not its dimensions.
+     *
+     * Assertions:
+     *
+     * It is dropped with `ImageException`.
+     */
+    val upload =
+      testApp.service.intake.fileToAsset("truncated.webp", testApp.service.staging.stage(webpBytes(rightAlpha = 255).take(20)))
+
+    dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.failure shouldBe a[
+      ImageException]
+  }
+
+  test("Importing a raw file stores it unchanged with its Camera picture, and finds the Faces in that picture") {
+
+    /**
+     * Setup:
+     *
+     * An imported Nikon raw file that contains a thumbnail and a larger photo of a man.
+     *
+     * Assertions:
+     *
+     * The original is stored byte for byte, and the asset is still known to be raw. The larger photo is stored as the asset's
+     * Camera picture, a JPEG. The asset has the dimensions of that photo, a Preview and the man's Face.
+     *
+     * Edge cases:
+     *
+     * A raw file that contains only the thumbnail is dropped with `NoCameraPictureException`, and so is a CR3 that is cut off
+     * inside its photo.
+     */
+    def run(content: Array[Byte]) =
+      val upload = testApp.service.intake.fileToAsset("photo.nef", testApp.service.staging.stage(content))
+      runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))
+
+    val thumbnail = TestRawFiles.jpeg(160, 120)
+    val content = TestRawFiles.raw(RawFormat.Nef, thumbnail, IntegrationTestUtil.getImportAsset("people/smiling-man.jpg").bytes)
+    val asset = testApp.service.asset.getById(imported(run(content)).persistedId)
+
+    testApp.service.asset.readOriginal(asset)(_.readAllBytes()) shouldBe content
+    asset.isRaw shouldBe true
+    val cameraPicture = testApp.service.fileStore.getImage(asset.persistedId, AssetImage.Camera(None))
+    cameraPicture.mimeType shouldBe "image/jpeg"
+    cameraPicture.data shouldBe RawFile.cameraPicture(content)
+    (asset.width, asset.height, asset.durationMs) shouldBe (1400, 932, None)
+    IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data).empty shouldBe false
+    testApp.service.person.getAllAssetFaces(asset.persistedId) should have size 1
+
+    val cutOff = TestRawFiles.raw(RawFormat.Cr3, TestRawFiles.jpeg(1400, 900)).dropRight(100)
+    for (unusable <- List(TestRawFiles.raw(RawFormat.Nef, thumbnail), cutOff))
+      dropped(run(unusable)).cause.failure shouldBe a[NoCameraPictureException]
+  }
+
+  test("Importing a raw file records the size of its raw image if the file provides it") {
+
+    /**
+     * Setup:
+     *
+     * Six raw files, five of which provide the size of their raw image, each as its format does: a Nikon file shot in portrait
+     * and a Sony file with a default crop, beside the sensor data; a Panasonic file and a CR3, as borders on the sensor; and a
+     * Fujifilm file, in a directory of its own. The sixth, another Nikon file, provides none.
+     *
+     * Assertions:
+     *
+     * Each of the five assets has that size, without the unused edges of the sensor where the file tells them apart, and turned
+     * upright. The sixth file is imported without one.
+     */
+    val fujiDirectory = ByteBuffer.allocate(28).putInt(2)
+    for ((tag, height, width) <- List((0x100, 4182, 6384), (0x111, 4160, 6240)))
+      fujiDirectory.putShort(tag.toShort).putShort(4).putShort(height.toShort).putShort(width.toShort)
+    val fujiHeader = ByteBuffer.allocate(148).put("FUJIFILMCCD-RAW 0201".getBytes).putInt(92, 148)
+
+    val canonSensor =
+      TestRawFiles.tiff(Directory(TAG_SENSOR_INFO_ARRAY -> Longs(34, 6288, 4056, 1, 1, 276, 48, 6275, 4047)))
+
+    val picture = Seq(TestRawFiles.jpeg(1400, 900))
+    val files = List(
+      ("portrait.nef", Some((4032, 6032))) -> TestRawFiles.tiff(
+        Directory(
+          TAG_MAKE -> "NIKON CORPORATION",
+          TAG_ORIENTATION -> 6,
+          TAG_SUB_IFD_OFFSET -> List(
+            Directory(TAG_IMAGE_WIDTH -> 6032, TAG_IMAGE_HEIGHT -> 4032, TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY))
+        ),
+        picture
+      ),
+      ("cropped.arw", Some((6000, 4000))) -> TestRawFiles.tiff(
+        Directory(
+          TAG_MAKE -> "SONY",
+          TAG_SUB_IFD_OFFSET -> List(
+            Directory(
+              TAG_IMAGE_WIDTH -> 6048,
+              TAG_IMAGE_HEIGHT -> 4024,
+              TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY,
+              0xc620 -> Longs(6000, 4000)))
+        ),
+        picture
+      ),
+      ("borders.rw2", Some((5184, 3888))) -> TestRawFiles.tiff(
+        Directory(
+          TagSensorTopBorder -> 8,
+          TagSensorLeftBorder -> 12,
+          TagSensorBottomBorder -> 3896,
+          TagSensorRightBorder -> 5196),
+        picture,
+        TestRawFiles.RW2_HEADER),
+      ("canon.cr3", Some((6000, 4000))) -> TestRawFiles.cr3(Seq(TestRawFiles.box("CMT3", canonSensor)), picture*),
+      ("fuji.raf", Some((6240, 4160))) -> (fujiHeader.array ++ fujiDirectory.array ++ picture.head),
+      ("no-size.nef", None) -> TestRawFiles.raw(RawFormat.Nef, picture.head)
+    )
+
+    for (((name, size), content) <- files) withClue(s"$name: ") {
+      val asset = testContext.addFile(name, content)
+      testApp.service.asset.getById(asset.persistedId).uprightRawSize shouldBe size
+    }
   }
 
   /** The element as a pending file of the Import, which it carries as its origin */

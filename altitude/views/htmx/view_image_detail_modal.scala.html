@@ -14,7 +14,7 @@
 <button type="button" data-app-detail-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
 }
 
-@defining(Urls.Content.original(asset)) { imgUrl =>
+@defining(Urls.Content.shown(asset)) { imgUrl =>
 <div id="imageDetailView"
      data-app-fragment="image-detail"
      data-app-image-detail-url="@{imgUrl}"

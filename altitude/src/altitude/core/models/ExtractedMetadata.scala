@@ -28,6 +28,10 @@ object ExtractedMetadata:
         )
     )
 
+  private val RAW_IMAGE = "Raw Image"
+  private val WIDTH = "Width"
+  private val HEIGHT = "Height"
+
   given Conversion[ujson.Value, ExtractedMetadata] = json => JsonCodec.read[ExtractedMetadata](json)
 
 case class ExtractedMetadata(var data: ExtractedMetadata.MetadataType = Map[String, ExtractedMetadata.FieldValuesType]())
@@ -50,3 +54,14 @@ case class ExtractedMetadata(var data: ExtractedMetadata.MetadataType = Map[Stri
 
   def getFieldValues(directoryName: String): ExtractedMetadata.FieldValuesType =
     data.getOrElse(directoryName, Map())
+
+  def rawSize: Option[(Int, Int)] =
+    val fields = getFieldValues(ExtractedMetadata.RAW_IMAGE)
+    for
+      width <- fields.get(ExtractedMetadata.WIDTH).flatMap(_.toIntOption)
+      height <- fields.get(ExtractedMetadata.HEIGHT).flatMap(_.toIntOption)
+    yield (width, height)
+
+  def addRawSize(width: Int, height: Int): Unit =
+    addValue(ExtractedMetadata.RAW_IMAGE, ExtractedMetadata.WIDTH, width.toString)
+    addValue(ExtractedMetadata.RAW_IMAGE, ExtractedMetadata.HEIGHT, height.toString)

@@ -1,6 +1,8 @@
 package altitude.core.integration
 
+import altitude.test.Archives.unpacked
 import altitude.test.LoggedLine
+import altitude.test.TestRawFiles
 import altitude.test.TestResources
 import ch.qos.logback.classic.Level
 import com.drew.imaging.ImageMetadataReader
@@ -25,6 +27,7 @@ import altitude.core.Altitude
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.models.*
+import altitude.core.routes.ArchiveFormat
 import altitude.core.service.ExportService.EditedFile
 import altitude.core.util.ImageUtil
 import altitude.core.util.SearchQuery
@@ -32,7 +35,7 @@ import altitude.core.util.SearchQuery
 @DoNotDiscover class ExportServiceTests(override val testApp: Altitude)
   extends IntegrationTestCore
   with ExternalDirectories
-  with EditedAssets {
+  with ExportedArchives {
 
   private def exports = testApp.service.exports
 
@@ -281,6 +284,81 @@ import altitude.core.util.SearchQuery
       edit(asset, EditRecipe.Identity, base = 1)
       exports.editedFile(asset.persistedId) shouldBe EditedFile.NotEdited
     }
+  }
+
+  private val leftHalf = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)))
+
+  /** An RW2 with metadata of its own, a thumbnail and a photo stored `width` × 900 */
+  private def rawFile(width: Int): Array[Byte] = TestRawFiles.tiff(
+    TestRawFiles.DETAILS,
+    List(TestRawFiles.jpeg(160, 120), TestRawFiles.jpeg(width, 900)),
+    TestRawFiles.RW2_HEADER)
+
+  test("An edited raw file exports as an upright JPEG with its details, and an unedited one as the raw file itself") {
+
+    /**
+     * Setup:
+     *
+     * Two imported raw files with the same name, each with a camera, a capture date, a GPS position and a quarter turn. The photo
+     * inside the first is stored 1400 × 900, and an Edit of it keeps the left half.
+     *
+     * Assertions:
+     *
+     * The first is in the archive as an upright JPEG of 450 × 1400 named ".jpg", with the camera, the date and the position. The
+     * second is there byte for byte, under its own name.
+     *
+     * Edge cases:
+     *
+     * While the Camera picture of the first is missing, the raw file is exported in its place, without the Edit.
+     */
+    val (first, second) = (rawFile(1400), rawFile(1500))
+    val edited = testContext.addFile("photo.rw2", first)
+    val unedited = testContext.addFile("photo.rw2", second)
+    edit(edited, leftHalf)
+    def exported: List[(String, Seq[Byte])] =
+      unpacked(ArchiveFormat.Zip, Export(contentsOf(edited, unedited), ArchiveFormat.Zip).written)
+
+    val List((jpegName, jpeg), (rawName, raw)) = exported: @unchecked
+    (jpegName, rawName) shouldBe ("root/photo.jpg", "root/photo.rw2")
+    raw == second.toSeq shouldBe true
+    val data = jpeg.toArray
+    URLConnection.guessContentTypeFromStream(new ByteArrayInputStream(data)) shouldBe "image/jpeg"
+    val image = ImageUtil.decodeUnchanged(data)
+    (image.width, image.height) shouldBe (450, 1400)
+    image.release()
+    ImageUtil.exifOrientation(data) shouldBe 1
+    takenOf(data) shouldBe (Some("NIKON Df"), Some("2017:05:07 14:31:00"), Some(new GeoLocation(-34.5, -58.5)))
+
+    testApp.service.fileStore.deleteImage(edited.persistedId, AssetImage.Camera(contentKey = None))
+    exports.editedFile(edited.persistedId) shouldBe EditedFile.Unrenderable
+    exported.head == ("root/photo.rw2", first.toSeq) shouldBe true
+  }
+
+  test("An edited raw file can be exported while its drive is away, and an unedited one cannot") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with two raw files, one of which has a rendered Edit. The directory is then moved away, and a scan finds
+     * it missing.
+     *
+     * Assertions:
+     *
+     * Only the unedited raw file counts as unreadable. The edited one is rendered from its Camera picture.
+     */
+    val dir = directory()
+    for ((name, width) <- List("edited.rw2" -> 1400, "plain.rw2" -> 1500)) Files.write(dir.resolve(name), rawFile(width))
+    val archive = external(dir)
+    scanTwice(archive)
+    val List(edited, plain) = List("edited.rw2", "plain.rw2").map(assetAt(archive, _)): @unchecked
+    edit(edited, leftHalf)
+    testApp.service.editRender.render(edited.persistedId): Unit
+
+    Files.move(dir, dir.resolveSibling(s"${dir.getFileName}-unmounted"))
+    scanAndSettle(archive)
+
+    contentsOf(edited, plain).map(_.isUnreadable) shouldBe List(false, true)
+    exports.editedFile(edited.persistedId) shouldBe a[EditedFile.Rendered]
   }
 
   test("An Edit that cannot be applied says so, and an original that cannot be read is a failure") {

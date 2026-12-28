@@ -139,8 +139,8 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original, an unedited Preview, the Preview of a content, and the edited images of two revisions, and
-     * another asset with a Preview.
+     * An asset with an original, an unedited Preview and Camera picture, another pair named by a content key, the edited images
+     * of two revisions, and another asset with a Preview.
      *
      * Assertions:
      *
@@ -152,10 +152,10 @@ trait FileStoreCases extends IntegrationTestCore {
      * An asset that the store has nothing of has no names, and can be purged.
      */
     val List(id, other) = List.fill(2)(BaseDao.genId): @unchecked
-    val previews = List(None, Some("0123456789abcdef")).map(AssetImage.Preview(_))
-    val images = previews ++ List(1, 12).flatMap(AssetImage.editedAt)
+    val unedited = List(None, Some("0123456789abcdef")).flatMap(AssetImage.uneditedAt)
+    val images = unedited ++ List(1, 12).flatMap(AssetImage.editedAt)
     def read(image: AssetImage): Seq[Byte] = store.getImage(id, image).data.toSeq
-    def names: Set[String] = Set("preview", "display").flatMap(store.namesOf(id, _))
+    def names: Set[String] = Set("preview", "camera", "display").flatMap(store.namesOf(id, _))
     names shouldBe empty
     store.purgeAssetById(id)
 
@@ -166,13 +166,14 @@ trait FileStoreCases extends IntegrationTestCore {
     images.map(read) shouldBe images.indices.map(n => Seq[Byte](n.toByte, 2, 3))
     store.namesOf(id, "preview").toSet shouldBe
       Set(s"$id.webp", s"$id-c0123456789abcdef.webp", s"$id-r1.webp", s"$id-r12.webp")
+    store.namesOf(id, "camera").toSet shouldBe Set(s"$id.jpg", s"$id-c0123456789abcdef.jpg")
     store.namesOf(id, "display").toSet shouldBe Set(s"$id-r1.webp", s"$id-r12.webp")
 
     store.addImage(id, images.head, Array[Byte](7))
     read(images.head) shouldBe Seq[Byte](7)
     for (_ <- 1 to 2) store.deleteImage(id, images.last)
     intercept[NotFoundException](read(images.last))
-    names should have size 4
+    names should have size 6
 
     store.purgeAssetById(id)
     names shouldBe empty

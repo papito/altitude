@@ -4,6 +4,7 @@ import java.sql.SQLException
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
 
+import altitude.core.AnimatedWebpException
 import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.ExternalFolderClosedException
@@ -12,6 +13,7 @@ import altitude.core.ImageException
 import altitude.core.ImportDestinationException
 import altitude.core.ImportDestinationException.Why
 import altitude.core.ImporterUnavailableException
+import altitude.core.NoCameraPictureException
 import altitude.core.QueryTimeoutException
 import altitude.core.QueueRefusedException
 import altitude.core.SamePersonDetectedTwiceException
@@ -42,6 +44,8 @@ object DropCause:
   val DUPLICATE = "Duplicate asset"
   val UNSUPPORTED = "Unsupported media type"
   val UNDECODABLE_IMAGE = "Cannot decode image"
+  val ANIMATED_WEBP = "Animated WebP is not supported"
+  val NO_CAMERA_PICTURE = "No usable picture in the raw file"
   val UNDECODABLE_VIDEO = "Cannot decode video"
   val STORAGE = "Storage error"
   val QUEUE_UNAVAILABLE = "Import queue unavailable"
@@ -55,6 +59,8 @@ object DropCause:
       case _: DuplicateException => expected(Kind.Duplicate, DUPLICATE)
       case _: UnsupportedMediaTypeException => expected(Kind.Unsupported, UNSUPPORTED)
       case _: ImageException => expected(Kind.Undecodable, UNDECODABLE_IMAGE)
+      case _: AnimatedWebpException => expected(Kind.Undecodable, ANIMATED_WEBP)
+      case _: NoCameraPictureException => expected(Kind.Undecodable, NO_CAMERA_PICTURE)
       case _: VideoException => expected(Kind.Undecodable, UNDECODABLE_VIDEO)
       case _: SamePersonDetectedTwiceException => expected(Kind.FaultOfFile, Const.Msg.Err.SAME_PERSON_DETECTED_TWICE)
       case _: ImporterUnavailableException | _: ExternalFolderClosedException | _: FileChangedException =>

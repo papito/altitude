@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 import altitude.core.UnreadableFileException
+import altitude.core.util.RawFile
 
 case class AssetWithData(
     asset: Asset,
@@ -15,8 +16,10 @@ case class AssetWithData(
   def external: Option[ImportOrigin.Source.External] = refresh.map(_.file).orElse(origin.flatMap(_.external))
 
   def bytes: Array[Byte] =
-    try Files.readAllBytes(path)
-    catch case failure: IOException => throw UnreadableFileException(failure)
+    val content =
+      try Files.readAllBytes(path)
+      catch case failure: IOException => throw UnreadableFileException(failure)
+    if asset.isRaw then RawFile.cameraPicture(content) else content
 
   def ownFile: Option[Path] = Option.when(external.isEmpty)(path)
 

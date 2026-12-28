@@ -55,7 +55,7 @@ trait FileStoreService:
     outsideTransaction(storeImage(nameOf(image.kind, assetId, image.suffix), data))
 
   final def getImage(assetId: String, image: AssetImage): MimedPreviewData =
-    MimedPreviewData(assetId = assetId, data = read(nameOf(image.kind, assetId, image.suffix)))
+    MimedPreviewData(assetId, image.mimeType, read(nameOf(image.kind, assetId, image.suffix)))
 
   final def deleteImage(assetId: String, image: AssetImage): Unit =
     outsideTransaction(delete(nameOf(image.kind, assetId, image.suffix)))
@@ -64,7 +64,7 @@ trait FileStoreService:
 
   final def purgeAssetById(id: String): Unit =
     outsideTransaction {
-      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.DISPLAY)) {
+      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.CAMERA, C.DataStore.DISPLAY)) {
         kind => deleteEach(namesOf(id, kind))(name => delete(nameOf(kind, id, name.stripPrefix(id))))
       }
     }

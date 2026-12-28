@@ -51,8 +51,10 @@ Import records:
 
 Content:
 
-- **Build the URL of an asset's original or Preview with `Urls.Content.original` and `preview`**, and in the client with
-  `common/content-urls.js`, handing on the content key that the server gives (**Serving**).
+- **Build the URL of an asset's original or Preview with `Urls.Content.original` and `preview`**, and that of the image
+  or Video shown in full with `shown`, as no browser can draw a Raw original. The server gives that URL to the client,
+  which builds a Preview's itself with `common/content-urls.js`, handing on the content key that it is given
+  (**Serving**).
 - **Send stored content through `ContentViewController.withContentHeaders`.** An original is a user's upload served on
   the app's origin with its cookie; `nosniff` and the sandbox keep it from acting as the user. `immutable` is only for a
   URL whose bytes never change.
@@ -76,7 +78,7 @@ rests on:
 | `DetectFacesFlow` | Needs the type and the length: a Video's frames are sampled by the length, and an animated image, which has one, is not searched for Faces |
 | `MeasureImageFlow` | Needs the detections: it scores the image by them and gives each its Face sharpness. The completion stores what it measured |
 | `RecognizeFacesFlow` | Needs the row, and the detections with their sharpness, as a Face is stored in one insert |
-| `AddPreviewFlow` | The last stage that reads the file |
+| `AddPreviewFlow` | The last stage that reads the file. It also stores a raw asset's Camera picture |
 | `FileStoreFlow` | The store renames or uploads the staged file, so nothing is at `path` from here on |
 | `MarkAsCompleteFlow` | The last stage that writes the asset: a search finds it from this commit on |
 | `DiscardDroppedFlow` | After every stage that can drop |
@@ -90,7 +92,8 @@ rests on:
 ### Whose the file is
 
 An element carries its file's path, never its bytes: a Video would fill the heap. `AssetWithData.bytes` is for images
-alone.
+alone. For a raw asset it answers the Camera picture, which each stage takes from the raw file again: a staged copy would
+be one more file to clean up.
 
 - **A staged file** is the app's own copy, in `data/staging`, of an upload or of a Watch folder's file. One import
   consumes it: the store takes it, or it is deleted with the drop or as the queue refuses it.
@@ -98,7 +101,9 @@ alone.
   `InvalidAsset.stagedFile` are none for one. Behind them, `StagingService.holds` keeps the store and the discard from
   touching any path outside staging.
 - A file's type is told by its content alone (`MetadataExtractionService.detectAssetType`). A name as a hint would give
-  a file of an External folder another type than an upload of the same bytes.
+  a file of an External folder another type than an upload of the same bytes. `RawFile.detect` comes before Tika, which
+  takes some raw files for TIFFs: their thumbnails would be imported as the photos. A raw file in a format that
+  `RawFormat` does not have is unsupported, and so is a Canon raw movie.
 
 ### The queues
 
@@ -164,10 +169,10 @@ An External asset whose file was rewritten goes through the stages that read the
 (`RefreshPipelineService`). What it replaces and what it keeps of the asset is **A file that was rewritten**
 (`docs/external-folders.md`).
 
-- **No stage before the completion may write anything of the asset** but the Preview of the new content, beside the one it
-  has. A drop has only that to undo, and no stage that undoes an import is in this flow: the asset is live, with what its
-  users gave it.
-- `ExternalAssetService.completeRefresh` writes all rows in one transaction, whose commit makes that Preview the asset's
+- **No stage before the completion may write anything of the asset** but the Preview and the Camera picture of the new
+  content, beside those it has. A drop has only these to undo, and no stage that undoes an import is in this flow: the
+  asset is live, with what its users gave it.
+- `ExternalAssetService.completeRefresh` writes all rows in one transaction, whose commit makes these images the asset's
   (**Versions of an image**).
 - A refresh is no file of an Import. `AssetWithData.refresh` says that the element is one.
 - Every element has to reach `SettleRefreshFlow`, a dropped one too: a stage that took one out of the stream would keep
@@ -264,16 +269,17 @@ the extractor holds as a date needs that too.
 
 ## Serving
 
-One route serves every asset's original and Preview, the Display image and the Faces' crops (`ContentViewController`). An
-original is streamed by `RangeStreaming`, never read into the heap. An Export's downloads have routes of their own
-(`ExportController`).
+One route serves every asset's original and Preview, a raw asset's Camera picture, the Display image and the Faces' crops
+(`ContentViewController`). An original is streamed by `RangeStreaming`, never read into the heap. A Camera picture has
+the original's access check and is otherwise served like an unedited Preview. An Export's downloads have routes of their
+own (`ExportController`).
 
 | What | `Cache-Control` |
 |---|---|
-| A Preview, a Face's crop, an original in the store, an edited image under its current `v` | `private`, a year, `immutable` |
+| A Preview, a Camera picture, a Face's crop, an original in the store, an edited image under its current `v` | `private`, a year, `immutable` |
 | An edited image under an earlier `v` | `no-store`, a redirect to the current (**Edited images and caching**, `docs/image-edits.md`) |
 | An External asset's original, whatever its key | `private, no-cache`, with an `ETag`: the file may be rewritten at any time |
-| An External asset's Preview under the key of its content | as the first row |
+| An External asset's Preview or Camera picture under the key of its content | as the first row |
 | The same under any other key | `no-store`: no cache may keep it under the key of another content |
 | A refusal of the route: a 400, a 404 or a 503 | `no-store`: a shared cache may keep a 404 that does not forbid it |
 
@@ -285,12 +291,12 @@ the `Content-Length`. Where no byte has been sent yet, Undertow changes that hea
 the browser would keep half a photo for good. So `RangeStreaming` has the headers sent as a read fails. A new body that
 is read while it is sent needs the same.
 
-**The content key.** An External asset's content changes under its one ID, so the URLs of its original and its unedited
-Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
+**The content key.** An External asset's content changes under its one ID, so the URLs of its original, its Camera
+picture and its unedited Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
 
-- Whatever shows External assets hands the key on. An External Preview asked for with no key is cached for good, and goes
-  on showing the old content after a refresh. Curation builds URLs without one, which is safe only because it shows no
-  External asset.
+- Whatever shows External assets hands the key on. An External Preview or Camera picture asked for with no key is cached
+  for good, and goes on showing the old content after a refresh. Curation builds the URLs of its Previews without one,
+  which is safe only because it shows no External asset.
 - The `ETag` is the checksum of what the file holds as the scans have read it (`ExternalFolderService.contentOf`), not
   the asset's, which is of the old content until the refresh. A file touched since the last scan has none and is sent
   whole, so a player never joins parts of two contents.
@@ -298,8 +304,9 @@ Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
 ### Versions of an image
 
 An image that changes under its asset's ID has a name for each version (`AssetImage`): the edited images by revision,
-the unedited Preview of an External asset by content key. The asset's row says which is current (`edit_rev`,
-`checksum`), so the commit that changes the row is what replaces the image. For a new version, in this order:
+the unedited Preview and the Camera picture of an External asset by content key. The asset's row says which is current
+(`edit_rev`, `checksum`), so the commit that changes the row is what replaces the image. For a new version, in this
+order:
 
 1. **Write it before the transaction** (`FileStoreService.addImage`), beside the current one.
 2. **Commit the row.** Where that fails, the old version is still current. `AssetService.discardImages` deletes the new

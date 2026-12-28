@@ -24,7 +24,6 @@ import { loadMediaChrome } from "../common/vendor-loader.js"
 import {
     isOriginalGone,
     isOutOfReach,
-    originalUrl,
     previewUrl,
 } from "../common/content-urls.js"
 
@@ -450,13 +449,12 @@ export function createSearchDetailCoordinator({
             return
         }
 
-        const contentKey = assetData.contentKey ?? null
         await showMedia({
             openId,
             imgEl,
             videoEl,
             mediaType: assetData.asset_type?.media_type,
-            url: originalUrl(repoId, assetId, contentKey),
+            url: assetData.shownUrl,
             title: assetData.file_name,
             width: assetData.width,
             height: assetData.height,
@@ -464,7 +462,7 @@ export function createSearchDetailCoordinator({
             edit: assetData.edit ?? null,
             editable: assetData.editable === true,
             editRefusal: assetData.editRefusal ?? null,
-            contentKey,
+            contentKey: assetData.contentKey ?? null,
             isOriginalAway: assetData.originalUnavailable === true,
             stack,
             cellEl,

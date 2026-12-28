@@ -10,6 +10,7 @@ import scala.util.control.NonFatal
 
 import altitude.core.{ Const => C }
 import altitude.core.Altitude
+import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.EditRecipe
@@ -73,7 +74,7 @@ class ExportService(val app: Altitude):
             sizeBytes = asset.sizeBytes,
             isEdited = asset.isEdited,
             isExternal = asset.externalFolderId.isDefined,
-            isUnreadable = unreadable.has(asset.assetId, asset.externalFolderId),
+            isUnreadable = unreadable.has(asset.assetId, asset.externalFolderId) && !(asset.isEdited && asset.assetType.isRaw),
             isHidden = !assetIds.contains(asset.assetId)
           )
       }
@@ -96,12 +97,13 @@ class ExportService(val app: Altitude):
       case Some(recipe) =>
         renderSlots.acquire()
         try
-          app.service.asset.bytesOfItsOriginal(asset) match
+          app.service.asset.bytesToEdit(asset) match
             case None => unrenderable("its original may have changed")
             case Some(original) =>
               Try(rendered(asset, original, recipe))
                 .fold(ex => unrenderable("its original cannot be rendered", Some(ex)), identity)
         catch
+          case _: IllegalOperationException if asset.isRaw => unrenderable("its Camera picture is missing")
           // Decoding a huge original can throw an OutOfMemoryError, which would end the whole export
           case fatal: Throwable if !NonFatal(fatal) =>
             if fatal.isInstanceOf[InterruptedException] then Thread.currentThread.interrupt()
@@ -113,7 +115,7 @@ class ExportService(val app: Altitude):
     val image = EditRenderer.render(original, recipe, longEdge = None)
     try
       ImageUtil.dropOpaqueAlpha(image)
-      val isJpeg = asset.assetType.mime == JPEG && image.channels == 3
+      val isJpeg = (asset.isRaw || asset.assetType.mime == JPEG) && image.channels == 3
       val encoded = if isJpeg then ImageUtil.encodeJpeg(image, C.Edit.EXPORT_JPEG_QUALITY) else ImageUtil.encodePng(image)
       val data = ExifCopy
         .withExif(encoded, original, image.width, image.height)
@@ -123,6 +125,6 @@ class ExportService(val app: Altitude):
             encoded
           ,
           identity)
-      if isJpeg then EditedFile.Rendered(data, JPEG, newExtension = None)
+      if isJpeg then EditedFile.Rendered(data, JPEG, Option.when(asset.isRaw)("jpg"))
       else EditedFile.Rendered(data, PNG, Option.when(asset.assetType.mime != PNG)("png"))
     finally image.release()

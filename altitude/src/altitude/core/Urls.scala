@@ -70,6 +70,10 @@ object Urls:
 
     def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset)
 
+    def camera(asset: Asset): String = keyed(Const.DataStore.CAMERA, asset)
+
+    def shown(asset: Asset): String = if asset.isRaw then camera(asset) else original(asset)
+
     private def keyed(dataType: String, asset: Asset): String =
       withQuery(item(dataType, asset.persistedId), asset.contentKey.map("c" -> _).toList*)
 

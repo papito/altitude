@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import altitude.test.TestContext
+import altitude.test.TestRawFiles
 import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import org.apache.pekko.stream.scaladsl.Source
@@ -26,6 +27,7 @@ import altitude.core.models.Asset
 import altitude.core.models.DetectedFaces
 import altitude.core.models.Face
 import altitude.core.models.Person
+import altitude.core.models.RawFormat
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
@@ -46,22 +48,26 @@ import altitude.core.util.Query
   /** Has the database refuse to change the Person's cover, as a failing statement would, until the returned cleanup runs */
   private def refuseMovingCover(personId: String): () => Unit = refuse("UPDATE OF cover_face_id", "person", personId)
 
-  test("Purging assets deletes their database rows, Previews and original files") {
+  test("Purging assets deletes their database rows, Previews, Camera pictures and original files") {
 
     /**
      * Setup:
      *
-     * Five assets over random images, three of them recycled and marked for purging; those three run through the purge pipeline.
+     * Five assets over random images and one over a raw file. Three of the five and the raw one are recycled and marked for
+     * purging; those four run through the purge pipeline.
      *
      * Assertions:
      *
-     * Each purged asset is gone from the database, and its preview and file are gone from the file store.
+     * Each purged asset is gone from the database, and its Preview and file are gone from the file store, as is the Camera
+     * picture of the raw one.
      */
     val totalAssets = 5
     val assets = List.fill(totalAssets)(testContext.persistAsset())
 
     val recycleCount = 3
-    val recycledAssets = assets.take(recycleCount)
+    val rawAsset = testContext.addFile("photo.nef", TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
+    testContext.storedImages(rawAsset.persistedId) shouldBe Set("preview.webp", "camera.jpg")
+    val recycledAssets = rawAsset :: assets.take(recycleCount)
     markForPurging(recycledAssets*)
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))

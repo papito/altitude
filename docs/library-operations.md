@@ -64,8 +64,8 @@ is recycled, else Triage if it is triaged, else sorted.
 - The buckets are spelled twice, in `StatsService.dimensionsOf` and in `StatDao.reconcile`, which repairs the stats at
   startup. Change both, and `StatDao.breakdown` where it changes which assets count. A repair, logged at WARN, means that
   some operation did not count what it did.
-- The bytes are those of the originals, an External asset's included, which the store does not hold. Previews and edited
-  images count nowhere. So the stats do not say how much of the disk the app fills.
+- The bytes are those of the originals, an External asset's included, which the store does not hold. Previews, Camera
+  pictures and edited images count nowhere. So the stats do not say how much of the disk the app fills.
 - A change below zero, or of a counter with no row, is a `ConstraintException` that fails the whole operation. A new
   counter needs its row in `RepositoryService.addRepository`.
 - `StatsService.getBreakdown` reads every asset at each call, so a page asks for it apart from its own render.

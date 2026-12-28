@@ -149,6 +149,7 @@ object Api:
       val EXTERNAL = "external"
       val CONTENT_KEY = "contentKey"
       val ORIGINAL_UNAVAILABLE = "originalUnavailable"
+      val SHOWN_URL = "shownUrl"
 
     object Stack:
       val STACK = "stack"
