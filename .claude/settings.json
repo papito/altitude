@@ -1,6 +1,6 @@
 {
   "permissions": {
-    "deny": ["Read(/docs/READINESS.md)"]
+    "deny": ["Read(/docs/READINESS.md)", "Read(/docs/guide.draft.md)"]
   },
   "hooks": {
     "PreToolUse": [

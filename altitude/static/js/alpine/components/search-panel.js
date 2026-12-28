@@ -1,12 +1,19 @@
+import { focusBack, isLastPressByPointer } from "../../common/focus.js"
+import { dropRepeat } from "../../common/held-key.js"
 import { Const } from "../../constants.js"
+import { leaveSelection } from "../../search-results/leave-selection.js"
 import {
+    openSearchPanel,
     searchByFilters,
     searchOfForm,
     showFormFilterCount,
 } from "../../search-results/search-panel.js"
 import { idsOf } from "../../stores/search-params.js"
+import { carriedBy } from "./filter-combobox.js"
 
 const { all, any } = Const.search.peopleMatch
+
+const CHIP_REMOVE = `[${Const.attributes.chipRemove}]`
 
 export function searchPanel() {
     // In a call from a nested component, Alpine's `$root` is that component's
@@ -17,6 +24,8 @@ export function searchPanel() {
         matchesAll: true,
         view: null,
         triaged: null,
+        fieldValuesStatus: "",
+        dropRepeat,
 
         init() {
             formEl = this.$el
@@ -51,13 +60,44 @@ export function searchPanel() {
             }
         },
 
+        onFieldValueClick(event) {
+            const removeEl = event.target.closest(CHIP_REMOVE)
+            if (!removeEl) {
+                return
+            }
+
+            const chipEl = removeEl.closest(`[${Const.attributes.optionId}]`)
+            const { id, label } = carriedBy(chipEl)
+            const picksEl = formEl.elements.fieldValues
+            const nextEl =
+                chipEl.nextElementSibling ?? chipEl.previousElementSibling
+
+            this.fieldValuesStatus = `${label} removed`
+            if (nextEl) {
+                picksEl.value = idsOf(picksEl.value)
+                    .filter((pick) => pick !== id)
+                    .join(",")
+                chipEl.remove()
+                focusBack(
+                    nextEl.querySelector(CHIP_REMOVE),
+                    isLastPressByPointer(),
+                )
+            } else {
+                this.$refs.fieldValues.remove()
+                formEl.elements.describe.focus()
+            }
+            this.countFilters()
+        },
+
         searchOnEnter(event) {
             if (event.shiftKey || event.isComposing) {
                 return
             }
 
             event.preventDefault()
-            formEl.requestSubmit()
+            if (!event.repeat) {
+                formEl.requestSubmit()
+            }
         },
 
         clear() {
@@ -66,6 +106,7 @@ export function searchPanel() {
             describeEl.value = ""
             formEl.elements.q.value = ""
             this.setMatch(true)
+            this.$refs.fieldValues?.remove()
             formEl
                 .querySelectorAll("[x-data]")
                 .forEach((fieldEl) =>
@@ -88,7 +129,10 @@ export function searchPanel() {
                 filters.peopleMatch = null
             }
 
-            searchByFilters(filters)
+            leaveSelection(
+                () => searchByFilters(filters),
+                () => openSearchPanel(filters),
+            )
         },
     }
 }

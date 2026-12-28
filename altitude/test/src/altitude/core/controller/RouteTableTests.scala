@@ -846,8 +846,19 @@ import altitude.core.util.Sha256
     },
     none(GET, "/api/map/r/:repoId/geocode").needs(Permission.Organize),
     // Custom fields
-    none(GET, "/htmx/custom-fields/r/:repoId/tab").needs(Permission.EditMetadata),
-    none(GET, "/api/custom-field/r/:repoId/list").needs(Permission.EditMetadata),
+    none(GET, "/htmx/custom-fields/r/:repoId/tab"),
+    probed(GET, "/api/custom-field/r/:repoId/list") {
+      fx =>
+        val filters = List(
+          "folderId" -> fx.folder,
+          "personId" -> fx.person,
+          "albumId" -> fx.album,
+          "locationId" -> fx.location,
+          "fieldValues" -> s"${fx.customField}:true")
+        filters.map {
+          filter => Probe(200, query = Map(filter), why = "the repository's own fields, counted in a scope that matches nothing")
+        }
+    },
     probed(PUT, "/api/custom-field/r/:repoId/values") {
       fx =>
         def give(fieldId: String, assetId: String) =
@@ -1522,8 +1533,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The routes of `DevApp`, which are the app's and the style guide's, those of `MigrationApp`, every route `Urls` declares,
-     * read off its groups, and a Library in the request's context.
+     * The routes of `DevApp`, which are the app's and the Dev menu's, those of `MigrationApp`, every route `Urls` declares, read
+     * off its groups, and a Library in the request's context.
      *
      * Assertions:
      *

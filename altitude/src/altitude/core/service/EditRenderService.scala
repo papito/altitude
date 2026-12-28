@@ -132,9 +132,7 @@ class EditRenderService(app: Altitude):
     given ExecutionContext = system.executionContext
     queue
       .offer((assetId, context))
-      .recover {
-        case NonFatal(_) => logger.warn(s"The Edit of asset [$assetId] is not rendered until the next start")
-      }
+      .recover { case NonFatal(_) => logger.warn(s"The Edit of asset [$assetId] is not rendered until the next start") }
 
   def requeuePendingRenders(): Unit = app.service.repository.forEachRepository(queuePendingRenders)
 

@@ -4,7 +4,6 @@
 @import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.models.Feature
-@import altitude.core.models.Permission
 @import altitude.core.models.Stats
 @import altitude.core.models.Storage
 @import altitude.core.service.filestore.StorageState
@@ -14,7 +13,7 @@
 @features = @{ App.altitude.settings.library.features }
 
 @hasFieldsTab = @{
-  current != Const.NavEntry.TRASH && RequestContext.holds(Permission.EditMetadata) && App.altitude.service.customField.getAll.nonEmpty
+  current != Const.NavEntry.TRASH && App.altitude.service.customFieldValue.offersFields
 }
 
 @tabs = @{
@@ -141,8 +140,17 @@
       <div id="explorerDivider" class="divider" role="separator" aria-controls="explorer" aria-label="Explorer size" tabindex="0"></div>
       }
 
-      <div id="content"></div>
+      <div id="content" hx-sync="queue last"></div>
     </main>
+
+    <template id="leaveSelectionDialog">
+      <div x-data data-app-fragment="modal" data-app-modal-title="Clear selection">
+        <div class="dialog-body">
+          <p>Clear the selection and continue?</p>
+        </div>
+        @includes.html.dialog_actions() {<button type="button" class="action-button warning" data-app-leave-selection>Clear selection</button>}
+      </div>
+    </template>
 
     <footer id="batchOpRequests" x-data hx-json-enc hx-sync="replace">
       @if(RequestContext.isMember) {

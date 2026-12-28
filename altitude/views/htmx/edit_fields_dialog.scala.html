@@ -69,7 +69,7 @@
 
 @typed(field: CustomField, text: String, placeholder: String, kind: String = "value") = {
 @if(field.fieldType == CustomFieldType.Text) {
-<textarea rows="3" data-app-typed="@kind" aria-label="@{ field.name }" placeholder="@placeholder" maxlength="@{ Api.Constraints.MAX_TEXT_LENGTH }"@if(errors.contains(field.persistedId) && !text.isBlank) { class="error"}>@text</textarea>
+<textarea data-app-typed="@kind" aria-label="@{ field.name }" placeholder="@placeholder" maxlength="@{ Api.Constraints.MAX_TEXT_LENGTH }"@if(errors.contains(field.persistedId) && !text.isBlank) { class="error"}>@text</textarea>
 } else {
 <input type="@if(field.fieldType == CustomFieldType.Date) {date} else {text}"
        data-app-typed="@kind"
@@ -112,7 +112,7 @@
     <span class="field" id="editField-@id">@includes.html.custom_field_dot(it.field.color)<span class="name">@{ it.field.name }</span></span>
     <div class="now">@now(it)</div>
     <select aria-label="Change @{ it.field.name }">
-        <option value="">Leave</option>
+        <option value="">As is</option>
         <option value="@{ Action.Add.apiValue }"@if(row.exists(_.action == Action.Add)) { selected}>@if(it.field.isMultiple) {Add} else {Set}</option>
         @if(it.held.assets > 0 || row.exists(_.action != Action.Add)) {
         @if(it.field.isMultiple) {

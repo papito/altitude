@@ -422,14 +422,20 @@ class SearchResultsController extends BaseController:
       query.folderIds.exists(!folders.isRootFolder(_)),
       scope.personIds.nonEmpty,
       scope.locationIds.nonEmpty)
-    scope.description.isDefined || query.takenRange.isDefined || query.importedRange.isDefined || scope.personIds.size > 1 ||
-    scope.locationIds.size > 1 || scopes.count(identity) > 1
+    scope.description.isDefined || query.fieldValues.nonEmpty || query.takenRange.isDefined || query.importedRange.isDefined ||
+    scope.personIds.size > 1 || scope.locationIds.size > 1 || scopes.count(identity) > 1
 
   private def filtersOf(scope: SearchRequestParser.Scope): SearchFilters =
     SearchFilters(
       description = scope.description,
       text = scope.query.text,
-      names = App.altitude.service.search.filterNames(scope.query.folderIds.headOption, scope.personIds, scope.locationIds),
+      names = App.altitude.service.search.filterNames(
+        scope.query.folderIds.headOption,
+        scope.personIds,
+        scope.locationIds,
+        scope.query.fieldValues,
+        scope.request.albumId),
+      subset = scope.query.subset,
       peopleMatch = scope.query.peopleMatch,
       takenRange = scope.query.takenRange,
       importedRange = scope.query.importedRange

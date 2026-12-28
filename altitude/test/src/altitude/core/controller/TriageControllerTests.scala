@@ -14,6 +14,7 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Permission
@@ -702,8 +703,8 @@ import altitude.core.util.TriageSubset
      *
      * Triage's results hold the row with the summary's host and no Triage-only notice. Triage's results narrowed to the asset by
      * the Person, by the folder or by the No Location, Unknown people or No Date Taken subset, and on the map narrowed by the No
-     * folder subset, by Search text, by a date range or by a map area, hold the row with the Triage-only notice and its link
-     * opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the empty state.
+     * folder subset, by Search text, by a Field value, by a date range or by a map area, hold the row with the Triage-only notice
+     * and its link opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the empty state.
      *
      * Edge cases:
      *
@@ -718,6 +719,7 @@ import altitude.core.util.TriageSubset
         val folder = testApp.service.folder.add("Trips")
         val asset = testContext.insertAsset(testContext.makeAsset(folder = Some(folder), isTriaged = true))
         testContext.addTestFace(person, asset, TestContext.unitVector(1))
+        val printed = testApp.service.customField.add("Printed", CustomFieldType.Boolean).persistedId
 
         // The map keeps its notice whatever it finds, so the narrowings that find nothing here are asked for on the map
         val onTheMap = Map("layout" -> "map")
@@ -729,6 +731,7 @@ import altitude.core.util.TriageSubset
           Map("subset" -> TriageSubset.NoDateTaken.apiValue),
           Map("subset" -> TriageSubset.NoFolder.apiValue) ++ onTheMap,
           Map("q" -> "beach") ++ onTheMap,
+          Map("fieldValues" -> s"$printed:true") ++ onTheMap,
           Map("takenFrom" -> "2999-01-01") ++ onTheMap,
           Map("bbox" -> "0,0,10,10") ++ onTheMap
         )

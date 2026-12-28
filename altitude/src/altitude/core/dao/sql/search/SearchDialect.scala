@@ -16,6 +16,7 @@ import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.SearchDocumentRow
 import altitude.core.util.DescribeRanking
 import altitude.core.util.SearchGrouping
+import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SearchTerm
 import altitude.core.util.SortDirection
@@ -42,6 +43,8 @@ trait SearchDialect:
   def excludes(assetId: Expr[String], relation: String): Expr[Boolean]
 
   def standsForItself(primaryId: Expr[Option[String]], isFound: Expr[Boolean]): Expr[Boolean]
+
+  def readsMatchesOnce(query: SearchQuery): Boolean
 
   def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows
 

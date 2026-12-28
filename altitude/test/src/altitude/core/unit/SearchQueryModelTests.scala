@@ -40,6 +40,7 @@ import altitude.core.util.TriageSubset
     "peopleMatch" -> search.copy(peopleMatch = PeopleMatch.Any),
     "albumIds" -> search.copy(albumIds = Set("album-1")),
     "locationIds" -> search.copy(locationIds = Set("location-1")),
+    "fieldValues" -> search.copy(fieldValues = Map("field-1" -> Set("preset-1"))),
     "takenRange" -> search.copy(takenRange = june),
     "importedRange" -> search.copy(importedRange = june),
     "bbox" -> search.copy(bbox = Some(BoundingBox(48.8, 2.2, 48.9, 2.4))),
@@ -187,7 +188,7 @@ import altitude.core.util.TriageSubset
      * as one that can until it is named among those that cannot, so that no search loses a hidden asset.
      */
     copies.collect { case (field, copy) if copy.canSplitStacks => field }.toSet shouldBe
-      Set("text", "personIds", "peopleMatch", "albumIds", "locationIds", "takenRange", "importedRange")
+      Set("text", "personIds", "peopleMatch", "albumIds", "locationIds", "fieldValues", "takenRange", "importedRange")
     search.copy(params = Map(FieldConst.Asset.IS_RECYCLED -> false, "media_type" -> "video")).canSplitStacks shouldBe true
   }
 

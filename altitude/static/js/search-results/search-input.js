@@ -1,5 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { leaveSelection } from "./leave-selection.js"
 import { runSearch } from "./search.js"
 
 export function bindSearchInput() {
@@ -19,7 +20,14 @@ export function bindSearchInput() {
             return
         }
 
-        searchText(q)
+        leaveSelection(
+            () => searchText(q),
+            () => {
+                if (q === "") {
+                    inputEl.value = searchParams.q ?? ""
+                }
+            },
+        )
     }
 
     formEl.addEventListener("submit", (event) => {

@@ -14,6 +14,9 @@ import altitude.core.util.TriageSubset
 object SearchRequestParser:
 
   val MAX_IDS = 10
+  val MAX_FIELD_VALUES = 50
+
+  private val FIELD_VALUE = "([^:]+):([^:]+)".r
 
   case class Params(
       view: String = Const.Search.View.DEFAULT,
@@ -22,6 +25,7 @@ object SearchRequestParser:
       albumId: Option[String] = None,
       locationId: Option[String] = None,
       peopleMatch: Option[String] = None,
+      fieldValues: Option[String] = None,
       takenFrom: Option[String] = None,
       takenTo: Option[String] = None,
       importedFrom: Option[String] = None,
@@ -55,6 +59,7 @@ object SearchRequestParser:
     Api.Field.Search.ALBUM_ID -> ((search, value) => Right(search.copy(albumId = Some(value)))),
     Api.Field.Search.LOCATION_ID -> ((search, value) => Right(search.copy(locationId = Some(value)))),
     Api.Field.Search.PEOPLE_MATCH -> ((search, value) => Right(search.copy(peopleMatch = Some(value)))),
+    Api.Field.Search.FIELD_VALUES -> ((search, value) => Right(search.copy(fieldValues = Some(value)))),
     Api.Field.Search.TAKEN_FROM -> ((search, value) => Right(search.copy(takenFrom = Some(value)))),
     Api.Field.Search.TAKEN_TO -> ((search, value) => Right(search.copy(takenTo = Some(value)))),
     Api.Field.Search.IMPORTED_FROM -> ((search, value) => Right(search.copy(importedFrom = Some(value)))),
@@ -121,6 +126,11 @@ object SearchRequestParser:
       case Some(None) => return Left(s"Unknown ${Api.Field.Search.PEOPLE_MATCH} value")
       case Some(Some(found)) => found
 
+    val fieldValues = fieldValuesOf(request) match
+      case Left(message) => return Left(message)
+      case Right(values) => values
+    if isTrash && fieldValues.nonEmpty then return Left("Field values do not search the trash")
+
     val takenRange =
       DateRange.parse(Api.Field.Search.TAKEN_FROM, request.takenFrom, Api.Field.Search.TAKEN_TO, request.takenTo) match
         case Left(message) => return Left(message)
@@ -160,6 +170,7 @@ object SearchRequestParser:
           peopleMatch = matched,
           albumIds = request.albumId.toSet,
           locationIds = locationIds.toSet,
+          fieldValues = fieldValues,
           takenRange = takenRange,
           importedRange = importedRange,
           bbox = box,
@@ -184,6 +195,7 @@ object SearchRequestParser:
       personId = None,
       locationId = None,
       peopleMatch = None,
+      fieldValues = None,
       takenFrom = None,
       takenTo = None,
       importedFrom = None,
@@ -194,6 +206,13 @@ object SearchRequestParser:
     val refused = notTaken.productElementNames.zip(notTaken.productIterator).collect { case (name, Some(_)) => name }.toList ++
       layout.filter(_ == Const.Search.Layout.MAP).map(layout => s"${Api.Field.Search.LAYOUT}=$layout")
     Either.cond(refused.isEmpty, description, s"A description takes no ${refused.mkString(", ")}")
+
+  private def fieldValuesOf(request: Params): Either[String, Map[String, Set[String]]] =
+    val pairs = idsOf(request.fieldValues)
+    val picks = pairs.collect { case FIELD_VALUE(fieldId, valueId) => fieldId -> valueId }
+    if picks.size < pairs.size then Left(s"${Api.Field.Search.FIELD_VALUES} must be a list of fieldId:valueId pairs")
+    else if picks.size > MAX_FIELD_VALUES then Left(s"A search names at most $MAX_FIELD_VALUES Field values")
+    else Right(picks.toSet.groupMap(_._1)(_._2))
 
   private[routes] def idsOf(value: Option[String]): List[String] =
     value.toList.flatMap(_.split(",")).filter(_.nonEmpty).distinct

@@ -40,7 +40,7 @@ export class FrontendApp {
                 folders: () => refreshFolderCounts(repoId()),
                 albums: () => refreshAlbumCounts(repoId()),
                 locations: () => refreshLocationCounts(repoId()),
-                fields: () => refreshFieldCounts(repoId()),
+                fields: refreshFieldCounts,
                 triage: reloadTriageSummary,
                 sequences: () =>
                     Alpine.store(Const.state.sequencesToCurate).refresh(),
@@ -81,7 +81,7 @@ export class FrontendApp {
             detailPanel: this.detailPanel,
         })
         this.detailLeave = createDetailLeave({
-            panels: [this.editPanel, this.detailPanel],
+            panels: [this.detailPanel, this.editPanel],
         })
         this.searchDetailCoordinator = createSearchDetailCoordinator({
             context,

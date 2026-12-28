@@ -161,7 +161,8 @@ class FaceDetectionService(app: Altitude):
       // OpenCV's Winograd convolution doubles the memory a net keeps, from about 370 to 780 MB
       net.enableWinograd(false)
       net
-    })
+    }
+  )
 
   private val yuNetLocal: ThreadLocal[FaceDetectorYN] =
     ThreadLocal.withInitial(() => FaceDetectorYN.create(YUNET_MODEL_PATH, "", new Size()))
@@ -223,8 +224,7 @@ class FaceDetectionService(app: Altitude):
       if detectionRect.height < minFaceSize || detectionRect.width < minFaceSize then
         logger.warn(s"Face region too small (${detectionRect.width}x${detectionRect.height} px)")
         None
-      else
-        Option(detection.clone())
+      else Option(detection.clone())
     }).toList
 
     detectionResults.release()

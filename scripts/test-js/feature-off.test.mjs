@@ -71,7 +71,7 @@ test("Clear empties the panel's fields while People is off, which leaves out the
             { dispatchEvent: (event) => cleared.push(event.type) },
         ],
     }
-    const panel = Object.assign(searchPanel(), { $el: formEl })
+    const panel = Object.assign(searchPanel(), { $el: formEl, $refs: {} })
     panel.init()
 
     panel.clear()

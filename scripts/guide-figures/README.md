@@ -35,7 +35,10 @@ A scene is two files in `scenes/`, named after the figure:
   any), `Steps` (what the pointer does, and for how long) and `Checks` (what the app has to do for the figure to be
   true).
 - `<name>.mjs`, the script written from the prose. It exports `proseHash`, `play(stage)`, an optional `hint` and an
-  optional `view`: what the scene's page adds to the Library's URL, such as `?view=triage`.
+  optional `view`: what the scene's page adds to the Library's URL, such as `?view=triage`, and an optional `viewport`: the
+size of the browser window, where 1240 by 900 is not what the figure needs. A scene may also export `setUp(page)`, which
+  prepares the Library and the page before the stage takes the page over and reloads it, and `maxBytes`, where the figure
+  cannot stay within the size limit of `check.mjs`.
 
 Write or change the prose first, then the script; the `design-guide-scene` skill guides an agent through both. The build
 and `make test-js` refuse a script whose prose has changed, and give the `proseHash` to record once the script matches
@@ -61,7 +64,7 @@ a frame", out of the figure: it would show with a gap.
 
 **What `play` works with** is the `Stage` of `stage.mjs`: `page` (Playwright's), `clip` (the part of the page to show,
 set before the first capture), `root`, `pointAt`, `press`, `release`, `moveTo`, `wait` and `capture`. `helpers.mjs` adds
-what scenes share: the part of the page to show, finding what is on it, the gestures and the checks. Read it before you
+what scenes share: the part of the page to show, finding what is on it, the gestures, what a scene sets up and the checks. Read it before you
 write a script, and move into it whatever a second scene needs.
 
 **Have the scene check what it shows**, as `select-drag` checks that the photos the app selected are the ones under the
@@ -81,6 +84,20 @@ rather than mislead, once the app behaves differently.
 
 A template shows a figure by its scene's name: `@includes.html.guide_figure("select-drag")`. The size, the description
 and the hint come from `figures.json`, which the build writes beside the figures.
+
+## Screenshots
+
+A **screenshot** is a still PNG of the app in both themes, with the app's own fonts. Its scene is in `screenshots/`, as prose
+and a script like those above, but it has no hint and its `play` moves no drawn pointer. The `design-screenshot` skill guides an agent through
+both.
+
+```sh
+make screenshots                          # every screenshot
+make screenshots SCENE=library-overview   # one screenshot
+```
+
+The PNGs are committed in `altitude/static/images/screenshots/`, so each one adds to the size of the jar. They show the same
+example Library as the figures.
 
 ## domotion-svg
 

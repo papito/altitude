@@ -318,7 +318,7 @@ import altitude.core.util.TriageSubset
         def tabsIn(view: String): Option[List[String]] = {
           val page =
             requests.get(s"$host${Urls.Page.library(library.persistedId)}?view=$view", cookies = testContext.cookies).text()
-          page should include("""<div id="content">""")
+          page should include("""<div id="content"""")
           val hasExplorer = page.contains("""<div id="explorer">""")
           page.contains("""id="explorerDivider"""") shouldBe hasExplorer
           Option.when(hasExplorer)("""id="([a-z]+)Tab"""".r.findAllMatchIn(page).map(_.group(1)).toList)

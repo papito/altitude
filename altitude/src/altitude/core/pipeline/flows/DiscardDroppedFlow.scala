@@ -29,8 +29,7 @@ object DiscardDroppedFlow:
               invalid.stagedFile.foreach(app.service.staging.discard)
               val hasFailedUpload = invalid.cause.failure.isInstanceOf[ObjectStoreException]
               app.service.purge.discardImport(invalid.payload, mayStillArrive = hasFailedUpload)
-            catch
-              case NonFatal(e) => logger.error(s"Discarding the dropped import of ${invalid.payload.fileName} failed", e)
+            catch case NonFatal(e) => logger.error(s"Discarding the dropped import of ${invalid.payload.fileName} failed", e)
           }
           dropped
         }

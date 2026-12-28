@@ -117,8 +117,13 @@ class SearchService(val app: Altitude):
 
   def withResolvedScope(query: SearchQuery): SearchQuery =
     txManager.asReadOnly {
-      withResolvedText(withResolvedFolderScope(query)).copy(plotsLocations = app.settings.library.has(Feature.Locations))
+      withResolvedPicks(withResolvedText(withResolvedFolderScope(query)))
+        .copy(plotsLocations = app.settings.library.has(Feature.Locations))
     }
+
+  private def withResolvedPicks(query: SearchQuery): SearchQuery =
+    val picked = app.service.customFieldValue.getPicked(query.fieldValues).groupMap(_.field.persistedId)(_.valueId)
+    query.copy(fieldValues = query.fieldValues.map((fieldId, _) => fieldId -> picked.getOrElse(fieldId, Nil).toSet))
 
   private def withResolvedText(query: SearchQuery): SearchQuery =
     query.textExpression.fold(query)(expression => query.withResolvedText(resolveText(expression, query.textProbeLimit)))
@@ -180,7 +185,12 @@ class SearchService(val app: Altitude):
       offered(names, typed)(person => List(person.name))().map(person => listed(person.id))
     }
 
-  def filterNames(folderId: Option[String], personIds: List[String], locationIds: List[String]): SearchFilterNames =
+  def filterNames(
+      folderId: Option[String],
+      personIds: List[String],
+      locationIds: List[String],
+      fieldValues: Map[String, Set[String]] = Map.empty,
+      albumId: Option[String] = None): SearchFilterNames =
     txManager.asReadOnly {
       val folders = app.service.folder
       val folderPath = folderId.filterNot(folders.isRootFolder).map(folders.getPath).filter(_.lastOption.exists(!_.isRecycled))
@@ -191,11 +201,14 @@ class SearchService(val app: Altitude):
       val found = SearchFilterNames(
         folder = folderPath.map(path => NamedPath(path.last.persistedId, path.map(_.name), path.last.externalFolderId)),
         people = personIds.flatMap(people.get),
-        locations = locationIds.flatMap(locations.get).map(_.namedPath)
+        locations = locationIds.flatMap(locations.get).map(_.namedPath),
+        fieldValues = app.service.customFieldValue.getPicked(fieldValues),
+        album = app.service.album.getAlbumsByIds(albumId.toSet).headOption
       )
       logger.debug(
         s"Search filters named: ${found.folder.size} of ${folderId.size} folders, ${found.people.size} of " +
-          s"${personIds.size} people and ${found.locations.size} of ${locationIds.size} Locations")
+          s"${personIds.size} people, ${found.locations.size} of ${locationIds.size} Locations, ${found.fieldValues.size} of " +
+          s"${fieldValues.values.map(_.size).sum} Field values and ${found.album.size} of ${albumId.size} albums")
       found
     }
 
@@ -515,6 +528,13 @@ class SearchService(val app: Altitude):
     }
     logger.trace(s"Read the IDs of ${ids.size} matching assets in ${System.currentTimeMillis - started}ms")
     ids
+
+  def foreachInMask(query: SearchQuery)(f: (String, Option[String]) => Unit): Unit =
+    val started = System.currentTimeMillis
+    txManager.asReadOnly {
+      searchDao.foreachInMask(query)(f)
+    }
+    logger.trace(s"Read the mask of a search in ${System.currentTimeMillis - started}ms")
 
   def mapCells(query: SearchQuery, bbox: BoundingBox, zoom: Int): MapCells =
     val started = System.currentTimeMillis

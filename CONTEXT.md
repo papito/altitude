@@ -440,16 +440,17 @@ its folder. An External asset is never moved, and nothing is moved into an
 External folder.
 _Avoid_: Move for an add to an album or a Location; File, Transfer.
 
-**Move to menu**:
-The Batch ops' menu of the places the Selection can go, opened by the button
-that reads "Move to…": Folder, Location and Album. Only Folder starts a Move.
-The other two add, and their dialogs and messages say "add".
-_Avoid_: Move button, Destination menu, Add menu.
+**Actions menu**:
+The Batch ops' menu of what changes the Selection's place, fields or Stack: Move
+to folder, Move to album, Move to location, Edit fields, Stack together and
+Unstack. Only Move to folder starts a Move. The album and Location items add,
+and their dialogs and messages say "add".
+_Avoid_: Move to menu, Destination menu, Add menu.
 
 **Date shift**:
 Moving the Date Taken of every asset of the Selection by the same amount, for
-example to correct a camera's wrong clock. In the Tools menu it is Shift Created
-Date. It changes only the Library, never an original file.
+example to correct a camera's wrong clock. In the Tools menu it is Shift created
+date. It changes only the Library, never an original file.
 _Avoid_: Date change, Time adjustment.
 
 **Export**:
@@ -491,17 +492,20 @@ it, Triage and Trash included.
 _Avoid_: Scope, Search scope, Mode.
 
 **Search filter**:
-One thing an Advanced search narrows by: a Description, the Search text, one
-folder (with the folders below it), people (all of them, or any of them),
-Locations (any of them), a Date Taken range or a Date Imported range of whole
-days. Every filter must hold for an asset to match.
+One thing a search narrows by: a Description, the Search text, one folder (with
+the folders below it), people (all of them, or any of them), Locations (any of
+them), Field values (any of those in one Custom field, and all of the fields), a
+Date Taken range or a Date Imported range of whole days. Every filter must hold
+for an asset to match. Only Presets, and the Yes and No of a boolean field, can
+be used in a search. They are picked in the explorer, also within an album or a
+Triage subset.
 _Avoid_: Facet, Criterion, Condition.
 
 **Filtered search**:
-A search with a Description, whatever else it holds, a date range, two people or
-more, two Locations or more, or more than one of the Search text, a folder, a
-person and a Location: one that no single scope names. Its Results title shows
-each Search filter as a chip that removes it.
+A search with a Description, whatever else it holds, a Field value, a date
+range, two people or more, two Locations or more, or more than one of the Search
+text, a folder, a person and a Location: one that no single scope names. Its
+Results title shows each Search filter as a chip that removes it.
 _Avoid_: Advanced search when referring to the results, Combined search, Multi-search.
 
 **Description**:
@@ -698,8 +702,8 @@ _Avoid_: Display options, Grid options, View options.
 
 **Browse**:
 The view of the sorted library, where the explorer finds assets by folder,
-album, Person or Location. It shows the triaged assets, the Triaged folders and
-the Triaged Locations beside the sorted ones until "Show triaged items" is
+album, Person, Location or Field value. It shows the triaged assets, the Triaged
+folders and the Triaged Locations beside the sorted ones until "Show triaged items" is
 turned off in the ⚙ View popover, a choice each browser remembers.
 _Avoid_: Browse mode, Repository view in user-facing text.
 

@@ -32,6 +32,12 @@
         @for(folder <- filters.names.folder) {
         @chip("folder", folder.label, Seq(Api.Field.Search.FOLDER_ID -> Some(folder.id)), lead = Some(includes.html.search_filter_icon("folder", folderStatus)))
         }
+        @for(album <- filters.names.album) {
+        @chip("album", album.name, Seq(Api.Field.Search.ALBUM_ID -> Some(album.persistedId)))
+        }
+        @for(subset <- filters.subset) {
+        @chip("subset", subset.label, Seq(Api.Field.Search.SUBSET -> Some(subset.apiValue)), lead = Some(includes.html.scope_icon(subset.glyph(slashed = true))))
+        }
         @if(filters.names.people.size > 1) {
         <li class="match">@if(filters.peopleMatch == PeopleMatch.All) {all of} else {any of}</li>
         }
@@ -40,6 +46,9 @@
         }
         @for(location <- filters.names.locations) {
         @chip("location", location.label, Seq(Api.Field.Search.LOCATION_ID -> Some(location.id)))
+        }
+        @for(picked <- filters.names.fieldValues) {
+        @chip("field-value", picked.label, Seq(Api.Field.Search.FIELD_VALUES -> Some(picked.id)), lead = Some(includes.html.custom_field_dot(picked.field.color)))
         }
         @for(taken <- filters.takenRange) {
         @range("Taken", Api.Field.Search.TAKEN_FROM, Api.Field.Search.TAKEN_TO, taken)

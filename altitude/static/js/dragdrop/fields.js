@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { offeredBy } from "../common/field-list.js"
 import { Const } from "../constants.js"
+import { suppressClickAfterRelease } from "../search-results/click-suppression.js"
 import {
     dragged,
     dragMoveListener,
@@ -37,6 +38,10 @@ export function bindFieldDragDrop({ dispatch }) {
                 lifted = offeredBy(event.target)
                 setFixedPositionWhileDragging(event)
                 event.target.classList.add("lifted")
+
+                // Not at `end`: with inertia, interact.js fires it after the
+                // browser's click, which would then act on the value.
+                suppressClickAfterRelease()
             },
             move: dragMoveListener,
             end: (event) => {

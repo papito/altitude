@@ -1,13 +1,15 @@
 package altitude.core.transactions
 
-import java.io.File
-import java.nio.file.Files
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -17,10 +19,11 @@ import scala.util.control.NonFatal
 import scala.util.matching.Regex
 
 import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.dao.SqlDebugDao
+import altitude.core.models.SqlDebugEntry
 
 object SqlExplainer:
-  val FILE_NAME = "sql-debug.log"
-
   case class Bind(value: Any, replay: PreparedStatement => Unit)
 
   case class Frame(className: String, file: String, line: Int, method: String):
@@ -45,10 +48,6 @@ object SqlExplainer:
   private val APP_PACKAGE = "altitude."
   private val DAO_PACKAGE = "altitude.core.dao."
   private val OWN_PACKAGE = "altitude.core.transactions."
-
-  private val ENTRY_RULE = "=" * 80
-  private val SECTION_RULE = "-" * 80
-  private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
 
   def isExplainable(sql: String): Boolean = EXPLAINABLE.findPrefixOf(sql).isDefined
 
@@ -100,26 +99,21 @@ object SqlExplainer:
 
   def entry(
       number: Int,
-      time: LocalTime,
+      explainedAt: LocalDateTime,
       origin: Option[Frame],
       caller: Option[Frame],
       sql: String,
       values: Map[Int, Any],
-      plan: String): String =
+      plan: String): SqlDebugEntry =
     val statement = dedent(sql)
-    val runnableStatement = dedent(runnable(sql, values))
-
-    List(
-      Some(ENTRY_RULE),
-      Some(s"#$number  ${if isWrite(sql) then "WRITE" else "READ"}  ${time.format(TIME_FORMAT)}"),
-      origin.map(frame => s"Origin:      $frame"),
-      caller.map(frame => s"Called from: $frame"),
-      Some(SECTION_RULE),
-      Some(statement),
-      Option.when(runnableStatement != statement)(s"\nRunnable:\n$runnableStatement"),
-      Some(SECTION_RULE),
-      Some(plan)
-    ).flatten.mkString("", "\n", "\n")
+    SqlDebugEntry(
+      number,
+      explainedAt,
+      origin.map(_.toString),
+      caller.map(_.toString),
+      statement,
+      Some(dedent(runnable(sql, values))).filter(_ != statement),
+      plan)
 
   private def dedent(sql: String): String = sql.replaceFirst("^\\s*\\n", "").stripTrailing.stripIndent
 
@@ -131,19 +125,53 @@ object SqlExplainer:
       end = quoted.end
     (result ++= f(sql.substring(end))).toString
 
-class SqlExplainer(engine: String, file: File) extends AutoCloseable:
+class SqlExplainer(engine: String, clock: Clock = Clock.systemUTC) extends AutoCloseable:
   import SqlExplainer.*
 
   final private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private val seenShapes = ConcurrentHashMap.newKeySet[String]()
+  private class Offered(val number: Int, val isWrite: Boolean):
+    @volatile var lastRun: (Long, Instant) = nextRun()
 
-  private val writer = Files.newBufferedWriter(file.toPath)
+  private val offeredByShape = ConcurrentHashMap[String, Offered]()
 
-  private var entryCount = 0
+  private val entryCount = AtomicInteger()
+
+  // Orders the runs: a system clock, as on Windows, can give two of them the same instant
+  private val runCount = AtomicLong()
+
+  private def nextRun(): (Long, Instant) = (runCount.incrementAndGet(), clock.instant)
+
+  private val queue = LinkedBlockingQueue[Option[SqlDebugEntry]]()
+
+  def entries: Iterator[SqlDebugEntry] = Iterator.continually(queue.take()).takeWhile(_.isDefined).flatten
+
+  def close(): Unit = queue.add(None): Unit
+
+  def forget(): Unit = offeredByShape.clear()
+
+  def lastRuns(isWrite: Option[Boolean], since: Option[Instant], limit: Int): List[(Int, Instant)] =
+    offeredByShape.values.asScala.toList
+      .filter(query => isWrite.forall(_ == query.isWrite))
+      // Read once, as a run on another thread may change it while the list is sorted
+      .map(query => (query.number, query.lastRun))
+      .filter { case (_, (_, ranAt)) => since.forall(!ranAt.isBefore(_)) }
+      .sortBy { case (_, (run, _)) => -run }
+      .take(limit)
+      .map { case (number, (_, ranAt)) => (number, ranAt) }
 
   def offer(conn: Connection, sql: String, binds: Map[Int, Bind]): Unit =
-    if !seenShapes.add(shapeKey(sql)) then return
+    if sql.contains(SqlDebugDao.TABLE) || RequestContext.isForSqlDebug.value then return
+
+    var isNew = false
+    val query = offeredByShape.computeIfAbsent(
+      shapeKey(sql),
+      _ =>
+        isNew = true
+        Offered(entryCount.incrementAndGet(), isWrite(sql)))
+    if !isNew then
+      query.lastRun = nextRun()
+      return
 
     try
       val (origin, caller) = SqlExplainer.origin(stack())
@@ -155,10 +183,9 @@ class SqlExplainer(engine: String, file: File) extends AutoCloseable:
             s"Could not explain: ${ex.getMessage}"
 
       val values = binds.view.mapValues(_.value).toMap
-      append(number => entry(number, LocalTime.now, origin, caller, sql, values, plan))
-    catch case NonFatal(ex) => logger.warn(s"Could not write to the SQL explain log: ${ex.getMessage}")
-
-  def close(): Unit = synchronized(writer.close())
+      queue.add(Some(entry(query.number, LocalDateTime.now, origin, caller, sql, values, plan)))
+      logger.debug(s"Explained query #${query.number}")
+    catch case NonFatal(ex) => logger.warn(s"Could not add to the SQL explain log: ${ex.getMessage}")
 
   private def stack(): Seq[Frame] =
     StackWalker.getInstance.walk {
@@ -204,10 +231,3 @@ class SqlExplainer(engine: String, file: File) extends AutoCloseable:
       val resultSet = statement.executeQuery()
       Iterator.continually(resultSet).takeWhile(_.next()).map(read).toList
     finally statement.close()
-
-  private def append(entry: Int => String): Unit = synchronized {
-    entryCount += 1
-    writer.write(entry(entryCount))
-    writer.flush()
-    logger.debug(s"Explained query #$entryCount")
-  }

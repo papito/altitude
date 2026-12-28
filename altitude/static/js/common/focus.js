@@ -37,11 +37,15 @@ export function keepFocusWithin(container, addHosts = []) {
     const { id } = activeEl
     const focusVisible = activeEl.matches(":focus-visible")
 
-    return () => {
+    return (options = {}) => {
         const sameEl = document.getElementById(id)
         const addEl = addHosts.find((el) => !el.hidden)?.querySelector("button")
 
-        focusWithRing(sameEl?.checkVisibility() ? sameEl : addEl, focusVisible)
+        focusWithRing(
+            sameEl?.checkVisibility() ? sameEl : addEl,
+            focusVisible,
+            options,
+        )
     }
 }
 

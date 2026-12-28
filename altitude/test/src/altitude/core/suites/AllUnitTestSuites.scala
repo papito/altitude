@@ -4,6 +4,8 @@ import org.scalatest.Suites
 
 import altitude.core.unit.ApiValidatorTests
 import altitude.core.unit.AppStartTests
+import altitude.core.unit.AssetNumberSetTests
+import altitude.core.unit.AssetNumbersTests
 import altitude.core.unit.BackupScheduleTests
 import altitude.core.unit.BaseControllerTests
 import altitude.core.unit.BatchConfirmDialogTests
@@ -78,6 +80,7 @@ import altitude.core.unit.Sha256Tests
 import altitude.core.unit.Siglip2TokenizerTests
 import altitude.core.unit.SqlDialectTests
 import altitude.core.unit.SqlExplainerTests
+import altitude.core.unit.SqlHighlightTests
 import altitude.core.unit.SqliteOverridesTests
 import altitude.core.unit.StackRuleTests
 import altitude.core.unit.StartupConfigTests
@@ -120,6 +123,8 @@ abstract class AllUnitTestSuites
     new NaturalOrderTests,
     new NameKeyTests,
     new FieldValueTests,
+    new AssetNumbersTests,
+    new AssetNumberSetTests,
     new ExportNamesTests,
     new ExifCopyTests,
     new PermissionsTests,
@@ -174,6 +179,7 @@ abstract class AllUnitTestSuites
     new ContentSignerTests,
     new TransactionBoundaryTests,
     new SqlExplainerTests,
+    new SqlHighlightTests,
     new SqliteOverridesTests,
     new EditRecipeTests,
     new EditRendererTests

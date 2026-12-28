@@ -17,6 +17,7 @@ import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
 import altitude.core.models.BatchCounts
 import altitude.core.models.CountedAssets
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Folder
 import altitude.core.models.Person
 import altitude.core.util.DateRange
@@ -118,7 +119,7 @@ import altitude.core.util.TriageSubset
      * Setup:
      *
      * Two Stacks of two in Browse. In the first, the hidden asset alone has a Person, a name that a text finds, an album, a
-     * Location and a day. In the second, the primary has all of these too.
+     * Location, a Field value and a day. In the second, the primary has all of these too.
      *
      * Assertions:
      *
@@ -133,9 +134,11 @@ import altitude.core.util.TriageSubset
     val person = testApp.service.person.addPerson(Person())
     val album = testApp.service.album.add("Best")
     val location = testApp.service.location.addLocation("Beach", 38.7, -9.1)
+    val printed = testApp.service.customField.add("Printed", CustomFieldType.Boolean).persistedId
     def matching(): Asset = {
       val asset = insertTaken(20, name = "beach.jpg")
       testContext.addTestFace(person, asset, TestContext.unitVector(1)): Unit
+      testApp.service.customFieldValue.add(ids(asset), printed, Seq("true"))
       asset
     }
     val (plain, alone) = (insertTaken(1), matching())
@@ -155,6 +158,7 @@ import altitude.core.util.TriageSubset
         browse.copy(text = Some("beach")),
         browse.copy(albumIds = Set(album.persistedId)),
         browse.copy(locationIds = Set(location.persistedId)),
+        browse.copy(fieldValues = Map(printed -> Set("true"))),
         browse.copy(takenRange = onTheDay),
         browse.copy(importedRange = importedThen),
         browse.copy(personIds = Set(person.persistedId), text = Some("beach"), takenRange = onTheDay)
@@ -246,9 +250,10 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Browse's pages by either date, its count and the folder counts, and Triage's count, read their index alone, as without a
-     * Stack. A page of a Person looks the primary of a hidden asset up by its key, which nothing in the plan does with the hidden
-     * assets shown: it must not search the Person a second time. The hidden assets of a whole search are read from `asset_stack`.
+     * Browse's pages by either date, its count, its mask and the folder counts, and Triage's count, read their index alone, as
+     * without a Stack. A page of a Person looks the primary of a hidden asset up by its key, which nothing in the plan does with
+     * the hidden assets shown: it must not search the Person a second time. The hidden assets of a whole search are read from
+     * `asset_stack`.
      */
     val template = insertTaken(1)
     testContext.insertAsset(testContext.makeAsset(isTriaged = true))
@@ -272,13 +277,14 @@ import altitude.core.util.TriageSubset
         "UPDATE asset SET stack_primary_id = (SELECT MIN(id) FROM asset WHERE id LIKE '%0') WHERE id LIKE '%5' AND id NOT LIKE '%-%'")
     }
 
-    val (byImport, byDay, count, triage, ofPerson, unfolded, hidden) = atScale(seed()) {
+    val (byImport, byDay, count, mask, triage, ofPerson, unfolded, hidden) = atScale(seed()) {
       (
         indexOnlyPlanOf(SearchQueries.flat(searchDialect, browse, repositoryId), "asset"),
         indexOnlyPlanOf(
           SearchQueries.grouped(searchDialect, browse.copy(grouping = Some(SearchGrouping(GroupBy.DateTaken))), repositoryId),
           "asset"),
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse, repositoryId), "asset"),
+        indexOnlyPlanOf(SearchQueries.mask(searchDialect, browse, repositoryId), "asset"),
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse.copy(params = SearchQuery.TRIAGE_VIEW), repositoryId), "asset"),
         planOf(SearchQueries.flat(searchDialect, ofThePerson, repositoryId)),
         planOf(SearchQueries.flat(searchDialect, ofThePerson.copy(showsHidden = true), repositoryId)),
@@ -293,6 +299,7 @@ import altitude.core.util.TriageSubset
         byImport -> "asset_search_created",
         byDay -> "asset_search_date_taken",
         count -> "asset_search_",
+        mask -> "asset_search_",
         triage -> "asset_triage_")
     ) withClue(plan) {
       alone(if (index.endsWith("_")) s"$index\\w+" else index).r.findFirstIn(plan) should not be None

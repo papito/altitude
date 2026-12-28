@@ -31,6 +31,11 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       dao.getAll
     }
 
+  def getAlbumsByIds(ids: Set[String]): List[Album] =
+    txManager.asReadOnly {
+      dao.getByIds(ids)
+    }
+
   def rename(albumId: String, newName: String): Album =
     txManager.withTransaction {
       val album: Album = getById(albumId)

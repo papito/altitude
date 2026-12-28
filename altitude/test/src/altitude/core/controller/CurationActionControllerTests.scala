@@ -9,6 +9,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.Asset
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
 import altitude.core.models.Person
@@ -455,8 +456,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Triage's results narrowed by Search text, by the Person, by a folder, by a subset, by a date range or by a map area do not
-     * hold the Curate button, which would open the whole queue beside results that are not all of Triage.
+     * Triage's results narrowed by Search text, by the Person, by a folder, by a subset, by a Field value, by a date range or by
+     * a map area do not hold the Curate button, which would open the whole queue beside results that are not all of Triage.
      *
      * Edge cases:
      *
@@ -470,6 +471,7 @@ import altitude.core.service.FaceDetectionService
       host =>
         val person: Person = testApp.service.person.addPerson(Person())
         val folder = testApp.service.folder.add("Trips")
+        val printed = testApp.service.customField.add("Printed", CustomFieldType.Boolean).persistedId
 
         def triage(params: Map[String, String]) =
           requests
@@ -482,6 +484,7 @@ import altitude.core.service.FaceDetectionService
           Map("folderId" -> folder.persistedId),
           Map("subset" -> "unknownPeople"),
           Map("subset" -> "noLocation"),
+          Map("fieldValues" -> s"$printed:true", "layout" -> "map"),
           Map("takenFrom" -> "2024-01-01"),
           Map("bbox" -> "0,0,10,10"),
           Map("bbox" -> "0,0,10,10", "layout" -> "map")

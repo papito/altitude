@@ -13,6 +13,8 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.ObjectStoreException
 import altitude.core.models.AccountType
+import altitude.core.models.CustomFieldType
+import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Storage
 
@@ -153,6 +155,59 @@ import altitude.core.models.Storage
     }
   }
 
+  test("The Fields tab shows once it has a field to list, which without Edit metadata is one that can be searched") {
+
+    /**
+     * Setup:
+     *
+     * A Library that three accounts have access to: a User holding Edit metadata, a User without a Permission, and a Guest. It
+     * starts with no Custom field.
+     *
+     * Assertions:
+     *
+     * With no field nobody has the tab. A keyword field without Presets, and one that uses Presets but has none, give it to the
+     * holder of Edit metadata alone. A first Preset gives it to all three, and so does a boolean field once that Preset is gone.
+     *
+     * Edge cases:
+     *
+     * The Trash, which refuses a Guest, has no tab for either User.
+     */
+    val library = testContext.persistRepository()
+    val fields = testApp.service.customField
+
+    withServer(App) {
+      host =>
+        val sessions = List(
+          "editor" -> sessionOf(host, library, AccountType.User, Permissions.of(Permission.EditMetadata)),
+          "member" -> sessionOf(host, library, AccountType.User, Permissions.none),
+          "guest" -> sessionOf(host, library, AccountType.Guest, Permissions.none)
+        )
+        def hasTheTab(cookies: Map[String, HttpCookie], view: String): Boolean =
+          requests
+            .get(s"$host/r/${library.persistedId}", params = Map("view" -> view), cookies = cookies)
+            .text()
+            .contains("""id="fieldsTab"""")
+        def haveTheTab: List[String] =
+          sessions.collect { case (name, cookies) if hasTheTab(cookies, Const.Search.View.DEFAULT) => name }
+
+        haveTheTab shouldBe Nil
+
+        fields.add("Note", CustomFieldType.Keyword)
+        val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = false)
+        haveTheTab shouldBe List("editor")
+
+        fields.addPreset(colour, "Red")
+        haveTheTab shouldBe List("editor", "member", "guest")
+
+        fields.delete(colour, confirmed = 0)
+        haveTheTab shouldBe List("editor")
+        fields.add("Printed", CustomFieldType.Boolean)
+        haveTheTab shouldBe List("editor", "member", "guest")
+
+        sessions.init.map((_, cookies) => hasTheTab(cookies, Const.Search.View.TRASHBIN)) shouldBe List(false, false)
+    }
+  }
+
   test("Every account is told that the Library's files cannot be reached, but only an Admin is told why") {
 
     /**
@@ -207,7 +262,7 @@ import altitude.core.models.Storage
     }
   }
 
-  test("Each Move to menu opens its own panel, and the page has unique IDs") {
+  test("Each Actions menu opens its own panel, and the page has unique IDs") {
 
     /**
      * Setup:
@@ -217,9 +272,9 @@ import altitude.core.models.Storage
      *
      * Assertions:
      *
-     * The results and the footer hold a copy of the Batch ops each, with one menu whose trigger names the panel beside it, by an
-     * ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to a Location and an add to an album,
-     * in that order. No ID appears twice in the main page, in the results or across both.
+     * The results and the footer hold a copy of the Batch ops each, with an Actions menu whose trigger names the panel beside it,
+     * by an ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to an album, an add to a
+     * Location, a Stack and an Unstack, in that order. No ID appears twice in the main page, in the results or across both.
      *
      * Edge cases:
      *
@@ -247,7 +302,12 @@ import altitude.core.models.Storage
             val items = divIn(menu, """<div class="context-menu"""")
             valuesOf(items, "id") shouldBe List(panel)
             """Const\.events\.(\w+)\)""".r.findAllMatchIn(items).map(_.group(1)).toList shouldBe
-              List("batchMoveToFolderRequested", "batchAddToLocationRequested", "batchAddToAlbumRequested")
+              List(
+                "batchMoveToFolderRequested",
+                "batchAddToAlbumRequested",
+                "batchAddToLocationRequested",
+                "batchStackRequested",
+                "batchUnstackRequested")
 
             val opening = menu.substring(menu.indexOf("<button"), menu.indexOf("</button>"))
             opening should include(s"""id="$trigger"""")

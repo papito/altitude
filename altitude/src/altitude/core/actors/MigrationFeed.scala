@@ -24,10 +24,7 @@ class MigrationFeed(system: ActorSystem[MigrationWsActor.Command]) extends StepR
   import MigrationWsActor.*
 
   private val progress = ProgressService(system)
-  progress.onReport {
-    report =>
-      report.total.foreach(total => tell((status, _) => status.counted(report.done.toInt, total.toInt)))
-  }
+  progress.onReport(report => report.total.foreach(total => tell((status, _) => status.counted(report.done.toInt, total.toInt))))
 
   override def snapshot(take: => Path): Unit =
     tell(_.started(version = None, Migrations.SNAPSHOT_KEY, _))

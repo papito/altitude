@@ -28,6 +28,7 @@ import scala.util.control.NonFatal
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.actors.ProgressWsActor
 import altitude.core.dao.Daos
+import altitude.core.dao.SqlDebugDao
 import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.models.Repository
@@ -48,6 +49,7 @@ import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
 import altitude.core.service.FaceScanService
+import altitude.core.service.FieldValueIndex
 import altitude.core.service.FolderService
 import altitude.core.service.GeocoderService
 import altitude.core.service.ImportPipelineService
@@ -69,6 +71,7 @@ import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
 import altitude.core.service.SettingsService
 import altitude.core.service.ShortcutService
+import altitude.core.service.SqlDebugService
 import altitude.core.service.StackService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
@@ -136,9 +139,9 @@ class Altitude(
 
   private val sqlExplainer: Option[SqlExplainer] =
     Option.when(Environment.devSwitch(config, Const.Conf.DEV_SQL_EXPLAIN)) {
-      val file = new File(Environment.ROOT_PATH, SqlExplainer.FILE_NAME)
-      logger.info(s"The SQL explain log is on: each new query is explained once, into $file")
-      new SqlExplainer(dataSourceType, file)
+      logger.info(
+        s"The SQL explain log is on: each new query is explained once and its plan is saved in the table ${SqlDebugDao.TABLE}")
+      SqlExplainer(dataSourceType)
     }
 
   final val isPipelineRestartEnabled: Boolean = Environment.devSwitch(config, Const.Conf.DEV_RESTART_PIPELINE)
@@ -265,7 +268,9 @@ class Altitude(
 
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
-    val customField: CustomFieldService = CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search)
+    val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
+    val customField: CustomFieldService =
+      CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
     val customFieldValue: CustomFieldValueService =
       CustomFieldValueService(
@@ -276,7 +281,8 @@ class Altitude(
         DAO.customField,
         DAO.customFieldValue,
         search,
-        librarySearch)
+        librarySearch,
+        fieldValueIndex)
     val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
     val triage: TriageService =
       TriageService(txManager, settings, DAO.asset, search, librarySearch, asset, sequence, folder, location, stats, repository)
@@ -321,6 +327,7 @@ class Altitude(
       externalFolder,
       faceScan,
       triage)
+    val sqlDebug: SqlDebugService = SqlDebugService(txManager, DAO.sqlDebug, sqlExplainer)
     val preview: PreviewService =
       PreviewService(txManager, DAO.asset, asset, editRender, progress, repository, fileStores, renderPool)
 
@@ -405,9 +412,9 @@ class Altitude(
     nativeLibrariesTouching.foreach(_.cancel())
     dailyTasks.cancel()
     undoExpiring.cancel(): Unit
+    service.sqlDebug.stop()
     txManager.optimize()
     txManager.shutdown()
-    sqlExplainer.foreach(_.close())
     logger.info("Cleaned up")
 
   var repositoriesById: Map[String, Repository] = Map[String, Repository]()

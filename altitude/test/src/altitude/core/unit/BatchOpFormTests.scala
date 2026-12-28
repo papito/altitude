@@ -375,13 +375,13 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A whole-search form rejects People and Locations parameters without IDs") {
+  test("A whole-search form rejects People, Locations, and Field values parameters without IDs") {
 
     /**
      * Setup:
      *
-     * Forms of a folder in Browse with a people or a Locations parameter that is empty or of commas alone, and the same
-     * parameters as the results read them.
+     * Forms of a folder in Browse with a people, a Locations or a Field values parameter that is empty or of commas alone, and
+     * the same parameters as the results read them.
      *
      * Assertions:
      *
@@ -393,7 +393,10 @@ import altitude.core.util.Sha256
      * An empty segment beside an ID is ignored, as in the results.
      */
     val inTrips = fields.FOLDER_ID -> ujson.Str("trips")
-    for (name <- List(fields.PERSON_ID, fields.LOCATION_ID); none <- List("", ",", ",,")) withClue(s"$name='$none': ") {
+    for (
+      name <- List(fields.PERSON_ID, fields.LOCATION_ID, fields.FIELD_VALUES);
+      none <- List("", ",", ",,")
+    ) withClue(s"$name='$none': ") {
       refused(ofBrowse, inTrips, name -> none)(name)
       browse(fields.FOLDER_ID -> "trips", name -> none).value.query shouldBe browse(fields.FOLDER_ID -> "trips").value.query
     }

@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto"
 import { readFile, readdir } from "node:fs/promises"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { labelsOf } from "../../altitude/static/js/common/shortcut-keys.js"
 
-const folder = path.join(path.dirname(fileURLToPath(import.meta.url)), "scenes")
+const here = path.dirname(fileURLToPath(import.meta.url))
 
-export async function sceneNames() {
-    return (await readdir(folder))
+export async function sceneNames(kind = "scenes") {
+    return (await readdir(path.join(here, kind)))
         .filter((name) => name.endsWith(".mjs"))
         .map((name) => path.basename(name, ".mjs"))
         .sort()
@@ -68,27 +68,42 @@ export function hintMarkup(hint, keys) {
         .join("")
 }
 
-export async function loadScene(name) {
-    const scene = await import(`./scenes/${name}.mjs`)
-    const prose = await readFile(path.join(folder, `${name}.md`), "utf8").catch(
-        () => {
-            throw new Error(
-                `scenes/${name}.md is missing: every scene needs its prose`,
-            )
-        },
+export async function chosenScenes(kind) {
+    const names = await sceneNames(kind)
+    const chosen = process.env.SCENE
+
+    if (chosen && !names.includes(chosen)) {
+        throw new Error(`No scene ${chosen}: there are ${names.join(", ")}`)
+    }
+
+    return Promise.all(
+        (chosen ? [chosen] : names).map(async (name) => ({
+            name,
+            ...(await loadScene(name, kind)),
+        })),
     )
+}
+
+export async function loadScene(name, kind = "scenes") {
+    const file = (extension) => path.join(here, kind, `${name}.${extension}`)
+    const scene = await import(pathToFileURL(file("mjs")))
+    const prose = await readFile(file("md"), "utf8").catch(() => {
+        throw new Error(
+            `${kind}/${name}.md is missing: every scene needs its prose`,
+        )
+    })
 
     const hash = hashOf(prose)
     if (scene.proseHash !== hash) {
         throw new Error(
-            `scenes/${name}.md no longer matches ${name}.mjs. Update the script, then set its proseHash to "${hash}"`,
+            `${kind}/${name}.md no longer matches ${name}.mjs. Update the script, then set its proseHash to "${hash}"`,
         )
     }
 
     const opening = titleAndDescription(prose)
     if (!opening) {
         throw new Error(
-            `scenes/${name}.md must start with the figure's title as a heading, then its description as a paragraph`,
+            `${kind}/${name}.md must start with its title as a heading, then its description as a paragraph`,
         )
     }
 

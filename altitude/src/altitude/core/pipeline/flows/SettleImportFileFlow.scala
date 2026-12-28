@@ -29,8 +29,7 @@ object SettleImportFileFlow:
           withContext(ctx) {
             debugInfo(s"\tSettling the Import file of dropped asset ${asset.fileName}")
             try app.service.imports.settleDropped(origin.importFileId, asset, cause)
-            catch
-              case NonFatal(e) => logger.error(s"Settling the Import file of the dropped ${asset.fileName} failed", e)
+            catch case NonFatal(e) => logger.error(s"Settling the Import file of the dropped ${asset.fileName} failed", e)
             tellSource(app, origin, asset, Some(cause))
           }
           dropped

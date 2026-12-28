@@ -281,6 +281,26 @@ for (const {
     })
 }
 
+test("A change to an album or to Locations counts the Field values again only where the displayed results go by it", () => {
+    for (const [shown, only, isCounted] of [
+        [{ albumId: "best" }, ALBUMS, true],
+        [{ albumId: "best" }, LOCATIONS, false],
+        [{ locationId: "home" }, LOCATIONS, true],
+        [{ locationId: "home" }, ALBUMS, false],
+    ]) {
+        show()
+        searchParams().resultsLanded(queryOf(shown))
+
+        afterChange({ assetIds: AB, only })
+
+        assert.equal(
+            done.some(([name]) => name === "fields"),
+            isCounted,
+            `${only} over ${queryOf(shown)}`,
+        )
+    }
+})
+
 test("The search run again is the displayed one after a later search failed, and the later one while it is out", () => {
     searchParams().merge({ folderId: "gone" })
     afterChange({ left: true })

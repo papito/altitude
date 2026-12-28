@@ -215,6 +215,10 @@ object Api:
       val NEW_PARENT_ID = "newParentId"
       val ROOT_FOLDER = "rootFolder"
 
+    object SqlDebug:
+      val KIND = "kind"
+      val MINUTES = "minutes"
+
     object Person:
       val PERSON = "person"
       val FACES = "faces"
@@ -245,6 +249,7 @@ object Api:
       val ALBUM_ID = "albumId"
       val LOCATION_ID = "locationId"
       val PEOPLE_MATCH = "peopleMatch"
+      val FIELD_VALUES = "fieldValues"
       val TAKEN_FROM = "takenFrom"
       val TAKEN_TO = "takenTo"
       val IMPORTED_FROM = "importedFrom"

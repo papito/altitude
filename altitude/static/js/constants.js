@@ -17,6 +17,7 @@ export const Const = {
         curateOwn: "CurateOwn",
         curateAll: "CurateAll",
         organize: "Organize",
+        editMetadata: "EditMetadata",
         recycle: "Recycle",
     },
 
@@ -42,6 +43,7 @@ export const Const = {
         batchUnstackRequested: "BATCH_UNSTACK_REQUESTED_EVENT",
         batchExportRequested: "BATCH_EXPORT_REQUESTED_EVENT",
         selectAllRequested: "SELECT_ALL_REQUESTED_EVENT",
+        leaveSelectionRequested: "LEAVE_SELECTION_REQUESTED_EVENT",
         assetMoved: "ASSET_MOVED_EVENT",
         assetTrashed: "ASSET_TRASHED_EVENT",
         trashPurged: "TRASH_PURGED_EVENT",
@@ -187,6 +189,7 @@ export const Const = {
         editCancel: "data-app-edit-cancel",
         editDone: "data-app-edit-done",
         editHeldCount: "data-app-edit-held-count",
+        leaveSelection: "data-app-leave-selection",
         detailLeave: "data-app-detail-leave",
         detailLeaveMessage: "data-app-detail-leave-message",
         faceRow: "data-app-face-row",
@@ -206,6 +209,7 @@ export const Const = {
         customFieldName: "data-app-custom-field-name",
         customFieldKind: "data-app-custom-field-kind",
         customFieldTyped: "data-app-custom-field-typed",
+        customFieldSaved: "data-app-custom-field-saved",
         customFieldValue: "data-app-custom-field-value",
         customFieldPart: "data-app-custom-field-part",
         detailDimensions: "data-app-detail-dimensions",
@@ -295,6 +299,7 @@ export const Const = {
         sortSimilarity: "similarity",
         maxRpp: 500,
         maxIds: 10,
+        maxFieldValues: 50,
         maxDescriptionLength: 300,
         get maxRowAssets() {
             return this.maxRpp

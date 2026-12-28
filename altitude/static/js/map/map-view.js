@@ -2,6 +2,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
+import { leaveSelection } from "../search-results/leave-selection.js"
 import { runSearch } from "../search-results/search.js"
 import { openMapPanel } from "./map-panel.js"
 import { loadMapLibraries } from "../common/vendor-loader.js"
@@ -269,9 +270,9 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         })
             .addTo(pinsLayer)
             .on("click", () => {
-                runSearch({
-                    params: { locationId: location.id },
-                })
+                leaveSelection(() =>
+                    runSearch({ params: { locationId: location.id } }),
+                )
             })
     }
 

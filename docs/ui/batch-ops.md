@@ -49,12 +49,12 @@ Selection's form:
 | Op | Picked assets | After Select all |
 |---|---|---|
 | Move, by a drop on a folder | Runs at once | **Batch op confirmation**, which names the folder |
-| Move, by the Move to menu | **Move to folder dialog** | The same dialog over the search, which is then the confirmation too |
+| Move, by the Actions menu | **Move to folder dialog** | The same dialog over the search, which is then the confirmation too |
 | Add to album, Add to location, by a drop | Runs at once | The add's dialog, with the target chosen (**The add dialogs**) |
-| The same, by the Move to menu | The add's dialog | The add's dialog |
+| The same, by the Actions menu | The add's dialog | The add's dialog |
 | Move to Trash, by its button or a drop, and the two removals | Runs at once | **Batch op confirmation** |
 | Purge, Restore, in the Trash | **Batch op confirmation** | **Batch op confirmation** |
-| Shift Created Date, Edit fields, Export, by the Tools menu | The op's dialog | The same dialog over the search |
+| Edit fields, by the Actions menu; Shift created date, Export, by the Tools menu | The op's dialog | The same dialog over the search |
 | A value of a Custom field, by a drop either way round (**Fields tab**, `docs/ui/explorer.md`) | Runs at once | The **Edit fields dialog**, with the field and the value filled in |
 | A drop on a field whose values are typed | The Edit fields dialog with that field alone | The same dialog over the search |
 | Sort (Triage's own button, not in the bar) | Runs at once | **Batch op confirmation**, with nothing selected too (**Sort dialog**) |
@@ -67,8 +67,8 @@ Selection's form:
   `docs/library-operations.md`): the page sends the primary's ID alone, and the bar and the dialogs say how many more
   they are.
 - After a Stack nothing it took stays picked, not even the primary: the next one would take it in.
-- "Move to" is the menu's name alone. Its Location and Album items move nothing, so their dialogs and messages say
-  "add".
+- "Move to album" and "Move to location" are the menu items' names alone. They move nothing, so their dialogs and
+  messages say "add".
 - No move is offered in the Trash, where a restore is the way out.
 
 **The page's side of a new Batch op**, beside the server's steps (**A new Batch op**, `docs/library-operations.md`):

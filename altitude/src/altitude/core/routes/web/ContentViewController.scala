@@ -155,6 +155,7 @@ class ContentViewController extends cask.Routes:
       "Cache-Control" -> cacheControl,
       // Without these two, a browser could run an uploaded file as a page of this origin, with the user's session
       "X-Content-Type-Options" -> "nosniff",
-      "Content-Security-Policy" -> "sandbox"))
+      "Content-Security-Policy" -> "sandbox"
+    ))
 
   initialize()

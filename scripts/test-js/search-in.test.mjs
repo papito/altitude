@@ -160,6 +160,12 @@ test("Removing a chip keeps the view and Search in choice until the last chip is
     assert.equal(store.triaged, "true")
     assert.equal(store.toQueryString(), "view=repository&triaged=true")
 
+    const inAlbum = memberStore("?albumId=best&fieldValues=colour:red&triaged=false")
+    inAlbum.replaceFilters({ albumId: "best" })
+    assert.equal(inAlbum.toQueryString(), "view=repository&albumId=best&triaged=false")
+    inAlbum.replaceFilters({})
+    assert.equal(inAlbum.toQueryString(), "view=repository&triaged=true")
+
     const inTriage = memberStore("?view=triage&describe=a+cactus&q=beach")
     inTriage.replaceFilters({ q: "beach" })
     assert.equal(inTriage.toQueryString(), "view=triage&q=beach")

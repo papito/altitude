@@ -19,6 +19,7 @@ import altitude.core.SearchCursorException
 import altitude.core.dao.sql.search.PostgresSearchDialect
 import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
+import altitude.core.models.CustomFieldType
 import altitude.core.models.Folder
 import altitude.core.models.Person
 import altitude.core.models.SceneEmbedding
@@ -61,6 +62,7 @@ object DescribeSearchTests {
       personIds: Set[String] = Set(),
       peopleMatch: PeopleMatch = PeopleMatch.All,
       locationIds: Set[String] = Set(),
+      fieldValues: Map[String, Set[String]] = Map(),
       takenRange: Option[DateRange] = None,
       importedRange: Option[DateRange] = None) {
 
@@ -85,6 +87,7 @@ object DescribeSearchTests {
         personIds = personIds,
         peopleMatch = peopleMatch,
         locationIds = locationIds,
+        fieldValues = fieldValues,
         takenRange = takenRange,
         importedRange = importedRange,
         rpp = pageSize,
@@ -870,9 +873,10 @@ object DescribeSearchTests {
     /**
      * Setup:
      *
-     * The folder Trips with its subfolder Lisbon, the people Alice, Bob and Carol (who has no Face), and the Location Lisbon.
-     * Nine embedded still images, the cactus and three portraits imported and five placed, two of them in triage, differing in
-     * folder, Faces, Location, capture day, import day and file name. Every image clears the threshold.
+     * The folder Trips with its subfolder Lisbon, the people Alice, Bob and Carol (who has no Face), the Location Lisbon, and two
+     * Custom fields. Nine embedded still images, the cactus and three portraits imported and five placed, two of them in triage,
+     * differing in folder, Faces, Location, Field values, capture day, import day and file name. Every image clears the
+     * threshold.
      *
      * Assertions:
      *
@@ -907,6 +911,12 @@ object DescribeSearchTests {
     faces(alice, womanInPark, smilingMan, beachTwo, plainOne, beachThree)
     faces(bob, smilingMan, womanOnGrass, plainOne)
     testApp.service.location.addAssets(lisbon.persistedId, Set(cactus, smilingMan, beachOne, beachThree).map(_.id))
+
+    val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = false, "Red")
+    val printed = testApp.service.customField.add("Printed", CustomFieldType.Boolean).persistedId
+    val red = testContext.getPresets(colour).map(_.persistedId).toSet
+    testApp.service.customFieldValue.add(Set(cactus, smilingMan, beachThree).map(_.id), colour, Seq("Red"))
+    testApp.service.customFieldValue.add(Set(smilingMan, womanOnGrass).map(_.id), printed, Seq("true"))
 
     val dates = Map(
       cactus -> (Some("2024-06-10"), "2025-01-05"),
@@ -961,6 +971,8 @@ object DescribeSearchTests {
       val eitherOfThem = Filters(personIds = people(alice, bob), peopleMatch = PeopleMatch.Any)
       narrowedTo(eitherOfThem, womanInPark, smilingMan, womanOnGrass, beachTwo, plainOne)
       narrowedTo(Filters(locationIds = inLisbon), cactus, smilingMan, beachOne)
+      narrowedTo(Filters(fieldValues = Map(colour -> red)), cactus, smilingMan)
+      narrowedTo(Filters(fieldValues = Map(colour -> red, printed -> Set("true"))), smilingMan)
       narrowedTo(Filters(takenRange = june), cactus, womanInPark, beachOne, beachTwo)
       narrowedTo(Filters(importedRange = eighthOfJanuary), womanInPark, smilingMan, beachOne)
 
@@ -978,6 +990,7 @@ object DescribeSearchTests {
         Filters(personIds = people(carol)),
         Filters(personIds = unknown),
         Filters(locationIds = unknown),
+        Filters(fieldValues = Map(printed -> red)),
         Filters(text = Some("zebra")),
         Filters(text = Some("plain"), folderIds = trip)
       )

@@ -92,7 +92,7 @@ hidden in the stacks taken:
 - Purge: "{assets} permanently deleted"
 - Remove from album: "{assets} removed from album "{name}""
 - Remove from location: "{assets} removed from Location "{name}""
-- Shift Created Date: "{assets} shifted by {change}"
+- Shift created date: "{assets} shifted by {change}"
 - Edit fields: "Changed {field} on {n} assets" · "Changed {n} fields on {n} assets" · "No assets changed. They already match.", a warning. For one, use "1 asset"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 - Stack: "{n} assets in the stack"
@@ -104,7 +104,7 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Shift Created Date,
+**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created date,
 Edit fields, Move out of Triage, a drop of a Custom field's value (**Fields tab**), and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
 where nothing changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add
 that only created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and
@@ -326,7 +326,7 @@ Opens in Triage after Select all, or with nothing selected.
 
 ### Edit fields
 
-Opens from Tools › Edit fields… in the toolbar of the selection. A drop on a field without Presets in the Fields tab opens it with that
+Opens from Actions › Edit fields in the toolbar of the selection. A drop on a field without Presets in the Fields tab opens it with that
 field alone, and so does a drop of a value after Select all, with the value chosen.
 
 **Title:** Edit fields
@@ -340,7 +340,7 @@ For one, use "**1 asset**". The assets hidden in stacks come last, as in the con
 **Rows**, one for each Custom field, under the headings Field · Now · Change · To:
 
 - Now: "None" · up to three values, each with "{x} of {n}", or "all" where every asset has it, then "+{x} more" · for a text field "Text on 1 asset" or "Text on {x} assets". With one asset the values have no number.
-- Change: "Leave" · "Set", or "Add" in a field of several values · "Remove", in a field of several values · "Clear". The last two only where an asset has a value.
+- Change: "As is" · "Set", or "Add" in a field of several values · "Remove", in a field of several values · "Clear". The last two only where an asset has a value.
 - To: the values to pick from, and a text field. Its placeholder is "Find a value or type another" in a keyword field without Presets · "Or add a Preset", or "Add a Preset" where there is none yet, for a holder of Manage metadata · "Find a value or add a Preset" or "Find a value" where there are more Presets than the row lists · "Or type another" for Remove, where the assets have more values than the row lists · "https://" · "Replaces any text the assets have". For Clear, "Clears this field on 1 asset" or "Clears this field on {x} assets".
 
 #### No assets
@@ -357,7 +357,7 @@ For one, use "**1 asset**". The assets hidden in stacks come last, as in the con
 
 ### Shift created date
 
-Opens from Tools › Shift Created Date in the toolbar of the selection.
+Opens from Tools › Shift created date in the toolbar of the selection.
 
 **Title:** Shift created date
 
@@ -472,9 +472,9 @@ The reasons:
 
 In the last two parts, ` (in this export: {path})` follows a file whose path in the export differs from its path in the Library.
 
-### Move to folder (the Move to menu)
+### Move to folder (the Actions menu)
 
-Opens from Move to… › Folder in the toolbar of the selection.
+Opens from Actions › Move to folder in the toolbar of the selection.
 
 **Title:** Move to folder
 
@@ -525,7 +525,7 @@ No folder chooser.
 
 ### Add to album
 
-Opens from Move to… › Album in the toolbar of the selection.
+Opens from Actions › Move to album in the toolbar of the selection.
 
 **Title:** Add to album
 
@@ -564,7 +564,7 @@ No field.
 
 ### Add to location
 
-Opens from Move to… › Location in the toolbar of the selection.
+Opens from Actions › Move to location in the toolbar of the selection.
 
 **Title:** Add to location
 
@@ -603,9 +603,11 @@ No field.
 
 It has no dialog of its own. A drop of assets on a value, or of a value on an asset, runs at once. A drop on a field whose values are typed, or of a value after Select all, opens **Edit fields**.
 
+- The heading "Tag & Discover", with "Click a value to search by it. To add a tag, drag/drop in either direction (one photo or many)." An account without Edit metadata has "Discover", with "Click a value to search by it."
+- The heading "Tag", with "Drag photos onto a field, then type the value."
 - A field that uses Presets and has none says "No Presets". A row under a drag says "Add" or "Set", or "Add…" or "Set…" where the dialog asks for the value.
 
-**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
+**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "At most 50 Field values in one search", a warning, where a click would pick one more · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
 
 ### Move to category
 
@@ -636,6 +638,17 @@ Opens from the "Empty Trash" button at the top of the Trash.
 **Buttons:** Cancel · Delete everything permanently
 
 After it, the Trash reads "Trash emptied".
+
+### Clear selection
+
+Opens before a search, sort, grouping, layout or map area that the user picks would clear the Selection. Leaving or
+reloading the page has the browser ask instead, in its own words.
+
+**Title:** Clear selection
+
+> Clear the selection and continue?
+
+**Buttons:** Cancel · Clear selection
 
 ## 2. Folders, albums, Locations, People and the Edit panel
 
@@ -925,11 +938,9 @@ panel's Fields and not saved.
 
 #### Something typed in the Fields
 
-> Save what you typed in “{field}”?
+> You have unsaved changes in “{field}”, “{field}”. Save or discard them?
 
-For several fields:
-
-> Save what you typed in {n} fields?
+It names every such field.
 
 ## 3. Accounts, Libraries, Watch folders and View settings
 
@@ -2138,6 +2149,9 @@ nothing to pick, and, once the field holds 10 chips, "At most 10 people in one s
 search". Screen readers are told "1 option" or "{n} options" as the list changes, and "{label} added" or "{label} removed"
 for a chip.
 
+**The Fields row**, shown only while the search has Field values: "{field}: {value}" on each chip. Screen readers are told
+"{field}: {value} removed".
+
 **Snackbars:** "Could not load the search panel" · "Could not load the calendar" · "Could not load the options"
 
 ### Explorer: folders, albums and Locations
@@ -2261,6 +2275,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 are chosen or there are none.
 
 **Status**, for screen readers alone: "Saved “{field}”"
+
+**Under a Text field**, for 2 seconds after its text is saved: "Saved"
 
 **Snackbar:** "Could not save “{field}”: {error}", or "Could not save “{text}” in “{field}”: {error}" where another text has
 been typed by then or the asset is no longer on show. A long text is cut to 60 characters and "…". A refusal above comes this

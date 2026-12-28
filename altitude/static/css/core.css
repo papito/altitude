@@ -174,6 +174,7 @@
     --statistics-card-min-width: 30rem;
     --statistics-tile-min-width: 10rem;
     --statistics-chart-height: 13rem;
+    --sql-debug-text-max-height: 20rem;
     --import-page-max-width: 75rem;
     --import-uploads-min-width: 18.75rem;
     --import-history-min-width: 26.25rem;
@@ -395,7 +396,7 @@ kbd {
     display: contents;
 }
 
-.action-button, .toggle-group :is(button, label), .filter-chip, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
+.action-button, .toggle-group :is(button, label), .filter-chip, button.custom-field-value, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
     transition-timing-function: ease-out;
@@ -749,7 +750,7 @@ nav .search > form .filters span:empty {
     display: none;
 }
 
-@media (width < 114rem) {
+@media (width < 111rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -769,7 +770,7 @@ nav .search > form .filters span:empty {
     }
 }
 
-@media (width < 99rem) {
+@media (width < 96rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;

@@ -67,7 +67,6 @@ object Shortcuts:
     val STACK_SET = "stack-set"
     val RECYCLE_BUNDLE = "recycle-bundle"
     val HISTOGRAM = "histogram"
-    val LOUPE = "loupe"
     val LOUPE_UP = "loupe-up"
     val LOUPE_DOWN = "loupe-down"
     val CURATION_UNDO = "curation-undo"
@@ -137,7 +136,6 @@ object Shortcuts:
     Shortcut(Id.STACK_SET, Curation, "Stacks all frames under the focused one", "s"),
     Shortcut(Id.RECYCLE_BUNDLE, Curation, "Recycles the focused Bundle and preserves marked frames", "r"),
     Shortcut(Id.HISTOGRAM, Curation, "Shows or hides the Histogram", "h"),
-    Shortcut(Id.LOUPE, Curation, "Shows or hides the Loupe", "l"),
     Shortcut(Id.LOUPE_UP, Curation, "Zooms the Loupe in", "+", alias = Some("=")),
     Shortcut(Id.LOUPE_DOWN, Curation, "Zooms the Loupe out", "-"),
     Shortcut(Id.CURATION_UNDO, Curation, "Undoes the last action", "z"),
