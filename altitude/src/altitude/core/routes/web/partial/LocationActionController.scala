@@ -36,9 +36,6 @@ class LocationActionController extends TargetForms:
   private def categories(showTriaged: Boolean): List[Location] =
     App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Category)
 
-  private def locations(showTriaged: Boolean): List[Location] =
-    App.altitude.service.location.getListed(showTriaged).filter(_.kind == LocationKind.Location)
-
   private def isCategory(location: Location): Boolean = location.kind == LocationKind.Category
   private def renameTitle(location: Location): String =
     if isCategory(location) then Const.UI.RENAME_CATEGORY_DIALOG_TITLE else Const.UI.RENAME_LOCATION_DIALOG_TITLE
@@ -118,8 +115,11 @@ class LocationActionController extends TargetForms:
       request: Request): Response[String] =
     val showTriaged = offersTriaged(view, triaged)
     htmlResponse(
-      htmx.html
-        .set_location_dialog(Const.UI.SET_LOCATION_DIALOG_TITLE, locations(showTriaged), offersTriaged = showTriaged))
+      htmx.html.set_location_dialog(
+        Const.UI.SET_LOCATION_DIALOG_TITLE,
+        App.altitude.service.location.getListed(showTriaged),
+        fromTriage = openedInTriage(view),
+        offersTriaged = showTriaged))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -202,18 +202,24 @@ class LocationActionController extends TargetForms:
 
   private def setPicked(json: ujson.Obj): Response[String] =
     val service = App.altitude.service.location
+    val fromTriage = submittedInTriage(json)
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
         formOverPicked(BatchOp.SetLocation, json)(setLocationForm(_, json, errors)) {
-          htmx.html
-            .set_location_dialog(Const.UI.SET_LOCATION_DIALOG_TITLE, locations(showTriaged), errors, json, showTriaged)
+          htmx.html.set_location_dialog(
+            Const.UI.SET_LOCATION_DIALOG_TITLE,
+            service.getListed(showTriaged),
+            errors,
+            json,
+            fromTriage,
+            showTriaged)
         },
       Some(refusedField(json))
     ) {
       normalize(json)
       val ids = selectionIds(json, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-      setTo(json)(service.setLocation(_, ids))(service.setNewLocation(_, _, _, _, ids, submittedInTriage(json)))
+      setTo(json)(service.setLocation(_, ids))(service.setNewLocation(_, _, _, _, ids, fromTriage))
     }
 
   private def setSearched(json: ujson.Obj, search: WholeSearch): Response[String] =
@@ -273,13 +279,9 @@ class LocationActionController extends TargetForms:
       json: ujson.Obj = ujson.Obj(),
       fromTriage: Boolean = false,
       showTriaged: Boolean = false): Html =
-    val settings = App.altitude.settings.server
     htmx.html.add_location_dialog(
       Const.UI.ADD_LOCATION_DIALOG_TITLE,
       categories(showTriaged),
-      settings.mapTileUrl,
-      settings.mapTileAttribution,
-      settings.mapGeocoderEnabled,
       errors,
       json,
       fromTriage,

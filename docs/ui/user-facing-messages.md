@@ -111,12 +111,13 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone: the **External assets alone** sentences.
 
-**An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created date,
-Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album and Set location, also where some
+**An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created
+date, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album and Set location, also where some
 assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
-added its folder), "No assets added to album "{name}"" (an add that only created its album), and the snackbars of Delete
-album, Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped
-on another (if it moved). Screen readers are told ". Undo is available" after the message.
+added its folder), "No assets added to album "{name}"" (an add that only created its album), "No assets set to Location
+"{name}"" (a set that only created its Location, or took a Triaged one into Browse), and the snackbars of Delete album,
+Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped on
+another (if it moved). Screen readers are told ". Undo is available" after the message.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 
@@ -348,13 +349,15 @@ From Actions › Set location in the selection toolbar. **Buttons:** Cancel · S
 - Nothing to set: "There is nothing to set." No field.
 
 **Fields:** a drop-down of the Locations (screen readers: "Location"), each "{category} › {name}", or "{name}" for one in no
-category. With no Location the drop-down is empty and Set is disabled.
+category, its last option "New location…". With it chosen, or with no Location to offer: the fields of **Add location**.
 
-**Errors:** under the field, why the Location chosen cannot take the assets or is no longer there. Over the form, with no
-assets submitted: "Select at least one asset."
+**Errors:** under the drop-down, why the Location chosen cannot take the assets or is no longer there. At the fields of a new
+Location, the errors of **Add location**. Over the form, with no assets submitted: "Select at least one asset."
 
 **Snackbar:** "{assets} set to Location "{name}"", then ". {n} had another Location." if any had, or ". It had another
-Location." for one asset · "Already in Location "{name}"" · "Error setting the Location of assets: {error}"
+Location." for one asset · "Already in Location "{name}"" · "Error setting the Location of assets: {error}". Where the name
+of a new Location was a Triaged Location's, the first one ends with: "“{name}” keeps its own pin and Category.", or "“{name}”
+keeps its own pin." for one in no category.
 
 ### Fields tab
 

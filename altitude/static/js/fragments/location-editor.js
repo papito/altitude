@@ -10,7 +10,30 @@ const READOUT_DECIMALS = 4
 
 let current = null
 
-export async function hydrateLocationEditorFragment({ fragmentEl }) {
+export function hydrateLocationEditorFragment({ fragmentEl }) {
+    fragmentEl
+        .querySelector("#locationGeocode")
+        ?.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault()
+                fragmentEl.querySelector("#locationGeocodeBtn").click()
+            }
+        })
+
+    whenFirstShown(fragmentEl, () => startEditor(fragmentEl))
+}
+
+function whenFirstShown(el, callback) {
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+        if (contentRect.width > 0) {
+            observer.disconnect()
+            callback()
+        }
+    })
+    observer.observe(el)
+}
+
+async function startEditor(fragmentEl) {
     try {
         await loadLeaflet()
     } catch (error) {
@@ -80,11 +103,10 @@ export async function hydrateLocationEditorFragment({ fragmentEl }) {
         map.setView(WORLD_VIEW.center, WORLD_VIEW.zoom)
     }
 
-    // Leaflet measures its container on creation, when the modal can still be
-    // hidden: without a new measure the map keeps a size of zero
+    // Leaflet measures again only as the window resizes: a map hidden by then
+    // would keep a size of zero once it shows
     const resizeObserver = new ResizeObserver(() => map.invalidateSize())
     resizeObserver.observe(mapEl)
-    whenDisplayed(mapEl, () => map.invalidateSize())
 
     bindGeocoder(fragmentEl, { map, setPin, nameEl })
 
@@ -124,19 +146,6 @@ function parsePin(latitude, longitude) {
     }
 
     return [lat, lng]
-}
-
-function whenDisplayed(el, callback, attempt = 0) {
-    if (!el.isConnected || attempt > 100) {
-        return
-    }
-
-    if (el.offsetParent === null) {
-        setTimeout(() => whenDisplayed(el, callback, attempt + 1))
-        return
-    }
-
-    callback()
 }
 
 function bindGeocoder(fragmentEl, { map, setPin, nameEl }) {
@@ -207,11 +216,5 @@ function bindGeocoder(fragmentEl, { map, setPin, nameEl }) {
         )
     }
 
-    inputEl.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-            event.preventDefault()
-            search()
-        }
-    })
     buttonEl.addEventListener("click", search)
 }

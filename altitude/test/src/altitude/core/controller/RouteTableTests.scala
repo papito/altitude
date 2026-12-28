@@ -1012,6 +1012,11 @@ import altitude.core.util.Sha256
             Probe(404, body = text(of(BatchOp.Move, Api.Field.TARGET_ID -> fx.folder))),
             Probe(404, body = text(of(BatchOp.AddToAlbum, Api.Field.TARGET_ID -> fx.album))),
             Probe(404, body = text(of(BatchOp.SetLocation, Api.Field.TARGET_ID -> fx.location))),
+            Probe(
+              200,
+              body = text(of(BatchOp.SetLocation, Api.Field.Location.CATEGORY_ID -> fx.category)),
+              why = "the Category chosen for a new Location is only looked for among the repository's own"
+            ),
             Probe(404, body = text(of(BatchOp.RemoveFromLocation, LOCATION -> fx.category))),
             pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Purge.apiValue)),
             pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Restore.apiValue)),

@@ -36,12 +36,14 @@ export function startBatchOp({ op, targetId, values, onPicked, droppedId }) {
 
 const LEAVES_EXTERNAL = [Const.batchOps.move, Const.batchOps.recycle]
 
+const viewAndTriagedVals = () => ({
+    ...context.viewVals(),
+    ...context.triagedVals(),
+})
+
 const BESIDE_PICKED = {
-    [Const.batchOps.move]: () => ({
-        ...context.viewVals(),
-        ...context.triagedVals(),
-    }),
-    [Const.batchOps.setLocation]: () => context.triagedVals(),
+    [Const.batchOps.move]: viewAndTriagedVals,
+    [Const.batchOps.setLocation]: viewAndTriagedVals,
     [Const.batchOps.removeFromLocation]: () => ({
         targetId: searchParams().shownLocationId(),
     }),

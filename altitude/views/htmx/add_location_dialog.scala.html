@@ -1,7 +1,7 @@
 @import altitude.core.Urls
 @import altitude.core.models.Location
 
-@(title: String, categories: List[Location], tileUrl: String, attribution: String, geocoderEnabled: Boolean, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false, offersTriaged: Boolean = false)
+@(title: String, categories: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false, offersTriaged: Boolean = false)
 
 <form id="addLocation" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
@@ -10,7 +10,7 @@
       hx-target="this" hx-swap="none" hx-json-enc
       hx-post="@Urls.Location.add()">
   <div class="dialog-body">
-    @includes.html.location_fields(categories, tileUrl, attribution, geocoderEnabled, fieldErrors, formJson)
+    @includes.html.location_fields(categories, fieldErrors, formJson)
     @includes.html.view_field(fromTriage)
     @includes.html.triaged_field(offersTriaged)
   </div>

@@ -1,9 +1,12 @@
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.models.Location
 
-@(categories: List[Location], tileUrl: String, attribution: String, geocoderEnabled: Boolean, fieldErrors: Map[String, String], formJson: ujson.Obj)
+@(categories: List[Location], fieldErrors: Map[String, String], formJson: ujson.Obj, hidden: Boolean = false)
 
-<div id="locationFields">
+@settings = @{ App.altitude.settings.server }
+
+<div id="locationFields" @if(hidden) {hidden}>
   <div>
     <label for="field-@{Api.Field.Location.NAME}">Name</label>
     <input id="field-@{Api.Field.Location.NAME}" name="@{Api.Field.Location.NAME}" type="text" autocomplete="off"
@@ -16,10 +19,10 @@
   </div>
   <div class="location-editor-fields"
        data-app-fragment="location-editor"
-       data-map-tile-url="@{tileUrl}"
-       data-map-attribution="@{attribution}"
-       data-geocoder-enabled="@{geocoderEnabled}">
-    @if(geocoderEnabled) {
+       data-map-tile-url="@{settings.mapTileUrl}"
+       data-map-attribution="@{settings.mapTileAttribution}"
+       data-geocoder-enabled="@{settings.mapGeocoderEnabled}">
+    @if(settings.mapGeocoderEnabled) {
       <div>
         <label for="locationGeocode">Search places</label>
         <div class="geocode-row">
