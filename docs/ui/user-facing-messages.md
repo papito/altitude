@@ -73,6 +73,9 @@ Dialogs below name these sets in bold.
 
 It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
 
+In this chapter "after Select all" includes after Strong matches only, and "picked assets" are those picked by hand or with
+Visible.
+
 The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Move to Trash only, what they leave
 beside it, where they leave any, and last how many of the assets are hidden in stacks, where any are. No other op mentions the
 Exclusions.
@@ -136,7 +139,7 @@ if the folder moved. Screen readers are told ". Undo is available" after the mes
 
 - Assets in External folders cannot be moved. *(External assets alone, to a new folder)*
 - The destination folder is in the Trash
-- Select individual Describe search results.
+- Select individual Describe search results. *(Move out of Triage in a Describe search, with nothing selected)*
 - Run this search in Triage to move all matches out.
 - The shift would move a date outside the years 1 to 9999.
 - The results have changed. Nothing was deleted. Search again before purging.
@@ -437,7 +440,6 @@ Where no original can be read, for one asset and for several:
 
 **Refused, in the snackbar**, or else the **Request failures**:
 
-- When the dialog is asked for, after Select all on a Describe search: "Select individual Describe search results.", a warning.
 - When the dialog is asked for or Download is pressed while the Library’s files cannot be reached: "This Library’s files can’t be reached right now.", an error.
 - When Download is pressed and nothing can be exported any more: the sentences of "Nothing to export", as a warning.
 - When the archive itself is refused after that check has passed, whatever the reason: "The server could not complete the request. Please try again.", an error.

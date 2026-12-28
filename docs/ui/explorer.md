@@ -165,8 +165,9 @@ menu's where a deleted folder was purged while the dialog was open. See [Externa
 
 An add by a drop and one by the Add to album dialog are followed up by one function, `assetsAddedToAlbum`
 (`js/assets/asset-actions.js`): the message, the Selection and the counts. The dialog serves picked assets and a whole
-search alike (**Batch op confirmation**, `docs/ui/batch-ops.md`), so its event of the same name says what was added by
-`assetIds` or by `search` (`dialogSubject`), never both. It names the album, whose row may not be on show.
+search alike (**Batch op confirmation**, `docs/ui/batch-ops.md`), so its event of the same name says what was added, as
+every op's event does (**What the success detail carries**, `docs/ui/batch-ops.md`). It names the album, whose row may not be
+on show.
 
 ## Locations tab
 
@@ -174,7 +175,7 @@ The Locations tab works as the **Albums tab** does, with one level of nesting an
 A Category holds no assets, so it has no count, takes no drop, searches nothing and is never green.
 
 The Add to location dialog announces `assetsAddedToLocation` with the same detail as the album's. After picked assets
-only their cells' TODO and Location rows are read again, and after a whole search, which names none, those of every
+only their cells' TODO and Location rows are read again, and after a whole search or listed matches those of every
 loaded cell (**TODO row**, **Location row**, `docs/ui/results.md`).
 
 ## Fields tab
