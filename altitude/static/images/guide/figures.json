@@ -11,7 +11,7 @@
         "height": 480
     },
     "front-page-demo": {
-        "description": "A photo in the Sophie’s Graduation folder is opened, three of its Fields are filled in, and it is cropped. Asset detail is then closed, and the photo is dragged onto The Family Cabin in Locations.",
+        "description": "A photo in the Sophie’s Graduation folder is opened, and the woman in it is named Lydia. Two of its Fields are filled in beside a note it already has, and it is cropped. Asset detail is then closed, and six photos are selected with a box and dragged onto The Family Cabin in Locations.",
         "width": 1240,
         "height": 900
     },
@@ -19,11 +19,6 @@
         "description": "Asset detail shows a photo of an artist at her canvas, with the Detail panel docked on the left. The pointer changes the Number of prints Field from 3 to 4 and saves it, and Asset detail stays open.",
         "width": 960,
         "height": 694
-    },
-    "merge-people": {
-        "description": "Altitude shows one woman as two people. The pointer drags one of the two onto the other in the People tab and confirms the merge. One Person is left, with the photos of both.",
-        "width": 890,
-        "height": 480
     },
     "select-drag": {
         "description": "The pointer presses in the empty space beside the first photo and drags a box across four photos. When it lets go, the four photos have a check mark and the buttons for selected photos appear above the grid.",

@@ -42,11 +42,13 @@ const FORM_FONT_STYLES =
     "button, input, select, textarea { font-family: var(--font); }"
 
 // domotion leaves out the children of `display: contents`, takes two
-// screenshots for each element that could have a scrollbar, and paints the
-// shadow of a box with no background under the box too
+// screenshots for each element that could have a scrollbar, draws an open
+// popover under what follows it, and paints the shadow of a box with no
+// background under the box too
 const CAPTURE_STYLES = `
     #searchControl .batch-ops > .actions { display: flex; }
     * { scrollbar-width: none !important; }
+    :popover-open { z-index: 2147483647; }
     #content, #explorer { box-shadow: none; }
 `
 // domotion draws no ::before or ::after that has a mask or a clip path, or
@@ -397,7 +399,29 @@ export class Stage {
             }, visibility)
     }
 
+    // A capture can make the app load a photo at the edge of the window: the
+    // tree then has a photo that the page's picture does not
     async #drawable(clip, root) {
+        for (let attempt = 1; ; attempt++) {
+            const unloaded = await this.page.evaluateHandle(() =>
+                [...document.images].filter((image) => image.naturalWidth <= 1),
+            )
+            const drawable = await this.#drawableOnce(clip, root)
+            const hasLoaded = await unloaded.evaluate((images) =>
+                images.some((image) => image.naturalWidth > 1),
+            )
+            await unloaded.dispose()
+            if (!hasLoaded) {
+                await this.#inlinePhotos(drawable.tree)
+                return drawable
+            }
+            if (attempt === 3) {
+                throw new Error("Photos load each time the page is captured")
+            }
+        }
+    }
+
+    async #drawableOnce(clip, root) {
         const { page } = this
         const screenshot = await still(page, clip)
         const restore = await this.#makeDrawable()
@@ -412,7 +436,6 @@ export class Stage {
         const tree = await domotion.captureElementTree(page, root, clip)
         await releaseFocus()
         await restore()
-        await this.#inlinePhotos(tree)
 
         return { tree, screenshot }
     }

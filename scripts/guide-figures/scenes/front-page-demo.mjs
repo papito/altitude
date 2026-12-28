@@ -10,9 +10,12 @@ import {
     detailField,
     detailFields,
     detailLayout,
+    detailPeople,
     detailPanelButton,
     dockDetailPanel,
     dragPhotoTo,
+    dragTo,
+    draggedCount,
     dropLocation,
     editDoneButton,
     editPanelButton,
@@ -23,44 +26,58 @@ import {
     folderCount,
     folderNameBox,
     gridLoaded,
+    hasTab,
     hideKeyLegends,
     imagesLoaded,
+    intersects,
     locationCount,
     locationRow,
     middleOf,
+    namedPeople,
     navCounts,
     noticesGone,
     openDetail,
+    openFolder,
+    personChangeButton,
+    personNameInput,
+    personRenameOption,
+    personRow,
+    pickedIds,
     previewAt,
     previewsOf,
     savedCrop,
-    savedNoticeShown,
+    setFieldValues,
     showDetailAlone,
     showInTiles,
     sortTriage,
     tileOf,
     toggleDetailPanel,
+    turnOffFeature,
+    waitForPickedCount,
     waitForPreviews,
 } from "../helpers.mjs"
 
-export const proseHash = "46a6804fa1e7"
+export const proseHash = "c05839d13810"
 
 export const maxBytes = 3_000_000
 
 const FOLDER = "Sophie’s Graduation"
 const FOLDER_LOCATION = "Central Park"
 const LOCATION = "The Family Cabin"
+const PERSON = "Lydia"
 const NOTE =
     "The horse nearby was seriously obnoxious, never again this location."
 const FIELDS = [
     {
         name: "Occasion",
         fieldType: "keyword",
+        color: "red",
         presets: ["Wedding", "Graduation", "Birthday"],
     },
     {
         name: "Priority",
         fieldType: "number",
+        color: "orange",
         presets: Array.from({ length: 10 }, (_, i) => String(i + 1)),
     },
     { name: "Notes", fieldType: "text" },
@@ -70,14 +87,18 @@ const REST_MS = 1500
 const MOVE_MS = 900
 const DRAG_MS = 1200
 const CROPPED_SHARE = 0.1
+const PICKED = 6
 
 export async function setUp(page) {
     await sortTriage(page)
+    await turnOffFeature(page, "albums")
     await addFields(page, FIELDS)
     await showInTiles(page, ["fileName", "folderPath", "location"])
+    await openFolder(page, FOLDER, { count: await folderCount(page, FOLDER) })
     await openDetail(page)
     await toggleDetailPanel(page)
     await dockDetailPanel(page, "left")
+    await setFieldValues(page, [{ name: "Notes", value: NOTE }])
     await toggleDetailPanel(page)
     await closeDetail(page)
 }
@@ -108,6 +129,7 @@ export async function play(stage) {
     await hideKeyLegends(page)
     stage.clip = { x: 0, y: 0, ...page.viewportSize() }
     expect((await navCounts(page)).triage === 0, "Triage is not empty")
+    expect(!(await hasTab(page, "albums")), "the explorer has an Albums tab")
 
     await stage.pointAt(middleOf(await contentBox(page)))
     await rest()
@@ -137,6 +159,29 @@ export async function play(stage) {
         panel && panel.x + panel.width <= image.x,
         "the Detail panel is not open on the left of the photo",
     )
+    const noted = await values({ Notes: NOTE })
+    expect(noted.Notes === NOTE, `the Notes Field holds ${noted.Notes}`)
+    expect(
+        (await personRow(page).count()) === 1 &&
+            (await namedPeople(page)) === 0,
+        "the photo does not show one person with no name",
+    )
+    await rest()
+
+    await tap(personRow(page))
+    await personChangeButton(page).waitFor()
+    await rest()
+    await tap(personChangeButton(page))
+    await personNameInput(page).fill(PERSON)
+    await personRenameOption(page).waitFor()
+    await rest()
+    await tap(personRenameOption(page))
+    const people = await eventually(
+        () => detailPeople(page),
+        (names) => names.join() === PERSON,
+    )
+    expect(people.join() === PERSON, `the photo's people are ${people}`)
+    await noticesGone(page)
     await rest()
 
     const choose = async (field, preset) => {
@@ -150,18 +195,6 @@ export async function play(stage) {
     }
     await choose("Occasion", "Graduation")
     await choose("Priority", "8")
-
-    await tap(detailField(page, "Notes").locator("textarea"))
-    await detailField(page, "Notes").locator("textarea").fill(NOTE)
-    await rest()
-    const save = detailField(page, "Notes").getByRole("button", {
-        name: "Save",
-    })
-    await tap(save)
-    await save.waitFor({ state: "hidden" })
-    await savedNoticeShown(page, "Notes")
-    await noticesGone(page)
-    await rest()
 
     const held = await values({
         Occasion: "Graduation",
@@ -237,6 +270,40 @@ export async function play(stage) {
     await locationRow(page, LOCATION).waitFor()
     await rest()
 
+    const previews = await previewsOf(page)
+    const first = previews[0]
+    const last = previews[PICKED - 1]
+    await stage.moveTo(
+        { x: first.x + first.width * 0.3, y: first.y + first.height * 0.3 },
+        { ms: MOVE_MS },
+    )
+    await page.keyboard.down("Shift")
+    await dragTo(
+        stage,
+        { x: last.x + last.width * 0.6, y: last.y + last.height * 0.6 },
+        { ms: DRAG_MS },
+    )
+    const touched = previews
+        .filter((preview) => intersects(preview, stage.box))
+        .map((preview) => preview.assetId)
+    expect(
+        touched.join() ===
+            previews
+                .slice(0, PICKED)
+                .map((preview) => preview.assetId)
+                .join(),
+        `the box touches ${touched.length} photos, not the first ${PICKED}`,
+    )
+    await stage.release()
+    await page.keyboard.up("Shift")
+    await waitForPickedCount(page)
+    const picked = await pickedIds(page)
+    expect(
+        picked.join() === touched.join(),
+        `the photos selected (${picked.length}) are not the ones the box touches (${touched.length})`,
+    )
+    await rest()
+
     const before = await locationCount(page, LOCATION)
     const row = await locationRow(page, LOCATION)
         .locator(".location-name")
@@ -249,15 +316,20 @@ export async function play(stage) {
         { x: row.x + 60, y: middleOf(row).y },
         { ms: DRAG_MS },
     )
+    const moving = await draggedCount(page)
+    expect(
+        moving === PICKED,
+        `the dragged photo says that ${moving} are moving`,
+    )
     const target = await dropLocation(page)
     expect(target === LOCATION, `the drop would go to ${target}`)
     await stage.release()
 
     const after = await eventually(
         () => locationCount(page, LOCATION),
-        (now) => now === before + 1,
+        (now) => now === before + PICKED,
     )
-    expect(after === before + 1, `${LOCATION} holds ${after} photos`)
+    expect(after === before + PICKED, `${LOCATION} holds ${after} photos`)
     const named = await eventually(
         () => tile.innerText(),
         (now) => now.includes(LOCATION),

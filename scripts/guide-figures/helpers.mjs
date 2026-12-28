@@ -288,7 +288,7 @@ export async function detailLayout(page) {
 }
 
 export async function addFields(page, fields) {
-    for (const { name, fieldType, presets = [] } of fields) {
+    for (const { name, fieldType, color, presets = [] } of fields) {
         await send(
             page,
             "POST",
@@ -296,12 +296,23 @@ export async function addFields(page, fields) {
             {
                 name,
                 fieldType,
+                color,
                 isMultiple: "false",
                 hasPresets: String(presets.length > 0),
                 presets: JSON.stringify(presets.map((text) => ({ text }))),
             },
         )
     }
+}
+
+export function turnOffFeature(page, feature) {
+    return send(page, "POST", `/htmx/settings/r/${libraryOf(page)}/library`, {
+        [`feature.${feature}.enabled`]: "false",
+    })
+}
+
+export function hasTab(page, feature) {
+    return page.locator(`#${feature}Tab`).isVisible()
 }
 
 export async function setFieldValues(page, fields) {
@@ -374,6 +385,26 @@ export async function namePerson(page, name) {
         `/htmx/people/r/${libraryOf(page)}/p/${personId}/rename`,
         { name },
     )
+}
+
+export function personRow(page) {
+    return page.locator(`${DETAIL_PEOPLE} [data-app-face-row]`)
+}
+
+export function personChangeButton(page) {
+    return page.locator(`${DETAIL_PEOPLE} [data-app-face-change]`)
+}
+
+export function personNameInput(page) {
+    return page.locator(`${DETAIL_PEOPLE} .face-combobox input`)
+}
+
+export function personRenameOption(page) {
+    return page.locator(`${DETAIL_PEOPLE} .face-listbox .create`)
+}
+
+export function namedPeople(page) {
+    return page.locator(`${DETAIL_PEOPLE}[data-person-named]`).count()
 }
 
 export function detailPeople(page) {
