@@ -118,9 +118,10 @@ On each push to a pull request into `trunk`, `jars.yml` builds, tests and smoke-
 system, and `checks.yml` runs `make check`, the linters and the scalafmt check. Both also run by hand. Pushing a version
 tag triggers `release.yml`, which calls `jars.yml` and drafts a GitHub release to publish by hand.
 
-- **Run the Docker build and smoke test, and the PostgreSQL and Object store suites, on your machine.** No workflow runs
-  them, and none starts on a push to `trunk` or to a branch without a pull request.
+- **Run the Docker build and smoke test, and the Object store suite, on your machine.** No workflow runs them, and none
+  starts on a push to `trunk` or to a branch without a pull request.
 - `jars.yml` repeats the commands of `make test-unit`, `test-sqlite`, `test-controllers` (on `linux-x86_64` alone),
+  `test-psql` (on `linux-arm64` alone, as the macOS and Windows runners cannot start the PostgreSQL container),
   `test-js` and `smoke-jar`, since Windows has no `make`. Change both together. The workflow alone skips the tests
   tagged `SkipCi`.
 - `jars.yml` reads the pins of the model files out of the text of `ModelFiles.scala`, so a change to that file's layout

@@ -39,6 +39,7 @@ jobs:
           - runner: ubuntu-24.04-arm
             platform: linux-arm64
             mill: ./mill --no-daemon
+            postgres: "'*PostgresSuiteBundle'"
           - runner: macos-15
             platform: macosx-arm64
             mill: ./mill --no-daemon
@@ -128,10 +129,14 @@ jobs:
       - name: Build the jar
         run: ${{ matrix.mill }} altitude.platformJar
 
+      - name: Start the test PostgreSQL server
+        if: matrix.postgres
+        run: docker compose -f compose.test.yaml up --wait altitude_core_postgres_test_db
+
       - name: Scala suites
         env:
           ALTITUDE_ENV: test
-        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' ${{ matrix.controllers }} -- -l skipci -l flaky
+        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' ${{ matrix.controllers }} ${{ matrix.postgres }} -- -l skipci -l flaky
 
       - name: JS tests
         run: node --no-experimental-webstorage --test 'scripts/test-js/*.test.mjs'
