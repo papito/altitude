@@ -103,7 +103,7 @@ export default [
             "altitude/static/js/common/{folder-filter,histogram,shortcut-keys}.js",
             "altitude/static/js/edit/{adjust,edit-session,geometry,recipe,tone}.js",
             "altitude/static/js/migration/status-view.js",
-            "altitude/static/js/search-results/{metadata-fields,row-refresh,stack-walk}.js",
+            "altitude/static/js/search-results/{metadata-fields,row-refresh,stack-walk,visible-area}.js",
             "altitude/static/js/assets/after-change.js",
             "altitude/static/js/stores/background-tasks.js",
         ],

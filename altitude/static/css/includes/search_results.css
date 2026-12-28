@@ -176,7 +176,7 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   color: var(--theme-neutral-3);
 }
 
-#searchControl .total {
+#searchControl :is(.total, .select-group) {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -203,11 +203,13 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   height: 100%;
 }
 
-#searchControl .total button {
+#searchControl .total > :is(button, .select-group),
+#searchControl .select-group > button {
   margin-left: var(--space-5);
 }
 
-#searchControl .total .invisible {
+#searchControl .select-group:not(:has(> button:not(.invisible))),
+#searchControl .select-group > .invisible {
   visibility: hidden;
 }
 

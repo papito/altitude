@@ -8,6 +8,7 @@ import {
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { isExternalAsset } from "../search-results/cells.js"
+import { visibleAssetIds } from "../search-results/visible-thumbnails.js"
 
 export function registerAssetListeners(app) {
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
@@ -23,6 +24,15 @@ export function registerAssetListeners(app) {
 
         if (canSelectAll && !event.detail.repeat) {
             selectedAssets().selectAll()
+            announcePolitely(selectedAssets().label)
+        }
+    })
+
+    document.body.addEventListener(Const.events.selectVisibleRequested, () => {
+        const assetIds = visibleAssetIds()
+
+        if (assetIds.length > 0) {
+            selectedAssets().replaceWith(assetIds)
             announcePolitely(selectedAssets().label)
         }
     })

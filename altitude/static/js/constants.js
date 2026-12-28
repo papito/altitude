@@ -43,6 +43,7 @@ export const Const = {
         batchUnstackRequested: "BATCH_UNSTACK_REQUESTED_EVENT",
         batchExportRequested: "BATCH_EXPORT_REQUESTED_EVENT",
         selectAllRequested: "SELECT_ALL_REQUESTED_EVENT",
+        selectVisibleRequested: "SELECT_VISIBLE_REQUESTED_EVENT",
         leaveSelectionRequested: "LEAVE_SELECTION_REQUESTED_EVENT",
         assetMoved: "ASSET_MOVED_EVENT",
         assetTrashed: "ASSET_TRASHED_EVENT",

@@ -2104,7 +2104,12 @@ all results (in new tab)" in Triage.
 - "One of these people is no longer available", a warning, where either was merged away or deleted before "Not the same
   person". The panel is read again.
 
-**Select all tooltip:** "Select all results ({keys})"
+**Select buttons**, after "Select:":
+
+| Button | Tooltip |
+|---|---|
+| All | Select all results ({keys}) |
+| Visible | Select visible results |
 
 **Snackbars:**
 - "This folder is no longer in the Library" · "This album is no longer in the Library" · "This Location is no longer in the

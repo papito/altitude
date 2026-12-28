@@ -279,6 +279,41 @@ test("Select all includes unloaded assets, clears individual picks and marks loa
     assert.deepEqual(selection().toArray(), [])
 })
 
+for (const [state, enter] of [
+    [
+        "picked assets",
+        () => {
+            selection().select("A")
+            selection().select("B")
+        },
+    ],
+    [
+        "the all state and its Exclusions",
+        () => {
+            selection().selectAll()
+            selection().toggleExclusion("B")
+            selection().toggleExclusion("C")
+        },
+    ],
+]) {
+    test(`A list of assets replaces ${state} and paints the grid once`, () => {
+        enter()
+        thumbnailQueries = 0
+
+        selection().replaceWith(["B", "D", "on a page not loaded"])
+
+        assert.equal(selection().isAll, false)
+        assert.deepEqual(selection().toArray(), [
+            "B",
+            "D",
+            "on a page not loaded",
+        ])
+        assert.deepEqual(selection().excludedIds(), [])
+        assert.deepEqual(painted(), ["A", "B selected", "C", "D selected"])
+        assert.equal(thumbnailQueries, 1)
+    })
+}
+
 test("An Exclusion removes its asset from the Selection and applies the exclusion class to each of its cells", () => {
     show("A", "B", "A")
     selection().selectAll()
