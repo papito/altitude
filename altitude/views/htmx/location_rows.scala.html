@@ -1,6 +1,6 @@
 @import altitude.core.models.Location
 
-@(assetIds: Seq[String], locations: Map[String, List[Location]])
+@(assetIds: Seq[String], locations: Map[String, Location])
 
-@for(assetId <- assetIds) {<template data-app-asset-id="@{assetId}">@includes.html.location_row(locations.getOrElse(assetId, Nil))</template>
+@for(assetId <- assetIds) {<template data-app-asset-id="@{assetId}">@includes.html.location_row(locations.get(assetId))</template>
 }

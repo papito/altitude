@@ -90,7 +90,7 @@ hidden in stacks.
     cannot be moved to Trash because they belong to External folders."
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
-**Snackbars**, for picked assets as after Select all. Here and in Add to album and Add to location, `{assets}` is
+**Snackbars**, for picked assets as after Select all. Here and in Add to album and Set location, `{assets}` is
 "Asset", "{n} assets" or "No assets", with those hidden in the stacks taken:
 
 - Move: "{assets} moved to folder "{name}"" · "{assets} moved to the root folder"
@@ -112,7 +112,7 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - With External assets alone: the **External assets alone** sentences.
 
 **An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created date,
-Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album and Add to location, also where some
+Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album and Set location, also where some
 assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
 added its folder), "No assets added to album "{name}"" (an add that only created its album), and the snackbars of Delete
 album, Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped
@@ -339,22 +339,22 @@ is no longer there. Over the form, with no assets submitted: "Select at least on
 
 **Snackbar:** "{assets} added to album "{name}"" · "Already in album "{name}"" · "Error adding assets to album: {error}"
 
-### Add to location
+### Set location
 
-From Actions › Move to location in the selection toolbar. **Buttons:** Cancel · Add.
+From Actions › Set location in the selection toolbar. **Buttons:** Cancel · Set.
 
 - Picked assets: no sentence, only the Location field.
-- After Select all: "Add 1 asset to the Location?" · "Add all {n} assets to the Location?"
-- Nothing to add: "There is nothing to add." No field.
+- After Select all: "Set the Location of 1 asset?" · "Set the Location of all {n} assets?"
+- Nothing to set: "There is nothing to set." No field.
 
 **Fields:** a drop-down of the Locations (screen readers: "Location"), each "{category} › {name}", or "{name}" for one in no
-category. With no Location the drop-down is empty and Add is disabled.
+category. With no Location the drop-down is empty and Set is disabled.
 
 **Errors:** under the field, why the Location chosen cannot take the assets or is no longer there. Over the form, with no
 assets submitted: "Select at least one asset."
 
-**Snackbar:** "{assets} added to Location "{name}"" · "Already in Location "{name}"" · "Error adding assets to a
-Location: {error}"
+**Snackbar:** "{assets} set to Location "{name}"", then ". {n} had another Location." if any had, or ". It had another
+Location." for one asset · "Already in Location "{name}"" · "Error setting the Location of assets: {error}"
 
 ### Fields tab
 

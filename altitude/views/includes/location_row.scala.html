@@ -1,6 +1,6 @@
 @import altitude.core.models.Location
 
-@(locations: Seq[Location])
-<div class="location" title="@{locations.map(_.namedPath.label).mkString(", ")}"@if(locations.isEmpty) { hidden}>
-    <i class="fas fa-map-marker-alt" aria-hidden="true"></i><span class="visually-hidden">Location: </span>@{locations.map(_.name).mkString(", ")}
+@(location: Option[Location])
+<div class="location" title="@{location.map(_.namedPath.label)}"@if(location.isEmpty) { hidden}>
+    <i class="fas fa-map-marker-alt" aria-hidden="true"></i><span class="visually-hidden">Location: </span>@{location.map(_.name)}
 </div>

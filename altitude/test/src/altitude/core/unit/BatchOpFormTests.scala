@@ -212,7 +212,7 @@ import altitude.core.util.Sha256
     (ofSearch should contain).allOf(fields.VIEW, fields.FOLDER_ID, fields.ALBUM_ID, fields.LOCATION_ID, fields.TRIAGED)
     def ownFields(op: BatchOp): Set[String] = op match {
       case BatchOp.Move => Set(Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED)
-      case BatchOp.AddToLocation => Set(Api.Field.TARGET_ID, fields.TRIAGED)
+      case BatchOp.SetLocation => Set(Api.Field.TARGET_ID, fields.TRIAGED)
       case BatchOp.AddToAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
       case _ => Set.empty
     }
@@ -273,7 +273,7 @@ import altitude.core.util.Sha256
       RemoveFromAlbum -> Set(DEFAULT, TRIAGE),
       RemoveFromLocation -> Set(DEFAULT, TRIAGE),
       AddToAlbum -> Set(DEFAULT, TRIAGE),
-      AddToLocation -> Set(DEFAULT, TRIAGE),
+      SetLocation -> Set(DEFAULT, TRIAGE),
       ShiftDate -> Set(DEFAULT, TRIAGE),
       EditFields -> Set(DEFAULT, TRIAGE),
       Export -> Set(DEFAULT, TRIAGE),

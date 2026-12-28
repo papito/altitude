@@ -5,7 +5,7 @@
 @import altitude.core.models.NamedPath
 @import altitude.core.models.UnreadableOriginals
 
-@(isContinuousScroll: Boolean = false, results: SearchResult, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, locations: Map[String, List[Location]] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSizes: Map[String, Int] = Map.empty)
+@(isContinuousScroll: Boolean = false, results: SearchResult, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, locations: Map[String, Location] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSizes: Map[String, Int] = Map.empty)
 
 @defining(results.records.length - 1) { lastIdx =>
 @for((asset, idx) <- results.records.zipWithIndex) {
@@ -19,7 +19,7 @@
     nextCursor = results.nextCursor.filter(_ => idx == lastIdx).map(_.encode),
     todos = todos.getOrElse(asset.persistedId, Nil),
     folderPath = folderPaths.get(asset.folderId),
-    locations = locations.getOrElse(asset.persistedId, Nil),
+    location = locations.get(asset.persistedId),
     unreadable = unreadable,
     stackSize = stackSizes.get(asset.persistedId))
 }

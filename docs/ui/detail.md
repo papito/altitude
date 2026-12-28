@@ -13,8 +13,7 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
 - **Never size or place anything by the asset's stored `width` and `height`**, which are read before the EXIF
   orientation. Take the shown element's natural size, or the Edit's `uprightWidth` and `uprightHeight`. The stored size
   is a last resort.
-- **Step by the grid's cells**, and keep no list of the results beside it. Remember the cell, not the asset: a Location
-  grouping holds an asset in several, and stepping stays in the user's group.
+- **Step by the grid's cells**, and keep no list of the results beside it.
 - **Leave the grid alone while the asset that a correction or a Stack change touched is on show**, since stepping starts
   from its cell (**The grid after a correction**).
 - **Take two presses for what cannot be undone** (Remove face, a merge), and disarm the first on any change of what the

@@ -123,9 +123,9 @@ import altitude.core.util.SearchQuery
     Holder(
       "a Location",
       locations.addLocation(_, 38.7, -9.1).persistedId,
-      locations.addAssets,
+      locations.setLocation,
       locations.removeAssets,
-      locations.addMatching,
+      locations.setMatching,
       locations.removeMatching,
       locations.delete,
       id => { val location: Location = locations.getById(id); (location.name, location.createdAt, locations.getAssetIds(id)) }
@@ -219,7 +219,7 @@ import altitude.core.util.SearchQuery
       .map(name => locations.addLocation(s"$name ${UUID.randomUUID}", 38.7, -9.1, category.id, fromTriage = true))
       .head
     def fillTriaged(assets: List[Asset]): Unit =
-      locations.addAssets(porto.persistedId, ids(assets.filter(_.isTriaged)*)): Unit
+      locations.setLocation(porto.persistedId, ids(assets.filter(_.isTriaged)*)): Unit
 
     val moved = folders.add(s"Moved ${UUID.randomUUID}", further.id)
     var (planted, gone) = (further, further)
@@ -307,7 +307,7 @@ import altitude.core.util.SearchQuery
       Operation("move to a new folder in a Triaged folder", toNewFolder(inner, "New")),
       Operation("move to a new folder that adopts a Triaged folder", toNewFolder(drafts, "INNER")),
       Operation("move to a new folder that brings back a Triaged folder", toNewFolder(drafts, "DISCARDED")),
-      Operation("add to a Triaged Location", locations.addAssets(porto.persistedId, _)),
+      Operation("add to a Triaged Location", locations.setLocation(porto.persistedId, _)),
       Operation("move of a folder into a Triaged folder", _ => moveInto(inner, moved)),
       Operation(
         "move of a folder (with no asset: to the folder it is already in)",
@@ -708,7 +708,7 @@ import altitude.core.util.SearchQuery
     def deleted(location: Location, asset: Asset): LibraryChange = locations.delete(location.persistedId)
     def deletedInBrowse(location: Location, asset: Asset): LibraryChange = {
       val sorted = ids(testContext.insertAsset())
-      val add = locations.addAssets(location.persistedId, sorted)
+      val add = locations.setLocation(location.persistedId, sorted)
       locations.removeAssets(location.persistedId, sorted)
       val deletion = deleted(location, asset)
       undoes(add, back = 0, left = 1)
@@ -725,7 +725,7 @@ import altitude.core.util.SearchQuery
       val greece = category(s"Greece, $what")
       val athens = within(greece, s"Athens, $what")
       val asset = triagedAsset()
-      locations.addAssets(athens.persistedId, ids(asset))
+      locations.setLocation(athens.persistedId, ids(asset))
       val undone = change(athens, asset)
       since(asset)
       undoes(undone, back = 1)
@@ -822,7 +822,7 @@ import altitude.core.util.SearchQuery
     def sorted(): Asset = testContext.insertAsset()
     def inTrash(asset: Asset): Unit = library.recycleAssets(ids(asset)): Unit
     def purged(asset: Asset): Unit = { inTrash(asset); testApp.service.purge.purgeSelectedAssets(ids(asset)): Unit }
-    def addTo(location: Location, asset: Asset): LibraryChange = locations.addAssets(location.persistedId, ids(asset))
+    def addTo(location: Location, asset: Asset): LibraryChange = locations.setLocation(location.persistedId, ids(asset))
     def addWithin(category: Location, isInBrowse: Boolean): Unit =
       locations.addLocation(s"Milan, ${category.name}", 45.5, 9.2, category.id, fromTriage = !isInBrowse): Unit
 
@@ -878,10 +878,79 @@ import altitude.core.util.SearchQuery
 
     val later = folders.add("Later", fromTriage = true)
     val oslo = locations.addLocation("Oslo", 59.9, 10.7, fromTriage = true)
-    val changes = List(moveTo(later, sorted()), locations.addAssets(oslo.persistedId, ids(sorted())))
+    val changes = List(moveTo(later, sorted()), locations.setLocation(oslo.persistedId, ids(sorted())))
     withTriageOff(changes.foreach(undoes(_, back = 1)))
     isTriaged(later) shouldBe false
     (locations.getById(oslo.persistedId): Location).isTriaged shouldBe false
+  }
+
+  test("The Undo of a set puts each asset back in the Location it was in, and leaves one that has changed since") {
+
+    /**
+     * Setup:
+     *
+     * Six assets: two in one Location, two in another, one in a third, and one in none. All are set to a new Location. Then one
+     * of the first Location is set elsewhere, one of the second is taken out of the new Location, and the third Location is
+     * deleted.
+     *
+     * Assertions:
+     *
+     * The Undo counts four back and two left. Each of the four is where it was, the one from the deleted Location in it again,
+     * under the ID it had. The two that changed stay as they are, and the new Location is empty.
+     *
+     * Edge cases:
+     *
+     * A second Undo of the same change finds nothing as it left it.
+     */
+    val List(first, second, third, target, elsewhere) =
+      List("First", "Second", "Third", "Target", "Elsewhere").map(locations.addLocation(_, 38.7, -9.1)): @unchecked
+    val assets @ List(back1, reset, back2, removed, back3, none) =
+      List.fill(6)(testContext.insertAsset()): @unchecked
+    locations.setLocation(first.persistedId, ids(back1, reset))
+    locations.setLocation(second.persistedId, ids(back2, removed))
+    locations.setLocation(third.persistedId, ids(back3))
+
+    val change = locations.setLocation(target.persistedId, ids(assets*))
+    locations.setLocation(elsewhere.persistedId, ids(reset))
+    locations.removeAssets(target.persistedId, ids(removed))
+    locations.delete(third.persistedId)
+
+    undoes(change, back = 4, left = 2)
+    locations.getMemberships(ids(assets*)) shouldBe Map(
+      first.persistedId -> ids(back1),
+      second.persistedId -> ids(back2),
+      third.persistedId -> ids(back3),
+      elsewhere.persistedId -> ids(reset))
+    (locations.getById(third.persistedId): Location).name shouldBe "Third"
+
+    undoes(change, back = 0, left = 6, isUndone = false)
+  }
+
+  test("The Undo of a removal or a delete leaves an asset that has another Location by then") {
+
+    /**
+     * Setup:
+     *
+     * Two assets in a Location, one taken out of it, and then the Location deleted. Both are set to another Location, and one of
+     * them is recycled there.
+     *
+     * Assertions:
+     *
+     * The Undo of the delete adds the Location again, empty, and that of the removal undoes nothing. The two stay in the other
+     * Location, the one in the Trash once it is restored.
+     */
+    val List(former, current) = List("Former", "Current").map(locations.addLocation(_, 38.7, -9.1)): @unchecked
+    val List(taken, member) = List.fill(2)(testContext.insertAsset()): @unchecked
+    locations.setLocation(former.persistedId, ids(taken, member))
+    val removal = locations.removeAssets(former.persistedId, ids(taken))
+    val deletion = locations.delete(former.persistedId)
+    locations.setLocation(current.persistedId, ids(taken, member))
+    library.recycleAssets(ids(member))
+
+    undoes(deletion, back = 0, left = 1)
+    undoes(removal, back = 0, left = 1, isUndone = false)
+    library.restoreRecycledAssets(ids(member))
+    locations.getMemberships(ids(taken, member)) shouldBe Map(current.persistedId -> ids(taken, member))
   }
 
   test("An Undo works once, for its account and Library alone, and only while it is one of the last three") {

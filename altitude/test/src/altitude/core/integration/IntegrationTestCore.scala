@@ -323,17 +323,17 @@ abstract class IntegrationTestCore
   /** A failed statement of a deadlock's victim, as the PostgreSQL driver reports it */
   def deadlock: SQLException = new SQLException("Statement failed", new SQLException("deadlock detected", "40P01"))
 
-  /** A new asset in two albums and at two Locations; [[delete]] deletes one of the `kind`, "album" or "Location" */
-  final class InAlbumsAndLocations(kind: String) {
+  /** A new asset in two albums and at a Location; [[delete]] deletes one of the `kind`, "album" or "Location" */
+  final class InAlbumsAndLocation(kind: String) {
     val id: String = testContext.insertAsset().persistedId
     private val albums =
       List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id)).album.persistedId)
-    private val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${UUID.randomUUID()}", 1, 2).persistedId)
-    locations.foreach(testApp.service.location.addAssets(_, Set(id)))
-    private val gone = if (kind == "album") albums.head else locations.head
+    private val location = testApp.service.location.addLocation(s"Place ${UUID.randomUUID()}", 1, 2).persistedId
+    testApp.service.location.setLocation(location, Set(id))
+    private val gone = if (kind == "album") albums.head else location
 
     /** The albums and Locations that [[delete]] leaves */
-    val left: Set[String] = (albums ++ locations).toSet - gone
+    val left: Set[String] = (location :: albums).toSet - gone
 
     def delete(): Unit =
       if (kind == "album") testApp.service.album.delete(gone): Unit else testApp.service.location.delete(gone): Unit

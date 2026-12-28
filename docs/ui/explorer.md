@@ -120,7 +120,8 @@ rules: [External recovery](../external-recovery.md).
 
 The Locations tab works like the Albums tab, plus one level of Categories and the folder tree's Triaged rows. A Category
 holds no assets: it has no count, takes no drop, searches nothing and is never green. Adds by drop or dialog follow up
-as **Event Flow** (`docs/ui/wiring.md`) says.
+as **Event Flow** (`docs/ui/wiring.md`) says. After a set, the assets leave results of other Locations, and results
+grouped by Location are searched again (`assetsSetToLocation`).
 
 ## Fields tab
 

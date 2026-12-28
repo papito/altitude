@@ -184,22 +184,21 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * For each way into the Trash and out of it, an asset in a folder of its own, in two albums and two Locations, and a keeper
-     * at the root, in the same albums and Locations, that stays live. The ways, in then out: a recycle by ID, then a Restore by
-     * ID; a recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the asset's folder, then a move
-     * out of the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the asset's
-     * folder, so it leaves the keeper out. While the asset is in the Trash, one album is renamed, and the other album and one
-     * Location are deleted.
+     * For each way into the Trash and out of it, an asset in a folder of its own, in two albums and a Location, and a keeper at
+     * the root, in the same albums and Location, that stays live. The ways, in then out: a recycle by ID, then a Restore by ID; a
+     * recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the asset's folder, then a move out
+     * of the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the asset's
+     * folder, so it leaves the keeper out. While the asset is in the Trash, one album is renamed and the other deleted.
      *
      * Assertions:
      *
-     * In the Trash, every album and Location lists and counts only the keeper. Out of it, the asset is in the renamed album and
-     * the remaining Location, each listing and counting both assets.
+     * In the Trash, the albums and the Location list and count only the keeper. Out of it, the asset is in the renamed album and
+     * the Location, each listing and counting both assets.
      *
      * Edge cases:
      *
      * A second recycle and Restore of the asset end the same way: nothing kept of the first is left behind to refuse it. The
-     * deleted album and Location stay deleted.
+     * deleted album stays deleted.
      */
     val library = testApp.service.library
     val (albums, locations) = (testApp.service.album, testApp.service.location)
@@ -211,11 +210,10 @@ import altitude.core.util.SearchQuery
       val both = Set(asset.persistedId, keeper.persistedId)
       val renamed = albums.add(s"$way album").persistedId
       val deletedAlbum = albums.add(s"$way deleted album").persistedId
-      val deletedLocation = locations.addLocation(s"$way deleted Location", 38.72, -9.14).persistedId
-      val left = locations.addLocation(s"$way Location", 38.72, -9.14).persistedId
+      val place = locations.addLocation(s"$way Location", 38.72, -9.14).persistedId
       List(renamed, deletedAlbum).foreach(albums.addAssets(_, both))
-      List(deletedLocation, left).foreach(locations.addAssets(_, both))
-      val ours = Set(renamed, deletedAlbum, deletedLocation, left)
+      locations.setLocation(place, both)
+      val ours = Set(renamed, deletedAlbum, place)
 
       def listedAndCounted: Map[String, (Set[String], Int)] = {
         val inAlbums = albums.getAll
@@ -233,9 +231,8 @@ import altitude.core.util.SearchQuery
 
       albums.rename(renamed, s"$way album renamed")
       albums.delete(deletedAlbum)
-      locations.delete(deletedLocation)
       outOfTrash(asset, folder)
-      val back = Map(renamed -> (both, 2), left -> (both, 2))
+      val back = Map(renamed -> (both, 2), place -> (both, 2))
       (inTheTrash(Set(asset.persistedId)), listedAndCounted) shouldBe (Set.empty, back)
 
       library.recycleAssets(Set(asset.persistedId))
@@ -308,8 +305,8 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * On PostgreSQL, an asset in two albums and at two Locations, recycled. One of the albums, or of the Locations, is deleted,
-     * and the restore of the asset, or its move out of the Trash into a folder, waits for the delete to commit.
+     * On PostgreSQL, an asset in two albums and at a Location, recycled. One of the albums, or the Location, is deleted, and the
+     * restore of the asset, or its move out of the Trash into a folder, waits for the delete to commit.
      *
      * Assertions:
      *
@@ -323,7 +320,7 @@ import altitude.core.util.SearchQuery
       ("Move", id => library.moveAssetsToFolder(Set(id), root).fromTrash.restored))
 
     for ((way, out) <- waysOut; kind <- List("album", "Location")) withClue(s"$way, $kind: ") {
-      val asset = new InAlbumsAndLocations(kind)
+      val asset = new InAlbumsAndLocation(kind)
       library.recycleAssets(Set(asset.id))
 
       contend(asset.delete(), out(asset.id) shouldBe Set(asset.id))

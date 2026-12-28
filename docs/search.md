@@ -70,7 +70,6 @@ An asset whose sort value changes, as under Date Updated, can come again. The gr
   `requireCursorFits` and `cursorKey` do, or an edited token is a 500 where a 400 is due.
 - A new field of `SearchQuery` is in the fingerprint unless it joins `SearchQuery.BESIDE`.
 - Raise `SearchCursor.VERSION` when the token holds something else than before.
-- Put a page's cursor on its last cell by position: under a Location grouping its last asset can have an earlier cell.
 
 ### Grouping
 
@@ -163,7 +162,7 @@ and a JSON form with `BatchOpForm.wholeSearch`.
 2. A group order that ends in the group's ID, and that neither the filters nor a recycle moves. The matches in no group
    come last, in a slice of their own.
 3. The header in `htmx/results_grid_grouped` and an option in the Group menu. Where an asset can be in two groups, the
-   cell ID names the group (`asset-<id>-in-<locationId>`).
+   cell ID names the group.
 
 ### A whole search's parameters
 

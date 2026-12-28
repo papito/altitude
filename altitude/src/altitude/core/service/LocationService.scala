@@ -8,6 +8,7 @@ import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.Validators
 import altitude.core.dao.LocationDao
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.LibraryChange
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
@@ -174,23 +175,42 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       isAdded || locations.nonEmpty
     }
 
-  def addAssets(locationId: String, assetIds: Set[String]): LibraryChange.AddToLocation =
+  // On PostgreSQL, with a share lock, the later of two sets would skip its insert at the unique index once the earlier one commits
+  override protected def lockLive(assetIds: Set[String]): Unit = app.service.asset.lockInAnyState(assetIds)
+
+  override protected def lockRemaining(assetIds: Set[String]): Unit = app.service.asset.lockInAnyState(assetIds)
+
+  def setLocation(locationId: String, assetIds: Set[String]): LibraryChange.SetLocation =
     txManager.withTransaction {
-      val location = requireLocation(locationId)
-      val joined = added(location, assetIds)
-      LibraryChange.AddToLocation(location, joined.assetIds, joined.intoBrowse)
+      requireLocation(locationId): Unit
+      val taken = app.service.asset.withStacks(assetIds)
+      lockLive(taken)
+      val locked = dao.shareLockAll(dao.getMemberships(taken).keySet + locationId).map(row => row.persistedId -> row).toMap
+      val location = locked.getOrElse(locationId, throw BaseDao.notFound(dao.tableName, locationId))
+
+      val from = dao.removeFromOthers(locationId, taken).map((id, assetIds) => locked(id) -> assetIds)
+      val joined = addMembers(location, taken)
+      logger.debug(
+        s"Set ${joined.assetIds.size} of ${taken.size} asset(s) to location [$locationId], " +
+          s"${from.values.map(_.size).sum} of them from ${from.size} other(s)")
+      LibraryChange.SetLocation(location, joined.assetIds, from, joined.intoBrowse)
     }
 
-  def undoAdd(add: LibraryChange.AddToLocation): (Set[String], Boolean) =
+  def undoSet(set: LibraryChange.SetLocation): (Set[String], Boolean) =
     txManager.withTransaction {
-      if add.intoBrowse.nonEmpty then app.service.folder.lockTree()
-      app.service.asset.shareLockLive(add.assetIds)
-      val lockedIds = dao.lockWithLocations(add.intoBrowse)
-      val removed = dao.removeAssets(add.location.persistedId, add.assetIds)
-      (removed, returnLockedToTriage(add.intoBrowse, lockedIds).nonEmpty)
+      app.service.folder.lockTree()
+      lockLive(set.assetIds)
+      val lockedIds = dao.lockWithLocations(set.intoBrowse)
+      dao.shareLockAll(set.from.keySet.map(_.persistedId) + set.location.persistedId): Unit
+
+      val removed = dao.removeAssets(set.location.persistedId, set.assetIds)
+      for (location, assetIds) <- set.from.toList.sortBy(_._1.persistedId) do
+        val back = assetIds & removed
+        if back.nonEmpty then addMembers(broughtBack(location)._1, back): Unit
+      (removed, returnLockedToTriage(set.intoBrowse, lockedIds).nonEmpty)
     }
 
-  override protected def addMembers(location: Location, assetIds: Set[String], withKept: Boolean): Joined =
+  override protected def addMembers(location: Location, assetIds: Set[String], withKept: Boolean = false): Joined =
     txManager.withTransaction {
       val joined = super.addMembers(location, assetIds, withKept)
 
@@ -207,8 +227,8 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       added
     }
 
-  def addMatching(locationId: String, query: SearchQuery, description: Option[String]): LibraryChange.AddToLocation =
-    app.service.librarySearch.onMatching("Add to Location", query, description)(addAssets(locationId, _))
+  def setMatching(locationId: String, query: SearchQuery, description: Option[String]): LibraryChange.SetLocation =
+    app.service.librarySearch.onMatching("Set Location", query, description)(setLocation(locationId, _))
 
   def removeAssets(locationId: String, assetIds: Set[String]): LibraryChange.RemoveFromLocation =
     txManager.withTransaction {
@@ -238,15 +258,14 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       dao.getAssetsInAnyLocation(assetIds)
     }
 
-  def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]] =
+  def getLocationsOfAssets(assetIds: Set[String]): Map[String, Location] =
     if assetIds.isEmpty then return Map.empty
 
     txManager.asReadOnly {
       dao.getLocationsOfAssets(assetIds)
     }
 
-  def getLocationsOfAsset(assetId: String): List[Location] =
-    getLocationsOfAssets(Set(assetId)).getOrElse(assetId, Nil)
+  def getLocationOfAsset(assetId: String): Option[Location] = getLocationsOfAssets(Set(assetId)).get(assetId)
 
   private def requireCategory(id: String): Location =
     val category: Location = getById(id)

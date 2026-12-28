@@ -306,7 +306,7 @@ export async function addFields(page, fields) {
 }
 
 export function turnOffFeature(page, feature) {
-    return send(page, "POST", `/htmx/settings/r/${libraryOf(page)}/library`, {
+    return send(page, "POST", `/htmx/settings/r/${libraryOf(page)}/features`, {
         [`feature.${feature}.enabled`]: "false",
     })
 }

@@ -1,7 +1,7 @@
 import { dialogSubject } from "./dialog-subject.js"
 
-export function hydrateAddToLocationFragment({ fragmentEl }) {
-    const added = dialogSubject(fragmentEl)
+export function hydrateSetLocationFragment({ fragmentEl }) {
+    const subject = dialogSubject(fragmentEl)
 
     const selectEl = fragmentEl.querySelector("select")
     if (!selectEl) {
@@ -12,7 +12,7 @@ export function hydrateAddToLocationFragment({ fragmentEl }) {
         fragmentEl.dataset.appSuccessDetail = JSON.stringify({
             locationId: selectEl.value,
             name: selectEl.selectedOptions[0]?.dataset.name ?? null,
-            ...added,
+            ...subject,
         })
     }
 

@@ -8,17 +8,27 @@
 @isOfNone = @{ over.exists(_.count == 0) }
 @chosenId = @{ formJson.obj.get(Api.Field.TARGET_ID).flatMap(_.strOpt) }
 
-<form id="addToLocation" x-data data-app-fragment="modal"
+<form id="setLocation" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
-      data-app-dialog-kind="add-to-location"
+      data-app-dialog-kind="set-location"
       data-app-dialog-autofocus-selector="#field-@{Api.Field.TARGET_ID}"
-      data-app-success-event="ASSETS_ADDED_TO_LOCATION_EVENT"
+      data-app-success-event="ASSETS_SET_TO_LOCATION_EVENT"
       @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
-      hx-put="@{BatchOp.AddToLocation.submitUrl()}">
+      hx-put="@{BatchOp.SetLocation.submitUrl()}">
   <div class="dialog-body">
-  @over.map(includes.html.added_assets(_, "the Location"))
-  @if(!isOfNone) {
+  @if(isOfNone) {
+  <p>There is nothing to set.</p>
+  } else {
+  @for(it <- over) {
+  @includes.html.batch_assets(
+    it.count,
+    one = Html("Set the Location of 1 asset?"),
+    many = Html(s"Set the Location of all ${it.count} assets?"),
+    it.subject.fields,
+    it.subject.exceptIds,
+    hidden = it.hidden)
+  }
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
   <div>
     <select id="field-@{Api.Field.TARGET_ID}" name="@{Api.Field.TARGET_ID}" aria-label="Location">
@@ -35,6 +45,6 @@
   }
   </div>
   @if(!isOfNone) {
-  @includes.html.dialog_actions() {<button type="submit" class="action-button primary" @if(locations.isEmpty) {disabled}>Add</button>}
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary" @if(locations.isEmpty) {disabled}>Set</button>}
   }
 </form>

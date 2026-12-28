@@ -211,7 +211,7 @@ import altitude.core.service.scan.ScanResult
         val ids = originalsOf(archive).keySet
         testApp.service.album.addAssetsToNewAlbum(s"Album of $count, $name", ids)
         val place = testApp.service.location.addLocation(s"Place of $count, $name", 1, 2)
-        testApp.service.location.addAssets(place.persistedId, ids)
+        testApp.service.location.setLocation(place.persistedId, ids)
         val person = testApp.service.person.addPerson(Person())
         for ((id, n) <- ids.toList.sorted.zipWithIndex) {
           testContext.addTestFace(person, assets.getById(id), TestContext.unitVector(n))
@@ -272,7 +272,7 @@ import altitude.core.service.scan.ScanResult
       val ids = originalsOf(archive).keySet
       testApp.service.album.addAssetsToNewAlbum(s"Album of $count, restored", ids)
       val place = testApp.service.location.addLocation(s"Place of $count, restored", 1, 2)
-      testApp.service.location.addAssets(place.persistedId, ids)
+      testApp.service.location.setLocation(place.persistedId, ids)
       val person = testApp.service.person.addPerson(Person())
       for ((id, n) <- ids.toList.sorted.zipWithIndex)
         testContext.addTestFace(person, assets.getById(id), TestContext.unitVector(n))
@@ -298,7 +298,7 @@ import altitude.core.service.scan.ScanResult
     for ((_, ids, person) <- List(few, many)) {
       for (id <- ids) {
         keptOf(id) shouldBe Kept(isRecoverable = false, None, Set())
-        (testApp.service.album.getAlbumsOfAsset(id).size, testApp.service.location.getLocationsOfAsset(id).size) shouldBe (1, 1)
+        (testApp.service.album.getAlbumsOfAsset(id).size, testApp.service.location.getLocationOfAsset(id).size) shouldBe (1, 1)
       }
       testApp.service.person.getById(person.persistedId).coverFaceId shouldBe defined
     }

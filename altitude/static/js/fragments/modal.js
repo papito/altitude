@@ -9,7 +9,7 @@ import {
 } from "../common/modal.js"
 import { isSearchOut, searchAgain } from "../search-results/search.js"
 import { hydrateAddToAlbumFragment } from "./add-to-album.js"
-import { hydrateAddToLocationFragment } from "./add-to-location.js"
+import { hydrateSetLocationFragment } from "./set-location.js"
 import { registerDialogKind } from "./dialog-operations.js"
 import { hydrateEditFieldsFragment } from "./edit-fields.js"
 import { hydrateExportFragment } from "./export.js"
@@ -44,8 +44,8 @@ export function hydrateModalFragment({ fragmentEl }) {
     })
     opens.set(fragmentEl, { openId, shownAt: performance.now() })
 
-    if (fragmentEl.dataset.appDialogKind === "add-to-location") {
-        hydrateAddToLocationFragment({ fragmentEl })
+    if (fragmentEl.dataset.appDialogKind === "set-location") {
+        hydrateSetLocationFragment({ fragmentEl })
     } else if (fragmentEl.dataset.appDialogKind === "add-to-album") {
         hydrateAddToAlbumFragment({ fragmentEl })
     } else if (fragmentEl.dataset.appDialogKind === "move-to-folder") {

@@ -390,30 +390,36 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         )
     }
 
-    function reportAddedToLocation({ locationId, added, name, undo }) {
+    function reportSetLocation({ locationId, set, replaced, name, undo }) {
         const label = name ?? locationName(locationId)
 
-        if (added === 0) {
+        if (set === 0) {
             showWarningSnackBar(`Already in Location "${label}"`)
             return
         }
 
+        const message = `${countedAssets(set)} set to Location "${label}"`
+        const had = set === 1 ? "It" : replaced
         showSuccessSnackBar(
-            `${countedAssets(added)} added to Location "${label}"`,
+            replaced > 0 ? `${message}. ${had} had another Location.` : message,
             undoAction(undo),
         )
     }
 
-    function assetsAddedToLocation(detail) {
-        reportAddedToLocation(detail)
+    function assetsSetToLocation(detail) {
+        const searchParams = Alpine.store(Const.state.searchParams)
+
+        reportSetLocation(detail)
         afterChange({
             assetIds: detail.assetIds,
             search: detail.search,
+            left: searchParams.leavesShownLocations(detail.locationId),
+            regrouped: searchParams.isGroupedByLocation(),
             only: LOCATIONS,
         })
     }
 
-    async function addAssetsToLocation({ locationId, assetIds }) {
+    async function setAssetsLocation({ locationId, assetIds }) {
         const payload = { locationId, assetIds }
 
         try {
@@ -421,12 +427,11 @@ export function createAssetActions({ context, afterChange, undoAction }) {
                 `/api/location/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            const { added, undo } = response.data
 
-            assetsAddedToLocation({ locationId, assetIds, added, undo })
+            assetsSetToLocation({ locationId, assetIds, ...response.data })
         } catch (error) {
             showErrorSnackBar(
-                `Error adding assets to a Location: ${getHttpErrorMessage(error)}`,
+                `Error setting the Location of assets: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -529,8 +534,8 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         addAssetsToAlbum,
         assetsAddedToAlbum,
         removeAssetsFromAlbum,
-        addAssetsToLocation,
-        assetsAddedToLocation,
+        setAssetsLocation,
+        assetsSetToLocation,
         removeAssetsFromLocation,
         giveFieldValue,
         stackAssets,

@@ -477,7 +477,7 @@ object Const:
     val RENAME_CATEGORY_DIALOG_TITLE = "Rename category"
     val DELETE_CATEGORY_DIALOG_TITLE = "Delete category"
     val MOVE_LOCATION_DIALOG_TITLE = "Move to category"
-    val ADD_TO_LOCATION_DIALOG_TITLE = "Add to location"
+    val SET_LOCATION_DIALOG_TITLE = "Set location"
     val ADD_TO_ALBUM_DIALOG_TITLE = "Add to album"
     val NEW_ALBUM_OPTION = "New album…"
     val RENAME_PERSON_DIALOG_TITLE = "Rename person"

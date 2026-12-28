@@ -33,7 +33,7 @@ import altitude.core.App
         val child = testApp.service.location.addLocation("Alba", 44.7, 8.0, Some(category.persistedId))
         val root = testApp.service.location.addLocation("Beach", 1, 2)
         val asset = testContext.persistAsset()
-        testApp.service.location.addAssets(child.persistedId, Set(asset.persistedId))
+        testApp.service.location.setLocation(child.persistedId, Set(asset.persistedId))
         val response = requests.get(s"$host/api/location/r/$repoId/list", cookies = testContext.cookies, check = false)
         response.statusCode shouldBe 200
         response.headers("content-type").head should include("application/json")
@@ -93,7 +93,7 @@ import altitude.core.App
         locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
         val pier = locations.addLocation("Pier", 1, 2, fromTriage = true)
         val asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
-        locations.addAssets(pier.persistedId, Set(asset.persistedId))
+        locations.setLocation(pier.persistedId, Set(asset.persistedId))
 
         def list(params: Map[String, String]): requests.Response =
           requests.get(s"$host/api/location/r/$repoId/list", params = params, cookies = testContext.cookies, check = false)
@@ -117,21 +117,21 @@ import altitude.core.App
     }
   }
 
-  test("Location membership endpoints persist idempotent additions and removals") {
+  test("Location membership endpoints persist sets and removals") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with the Location "Beach" and two imported assets.
+     * A logged-in user's repository with the Locations "Beach" and "Lake", and two imported assets, one of them in Lake.
      *
      * Assertions:
      *
-     * The membership API adds both assets, then removes one, reporting the count it applied each time, and the Location's
-     * membership follows.
+     * The membership API sets both assets to Beach and says that one had another Location, then removes one, reporting the count
+     * it applied each time, and the Location's membership follows.
      *
      * Edge cases:
      *
-     * Adding the same assets again adds none.
+     * Setting the same assets again sets none.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -141,19 +141,25 @@ import altitude.core.App
         val location = testApp.service.location.addLocation("Beach", 1, 2)
         val first = testContext.persistAsset()
         val second = testContext.persistAsset()
+        val lake = testApp.service.location.addLocation("Lake", 3, 4)
+        testApp.service.location.setLocation(lake.persistedId, Set(first.persistedId))
         val payload =
           ujson.Obj("locationId" -> location.persistedId, "assetIds" -> ujson.Arr(first.persistedId, second.persistedId))
-        def add() = requests.put(
+        def set() = requests.put(
           s"$host/api/location/r/$repoId/assets",
           headers = Map("Content-Type" -> "application/json"),
           data = payload.toString,
           cookies = testContext.cookies,
           check = false
         )
-        val added = add()
-        added.statusCode shouldBe 200
-        ujson.read(added.text())("added").num shouldBe 2
-        ujson.read(add().text())("added").num shouldBe 0
+        def countsOf(response: requests.Response): (Double, Double) = {
+          response.statusCode shouldBe 200
+          val answer = ujson.read(response.text())
+          (answer("set").num, answer("replaced").num)
+        }
+        countsOf(set()) shouldBe (2, 1)
+        countsOf(set()) shouldBe (0, 0)
+        testApp.service.location.getAssetIds(lake.persistedId) shouldBe empty
         testApp.service.location.getAssetIds(location.persistedId) shouldBe Set(first.persistedId, second.persistedId)
         payload("assetIds") = ujson.Arr(first.persistedId)
         val removed = requests.delete(

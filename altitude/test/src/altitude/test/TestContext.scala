@@ -410,7 +410,7 @@ class TestContext(val testApp: Altitude) {
   /** [[insertAsset]] into the Location, and into no folder that is listed: the root folder, or none when triaged */
   def insertAssetAt(location: Location, isTriaged: Boolean = false, repository: Option[Repository] = None): Asset = {
     val asset = insertAsset(makeAsset(repository = repository, isTriaged = isTriaged))
-    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
     asset
   }
 

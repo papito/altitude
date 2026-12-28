@@ -73,7 +73,7 @@ import altitude.core.util.Util
     val album = testApp.service.album.add("theirs")
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
     val location = testApp.service.location.addLocation("theirs", 48.8566, 2.3522)
-    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(1))
     testApp.service.person.markAsDistinct(person.persistedId, testApp.service.person.addPerson(Person()).persistedId)
@@ -715,7 +715,7 @@ import altitude.core.util.Util
     val person = testApp.service.person.addPerson(Person())
     val theirs =
       testContext.insertAsset(testContext.makeAsset(repository = Some(second), folder = Some(folder), isTriaged = true))
-    testApp.service.location.addAssets(location.persistedId, Set(theirs.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(theirs.persistedId))
     testContext.addTestFace(person, theirs, TestContext.unitVector(1))
     switchContextRepo(first)
     val mine = testContext.insertAsset(testContext.makeAsset(repository = Some(first), isTriaged = true))
@@ -806,7 +806,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](library.moveMatchingToNewFolder(browse, None, "new", idOf(repos, "folder")))
     intercept[NotFoundException](albums.addMatching(idOf(repos, "album"), browse, None))
     intercept[NotFoundException](albums.removeMatching(idOf(repos, "album"), browse, None))
-    intercept[NotFoundException](locations.addMatching(idOf(repos, "location"), browse, None))
+    intercept[NotFoundException](locations.setMatching(idOf(repos, "location"), browse, None))
     intercept[NotFoundException](locations.removeMatching(idOf(repos, "location"), browse, None))
     testContext.rowsOf(repos.first) shouldEqual firstBefore
 
@@ -815,7 +815,7 @@ import altitude.core.util.Util
     albums.addMatching(album, browse, None).assetIds.size shouldBe 1
     albums.addMatchingToNewAlbum("new", browse, None).assetIds.size shouldBe 1
     albums.removeMatching(album, browse, None).assetIds.size shouldBe 1
-    locations.addMatching(location, browse, None).assetIds.size shouldBe 1
+    locations.setMatching(location, browse, None).assetIds.size shouldBe 1
     locations.removeMatching(location, browse, None).assetIds.size shouldBe 1
     library.recycleMatching(browse, None).recycled.size shouldBe 1
     library.restoreMatching(trash, None) shouldBe BatchCounts(taken = 1, duplicates = 0)
@@ -854,7 +854,7 @@ import altitude.core.util.Util
     val location = testApp.service.location.addLocation("Rome", 41.9, 12.5, Some(category.persistedId), fromTriage = true)
     val theirs = testContext.insertAsset(testContext.makeAsset(repository = Some(second), isTriaged = true))
     testApp.service.library.moveAssetsToFolder(Set(theirs.persistedId), beach.persistedId)
-    testApp.service.location.addAssets(location.persistedId, Set(theirs.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(theirs.persistedId))
     val theirBrowseFolder = testApp.service.folder.add("Work")
     val theirBrowseLocation = testApp.service.location.addLocation("Oslo", 59.9, 10.7)
     switchContextRepo(first)
@@ -878,7 +878,7 @@ import altitude.core.util.Util
     testApp.service.triage.sortAssets(Set(theirs.persistedId)).numOfAssets shouldBe 0
 
     intercept[NotFoundException](testApp.service.library.moveAssetsToFolder(Set(mySorted.persistedId), beach.persistedId))
-    intercept[NotFoundException](testApp.service.location.addAssets(location.persistedId, Set(mySorted.persistedId)))
+    intercept[NotFoundException](testApp.service.location.setLocation(location.persistedId, Set(mySorted.persistedId)))
     intercept[NotFoundException](testApp.service.folder.add("under theirs", beach.id))
     intercept[NotFoundException](testApp.service.location.moveToCategory(myLocation.persistedId, Some(category.persistedId)))
     intercept[NotFoundException](testApp.service.location.addLocation("into theirs", 1.0, 2.0, Some(category.persistedId)))
@@ -1092,7 +1092,7 @@ import altitude.core.util.Util
     val album = testApp.service.album.add("mine")
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
     val location = testApp.service.location.addLocation("mine", 1.0, 1.0)
-    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(3))
     testApp.service.person.markAsDistinct(person.persistedId, testApp.service.person.addPerson(Person()).persistedId)
@@ -1132,8 +1132,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two repositories, each with a row of every scoped table, a Location category in the second, and another Custom field with a
-     * Preset in the first.
+     * Two repositories, each with a row of every scoped table, a Location category and an asset in no Location in the second, and
+     * another Custom field with a Preset in the first.
      *
      * Assertions:
      *
@@ -1158,6 +1158,7 @@ import altitude.core.util.Util
     val first = repos.first.persistedId
     switchContextRepo(repos.second)
     val theirCategory = testApp.service.location.addCategory("their category")
+    val theirUnplaced = testContext.insertAsset(testContext.makeAsset(repository = Some(repos.second))).persistedId
     val theirPreset = testContext.getPresets(idOf(repos, "custom_field")).head
     switchContextRepo(repos.first)
     val otherPreset = testContext.getPresets(customField("other").persistedId).head
@@ -1171,7 +1172,8 @@ import altitude.core.util.Util
     foreignKey("UPDATE album_asset SET album_id = ? WHERE repository_id = ?", idOf(repos, "album"), first)
     foreignKey("UPDATE album_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
     foreignKey("UPDATE location_asset SET location_id = ? WHERE repository_id = ?", idOf(repos, "location"), first)
-    foreignKey("UPDATE location_asset SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    // In no Location: for one that is, the unique index would refuse the row first
+    foreignKey("UPDATE location_asset SET asset_id = ? WHERE repository_id = ?", theirUnplaced, first)
     foreignKey("UPDATE search_document SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
     foreignKey("UPDATE location SET category_id = ? WHERE id = ?", theirCategory.persistedId, mine("location"))
     foreignKey("UPDATE folder SET parent_id = ? WHERE id = ?", idOf(repos, "folder"), mine("folder"))
@@ -1218,7 +1220,7 @@ import altitude.core.util.Util
       "UPDATE recoverable_asset SET external_folder_id = ? WHERE repository_id = ?",
       idOf(repos, "external_folder"),
       first)
-    foreignKey("UPDATE recoverable_membership SET asset_id = ? WHERE repository_id = ?", theirAsset, first)
+    foreignKey("UPDATE recoverable_membership SET asset_id = ? WHERE repository_id = ?", theirUnplaced, first)
     // Each on the row of its own kind: on the other's, the check that a row is of one kind would refuse it first
     foreignKey(
       "UPDATE recoverable_membership SET album_id = ? WHERE repository_id = ? AND album_id IS NOT NULL",

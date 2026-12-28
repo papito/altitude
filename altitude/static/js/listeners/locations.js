@@ -75,23 +75,20 @@ export function registerLocationListeners(app) {
         },
     )
 
-    document.body.addEventListener(
-        Const.events.assetAddedToLocation,
-        (event) => {
-            const { locationId, assetId } = event.detail
+    document.body.addEventListener(Const.events.assetSetToLocation, (event) => {
+        const { locationId, assetId } = event.detail
 
-            startBatchOp({
-                op: Const.batchOps.addToLocation,
-                targetId: locationId,
-                droppedId: assetId,
-                onPicked: (assetIds) =>
-                    app.assetActions.addAssetsToLocation({
-                        locationId,
-                        assetIds,
-                    }),
-            })
-        },
-    )
+        startBatchOp({
+            op: Const.batchOps.setLocation,
+            targetId: locationId,
+            droppedId: assetId,
+            onPicked: (assetIds) =>
+                app.assetActions.setAssetsLocation({
+                    locationId,
+                    assetIds,
+                }),
+        })
+    })
 
     document.body.addEventListener(
         Const.events.batchAssetsRemovedFromLocation,
@@ -110,13 +107,13 @@ export function registerLocationListeners(app) {
     )
 
     document.body.addEventListener(
-        Const.events.batchAddToLocationRequested,
+        Const.events.batchSetLocationRequested,
         () => {
             startBatchOp({
-                op: Const.batchOps.addToLocation,
+                op: Const.batchOps.setLocation,
                 onPicked: () =>
                     requestPickedAssetsDialog(
-                        `/htmx/location/r/${repoId()}/dialogs/add-to-location`,
+                        `/htmx/location/r/${repoId()}/dialogs/set-location`,
                         app.context.triagedVals(),
                     ),
             })
@@ -124,9 +121,9 @@ export function registerLocationListeners(app) {
     )
 
     document.body.addEventListener(
-        Const.events.assetsAddedToLocation,
+        Const.events.assetsSetToLocation,
         (event) => {
-            app.assetActions.assetsAddedToLocation(event.detail)
+            app.assetActions.assetsSetToLocation(event.detail)
         },
     )
 }

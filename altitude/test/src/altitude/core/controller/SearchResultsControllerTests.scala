@@ -273,7 +273,7 @@ import altitude.core.util.Util
     val ids = all.map(_.persistedId).toSet
     val album = testApp.service.album.addAssetsToNewAlbum("Best", ids).album
     val place = testApp.service.location.addLocation("Beach", 1, 2)
-    testApp.service.location.addAssets(place.persistedId, ids)
+    testApp.service.location.setLocation(place.persistedId, ids)
     val ana = testApp.service.person.addPerson(Person(name = Some("Ana")))
     for ((asset, n) <- all.zipWithIndex) testContext.addTestFace(ana, asset, TestContext.unitVector(n))
 
@@ -549,14 +549,13 @@ import altitude.core.util.Util
      * Setup:
      *
      * A logged-in user's repository with the folders "Trips" and "Work", "Lisbon" under Trips, and the Locations "Beach" and
-     * "Lake". Four assets, by file name: one in Lisbon and in both Locations, one in Trips, one in Work, and one at the top
-     * level. Browse's results by file name, flat and grouped by Location, three cells to a page, each with its continuation.
+     * "Lake". Four assets, by file name: one in Lisbon and Lake, one in Trips, one in Work, and one at the top level and in
+     * Beach. Browse's results by file name, flat and grouped by Location, three cells to a page, each with its continuation.
      *
      * Assertions:
      *
-     * Every cell has its asset's path, those of the continuations too, and grouped by Location both cells of the asset in two. A
-     * page reads the paths of its folders in one statement, whether the three of the flat first page or the one of a
-     * continuation.
+     * Every cell has its asset's path, those of the continuations too. A page reads the paths of its folders in one statement,
+     * whether the three of the flat first page or the one of a continuation.
      *
      * Edge cases:
      *
@@ -577,9 +576,9 @@ import altitude.core.util.Util
         val inTrips = named("b.jpg", Some(trips))
         val inWork = named("c.jpg", Some(work))
         val atTopLevel = named("d.jpg", None)
-        for (name <- List("Beach", "Lake")) {
+        for ((name, asset) <- List("Beach" -> atTopLevel, "Lake" -> inLisbon)) {
           val location = testApp.service.location.addLocation(name, 1, 2)
-          testApp.service.location.addAssets(location.persistedId, Set(inLisbon.persistedId))
+          testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
         }
         val expected = List(
           inLisbon -> pathRow("Trips", "Lisbon"),
@@ -609,7 +608,7 @@ import altitude.core.util.Util
         val byLocation = walk(Map("groupBy" -> "location", "rpp" -> "3"))
         byLocation.map(_._2) shouldBe List(1, 1)
         for ((asset, row) <- expected) withClue(s"By Location, ${asset.fileName}: ") {
-          cellsOf(byLocation.map(_._1), asset).map(pathRowOf) shouldBe List.fill(if (asset == inLisbon) 2 else 1)(row)
+          cellsOf(byLocation.map(_._1), asset).map(pathRowOf) shouldBe List(row)
         }
     }
   }
@@ -633,22 +632,20 @@ import altitude.core.util.Util
       isHidden = opening.endsWith(" hidden>"))
   }
 
-  test("Cells list Locations in path order, loaded in one query per page") {
+  test("Cells show their asset's Location, loaded in one query per page") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with the Category "Italy" holding the Location "Rome", and the top-level Locations "Alba" and
-     * one whose name is markup, quotes and an ampersand and sorts after Italy. Three assets, by file name: one in all three
-     * Locations, one in Alba alone, and one in none. Browse's results by file name, flat and grouped by Location, two cells to a
-     * page, followed by cursor to the last page.
+     * A logged-in user's repository with the Category "Italy" holding the Location "Rome", and a top-level Location whose name is
+     * markup, quotes and an ampersand. Three assets, by file name: one in each Location, and one in none. Browse's results by
+     * file name, flat and grouped by Location, two cells to a page, followed by cursor to the last page.
      *
      * Assertions:
      *
-     * Every cell has one Location row, right after its folder path row and led by the Location icon. It shows the asset's
-     * Locations by name in path order, joined by commas, and its title has the same list with each Location's Category before it.
-     * Grouped by Location, each of the three cells of the asset in three Locations has that row. Each page, first or
-     * continuation, reads the Locations of its assets in one statement.
+     * Every cell has one Location row, right after its folder path row and led by the Location icon. It shows the name of the
+     * asset's Location, and its title has the Location's Category before it. Each page, first or continuation, reads the
+     * Locations of its assets in one statement.
      *
      * Edge cases:
      *
@@ -662,19 +659,18 @@ import altitude.core.util.Util
         val locations = testApp.service.location
         val italy = locations.addCategory("Italy")
         val rome = locations.addLocation("Rome", 1, 2, Some(italy.persistedId))
-        val alba = locations.addLocation("Alba", 1, 2)
         val markup = locations.addLocation("""Milan <b>&</b> "Old"""", 1, 2)
         def named(filename: String): Asset = testContext.insertAsset(testContext.makeAsset(filename = filename))
-        val inThree = named("a.jpg")
-        val inAlba = named("b.jpg")
+        val inRome = named("a.jpg")
+        val inMarkup = named("b.jpg")
         val inNone = named("c.jpg")
-        for (location <- List(markup, rome, alba)) locations.addAssets(location.persistedId, Set(inThree.persistedId))
-        locations.addAssets(alba.persistedId, Set(inAlba.persistedId))
+        locations.setLocation(rome.persistedId, Set(inRome.persistedId))
+        locations.setLocation(markup.persistedId, Set(inMarkup.persistedId))
 
         val escaped = "Milan &lt;b&gt;&amp;&lt;/b&gt; &quot;Old&quot;"
         val expected = List(
-          inThree -> LocationRow(s"Alba, Italy › Rome, $escaped", s"Alba, Rome, $escaped", isHidden = false),
-          inAlba -> LocationRow("Alba", "Alba", isHidden = false),
+          inRome -> LocationRow("Italy › Rome", "Rome", isHidden = false),
+          inMarkup -> LocationRow(escaped, escaped, isHidden = false),
           inNone -> LocationRow("", "", isHidden = true)
         )
 
@@ -694,9 +690,9 @@ import altitude.core.util.Util
         }
 
         val byLocation = walk(Map("groupBy" -> "location"))
-        byLocation.map(_._2) shouldBe List(1, 1, 1)
+        byLocation.map(_._2) shouldBe List(1, 1)
         for ((asset, row) <- expected) withClue(s"By Location, ${asset.fileName}: ") {
-          cellsOf(byLocation.map(_._1), asset).map(locationRowOf) shouldBe List.fill(if (asset == inThree) 3 else 1)(row)
+          cellsOf(byLocation.map(_._1), asset).map(locationRowOf) shouldBe List(row)
         }
         for ((page, _) <- flat ++ byLocation) (page should not).include("Milan <b>")
     }
@@ -712,9 +708,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The first page heads the group with its Category › Location path, reflects the grouping in the Group menu and the fragment,
-     * and qualifies the cell ID of an asset in a Location by it. The continuation finishes Beach without repeating its header and
-     * opens No location, whose cell keeps the plain asset ID.
+     * The first page heads the group with its Category › Location path, and reflects the grouping in the Group menu and the
+     * fragment. The continuation finishes Beach without repeating its header and opens No location.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -726,7 +721,7 @@ import altitude.core.util.Util
         val first = persistUndated("a.jpg")
         val second = persistUndated("b.jpg")
         val unlocated = persistUndated("c.jpg")
-        testApp.service.location.addAssets(location.persistedId, Set(first.persistedId, second.persistedId))
+        testApp.service.location.setLocation(location.persistedId, Set(first.persistedId, second.persistedId))
         val params = Map("groupBy" -> "location", "rpp" -> "1", "sort" -> "filename0")
         val page = htmlSearch(host, repoId, params)
         page.statusCode shouldBe 200
@@ -737,16 +732,14 @@ import altitude.core.util.Util
           """data-app-search-group-by="location" data-app-search-group-direction="" aria-checked="true"""")
         page.text() should include("""data-results-group-by="location"""")
         page.text() should include("""data-results-group-direction=""""")
-        // An asset in a Location is a cell of its own under it, distinct from the same asset's cell elsewhere
-        page.text() should include(s"""id="asset-${first.persistedId}-in-${location.persistedId}"""")
+        page.text() should include(cell(first))
         val next = htmlSearch(
           host,
           repoId,
           params ++ Map("after" -> cursorOf(page.text()).head, "isContinuousScroll" -> "true", "rpp" -> "2"))
         next.statusCode shouldBe 200
         next.text().contains(header(location.persistedId)) shouldBe false
-        ordered(next.text(), s"""id="asset-${second.persistedId}-in-${location.persistedId}"""", noGroupHeader)
-        // The trailing group is the asset's only cell, so it keeps the plain ID
+        ordered(next.text(), cell(second), noGroupHeader)
         ordered(next.text(), noGroupHeader, cell(unlocated))
     }
   }
@@ -1006,50 +999,6 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Location page puts the cursor on its last cell even when that asset also appears under another Location") {
-
-    /**
-     * Setup:
-     *
-     * Beach and Hills Locations, an asset in both, one in Beach only and one in neither, read as a Location-grouped page of
-     * three.
-     *
-     * Assertions:
-     *
-     * The page holds the shared asset under both Locations, and exactly one cell - the last by position, under Hills - is marked
-     * as the last and carries the cursor.
-     *
-     * Edge cases:
-     *
-     * The page's last asset also has a cell earlier on the same page.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-    withServer(App) {
-      host =>
-        val beach = testApp.service.location.addLocation("Beach", 1, 2)
-        val hills = testApp.service.location.addLocation("Hills", 3, 4)
-        val both = persistUndated("a.jpg")
-        val beachOnly = persistUndated("b.jpg")
-        persistUndated("c.jpg")
-        testApp.service.location.addAssets(beach.persistedId, Set(both.persistedId, beachOnly.persistedId))
-        testApp.service.location.addAssets(hills.persistedId, Set(both.persistedId))
-
-        // The page is Beach: a, b; Hills: a - and "No location" is still to come, so the page continues
-        val page = htmlSearch(host, repoId, Map("groupBy" -> "location", "rpp" -> "3", "sort" -> "filename0")).text()
-        ordered(
-          page,
-          s"""id="asset-${both.persistedId}-in-${beach.persistedId}"""",
-          s"""id="asset-${both.persistedId}-in-${hills.persistedId}"""")
-        cursorOf(page).size shouldBe 1
-        "class=\"cell last-cell\"".r.findAllMatchIn(page).size shouldBe 1
-        s"""(?s)id="asset-${both.persistedId}-in-${hills.persistedId}"\\s+class="cell last-cell".*?data-app-search-after=""".r
-          .findFirstIn(page)
-          .isDefined shouldBe true
-    }
-  }
-
   test("Location and bbox filter both grid shapes, and map layout ignores grouping and paging") {
 
     /**
@@ -1076,16 +1025,13 @@ import altitude.core.util.Util
         val location = testApp.service.location.addLocation("Beach", 1, 2)
         val member = persistUndated("a.jpg")
         val outside = persistUndated("b.jpg")
-        testApp.service.location.addAssets(location.persistedId, Set(member.persistedId))
+        testApp.service.location.setLocation(location.persistedId, Set(member.persistedId))
         val scope = Map("locationId" -> location.persistedId, "bbox" -> "0,0,10,10")
         for (group <- List(Map.empty[String, String], Map("groupBy" -> "location"), Map("groupBy" -> "dateTaken"))) {
           withClue(s"$group: ") {
             val grid = htmlSearch(host, repoId, scope ++ group)
             grid.statusCode shouldBe 200
-            // In the Location grid the cell's ID carries the Location it is under
-            grid.text() should include(
-              if (group.get("groupBy").contains("location")) s"""id="asset-${member.persistedId}-in-${location.persistedId}""""
-              else cell(member))
+            grid.text() should include(cell(member))
             grid.text().contains(s"asset-${outside.persistedId}") shouldBe false
             grid.text() should include(s"""data-results-location-id="${location.persistedId}"""")
           }
@@ -2316,7 +2262,7 @@ import altitude.core.util.Util
     val organizes = List(
       "batchMoveToFolderRequested",
       "batchAddToAlbumRequested",
-      "batchAddToLocationRequested",
+      "batchSetLocationRequested",
       "batchAssetsRemovedFromAlbum",
       "batchAssetsRemovedFromLocation"
     )
@@ -2555,7 +2501,7 @@ import altitude.core.util.Util
         val withNamed = withFaceOf(named, isTriaged = true)
         val inBeach = testContext.persistAsset(isTriaged = true)
         val beach = testApp.service.location.addLocation("Beach", 1, 2)
-        testApp.service.location.addAssets(beach.persistedId, Set(inBeach.persistedId))
+        testApp.service.location.setLocation(beach.persistedId, Set(inBeach.persistedId))
         val sortedWithUnknown = withFaceOf(unknown, isTriaged = false)
         val triage = Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)
         val unknownPeople = Map(Api.Field.Search.SUBSET -> TriageSubset.UnknownPeople.apiValue)
@@ -2944,7 +2890,7 @@ import altitude.core.util.Util
         def located(name: String, filename: String) = {
           val location = testApp.service.location.addLocation(name, 1, 2)
           val asset = persistDated("2026-09-06T10:00:00", filename)
-          testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+          testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
           (location, asset)
         }
         val (lisbon, inLisbon) = located("Lisbon", "a.jpg")
@@ -3089,7 +3035,7 @@ import altitude.core.util.Util
           testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folderId)
           people.zipWithIndex.foreach(
             (person, index) => testContext.addTestFace(person, asset, TestContext.unitVector(index + 1)))
-          testApp.service.location.addAssets(locationId, Set(asset.persistedId))
+          testApp.service.location.setLocation(locationId, Set(asset.persistedId))
           testContext.setAssetDates(asset.persistedId, Some(LocalDateTime.parse(taken)), importedAt)
           asset
         }
@@ -4205,7 +4151,7 @@ import altitude.core.util.Util
         (near.head :: near.drop(2)).zipWithIndex.foreach {
           (asset, seed) => testContext.addTestFace(alice, asset, TestContext.unitVector(seed))
         }
-        testApp.service.location.addAssets(lisbon.persistedId, (near.take(3) ++ near.drop(4)).map(_.persistedId).toSet)
+        testApp.service.location.setLocation(lisbon.persistedId, (near.take(3) ++ near.drop(4)).map(_.persistedId).toSet)
         val matching = List(near(2), near(4), near(5))
 
         val filters = Map(

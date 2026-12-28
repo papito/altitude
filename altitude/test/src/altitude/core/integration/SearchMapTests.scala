@@ -70,8 +70,7 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Locations Rome (in the Italy category), Sydney and an empty one. Two assets on one Paris point, an asset without a point in
-     * Rome, another in Rome and Sydney, a London asset also in Rome, and an asset without a point added to Sydney and removed
-     * again.
+     * Rome, another in Sydney, a London asset also in Rome, and an asset without a point set to Sydney and removed again.
      *
      * Assertions:
      *
@@ -80,8 +79,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Two assets on one point share a cell, an asset in two Locations is plotted at both pins, and an asset with its own point is
-     * plotted only there, though it still counts in its Location. An empty Location and a removed membership never show.
+     * Two assets on one point share a cell, and an asset with its own point is plotted only there, though it still counts in its
+     * Location. An empty Location and a removed membership never show.
      */
     val italy = testApp.service.location.addCategory("Italy")
     val rome = addLocation("Rome", (41.9028, 12.4964), Some(italy.persistedId))
@@ -90,19 +89,18 @@ import altitude.core.util.SearchQuery
 
     val ownPoint = persistAt(paris._1, paris._2)
     val samePoint = persistAt(paris._1, paris._2)
-    val pinnedOnce = testContext.persistAsset()
-    val pinnedTwice = testContext.persistAsset()
+    val inRome = testContext.persistAsset()
+    val inSydney = testContext.persistAsset()
     val pointAndPin = persistAt(51.5007, -0.1276)
     val nowhere = testContext.persistAsset()
-    testApp.service.location
-      .addAssets(rome.persistedId, Set(pinnedOnce.persistedId, pinnedTwice.persistedId, pointAndPin.persistedId))
-    testApp.service.location.addAssets(sydney.persistedId, Set(pinnedTwice.persistedId, nowhere.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(inRome.persistedId, pointAndPin.persistedId))
+    testApp.service.location.setLocation(sydney.persistedId, Set(inSydney.persistedId, nowhere.persistedId))
     testApp.service.location.removeAssets(sydney.persistedId, Set(nowhere.persistedId))
 
     val result = cellsOf()
 
     val cells = result.cells
-    cells.map(_.count).sum shouldBe 6
+    cells.map(_.count).sum shouldBe 5
     cells.length shouldBe 4
     def cellAt(latitude: Double, longitude: Double): MapCell =
       cells.find(cell => math.abs(cell.latitude - latitude) < 1e-6 && math.abs(cell.longitude - longitude) < 1e-6).value
@@ -111,16 +109,16 @@ import altitude.core.util.SearchQuery
     parisCell.count shouldBe 2
     Set(ownPoint.persistedId, samePoint.persistedId) should contain(parisCell.assetId)
     val romeCell = cellAt(41.9028, 12.4964)
-    romeCell.count shouldBe 2
-    Set(pinnedOnce.persistedId, pinnedTwice.persistedId) should contain(romeCell.assetId)
+    romeCell.count shouldBe 1
+    romeCell.assetId shouldBe inRome.persistedId
     val sydneyCell = cellAt(-33.8688, 151.2093)
     sydneyCell.count shouldBe 1
-    sydneyCell.assetId shouldBe pinnedTwice.persistedId
+    sydneyCell.assetId shouldBe inSydney.persistedId
     val londonCell = cellAt(51.5007, -0.1276)
     londonCell.count shouldBe 1
     londonCell.assetId shouldBe pointAndPin.persistedId
 
-    locationSummary(result.locations) shouldEqual List(("Rome", Some("Italy"), 3), ("Sydney", None, 1))
+    locationSummary(result.locations) shouldEqual List(("Rome", Some("Italy"), 2), ("Sydney", None, 1))
   }
 
   test("With Locations off, the map and a Map area hold the assets with positions of their own alone") {
@@ -139,7 +137,7 @@ import altitude.core.util.SearchQuery
     val rome = addLocation("Rome", (41.9028, 12.4964))
     val atParis = persistAt(paris._1, paris._2).persistedId
     val pinned = testContext.persistAsset().persistedId
-    testApp.service.location.addAssets(rome.persistedId, Set(pinned))
+    testApp.service.location.setLocation(rome.persistedId, Set(pinned))
 
     def around(latitude: Double, longitude: Double): Set[String] =
       testApp.service.librarySearch
@@ -249,7 +247,7 @@ import altitude.core.util.SearchQuery
     val sydney = addLocation("Sydney", (-33.8688, 151.2093))
     val inParis = persistAt(paris._1, paris._2)
     val pinned = testContext.persistAsset()
-    testApp.service.location.addAssets(sydney.persistedId, Set(pinned.persistedId))
+    testApp.service.location.setLocation(sydney.persistedId, Set(pinned.persistedId))
     val east = persistAt(0.5, 179.5)
     val west = persistAt(-0.5, -179.5)
 
@@ -327,7 +325,7 @@ import altitude.core.util.SearchQuery
      */
     val location = addLocation("Paris")
     val member = testContext.persistAsset()
-    testApp.service.location.addAssets(location.persistedId, Set(member.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(member.persistedId))
     val template = testContext.persistAsset()
 
     val locations =
@@ -368,7 +366,7 @@ import altitude.core.util.SearchQuery
     persistAt(paris._1, paris._2)
     persistAt(51.5007, -0.1276)
     val pinned = testContext.persistAsset()
-    testApp.service.location.addAssets(sydney.persistedId, Set(pinned.persistedId, nowhere.persistedId))
+    testApp.service.location.setLocation(sydney.persistedId, Set(pinned.persistedId, nowhere.persistedId))
     testApp.service.location.removeAssets(sydney.persistedId, Set(nowhere.persistedId))
 
     val box = bounds().value
@@ -403,7 +401,7 @@ import altitude.core.util.SearchQuery
     val recycled = persistAt(35.6762, 139.6503)
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
     val rome = addLocation("Rome", (41.9028, 12.4964))
-    testApp.service.location.addAssets(rome.persistedId, Set(elsewhere.persistedId, inFolder.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(elsewhere.persistedId, inFolder.persistedId))
 
     val otherUser = testContext.persistUser()
     val otherRepo = testContext.persistRepository()
@@ -445,7 +443,7 @@ import altitude.core.util.SearchQuery
     persistAt(35.6762, 139.6503)
     val rome = addLocation("Rome", (41.9028, 12.4964))
     val pinned = testContext.persistAsset()
-    testApp.service.location.addAssets(rome.persistedId, Set(pinned.persistedId, inFolder.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(pinned.persistedId, inFolder.persistedId))
 
     bounds().value.count shouldBe 3
 

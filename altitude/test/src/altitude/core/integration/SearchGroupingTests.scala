@@ -12,9 +12,8 @@ import altitude.core.models.*
 import altitude.core.util.*
 
 /**
- * Grouped search: date groups with full-day totals and counts that honor every filter, Location groups in path order with an
- * asset under each of its Locations, and Sequence groups by the first capture of their matching frames. Also the Location and
- * bounding-box filters and the bare count.
+ * Grouped search: date groups with full-day totals and counts that honor every filter, Location groups in path order, and
+ * Sequence groups by the first capture of their matching frames. Also the Location and bounding-box filters and the bare count.
  */
 @DoNotDiscover class SearchGroupingTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -395,20 +394,19 @@ import altitude.core.util.*
     result.assets.length shouldBe 4
   }
 
-  test("Location groups follow path order, list an asset under each of its Locations and end with No location") {
+  test("Location groups follow path order and end with No location") {
 
     /**
      * Setup:
      *
-     * Rome and Alba under the Italy category, top-level Berlin and Kyoto, and four assets: one in Rome and Berlin, one in Alba,
-     * one in Alba and Kyoto, and one in no Location.
+     * Rome and Alba under the Italy category, top-level Berlin and Kyoto, and six assets: two in Alba, one in each of the others,
+     * and one in no Location.
      *
      * Assertions:
      *
-     * One statement reads the page. The groups follow path order and end with No location, an asset appears under each of its
-     * Locations while the total counts assets, and each group's key carries the Location's ID and path key for the cursor. The
-     * request's direction does not change the order, the sort applies within each group, and a search matching nothing is an
-     * empty page with a zero count.
+     * One statement reads the page. The groups follow path order and end with No location, and each group's key carries the
+     * Location's ID and path key for the cursor. The request's direction does not change the order, the sort applies within each
+     * group, and a search matching nothing is an empty page with a zero count.
      *
      * Edge cases:
      *
@@ -423,10 +421,12 @@ import altitude.core.util.*
     val a2 = persistDated("2026-09-06T11:00:00", "a2.jpg")
     val a3 = persistDated("2026-09-06T12:00:00", "a3.jpg")
     val a4 = persistDated("2026-09-06T13:00:00", "a4.jpg")
-    testApp.service.location.addAssets(rome.persistedId, Set(a1.persistedId))
-    testApp.service.location.addAssets(berlin.persistedId, Set(a1.persistedId))
-    testApp.service.location.addAssets(alba.persistedId, Set(a2.persistedId, a4.persistedId))
-    testApp.service.location.addAssets(kyoto.persistedId, Set(a4.persistedId))
+    val a5 = persistDated("2026-09-06T14:00:00", "a5.jpg")
+    val a6 = persistDated("2026-09-06T15:00:00", "a6.jpg")
+    testApp.service.location.setLocation(rome.persistedId, Set(a5.persistedId))
+    testApp.service.location.setLocation(berlin.persistedId, Set(a1.persistedId))
+    testApp.service.location.setLocation(alba.persistedId, Set(a2.persistedId, a4.persistedId))
+    testApp.service.location.setLocation(kyoto.persistedId, Set(a6.persistedId))
 
     val before = RequestContext.readQueryCount.value
     val page = grouped(by = GroupBy.Location)
@@ -435,11 +435,11 @@ import altitude.core.util.*
     locationSummary(page) shouldEqual List(
       (Some("Berlin"), None, 1, List(a1.persistedId)),
       (Some("Alba"), Some("Italy"), 2, List(a2.persistedId, a4.persistedId)),
-      (Some("Rome"), Some("Italy"), 1, List(a1.persistedId)),
-      (Some("Kyoto"), None, 1, List(a4.persistedId)),
+      (Some("Rome"), Some("Italy"), 1, List(a5.persistedId)),
+      (Some("Kyoto"), None, 1, List(a6.persistedId)),
       (None, None, 1, List(a3.persistedId))
     )
-    page.total shouldBe Some(4)
+    page.total shouldBe Some(6)
     page.groups.map(_.key.cursorGroupId) shouldEqual
       List(Some(berlin.persistedId), Some(alba.persistedId), Some(rome.persistedId), Some(kyoto.persistedId), None)
     // The path key: Berlin's sort key, as it has no category
@@ -453,8 +453,8 @@ import altitude.core.util.*
     locationSummary(newestFirst).map(_._4) shouldEqual List(
       List(a1.persistedId),
       List(a4.persistedId, a2.persistedId),
-      List(a1.persistedId),
-      List(a4.persistedId),
+      List(a5.persistedId),
+      List(a6.persistedId),
       List(a3.persistedId))
 
     val none = grouped(by = GroupBy.Location, text = Some("nothing"))
@@ -467,8 +467,8 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Rome under the Italy category and top-level Berlin, and six assets: three in Berlin, three in Rome (two shared with Berlin)
-     * and two in no Location, read at several page sizes.
+     * Rome under the Italy category and top-level Berlin, and eight assets: three in Berlin, three in Rome and two in no
+     * Location, read at several page sizes.
      *
      * Assertions:
      *
@@ -489,19 +489,21 @@ import altitude.core.util.*
     val a4 = persistDated("2026-09-06T10:00:00", "4.jpg").persistedId
     val a5 = persistDated("2026-09-06T10:00:00", "5.jpg").persistedId
     val a6 = persistDated("2026-09-06T10:00:00", "6.jpg").persistedId
-    testApp.service.location.addAssets(berlin.persistedId, Set(a1, a2, a3))
-    testApp.service.location.addAssets(rome.persistedId, Set(a2, a3, a4))
+    val a7 = persistDated("2026-09-06T10:00:00", "7.jpg").persistedId
+    val a8 = persistDated("2026-09-06T10:00:00", "8.jpg").persistedId
+    testApp.service.location.setLocation(berlin.persistedId, Set(a1, a2, a3))
+    testApp.service.location.setLocation(rome.persistedId, Set(a4, a5, a6))
 
-    // Berlin, Rome, No location: a1 a2 a3 | a2 a3 a4 | a5 a6
+    // Berlin, Rome, No location: a1 a2 a3 | a4 a5 a6 | a7 a8
     val page1 = grouped(by = GroupBy.Location, rpp = 2)
     val page2 = grouped(by = GroupBy.Location, rpp = 2, cursor = page1.nextCursor)
     val page3 = grouped(by = GroupBy.Location, rpp = 2, cursor = page2.nextCursor)
     val page4 = grouped(by = GroupBy.Location, rpp = 2, cursor = page3.nextCursor)
 
     locationSummary(page1) shouldEqual List((Some("Berlin"), None, 3, List(a1, a2)))
-    locationSummary(page2) shouldEqual List((Some("Berlin"), None, 3, List(a3)), (Some("Rome"), Some("Italy"), 3, List(a2)))
-    locationSummary(page3) shouldEqual List((Some("Rome"), Some("Italy"), 3, List(a3, a4)))
-    locationSummary(page4) shouldEqual List((None, None, 2, List(a5, a6)))
+    locationSummary(page2) shouldEqual List((Some("Berlin"), None, 3, List(a3)), (Some("Rome"), Some("Italy"), 3, List(a4)))
+    locationSummary(page3) shouldEqual List((Some("Rome"), Some("Italy"), 3, List(a5, a6)))
+    locationSummary(page4) shouldEqual List((None, None, 2, List(a7, a8)))
     page2.continuesGroup shouldBe true
     page3.continuesGroup shouldBe true
     page4.continuesGroup shouldBe false
@@ -509,15 +511,15 @@ import altitude.core.util.*
     page4.nextCursor shouldBe None
 
     val page5 = grouped(by = GroupBy.Location, rpp = 7)
-    page5.nextCursor.map(cursor => (cursor.key, cursor.groupId, cursor.id)) shouldBe Some((None, None, a5))
+    page5.nextCursor.map(cursor => (cursor.key, cursor.groupId, cursor.id)) shouldBe Some((None, None, a7))
     val tail = grouped(by = GroupBy.Location, rpp = 7, cursor = page5.nextCursor)
-    locationSummary(tail) shouldEqual List((None, None, 2, List(a6)))
+    locationSummary(tail) shouldEqual List((None, None, 2, List(a8)))
     tail.continuesGroup shouldBe true
     tail.nextCursor shouldBe None
 
     val page6 = grouped(by = GroupBy.Location, rpp = 4)
     locationSummary(grouped(by = GroupBy.Location, rpp = 4, cursor = page6.nextCursor)) shouldEqual
-      List((Some("Rome"), Some("Italy"), 3, List(a3, a4)), (None, None, 2, List(a5, a6)))
+      List((Some("Rome"), Some("Italy"), 3, List(a5, a6)), (None, None, 2, List(a7, a8)))
   }
 
   test("Sequence groups follow their earliest capture time, with No sequence last") {
@@ -713,7 +715,7 @@ import altitude.core.util.*
     val frame2 = persistFrame(Some("2026-09-06T10:00:01"), "b.jpg")
     val loose = persistFrame(Some("2026-09-05T10:00:00"), "c.jpg")
     inSequence(List(frame1, frame2))
-    testApp.service.location.addAssets(rome.persistedId, Set(frame1.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(frame1.persistedId))
 
     locationSummary(grouped(by = GroupBy.Location, params = inTriage)) shouldEqual List(
       (Some("Rome"), None, 1, List(frame1.persistedId)),
@@ -770,8 +772,7 @@ import altitude.core.util.*
      * Setup:
      *
      * Assets named "beach" on two days and one undated, two assets matching only through their album "Beach days", and an
-     * unrelated asset; later the Locations Rome and Berlin with overlapping members. Searched for "beach" under the Relevance
-     * sort, two to a page.
+     * unrelated asset; later the Locations Rome and Berlin. Searched for "beach" under the Relevance sort, two to a page.
      *
      * Assertions:
      *
@@ -780,8 +781,7 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * The No date group's position depends on the engine, an undated asset is last of its Relevance in a Location group, and an
-     * asset in two Locations is under both.
+     * The No date group's position depends on the engine, and an undated asset is last of its Relevance in a Location group.
      */
     val album = testApp.service.album.add("Beach days")
     val a1 = persistDated("2026-09-06T10:00:00", "beach-1.jpg").persistedId
@@ -813,15 +813,15 @@ import altitude.core.util.*
 
     val rome = addLocation("Rome")
     val berlin = addLocation("Berlin")
-    testApp.service.location.addAssets(rome.persistedId, Set(a1, a2, undated))
-    testApp.service.location.addAssets(berlin.persistedId, Set(a3, b2, a2))
+    testApp.service.location.setLocation(rome.persistedId, Set(a1, undated))
+    testApp.service.location.setLocation(berlin.persistedId, Set(a3, b2, a2))
     val byLocation =
-      List((Some("Berlin"), None, 3, List(a2, b2, a3)), (Some("Rome"), None, 3, List(a2, a1, undated)), (None, None, 1, List(b1)))
+      List((Some("Berlin"), None, 3, List(a2, b2, a3)), (Some("Rome"), None, 2, List(a1, undated)), (None, None, 1, List(b1)))
     locationSummary(grouped(by = GroupBy.Location, sort = SearchSort.Relevance, text = beach)) shouldEqual byLocation
     val locationPages = pages(GroupBy.Location)
     locationPages.flatMap(ids) shouldEqual byLocation.flatMap(_._4)
-    // Each page but the one that opens the trailing group continues the group the page before it ended in
-    locationPages.map(_.continuesGroup) shouldEqual List(false, true, true, false)
+    // Each page after the first continues the group the page before it ended in
+    locationPages.map(_.continuesGroup) shouldEqual List(false, true, true)
   }
 
   test("Location groups and their counts respect every search filter") {
@@ -829,14 +829,14 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Rome and Berlin, a folder holding one asset in Rome and one in no Location, and an asset outside the folder in both Rome
-     * and Berlin.
+     * Rome and Berlin, a folder holding one asset in Rome and one in no Location, and two assets outside the folder, one in Rome
+     * and one in Berlin.
      *
      * Assertions:
      *
-     * A folder scope narrows the Location groups and their counts. Scoped to a Location, the groups are the Locations of its
-     * assets, with no No location group. The Location filter bounds a flat search, a day grouping and the bare count alike, with
-     * or without a folder, and recycling an asset drops it from its Locations' groups and counts.
+     * A folder scope narrows the Location groups and their counts. Scoped to a Location, that Location is the one group. The
+     * Location filter bounds a flat search, a day grouping and the bare count alike, with or without a folder, and recycling an
+     * asset drops it from its Locations' groups and counts.
      */
     val rome = addLocation("Rome")
     val berlin = addLocation("Berlin")
@@ -844,8 +844,9 @@ import altitude.core.util.*
     val inFolder = persistDated("2026-09-06T10:00:00", "a1.jpg", folder = Some(folder))
     val elsewhere = persistDated("2026-09-06T11:00:00", "a2.jpg")
     val unlocated = persistDated("2026-09-06T12:00:00", "a3.jpg", folder = Some(folder))
-    testApp.service.location.addAssets(rome.persistedId, Set(inFolder.persistedId, elsewhere.persistedId))
-    testApp.service.location.addAssets(berlin.persistedId, Set(elsewhere.persistedId))
+    val inBerlin = persistDated("2026-09-06T13:00:00", "a4.jpg")
+    testApp.service.location.setLocation(rome.persistedId, Set(inFolder.persistedId, elsewhere.persistedId))
+    testApp.service.location.setLocation(berlin.persistedId, Set(inBerlin.persistedId))
 
     val byFolder = grouped(by = GroupBy.Location, folderIds = Set(folder.persistedId))
     locationSummary(byFolder) shouldEqual
@@ -854,7 +855,7 @@ import altitude.core.util.*
 
     val byLocation = grouped(by = GroupBy.Location, locationIds = Set(berlin.persistedId))
     locationSummary(byLocation) shouldEqual
-      List((Some("Berlin"), None, 1, List(elsewhere.persistedId)), (Some("Rome"), None, 1, List(elsewhere.persistedId)))
+      List((Some("Berlin"), None, 1, List(inBerlin.persistedId)))
     byLocation.total shouldBe Some(1)
 
     val query = flat(locationIds = Set(rome.persistedId))
@@ -867,9 +868,11 @@ import altitude.core.util.*
 
     // Recycling drops the asset's memberships
     testApp.service.library.recycleAssets(Set(elsewhere.persistedId))
-    locationSummary(grouped(by = GroupBy.Location)) shouldEqual
-      List((Some("Rome"), None, 1, List(inFolder.persistedId)), (None, None, 1, List(unlocated.persistedId)))
-    count(flat()) shouldBe 2
+    locationSummary(grouped(by = GroupBy.Location)) shouldEqual List(
+      (Some("Berlin"), None, 1, List(inBerlin.persistedId)),
+      (Some("Rome"), None, 1, List(inFolder.persistedId)),
+      (None, None, 1, List(unlocated.persistedId)))
+    count(flat()) shouldBe 3
   }
 
   test("A map area matches an asset at its own position or, if it has none, at its Locations' pins") {
@@ -901,7 +904,8 @@ import altitude.core.util.*
     val west = persistDated("2026-09-06T14:00:00", "west.jpg")
     setCoordinates(west, -0.5, -179.5)
     val nowhere = persistDated("2026-09-06T15:00:00", "nowhere.jpg")
-    testApp.service.location.addAssets(sydney.persistedId, Set(pinned.persistedId, pointAndPin.persistedId, nowhere.persistedId))
+    testApp.service.location
+      .setLocation(sydney.persistedId, Set(pinned.persistedId, pointAndPin.persistedId, nowhere.persistedId))
     testApp.service.location.removeAssets(sydney.persistedId, Set(nowhere.persistedId))
 
     def found(box: String): List[String] =

@@ -75,7 +75,7 @@ import altitude.core.util.BatchOp
     val List(best, fullAlbum) = List("Best", "Holiday").map(albums.add(_).persistedId)
     val List(lisbon, fullLocation) = List("Lisbon", "Porto").map(locations.addLocation(_, 38.7, -9.1).persistedId)
     albums.addAssets(fullAlbum, assetIds.toSet)
-    locations.addAssets(fullLocation, assetIds.toSet)
+    locations.setLocation(fullLocation, assetIds.toSet)
     val rating = testApp.service.customField.add("Rating", CustomFieldType.Number).persistedId
     testApp.service.customFieldValue.addToOne(assetIds.head, rating, "3")
     def state = (
@@ -115,15 +115,15 @@ import altitude.core.util.BatchOp
             ("recycle", "DELETE", s"/api/asset/r/$repoId/move", picked(), inBody),
             ("addToAlbum", "PUT", s"/api/album/r/$repoId/assets", picked(ofAlbum(best)), inBody),
             ("removeFromAlbum", "DELETE", s"/api/album/r/$repoId/assets", picked(ofAlbum(fullAlbum)), inBody),
-            ("addToLocation", "PUT", s"/api/location/r/$repoId/assets", picked(ofLocation(lisbon)), inBody),
+            ("setLocation", "PUT", s"/api/location/r/$repoId/assets", picked(ofLocation(lisbon)), inBody),
             ("removeFromLocation", "DELETE", s"/api/location/r/$repoId/assets", picked(ofLocation(fullLocation)), inBody),
             ("move", "POST", BatchOp.Move.submitUrl(repoId), all(to(trip)), inDetail),
             ("recycle", "POST", BatchOp.Recycle.submitUrl(repoId), all(), inDetail),
             ("addToAlbum", "PUT", BatchOp.AddToAlbum.submitUrl(repoId), pickedInForm(to(best)), inDetail),
             ("addToAlbum", "PUT", BatchOp.AddToAlbum.submitUrl(repoId), all(to(""), named), inDetail),
             ("removeFromAlbum", "POST", BatchOp.RemoveFromAlbum.submitUrl(repoId), all(ofAlbum(fullAlbum)), inDetail),
-            ("addToLocation", "PUT", BatchOp.AddToLocation.submitUrl(repoId), pickedInForm(to(lisbon)), inDetail),
-            ("addToLocation", "PUT", BatchOp.AddToLocation.submitUrl(repoId), all(to(lisbon)), inDetail),
+            ("setLocation", "PUT", BatchOp.SetLocation.submitUrl(repoId), pickedInForm(to(lisbon)), inDetail),
+            ("setLocation", "PUT", BatchOp.SetLocation.submitUrl(repoId), all(to(lisbon)), inDetail),
             ("removeFromLocation", "POST", BatchOp.RemoveFromLocation.submitUrl(repoId), all(ofLocation(fullLocation)), inDetail),
             ("deleteAlbum", "DELETE", s"${Urls.Album.delete(repoId)}?id=$fullAlbum", ujson.Obj(), inDetail),
             ("deleteLocation", "DELETE", s"${Urls.Location.delete(repoId)}?id=$fullLocation", ujson.Obj(), inDetail),

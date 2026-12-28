@@ -694,16 +694,16 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * On PostgreSQL, for each of an album and a Location and each order: an External folder with an image beside images that
-     * stay, the image in two albums or at two Locations. Its file is deleted and scans remove its asset; then it comes back, and
-     * a scan sees it. As the next scan reads it, either a third transaction holds the row of where the asset's file was, which
-     * the return deletes once it has put the asset back in both, while the return waits there, and one of the two is deleted,
-     * which waits for the return; then the row is let go. Or the delete is held open while the return waits for it
+     * stay, the image in two albums, or in an album and at a Location. Its file is deleted and scans remove its asset; then it
+     * comes back, and a scan sees it. As the next scan reads it, either a third transaction holds the row of where the asset's
+     * file was, which the return deletes once it has put the asset back in both, while the return waits there, and one of the two
+     * is deleted, which waits for the return; then the row is let go. Or the delete is held open while the return waits for it
      * (`workWhileHolding`).
      *
      * Assertions:
      *
-     * Both commit, with no deadlock: the asset comes back with the file in that scan, only in the album or at the Location that
-     * is left, and nothing of what its removal kept is left.
+     * Both commit, with no deadlock: the asset comes back with the file in that scan, only in the album that is left, and nothing
+     * of what its removal kept is left.
      *
      * Edge cases:
      *
@@ -718,16 +718,15 @@ import altitude.core.util.Sha256
         val png = IntegrationTestUtil.generateRandomImagBytesBgr(44)
         val (dir, archive) = indexed(Map("1.png" -> png))
         val id = assetAt(archive, "1.png").persistedId
-        val List(left, deleted) = List("Left", "Deleted").map {
-          name =>
-            val title = s"$name ${UUID.randomUUID}"
-            if (kind == "album") albums.addAssetsToNewAlbum(title, Set(id)).album.persistedId
-            else {
-              val location = locations.addLocation(title, 1, 2)
-              locations.addAssets(location.persistedId, Set(id))
-              location.persistedId
-            }
-        }: @unchecked
+        def inAlbum(name: String): String = albums.addAssetsToNewAlbum(s"$name ${UUID.randomUUID}", Set(id)).album.persistedId
+        val left = inAlbum("Left")
+        val deleted =
+          if (kind == "album") inAlbum("Deleted")
+          else {
+            val location = locations.addLocation(s"Deleted ${UUID.randomUUID}", 1, 2).persistedId
+            locations.setLocation(location, Set(id))
+            location
+          }
         removed(dir, archive, Set("1.png"))
         keptOf(id).memberships shouldBe Set(left, deleted)
         written(dir, "1.png", png)
@@ -742,10 +741,8 @@ import altitude.core.util.Sha256
         }
 
         lines.map(_.message) should contain(cameBack(archive, id, "1.png"))
-        val holding =
-          if (kind == "album") albums.getAlbumsOfAsset(id).map(_.persistedId)
-          else locations.getLocationsOfAsset(id).map(_.persistedId)
-        (holding, keptOf(id)) shouldBe (List(left), Kept(isRecoverable = false, None, Set()))
+        val holding = (albums.getAlbumsOfAsset(id).map(_.persistedId), locations.getLocationOfAsset(id))
+        (holding, keptOf(id)) shouldBe ((List(left), None), Kept(isRecoverable = false, None, Set()))
       }
   }
 

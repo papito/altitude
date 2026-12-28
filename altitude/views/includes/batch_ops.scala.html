@@ -27,7 +27,7 @@
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToAlbumRequested)"><i class="fas fa-fw fa-images" aria-hidden="true"></i>Move to album</button>
                 }
                 @if(organizes && has(Feature.Locations)) {
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)"><i class="fas fa-fw fa-map-marker-alt" aria-hidden="true"></i>Move to location</button>
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchSetLocationRequested)"><i class="fas fa-fw fa-map-marker-alt" aria-hidden="true"></i>Set location</button>
                 }
                 @if(editsFields) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchEditFieldsRequested)"><i class="fas fa-fw fa-tags" aria-hidden="true"></i>Edit fields</button>

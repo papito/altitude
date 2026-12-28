@@ -20,7 +20,7 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
 
   case AddToAlbum extends BatchOp("addToAlbum", Urls.Album.assets, Permission.Organize)
 
-  case AddToLocation extends BatchOp("addToLocation", Urls.Location.assets, Permission.Organize)
+  case SetLocation extends BatchOp("setLocation", Urls.Location.assets, Permission.Organize)
 
   case Sort extends BatchOp("sort", Urls.Triage.sort, Permission.Organize)
 
@@ -32,13 +32,13 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
 
   def actsIn(view: String): Boolean = this match
     case Restore | Purge => view == Const.Search.View.TRASHBIN
-    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation | ShiftDate | EditFields | Export =>
+    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | SetLocation | ShiftDate | EditFields | Export =>
       view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
 
   def feature: Option[Feature] = this match
     case RemoveFromAlbum | AddToAlbum => Some(Feature.Albums)
-    case RemoveFromLocation | AddToLocation => Some(Feature.Locations)
+    case RemoveFromLocation | SetLocation => Some(Feature.Locations)
     case Sort => Some(Feature.Triage)
     case Move => Some(Feature.Folders)
     case Recycle | Restore | Purge | ShiftDate | EditFields | Export => None
@@ -50,9 +50,9 @@ object BatchOp:
   type Confirmed = Move.type | Recycle.type | Restore.type | Purge.type | RemoveFromAlbum.type | RemoveFromLocation.type |
     Sort.type
 
-  type Counted = Confirmed | AddToAlbum.type | AddToLocation.type
+  type Counted = Confirmed | AddToAlbum.type | SetLocation.type
 
-  type CountedPicked = Move.type | Recycle.type | RemoveFromLocation.type | Sort.type | AddToAlbum.type | AddToLocation.type
+  type CountedPicked = Move.type | Recycle.type | RemoveFromLocation.type | Sort.type | AddToAlbum.type | SetLocation.type
 
   case class Target(id: String, name: String)
 

@@ -239,7 +239,7 @@ import altitude.core.util.*
     val album = testApp.service.album.add("Best").persistedId
     testApp.service.album.addAssets(album, narrowed.toSet)
     val lisbon = testApp.service.location.addLocation("Lisbon", 38.7, -9.1).persistedId
-    testApp.service.location.addAssets(lisbon, narrowed.take(3).toSet)
+    testApp.service.location.setLocation(lisbon, narrowed.take(3).toSet)
 
     def pagesOf(query: SearchQuery): List[(Option[Int], List[(Option[SearchGroupKey], Int, List[String])])] =
       List.unfold(Option(query))(_.map {
@@ -615,7 +615,7 @@ import altitude.core.util.*
     val beach = testApp.service.location.addLocation("Beach", 1, 2)
     val triagedInBeach = testContext.persistAsset(isTriaged = true)
     val sortedInBeach = testContext.persistAsset()
-    testApp.service.location.addAssets(beach.persistedId, Set(triagedInBeach.persistedId, sortedInBeach.persistedId))
+    testApp.service.location.setLocation(beach.persistedId, Set(triagedInBeach.persistedId, sortedInBeach.persistedId))
     val positioned = testContext.persistAsset(isTriaged = true)
     testContext.setAssetCoordinates(positioned.persistedId, latitude = 10, longitude = 20)
     val nowhere = testContext.persistAsset(isTriaged = true)
@@ -760,7 +760,7 @@ import altitude.core.util.*
     addFace(unknown, testContext.insertAsset())
     testApp.service.library.recycleAssets(Set(triaged(faces = List(unknown)).persistedId))
     val beach = testApp.service.location.addLocation("Beach", 1, 2)
-    testApp.service.location.addAssets(beach.persistedId, Set(unknownInBeach.persistedId, namedInBeach.persistedId))
+    testApp.service.location.setLocation(beach.persistedId, Set(unknownInBeach.persistedId, namedInBeach.persistedId))
 
     val before = RequestContext.readQueryCount.value
     val summary = testApp.service.triage.triageSummary()
@@ -832,7 +832,8 @@ import altitude.core.util.*
         originalCreatedAt = if (todos.contains(TriageSubset.NoDateTaken)) None else TestContext.DATE_TAKEN,
         faces = List(if (todos.contains(TriageSubset.UnknownPeople)) unknown else named)
       )
-      if (!todos.contains(TriageSubset.NoLocation)) testApp.service.location.addAssets(beach.persistedId, Set(asset.persistedId))
+      if (!todos.contains(TriageSubset.NoLocation))
+        testApp.service.location.setLocation(beach.persistedId, Set(asset.persistedId))
       asset
     }
 
@@ -1930,14 +1931,15 @@ import altitude.core.util.*
      *
      * The probe reads each name source from the index that leads with it, and the search tests the candidate's memberships and
      * faces through an index that leads with the asset, never reading a table: `face_01`, which carries the person on PostgreSQL,
-     * and on SQLite, which has no included columns, `face_04`.
+     * and on SQLite, which has no included columns, `face_04`. The one exception is SQLite's read of an asset's Location, whose
+     * unique index cannot carry it: the asset has one row there at most.
      */
     val alice = addPerson("Alice")
     val rome = testApp.service.location.addLocation("Rome", 41.9, 12.5, None)
     val trip = testApp.service.album.add("Trip")
     val assets = List(importAsset("beach.jpg"), importAsset("lake.jpg"))
     assets.foreach(addFace(alice, _))
-    testApp.service.location.addAssets(rome.persistedId, assets.map(_.persistedId).toSet)
+    testApp.service.location.setLocation(rome.persistedId, assets.map(_.persistedId).toSet)
     testApp.service.album.addAssets(trip.persistedId, assets.map(_.persistedId).toSet)
     val query = new SearchQuery(text = Some("beach alice rome trip"), params = browsingView)
     val repositoryId = RequestContext.getRepository.persistedId
@@ -1963,7 +1965,8 @@ import altitude.core.util.*
     reads(probePlan, "face", "face_02")
     reads(probePlan, "location_asset", "location_asset_01")
     reads(probePlan, "album_asset", "album_asset_01")
-    reads(searchPlan, "location_asset", "location_asset_02")
+    if (isPostgres) reads(searchPlan, "location_asset", "location_asset_02")
+    else searchPlan should include("USING INDEX location_asset_02 (asset_id=?)")
     reads(searchPlan, "album_asset", "album_asset_02")
     reads(searchPlan, "face", if (isPostgres) "face_01" else "face_04")
   }
@@ -2336,9 +2339,9 @@ import altitude.core.util.*
     val inMilan = importAsset("two.jpg")
     val inParis = importAsset("three.jpg")
     importAsset("four.jpg")
-    testApp.service.location.addAssets(rome.persistedId, Set(inRome.persistedId))
-    testApp.service.location.addAssets(milan.persistedId, Set(inMilan.persistedId))
-    testApp.service.location.addAssets(paris.persistedId, Set(inParis.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(inRome.persistedId))
+    testApp.service.location.setLocation(milan.persistedId, Set(inMilan.persistedId))
+    testApp.service.location.setLocation(paris.persistedId, Set(inParis.persistedId))
 
     found("rome") shouldBe Set(inRome.persistedId)
     found("italy") shouldBe Set(inRome.persistedId, inMilan.persistedId)
@@ -2367,7 +2370,7 @@ import altitude.core.util.*
     val rome = testApp.service.location.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
     val asset = importAsset("one.jpg").persistedId
     val other = importAsset("two.jpg").persistedId
-    testApp.service.location.addAssets(rome.persistedId, Set(asset))
+    testApp.service.location.setLocation(rome.persistedId, Set(asset))
 
     testApp.service.location.rename(rome.persistedId, "Roma")
     found("rome") shouldBe Set()
@@ -2381,7 +2384,7 @@ import altitude.core.util.*
     found("italia") shouldBe Set()
     found("france") shouldBe Set(asset)
 
-    testApp.service.location.addAssets(rome.persistedId, Set(other))
+    testApp.service.location.setLocation(rome.persistedId, Set(other))
     found("roma") shouldBe Set(asset, other)
     testApp.service.location.removeAssets(rome.persistedId, Set(asset))
     found("france") shouldBe Set(other)
@@ -2861,7 +2864,7 @@ import altitude.core.util.*
 
     val portugal = testApp.service.location.addCategory("Portugal")
     val harbor = testApp.service.location.addLocation("Harbor", 1, 2, Some(portugal.persistedId))
-    testApp.service.location.addAssets(harbor.persistedId, Set(asset))
+    testApp.service.location.setLocation(harbor.persistedId, Set(asset))
     addFace(addPerson("Alice"), testApp.service.asset.getById(asset))
 
     val namesOf: Map[Feature, Seq[String]] =
@@ -2904,7 +2907,7 @@ import altitude.core.util.*
     val whole = importAsset("one.jpg", Some(folder)).persistedId
     addFace(addPerson("Mary"), testApp.service.asset.getById(split))
     testApp.service.album.addAssets(album.persistedId, Set(split))
-    testApp.service.location.addAssets(annArbor.persistedId, Set(split))
+    testApp.service.location.setLocation(annArbor.persistedId, Set(split))
 
     // Both words are on the first asset, but in different names and in the document
     found("mary ann") shouldBe Set(split, whole)
@@ -2942,10 +2945,11 @@ import altitude.core.util.*
 
     addFace(addPerson("DeShawn"), byPerson)
     testApp.service.album.addAssets(testApp.service.album.add("LaGuardia").persistedId, Set(byAlbum))
-    testApp.service.location.addAssets(testApp.service.location.addLocation("McAllen", 26.2, -98.2).persistedId, Set(byLocation))
+    testApp.service.location
+      .setLocation(testApp.service.location.addLocation("McAllen", 26.2, -98.2).persistedId, Set(byLocation))
     val dekalb = testApp.service.location.addCategory("DeKalb")
     val sycamore = testApp.service.location.addLocation("Sycamore", 41.9, -88.7, Some(dekalb.persistedId))
-    testApp.service.location.addAssets(sycamore.persistedId, Set(byCategory))
+    testApp.service.location.setLocation(sycamore.persistedId, Set(byCategory))
     addFace(addPerson("Leblanc"), byOneCaseName)
 
     found("deshawn") shouldBe Set(byPerson.persistedId)
@@ -2978,7 +2982,7 @@ import altitude.core.util.*
      */
     val airport = testApp.service.location.addLocation("LaGuardia Airport", 40.8, -73.9)
     val asset = importAsset("one.jpg").persistedId
-    testApp.service.location.addAssets(airport.persistedId, Set(asset))
+    testApp.service.location.setLocation(airport.persistedId, Set(asset))
 
     found("\"laguardia airport\"") shouldBe Set(asset)
     found("\"la guardia airport\"") shouldBe Set(asset)
@@ -3005,7 +3009,7 @@ import altitude.core.util.*
     val aliceAlone = importAsset("three.jpg")
     val romeFile = importAsset("rome.jpg").persistedId
     List(aliceInRome, aliceInFolder, aliceAlone).foreach(addFace(alice, _))
-    testApp.service.location.addAssets(rome.persistedId, Set(aliceInRome.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(aliceInRome.persistedId))
 
     found("alice rome") shouldBe Set(aliceInRome.persistedId, aliceInFolder.persistedId)
     found("rome") shouldBe Set(aliceInRome.persistedId, aliceInFolder.persistedId, romeFile)
@@ -3138,8 +3142,8 @@ import altitude.core.util.*
 
     values.add(Set(byPreset.persistedId, byEverySource.persistedId), mood, Seq("Alert"))
     testApp.service.album.addAssets(album.persistedId, Set(byAlbum.persistedId, byEverySource.persistedId))
-    testApp.service.location.addAssets(chamonix.persistedId, Set(byCategory.persistedId, byEverySource.persistedId))
-    testApp.service.location.addAssets(alba.persistedId, Set(byLocation.persistedId, byEverySource.persistedId))
+    testApp.service.location.setLocation(chamonix.persistedId, Set(byCategory.persistedId, byEverySource.persistedId))
+    testApp.service.location.setLocation(alba.persistedId, Set(byLocation.persistedId, byEverySource.persistedId))
     List(byPerson, byEverySource).foreach(addFace(alice, _))
 
     // Ties: the folder, the album and the Preset, and the two assets of the person
@@ -3177,7 +3181,7 @@ import altitude.core.util.*
     val fileOnly = importAsset("alice-rome.jpg")
     val inRome = importAsset("two.jpg")
     List(aliceInRome, aliceAndFile).foreach(addFace(alice, _))
-    testApp.service.location.addAssets(rome.persistedId, Set(aliceInRome.persistedId, inRome.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(aliceInRome.persistedId, inRome.persistedId))
     takenAt(aliceInRome, "2026-09-01T10:00:00")
     takenAt(aliceAndFile, "2026-09-02T10:00:00")
     takenAt(fileOnly, "2026-09-03T10:00:00")

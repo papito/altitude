@@ -837,8 +837,8 @@ object DescribeSearchTests {
     val lisbon = testApp.service.location.addLocation("Lisbon", 38.72, -9.14)
     val porto = testApp.service.location.addLocation("Porto", 41.15, -8.61)
     val sorted = List(0.40, 0.36, 0.29, 0.25).zipWithIndex.map((cosine, seed) => placed(description, cosine, seed).id)
-    testApp.service.location.addAssets(lisbon.persistedId, Set(sorted(0), sorted(2))).assetIds.size shouldBe 2
-    testApp.service.location.addAssets(porto.persistedId, Set(sorted(1))).assetIds.size shouldBe 1
+    testApp.service.location.setLocation(lisbon.persistedId, Set(sorted(0), sorted(2))).assetIds.size shouldBe 2
+    testApp.service.location.setLocation(porto.persistedId, Set(sorted(1))).assetIds.size shouldBe 1
     val inTriage =
       List(0.39, 0.33, 0.21).zipWithIndex.map((cosine, seed) => placed(description, cosine, seed + 10, isTriaged = true).id)
     val byLocation = SearchGrouping(GroupBy.Location)
@@ -998,7 +998,7 @@ object DescribeSearchTests {
       photos.zipWithIndex.foreach((photo, seed) => testContext.addTestFace(person, photo.asset, TestContext.unitVector(seed)))
     faces(alice, womanInPark, smilingMan, beachTwo, plainOne, beachThree)
     faces(bob, smilingMan, womanOnGrass, plainOne)
-    testApp.service.location.addAssets(lisbon.persistedId, Set(cactus, smilingMan, beachOne, beachThree).map(_.id))
+    testApp.service.location.setLocation(lisbon.persistedId, Set(cactus, smilingMan, beachOne, beachThree).map(_.id))
 
     val colour = testContext.addFieldWithPresets("Colour", CustomFieldType.Keyword, isMultiple = false, "Red")
     val printed = testApp.service.customField.add("Printed", CustomFieldType.Boolean).persistedId
@@ -1114,7 +1114,7 @@ object DescribeSearchTests {
     val unembedded = testContext.insertAsset()
     val members = List(portrait, recycled, video, unembedded)
     members.zipWithIndex.foreach((asset, n) => testApp.service.asset.rename(asset.persistedId, s"beach $n.jpg"))
-    testApp.service.location.addAssets(lisbon.persistedId, members.map(_.persistedId).toSet)
+    testApp.service.location.setLocation(lisbon.persistedId, members.map(_.persistedId).toSet)
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
     val second = testContext.persistRepository()
@@ -1516,7 +1516,7 @@ object DescribeSearchTests {
 
     atScale {
       seedEmbedded(template.persistedId, 2500, prefix)
-      testApp.service.location.addAssets(lisbon.persistedId, members).assetIds.size shouldBe 1250
+      testApp.service.location.setLocation(lisbon.persistedId, members).assetIds.size shouldBe 1250
     } {
       preferVectorIndex()
       val query = testApp.service.search.withResolvedScope(filters.query())

@@ -16,6 +16,10 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
 
   protected def renumbered(row: Model): Iterator[Model]
 
+  protected def lockLive(assetIds: Set[String]): Unit = app.service.asset.shareLockLive(assetIds)
+
+  protected def lockRemaining(assetIds: Set[String]): Unit = app.service.asset.shareLockRemaining(assetIds)
+
   def getMemberships(assetIds: Set[String]): Map[String, Set[String]] =
     txManager.asReadOnly {
       dao.getMemberships(assetIds)
@@ -24,7 +28,7 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
   protected def added(row: Model, assetIds: Set[String]): Joined =
     txManager.withTransaction {
       val taken = app.service.asset.withStacks(assetIds)
-      app.service.asset.shareLockLive(taken)
+      lockLive(taken)
       val joined = addMembers(row, taken)
       logger.debug(s"Added ${joined.assetIds.size} of ${taken.size} asset(s) to ${dao.tableName} [${row.persistedId}]")
       joined
@@ -39,7 +43,7 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
   protected def removed(row: Model, assetIds: Set[String]): Set[String] =
     txManager.withTransaction {
       val taken = app.service.asset.withStacks(assetIds)
-      app.service.asset.shareLockLive(taken)
+      lockLive(taken)
       val removed = dao.removeAssets(row.persistedId, taken)
       logger.debug(s"Removed ${removed.size} asset(s) from ${dao.tableName} [${row.persistedId}]")
       removed
@@ -59,14 +63,14 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
 
   def undoDelete(row: Model, assetIds: Set[String]): (Set[String], Boolean) =
     txManager.withTransaction {
-      app.service.asset.shareLockRemaining(assetIds)
+      lockRemaining(assetIds)
       val (there, isAdded) = broughtBack(row)
       (addMembers(there, assetIds, withKept = true).assetIds, isAdded)
     }
 
   def undoRemoval(row: Model, assetIds: Set[String]): Set[String] =
     txManager.withTransaction {
-      app.service.asset.shareLockLive(assetIds)
+      lockLive(assetIds)
       txManager.undoingIf(addMembers(broughtBack(row)._1, assetIds).assetIds)(_.isEmpty)
     }
 

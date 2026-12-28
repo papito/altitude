@@ -136,7 +136,7 @@ import altitude.core.util.Util
       val shared = people.addPerson(Person(name = Some(s"Shared $state")))
       for ((on, n) <- List(asset, own).zipWithIndex) testContext.addTestFace(shared, on, TestContext.unitVector(40 + n))
       val album = testApp.service.album.getAlbumsOfAsset(asset.persistedId).head
-      val location = testApp.service.location.getLocationsOfAsset(asset.persistedId).head
+      val location = testApp.service.location.getLocationOfAsset(asset.persistedId).get
       val (name, all) = (nameOf(archive), originalsOf(archive).keySet)
       state match {
         case "on hold" =>

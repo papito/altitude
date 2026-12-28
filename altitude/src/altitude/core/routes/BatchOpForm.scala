@@ -96,7 +96,7 @@ object BatchOpForm:
 
   private def fieldsBesidePickedAssets(op: BatchOp): Set[String] = op match
     case BatchOp.Move => Set(Api.Field.TARGET_ID, Api.Field.Search.VIEW, Api.Field.Search.TRIAGED)
-    case BatchOp.AddToLocation => Set(Api.Field.TARGET_ID, Api.Field.Search.TRIAGED)
+    case BatchOp.SetLocation => Set(Api.Field.TARGET_ID, Api.Field.Search.TRIAGED)
     case BatchOp.AddToAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
     case _ => Set.empty
 

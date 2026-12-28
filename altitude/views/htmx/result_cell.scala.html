@@ -6,10 +6,10 @@
 @import altitude.core.models.NamedPath
 @import altitude.core.models.UnreadableOriginals
 
-@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, locations: Seq[Location] = Nil, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSize: Option[Int] = None)
+@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, location: Option[Location] = None, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSize: Option[Int] = None)
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
-<div id="@{Option(cellId).getOrElse(s"asset-${asset.persistedId}")}"
+<div id="asset-@{asset.persistedId}"
      class="@if(nextCursor.isDefined) {cell last-cell} else {cell}"
      data-folder-id="@{asset.folderId}"
      data-media-type="@{asset.assetType.mediaType}"
@@ -62,7 +62,7 @@
 
         @includes.html.folder_path_row(folderPath, isExternal = asset.isExternal, isUnavailable = unreadable.isFolderUnavailable(asset))
 
-        @includes.html.location_row(locations)
+        @includes.html.location_row(location)
 
         @defining(Util.humanReadableDateTime(asset.originalCreatedAt)) { originalCreatedAt =>
         <div class="originalCreatedAt" title="@{ originalCreatedAt }">

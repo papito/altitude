@@ -57,7 +57,7 @@ import {
     waitForPreviews,
 } from "../helpers.mjs"
 
-export const proseHash = "c05839d13810"
+export const proseHash = "9ae7f39efc59"
 
 export const maxBytes = 3_000_000
 
@@ -335,7 +335,7 @@ export async function play(stage) {
         (now) => now.includes(LOCATION),
     )
     expect(
-        named.includes(LOCATION) && named.includes(FOLDER_LOCATION),
+        named.includes(LOCATION) && !named.includes(FOLDER_LOCATION),
         `the tile reads ${named}`,
     )
     await noticesGone(page)

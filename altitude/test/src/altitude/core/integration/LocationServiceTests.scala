@@ -23,7 +23,7 @@ import altitude.core.models.LocationKind
 import altitude.core.models.Repository
 import altitude.core.util.SearchQuery
 
-@DoNotDiscover class LocationServiceTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
+@DoNotDiscover class LocationServiceTests(override val testApp: Altitude) extends Stacks with WholeSearches {
 
   private val paris = (48.8566, 2.3522)
 
@@ -427,13 +427,13 @@ import altitude.core.util.SearchQuery
     val inTrash = testContext.insertAsset()
     testApp.service.library.recycleAssets(Set(inTrash.persistedId))
 
-    locations.addAssets(rome.persistedId, Set(inTriage.persistedId)).assetIds.size shouldBe 1
+    locations.setLocation(rome.persistedId, Set(inTriage.persistedId)).assetIds.size shouldBe 1
     triaged shouldBe Set("Italy", "Rome", "Milan")
 
-    locations.addAssets(rome.persistedId, Set(inTrash.persistedId, java.util.UUID.randomUUID.toString)).assetIds.size shouldBe 0
+    locations.setLocation(rome.persistedId, Set(inTrash.persistedId, java.util.UUID.randomUUID.toString)).assetIds.size shouldBe 0
     triaged shouldBe Set("Italy", "Rome", "Milan")
 
-    locations.addAssets(rome.persistedId, Set(inTriage.persistedId, sorted.persistedId)).assetIds.size shouldBe 1
+    locations.setLocation(rome.persistedId, Set(inTriage.persistedId, sorted.persistedId)).assetIds.size shouldBe 1
 
     triaged shouldBe Set("Milan")
     locations.getAssetIds(rome.persistedId) shouldBe Set(inTriage.persistedId, sorted.persistedId)
@@ -503,9 +503,9 @@ import altitude.core.util.SearchQuery
 
     contend(
       first = testApp.service.triage.sortAssets(Set(first.persistedId)): Unit,
-      second = locations.addAssets(rome.persistedId, Set(first.persistedId)): Unit)
+      second = locations.setLocation(rome.persistedId, Set(first.persistedId)): Unit)
     contend(
-      first = locations.addAssets(oslo.persistedId, Set(second.persistedId)): Unit,
+      first = locations.setLocation(oslo.persistedId, Set(second.persistedId)): Unit,
       second = testApp.service.triage.sortAssets(Set(second.persistedId)): Unit)
 
     for (asset <- List(first, second)) testApp.service.asset.getById(asset.persistedId).isTriaged shouldBe false
@@ -542,7 +542,7 @@ import altitude.core.util.SearchQuery
           "a sorted asset added",
           (_, rome) => {
             val sorted = testContext.insertAsset()
-            () => locations.addAssets(rome.persistedId, Set(sorted.persistedId)): Unit
+            () => locations.setLocation(rome.persistedId, Set(sorted.persistedId)): Unit
           },
           false),
         (
@@ -720,33 +720,29 @@ import altitude.core.util.SearchQuery
     listedNames shouldEqual List("Existing")
   }
 
-  test("One query reads several assets' Locations in path order") {
+  test("One query reads the Locations of several assets") {
 
     /**
      * Setup:
      *
-     * A Category "Italy" holding "Rome", and the top-level Locations "Alba" and "Zurich". One asset is in all three, added to
-     * Rome first, one only in Zurich and one in none. Another Library has an asset in a Location of its own.
+     * A Category "Italy" holding "Rome", and the top-level Location "Zurich". One asset is in Rome, one in Zurich and one in
+     * none. Another Library has an asset in a Location of its own.
      *
      * Assertions:
      *
-     * One read of these assets and an unknown ID runs one statement. It returns the first asset's Locations in path order, Alba,
-     * Rome with its Category's name, then Zurich, the other two with no Category name, and the second asset's Zurich. It has no
-     * entry for the asset in no Location, the other Library's asset or the unknown ID.
+     * One read of these assets and an unknown ID runs one statement. It returns Rome with its Category's name, and Zurich with
+     * none. It has no entry for the asset in no Location, the other Library's asset or the unknown ID.
      *
      * Edge cases:
      *
-     * "Alba" comes before "Italy › Rome", as a Location under a Category sorts by the Category's name. A read of no asset runs no
-     * statement.
+     * A read of no asset runs no statement.
      */
     val locations = testApp.service.location
     val italy: Location = locations.addCategory("Italy")
     val rome: Location = addLocation("Rome", Some(italy.persistedId))
-    val alba: Location = addLocation("Alba")
     val zurich: Location = addLocation("Zurich")
 
-    val inThree: Asset = testContext.insertAssetAt(rome)
-    List(zurich, alba).foreach(location => locations.addAssets(location.persistedId, Set(inThree.persistedId)))
+    val inRome: Asset = testContext.insertAssetAt(rome)
     val inZurich: Asset = testContext.insertAssetAt(zurich)
     val inNone: Asset = testContext.insertAsset()
 
@@ -756,16 +752,14 @@ import altitude.core.util.SearchQuery
     val foreign: Asset = testContext.insertAssetAt(addLocation("Oslo"), repository = Some(otherLibrary))
     switchContextRepo(ownLibrary)
 
-    val asked = Set(inThree, inZurich, inNone, foreign).map(_.persistedId) + java.util.UUID.randomUUID.toString
+    val asked = Set(inRome, inZurich, inNone, foreign).map(_.persistedId) + java.util.UUID.randomUUID.toString
     def statementsOf(read: => Any): Int = testApp.txManager.asReadOnly(StatementCall.during(read).count(_.isRun))
 
-    var read = Map.empty[String, List[Location]]
+    var read = Map.empty[String, Location]
     statementsOf { read = locations.getLocationsOfAssets(asked) } shouldBe 1
 
-    read.view.mapValues(_.map(location => (location.persistedId, location.categoryName))).toMap shouldBe Map(
-      inThree.persistedId -> List((alba.persistedId, None), (rome.persistedId, Some("Italy")), (zurich.persistedId, None)),
-      inZurich.persistedId -> List((zurich.persistedId, None))
-    )
+    read.view.mapValues(location => (location.persistedId, location.categoryName)).toMap shouldBe
+      Map(inRome.persistedId -> (rome.persistedId, Some("Italy")), inZurich.persistedId -> (zurich.persistedId, None))
 
     statementsOf(locations.getLocationsOfAssets(Set.empty) shouldBe Map()) shouldBe 0
   }
@@ -1068,7 +1062,7 @@ import altitude.core.util.SearchQuery
     val paris: Location = addLocation("Paris", categoryId = Some(category.persistedId))
     val lyon: Location = addLocation("Lyon", categoryId = Some(category.persistedId))
     val asset: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(paris.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(paris.persistedId, Set(asset.persistedId))
 
     testApp.service.location.delete(category.persistedId)
 
@@ -1098,7 +1092,7 @@ import altitude.core.util.SearchQuery
     val category = locations.addCategory("Portugal")
     val porto: Location = locations.getById(addLocation("Porto", categoryId = category.id).persistedId)
     val asset = testContext.insertAsset().persistedId
-    locations.addAssets(porto.persistedId, Set(asset))
+    locations.setLocation(porto.persistedId, Set(asset))
     val removal = locations.removeAssets(porto.persistedId, Set(asset))
     locations.delete(porto.persistedId)
 
@@ -1158,9 +1152,9 @@ import altitude.core.util.SearchQuery
     val asset: Asset = testContext.persistAsset()
     val selection = amongManyUnknownIds(Set(asset.persistedId))
 
-    testApp.service.location.addAssets(location.persistedId, selection).assetIds.size shouldBe 1
+    testApp.service.location.setLocation(location.persistedId, selection).assetIds.size shouldBe 1
     testApp.service.location.removeAssets(location.persistedId, selection).assetIds.size shouldBe 1
-    testApp.service.location.addAssets(location.persistedId, selection).assetIds.size shouldBe 1
+    testApp.service.location.setLocation(location.persistedId, selection).assetIds.size shouldBe 1
     testApp.service.location.removeAssetsFromAllLocations(selection) shouldEqual 1
   }
 
@@ -1179,8 +1173,8 @@ import altitude.core.util.SearchQuery
     val location: Location = addLocation("doomed")
     val other: Location = addLocation("other")
     val asset: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
-    testApp.service.location.addAssets(other.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(other.persistedId, Set(asset.persistedId))
 
     testApp.service.location.delete(location.persistedId)
 
@@ -1196,43 +1190,111 @@ import altitude.core.util.SearchQuery
     testApp.service.location.getAssetIds(other.persistedId) shouldEqual Set(asset.persistedId)
   }
 
-  test("Adding assets to a Location is idempotent and an asset can be in many Locations") {
+  test("Setting a Location takes assets, with their Stacks, out of the ones they were in, and changes nothing the second time") {
 
     /**
      * Setup:
      *
-     * Two Locations and two imported assets in the root folder; one asset is added to the first Location twice and to the second
-     * once.
+     * Three Locations and four assets in the root folder: one in the first Location, a Stack of two in the second, and one in
+     * none. All are set to the third Location, the Stack by its primary alone, and then once more.
      *
      * Assertions:
      *
-     * Each add counts only the assets that were not already members, each Location holds exactly its own assets, and the asset
-     * itself stays in its folder and is not recycled.
+     * The first set counts all four and names the Location that each came from. The third Location then holds the four, and the
+     * others none. The assets stay in their folder.
      *
      * Edge cases:
      *
-     * Adding an asset that is already a member alongside a new one, and adding an empty set.
+     * The second set, and one of no assets, count nothing and name no Location.
      */
-    val location1: Location = addLocation("one")
-    val location2: Location = addLocation("two")
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
+    val locations = testApp.service.location
+    val List(home, cabin, target) = List("home", "cabin", "target").map(addLocation(_)): @unchecked
+    val assets @ List(atHome, primary, hidden, nowhere) = List.fill(4)(testContext.insertAsset()): @unchecked
+    stacked(primary, hidden)
+    locations.setLocation(home.persistedId, ids(atHome))
+    locations.setLocation(cabin.persistedId, ids(primary))
 
-    testApp.service.location.addAssets(location1.persistedId, Set(asset1.persistedId)).assetIds.size shouldBe 1
-    // asset1 is already a member, so only asset2 counts
-    testApp.service.location
-      .addAssets(location1.persistedId, Set(asset1.persistedId, asset2.persistedId))
-      .assetIds
-      .size shouldBe 1
-    testApp.service.location.addAssets(location2.persistedId, Set(asset1.persistedId)).assetIds.size shouldBe 1
-    testApp.service.location.addAssets(location2.persistedId, Set()).assetIds.size shouldBe 0
+    val change = locations.setLocation(target.persistedId, ids(atHome, primary, nowhere))
 
-    testApp.service.location.getAssetIds(location1.persistedId) shouldEqual Set(asset1.persistedId, asset2.persistedId)
-    testApp.service.location.getAssetIds(location2.persistedId) shouldEqual Set(asset1.persistedId)
+    change.assetIds shouldBe ids(assets*)
+    change.from.map((location, assetIds) => location.persistedId -> assetIds) shouldBe
+      Map(home.persistedId -> ids(atHome), cabin.persistedId -> ids(primary, hidden))
+    List(home, cabin, target).map(location => locations.getAssetIds(location.persistedId)) shouldBe
+      List(Set.empty, Set.empty, ids(assets*))
+    assets.map(now(_).folderId).toSet shouldBe Set(testContext.repository.rootFolderId)
 
-    val asset: Asset = testApp.service.asset.getById(asset1.persistedId)
-    asset.folderId shouldEqual testContext.repository.rootFolderId
-    asset.isRecycled shouldBe false
+    for (again <- List(ids(assets*), Set.empty[String])) {
+      val nothing = locations.setLocation(target.persistedId, again)
+      (nothing.assetIds, nothing.from) shouldBe (Set.empty, Map.empty)
+    }
+  }
+
+  test("Two sets of one asset to different Locations take turns, and it ends in the later one") {
+
+    /**
+     * Setup:
+     *
+     * Three Locations and an asset in the first. A set of the asset to the second holds its transaction open until a set to the
+     * third waits for it (`contend`).
+     *
+     * Assertions:
+     *
+     * Both count the asset. The first took it out of the first Location, the second out of the second, and only the third holds
+     * it.
+     *
+     * Edge cases:
+     *
+     * On PostgreSQL the later set, if it did not wait at the asset, would skip its insert at the unique index once the earlier
+     * one commits, and say that nothing changed.
+     */
+    val locations = testApp.service.location
+    val List(home, earlier, later) = List("home", "earlier", "later").map(addLocation(_)): @unchecked
+    val asset = testContext.insertAsset()
+    locations.setLocation(home.persistedId, ids(asset))
+    val changes = new java.util.concurrent.ConcurrentLinkedQueue[LibraryChange.SetLocation]()
+
+    contend(
+      first = changes.add(locations.setLocation(earlier.persistedId, ids(asset))): Unit,
+      second = changes.add(locations.setLocation(later.persistedId, ids(asset))): Unit
+    )
+
+    changes
+      .toArray(Array.empty[LibraryChange.SetLocation])
+      .toList
+      .map(change => (change.assetIds, change.from.map((location, assetIds) => location.persistedId -> assetIds))) shouldBe List(
+      (ids(asset), Map(home.persistedId -> ids(asset))),
+      (ids(asset), Map(earlier.persistedId -> ids(asset))))
+    locations.getMemberships(ids(asset)) shouldBe Map(later.persistedId -> ids(asset))
+  }
+
+  test("A set waits at its assets for a removal from another Location to commit") {
+
+    /**
+     * Setup:
+     *
+     * Two Locations and two assets, one of them in the first. A removal of both from the first holds its transaction open until a
+     * set of the one that it does not hold waits for it (`contend`).
+     *
+     * Assertions:
+     *
+     * The set waits, though the removal deletes no membership of its asset. Both then succeed.
+     *
+     * Edge cases:
+     *
+     * On PostgreSQL the two delete memberships each in an order of its own, so where one did not wait for the other at the
+     * assets, each could hold a membership that the other deletes next: a deadlock.
+     */
+    val locations = testApp.service.location
+    val List(left, target) = List("left", "target").map(addLocation(_)): @unchecked
+    val List(member, other) = List.fill(2)(testContext.insertAsset()): @unchecked
+    locations.setLocation(left.persistedId, ids(member))
+
+    contend(
+      first = locations.removeAssets(left.persistedId, ids(member, other)): Unit,
+      second = locations.setLocation(target.persistedId, ids(other)): Unit
+    )
+
+    locations.getMemberships(ids(member, other)) shouldBe Map(target.persistedId -> ids(other))
   }
 
   test("Adding and removing a whole search changes only matching memberships and brings the Location into Browse") {
@@ -1260,12 +1322,12 @@ import altitude.core.util.SearchQuery
     val search = new NarrowedSearch()
     val rome = locations.addLocation("Rome", 41.9, 12.5, fromTriage = true)
 
-    search.run(locations.addMatching(rome.persistedId, _, _)).assetIds.size shouldBe 3
+    search.run(locations.setMatching(rome.persistedId, _, _)).assetIds.size shouldBe 3
     isTriaged(rome) shouldBe false
-    search.run(locations.addMatching(rome.persistedId, _, _)).assetIds.size shouldBe 1
+    search.run(locations.setMatching(rome.persistedId, _, _)).assetIds.size shouldBe 1
     locations.getAssetIds(rome.persistedId) shouldBe search.matches
 
-    locations.addAssets(rome.persistedId, search.left)
+    locations.setLocation(rome.persistedId, search.left)
     search.run(locations.removeMatching(rome.persistedId, _, _)).assetIds.size shouldBe 4
     locations.getAssetIds(rome.persistedId) shouldBe search.left
   }
@@ -1276,8 +1338,8 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * On PostgreSQL, two assets, a Location holding neither and one holding both. While a folder delete holds the tree's turn,
-     * the whole of Browse is added to the first Location and removed from the second, each in a transaction of its own. While the
-     * two wait, one of the two assets is recycled by its ID, and a third asset comes to Browse and to the second Location
+     * the whole of Browse is removed from the second Location and then set to the first, each in a transaction of its own. While
+     * the two wait, one of the two assets is recycled by its ID, and a third asset comes to Browse and to the second Location
      * (`whileTheTreeIsHeld`).
      *
      * Assertions:
@@ -1289,13 +1351,13 @@ import altitude.core.util.SearchQuery
     val locations = testApp.service.location
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
     val List(filled, emptied) = List("filled", "emptied").map(addLocation(_))
-    locations.addAssets(emptied.persistedId, Set(recycled.persistedId, other.persistedId))
+    locations.setLocation(emptied.persistedId, Set(recycled.persistedId, other.persistedId))
     val browse = new SearchQuery(params = BROWSE)
 
     val arrived =
-      whileTheTreeIsHeld(recycled, arriving = asset => locations.addAssets(emptied.persistedId, Set(asset.persistedId)): Unit)(
-        () => (locations.addMatching(filled.persistedId, browse, None).assetIds.size shouldBe 2): Unit,
-        () => (locations.removeMatching(emptied.persistedId, browse, None).assetIds.size shouldBe 2): Unit
+      whileTheTreeIsHeld(recycled, arriving = asset => locations.setLocation(emptied.persistedId, Set(asset.persistedId)): Unit)(
+        () => (locations.removeMatching(emptied.persistedId, browse, None).assetIds.size shouldBe 2): Unit,
+        () => (locations.setMatching(filled.persistedId, browse, None).assetIds.size shouldBe 2): Unit
       )
 
     locations.getAssetIds(filled.persistedId) shouldBe Set(other.persistedId, arrived.persistedId)
@@ -1321,16 +1383,16 @@ import altitude.core.util.SearchQuery
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
     val added =
-      testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId, recycled.persistedId, "bogus"))
+      testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId, recycled.persistedId, "bogus"))
 
     added.assetIds shouldEqual Set(asset.persistedId)
     testApp.service.location.getAssetIds(location.persistedId) shouldEqual Set(asset.persistedId)
 
     intercept[IllegalOperationException] {
-      testApp.service.location.addAssets(category.persistedId, Set(asset.persistedId))
+      testApp.service.location.setLocation(category.persistedId, Set(asset.persistedId))
     }
     intercept[NotFoundException] {
-      testApp.service.location.addAssets("bogus", Set(asset.persistedId))
+      testApp.service.location.setLocation("bogus", Set(asset.persistedId))
     }
     testApp.service.location.getAssetIds(category.persistedId) shouldEqual Set()
   }
@@ -1357,9 +1419,12 @@ import altitude.core.util.SearchQuery
     val counts = new java.util.concurrent.ConcurrentLinkedQueue[Int]()
 
     contend(
-      first = counts.add(testApp.service.location.addAssets(location.persistedId, Set(asset1.persistedId)).assetIds.size): Unit,
+      first = counts.add(testApp.service.location.setLocation(location.persistedId, Set(asset1.persistedId)).assetIds.size): Unit,
       second = counts.add(
-        testApp.service.location.addAssets(location.persistedId, Set(asset1.persistedId, asset2.persistedId)).assetIds.size): Unit
+        testApp.service.location
+          .setLocation(location.persistedId, Set(asset1.persistedId, asset2.persistedId))
+          .assetIds
+          .size): Unit
     )
 
     counts.toArray.toList shouldEqual List(1, 1)
@@ -1395,7 +1460,7 @@ import altitude.core.util.SearchQuery
       // The one read this add may use: by the ID index, or a sequential scan in the table's physical order
       List("enable_bitmapscan", "enable_indexonlyscan", scans).foreach(setting => update(s"SET LOCAL $setting = off"))
       update(s"SET LOCAL test.pause_on = '${pauseOn.persistedId}'")
-      counts.add(testApp.service.location.addAssets(target.persistedId, both).assetIds.size): Unit
+      counts.add(testApp.service.location.setLocation(target.persistedId, both).assetIds.size): Unit
     }
 
     val cleanup = pausingInserts("location_asset")
@@ -1433,7 +1498,7 @@ import altitude.core.util.SearchQuery
 
     contend(
       first = testApp.service.library.recycleAssets(Set(asset.persistedId)),
-      second = added.set(testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId)).assetIds.size)
+      second = added.set(testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId)).assetIds.size)
     )
 
     added.get shouldEqual 0
@@ -1461,7 +1526,7 @@ import altitude.core.util.SearchQuery
      */
     val location: Location = addLocation("location")
     val (member, other) = (testContext.persistAsset(), testContext.persistAsset())
-    testApp.service.location.addAssets(location.persistedId, Set(member.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(member.persistedId))
 
     contend(
       first = testApp.service.location.removeAssets(location.persistedId, Set(member.persistedId, other.persistedId)): Unit,
@@ -1487,7 +1552,7 @@ import altitude.core.util.SearchQuery
     val folder: Folder = testApp.service.folder.add("folder")
     val inFolder: Asset = testContext.persistAsset(folder = Some(folder))
     val atRoot: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(location.persistedId, Set(inFolder.persistedId, atRoot.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(inFolder.persistedId, atRoot.persistedId))
 
     testApp.service.library.deleteFolderById(folder.persistedId)
 
@@ -1509,7 +1574,7 @@ import altitude.core.util.SearchQuery
     val location: Location = addLocation("location")
     val asset: Asset = testContext.persistAsset()
     val keeper: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId, keeper.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId, keeper.persistedId))
 
     testApp.service.asset.deleteById(asset.persistedId)
 
@@ -1523,7 +1588,7 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Categories "Italy" (holding "Rome" and "Alba") and "france" (holding "paris"), top-level Locations "Geneva" and "Zurich",
-     * and two imported assets: both in "Rome", one in "Geneva".
+     * and three imported assets: two in "Rome", one in "Geneva".
      *
      * Assertions:
      *
@@ -1546,8 +1611,8 @@ import altitude.core.util.SearchQuery
 
     val asset1: Asset = testContext.persistAsset()
     val asset2: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(rome.persistedId, Set(asset1.persistedId, asset2.persistedId))
-    testApp.service.location.addAssets(geneva.persistedId, Set(asset1.persistedId))
+    testApp.service.location.setLocation(rome.persistedId, Set(asset1.persistedId, asset2.persistedId))
+    testApp.service.location.setLocation(geneva.persistedId, Set(testContext.persistAsset().persistedId))
 
     listedNames shouldEqual List("france", "paris", "Geneva", "Italy", "Alba", "Rome", "Zurich")
 
@@ -1595,7 +1660,7 @@ import altitude.core.util.SearchQuery
     locations.addLocation("Vigo", paris._1, paris._2, Some(spain.persistedId), fromTriage = true)
     addLocation("Park")
     val pier = locations.addLocation("Pier", paris._1, paris._2, fromTriage = true)
-    locations.addAssets(pier.persistedId, Set(triagedAsset().persistedId))
+    locations.setLocation(pier.persistedId, Set(triagedAsset().persistedId))
     val everyRow = List("Italy", "Alba", "Rome", "Japan", "Kyoto", "Park", "Pier", "Spain", "Vigo")
 
     locations.getListed().map(_.name) shouldBe List("Italy", "Rome", "Park", "Spain")
@@ -1634,7 +1699,7 @@ import altitude.core.util.SearchQuery
     val category: Location = testApp.service.location.addCategory("shared name")
     val location: Location = addLocation("Paris", categoryId = Some(category.persistedId))
     val asset: Asset = testContext.persistAsset()
-    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
 
     val secondRepo: Repository = testContext.persistRepository()
     switchContextRepo(secondRepo)
@@ -1662,7 +1727,7 @@ import altitude.core.util.SearchQuery
       testApp.service.location.delete(category.persistedId)
     }
     intercept[NotFoundException] {
-      testApp.service.location.addAssets(location.persistedId, Set(testContext.persistAsset(Some(secondRepo)).persistedId))
+      testApp.service.location.setLocation(location.persistedId, Set(testContext.persistAsset(Some(secondRepo)).persistedId))
     }
     intercept[NotFoundException] {
       testApp.service.location.removeAssets(location.persistedId, Set(asset.persistedId))
@@ -1673,7 +1738,7 @@ import altitude.core.util.SearchQuery
     val ownLocation: Location = addLocation("Own", categoryId = Some(ownCategory.persistedId))
     val ownAsset: Asset = testContext.persistAsset(Some(secondRepo))
     testApp.service.location
-      .addAssets(ownLocation.persistedId, Set(ownAsset.persistedId, asset.persistedId))
+      .setLocation(ownLocation.persistedId, Set(ownAsset.persistedId, asset.persistedId))
       .assetIds
       .size shouldBe 1
     testApp.service.location.removeAssetsFromAllLocations(Set(asset.persistedId)) shouldEqual 0

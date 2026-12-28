@@ -107,6 +107,19 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
 
     updateByBySql(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
 
+  override def removeFromOthers(locationId: String, assetIds: Set[String]): Map[String, Set[String]] =
+    val sql = s"""
+      DELETE FROM $membershipTable
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Location.LOCATION_ID} <> ?
+         AND ${FieldConst.Location.ASSET_ID} $inIdSet
+      RETURNING ${FieldConst.Location.LOCATION_ID}, ${FieldConst.Location.ASSET_ID}
+    """
+
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, locationId, idSet(assetIds)))
+      .groupMap(_(FieldConst.Location.LOCATION_ID).toString)(_(FieldConst.Location.ASSET_ID).toString)
+      .map((from, taken) => from -> taken.toSet)
+
   override def getAssetIds(locationId: String): Set[String] =
     val sql = s"""
       SELECT ${FieldConst.Location.ASSET_ID}
@@ -119,7 +132,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
       .map(_(FieldConst.Location.ASSET_ID).asInstanceOf[String])
       .toSet
 
-  override def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]] =
+  override def getLocationsOfAssets(assetIds: Set[String]): Map[String, Location] =
     val sql = s"""
       SELECT l.*, p.${FieldConst.Location.NAME} AS ${FieldConst.Location.CATEGORY_NAME}, la.${FieldConst.Location.ASSET_ID}
         FROM $tableName l
@@ -127,12 +140,11 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
              LEFT JOIN $tableName p ON p.${FieldConst.ID} = l.${FieldConst.Location.CATEGORY_ID}
        WHERE la.${FieldConst.REPO_ID} = ?
          AND la.${FieldConst.Location.ASSET_ID} $inIdSet
-       ORDER BY COALESCE(p.${FieldConst.Location.NAME_SORT}, l.${FieldConst.Location.NAME_SORT}), l.${FieldConst.Location.NAME_SORT},
-                l.${FieldConst.ID}
     """
 
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
-      .groupMap(_(FieldConst.Location.ASSET_ID).asInstanceOf[String])(makeModel)
+      .map(rec => rec(FieldConst.Location.ASSET_ID).asInstanceOf[String] -> makeModel(rec))
+      .toMap
 
   override def getMemberships(assetIds: Set[String]): Map[String, Set[String]] =
     membershipsIn(membershipTable, FieldConst.Location.LOCATION_ID, FieldConst.Location.ASSET_ID, assetIds)
@@ -141,7 +153,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
     if assetIds.isEmpty then return Set.empty[String]
 
     val sql = s"""
-      SELECT DISTINCT ${FieldConst.Location.ASSET_ID}
+      SELECT ${FieldConst.Location.ASSET_ID}
         FROM $membershipTable
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Location.ASSET_ID} $inIdSet
@@ -253,6 +265,17 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
 
     val repositoryId = RequestContext.getRepository.persistedId
     idsOf(sql, List(repositoryId, repositoryId, categoryId))
+
+  override def shareLockAll(ids: Set[String]): List[Location] =
+    val sql = s"""
+      SELECT *
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+    ORDER BY ${FieldConst.ID}
+         $forKeyShare
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(ids))).map(makeModel)
 
   override def lockAtTopLevel(locationIds: Set[String]): List[Location] =
     if locationIds.isEmpty then return Nil

@@ -499,7 +499,7 @@ import altitude.core.models.Repository
      * Setup:
      *
      * A logged-in user's repository with 55 folders, with an asset each, 55 named people, each with a Face on one asset, and 55
-     * Locations that all hold that asset, each named with its number, 01 to 55.
+     * Locations with an asset each, each named with its number, 01 to 55.
      *
      * Assertions:
      *
@@ -518,11 +518,11 @@ import altitude.core.models.Repository
         val numbers = (1 to 55).map(number => f"$number%02d").toList
         val asset = testContext.persistAsset()
         for (number <- numbers) {
-          testContext.insertAssetIn(testApp.service.folder.add(s"Folder $number"))
+          val inFolder = testContext.insertAssetIn(testApp.service.folder.add(s"Folder $number"))
           val person = testApp.service.person.addPerson(Person(name = Some(s"Person $number")))
           testContext.addTestFace(person, asset, TestContext.unitVector(1))
           val location = testApp.service.location.addLocation(s"Location $number", 1, 2)
-          testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+          testApp.service.location.setLocation(location.persistedId, Set(inFolder.persistedId))
         }
 
         for ((kind, name) <- List("folders" -> "Folder", "people" -> "Person", "locations" -> "Location"))

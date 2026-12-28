@@ -284,10 +284,10 @@ import altitude.core.util.SearchQuery
     for (
       (add, remove) <- List(
         (
-          () => (albums.addAssets(album, all).assetIds, locations.addAssets(lisbon, all).assetIds),
+          () => (albums.addAssets(album, all).assetIds, locations.setLocation(lisbon, all).assetIds),
           () => (albums.removeAssets(album, all).assetIds, locations.removeAssets(lisbon, all).assetIds)),
         (
-          () => (albums.addMatching(album, browse(), None).assetIds, locations.addMatching(lisbon, browse(), None).assetIds),
+          () => (albums.addMatching(album, browse(), None).assetIds, locations.setMatching(lisbon, browse(), None).assetIds),
           () => (albums.removeMatching(album, browse(), None).assetIds, locations.removeMatching(lisbon, browse(), None).assetIds)
         )
       )

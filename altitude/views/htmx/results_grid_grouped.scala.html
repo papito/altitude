@@ -10,7 +10,7 @@
 @import altitude.core.util.Util
 @import altitude.core.FieldConst
 
-@(results: GroupedSearchResult, isContinuousScroll: Boolean = false, curatable: Option[Map[String, Int]] = None, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, locations: Map[String, List[Location]] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSizes: Map[String, Int] = Map.empty)
+@(results: GroupedSearchResult, isContinuousScroll: Boolean = false, curatable: Option[Map[String, Int]] = None, todos: Map[String, Seq[TriageSubset]] = Map.empty, folderPaths: Map[String, NamedPath] = Map.empty, locations: Map[String, Location] = Map.empty, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSizes: Map[String, Int] = Map.empty)
 
 @defining(results.groups.lastOption.map(group => (results.groups.size - 1, group.assets.size - 1))) { lastCell =>
 @for((group, groupIdx) <- results.groups.zipWithIndex) {
@@ -44,16 +44,12 @@
 @for((asset, assetIdx) <- group.assets.zipWithIndex) {
 @htmx.html.result_cell(
     asset = asset,
-    cellId = group.key match {
-      case SearchGroupKey.Location(Some(locationId), _, _, _) => s"asset-${asset.persistedId}-in-$locationId"
-      case _ => s"asset-${asset.persistedId}"
-    },
     isContinuousScroll = isContinuousScroll,
     showNoDate = results.sort.field == FieldConst.Asset.ORIGINAL_CREATED_AT,
     nextCursor = results.nextCursor.filter(_ => lastCell.contains((groupIdx, assetIdx))).map(_.encode),
     todos = todos.getOrElse(asset.persistedId, Nil),
     folderPath = folderPaths.get(asset.folderId),
-    locations = locations.getOrElse(asset.persistedId, Nil),
+    location = locations.get(asset.persistedId),
     unreadable = unreadable,
     stackSize = stackSizes.get(asset.persistedId))
 }

@@ -576,6 +576,15 @@ export function createSearchParamsStore() {
             return oneIdOf(this.shown.locationId)
         },
 
+        leavesShownLocations(locationId) {
+            const shownIds = idsOf(this.shown.locationId)
+            return shownIds.length > 0 && !shownIds.includes(locationId)
+        },
+
+        isGroupedByLocation() {
+            return this.shown.groupBy === "location"
+        },
+
         shownFieldValues() {
             return idsOf(this.shown.fieldValues)
         },

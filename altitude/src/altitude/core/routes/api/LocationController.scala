@@ -28,11 +28,11 @@ class LocationController extends BaseController:
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/assets")
-  def addAssetsToLocation(repoId: String)(using request: Request): Response[String] =
+  def setAssetsLocation(repoId: String)(using request: Request): Response[String] =
     answeringJson {
       val (locationId, assetIds) = membershipRequest(unscrubbedJson.get)
-      val change = App.altitude.service.location.addAssets(locationId, assetIds)
-      jsonResponse(withUndo(ujson.Obj("added" -> change.assetIds.size), change))
+      val change = App.altitude.service.location.setLocation(locationId, assetIds)
+      jsonResponse(setLocationAnswer(change))
     }
 
   @requireLogin()

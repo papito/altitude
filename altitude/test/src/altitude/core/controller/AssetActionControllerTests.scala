@@ -517,7 +517,7 @@ import altitude.core.util.ImageMeasurement
         testApp.service.album.addAssets(iceland.persistedId, Set(image.persistedId))
         val europe = testApp.service.location.addCategory("Europe")
         val reykjavik = testApp.service.location.addLocation("Reykjavik", 64.1466, -21.9426, Some(europe.persistedId))
-        testApp.service.location.addAssets(reykjavik.persistedId, Set(image.persistedId))
+        testApp.service.location.setLocation(reykjavik.persistedId, Set(image.persistedId))
 
         val alice = testApp.service.person.addPerson(Person(name = Some("Alice")))
         val mia = testApp.service.person.addPerson(Person(name = Some("Mia")))

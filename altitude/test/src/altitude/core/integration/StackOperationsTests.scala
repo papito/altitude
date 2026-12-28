@@ -79,13 +79,15 @@ import altitude.core.util.SearchQuery
       ),
       Operation(
         "add to Location",
-        locations.addAssets(place, _).assetIds.size,
-        locations.addMatching(place, _, None).assetIds.size,
+        locations.setLocation(place, _).assetIds.size,
+        locations.setMatching(place, _, None).assetIds.size,
         in(locations.getAssetIds, place)),
       Operation(
         "remove from Location",
-        ids => { allIn(locations.addAssets, placeToLeave); locations.removeAssets(placeToLeave, ids).assetIds.size },
-        query => { allIn(locations.addAssets, placeToLeave); locations.removeMatching(placeToLeave, query, None).assetIds.size },
+        ids => { allIn(locations.setLocation, placeToLeave); locations.removeAssets(placeToLeave, ids).assetIds.size },
+        query => {
+          allIn(locations.setLocation, placeToLeave); locations.removeMatching(placeToLeave, query, None).assetIds.size
+        },
         !in(locations.getAssetIds, placeToLeave)(_)
       ),
       Operation(

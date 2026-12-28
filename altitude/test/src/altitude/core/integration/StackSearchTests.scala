@@ -145,7 +145,7 @@ import altitude.core.util.TriageSubset
     val (primary, beside) = (matching(), matching())
     val members = ids(alone, primary, beside)
     testApp.service.album.addAssets(album.persistedId, members)
-    testApp.service.location.addAssets(location.persistedId, members)
+    testApp.service.location.setLocation(location.persistedId, members)
     stacked(plain, alone)
     stacked(primary, beside)
 

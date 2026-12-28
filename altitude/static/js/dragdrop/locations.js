@@ -14,8 +14,8 @@ export function bindLocationDragDrop({ dispatch }) {
                 Const.attributes.assetId,
             )
 
-            console.debug(`Adding asset ${assetId} to location ${locationId}`)
-            dispatch(Const.events.assetAddedToLocation, {
+            console.debug(`Setting asset ${assetId} to location ${locationId}`)
+            dispatch(Const.events.assetSetToLocation, {
                 locationId,
                 assetId,
             })
