@@ -65,6 +65,12 @@ const CLEARS = {
     locationId: elsewhere("locationId"),
     subset: elsewhere("subset"),
     q: [...PLACES, ...PANEL_FILTERS, "bbox"],
+    describe: [
+        ...PLACES,
+        ...PANEL_FILTERS.filter((name) => name !== "describe"),
+        "bbox",
+        "q",
+    ],
 }
 
 const NUMBER_RANGES = {
@@ -194,7 +200,7 @@ function hasPanelFilter(params) {
     )
 }
 
-function combinesFilters(params) {
+export function combinesFilters(params) {
     const places = [
         params.q,
         params.folderId,
@@ -266,6 +272,12 @@ function withRememberedTriaged(params) {
         : { ...params, triaged: rememberedTriaged() }
 }
 
+function sortByNewDescription(next, current) {
+    if (next.describe !== null && next.describe !== current.describe) {
+        next.sort = Const.search.sortSimilarity
+    }
+}
+
 export function applySearchParamChanges(current, changes) {
     const changed = Object.keys(changes).filter((name) =>
         PARAM_NAMES.includes(name),
@@ -284,6 +296,8 @@ export function applySearchParamChanges(current, changes) {
         })
     })
 
+    sortByNewDescription(next, current)
+
     const settled = withoutRefusedCombinations(next)
     const looksElsewhere =
         !changed.includes("triaged") && changed.some((name) => name in CLEARS)
@@ -299,9 +313,7 @@ export function applySearchFilters(current, filters) {
         next[name] = normalize(name, filters[name])
     })
     next.bbox = DEFAULTS.bbox
-    if (next.describe !== null && next.describe !== current.describe) {
-        next.sort = Const.search.sortSimilarity
-    }
+    sortByNewDescription(next, current)
 
     if (picks) {
         next.view = normalize("view", filters.view)
