@@ -19,6 +19,8 @@ export function createSelectedAssetsStore() {
 
         isAll: false,
 
+        isListed: false,
+
         exclusions: new Set(),
 
         hidden: new Map(),
@@ -29,8 +31,19 @@ export function createSelectedAssetsStore() {
 
         canSelectVisible: false,
 
+        listingResults: null,
+
         get isEmpty() {
             return !this.isAll && this.ids.size === 0
+        },
+
+        get mayIncludeUnseen() {
+            return this.isListed && this.ids.size > 0
+        },
+
+        get isListing() {
+            const { shown } = Alpine.store(Const.state.searchParams)
+            return this.listingResults === shown
         },
 
         get size() {
@@ -44,15 +57,24 @@ export function createSelectedAssetsStore() {
             )
         },
 
+        get canStack() {
+            return !this.mayIncludeUnseen && this.size > 1
+        },
+
+        get canUnstack() {
+            return !this.mayIncludeUnseen && this.hiddenCount > 0
+        },
+
         get excludedCount() {
             return this.exclusions.size
         },
 
         get canSelectAll() {
-            return (
-                resultsTotal().count > 0 &&
-                (!this.isAll || this.excludedCount > 0)
-            )
+            const { count } = resultsTotal()
+            const isEverything = this.isAll
+                ? this.excludedCount === 0
+                : this.mayIncludeUnseen && this.size >= count
+            return count > 0 && !isEverything
         },
 
         get isAllExcluded() {
@@ -123,9 +145,16 @@ export function createSelectedAssetsStore() {
 
         replaceWith(ids) {
             this.isAll = false
+            this.isListed = false
             this.ids = new Set(ids)
             this.exclusions.clear()
             paintGrid(this)
+        },
+
+        replaceWithMatches(matches) {
+            this.hidden = new Map(matches.map(({ id, hidden }) => [id, hidden]))
+            this.replaceWith(matches.map(({ id }) => id))
+            this.isListed = true
         },
 
         select(id) {
@@ -136,6 +165,7 @@ export function createSelectedAssetsStore() {
             if (this.isAll) {
                 this.exclusions.delete(id)
             } else {
+                this.isListed = this.mayIncludeUnseen
                 this.ids.add(id)
             }
             paint(this, id)

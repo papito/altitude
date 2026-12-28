@@ -2,11 +2,12 @@
  * The Select all key: what `altitude/static/js/global.js` takes Ctrl/Cmd+A for, and what the page does
  * with it (`altitude/static/js/listeners/assets.js`), on stand-ins for the document and for what can be
  * open over the page. A key the page takes is kept from the browser, whose own Select all highlights the
- * page's text. The button asks by the same event. Run by `make test-js`.
+ * page's text. The button asks by the same event. In a Describe search the server lists the matches
+ * (`altitude/static/js/search-results/select-matches.js`). Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { standInForBrowser } from "./stand-ins.mjs"
+import { standInForBrowser, turn } from "./stand-ins.mjs"
 
 /** The document's listeners of a key down, as the page's own order has them */
 const onKeyDown = []
@@ -16,6 +17,8 @@ let elements = { shortcutKeys: { textContent: '{"select-all":["mod a"]}' } }
 let popovers = []
 /** What a screen reader was told */
 let announced = []
+/** The matches asked of the server, each as its parameters, with what answers or refuses it */
+let asked = []
 
 // An announcement is taken out of its region seconds later, which no test waits for
 const later = globalThis.setTimeout
@@ -46,6 +49,12 @@ standInForBrowser({
                   ]
                 : [],
     },
+    http: {
+        get: (_url, { params }) =>
+            new Promise((answer, refuse) =>
+                asked.push({ params, answer, refuse }),
+            ),
+    },
 })
 
 const { Alpine } =
@@ -53,6 +62,8 @@ const { Alpine } =
 const { Const } = await import("../../altitude/static/js/constants.js")
 const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
+const { createSearchParamsStore } =
+    await import("../../altitude/static/js/stores/search-params.js")
 const { registerAssetListeners } =
     await import("../../altitude/static/js/listeners/assets.js")
 await import("../../altitude/static/js/global.js")
@@ -60,6 +71,8 @@ await import("../../altitude/static/js/global.js")
 registerAssetListeners({})
 
 const selection = () => Alpine.store(Const.state.selectedAssets)
+const showResults = (query) =>
+    Alpine.store(Const.state.searchParams).resultsLanded(query)
 
 const pageText = { closest: () => null }
 const field = {
@@ -96,7 +109,9 @@ beforeEach(() => {
     elements = { selectAll: {} }
     popovers = []
     announced = []
+    asked = []
     setTotal(1234)
+    Alpine.store(Const.state.searchParams, createSearchParamsStore())
     Alpine.store(Const.state.modal, { activeHost: null })
     Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
 })
@@ -241,3 +256,90 @@ for (const [what, ask] of [
         assert.deepEqual(announced, [])
     })
 }
+
+const DESCRIBED = "view=repository&describe=a+cactus"
+
+test("In a Describe search the key asks for all matches once, and Strong matches only asks for the strong ones", async () => {
+    showResults(DESCRIBED)
+    setTotal(2)
+    selection().select("C")
+
+    assert.equal(press({ ctrlKey: true }), true)
+    assert.equal(press({ ctrlKey: true }), true)
+    document.body.dispatchEvent(
+        new CustomEvent(Const.events.selectStrongRequested),
+    )
+
+    assert.equal(asked.length, 1)
+    assert.deepEqual(asked[0].params, {
+        view: "repository",
+        describe: "a cactus",
+        strongOnly: false,
+    })
+    assert.deepEqual(selection().toArray(), ["C"])
+    assert.equal(selection().isListing, true)
+
+    asked[0].answer({
+        data: {
+            matches: [
+                { id: "A", hidden: 0 },
+                { id: "B", hidden: 0 },
+            ],
+        },
+    })
+    await turn()
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+    assert.equal(selection().mayIncludeUnseen, true)
+    assert.equal(selection().isListing, false)
+    assert.deepEqual(announced, ["2 selected"])
+
+    // Even with everything selected, the browser does not receive the key
+    assert.equal(press({ ctrlKey: true }), true)
+    assert.equal(asked.length, 1)
+
+    document.body.dispatchEvent(
+        new CustomEvent(Const.events.selectStrongRequested),
+    )
+    assert.equal(asked[1].params.strongOnly, true)
+})
+
+for (const [what, change, picked] of [
+    ["other results landed", () => showResults(DESCRIBED), ["C"]],
+    [
+        "another search is out",
+        () => (elements.content = { classList: { contains: () => true } }),
+        ["C"],
+    ],
+    ["an asset was picked by hand", () => selection().select("D"), ["C", "D"]],
+]) {
+    test(`The list of matches is dropped if ${what} meanwhile`, async () => {
+        showResults(DESCRIBED)
+        selection().select("C")
+        press({ ctrlKey: true })
+
+        change()
+        asked[0].answer({ data: { matches: [{ id: "A", hidden: 0 }] } })
+        await turn()
+
+        assert.deepEqual(selection().toArray(), picked)
+        assert.deepEqual(announced, [])
+    })
+}
+
+test("If the matches cannot be listed, the Selection stays and the next press asks again", async () => {
+    const said = []
+    Alpine.store(Const.state.snackbar, {
+        add: (type) => said.push(type),
+    })
+    showResults(DESCRIBED)
+    selection().select("C")
+    press({ ctrlKey: true })
+
+    asked[0].refuse(new Error("No answer"))
+    await turn()
+
+    assert.deepEqual(selection().toArray(), ["C"])
+    assert.deepEqual(said, ["error"])
+    press({ ctrlKey: true })
+    assert.equal(asked.length, 2)
+})

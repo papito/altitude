@@ -8,24 +8,38 @@ import {
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { isExternalAsset } from "../search-results/cells.js"
+import { selectMatches } from "../search-results/select-matches.js"
 import { visibleAssetIds } from "../search-results/visible-thumbnails.js"
 
 export function registerAssetListeners(app) {
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
     document.body.addEventListener(Const.events.selectAllRequested, (event) => {
-        const { canSelectAll, isAll } = selectedAssets()
+        const { canSelectAll, isAll, mayIncludeUnseen } = selectedAssets()
 
-        if (!document.getElementById("selectAll") || !(canSelectAll || isAll)) {
+        if (
+            !document.getElementById("selectAll") ||
+            !(canSelectAll || isAll || mayIncludeUnseen)
+        ) {
             return
         }
 
         event.preventDefault()
 
-        if (canSelectAll && !event.detail.repeat) {
+        if (!canSelectAll || event.detail.repeat) {
+            return
+        }
+
+        if (Alpine.store(Const.state.searchParams).shown.describe) {
+            selectMatches({ strongOnly: false })
+        } else {
             selectedAssets().selectAll()
             announcePolitely(selectedAssets().label)
         }
+    })
+
+    document.body.addEventListener(Const.events.selectStrongRequested, () => {
+        selectMatches({ strongOnly: true })
     })
 
     document.body.addEventListener(Const.events.selectVisibleRequested, () => {
@@ -146,14 +160,7 @@ export function registerAssetListeners(app) {
                 moved.folderPath = [...moved.folderPath, newFolder.id]
             }
 
-            if (moved.assetIds) {
-                app.assetActions.assetsMoved({
-                    ...moved,
-                    assetIds: moved.assetIds.filter(
-                        (assetId) => !isExternalAsset(assetId),
-                    ),
-                })
-            } else {
+            if (moved.search) {
                 const detail = {
                     ...moved,
                     op: Const.batchOps.move,
@@ -161,6 +168,13 @@ export function registerAssetListeners(app) {
                 }
                 app.assetActions.reportBatchOp(detail)
                 followUp(detail)
+            } else {
+                app.assetActions.assetsMoved({
+                    ...moved,
+                    assetIds: moved.assetIds.filter(
+                        (assetId) => !isExternalAsset(assetId),
+                    ),
+                })
             }
 
             if (newFolder) {

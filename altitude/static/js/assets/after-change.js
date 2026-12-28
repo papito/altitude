@@ -65,7 +65,15 @@ export function createAfterChange({ removeFromGrid, reloads }) {
         let searches
         let rows = ALL
 
-        if (assetIds) {
+        if (search) {
+            const isOnShow = searchParams().shows(search)
+            if (assetIds) {
+                unpickTaken(assetIds)
+            } else if (isOnShow && selectedAssets().isAll) {
+                selectedAssets().reset()
+            }
+            searches = left && (isOnShow || !isSelectedSince())
+        } else if (assetIds) {
             const isEachNamed = !(left && stayed > 0)
             if (left && isEachNamed) {
                 removeFromGrid(assetIds.filter((id) => !keptIds.includes(id)))
@@ -75,12 +83,6 @@ export function createAfterChange({ removeFromGrid, reloads }) {
             if (isEachNamed) {
                 rows = assetIds
             }
-        } else if (search) {
-            const isOnShow = searchParams().shows(search)
-            if (isOnShow && selectedAssets().isAll) {
-                selectedAssets().reset()
-            }
-            searches = left && (isOnShow || !isSelectedSince())
         } else {
             searches = left || (came && !isSelectedSince())
         }

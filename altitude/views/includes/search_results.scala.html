@@ -20,11 +20,9 @@
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts
 
-@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, folderStatus: Option[ExternalFolderStatus] = None, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false, requestQuery: String)
+@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, folderStatus: Option[ExternalFolderStatus] = None, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false, hasWeakerMatches: Boolean = false, requestQuery: String)
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
-
-@offersSelectAll = @{ !isDescribed && RequestContext.selectsAllIn(view) }
 
 @offersSortOut = @{ view == Const.Search.View.TRIAGE && total > 0 && RequestContext.holds(Permission.Organize) }
 @offersCurateAll = @{ view == Const.Search.View.TRIAGE && !isNarrowed && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) }
@@ -130,8 +128,8 @@
     <div class="total">
       <strong>Total:</strong> <span class="results-total" x-text="$store.resultsTotal.label"></span>
       @bboxScope
-      @if(offersSelectAll) {
-        <div class="select-group" role="group" aria-labelledby="selectLabel">
+      @if(RequestContext.selectsAllIn(view)) {
+        <div class="select-group" role="group" aria-labelledby="selectLabel" @if(isDescribed) {:aria-busy="$store.selectedAssets.isListing"}>
           <strong id="selectLabel">Select:</strong>
           <button id="selectAll"
                   type="button"
@@ -140,6 +138,14 @@
                   title="Select all results (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
                   aria-labelledby="selectLabel selectAll"
                   @@click="$dispatch(window.Const.events.selectAllRequested)">All</button>
+          @if(hasWeakerMatches) {
+          <button id="selectStrong"
+                  type="button"
+                  class="action-button"
+                  title="Select strong matches only"
+                  aria-labelledby="selectLabel selectStrong"
+                  @@click="$dispatch(window.Const.events.selectStrongRequested)"><span class="label">Strong matches only</span><span class="short" aria-hidden="true">Strong</span></button>
+          }
           @if(layout == Const.Search.Layout.GRID) {
           <button id="selectVisible"
                   type="button"
@@ -148,6 +154,9 @@
                   title="Select visible results"
                   aria-labelledby="selectLabel selectVisible"
                   @@click="$dispatch(window.Const.events.selectVisibleRequested)">Visible</button>
+          }
+          @if(isDescribed) {
+          <i class="fas fa-spinner fa-spin busy" aria-hidden="true"></i>
           }
         </div>
       }

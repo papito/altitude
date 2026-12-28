@@ -2281,8 +2281,9 @@ import altitude.core.util.Util
   private val selectAll = """<button id="selectAll""""
 
   private val selectVisible = """<button id="selectVisible""""
+  private val selectStrong = """<button id="selectStrong""""
 
-  test("Select all uses the total when a Batch op is available in the view and is absent from Describe results") {
+  test("The Select buttons follow the total when a Batch op is available in the view, with or without a description") {
 
     /**
      * Setup:
@@ -2303,8 +2304,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. With a description nobody is
-     * offered it, in Browse or Triage, though they are for the same day's results without one.
+     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. A description changes nothing in
+     * Browse or Triage: the same day's results offer Select all and Visible with it and without it. Strong matches only is
+     * offered in neither, as no result is a Weaker match.
      */
     testContext.persistRepository()
     val library = testContext.repository
@@ -2401,14 +2403,13 @@ import altitude.core.util.Util
         val thatDay = Map(Api.Field.Search.TAKEN_FROM -> "2026-09-06", Api.Field.Search.TAKEN_TO -> "2026-09-06")
         for (view <- List(browse, triage)) withClue(s"[$view]: ") {
           val filtered = thatDay + (Api.Field.Search.VIEW -> view)
-          val undescribed = htmlSearch(host, repoId, filtered).text()
-          undescribed should include("""data-results-total="1"""")
-          undescribed should include(selectAll)
-          val described = htmlSearch(host, repoId, filtered + ("describe" -> description)).text()
-          described should include("""data-results-total="1"""")
-          described should include(bar)
-          (described should not).include(selectAll)
-          (described should not).include(selectVisible)
+          for (params <- List(filtered, filtered + ("describe" -> description))) withClue(s"$params: ") {
+            val page = htmlSearch(host, repoId, params).text()
+            page should include("""data-results-total="1"""")
+            ordered(page, selectAll, selectVisible)
+            ordered(page, selectVisible, bar)
+            (page should not).include(selectStrong)
+          }
         }
     }
   }
@@ -3956,11 +3957,12 @@ import altitude.core.util.Util
      * Assertions:
      *
      * On one page the weaker matches' header stands between the third cell and the fourth, with their count of 2 for the client
-     * to count down and no checkbox. Two to a page, it is on the second page alone, between its two cells.
+     * to count down and no checkbox. Two to a page, it is on the second page alone, between its two cells. Either way the first
+     * page offers Strong matches only, between Select all and Visible.
      *
      * Edge cases:
      *
-     * With a ratio of 0 the page has no header.
+     * With a ratio of 0 the page has no header and does not offer Strong matches only.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3985,6 +3987,10 @@ import altitude.core.util.Util
 
         val page1 = search("rpp" -> "2")
         (page1 should not).include(header)
+        for (firstPage <- List(whole, page1)) {
+          ordered(firstPage, selectAll, selectStrong)
+          ordered(firstPage, selectStrong, selectVisible)
+        }
         val page2 = search("rpp" -> "2", "after" -> cursorOf(page1).head, "isContinuousScroll" -> "true")
         ordered(page2, cell(nearest(2)), header)
         ordered(page2, weakerCount, cell(nearest(3)))
@@ -3993,7 +3999,9 @@ import altitude.core.util.Util
         (page3 should not).include(header)
 
         App.altitude.settings.save(Map(Settings.SEARCH_DESCRIBE_WEAKER_MATCH_RATIO -> "0"))
-        (search() should not).include(header)
+        val unmarked = search()
+        (unmarked should not).include(header)
+        (unmarked should not).include(selectStrong)
     }
   }
 
@@ -4012,7 +4020,8 @@ import altitude.core.util.Util
      * By file name the cells are a, c, e, then the weaker matches' header with their count, then b, d; the Sort menu checks the
      * file name sort with Similarity offered unchecked, and the replaced URL keeps the sort. Two to a page, the second page holds
      * e, the header and b. Grouped by Date Taken, January 2 (c, e) and January 1 (a) come before the weaker matches' header, and
-     * January 2 (b) and January 1 (d) after it; the Group menu checks the grouping, and the replaced URL keeps it.
+     * January 2 (b) and January 1 (d) after it; the Group menu checks the grouping, and the replaced URL keeps it. Each first
+     * page offers Strong matches only, even if it ends before or at the header.
      *
      * Edge cases:
      *
@@ -4073,6 +4082,8 @@ import altitude.core.util.Util
         cellIds(page3) shouldBe named("d")
         (page3 should not).include(weakerHeader)
         search("after" -> cursorOf(page1).head, "isContinuousScroll" -> "true").statusCode shouldBe 400
+        for (arrangement <- List("sort" -> "filename0", "groupBy" -> "dateTaken"); rpp <- List("2", "3", "5"))
+          withClue(s"$arrangement, $rpp to a page: ")(search(arrangement, "rpp" -> rpp).text() should include(selectStrong))
 
         val grouped = search("groupBy" -> "dateTaken")
         grouped.statusCode shouldBe 200

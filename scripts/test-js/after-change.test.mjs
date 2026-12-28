@@ -164,6 +164,18 @@ const CHANGES = [
         isOut: true,
         searches: ALWAYS,
     },
+    {
+        says: "assetIds, search, left",
+        change: { assetIds: AB, search: SHOWN, left: true },
+        searches: ALWAYS,
+    },
+    {
+        says: "assetIds, search, left, with different results displayed",
+        change: { assetIds: AB, search: OTHER, left: true },
+        leaves: UNPICKED,
+        rows: EVERY_ROW,
+        searches: ["nothing"],
+    },
     { says: "nothing", change: {}, rows: EVERY_ROW },
     { says: "left", change: { left: true }, searches: ALWAYS },
     {

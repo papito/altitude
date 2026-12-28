@@ -2124,13 +2124,13 @@ h1 .scope-pill {
     padding-left: var(--modal-content-padding);
 }
 
-:is(#modalContainer, #popoverDialog, .setup) .busy {
+:is(#modalContainer, #popoverDialog, #searchControl, .setup) .busy {
     visibility: hidden;
     padding: 0 var(--space-5);
     color: var(--theme-neutral-3);
 }
 
-:is(#modalContainer, #popoverDialog, .setup):has([aria-busy="true"]) .busy {
+:is(#modalContainer, #popoverDialog, #searchControl, .setup):has([aria-busy="true"]) .busy {
     visibility: visible;
     transition: visibility 0s 1s;
 }
