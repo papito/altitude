@@ -2,10 +2,14 @@ package altitude.core.integration
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.models.Asset
+import altitude.core.models.BatchCounts
+import altitude.core.util.BatchOp
 
 /** Stacks of External assets, which follow their files and which nobody moves or recycles */
 @DoNotDiscover class StackExternalTests(override val testApp: Altitude) extends Stacks with ExternalDirectories {
@@ -13,6 +17,87 @@ import altitude.core.Altitude
   private def move(dir: Path, from: String, to: String): Unit = {
     Files.createDirectories(dir.resolve(to).getParent)
     Files.move(dir.resolve(from), dir.resolve(to)): Unit
+  }
+
+  test("The count shown for picked assets matches what the Batch op then takes and leaves") {
+
+    /**
+     * Setup:
+     *
+     * For each op, five picked assets and an ID that no asset has: the primaries of three Stacks, an asset in the Trash and an
+     * asset in no Stack. One Stack has three assets, one two, and one is of two External assets. For a removal, the album or the
+     * Location holds four of them: the first Stack's primary and one asset it hides, the asset that the second Stack hides, and
+     * an External primary. For a sort, all but the External ones are in Triage.
+     *
+     * Assertions:
+     *
+     * The count gives the number that the op, run on the same IDs, answers that it took, the External assets that a move and a
+     * recycle leave, and how many of those taken a Stack hides.
+     *
+     * Edge cases:
+     *
+     * A removal takes a hidden asset whose primary is not in the album or the Location, and counts it as shown on its own. IDs of
+     * no asset count nothing.
+     */
+    val library = testApp.service.library
+    val (albums, locations) = (testApp.service.album, testApp.service.location)
+    val folder = testApp.service.folder.add("Trips").persistedId
+    val List(album, albumToLeave) = List("Best", "Rest").map(albums.add(_).persistedId): @unchecked
+    val List(place, placeToLeave) = List("Beach", "Lake").map(locations.addLocation(_, 38.7, -9.1).persistedId): @unchecked
+    val archive = withImages(directory(), List("1.png", "2.png"))
+    val external = List("1.png", "2.png").map(assetAt(archive, _))
+    def hold(assets: Asset*): Unit = {
+      albums.addAssets(albumToLeave, ids(assets*)): Unit
+      locations.addAssets(placeToLeave, ids(assets*)): Unit
+    }
+    hold(external.head)
+    stacked(external*)
+
+    def moved(ids: Set[String]) = library.moveAssetsToFolder(ids, folder, isRecycled = Some(false)).counts
+    val ops = List[(BatchOp, Option[String], Set[String] => BatchCounts, BatchCounts)](
+      (BatchOp.Move, Some(folder), moved, BatchCounts(taken = 6, external = 2, hidden = 3)),
+      (BatchOp.Recycle, None, library.recycleAssets(_).counts, BatchCounts(taken = 6, external = 2, hidden = 3)),
+      (BatchOp.Sort, None, ids => BatchCounts(testApp.service.triage.sortAssets(ids).numOfAssets), BatchCounts(6, hidden = 3)),
+      (
+        BatchOp.AddToAlbum,
+        Some(album),
+        ids => BatchCounts(albums.addAssets(album, ids).assetIds.size),
+        BatchCounts(8, hidden = 4)),
+      (
+        BatchOp.AddToLocation,
+        None,
+        ids => BatchCounts(locations.addAssets(place, ids).assetIds.size),
+        BatchCounts(8, hidden = 4)),
+      (
+        BatchOp.RemoveFromAlbum,
+        Some(albumToLeave),
+        ids => BatchCounts(albums.removeAssets(albumToLeave, ids).assetIds.size),
+        BatchCounts(4, hidden = 1)),
+      (
+        BatchOp.RemoveFromLocation,
+        Some(placeToLeave),
+        ids => BatchCounts(locations.removeAssets(placeToLeave, ids).assetIds.size),
+        BatchCounts(4, hidden = 1)),
+      (BatchOp.Restore, None, library.restoreRecycledAssets(_).counts, BatchCounts(1)),
+      (BatchOp.Purge, None, ids => BatchCounts(testApp.service.purge.purgeSelectedAssets(ids)), BatchCounts(1))
+    )
+
+    for ((op, targetId, run, expected) <- ops) withClue(s"$op: ") {
+      def insert(): Asset = testContext.insertAsset(testContext.makeAsset(user = Some(admin), isTriaged = op == BatchOp.Sort))
+      val List(primary, beside, hidden, elsewhere, alone, single, recycled) = List.fill(7)(insert()): @unchecked
+      hold(primary, beside, alone)
+      stacked(primary, beside, hidden)
+      stacked(elsewhere, alone)
+      library.recycleAssets(ids(recycled)): Unit
+      val picked = ids(primary, elsewhere, external.head, single, recycled)
+
+      def counted(assetIds: Set[String]) = testApp.service.librarySearch.countPicked(op, assetIds, targetId)
+      val unknown = UUID.randomUUID.toString
+      counted(Set(unknown)) shouldBe BatchCounts(0)
+      counted(picked + unknown) shouldBe expected
+      // A restore refuses an ID of no asset
+      run(if (op == BatchOp.Restore) picked else picked + unknown) shouldBe expected.copy(hidden = 0)
+    }
   }
 
   test("A Stack of External assets follows their files to another directory, or parts from those that go alone") {

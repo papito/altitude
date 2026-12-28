@@ -1,18 +1,17 @@
 @import altitude.core.Api
 @import altitude.core.models.Location
-@import altitude.core.routes.BatchOpForm.CountedSearch
+@import altitude.core.routes.BatchOpForm.CountedSubject
 @import altitude.core.util.BatchOp
 
-@(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, over: Option[CountedSearch] = None)
+@(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, over: Option[CountedSubject] = None)
 
 @isOfNone = @{ over.exists(_.count == 0) }
-@locationField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Location.LOCATION_ID }
-@chosenId = @{ formJson.obj.get(locationField).flatMap(_.strOpt) }
+@chosenId = @{ formJson.obj.get(Api.Field.TARGET_ID).flatMap(_.strOpt) }
 
 <form id="addToLocation" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-kind="add-to-location"
-      data-app-dialog-autofocus-selector="#field-@locationField"
+      data-app-dialog-autofocus-selector="#field-@{Api.Field.TARGET_ID}"
       data-app-success-event="ASSETS_ADDED_TO_LOCATION_EVENT"
       @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
@@ -22,12 +21,12 @@
   @if(!isOfNone) {
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
   <div>
-    <select id="field-@locationField" name="@locationField" aria-label="Location">
+    <select id="field-@{Api.Field.TARGET_ID}" name="@{Api.Field.TARGET_ID}" aria-label="Location">
       @for(location <- locations) {
         <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.namedPath.label}</option>
       }
     </select>
-    @if(fieldErrors.contains(locationField)) {<div class="error">@{fieldErrors(locationField)}</div>}
+    @if(fieldErrors.contains(Api.Field.TARGET_ID)) {<div class="error">@{fieldErrors(Api.Field.TARGET_ID)}</div>}
   </div>
   @if(over.isEmpty) {
   <input type="hidden" name="@{Api.Field.ASSET_IDS}" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">

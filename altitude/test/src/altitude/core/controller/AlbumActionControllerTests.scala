@@ -303,7 +303,7 @@ import altitude.core.models.Folder
         listed should include("""data-name="holiday"""")
         listed should include("""data-name="beach"""")
         listed should include(Const.UI.NEW_ALBUM_OPTION)
-        listed should include("""data-app-dialog-autofocus-selector="#field-albumId"""")
+        listed should include("""data-app-dialog-autofocus-selector="#field-targetId"""")
         listed should include("""id="newAlbum" hidden""")
     }
   }
@@ -352,7 +352,7 @@ import altitude.core.models.Folder
         def detail(response: requests.Response): ujson.Value =
           ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
 
-        val membership = put(ujson.Obj(Api.Field.Album.ALBUM_ID -> album.persistedId, Api.Field.ASSET_IDS -> selection))
+        val membership = put(ujson.Obj(Api.Field.TARGET_ID -> album.persistedId, Api.Field.ASSET_IDS -> selection))
         membership.statusCode shouldBe 200
         membership.text() shouldBe ""
         detail(membership)("added").num shouldBe 2
@@ -361,11 +361,11 @@ import altitude.core.models.Folder
         detail(membership)("created").bool shouldBe false
         testApp.service.album.getAssetIds(album.persistedId) shouldBe Set(first.persistedId, second.persistedId)
 
-        val repeat = put(ujson.Obj(Api.Field.Album.ALBUM_ID -> album.persistedId, Api.Field.ASSET_IDS -> first.persistedId))
+        val repeat = put(ujson.Obj(Api.Field.TARGET_ID -> album.persistedId, Api.Field.ASSET_IDS -> first.persistedId))
         detail(repeat)("added").num shouldBe 0
 
         val created =
-          put(ujson.Obj(Api.Field.Album.ALBUM_ID -> "", Api.Field.Album.NAME -> "  Beach ", Api.Field.ASSET_IDS -> selection))
+          put(ujson.Obj(Api.Field.TARGET_ID -> "", Api.Field.Album.NAME -> "  Beach ", Api.Field.ASSET_IDS -> selection))
         created.statusCode shouldBe 200
         detail(created)("added").num shouldBe 2
         detail(created)(Api.Field.Album.NAME).str shouldBe "Beach"
@@ -374,17 +374,15 @@ import altitude.core.models.Folder
         testApp.service.album.getAssetIds(beachId) shouldBe Set(first.persistedId, second.persistedId)
 
         validation(
-          put(ujson.Obj(Api.Field.Album.ALBUM_ID -> "", Api.Field.Album.NAME -> "holiday", Api.Field.ASSET_IDS -> selection)),
+          put(ujson.Obj(Api.Field.TARGET_ID -> "", Api.Field.Album.NAME -> "holiday", Api.Field.ASSET_IDS -> selection)),
           "addToAlbum")
         validation(
-          put(ujson.Obj(Api.Field.Album.ALBUM_ID -> "", Api.Field.Album.NAME -> " ", Api.Field.ASSET_IDS -> selection)),
+          put(ujson.Obj(Api.Field.TARGET_ID -> "", Api.Field.Album.NAME -> " ", Api.Field.ASSET_IDS -> selection)),
           "addToAlbum")
-        validation(put(ujson.Obj(Api.Field.Album.ALBUM_ID -> "bad-id", Api.Field.ASSET_IDS -> selection)), "addToAlbum")
-        validation(put(ujson.Obj(Api.Field.Album.ALBUM_ID -> album.persistedId, Api.Field.ASSET_IDS -> "bad-id")), "addToAlbum")
-        validation(put(ujson.Obj(Api.Field.Album.ALBUM_ID -> album.persistedId, Api.Field.ASSET_IDS -> " , ")), "addToAlbum")
-        validation(
-          put(ujson.Obj(Api.Field.Album.ALBUM_ID -> foreign.persistedId, Api.Field.ASSET_IDS -> selection)),
-          "addToAlbum")
+        validation(put(ujson.Obj(Api.Field.TARGET_ID -> "bad-id", Api.Field.ASSET_IDS -> selection)), "addToAlbum")
+        validation(put(ujson.Obj(Api.Field.TARGET_ID -> album.persistedId, Api.Field.ASSET_IDS -> "bad-id")), "addToAlbum")
+        validation(put(ujson.Obj(Api.Field.TARGET_ID -> album.persistedId, Api.Field.ASSET_IDS -> " , ")), "addToAlbum")
+        validation(put(ujson.Obj(Api.Field.TARGET_ID -> foreign.persistedId, Api.Field.ASSET_IDS -> selection)), "addToAlbum")
 
         testApp.service.album.getAll.map(_.name) shouldEqual List("Beach", "Holiday")
     }
@@ -597,13 +595,12 @@ import altitude.core.models.Folder
         }
 
         // Names Holiday as the form of picked assets does, and a new album in case Holiday's ID is ignored
-        def named = ujson.Obj(Api.Field.Album.ALBUM_ID -> holiday, Api.Field.Album.NAME -> "Fallback")
+        def named = ujson.Obj(Api.Field.TARGET_ID -> holiday, Api.Field.Album.NAME -> "Fallback")
         val ofSearch: List[(String, ujson.Value)] = List(
           ofBrowse,
           search.VIEW -> "",
           search.VIEW -> ujson.Null,
-          Api.Field.TARGET_ID -> holiday,
-          Api.Field.TARGET_ID -> 5,
+          search.ALBUM_ID -> holiday,
           Api.Field.EXCEPT_IDS -> picked.persistedId,
           Api.Field.EXCEPT_IDS -> "",
           search.FOLDER_ID -> trips.persistedId,

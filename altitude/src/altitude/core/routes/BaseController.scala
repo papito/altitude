@@ -34,6 +34,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
 import altitude.core.models.SettingDef
 import altitude.core.models.User
+import altitude.core.routes.BatchOpForm.PickedAssets
 import altitude.core.routes.SearchRequestParser.Params
 import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.routes.decorators.authenticate
@@ -42,6 +43,7 @@ import altitude.core.routes.decorators.forbidden
 import altitude.core.routes.decorators.isSameOriginOrNone
 import altitude.core.routes.decorators.refusedFeature
 import altitude.core.routes.decorators.refusedView
+import altitude.core.util.BatchOp
 import altitude.core.util.Util
 
 object BaseController:
@@ -144,6 +146,13 @@ abstract class BaseController extends cask.Routes:
 
   def submittedOfferingTriaged(json: ujson.Obj): Boolean =
     submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
+
+  def pickedForTargetForm(op: BatchOp, assetIds: Set[String], form: ujson.Obj): PickedAssets =
+    val offersTriaged = submittedOfferingTriaged(form)
+    val view = Option.when(op == BatchOp.Move)(
+      Api.Field.Search.VIEW -> (if submittedInTriage(form) then C.Search.View.TRIAGE else C.Search.View.DEFAULT))
+    val triaged = Option.when(offersTriaged)(Api.Field.Search.TRIAGED -> true.toString)
+    PickedAssets(assetIds, Seq(Api.Field.IS_COUNTED -> true.toString) ++ view ++ triaged, offersTriaged)
 
   def addedDetail(adopted: Boolean, name: String): ujson.Obj =
     ujson.Obj(Api.Field.ADOPTED -> adopted, Api.Field.ADDED_NAME -> name)

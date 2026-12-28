@@ -212,23 +212,33 @@ class LocationActionController extends BaseController:
     }
 
   private def addPicked(json: ujson.Obj): Response[String] =
+    val target = Api.Field.TARGET_ID
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
-        val assetIds = Api.Field.ASSET_IDS
-        val dialogErrors =
-          if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
-            errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-          else errors
-        htmx.html
-          .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged)
+        if BatchOpForm.statesCount(json) then
+          val picked = pickedForTargetForm(BatchOp.AddToLocation, selectionIds(json), json)
+          WholeSearchAdds.addToLocationForm(picked.counted(BatchOp.AddToLocation), json, errors)
+        else
+          val assetIds = Api.Field.ASSET_IDS
+          val dialogErrors =
+            if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
+              errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
+            else errors
+          htmx.html
+            .add_to_location_dialog(
+              Const.UI.ADD_TO_LOCATION_DIALOG_TITLE,
+              locations(showTriaged),
+              dialogErrors,
+              json,
+              showTriaged)
       ,
-      Some(fields.LOCATION_ID)
+      Some(target)
     ) {
       normalize(json)
-      validate(json, required = List(fields.LOCATION_ID, Api.Field.ASSET_IDS), uuid = List(fields.LOCATION_ID))
+      validate(json, required = List(target, Api.Field.ASSET_IDS), uuid = List(target))
       val ids = selectionIds(json, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-      addedResponse(App.altitude.service.location.addAssets(json(fields.LOCATION_ID).str, ids))
+      addedResponse(App.altitude.service.location.addAssets(json(target).str, ids))
     }
 
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =

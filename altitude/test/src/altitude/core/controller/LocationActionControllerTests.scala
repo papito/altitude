@@ -237,19 +237,17 @@ import altitude.core.models.Permissions
         val second = testContext.persistAsset()
         val membership = put(
           "assets",
-          ujson.Obj("locationId" -> location.persistedId, "assetIds" -> s"${first.persistedId},${second.persistedId}"))
+          ujson.Obj("targetId" -> location.persistedId, "assetIds" -> s"${first.persistedId},${second.persistedId}"))
         membership.statusCode shouldBe 200
         membership.text() shouldBe ""
         testApp.service.location.getAssetIds(location.persistedId) shouldBe Set(first.persistedId, second.persistedId)
         def added(response: requests.Response): Int =
           ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)("added").num.toInt
         added(membership) shouldBe 2
-        val repeat = put("assets", ujson.Obj("locationId" -> location.persistedId, "assetIds" -> first.persistedId))
+        val repeat = put("assets", ujson.Obj("targetId" -> location.persistedId, "assetIds" -> first.persistedId))
         repeat.statusCode shouldBe 200
         added(repeat) shouldBe 0
-        validation(
-          put("assets", ujson.Obj("locationId" -> category.persistedId, "assetIds" -> first.persistedId)),
-          "addToLocation")
+        validation(put("assets", ujson.Obj("targetId" -> category.persistedId, "assetIds" -> first.persistedId)), "addToLocation")
         def delete(id: String) = requests.delete(
           s"$host/htmx/location/r/$repoId/",
           params = Map("id" -> id),
@@ -577,7 +575,7 @@ import altitude.core.models.Permissions
         val refusals = List(
           ("POST", "add", "addLocation", ujson.Obj("name" -> " ", "latitude" -> "1", "longitude" -> "2"), categories),
           ("PUT", "move", "moveLocation", ujson.Obj("id" -> rome.persistedId, "categoryId" -> pier.persistedId), categories),
-          ("PUT", "assets", "addToLocation", ujson.Obj("locationId" -> rome.persistedId, "assetIds" -> ""), everyLocation)
+          ("PUT", "assets", "addToLocation", ujson.Obj("targetId" -> rome.persistedId, "assetIds" -> ""), everyLocation)
         )
         for ((method, path, form, json, whole) <- refusals) withClue(s"[$path]: ") {
           val hidden = send(method, path, json)
@@ -787,13 +785,13 @@ import altitude.core.models.Permissions
         }
 
         val ofPicked = Map[String, ujson.Value](
-          Api.Field.Location.LOCATION_ID -> lisbon,
+          Api.Field.TARGET_ID -> lisbon,
           Api.Field.ASSET_IDS -> picked.persistedId,
           search.TRIAGED -> "true")
         val ofSearch =
           List[(String, ujson.Value)](
             ofTriage,
-            Api.Field.TARGET_ID -> lisbon,
+            search.LOCATION_ID -> lisbon,
             Api.Field.EXCEPT_IDS -> picked.persistedId,
             search.FOLDER_ID -> trips.persistedId,
             search.ALBUM_ID -> "")
