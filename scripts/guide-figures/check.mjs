@@ -9,12 +9,12 @@ const MAX_MEAN_DIFFERENCE = 2
 // in the figure
 const SHIFTS = [-2, -1, 0, 1, 2]
 
-export function problemsOf(svg) {
+export function problemsOf(svg, maxBytes = MAX_BYTES) {
     const problems = []
     const bytes = Buffer.byteLength(svg)
 
-    if (bytes > MAX_BYTES) {
-        problems.push(`it is ${bytes} bytes, over ${MAX_BYTES}`)
+    if (bytes > maxBytes) {
+        problems.push(`it is ${bytes} bytes, over ${maxBytes}`)
     }
 
     for (const element of ["script", "foreignObject", "iframe"]) {

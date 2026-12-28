@@ -36,10 +36,18 @@ vendor-tokentweak:
 sample-images:
 	@sh scripts/sample-images.sh
 
-guide-figures:
-	./mill altitude.platformJar
+GUIDE_FIGURES_PACKAGES = scripts/guide-figures/node_modules/.package-lock.json
+
+$(GUIDE_FIGURES_PACKAGES): scripts/guide-figures/package-lock.json
 	cd scripts/guide-figures && npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
+
+guide-figures: $(GUIDE_FIGURES_PACKAGES)
+	./mill altitude.platformJar
 	SCENE=$(SCENE) FRESH=$(FRESH) node scripts/guide-figures/build.mjs
+
+screenshots: $(GUIDE_FIGURES_PACKAGES)
+	./mill altitude.platformJar
+	SCENE=$(SCENE) FRESH=$(FRESH) node scripts/guide-figures/screenshots.mjs
 
 migration-demo:
 	./mill altitude.test.launcher
@@ -108,7 +116,7 @@ test-db:
 test-garage:
 	COMPOSE_IGNORE_ORPHANS=true docker compose -f compose.test.yaml up --wait altitude_core_garage_test
 
-.PHONY: dist-jars smoke-jar guide-figures migration-demo docker smoke-docker test-db test-garage
+.PHONY: dist-jars smoke-jar guide-figures screenshots migration-demo docker smoke-docker test-db test-garage
 
 docker:
 	docker buildx build --load $(if $(DOCKER_PLATFORM),--platform $(DOCKER_PLATFORM)) --tag altitude:local .

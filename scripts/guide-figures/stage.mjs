@@ -34,14 +34,21 @@ const FONTS = [
     },
 ]
 const FONT_WEIGHTS = [400, 500, 600, 700]
+// Not data URIs in the page's styles: domotion reads every style sheet at each
+// capture, and takes seconds over one that long
+const FONTS_PATH = "/guide-figure-fonts/"
 
 const FORM_FONT_STYLES =
     "button, input, select, textarea { font-family: var(--font); }"
 
-// domotion leaves out the children of `display: contents`, and paints the
-// shadow of a box with no background under the box too
+// domotion leaves out the children of `display: contents`, takes two
+// screenshots for each element that could have a scrollbar, draws an open
+// popover under what follows it, and paints the shadow of a box with no
+// background under the box too
 const CAPTURE_STYLES = `
     #searchControl .batch-ops > .actions { display: flex; }
+    * { scrollbar-width: none !important; }
+    :popover-open { z-index: 2147483647; }
     #content, #explorer { box-shadow: none; }
 `
 // domotion draws no ::before or ::after that has a mask or a clip path, or
@@ -49,13 +56,25 @@ const CAPTURE_STYLES = `
 const DRAWN_BY_PSEUDO_ELEMENTS =
     "#assets .checkmark, .histogram .crushed, .histogram .blown"
 
+// domotion draws no hole in a shadow that spreads around a box, so a child with
+// an outline of the same width takes its place
+const DIMMED_AROUND = "#cropRect"
+
+// domotion takes five screenshots for each ::before or ::after of an element
+// that is not rendered
+const UNRENDERED = "data-figure-unrendered"
+
+// A canvas is captured as a PNG, many times the size of the photo it shows
+const RASTER_MAX_LENGTH = 100_000
+
 const ACCOUNT_KEY_STYLES = ".account-keys { display: none !important; }"
 
-// domotion draws only the first tile of a repeated gradient, and no shadow
-// around a box with a backdrop blur
+// domotion draws only the first tile of a repeated gradient, no shadow around a
+// box with a backdrop blur, and an ellipsis as a white block
 const UNDRAWN_STYLES = `
     .divider::before { display: none; }
-    #modalContainer .modal-box { box-shadow: var(--sheen-shadow) !important; }
+    #modalContainer .modal-box, .listbox { box-shadow: var(--sheen-shadow) !important; }
+    #assets .metadata * { text-overflow: clip !important; }
 `
 
 // The figures' fonts have no glyph for these
@@ -71,9 +90,12 @@ export async function launchBrowser() {
     return domotion.launchChromium()
 }
 
-export async function openStage(browser, { session, theme, path: view = "" }) {
+export async function openPage(
+    browser,
+    { session, theme, path: view = "", viewport = VIEWPORT },
+) {
     const context = await browser.newContext({
-        viewport: VIEWPORT,
+        viewport,
         deviceScaleFactor: DEVICE_SCALE,
         colorScheme: theme,
     })
@@ -91,17 +113,38 @@ export async function openStage(browser, { session, theme, path: view = "" }) {
 
     const page = await context.newPage()
     await page.goto(`${session.url}/r/${session.libraryId}${view}`)
+
+    return page
+}
+
+export async function openStage(browser, { setUp, ...options }) {
+    const page = await openPage(browser, options)
+    if (setUp) {
+        const address = page.url()
+        await setUp(page)
+        await page.goto(address)
+    }
+    await page.context().route(
+        (url) => url.pathname.startsWith(FONTS_PATH),
+        (route) =>
+            route.fulfill({
+                path: fontFile(
+                    ...path
+                        .basename(new URL(route.request().url()).pathname)
+                        .split("."),
+                ),
+                contentType: "font/woff2",
+            }),
+    )
     await page.addStyleTag({
-        content: [await fontStyles(), ACCOUNT_KEY_STYLES, UNDRAWN_STYLES].join(
-            "\n",
-        ),
+        content: [fontStyles(), ACCOUNT_KEY_STYLES, UNDRAWN_STYLES].join("\n"),
     })
     await page.evaluate(() => document.fonts.ready)
 
     return new Stage(page)
 }
 
-class Stage {
+export class Stage {
     #clip = null
     #now = 0
     #pointer = []
@@ -154,7 +197,7 @@ class Stage {
         this.#carrying?.places.push({ at: this.#now, rect: null })
     }
 
-    async moveTo(point, { ms, carrying }) {
+    async moveTo(point, { ms, carrying, captureEvery }) {
         const from = this.#pointer.at(-1)
         const start = this.#now
         const steps = Math.round(ms / DRAG_STEP_MS)
@@ -174,6 +217,9 @@ class Stage {
             }
             if (carrying) {
                 await this.#follow(carrying, at)
+            }
+            if (step % captureEvery === 0 && step < steps) {
+                await this.#captureAt(at)
             }
         }
 
@@ -353,9 +399,31 @@ class Stage {
             }, visibility)
     }
 
+    // A capture can make the app load a photo at the edge of the window: the
+    // tree then has a photo that the page's picture does not
     async #drawable(clip, root) {
+        for (let attempt = 1; ; attempt++) {
+            const unloaded = await this.page.evaluateHandle(() =>
+                [...document.images].filter((image) => image.naturalWidth <= 1),
+            )
+            const drawable = await this.#drawableOnce(clip, root)
+            const hasLoaded = await unloaded.evaluate((images) =>
+                images.some((image) => image.naturalWidth > 1),
+            )
+            await unloaded.dispose()
+            if (!hasLoaded) {
+                await this.#inlinePhotos(drawable.tree)
+                return drawable
+            }
+            if (attempt === 3) {
+                throw new Error("Photos load each time the page is captured")
+            }
+        }
+    }
+
+    async #drawableOnce(clip, root) {
         const { page } = this
-        const screenshot = await this.#still(clip)
+        const screenshot = await still(page, clip)
         const restore = await this.#makeDrawable()
         const altered = await page.screenshot({ clip })
         if (!screenshot.equals(altered)) {
@@ -364,31 +432,27 @@ class Stage {
             )
         }
 
+        const releaseFocus = await this.#muteFocusEvents()
         const tree = await domotion.captureElementTree(page, root, clip)
+        await releaseFocus()
         await restore()
-        await this.#inlinePhotos(tree)
 
         return { tree, screenshot }
     }
 
-    async #still(clip) {
-        const deadline = Date.now() + 5000
-        let last = await this.page.screenshot({ clip })
+    // domotion moves the focus away and back as it captures, and an open list
+    // closes as its field loses the focus
+    async #muteFocusEvents() {
+        const muted = await this.page.evaluateHandle(() => {
+            const types = ["blur", "focus", "focusout", "focusin"]
+            const mute = (event) => event.stopImmediatePropagation()
+            types.forEach((type) => addEventListener(type, mute, true))
 
-        for (;;) {
-            await this.page.waitForTimeout(100)
-            const next = await this.page.screenshot({ clip })
-            if (next.equals(last)) {
-                return next
-            }
-            if (Date.now() > deadline) {
-                throw new Error(
-                    "The page did not stop changing within 5 seconds",
-                )
-            }
+            return () =>
+                types.forEach((type) => removeEventListener(type, mute, true))
+        })
 
-            last = next
-        }
+        return () => muted.evaluate((unmute) => unmute())
     }
 
     #selectionBox() {
@@ -411,16 +475,23 @@ class Stage {
         const photos = []
         const collect = (nodes) => {
             for (const node of nodes) {
-                if (node.imageSrc && !node.imageSrc.startsWith("data:")) {
-                    photos.push(node)
+                const sources = [
+                    [node, "imageSrc"],
+                    [node.replacedSnapshot, "dataUri"],
+                ]
+                for (const [holder, property] of sources) {
+                    if (holder?.[property] && isFullSize(holder[property])) {
+                        photos.push({ node, holder, property })
+                    }
                 }
                 collect(node.children ?? [])
             }
         }
         collect(tree)
 
-        for (const node of photos) {
-            const { imageSrc, width, height } = node
+        for (const { node, holder, property } of photos) {
+            const { width, height } = node
+            const imageSrc = holder[property]
             const key = `${imageSrc} ${width} ${height}`
             if (!this.#photos.has(key)) {
                 this.#photos.set(
@@ -433,7 +504,7 @@ class Stage {
                     ]),
                 )
             }
-            node.imageSrc = this.#photos.get(key)
+            holder[property] = this.#photos.get(key)
         }
     }
 
@@ -501,9 +572,23 @@ class Stage {
 
     async #makeDrawable() {
         const added = await this.page.evaluateHandle(
-            ([styles, selector]) => {
+            ([styles, selector, dimmed, unrendered]) => {
                 const style = document.createElement("style")
                 const standIns = []
+
+                for (const host of document.querySelectorAll(dimmed)) {
+                    const { boxShadow, outlineWidth } = getComputedStyle(host)
+                    const [, color, spread] =
+                        boxShadow.match(/^(.+) 0px 0px 0px ([\d.]+px)$/) ?? []
+                    if (!spread) {
+                        continue
+                    }
+
+                    const standIn = document.createElement("div")
+                    standIn.style.cssText = `position: absolute; inset: 0; outline: ${spread} solid ${color}; outline-offset: ${outlineWidth}; pointer-events: none;`
+                    standIns.push([host, standIn, "::before"])
+                    host.style.setProperty("--crop-dim-shadow", "none")
+                }
 
                 for (const host of document.querySelectorAll(selector)) {
                     for (const pseudo of ["::before", "::after"]) {
@@ -528,17 +613,46 @@ class Stage {
                         ? host.prepend(standIn)
                         : host.append(standIn),
                 )
-                style.textContent = `${styles} :is(${selector})::before, :is(${selector})::after { content: none !important; }`
+                for (const element of document.body.querySelectorAll("*")) {
+                    if (getComputedStyle(element).display === "none") {
+                        element.setAttribute(unrendered, "")
+                    }
+                }
+                const inUnrendered = ["", " *"]
+                    .flatMap((within) => [
+                        `[${unrendered}]${within}::before`,
+                        `[${unrendered}]${within}::after`,
+                    ])
+                    .join(", ")
+                style.textContent = `${styles} :is(${selector})::before, :is(${selector})::after, ${inUnrendered} { content: none !important; }`
                 document.head.append(style)
 
                 return [style, ...standIns.map(([, standIn]) => standIn)]
             },
-            [CAPTURE_STYLES, DRAWN_BY_PSEUDO_ELEMENTS],
+            [
+                CAPTURE_STYLES,
+                DRAWN_BY_PSEUDO_ELEMENTS,
+                DIMMED_AROUND,
+                UNRENDERED,
+            ],
         )
 
         return () =>
-            added.evaluate((elements) =>
-                elements.forEach((element) => element.remove()),
+            added.evaluate(
+                (elements, [dimmed, unrendered]) => {
+                    elements.forEach((element) => element.remove())
+                    document
+                        .querySelectorAll(dimmed)
+                        .forEach((host) =>
+                            host.style.removeProperty("--crop-dim-shadow"),
+                        )
+                    document
+                        .querySelectorAll(`[${unrendered}]`)
+                        .forEach((element) =>
+                            element.removeAttribute(unrendered),
+                        )
+                },
+                [DIMMED_AROUND, UNRENDERED],
             )
     }
 
@@ -559,6 +673,24 @@ class Stage {
             probe.remove()
             return colors
         })
+    }
+}
+
+export async function still(page, clip) {
+    const deadline = Date.now() + 5000
+    let last = await page.screenshot({ clip })
+
+    for (;;) {
+        await page.waitForTimeout(100)
+        const next = await page.screenshot({ clip })
+        if (next.equals(last)) {
+            return next
+        }
+        if (Date.now() > deadline) {
+            throw new Error("The page did not stop changing within 5 seconds")
+        }
+
+        last = next
     }
 }
 
@@ -594,6 +726,10 @@ async function photoAsDataUri([url, box, scale, quality]) {
         reader.onerror = () => reject(reader.error)
         reader.readAsDataURL(blob)
     })
+}
+
+function isFullSize(source) {
+    return !source.startsWith("data:") || source.length > RASTER_MAX_LENGTH
 }
 
 function easeInOut(share) {
@@ -641,13 +777,11 @@ function fontFile(name, weight) {
     )
 }
 
-async function fontStyles() {
-    const faces = await Promise.all(
-        FONTS.flatMap(({ family, package: name }) =>
-            FONT_WEIGHTS.map(async (weight) => {
-                const bytes = await readFile(fontFile(name, weight))
-                return `@font-face { font-family: "${family}"; font-weight: ${weight}; src: url("data:font/woff2;base64,${bytes.toString("base64")}") format("woff2"); }`
-            }),
+function fontStyles() {
+    const faces = FONTS.flatMap(({ family, package: name }) =>
+        FONT_WEIGHTS.map(
+            (weight) =>
+                `@font-face { font-family: "${family}"; font-weight: ${weight}; src: url("${FONTS_PATH}${name}.${weight}") format("woff2"); }`,
         ),
     )
     const tokens = FONTS.map(({ token, family }) => `${token}: "${family}";`)
