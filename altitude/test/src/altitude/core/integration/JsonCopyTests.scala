@@ -30,6 +30,8 @@ import altitude.core.routes.ArchiveFormat
 import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupWriter
 import altitude.core.service.backup.ServerRestore
+import altitude.core.service.migration.MigrationService
+import altitude.core.transactions.TransactionManager
 import altitude.core.util.SearchQuery
 import altitude.core.util.Sha256
 import altitude.core.util.Util
@@ -318,7 +320,12 @@ import altitude.core.util.Util
             query(if (to == SQLITE) "INSERT INTO person_label DEFAULT VALUES RETURNING id AS n"
             else "SELECT nextval('person_label') AS n")
           }.map(_("n").toString) shouldBe List("1")
-          intercept[IllegalStateException](TestAltitudeApp.build(server)).getMessage should include(s"version $olderVersion")
+          // Not TestAltitudeApp.build: a build that throws leaves its database open, and Windows cannot delete an open file
+          val manager = TransactionManager(server, None, () => None)
+          try
+            intercept[IllegalStateException](MigrationService(server, manager).ensureSchema()).getMessage should include(
+              s"version $olderVersion")
+          finally manager.shutdown()
       }
     }
   }
