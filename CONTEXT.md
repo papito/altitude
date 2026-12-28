@@ -239,7 +239,8 @@ _Avoid_: Parent, Folder, Group.
 A named property that a Library defines for its assets, of one type: keyword,
 text, date, number (whole or with a fraction), boolean or URL. An asset can have
 one value in it, or several if the field allows it, and the field can have a
-color that sets it apart from the others.
+color that sets it apart from the others. A text, date or boolean field takes
+one value and has no Presets.
 _Avoid_: Metadata field (a row under a grid cell), Attribute, Property, Tag.
 
 **Preset**:
