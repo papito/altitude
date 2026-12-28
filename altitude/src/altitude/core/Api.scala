@@ -45,6 +45,7 @@ object Api:
     val ASSET_IDS = "assetIds"
     val EXCEPT_IDS = "exceptIds"
     val TARGET_ID = "targetId"
+    val IS_COUNTED = "isCounted"
     val CONFIRMED_DIGEST = "confirmedDigest"
     val RECYCLED_UP_TO = "recycledUpTo"
     val SHIFT_FROM = "shiftFrom"

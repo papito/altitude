@@ -96,7 +96,7 @@ import altitude.core.util.Sha256
       fields.QUERY_TEXT -> " beach -sunset"
     )
     val search = eitherWay(combined)
-    search.filters shouldBe combined
+    search.fields shouldBe combined
     search.scope shouldBe browse(combined*).value
     search.scope.description shouldBe None
     search.query.text shouldBe Some(" beach -sunset")
@@ -104,18 +104,18 @@ import altitude.core.util.Sha256
     search.query.params shouldBe SearchQuery.repositoryView(withTriaged = true)
 
     val narrow = List(fields.VIEW -> Const.Search.View.DEFAULT, fields.ALBUM_ID -> "best", fields.SUBSET -> "noLocation")
-    eitherWay(narrow).filters shouldBe narrow
+    eitherWay(narrow).fields shouldBe narrow
     eitherWay(narrow).scope shouldBe browse(narrow*).value
 
     val description =
       List(fields.VIEW -> Const.Search.View.DEFAULT, fields.FOLDER_ID -> "trips", fields.DESCRIBE -> " a cactus ")
     val described = eitherWay(description)
-    described.filters shouldBe description
+    described.fields shouldBe description
     described.scope.description shouldBe Some("a cactus")
     described.query.folderIds shouldBe Set("trips")
 
     whole(ofBrowse) shouldBe WholeSearch(exceptIds = Set.empty, scope = browse().value)
-    whole(ofBrowse).filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
+    whole(ofBrowse).fields shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
   }
 
   test("Every Batch op form for a whole search requires a view") {
@@ -139,7 +139,7 @@ import altitude.core.util.Sha256
     for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN))
       withClue(s"$view: ") {
         val form = List(fields.FOLDER_ID -> ujson.Str("trips"), fields.VIEW -> ujson.Str(view))
-        whole(form*).filters shouldBe List(fields.VIEW -> view, fields.FOLDER_ID -> "trips")
+        whole(form*).fields shouldBe List(fields.VIEW -> view, fields.FOLDER_ID -> "trips")
         whole(form*).scope shouldBe parse(view, fields.FOLDER_ID -> "trips").value
       }
 
@@ -187,10 +187,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For each op that takes picked assets in place of a search (a move, a purge, a restore, a date shift, a change of fields, an
-     * export and the two adds), a form with `assetIds`, its field holding an ID, nothing, a list and a null; the same forms with
-     * one thing of a search at a time: each parameter but the layout, the Exclusions and the target, with a value and empty; and
-     * forms with no `assetIds`.
+     * For each op, a form with `assetIds`, the field holding an ID, nothing, a list and a null; the same forms with one thing of
+     * a search at a time: each parameter but the layout, the Exclusions and the target, with a value and empty; and forms with no
+     * `assetIds`.
      *
      * Assertions:
      *
@@ -200,29 +199,26 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * A form of picked assets may hold its op's own fields, though they share a filter's name: a move's target, which names its
-     * folder as in its form of a search; an add's album or Location; the `triaged` that a move's and the Location dialog were
-     * opened with; and a move's `view`, to which a folder made with the move belongs. Each is accepted only in its own op's form:
-     * a `folderId` beside picked assets belongs to a search, even in a move's form, and so does the `view` in any form but a
-     * move's. The sort and the layout, which narrow no search, are ignored, as in a whole search. A form with no `assetIds` names
-     * no picked assets, whether it has a search, only an op's own fields or nothing, and is read as a search. The last two are
-     * then refused, except for a move's own fields with a valid `view`.
+     * folder as in its form of a search; the target of an add or a removal, its album or Location; the `triaged` that a move's
+     * and the Location dialog were opened with; and a move's `view`, to which a folder made with the move belongs. Each is
+     * accepted only in its own op's form: a `folderId` beside picked assets belongs to a search, even in a move's form, and so
+     * does the `view` in any form but a move's. The sort and the layout, which narrow no search, are ignored, as in a whole
+     * search. A form with no `assetIds` names no picked assets, whether it has a search, only an op's own fields or nothing, and
+     * is read as a search. The last two are then refused, except for a move's own fields with a valid `view`.
      */
     val picked = UUID.randomUUID.toString
     val ofSearch = Api.Field.EXCEPT_IDS :: Api.Field.TARGET_ID ::
       SearchRequestParser.parameterNames.toList
     (ofSearch should contain).allOf(fields.VIEW, fields.FOLDER_ID, fields.ALBUM_ID, fields.LOCATION_ID, fields.TRIAGED)
-    val ownFields = Map(
-      BatchOp.Move -> Set(Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED),
-      BatchOp.Purge -> Set.empty[String],
-      BatchOp.Restore -> Set.empty[String],
-      BatchOp.ShiftDate -> Set.empty[String],
-      BatchOp.EditFields -> Set.empty[String],
-      BatchOp.Export -> Set.empty[String],
-      BatchOp.AddToAlbum -> Set(Api.Field.Album.ALBUM_ID),
-      BatchOp.AddToLocation -> Set(Api.Field.Location.LOCATION_ID, fields.TRIAGED)
-    )
+    def ownFields(op: BatchOp): Set[String] = op match {
+      case BatchOp.Move => Set(Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED)
+      case BatchOp.AddToLocation => Set(Api.Field.TARGET_ID, fields.TRIAGED)
+      case BatchOp.AddToAlbum | BatchOp.RemoveFromAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
+      case _ => Set.empty
+    }
 
-    for ((op, own) <- ownFields) withClue(s"$op: ") {
+    for (op <- BatchOp.values) withClue(s"$op: ") {
+      val own = ownFields(op)
       for (ids <- List[ujson.Value](picked, "", ujson.Arr(picked), ujson.Null)) withClue(s"$ids: ") {
         def form = ujson.Obj(Api.Field.OP -> op.apiValue, Api.Field.ASSET_IDS -> ids)
         BatchOpForm.namesPickedAssets(form, op) shouldBe true
@@ -250,7 +246,7 @@ import altitude.core.util.Sha256
       }
     }
 
-    whole(ofBrowse, Api.Field.TARGET_ID -> picked).filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
+    whole(ofBrowse, Api.Field.TARGET_ID -> picked).fields shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
   }
 
   test("A Batch op form rejects a view the operation does not support") {
@@ -316,10 +312,10 @@ import altitude.core.util.Sha256
     for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRASHBIN); triaged <- List("true", "false"))
       withClue(s"$view, $triaged: ") {
         val search = whole(fields.VIEW -> view, fields.TRIAGED -> triaged)
-        search.filters shouldBe List(fields.VIEW -> view, fields.TRIAGED -> triaged)
+        search.fields shouldBe List(fields.VIEW -> view, fields.TRIAGED -> triaged)
         search.scope shouldBe parse(view, fields.TRIAGED -> triaged).value
       }
-    whole(ofBrowse, fields.TRIAGED -> "TRUE").filters should contain(fields.TRIAGED -> "true")
+    whole(ofBrowse, fields.TRIAGED -> "TRUE").fields should contain(fields.TRIAGED -> "true")
     whole(ofBrowse, fields.TRIAGED -> "TRUE").scope shouldBe browse(fields.TRIAGED -> "true").value
 
     for (value <- List("maybe", "1", "")) withClue(s"'$value': ") {
@@ -329,7 +325,7 @@ import altitude.core.util.Sha256
 
     for (value <- List[ujson.Value]("true", "false", "maybe", ujson.Num(1))) withClue(s"$value: ") {
       val search = whole(ofTriage, fields.TRIAGED -> value)
-      search.filters shouldBe List(fields.VIEW -> Const.Search.View.TRIAGE)
+      search.fields shouldBe List(fields.VIEW -> Const.Search.View.TRIAGE)
       search.scope shouldBe parse(Const.Search.View.TRIAGE).value
     }
   }
@@ -359,7 +355,7 @@ import altitude.core.util.Sha256
     search.exceptIds shouldBe Set(one, another)
     search.query.exceptIds shouldBe Set(one, another)
     search.query.folderIds shouldBe Set("trips")
-    search.filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT, fields.FOLDER_ID -> "trips")
+    search.fields shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT, fields.FOLDER_ID -> "trips")
     search.scope shouldBe browse(fields.FOLDER_ID -> "trips").value
     search.scope.query.exceptIds shouldBe empty
     whole(ofTriage, Api.Field.EXCEPT_IDS -> one).query.exceptIds shouldBe Set(one)

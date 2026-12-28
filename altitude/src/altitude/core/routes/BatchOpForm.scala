@@ -11,6 +11,7 @@ import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
+import altitude.core.models.BatchCounts
 import altitude.core.models.Feature
 import altitude.core.models.PurgeBound
 import altitude.core.routes.SearchRequestParser.Scope
@@ -20,33 +21,41 @@ import altitude.core.util.SearchQuery
 
 object BatchOpForm:
 
-  case class WholeSearch(exceptIds: Set[String], scope: Scope):
+  sealed trait Subject:
+    def fields: Seq[(String, String)]
+    def exceptIds: Set[String]
+    def reachesTriaged: Boolean
 
-    def filters: Seq[(String, String)] = scope.request.asSpelled
+  case class PickedAssets(assetIds: Set[String], beside: Seq[(String, String)] = Nil, reachesTriaged: Boolean = false)
+    extends Subject:
+
+    def fields: Seq[(String, String)] = (Api.Field.ASSET_IDS -> assetIds.mkString(",")) +: beside
+
+    def exceptIds: Set[String] = Set.empty
+
+    def counted(op: BatchOp, targetId: Option[String] = None): CountedSubject =
+      CountedSubject(this, App.altitude.service.librarySearch.countPicked(op, assetIds, targetId))
+
+  case class WholeSearch(exceptIds: Set[String], scope: Scope) extends Subject:
+
+    def fields: Seq[(String, String)] = scope.request.asSpelled
 
     def query: SearchQuery = scope.query.withExceptIds(exceptIds)
 
     def refuseDescription(): Unit =
       if scope.description.isDefined then throw IllegalOperationException(Const.Msg.Err.WHOLE_SEARCH_DESCRIBED)
 
-    def counted(op: BatchOp): CountedSearch =
-      val librarySearch = App.altitude.service.librarySearch
-      if op.leavesExternal then
-        val counts = librarySearch.countManaged(query)
-        CountedSearch(this, counts.taken, counts.external, counts.hidden)
-      else
-        val counts = librarySearch.countTaken(
-          query,
-          among = op match
-            case BatchOp.RemoveFromAlbum => Some(new SearchQuery(albumIds = query.albumIds))
-            case BatchOp.RemoveFromLocation => Some(new SearchQuery(locationIds = query.locationIds))
-            case _ => None
-        )
-        CountedSearch(this, counts.taken, hidden = counts.hidden)
+    def counted(op: BatchOp): CountedSubject = CountedSubject(this, App.altitude.service.librarySearch.countFor(op, query))
 
     def reachesTriaged: Boolean = !scope.query.params.get(FieldConst.Asset.IS_TRIAGED).contains(false)
 
-  case class CountedSearch(search: WholeSearch, count: Int, external: Int = 0, hidden: Int = 0)
+  case class CountedSubject(subject: Subject, count: Int, external: Int = 0, hidden: Int = 0)
+
+  object CountedSubject:
+    def apply(subject: Subject, counts: BatchCounts): CountedSubject =
+      CountedSubject(subject, counts.taken, counts.external, counts.hidden)
+
+  def statesCount(form: ujson.Obj): Boolean = form.value.contains(Api.Field.IS_COUNTED)
 
   private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)
 
@@ -89,8 +98,8 @@ object BatchOpForm:
 
   private def fieldsBesidePickedAssets(op: BatchOp): Set[String] = op match
     case BatchOp.Move => Set(Api.Field.TARGET_ID, Api.Field.Search.VIEW, Api.Field.Search.TRIAGED)
-    case BatchOp.AddToAlbum => Set(Api.Field.Album.ALBUM_ID)
-    case BatchOp.AddToLocation => Set(Api.Field.Location.LOCATION_ID, Api.Field.Search.TRIAGED)
+    case BatchOp.AddToLocation => Set(Api.Field.TARGET_ID, Api.Field.Search.TRIAGED)
+    case BatchOp.AddToAlbum | BatchOp.RemoveFromAlbum | BatchOp.RemoveFromLocation => Set(Api.Field.TARGET_ID)
     case _ => Set.empty
 
   def fieldsOf(bound: PurgeBound): Seq[(String, String)] =

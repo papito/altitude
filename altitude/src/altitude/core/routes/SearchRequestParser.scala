@@ -101,8 +101,7 @@ object SearchRequestParser:
     val params: Map[String, Any] = view match
       case Const.Search.View.TRIAGE => SearchQuery.TRIAGE_VIEW
       case Const.Search.View.TRASHBIN =>
-        Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false) ++
-          triaged.map(FieldConst.Asset.IS_TRIAGED -> _)
+        SearchQuery.TRASH_VIEW ++ triaged.map(FieldConst.Asset.IS_TRIAGED -> _)
       case _ => SearchQuery.repositoryView(withTriaged = triaged.contains(true))
 
     val description = request.describe.map(descriptionOf(request, layout, _)) match

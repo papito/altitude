@@ -1,7 +1,7 @@
-@import altitude.core.routes.BatchOpForm.CountedSearch
+@import altitude.core.routes.BatchOpForm.CountedSubject
 @import play.twirl.api.StringInterpolation
 
-@(over: CountedSearch, target: String)
+@(over: CountedSubject, target: String)
 
 @if(over.count == 0) {
 <p>There is nothing to add.</p>
@@ -10,7 +10,7 @@
   over.count,
   one = html"Add 1 asset to $target?",
   many = html"Add all ${over.count} assets to $target?",
-  over.search.filters,
-  over.search.exceptIds,
+  over.subject.fields,
+  over.subject.exceptIds,
   hidden = over.hidden)
 }

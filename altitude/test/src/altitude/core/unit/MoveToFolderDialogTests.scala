@@ -24,7 +24,7 @@ import altitude.core.RequestContext
 import altitude.core.models.Folder
 import altitude.core.models.Repository
 import altitude.core.routes.BatchOpForm
-import altitude.core.routes.BatchOpForm.CountedSearch
+import altitude.core.routes.BatchOpForm.CountedSubject
 import altitude.core.util.BatchOp
 
 /**
@@ -74,7 +74,7 @@ import altitude.core.util.BatchOp
       errors: Map[String, String] = Map.empty): String = {
     val search = BatchOpForm.wholeSearch(formOf(filters.toMap), BatchOp.Move, refuseOff = _ => ()).copy(exceptIds = exceptIds)
     RequestContext.repository.withValue(Some(library)) {
-      htmx.html.move_to_folder_dialog(tree, errors, formOf(submitted), over = Some(CountedSearch(search, count, external))).body
+      htmx.html.move_to_folder_dialog(tree, errors, formOf(submitted), over = Some(CountedSubject(search, count, external))).body
     }
   }
 

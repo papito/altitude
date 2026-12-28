@@ -10,6 +10,7 @@ import altitude.core.Urls
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
@@ -39,8 +40,15 @@ class TriageController extends BaseController:
   @cask.post(Urls.Triage.sort.path)
   def sort(repoId: String)(using request: Request): Response[String] =
     answering {
-      val search = BatchOpForm.wholeSearch(unscrubbedJson.get, BatchOp.Sort)
-      batchOpResponse(App.altitude.service.triage.sortMatching(search.query, search.scope.description))
+      requireFeatures(BatchOp.Sort.feature)
+      val form = unscrubbedJson.get
+      val triage = App.altitude.service.triage
+      val change =
+        if BatchOpForm.namesPickedAssets(form, BatchOp.Sort) then triage.sortAssets(selectionIds(form))
+        else
+          val search = BatchOpForm.wholeSearch(form, BatchOp.Sort)
+          triage.sortMatching(search.query, search.scope.description)
+      batchOpResponse(change)
     }
 
   initialize()

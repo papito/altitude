@@ -1,20 +1,19 @@
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.models.Album
-@import altitude.core.routes.BatchOpForm.CountedSearch
+@import altitude.core.routes.BatchOpForm.CountedSubject
 @import altitude.core.util.BatchOp
 
-@(title: String, albums: List[Album], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), over: Option[CountedSearch] = None)
+@(title: String, albums: List[Album], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), over: Option[CountedSubject] = None)
 
 @isOfNone = @{ over.exists(_.count == 0) }
-@albumField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Album.ALBUM_ID }
-@chosenId = @{ formJson.obj.get(albumField).flatMap(_.strOpt) }
+@chosenId = @{ formJson.obj.get(Api.Field.TARGET_ID).flatMap(_.strOpt) }
 @creating = @{ albums.isEmpty || chosenId.contains("") }
 
 <form id="addToAlbum" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-kind="add-to-album"
-      data-app-dialog-autofocus-selector="@{if (creating) "#field-newAlbumName" else s"#field-$albumField"}"
+      data-app-dialog-autofocus-selector="@{if (creating) "#field-newAlbumName" else s"#field-${Api.Field.TARGET_ID}"}"
       data-app-success-event="ASSETS_ADDED_TO_ALBUM_EVENT"
       @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
@@ -24,13 +23,13 @@
   @if(!isOfNone) {
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
   <div>
-    <select id="field-@albumField" name="@albumField" aria-label="Album">
+    <select id="field-@{Api.Field.TARGET_ID}" name="@{Api.Field.TARGET_ID}" aria-label="Album">
       @for(album <- albums) {
         <option value="@{album.persistedId}" data-name="@{album.name}" @if(chosenId.contains(album.persistedId)) {selected}>@{album.name}</option>
       }
       <option value="" @if(creating) {selected}>@{Const.UI.NEW_ALBUM_OPTION}</option>
     </select>
-    @if(fieldErrors.contains(albumField)) {<div class="error">@{fieldErrors(albumField)}</div>}
+    @if(fieldErrors.contains(Api.Field.TARGET_ID)) {<div class="error">@{fieldErrors(Api.Field.TARGET_ID)}</div>}
   </div>
   <div id="newAlbum" @if(!creating) {hidden}>
     <input type="text"
