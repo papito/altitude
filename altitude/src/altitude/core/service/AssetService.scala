@@ -1,6 +1,9 @@
 package altitude.core.service
 
 import com.drew.imaging.ImageProcessingException
+import com.drew.imaging.webp.WebpMetadataReader
+import com.drew.metadata.webp.WebpDirectory
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.IOException
 import java.nio.file.Files
@@ -9,12 +12,14 @@ import javax.imageio.ImageIO
 
 import scala.annotation.tailrec
 import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
 import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
 
 import altitude.core.{ Const => C }
 import altitude.core.Altitude
+import altitude.core.AnimatedWebpException
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
@@ -227,6 +232,17 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def getDimensionsAndDuration(dataAsset: AssetWithData): (Int, Int, Option[Long]) =
     dataAsset.asset.assetType.mediaType match
+      case "image" if dataAsset.asset.assetType.mediaSubtype == "webp" =>
+        // WebpMetadataReader swallows a failed read, and an unreadable file would pass for a damaged one
+        val metadata = WebpMetadataReader.readMetadata(ByteArrayInputStream(dataAsset.bytes))
+        val webp = metadata
+          .getDirectoriesOfType(classOf[WebpDirectory])
+          .asScala
+          .find(_.containsTag(WebpDirectory.TAG_IMAGE_WIDTH))
+          .getOrElse(throw ImageException(s"Cannot read the header of ${dataAsset.path}"))
+        if Option(webp.getBooleanObject(WebpDirectory.TAG_IS_ANIMATION)).contains(true) then
+          throw AnimatedWebpException(s"${dataAsset.path} is an animated WebP")
+        (webp.getInt(WebpDirectory.TAG_IMAGE_WIDTH), webp.getInt(WebpDirectory.TAG_IMAGE_HEIGHT), None)
       case "image" =>
         val input = ImageIO.createImageInputStream(dataAsset.path.toFile)
         try

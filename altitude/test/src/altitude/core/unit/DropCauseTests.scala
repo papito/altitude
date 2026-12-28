@@ -44,11 +44,11 @@ import altitude.core.service.ImportService
     /**
      * Setup:
      *
-     * One failure for every cause that the classification names: a duplicate, an unsupported type, an undecodable image and
-     * Video, the same person detected twice, a missing importer, each reason for a refused destination, a closed External folder,
-     * a changed file, a closed Scene embedder, a refused queue, an unreadable file, a storage error, a read past its time limit,
-     * and a statement that each database refuses or fails by itself. One more is an exception that the classification does not
-     * name, whose message names a path.
+     * One failure for every cause that the classification names, except an animated WebP: a duplicate, an unsupported type, an
+     * undecodable image and Video, the same person detected twice, a missing importer, each reason for a refused destination, a
+     * closed External folder, a changed file, a closed Scene embedder, a refused queue, an unreadable file, a storage error, a
+     * read past its time limit, and a statement that each database refuses or fails by itself. One more is an exception that the
+     * classification does not name, whose message names a path.
      *
      * Assertions:
      *

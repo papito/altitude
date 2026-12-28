@@ -2412,6 +2412,7 @@ the **Results**.
   - Duplicate asset
   - Unsupported media type
   - Cannot decode image
+  - Animated WebP is not supported
   - Cannot decode video
   - Storage error
   - Import queue unavailable

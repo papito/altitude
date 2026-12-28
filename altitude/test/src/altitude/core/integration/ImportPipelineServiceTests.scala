@@ -29,6 +29,9 @@ import org.apache.pekko.stream.Supervision
 import org.apache.pekko.stream.scaladsl.Flow
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.Scalar
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.*
 import org.scalatest.concurrent.Eventually
@@ -85,6 +88,7 @@ import altitude.core.pipeline.flows.FileStoreFlow
 import altitude.core.pipeline.sinks.AssetSeqOutputSink
 import altitude.core.pipeline.sinks.VoidAssetSink
 import altitude.core.service.ImportPipelineService
+import altitude.core.util.ImageUtil
 import altitude.core.util.Query
 
 @DoNotDiscover class ImportPipelineServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -1106,6 +1110,54 @@ import altitude.core.util.Query
     left(1) shouldBe 0.0 +- 8
     left(2) shouldBe 255.0 +- 8
     preview.get(100, 150)(3) shouldBe 0.0
+  }
+
+  /** A 120 by 80 lossy WebP, opaque red on the left and blue of the given alpha on the right */
+  private def webpBytes(rightAlpha: Int): Array[Byte] =
+    val image = new Mat(80, 120, CvType.CV_8UC4, new Scalar(0, 0, 255, 255))
+    image.colRange(60, 120).setTo(new Scalar(255, 0, 0, rightAlpha))
+    ImageUtil.dropOpaqueAlpha(image)
+    ImageUtil.encodeWebp(image, quality = 90)
+
+  test("Importing a still WebP, with or without transparency, stores its dimensions and Preview") {
+
+    /**
+     * Setup:
+     *
+     * Two 120 by 80 lossy WebP files imported: one opaque, and one whose right half is transparent.
+     *
+     * Assertions:
+     *
+     * Each is stored at 120 by 80 with no duration. Its Preview is opaque on the left and keeps the file's transparency on the
+     * right.
+     */
+    for rightAlpha <- List(255, 0) do
+      val upload =
+        testApp.service.intake.fileToAsset(s"alpha-$rightAlpha.webp", testApp.service.staging.stage(webpBytes(rightAlpha)))
+      val asset = testApp.service.asset.getById(
+        imported(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).persistedId)
+      (asset.width, asset.height, asset.durationMs) shouldBe (120, 80, None)
+
+      val preview = IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data)
+      (preview.get(100, 50)(3), preview.get(100, 150)(3)) shouldBe (255.0, rightAlpha.toDouble)
+  }
+
+  test("A WebP truncated within its header is dropped as undecodable") {
+
+    /**
+     * Setup:
+     *
+     * The first 20 bytes of a WebP, which show its type but not its dimensions.
+     *
+     * Assertions:
+     *
+     * It is dropped with `ImageException`.
+     */
+    val upload =
+      testApp.service.intake.fileToAsset("truncated.webp", testApp.service.staging.stage(webpBytes(rightAlpha = 255).take(20)))
+
+    dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.failure shouldBe a[
+      ImageException]
   }
 
   /** The element as a pending file of the Import, which it carries as its origin */
