@@ -242,6 +242,7 @@ object Api:
       val PERSON = "person"
       val QUERY_TEXT = "q"
       val DESCRIBE = "describe"
+      val STRONG_ONLY = "strongOnly"
       val RESULTS_PER_PAGE = "rpp"
       val RESULTS = "results"
       val FOLDER_ID = "folderId"

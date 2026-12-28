@@ -38,7 +38,7 @@ case class DescribeRanking(
 enum DescribedPart:
   case Nearer, Weaker
 
-case class Described(ranking: DescribeRanking, part: DescribedPart)
+case class Described(ranking: DescribeRanking, part: Option[DescribedPart])
 
 case class SearchQuery(
     text: Option[String] = None,

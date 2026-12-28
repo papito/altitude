@@ -926,6 +926,25 @@ import altitude.core.util.Sha256
               )
           }
     },
+    probed(GET, "/api/search/r/:repoId/matches") {
+      fx =>
+        val filters = List(
+          "folderId" -> fx.folder,
+          "personId" -> fx.person,
+          "locationId" -> fx.location,
+          "fieldValues" -> s"${fx.customField}:true")
+        filters.map {
+          filter =>
+            Probe(
+              200,
+              query = Map("describe" -> "a cactus", filter),
+              why = "a filter the repository does not hold matches nothing, so the list is empty")
+        } :+ Probe(
+          400,
+          query = Map("describe" -> "a cactus", "albumId" -> fx.album),
+          why = "a description cannot be combined with an album, so the search is refused before the ID is read"
+        )
+    },
     none(GET, "/htmx/search/r/:repoId/options/folders"),
     none(GET, "/htmx/search/r/:repoId/options/people"),
     none(GET, "/htmx/search/r/:repoId/options/locations"),

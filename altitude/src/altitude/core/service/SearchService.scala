@@ -387,7 +387,7 @@ class SearchService(val app: Altitude):
         txManager.withVectorSearch(embedded.limit) {
           val resolved = withResolvedScope(query)
           val ranking = searchDao.rankingFor(resolved, embedded)
-          def among(part: DescribedPart): SearchQuery = resolved.describedBy(Described(ranking, part))
+          def among(part: DescribedPart): SearchQuery = resolved.describedBy(Described(ranking, Some(part)))
           def continuing(part: DescribedPart, page: PartPage[Row]): Option[SearchCursor] =
             Option.when(page.hasMore)(cursorAfter(among(part), scopeOf(part), page.rows.last))
 
@@ -423,7 +423,12 @@ class SearchService(val app: Altitude):
         }
     }
 
-  private def rankingBy(description: String): Option[DescribeRanking] =
+  def describedIds(query: SearchQuery, ranking: DescribeRanking, part: Option[DescribedPart]): Set[String] =
+    txManager.withVectorSearch(ranking.limit) {
+      searchDao.matchingIds(query.describedBy(Described(searchDao.rankingFor(query, ranking), part)))
+    }
+
+  private[service] def rankingBy(description: String): Option[DescribeRanking] =
     val settings = app.settings.library
     app.describeEmbedder
       .embed(description)
