@@ -121,8 +121,8 @@ with a path of its own.
   meanwhile is under **Serving** (`docs/import.md`).
 - **An Export takes External assets as any other**, and each file as it is when its turn comes. One that is away is left
   out. One that was rewritten is exported as it is now and, until the asset is refreshed, without its Edit, which was
-  made on the old content (**An export only reads**, `docs/library-operations.md`). An edited raw asset is
-  exported with its Edit in both cases, as that needs only the Camera picture.
+  made on the old content (**An export only reads**, `docs/library-operations.md`). An edited raw asset is exported with
+  its Edit in both cases, as that needs only the Camera picture.
 - `isOriginalUnavailable` asks the disk whether it is there now, within a time limit and for one asset. For a page of
   assets ask `ExternalFolderService.unreadable`, one statement over what the last scan left.
 - An External original that is not there is `ORIGINAL_UNAVAILABLE` and no fault of the asset: the drive can be back at
@@ -211,7 +211,7 @@ asset is **refreshed** (**Refresh of an External asset**, `docs/import.md`):
 | Of the asset | A refresh |
 |---|---|
 | ID, file name, folder, owner, importer record, time of the import; albums, Locations, metadata values; Search document | Keeps it |
-| What is read off the file, the Preview, the bytes in the stats | Replaces it, with nothing where the file says nothing |
+| What is read off the file, the Preview, the Camera picture, the bytes in the stats | Replaces it, with nothing where the file says nothing |
 | A Date Taken that a user shifted (`CaptureDateSource.Shifted`) | Keeps it. Once the shift is undone, the next refresh replaces the date with the file's, unless an earlier shift still applies |
 | The Edit | Keeps its recipe and version, works out its size on the new picture and has it rendered again. The old images are shown until then |
 | Faces | Keeps every one, with its person and its corrections, where a still image has the same picture. Otherwise they are detected again, and a Video's always are |
@@ -222,10 +222,10 @@ asset is **refreshed** (**Refresh of an External asset**, `docs/import.md`):
 - **Another picture may mean another volume at the path**, and a refresh forgets the old content, by which the right
   file would be told. So it waits for one that is on a hold or may come to be, whose volume may be away, or whose old
   content a new file may have (`Losses.toRefresh`).
-- **The Preview has the content's key in its name**, so the new one is stored beside the old, and the commit that gives
-  the asset the new checksum replaces it (**Versions of an image**, `docs/import.md`). A refresh that is cut off or
-  dropped has changed nothing of the asset, and leaves the file `changed` for a later scan to judge anew. A content that
-  another asset has by now, and a store or a database that fails, count no attempt.
+- **The Preview and the Camera picture have the content's key in their names**, so the new ones are stored beside the old,
+  and the commit that gives the asset the new checksum replaces them (**Versions of an image**, `docs/import.md`). A
+  refresh that is cut off or dropped has changed nothing of the asset, and leaves the file `changed` for a later scan to
+  judge anew. A content that another asset has by now, and a store or a database that fails, count no attempt.
 - **A file that no import takes any more, or that could not be read `MAX_ATTEMPTS` times, is given up**
   (`ExternalFile.isGivenUp`) until it changes or an Admin has it read again. Its asset stays, and the scan's note says
   which files these are.

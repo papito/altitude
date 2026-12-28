@@ -226,8 +226,8 @@ comments say what each means. Beyond them:
   asset was made from, and while the Library is not Reachable or not checked yet, since all Libraries share the few
   render threads. The refresh or a later scan (`enqueueWaiting`) queues the first again. Once a Library is Reachable,
   all of its Edits that are not rendered are queued (**Object stores**, `docs/runtime.md`).
-- **The Edit of a raw asset waits only for its Camera picture**, not for the drive. After a Server
-  restore that picture can be missing: `PreviewService` makes it again and then renders the Edit.
+- **The Edit of a raw asset waits only for its Camera picture**, not for the drive. After a Server restore that picture
+  can be missing: `PreviewService` makes it again and then renders the Edit.
 - **One render of an asset runs at a time in the queue**, as only the latest one's images are kept. `PreviewService`
   also renders the Edit of an asset whose Preview it makes, so that the asset waits for both. Where the two meet, the
   second to finish finds the Edit rendered and deletes its own images.
