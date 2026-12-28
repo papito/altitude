@@ -130,18 +130,8 @@ class LocationActionController extends TargetForms:
       val fromTriage = submittedInTriage(json)
       respond(errors => addForm(errors, json, fromTriage, submittedOfferingTriaged(json)), Some(fields.CATEGORY_ID)) {
         normalize(json)
-        validate(json, required = List(fields.NAME), uuid = List(fields.CATEGORY_ID), coordinates = true)
-        val added = App.altitude.service.location.addOrAdoptLocation(
-          json(fields.NAME).str,
-          json(fields.LATITUDE).str.toDouble,
-          json(fields.LONGITUDE).str.toDouble,
-          optional(json, fields.CATEGORY_ID),
-          fromTriage
-        )
-        val categoryId = added.row.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_))
-        val detail = addedDetail(added.adopted, added.row.name)
-        detail(fields.CATEGORY_ID) = categoryId
-        dialogSuccessResponse(detail)
+        val added = withNewLocation(json)(App.altitude.service.location.addOrAdoptLocation(_, _, _, _, fromTriage))
+        dialogSuccessResponse(locationDetail(added.row, added.adopted))
       }
     }
 
@@ -211,39 +201,62 @@ class LocationActionController extends TargetForms:
     }
 
   private def setPicked(json: ujson.Obj): Response[String] =
-    val target = Api.Field.TARGET_ID
+    val service = App.altitude.service.location
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
         formOverPicked(BatchOp.SetLocation, json)(setLocationForm(_, json, errors)) {
-          val assetIds = Api.Field.ASSET_IDS
-          val dialogErrors =
-            if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
-              errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-            else errors
           htmx.html
-            .set_location_dialog(Const.UI.SET_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged)
+            .set_location_dialog(Const.UI.SET_LOCATION_DIALOG_TITLE, locations(showTriaged), errors, json, showTriaged)
         },
-      Some(target)
+      Some(refusedField(json))
     ) {
       normalize(json)
-      validate(json, required = List(target, Api.Field.ASSET_IDS), uuid = List(target))
       val ids = selectionIds(json, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-      setResponse(App.altitude.service.location.setLocation(json(target).str, ids))
+      setTo(json)(service.setLocation(_, ids))(service.setNewLocation(_, _, _, _, ids, submittedInTriage(json)))
     }
 
   private def setSearched(json: ujson.Obj, search: WholeSearch): Response[String] =
-    val target = Api.Field.TARGET_ID
+    val service = App.altitude.service.location
+    val (query, description) = (search.query, search.scope.description)
     respond(
       errors => setLocationForm(search.counted(BatchOp.SetLocation), json, errors),
-      Some(target)
+      Some(refusedField(json))
     ) {
-      validate(json, required = List(target), uuid = List(target))
-      setResponse(App.altitude.service.location.setMatching(json(target).str, search.query, search.scope.description))
+      normalize(json)
+      setTo(json)(service.setMatching(_, query, description))(service.setMatchingToNewLocation(_, _, _, _, query, description))
     }
 
-  private def setResponse(change: LibraryChange.SetLocation): Response[String] =
-    dialogSuccessResponse(setLocationAnswer(change))
+  private def refusedField(json: ujson.Obj): String =
+    if requiredTarget(json).isEmpty then fields.CATEGORY_ID else Api.Field.TARGET_ID
+
+  private def setTo(json: ujson.Obj)(chosen: String => LibraryChange.SetLocation)(
+      made: (String, Double, Double, Option[String]) => LibraryChange.SetLocation): Response[String] =
+    val targetId = requiredTarget(json)
+    val change =
+      if targetId.isEmpty then withNewLocation(json)(made)
+      else
+        ApiRequestValidator(uuid = List(Api.Field.TARGET_ID)).validate(json)
+        chosen(targetId)
+
+    val detail = locationDetail(change.location, adopted = targetId.isEmpty && !change.isNew)
+    detail(fields.LOCATION_ID) = change.location.persistedId
+    detail("created") = change.isNew
+    detail.value ++= setLocationAnswer(change).value
+    dialogSuccessResponse(detail)
+
+  private def withNewLocation[T](json: ujson.Obj)(write: (String, Double, Double, Option[String]) => T): T =
+    validate(json, required = List(fields.NAME), uuid = List(fields.CATEGORY_ID), coordinates = true)
+    write(
+      json(fields.NAME).str,
+      json(fields.LATITUDE).str.toDouble,
+      json(fields.LONGITUDE).str.toDouble,
+      optional(json, fields.CATEGORY_ID))
+
+  private def locationDetail(location: Location, adopted: Boolean): ujson.Obj =
+    val detail = addedDetail(adopted, location.name)
+    detail(fields.CATEGORY_ID) = location.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_))
+    detail
 
   @requireLogin()
   @requirePermission(Permission.Organize)

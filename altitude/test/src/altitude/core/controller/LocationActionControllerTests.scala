@@ -651,7 +651,7 @@ import altitude.core.models.Permissions
           response.text() shouldBe ""
           val detail = successDetail(response)
           val added = detail("set").num.toInt
-          detail.obj.keySet shouldBe Set("set", "replaced") ++ Option.when(added > 0)("undo")
+          detail.obj.contains("undo") shouldBe added > 0
           added
         }
         def inTrips(view: (String, ujson.Value), target: String, others: (String, ujson.Value)*) =
@@ -676,6 +676,92 @@ import altitude.core.models.Permissions
     }
   }
 
+  test("Set creates a Location for picked assets and for a whole search without the Exclusions") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three assets in Browse and one in Triage, the Category
+     * "Portugal" and the Triaged Location "Sintra". Each submit has an empty `targetId` with a name and a pin, for picked assets
+     * or a search of Trips, from Browse or from Triage.
+     *
+     * Assertions:
+     *
+     * Each creates the Location, trimmed, in the Category sent, with the picked assets or those that match but the Exclusion. The
+     * success detail has the numbers, the Location as stored, that it was created and an Undo. Only those submitted from Triage
+     * are triaged.
+     *
+     * Edge cases:
+     *
+     * Sintra's name from Browse sets the asset to Sintra, and the detail says that it was adopted. An existing Location is set
+     * although the fields of a new one are sent with it, blank, and the detail says neither.
+     */
+    testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val List(first, second, third) = List.fill(3)(asset(trips))
+    val triaged = asset(trips, isTriaged = true)
+    val locations = testApp.service.location
+    val portugal = locations.addCategory("Portugal").persistedId
+    val sintra = locations.addLocation("Sintra", 38.8, -9.4, fromTriage = true).persistedId
+
+    withServer(App) {
+      host =>
+        def picked(view: (String, ujson.Value), asset: Asset) = ujson.Obj(view, Api.Field.ASSET_IDS -> asset.persistedId)
+        def inTrips(view: (String, ujson.Value)) = ujson.Obj(view, search.FOLDER_ID -> trips.persistedId)
+        def set(subject: ujson.Obj, name: String, categoryId: String = "", targetId: String = "", pin: String = "41.5") = {
+          subject.value ++= ujson
+            .Obj(
+              Api.Field.TARGET_ID -> targetId,
+              "name" -> name,
+              "latitude" -> pin,
+              "longitude" -> pin,
+              "categoryId" -> categoryId)
+            .value
+          val response = putAssets(host, subject)
+          response.statusCode shouldBe 200
+          response.text() shouldBe ""
+          val detail = successDetail(response)
+          detail.obj.remove("undo") should not be empty
+          detail
+        }
+        def answer(name: String, set: Int, replaced: Int, created: Boolean = false, adopted: Boolean = false): ujson.Obj = {
+          val location = locations.getAll.find(_.name == name).get
+          ujson.Obj(
+            "set" -> set,
+            "replaced" -> replaced,
+            "locationId" -> location.persistedId,
+            "name" -> name,
+            "categoryId" -> location.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
+            "created" -> created,
+            "adopted" -> adopted
+          )
+        }
+        def assetsIn(name: String): Set[String] = locations.getAssetIds(locations.getAll.find(_.name == name).get.persistedId)
+
+        set(picked(ofBrowse, first), " Porto ", portugal) shouldBe answer("Porto", set = 1, replaced = 0, created = true)
+        assetsIn("Porto") shouldBe Set(first.persistedId)
+        val porto = locations.getAll.find(_.name == "Porto").get
+        (porto.categoryId, porto.latitude, porto.longitude) shouldBe (Some(portugal), Some(41.5), Some(41.5))
+
+        val butThird = inTrips(ofBrowse)
+        butThird(Api.Field.EXCEPT_IDS) = third.persistedId
+        set(butThird, "Braga") shouldBe answer("Braga", set = 2, replaced = 1, created = true)
+        assetsIn("Braga") shouldBe Set(first.persistedId, second.persistedId)
+
+        set(picked(ofTriage, triaged), "Faro") shouldBe answer("Faro", set = 1, replaced = 0, created = true)
+        set(inTrips(ofTriage), "Lagos") shouldBe answer("Lagos", set = 1, replaced = 1, created = true)
+        assetsIn("Lagos") shouldBe Set(triaged.persistedId)
+        locations.getAll.filter(_.isTriaged).map(_.name).toSet shouldBe Set("Sintra", "Faro", "Lagos")
+
+        set(picked(ofBrowse, third), "SINTRA", portugal) shouldBe answer("Sintra", set = 1, replaced = 0, adopted = true)
+        locations.getById(sintra).isTriaged shouldBe false
+
+        val existing = set(picked(ofBrowse, third), name = "", targetId = porto.persistedId, pin = "")
+        existing shouldBe answer("Porto", set = 1, replaced = 1)
+    }
+  }
+
   test("A rejected attempt to add search results to a Location preserves the search, Exclusions and count in the form") {
 
     /**
@@ -687,10 +773,10 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * No Location, an invalid ID, an unknown one, the other repository's and a Category each replace the submitted form with one
-     * that shows the error, and add nothing. Its hidden fields are only the submitted filters and Exclusion, and it still asks
-     * whether to set the Location of 2 assets without mentioning the Exclusion. Its select, still `targetId`, offers Lisbon by
-     * its path, and Faro too for a search that shows the triaged items.
+     * An invalid ID, an unknown one, the other repository's and a Category each replace the submitted form with one that shows
+     * the error, and add nothing. Its hidden fields are only the submitted filters and Exclusion, and it still asks whether to
+     * set the Location of 2 assets without mentioning the Exclusion. Its select, still `targetId`, offers Lisbon by its path, and
+     * Faro too for a search that shows the triaged items.
      *
      * Edge cases:
      *
@@ -728,7 +814,7 @@ import altitude.core.models.Permissions
 
         val showing = carried + (search.TRIAGED -> "true")
         for (
-          target <- List("", "bad-id", UUID.randomUUID.toString, elsewhere, portugal.persistedId);
+          target <- List("bad-id", UUID.randomUUID.toString, elsewhere, portugal.persistedId);
           (fields, offered) <- List(carried -> Set(lisbon), showing -> Set(lisbon, faro))
         ) withClue(s"[$target], $fields: ") {
           val form = refused(target, fields)
@@ -741,7 +827,7 @@ import altitude.core.models.Permissions
           form should include("Portugal › Lisbon")
         }
 
-        val nothing = refused("", carried + (search.VIEW -> Const.Search.View.TRIAGE))
+        val nothing = refused("bad-id", carried + (search.VIEW -> Const.Search.View.TRIAGE))
         plain(nothing) shouldBe "There is nothing to set."
         nothing shouldNot include("<button")
         testContext.rowsOf(repo) shouldBe before
@@ -758,15 +844,15 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * None of these changes a row. A body with picked assets and any search field (its view, its target, its Exclusions or a
-     * filter) is a plain-text 400 that names both. A malformed search is a plain-text 400: no view, the Trash's, an unknown
-     * subset, a Location or an Exclusion that is not an ID, and a missing or non-text target. A description is a plain-text 409
-     * that says why, not an error of the Location. A body with neither is refused as a search with no view.
+     * None of these changes a row. A body with picked assets and any search field (its Exclusions or a filter) is a plain-text
+     * 400 that names both. A malformed search is a plain-text 400: no view, the Trash's, an unknown subset, a Location or an
+     * Exclusion that is not an ID, and a missing or non-text target. So are picked assets with no target. A description is a
+     * plain-text 409 that says why, not an error of the Location. A body with neither is refused as a search with no view.
      *
      * Edge cases:
      *
-     * The hidden `triaged` field of the dialog of picked assets says where it was opened and is not a search field: picked assets
-     * sent with it are added.
+     * The hidden `view` and `triaged` fields of the dialog of picked assets say where it was opened and are not search fields:
+     * picked assets sent with them are added.
      */
     val repo = testContext.persistRepository()
     login()
@@ -789,10 +875,10 @@ import altitude.core.models.Permissions
         val ofPicked = Map[String, ujson.Value](
           Api.Field.TARGET_ID -> lisbon,
           Api.Field.ASSET_IDS -> picked.persistedId,
+          ofBrowse,
           search.TRIAGED -> "true")
         val ofSearch =
           List[(String, ujson.Value)](
-            ofTriage,
             search.LOCATION_ID -> lisbon,
             Api.Field.EXCEPT_IDS -> picked.persistedId,
             search.FOLDER_ID -> trips.persistedId,
@@ -816,7 +902,8 @@ import altitude.core.models.Permissions
         refused(valid - search.FOLDER_ID + (search.DESCRIBE -> "a dog on a beach"), 409) shouldBe
           Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
-        refused(ofPicked - Api.Field.ASSET_IDS, 400) should include(search.VIEW)
+        refused(ofPicked - Api.Field.ASSET_IDS - search.VIEW, 400) should include(search.VIEW)
+        refused(ofPicked - Api.Field.TARGET_ID, 400) should include(Api.Field.TARGET_ID)
 
         // The rest of either body above is valid
         successDetail(putAssets(host, ujson.Obj.from(ofPicked)))("set").num shouldBe 1

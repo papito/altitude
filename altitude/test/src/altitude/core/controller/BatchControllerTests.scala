@@ -2286,10 +2286,10 @@ import altitude.core.util.TriageSubset
      *
      * Edge cases:
      *
-     * The `view` and `triaged` that a move's form carries are not filters there, so they are not sent as such, nor is the
-     * `triaged` of the request for the Set location dialog. A body with neither picked assets nor a search is a 400 for its
-     * missing view, as is a move's without its form's `view`. A User who holds every Permission but the op's gets a 403 in the
-     * same words from the dialog and the submit, though they may see every ID.
+     * The `view` and `triaged` that the forms of a move and of Set location carry are not filters there, so they are not sent as
+     * such. A body with neither picked assets nor a search is a 400 for its missing view, as are those two without their form's
+     * `view`. A User who holds every Permission but the op's gets a 403 in the same words from the dialog and the submit, though
+     * they may see every ID.
      */
     val library = testContext.persistRepository()
     login()
@@ -2316,7 +2316,10 @@ import altitude.core.util.TriageSubset
               shifting("2024-07-04T08:09", "2024-07-04T09:09").view.mapValues(ujson.Str(_)).toList
             else if (op == BatchOp.EditFields) fixture.rated.view.mapValues(ujson.Str(_)).toList
             else if (op == BatchOp.SetLocation)
-              List(Api.Field.TARGET_ID -> fixture.lisbon.persistedId, fields.TRIAGED -> "true")
+              List(
+                Api.Field.TARGET_ID -> fixture.lisbon.persistedId,
+                fields.VIEW -> Const.Search.View.DEFAULT,
+                fields.TRIAGED -> "true")
             else if (op == BatchOp.RemoveFromLocation) List(Api.Field.TARGET_ID -> fixture.lisbon.persistedId)
             else if (op == BatchOp.AddToAlbum || op == BatchOp.RemoveFromAlbum)
               List(Api.Field.TARGET_ID -> fixture.portfolio.persistedId)

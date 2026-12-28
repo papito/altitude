@@ -812,9 +812,21 @@ import altitude.core.util.Sha256
           Probe(
             200,
             body = text(ofBrowse + (Api.Field.TARGET_ID -> fx.location)),
-            why = "the dialog's form of a whole search again, with the Location's field error")
+            why = "the dialog's form of a whole search again, with the Location's field error"),
+          Probe(
+            200,
+            body = json(
+              Api.Field.TARGET_ID -> "",
+              Api.Field.ASSET_IDS -> fx.myAsset,
+              Api.Field.Location.NAME -> "Mine",
+              Api.Field.Location.LATITUDE -> "1",
+              Api.Field.Location.LONGITUDE -> "2",
+              Api.Field.Location.CATEGORY_ID -> fx.category
+            ),
+            why = "the dialog's form again, with the Category's field error"
+          )
         ) ++ wholeSearchProbes(fx, ofBrowse + (Api.Field.TARGET_ID -> fx.myLocation))
-    }.ignoring(Api.Field.Location.CATEGORY_ID -> SCRUBBED_CATEGORY).needs(Permission.Organize),
+    }.needs(Permission.Organize),
     probed(DELETE, "/htmx/location/r/:repoId")(fx => List(Probe(404, query = Map("id" -> fx.location))))
       .needs(Permission.Organize),
     probed(POST, "/htmx/location/r/:repoId/rows") {

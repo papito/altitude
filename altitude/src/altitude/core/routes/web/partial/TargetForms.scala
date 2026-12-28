@@ -18,8 +18,7 @@ trait TargetForms extends BaseController:
 
   def searchToAdd(form: ujson.Obj, op: BatchOp): WholeSearch =
     val search = BatchOpForm.wholeSearch(form, op)
-    if targetIn(form).isEmpty then throw ValidationException(s"${Api.Field.TARGET_ID} must be text")
-
+    requiredTarget(form): Unit
     search.refuseDescription()
     search
 
@@ -55,5 +54,8 @@ trait TargetForms extends BaseController:
   def formOverPicked(op: BatchOp.CountedPicked, form: ujson.Obj)(counted: CountedSubject => Html)(plain: => Html): Html =
     if form.value.contains(Api.Field.IS_COUNTED) then counted(pickedForTargetForm(op, selectionIds(form), form).counted(op))
     else plain
+
+  def requiredTarget(form: ujson.Obj): String =
+    targetIn(form).getOrElse(throw ValidationException(s"${Api.Field.TARGET_ID} must be text"))
 
   private def targetIn(form: ujson.Obj): Option[String] = form.value.get(Api.Field.TARGET_ID).flatMap(_.strOpt)

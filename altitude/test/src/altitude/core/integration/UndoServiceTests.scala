@@ -218,6 +218,8 @@ import altitude.core.util.SearchQuery
     val porto = List("Porto", "Lisbon")
       .map(name => locations.addLocation(s"$name ${UUID.randomUUID}", 38.7, -9.1, category.id, fromTriage = true))
       .head
+    def toNewLocation(name: String, fromTriage: Boolean)(assetIds: Set[String]): LibraryChange =
+      locations.setNewLocation(name, 38.7, -9.1, category.id, assetIds, fromTriage)
     def fillTriaged(assets: List[Asset]): Unit =
       locations.setLocation(porto.persistedId, ids(assets.filter(_.isTriaged)*)): Unit
 
@@ -288,6 +290,14 @@ import altitude.core.util.SearchQuery
       Operation(
         "add of a whole search to a new album",
         assetIds => albums.addMatchingToNewAlbum(s"New ${UUID.randomUUID}", matching(assetIds), None)),
+      Operation("set to a new Location", toNewLocation(s"New ${UUID.randomUUID}", fromTriage = false)),
+      Operation("set to a new Location, from Triage", toNewLocation(s"New ${UUID.randomUUID}", fromTriage = true)),
+      Operation(
+        "set of a whole search to a new Location",
+        assetIds =>
+          locations.setMatchingToNewLocation(s"New ${UUID.randomUUID}", 38.7, -9.1, category.id, matching(assetIds), None)
+      ),
+      Operation("set to a new Location that adopts a Triaged Location", toNewLocation(porto.name, fromTriage = false)),
       Operation("recycle", library.recycleAssets(_).change, ofTrash),
       Operation("recycle of a whole search", assetIds => library.recycleMatching(matching(assetIds), None).change),
       Operation("move", toFolder(elsewhere), ofLive),
@@ -375,22 +385,24 @@ import altitude.core.util.SearchQuery
      * is moved to the parent it already has, and the folder deleted is the one that was deleted before. Five of the moves go into
      * a Triaged folder or its two Triaged subfolders, one of which was deleted with an asset in it, and one of the adds goes to a
      * Triaged Location. The sorts take the triaged ones, which were first added to that Location. Among the assets of the date
-     * shifts, one was shifted before and one has no date. The changes of Custom fields replace, add and take values at once, and
-     * the assets had different ones before, or none.
+     * shifts, one was shifted before and one has no date. The sets to a new Location name a triaged Category, and one of them the
+     * name of a Triaged Location. The changes of Custom fields replace, add and take values at once, and the assets had different
+     * ones before, or none.
      *
      * Assertions:
      *
      * An operation has an Undo exactly when it changes a row of the Library, as it does with all seven. The Undo leaves no asset.
-     * Every row is then as it was before the operation, with no folder left of a move that added one, no album left of an add
-     * that made one, and the assets that an add found in its album or Location still there. Each date has its former source
-     * again: the camera, or an earlier shift.
+     * Every row is then as it was before the operation, with no folder left of a move that added one, no album or Location left
+     * of an add that made one, and the assets that an add found in its album or Location still there. Each date has its former
+     * source again: the camera, or an earlier shift.
      *
      * Edge cases:
      *
      * A search finds no asset that a Stack hides, so with that one alone a whole search changes nothing. A move to a new folder
-     * and an add to a new album have an Undo even with no asset, which takes the folder or the album away, or back to Triage
-     * where the move adopted it. An asset that a sort put into the root folder is in none again. What is deleted comes back with
-     * its ID and its creation date, a triaged one still triaged, and what was kept aside for it with the assets in the Trash too.
+     * and an add to a new album or Location have an Undo even with no asset, which takes the folder, the album or the Location
+     * away, or back to Triage where it was adopted. An asset that a sort put into the root folder is in none again. What is
+     * deleted comes back with its ID and its creation date, a triaged one still triaged, and what was kept aside for it with the
+     * assets in the Trash too.
      */
     for (operation <- operations) withClue(s"${operation.name}: ") {
       val fixture = new Fixture
@@ -924,6 +936,67 @@ import altitude.core.util.SearchQuery
     (locations.getById(third.persistedId): Location).name shouldBe "Third"
 
     undoes(change, back = 0, left = 6, isUndone = false)
+  }
+
+  test("The Undo of a set to a new Location deletes that one, unless it has changed since or was adopted") {
+
+    /**
+     * Setup:
+     *
+     * An asset in a Location is set to a new one in a triaged Category, from Browse and from Triage. Before each Undo, something
+     * happens to the new Location, or to the asset. Then an asset, and then none, is set from Browse to a new Location that has
+     * the name of a Triaged Location in a triaged Category.
+     *
+     * Assertions:
+     *
+     * The asset goes back unless it has left the new Location. The new Location is gone if it is empty, with its name and its
+     * Category as given, and the Category is triaged again unless a Location of Browse is in it. The adopted Location stays, and
+     * is triaged again with its Category. All of these count as undone, with no asset back too.
+     *
+     * Edge cases:
+     *
+     * An asset in the Trash that would come back to the new Location keeps it. A new Location deleted since is not added again.
+     * One from Triage that the asset took into Browse is triaged again where it stays.
+     */
+    def byId(id: String): Option[Location] = locations.getAll.find(_.persistedId == id)
+    def addTo(id: String): Asset = { val one = testContext.insertAsset(); locations.setLocation(id, ids(one)); one }
+
+    for (
+      (what, since, isBack, isKept, holdsSorted) <- List[(String, (String, Asset) => Unit, Boolean, Boolean, Boolean)](
+        ("nothing", (_, _) => (), true, false, false),
+        ("the Location renamed", (id, _) => locations.rename(id, s"Renamed ${UUID.randomUUID}"): Unit, true, true, false),
+        ("the Location moved", (id, _) => locations.moveToCategory(id, None): Unit, true, true, false),
+        ("given another asset", (id, _) => addTo(id): Unit, true, true, true),
+        ("given one that is in the Trash", (id, _) => library.recycleAssets(ids(addTo(id))): Unit, true, true, true),
+        ("the asset taken out", (id, asset) => locations.removeAssets(id, ids(asset)): Unit, false, false, false),
+        ("the Location deleted", (id, _) => locations.delete(id): Unit, false, false, false)
+      );
+      fromTriage <- List(false, true)
+    ) withClue(s"$what, from ${if (fromTriage) "Triage" else "Browse"}: ") {
+      val home = locations.addLocation(s"Home ${UUID.randomUUID}", 38.7, -9.1)
+      val italy = locations.addCategory(s"Italy ${UUID.randomUUID}", fromTriage = true)
+      val asset = addTo(home.persistedId)
+      val set =
+        locations.setNewLocation(s"Rome ${UUID.randomUUID}", 41.9, 12.5, italy.id, ids(asset), fromTriage)
+      val id = set.location.persistedId
+      since(id, asset)
+
+      undoes(set, back = if (isBack) 1 else 0, left = if (isBack) 0 else 1)
+      locations.getLocationOfAsset(asset.persistedId).map(_.persistedId) shouldBe Option.when(isBack)(home.persistedId)
+      val kept = byId(id)
+      kept.map(_.isTriaged) shouldBe Option.when(isKept)(fromTriage && !holdsSorted)
+      byId(italy.persistedId).map(_.isTriaged) shouldBe Some(!kept.exists(row => row.categoryId == italy.id && !row.isTriaged))
+    }
+
+    val spain = locations.addCategory("Spain", fromTriage = true)
+    val madrid = locations.addLocation("Madrid", 40.4, -3.7, spain.id, fromTriage = true)
+    for (assets <- List(List(testContext.insertAsset()), Nil)) withClue(s"adopted, ${assets.size} assets: ") {
+      val set = locations.setNewLocation("MADRID", 0, 0, None, ids(assets*), fromTriage = false)
+      List(madrid, spain).map(row => byId(row.persistedId).map(_.isTriaged)) shouldBe List(Some(false), Some(false))
+      undoes(set, back = assets.size)
+      List(madrid, spain).map(row => byId(row.persistedId).map(_.isTriaged)) shouldBe List(Some(true), Some(true))
+      locations.getAssetIds(madrid.persistedId) shouldBe Set.empty
+    }
   }
 
   test("The Undo of a removal or a delete leaves an asset that has another Location by then") {

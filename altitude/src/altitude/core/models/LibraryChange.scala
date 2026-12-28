@@ -46,8 +46,12 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
 
   case RemoveFromAlbum(album: Album, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromAlbum, assetIds.size)
 
-  case SetLocation(location: Location, assetIds: Set[String], from: Map[Location, Set[String]], intoBrowse: Set[String])
-    extends LibraryChange(BatchOp.SetLocation, assetIds.size)
+  case SetLocation(
+      location: Location,
+      assetIds: Set[String],
+      from: Map[Location, Set[String]],
+      intoBrowse: Set[String],
+      isNew: Boolean = false) extends LibraryChange(BatchOp.SetLocation, assetIds.size)
 
   case RemoveFromLocation(location: Location, assetIds: Set[String])
     extends LibraryChange(BatchOp.RemoveFromLocation, assetIds.size)
@@ -72,6 +76,7 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
   private def changesMore: Boolean = this match
     case move: Move => move.added.isDefined || move.intoBrowse.nonEmpty
     case add: AddToAlbum => add.isNew
+    case set: SetLocation => set.isNew || set.intoBrowse.nonEmpty
     case move: MoveFolder => move.folder.parentId != move.destinationId
     case delete: DeleteFolder => delete.folderIds.nonEmpty
     case _: (DeleteAlbum | DeleteLocation | DeleteCategory) => true
