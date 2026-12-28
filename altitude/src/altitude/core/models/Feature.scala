@@ -34,9 +34,8 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       "locations",
       "Locations",
       about = "Places that you pin on the map.",
-      whenOff =
-        "Turning this off hides the Locations and keeps the contents. The map then shows only photos with a position " +
-          "of their own.",
+      whenOff = "Turning this off hides the Locations and keeps the contents. The map then shows only photos with a position " +
+        "of their own.",
       paths = Set("location")
     )
   case People
@@ -44,8 +43,7 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       "people",
       "People",
       about = "Detects the faces in photos and videos and groups them by person.",
-      whenOff =
-        "Turning this off disables this pipeline, but the system catches up when this is turned on again.",
+      whenOff = "Turning this off disables this pipeline, but the system catches up when this is turned on again.",
       paths = Set("people")
     )
 
