@@ -191,7 +191,8 @@ A row of `location` is a Location or a Category. Memberships: **Albums**.
 `CustomFieldService` changes the fields and their Presets. `CustomFieldValueService` reads and changes assets' values.
 
 - A field's type never changes. `CustomFieldType`, `FieldColor` and the `CHECK`s of `custom_field` say what a field can
-  be: change them together, on both engines.
+  be: change them together, on both engines. One exception: the `CHECK` allows Presets and several values for a date
+  field, and only `CustomFieldType` refuses them.
 - No value means no row, so in a boolean field it is not the same as false.
 - An asset's Preset value holds `preset_id` and no copy of the value. A Preset can then change with no write to any
   asset.

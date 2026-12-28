@@ -268,9 +268,8 @@ import altitude.core.models.FieldValue
     /**
      * Setup:
      *
-     * For each of the types keyword, date and number, a field of several values and four assets, one of them in the Trash and one
-     * marked for purging. Some have the same value, in different spellings where the type has them. Another field has a value of
-     * the first asset's own.
+     * For each of the types keyword and number, a field of several values and four assets, one of them in the Trash and one
+     * marked for purging. Some have the same value, in different spellings. Another field has a value of the first asset's own.
      *
      * Assertions:
      *
@@ -291,10 +290,6 @@ import altitude.core.models.FieldValue
         CustomFieldType.Keyword,
         List(List("Take 10", "Calm"), List("calm", "Wild"), List("wild", "take 9"), List("calm")),
         List("calm", "take 9", "Take 10", "wild")),
-      (
-        CustomFieldType.Date,
-        List(List("2024-06-01", "0987-01-31"), List("2024-06-01"), List("1999-12-31"), List("2023-12-31")),
-        List("0987-01-31", "1999-12-31", "2023-12-31", "2024-06-01")),
       (
         CustomFieldType.Number,
         List(List("10", "4.5"), List("+04.50"), List("-3", "9"), List("0.00001")),
@@ -345,12 +340,11 @@ import altitude.core.models.FieldValue
      *
      * Edge cases:
      *
-     * Another spelling of a value that the asset has is not added. Saved once more, only the field's own row is written. A text
-     * and a boolean field refuse to use Presets.
+     * Another spelling of a value that the asset has is not added. Saved once more, only the field's own row is written. A text,
+     * a date and a boolean field refuse to use Presets.
      */
     val cases = List(
       (CustomFieldType.Keyword, List("Wild", "calm", "sad"), "wild", "bright"),
-      (CustomFieldType.Date, List("2024-06-01", "0987-01-31", "2000-02-29"), " 2024-06-01", "2025-01-01"),
       (CustomFieldType.Number, List("10", "4.5", "-3"), "10.0", "123456789012345"),
       (CustomFieldType.Url, List("https://b.org/é", "http://a.org", "https://c.org"), "HTTPS://B.org/é", "https://d.org")
     )
@@ -379,7 +373,7 @@ import altitude.core.models.FieldValue
       rowsBesideFields shouldBe once
     }
 
-    for (fieldType <- List(CustomFieldType.Text, CustomFieldType.Boolean))
+    for (fieldType <- List(CustomFieldType.Text, CustomFieldType.Date, CustomFieldType.Boolean))
       intercept[ValidationException](testContext.saveField(fields.add(fieldType.dbValue, fieldType).persistedId)(turningOn))
   }
 
@@ -497,8 +491,8 @@ import altitude.core.models.FieldValue
      *
      * Edge cases:
      *
-     * A save that leaves the number of values as it is writes only the field's own row. A text and a boolean field are refused
-     * several values.
+     * A save that leaves the number of values as it is writes only the field's own row. A text, a date and a boolean field are
+     * refused several values.
      */
     val fieldId = mood()
     val client = fields.add("Client", CustomFieldType.Keyword).persistedId
@@ -536,7 +530,7 @@ import altitude.core.models.FieldValue
     values.add(ids(live), client, Seq("Acme"))
     valuesOf(live) shouldBe List("Client" -> List("Acme", "Zenith"), "Mood" -> List("wild"))
 
-    for (fieldType <- List(CustomFieldType.Text, CustomFieldType.Boolean))
+    for (fieldType <- List(CustomFieldType.Text, CustomFieldType.Date, CustomFieldType.Boolean))
       intercept[ValidationException] {
         testContext.saveField(fields.add(fieldType.dbValue, fieldType).persistedId)(_.copy(isMultiple = true))
       }

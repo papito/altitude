@@ -824,8 +824,8 @@ A holder of Manage metadata, from Add field on the Custom fields page. **Buttons
   - Boolean: "Yes or no"
   - URL: "A web address"
 - **Color**, not for Text
-- A switch, not for Text and Boolean: An asset can have several values
-- A switch, not for Text and Boolean: Choose values from a list of Presets
+- A switch, not for Text, Date and Boolean: An asset can have several values
+- A switch, not for Text, Date and Boolean: Choose values from a list of Presets
 
 With Presets on and none in the list:
 
@@ -841,7 +841,6 @@ Preset. After a move with the arrow keys, a screen reader hears the Preset and i
   - This field is required · This Preset is already in the list
   - Keyword: Use no more than 250 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter value.
   - Number: Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits
-  - Date: Enter a date, such as 2024-06-01
   - URL: Use an HTTP or HTTPS URL. · Use no more than 2048 characters · Remove tabs, line breaks, or other control characters.
 
 **Snackbar:** "Custom field {name} added"
