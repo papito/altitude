@@ -183,8 +183,8 @@ A row of `location` is a Location or a Category. Memberships: **Albums**.
 - `viewport` clips what is drawn and is no filter: a Location in it counts all its matching members, wherever they are.
   `bbox` is the Map area of a Crowded pin's panel. The map's routes ignore it, so the map keeps the whole search.
 
-**Place names.** Only `GeocoderService` calls the geocoder, never the browser. Queries go to a third party, so
-`map.geocoder.enabled` stays off by default. Log a failure by the geocoder's host alone: its URL may hold a key.
+**Place names.** Only `GeocoderService` calls the geocoder, never the browser. Log a failure by the geocoder's host alone:
+its URL may hold a key.
 
 ## Custom fields
 

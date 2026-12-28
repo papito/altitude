@@ -63,7 +63,7 @@ import altitude.core.models.Permissions
         add should include("""data-app-fragment="modal"""")
         add should include(s"""data-app-modal-title="${Const.UI.ADD_LOCATION_DIALOG_TITLE}"""")
         add should include("data-map-tile-url=")
-        add should include("""data-geocoder-enabled="false"""")
+        add should include("""data-geocoder-enabled="true"""")
         // The pin is placed on the map, so the coordinates travel in hidden inputs
         add should include("""type="hidden" id="field-latitude" name="latitude"""")
         add should include("""type="hidden" id="field-longitude" name="longitude"""")
