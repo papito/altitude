@@ -133,6 +133,8 @@ case class ImageException(msg: String) extends Exception(msg)
 
 case class AnimatedWebpException(msg: String) extends Exception(msg)
 
+case class NoCameraPictureException(msg: String) extends Exception(msg)
+
 case class SceneEmbedderClosedException() extends Exception("The Scene embedder is closed")
 
 case class ModelFilesException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)

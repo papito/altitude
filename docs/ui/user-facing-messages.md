@@ -2413,6 +2413,7 @@ the **Results**.
   - Unsupported media type
   - Cannot decode image
   - Animated WebP is not supported
+  - No usable picture in the raw file
   - Cannot decode video
   - Storage error
   - Import queue unavailable

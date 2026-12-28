@@ -61,6 +61,7 @@ import altitude.core.unit.ProgressTests
 import altitude.core.unit.ProgressWsActorTests
 import altitude.core.unit.QueueTallyTests
 import altitude.core.unit.RangeStreamingTests
+import altitude.core.unit.RawFileTests
 import altitude.core.unit.ReachabilityTests
 import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RealPathsTests
@@ -176,6 +177,7 @@ abstract class AllUnitTestSuites
     new CurationRuleTests,
     new ReadingFormatTests,
     new RangeStreamingTests,
+    new RawFileTests,
     new ContentSignerTests,
     new TransactionBoundaryTests,
     new SqlExplainerTests,

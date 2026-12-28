@@ -14,7 +14,6 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import org.apache.tika.detect.DefaultDetector
-import org.apache.tika.detect.Detector
 import org.apache.tika.io.TikaInputStream
 import org.apache.tika.metadata.{ Metadata => TikaMetadata }
 import org.apache.tika.mime.{ MediaType => TikaMediaType }
@@ -22,10 +21,13 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.jdk.CollectionConverters._
+import scala.util.Using
 
 import altitude.core.UnreadableFileException
 import altitude.core.models.AssetType
 import altitude.core.models.ExtractedMetadata
+import altitude.core.util.RawFile
+import altitude.core.util.RawFile.Detected
 
 object MetadataExtractionService:
   private class Reading(file: InputStream, val size: Long) extends FilterInputStream(file):
@@ -106,19 +108,13 @@ class MetadataExtractionService:
     Option(value).foreach(v => extractedMetadata.addValue(directoryName, key, v.replace("\u0000", "")))
 
   def detectAssetType(path: Path): AssetType =
-    var inputStream: Option[InputStream] = None
+    val assetType = RawFile.detect(path) match
+      case Detected.Covered(format) => format.assetType
+      case Detected.NotCovered => assetTypeOf(TikaMediaType.OCTET_STREAM)
+      case Detected.NotRaw =>
+        Using.resource(TikaInputStream.get(path))(file => assetTypeOf(DefaultDetector().detect(file, TikaMetadata())))
+    logger.trace(s"Detected $path as ${assetType.mime}")
+    assetType
 
-    try
-      inputStream = Some(TikaInputStream.get(path))
-
-      val detector: Detector = new DefaultDetector
-      val tikaMediaType: TikaMediaType = detector.detect(inputStream.get, new TikaMetadata)
-
-      val assetType = AssetType(
-        mediaType = tikaMediaType.getType,
-        mediaSubtype = tikaMediaType.getSubtype,
-        mime = tikaMediaType.getBaseType.toString)
-      logger.trace(s"Detected $path as ${assetType.mime}")
-      assetType
-
-    finally if inputStream.isDefined then inputStream.get.close()
+  private def assetTypeOf(mediaType: TikaMediaType): AssetType =
+    AssetType(mediaType = mediaType.getType, mediaSubtype = mediaType.getSubtype, mime = mediaType.getBaseType.toString)

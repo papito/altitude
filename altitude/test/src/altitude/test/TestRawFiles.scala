@@ -1,0 +1,113 @@
+package altitude.test
+
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_SUB_IFD_OFFSET
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets.ISO_8859_1
+import javax.imageio.ImageIO
+
+import altitude.core.models.RawFormat
+
+/**
+ * Raw files made at test time, so no binaries live in git: the header and the tags by which a format is recognized, then the
+ * JPEGs that the camera put inside. There is no sensor data behind the tags.
+ */
+object TestRawFiles {
+  val COLOR_FILTER_ARRAY = 32803
+
+  private val LINEAR_RAW = 34892
+  private val TAG_DNG_VERSION = 0xc612
+
+  /** What a tag holds: a SHORT, an ASCII text, BYTEs, RATIONALs, or the directories that it points to */
+  type Value = Int | String | Array[Byte] | Rationals | List[Directory]
+
+  /** Fractions, each a numerator and a denominator */
+  case class Rationals(fractions: (Int, Int)*)
+
+  /** A TIFF directory (IFD), with its entries sorted by tag */
+  case class Directory(entries: (Int, Value)*)
+
+  /** The header of an RW2, whose first directory is at offset 24 */
+  val RW2_HEADER: String = "IIU\u0000\u0018".padTo(24, '\u0000')
+
+  private val RGB = Directory(TAG_PHOTOMETRIC_INTERPRETATION -> 2)
+  private val SENSOR = Directory(TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY)
+
+  /** A black JPEG that decodes */
+  def jpeg(width: Int, height: Int): Array[Byte] = {
+    val bytes = new ByteArrayOutputStream
+    ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "jpg", bytes): Unit
+    bytes.toByteArray
+  }
+
+  /** A file of the format with the JPEGs inside, in their order. The DNG is one converted from a Nikon NEF. */
+  def raw(format: RawFormat, jpegs: Array[Byte]*): Array[Byte] = format match {
+    case RawFormat.Cr2 =>
+      tiff(Directory(TAG_MAKE -> "Canon"), jpegs, header = "II*\u0000\u0010\u0000\u0000\u0000CR\u0002".padTo(16, '\u0000'))
+    case RawFormat.Nef => tiff(Directory(TAG_MAKE -> "NIKON CORPORATION", TAG_SUB_IFD_OFFSET -> List(RGB, SENSOR)), jpegs)
+    case RawFormat.Arw => tiff(Directory(TAG_MAKE -> "SONY", TAG_SUB_IFD_OFFSET -> List(SENSOR)), jpegs)
+    case RawFormat.Raf => "FUJIFILMCCD-RAW 0201".padTo(148, '\u0000').getBytes(ISO_8859_1) ++ jpegs.flatten
+    case RawFormat.Orf => tiff(Directory(TAG_MAKE -> "OLYMPUS CORPORATION"), jpegs, header = "IIRO\b\u0000\u0000\u0000")
+    case RawFormat.Rw2 => tiff(Directory(TAG_MAKE -> "Panasonic"), jpegs, header = RW2_HEADER)
+    case RawFormat.Dng =>
+      tiff(
+        Directory(
+          TAG_MAKE -> "NIKON CORPORATION",
+          TAG_SUB_IFD_OFFSET -> List(Directory(TAG_PHOTOMETRIC_INTERPRETATION -> LINEAR_RAW)),
+          TAG_DNG_VERSION -> Array[Byte](1, 4, 0, 0)),
+        jpegs,
+        header = "MM\u0000*\u0000\u0000\u0000\b"
+      )
+  }
+
+  /**
+   * A TIFF with this first directory, followed by the JPEGs. The directory comes right after the header, which has to give that
+   * offset and the byte order.
+   */
+  def tiff(first: Directory, jpegs: Seq[Array[Byte]] = Nil, header: String = "II*\u0000\b\u0000\u0000\u0000"): Array[Byte] = {
+    val order = if (header.startsWith("II")) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
+    val file = ByteBuffer.allocate(4096).order(order).put(header.getBytes(ISO_8859_1))
+    write(file, first): Unit
+    file.array.take(file.position) ++ jpegs.flatten
+  }
+
+  /** Writes the directory at the buffer's position, then what its tags point to, and returns the offset of the directory */
+  private def write(file: ByteBuffer, directory: Directory): Int = {
+    val start = file.position
+    val table = file.duplicate.order(file.order).putShort(directory.entries.size.toShort)
+    file.position(start + 2 + directory.entries.size * 12 + 4)
+
+    def bytes(size: Int)(fill: ByteBuffer => Unit): Array[Byte] = {
+      val buffer = ByteBuffer.allocate(size).order(file.order)
+      fill(buffer)
+      buffer.array
+    }
+
+    for ((tag, value) <- directory.entries) {
+      val (kind, count, data) = value match {
+        case bytes: Array[Byte] => (1, bytes.length, bytes)
+        case text: String => (2, text.length + 1, (text + "\u0000").getBytes(ISO_8859_1))
+        case number: Int => (3, 1, bytes(2)(_.putShort(number.toShort): Unit))
+        case Rationals(fractions*) =>
+          (
+            5,
+            fractions.size,
+            bytes(8 * fractions.size)(buffer => fractions.foreach { case (n, d) => buffer.putInt(n).putInt(d) }))
+        case directories: List[Directory] =>
+          val offsets = directories.map(write(file, _))
+          (4, offsets.size, bytes(4 * offsets.size)(buffer => offsets.foreach(buffer.putInt)))
+      }
+      table.putShort(tag.toShort).putShort(kind.toShort).putInt(count)
+      if (data.length <= 4) table.put(data.padTo(4, 0.toByte))
+      else {
+        table.putInt(file.position)
+        file.put(data)
+      }
+    }
+    start
+  }
+}

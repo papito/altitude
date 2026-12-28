@@ -83,5 +83,7 @@ case class Asset(
 
   def isStillImage: Boolean = Asset.isStill(assetType.mediaType, durationMs)
 
+  def isRaw: Boolean = RawFormat.values.exists(_.assetType == assetType)
+
   override def toString: String =
     s"Asset: [$id] [$fileName] Recycled: [$isRecycled] Triaged: [$isTriaged] Type: [${assetType.mediaType}:${assetType.mediaSubtype}]"

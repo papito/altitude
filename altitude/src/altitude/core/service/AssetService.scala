@@ -12,7 +12,7 @@ import javax.imageio.ImageIO
 
 import scala.annotation.tailrec
 import scala.collection.mutable
-import scala.jdk.CollectionConverters.*
+import scala.jdk.CollectionConverters._
 import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
