@@ -149,7 +149,8 @@ for every viewer, since the stage draws an edited asset whose render is pending.
 - Every change, Undo, Redo and Revert to original too, is shown at once and held. Done saves the Edit on show as one
   change and one step of Undo. Cancel shows the saved Edit again.
 - Saves run one at a time, and waiting ones collapse into one. A 409 or a failed save drops the waiting save, the held
-  changes and Undo/Redo, and adopts the server's state. A failed read changes nothing shown.
+  changes and Undo/Redo, and adopts the server's state. A failed read changes nothing shown, and a waiting
+  save is still sent.
 - A session still saving as its asset leaves the screen finishes in the background, and stepping back picks it up.
 - An Edit's state arrives in any order from Asset detail's own read, a session's answers and `render-status.js`. The
   newest goes to the stage even with the panel closed, and once it is rendered the asset's cells get the new Preview.

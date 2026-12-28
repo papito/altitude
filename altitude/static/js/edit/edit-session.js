@@ -119,7 +119,11 @@ export function createEditSession({
                 adopt(answered, { whole: !hasUnsaved() })
             } catch (error) {
                 current = null
-                await recover(error, op.kind)
+                if (op.kind === "load") {
+                    onFailure(error, op.kind)
+                    continue
+                }
+                await recover(error)
                 running = false
                 if (queue.length > 0) {
                     drain()
@@ -162,7 +166,7 @@ export function createEditSession({
         onAdopted(server)
     }
 
-    async function recover(error, kind) {
+    async function recover(error) {
         queue.length = 0
         clearUndo()
         if (error?.conflictState) {
@@ -172,16 +176,8 @@ export function createEditSession({
             return
         }
 
-        if (kind !== "load") {
-            status = SaveStatus.failed
-        } else if (status === SaveStatus.saving) {
-            status = SaveStatus.idle
-        }
-        onFailure(error, kind)
-        if (kind === "load") {
-            notify()
-            return
-        }
+        status = SaveStatus.failed
+        onFailure(error, "save")
         try {
             adopt(await api.load(), { whole: !hasUnsaved(), drop: true })
         } catch {
