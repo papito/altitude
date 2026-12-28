@@ -1,21 +1,20 @@
 # User-facing messages
 
-The full text of every dialog in the app, and of every message outside one (snackbars, notices, inline errors, status
-lines, empty states), as it reads today, with each permutation spelled out. Parts 1 to 4 are the dialogs; part 5 on, the
-rest. A change to the words of any of them changes this file too, and other docs refer here rather than repeat them.
+Every dialog, and every message outside one (snackbars, notices, inline errors, status lines, empty states), with each
+permutation. Parts 1 to 4 are the dialogs. A change to the words changes this file; other docs point here and do not
+repeat them. How to word a dialog: [dialogs.md](dialogs.md).
 
-- A message only a caller of the API can get, never the app's own pages, is left out. So are labels, placeholders and
-  button names, except where they report a state.
+- Left out: messages only an API caller can get, and labels, placeholders and button names except where they report a
+  state.
 - A message whose text is internal (an ID in brackets, a class name) is listed as it reads.
-
 - `{…}` is filled in at runtime: `{name}`, `{n}`, `{x}` and `{y}` for names and counts, `{path}` for a path on the server,
-  `{date}` for a day in the viewer's date format, `{interval}` for a scan interval such as "5 min", "1 h" or "1 h 30 min".
-- **Bold** in a message is bold in the app. A `>` quote is the body text, one paragraph for each quoted paragraph.
-- Buttons are listed in the order they appear: Cancel first and the main action last. A button names its action, never how
-  many assets it takes. They are listed once for a dialog, and again under a case only where they differ. Cancel is listed
-  even where a popover hides it.
-- A dialog with nothing to act on has no buttons at all: the × and Escape close it.
-- A dialog that confirms an action asks it as a question; what follows from it is said in the future tense.
+  `{date}` for a day in the viewer's date format, `{interval}` for a scan interval ("5 min", "1 h", "1 h 30 min").
+  `{assets}` is "1 asset" or "{n} assets", unless the section says otherwise.
+- **Bold** is bold in the app. A `>` quote is a dialog's body, one paragraph for each quoted paragraph. A list of bodies
+  gives a dialog's cases. "·" separates alternative messages.
+- A dialog's title is its heading without the parenthesis, unless **Title** says otherwise.
+- **Buttons** are in the app's order: Cancel first (listed even where a popover hides it), the main action last. They are
+  listed again under a case only where they differ. A dialog with nothing to act on has none: the × and Escape close it.
 
 ## Shared errors
 
@@ -71,23 +70,28 @@ Dialogs below name these sets in bold.
 
 ### Batch op confirmation: what every op shares
 
-It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
+It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets,
+and Move out of Triage with nothing selected. In this part "after Select all" includes after Strong matches only, and
+"picked assets" are those picked by hand or with Visible.
 
-In this chapter "after Select all" includes after Strong matches only, and "picked assets" are those picked by hand or with
-Visible.
+The body is one paragraph, in this order: the op's question; the skipped assets (Move and Move to Trash only); the assets
+hidden in stacks.
 
-The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Move to Trash only, what they leave
-beside it, where they leave any, and last how many of the assets are hidden in stacks, where any are. No other op mentions the
-Exclusions.
-
-- **Skipped assets** (Move and Move to Trash): "Altitude will skip {x} excluded assets and {y} assets in External folders."
-  For a single reason, use "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one, use "1 excluded asset" or "1 asset in an External folder".
-- **Assets hidden in stacks**, in every dialog of an op that states a number: "This includes {x} assets hidden in stacks." For
-  one, use "1 asset hidden in stacks". Shift created date, Edit fields and Export say it for picked assets too. In the Trash nothing is hidden.
+- **Skipped assets:** "Altitude will skip {x} excluded assets and {y} assets in External folders." With one reason:
+  "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one: "1 excluded
+  asset", "1 asset in an External folder".
+- **Assets hidden in stacks**, in every dialog of an op that states a number (Shift created date, Edit fields and Export
+  for picked assets too): "This includes {x} assets hidden in stacks." For one: "1 asset hidden in stacks". Nothing is
+  hidden in the Trash.
+- **External assets alone**, instead of the question:
+  - Move: "This asset cannot be moved because it belongs to an External folder." · "These {n} assets cannot be moved
+    because they belong to External folders."
+  - Move to Trash: "This asset cannot be moved to Trash because it belongs to an External folder." · "These {n} assets
+    cannot be moved to Trash because they belong to External folders."
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
-**Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "{n} assets" or "No assets", with those
-hidden in the stacks taken:
+**Snackbars**, for picked assets as after Select all. Here and in Add to album and Add to location, `{assets}` is
+"Asset", "{n} assets" or "No assets", with those hidden in the stacks taken:
 
 - Move: "{assets} moved to folder "{name}"" · "{assets} moved to the root folder"
 - Move to Trash: "{assets} moved to Trash"
@@ -105,15 +109,14 @@ What an op left follows after "; ", or stands alone where it did nothing:
 
 - Move and Restore: "{n} skipped because identical assets already exist"
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
-- With External assets alone, use the corresponding message from Move to folder or Move to Trash.
+- With External assets alone: the **External assets alone** sentences.
 
-**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created date,
-Edit fields, Move out of Triage, a drop of a Custom field's value (**Fields tab**), and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
-where nothing changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add
-that only created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and
-**Delete location and Delete category** always have one. The message of **Delete folder** has one, unless the folder was
-already in the Trash. The message of a folder dropped on another (**Explorer: folders, albums and Locations**) has one
-if the folder moved. Screen readers are told ". Undo is available" after the message.
+**An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created date,
+Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album and Add to location, also where some
+assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
+added its folder), "No assets added to album "{name}"" (an add that only created its album), and the snackbars of Delete
+album, Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped
+on another (if it moved). Screen readers are told ". Undo is available" after the message.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 
@@ -147,212 +150,73 @@ if the folder moved. Screen readers are told ". Undo is available" after the mes
 
 ### Move to folder (a drop on a folder)
 
-Opens when assets are dropped on a folder in the explorer after Select all.
+Assets dropped on a folder after Select all. **Buttons:** Cancel · Move.
 
-**Title:** Move to folder
-
-**Buttons:** Cancel · Move
-
-#### 1 asset
-
-> Move **1 asset** to **"{name}"**?
-
-#### Several assets
-
-> Move **{n} assets** to **"{name}"**?
-
-#### Several assets, some excluded, some in External folders (the fullest case)
-
-> Move **{n} assets** to **"{name}"**? Altitude will skip {x} excluded assets and {y} assets in External folders.
-
-#### To the root folder
-
-> Move **1 asset** to the root folder?
-
-> Move **{n} assets** to the root folder?
-
-#### Nothing to move
-
-> There is nothing to move.
-
-With External assets alone:
-
-> This asset cannot be moved because it belongs to an External folder.
-
-> These {x} assets cannot be moved because they belong to External folders.
+- Move **{assets}** to **"{name}"**?
+- Move **{assets}** to the root folder?
+- Nothing to move: "There is nothing to move.", or **External assets alone**.
 
 ### Move to Trash
 
-Opens from Trash after Select all.
+From the Trash button after Select all. **Buttons:** Cancel · Move to Trash.
 
-**Title:** Move to Trash
-
-**Buttons:** Cancel · Move to Trash
-
-#### 1 asset
-
-> Move **1 asset** to Trash?
-
-#### Several assets
-
-> Move **{n} assets** to Trash?
-
-#### Several assets, some excluded, some in External folders (the fullest case)
-
-> Move **{n} assets** to Trash? Altitude will skip {x} excluded assets and {y} assets in External folders.
-
-#### Nothing to move to Trash
-
-> There is nothing to move to Trash.
-
-With External assets alone:
-
-> This asset cannot be moved to Trash because it belongs to an External folder.
-
-> These {x} assets cannot be moved to Trash because they belong to External folders.
+- Move **{assets}** to Trash?
+- Nothing to move: "There is nothing to move to Trash.", or **External assets alone**.
 
 ### Restore assets
 
-Opens in the Trash from Restore, after Select all or for picked assets.
+From Restore in the Trash, after Select all or for picked assets. **Buttons:** Cancel · Restore.
 
-**Title:** Restore assets
-
-**Buttons:** Cancel · Restore
-
-#### 1 asset
-
-> Restore **1 asset**?
-
-#### Several assets
-
-> Restore **{n} assets**?
-
-#### Nothing to restore, after Select all
-
-> There is nothing to restore.
-
-#### Nothing to restore, the only picked asset has left the Trash
-
-> This asset is no longer in the Trash.
-
-#### Nothing to restore, all the picked assets have left the Trash
-
-> None of the selected assets are still in the Trash.
+- Restore **{assets}**?
+- Nothing, after Select all: "There is nothing to restore."
+- The only picked asset has left the Trash: "This asset is no longer in the Trash."
+- All the picked assets have left it: "None of the selected assets are still in the Trash."
 
 ### Purge assets
 
-Opens in the Trash from Purge, after Select all or for picked assets.
+From Purge in the Trash, after Select all or for picked assets. **Buttons:** Cancel · Delete.
 
-**Title:** Purge assets
-
-**Buttons:** Cancel · Delete
-
-#### 1 asset
-
-> Delete **1 asset** permanently?
-
-#### Several assets
-
-> Delete **{n} assets** permanently?
-
-#### Nothing to delete, after Select all
-
-> There is nothing to delete.
-
-#### Nothing to delete, the only picked asset has left the Trash
-
-> This asset is no longer in the Trash.
-
-#### Nothing to delete, all the picked assets have left the Trash
-
-> None of the selected assets are still in the Trash.
+- Delete **{assets}** permanently?
+- Nothing, after Select all: "There is nothing to delete."
+- Picked assets that left the Trash: the two sentences of **Restore assets**.
 
 ### Remove from album
 
-Opens from Remove from album, while an album is viewed, after Select all.
+While an album is viewed, after Select all. **Buttons:** Cancel · Remove.
 
-**Title:** Remove from album
-
-**Buttons:** Cancel · Remove
-
-#### 1 asset
-
-> Remove **1 asset** from the album **"{name}"**? The asset will remain in the Library.
-
-#### Several assets
-
-> Remove **{n} assets** from the album **"{name}"**? The assets will remain in the Library.
-
-#### Nothing to remove
-
-> There is nothing to remove.
+- Remove **1 asset** from the album **"{name}"**? The asset will remain in the Library.
+- Remove **{n} assets** from the album **"{name}"**? The assets will remain in the Library.
+- There is nothing to remove.
 
 ### Remove from location
 
-Opens from Remove from location, while one Location is viewed, after Select all.
+While one Location is viewed, after Select all. **Buttons:** Cancel · Remove.
 
-**Title:** Remove from location
-
-**Buttons:** Cancel · Remove
-
-#### 1 asset
-
-> Remove **1 asset** from Location **"{name}"**? The asset will remain in the Library.
-
-#### Several assets
-
-> Remove **{n} assets** from Location **"{name}"**? The assets will remain in the Library.
-
-#### Nothing to remove
-
-> There is nothing to remove.
+- Remove **1 asset** from Location **"{name}"**? The asset will remain in the Library.
+- Remove **{n} assets** from Location **"{name}"**? The assets will remain in the Library.
+- There is nothing to remove.
 
 ### Move out of Triage
 
-Opens in Triage after Select all, or with nothing selected.
+In Triage, after Select all or with nothing selected. **Buttons:** Cancel · Move out of Triage.
 
-**Title:** Move out of Triage
-
-**Buttons:** Cancel · Move out of Triage
-
-#### 1 asset
-
-> Move **1 asset** out of Triage?
-
-#### Several assets
-
-> Move **{n} assets** out of Triage?
-
-#### Nothing to move out of Triage
-
-> There is nothing to move out of Triage.
+- Move **{assets}** out of Triage?
+- There is nothing to move out of Triage.
 
 ### Edit fields
 
-Opens from Actions › Edit fields in the toolbar of the selection. A drop on a field without Presets in the Fields tab opens it with that
-field alone, and so does a drop of a value after Select all, with the value chosen.
+From Actions › Edit fields in the selection toolbar. A drop on a field without Presets in the Fields tab opens it with
+that field alone, as does a drop of a value after Select all, the value chosen. **Buttons:** Cancel · Apply.
 
-**Title:** Edit fields
-
-**Buttons:** Cancel · Apply
-
-> Altitude will apply your changes to **{n} assets**.
-
-For one, use "**1 asset**". The assets hidden in stacks come last, as in the confirmation.
+> Altitude will apply your changes to **{assets}**.
 
 **Rows**, one for each Custom field, under the headings Field · Now · Change · To:
 
 - Now: "None" · up to three values, each with "{x} of {n}", or "all" where every asset has it, then "+{x} more" · for a text field "Text on 1 asset" or "Text on {x} assets". With one asset the values have no number.
 - Change: "As is" · "Set", or "Add" in a field of several values · "Remove", in a field of several values · "Clear". The last two only where an asset has a value.
 - To: the values to pick from, and a text field. Its placeholder is "Find a value or type another" in a keyword field without Presets · "Or add a Preset", or "Add a Preset" where there is none yet, for a holder of Manage metadata · "Find a value or add a Preset" or "Find a value" where there are more Presets than the row lists · "Or type another" for Remove, where the assets have more values than the row lists · "https://" · "Replaces any text the assets have". For Clear, "Clears this field on 1 asset" or "Clears this field on {x} assets".
-
-#### No assets
-
-> There is nothing to edit.
-
-#### No Custom fields, where the last one was deleted meanwhile
-
-> This Library has no Custom fields.
+- No assets: "There is nothing to edit."
+- The last Custom field was deleted meanwhile: "This Library has no Custom fields."
 
 **Errors**, under the row's value: This field is required · Choose one of the options · Enter a date, such as 2024-06-01 · Enter a number in decimal notation, such as 0.001 · Use no more than 15 digits · Use an HTTP or HTTPS URL. · Use no more than {n} characters · Remove tabs, line breaks, or other control characters. · Remove control characters. · This Custom field takes only one value *(it was limited to one while the dialog was open)*
 
@@ -360,93 +224,58 @@ For one, use "**1 asset**". The assets hidden in stacks come last, as in the con
 
 ### Shift created date
 
-Opens from Tools › Shift created date in the toolbar of the selection.
+From Tools › Shift created date in the selection toolbar. **Buttons:** Cancel · OK.
 
-**Title:** Shift created date
+- 1 asset: no sentence, only the fields.
+- Shifts all **{n} assets** by the same amount.
+- Some with no date, added: "Altitude will skip {x} assets with no created date.", or "1 asset with no created date". With
+  one dated asset, this sentence alone.
+- None with a date: "This asset has no created date." · "None of the selected assets have a created date."
+- No asset left: "There is nothing to shift."
 
-**Buttons:** Cancel · OK
-
-#### 1 asset
-
-No sentence, only the fields.
-
-#### Several assets
-
-> Shifts all **{n} assets** by the same amount.
-
-#### Several assets, some with no date (the fullest case)
-
-> Shifts all **{n} assets** by the same amount. Altitude will skip {x} assets with no created date.
-
-For one, use "1 asset with no created date". With one dated asset, only the second sentence. The assets hidden in stacks come last, as in the confirmation.
-
-#### No asset with a date
-
-> This asset has no created date.
-
-> None of the selected assets have a created date.
-
-With no asset left at all:
-
-> There is nothing to shift.
-
-**Fields:**
-
-- A date and time, "Created date" for one asset and "Earliest created date" for several
-- "Shift": "Enter a date and time", "No change", or the change such as "+1 day, 4 hours" or "−2 hours, 30 minutes"
+**Fields:** a date and time, "Created date" for one asset and "Earliest created date" for several. "Shift": "Enter a date
+and time", "No change", or the change, such as "+1 day, 4 hours" or "−2 hours, 30 minutes".
 
 ### Export
 
-Opens from Tools › Export in the toolbar of the selection, and from Export in a folder's ⋯ menu.
+From Tools › Export in the selection toolbar, and from Export in a folder's ⋯ menu. **Buttons:** Cancel · Download.
 
-**Title:** Export
-
-**Buttons:** Cancel · Download
-
-#### 1 asset
-
-> **1 asset**, {size}
-
-#### Several assets, some edited, some that cannot be read (the fullest case)
-
-The count and the size leave out the assets that cannot be read.
-
-> **{n} assets**, {size}
-
+> **{assets}**, {size}
+>
 > This includes {h} assets hidden in stacks.
-
+>
 > {x} edited photos will include their edits.
-
+>
 > {y} assets can’t be read right now and will be left out.
 
-For one, "1 edited photo will include its edits." and "1 asset can’t be read right now and will be left out."
+The count and the size leave out the assets that cannot be read. For one: "1 edited photo will include its edits." and
+"1 asset can’t be read right now and will be left out."
 
-#### Nothing to export
-
-> There is nothing to export.
-
-Where no original can be read, for one asset and for several:
-
-> This asset can’t be read right now.
-
-> None of these assets can be read right now.
+- Nothing to export: "There is nothing to export."
+- No original can be read: "This asset can’t be read right now." · "None of these assets can be read right now."
 
 **Fields:**
 
-- "What to export", but with Folders off: "Export files", with "All files together, without folders" · "Export tree", with "Files in their Library folders"
+- "What to export" (hidden with Folders off): "Export files", with "All files together, without folders" · "Export tree",
+  with "Files in their Library folders"
 - "Download as": Separate files · Zip · Tar
-- Under them, where separate files are not offered: "Export tree needs zip or tar." with Export tree chosen · "Separate files are limited to 25 assets." with Export files chosen
-- For an archive: Saves as {archive name}. That is "{folder}.zip" for a folder, and "{library} {year-month-day}.zip" for a selection or the root folder, or the same with ".tar". A character that Windows does not allow in a file name becomes "_".
+- Under them, where separate files are not offered: "Export tree needs zip or tar." with Export tree chosen · "Separate
+  files are limited to 25 assets." with Export files chosen
+- For an archive: Saves as {archive name}. That is "{folder}.zip" for a folder, and "{library} {year-month-day}.zip" for a
+  selection or the root folder, or the same with ".tar". A character that Windows does not allow in a file name becomes "_".
 
 **Refused, in the snackbar**, or else the **Request failures**:
 
-- When the dialog is asked for or Download is pressed while the Library’s files cannot be reached: "This Library’s files can’t be reached right now.", an error.
+- When the dialog is asked for or Download is pressed while the Library’s files cannot be reached: the **Files out of
+  reach** sentence, an error.
 - When Download is pressed and nothing can be exported any more: the sentences of "Nothing to export", as a warning.
-- When the archive itself is refused after that check has passed, whatever the reason: "The server could not complete the request. Please try again.", an error.
+- When the archive itself is refused after that check has passed, whatever the reason: "The server could not complete the
+  request. Please try again.", an error.
 
 ### Export: `NOT EXPORTED.txt`
 
-The last file of an archive, at its top level, only where an asset was left out, is incomplete or lost its Edit. After the first line come the parts that apply, in this order, with one line per file.
+The last file of an archive, at its top level, only where an asset was left out, is incomplete or lost its Edit. After the
+first line come the parts that apply, in this order, with one line per file.
 
 > Exported from the Library "{library}" on {year-month-day}.
 
@@ -476,41 +305,12 @@ In the last two parts, ` (in this export: {path})` follows a file whose path in 
 
 ### Move to folder (the Actions menu)
 
-Opens from Actions › Move to folder in the toolbar of the selection.
+From Actions › Move to folder in the selection toolbar. **Buttons:** Cancel · Move.
 
-**Title:** Move to folder
-
-**Buttons:** Cancel · Move
-
-#### Picked assets
-
-No sentence, only the folder chooser (see **Fields**).
-
-#### After Select all, 1 asset
-
-> Move **1 asset**?
-
-#### After Select all, several assets
-
-> Move all **{n} assets**?
-
-#### After Select all, several assets, some excluded, some in External folders (the fullest case)
-
-> Move **{n} assets**?
-
-"all" is dropped only where some are in External folders.
-
-#### After Select all, nothing to move
-
-> There is nothing to move.
-
-With External assets alone:
-
-> This asset cannot be moved because it belongs to an External folder.
-
-> These {x} assets cannot be moved because they belong to External folders.
-
-No folder chooser.
+- Picked assets: no sentence, only the folder chooser.
+- After Select all: "Move **1 asset**?" · "Move all **{n} assets**?", without "all" where some are in External folders. No
+  sentence on skipped assets.
+- Nothing to move: "There is nothing to move.", or **External assets alone**. No folder chooser.
 
 **Fields:**
 
@@ -520,258 +320,141 @@ No folder chooser.
 - A new folder's row: a radio read aloud as "New folder", a field with placeholder and label "New folder name", and a × with the tooltip "Cancel folder creation"
 - Destination: "Choose a folder", "Name the new folder", or "{folder above} › **{name}**"
 
-**Errors:**
-
-- Under the new folder's name: **Folder name errors**
-- Under the Destination (the folder it was to go in): **Parent folder errors**
+**Errors:** under the new folder's name, **Folder name errors**; under the Destination (the folder it was to go in),
+**Parent folder errors**.
 
 ### Add to album
 
-Opens from Actions › Move to album in the toolbar of the selection.
+From Actions › Move to album in the selection toolbar. **Buttons:** Cancel · Add.
 
-**Title:** Add to album
+- Picked assets: no sentence, only the album field.
+- After Select all: "Add 1 asset to the album?" · "Add all {n} assets to the album?"
+- Nothing to add: "There is nothing to add." No field.
 
-**Buttons:** Cancel · Add
+**Fields:** a drop-down of every album by name (screen readers: "Album"), its last option "New album…". With it chosen, or
+with no album yet: a text field, placeholder "New album name".
 
-#### Picked assets
-
-No sentence, only the album field.
-
-#### After Select all, 1 asset
-
-> Add 1 asset to the album?
-
-#### After Select all, several assets
-
-> Add all {n} assets to the album?
-
-#### After Select all, nothing to add
-
-> There is nothing to add.
-
-No field.
-
-**Fields:**
-
-- A drop-down of every album by name (screen readers: "Album"), its last option "New album…".
-- With "New album…" chosen, or where there is no album yet: a text field, placeholder "New album name".
-
-**Errors:**
-
-- Under the new album's name: **Name errors** · Album already exists
-- Under the album field: the reason an album chosen is no longer there.
-- Over the form, if no assets were submitted: "Select at least one asset."
+**Errors:** under the new album's name, **Name errors** · Album already exists. Under the album field, why the album chosen
+is no longer there. Over the form, with no assets submitted: "Select at least one asset."
 
 **Snackbar:** "{assets} added to album "{name}"" · "Already in album "{name}"" · "Error adding assets to album: {error}"
 
 ### Add to location
 
-Opens from Actions › Move to location in the toolbar of the selection.
+From Actions › Move to location in the selection toolbar. **Buttons:** Cancel · Add.
 
-**Title:** Add to location
+- Picked assets: no sentence, only the Location field.
+- After Select all: "Add 1 asset to the Location?" · "Add all {n} assets to the Location?"
+- Nothing to add: "There is nothing to add." No field.
 
-**Buttons:** Cancel · Add
+**Fields:** a drop-down of the Locations (screen readers: "Location"), each "{category} › {name}", or "{name}" for one in no
+category. With no Location the drop-down is empty and Add is disabled.
 
-#### Picked assets
+**Errors:** under the field, why the Location chosen cannot take the assets or is no longer there. Over the form, with no
+assets submitted: "Select at least one asset."
 
-No sentence, only the Location field.
-
-#### After Select all, 1 asset
-
-> Add 1 asset to the Location?
-
-#### After Select all, several assets
-
-> Add all {n} assets to the Location?
-
-#### After Select all, nothing to add
-
-> There is nothing to add.
-
-No field.
-
-**Fields:**
-
-- A drop-down of the Locations (screen readers: "Location"), each "{category} › {name}", or "{name}" for one in no category. Where there is no Location the drop-down is empty and Add is disabled.
-
-**Errors:**
-
-- Under the Location field: the reason a Location chosen cannot take the assets, or is no longer there.
-- Over the form, if no assets were submitted: "Select at least one asset."
-
-**Snackbar:** "{assets} added to Location "{name}"" · "Already in Location "{name}"" · "Error adding assets to a Location: {error}"
+**Snackbar:** "{assets} added to Location "{name}"" · "Already in Location "{name}"" · "Error adding assets to a
+Location: {error}"
 
 ### Fields tab
 
-It has no dialog of its own. A drop of assets on a value, or of a value on an asset, runs at once. A drop on a field whose values are typed, or of a value after Select all, opens **Edit fields**.
+No dialog of its own. A drop of assets on a value, or of a value on an asset, runs at once. A drop on a field whose values
+are typed, or of a value after Select all, opens **Edit fields**.
 
 - The heading "Tag & Discover", with "Click a value to search by it. To add a tag, drag/drop in either direction (one photo or many)." An account without Edit metadata has "Discover", with "Click a value to search by it."
 - The heading "Tag", with "Drag photos onto a field, then type the value."
 - A field that uses Presets and has none says "No Presets". A row under a drag says "Add" or "Set", or "Add…" or "Set…" where the dialog asks for the value.
 
-**Snackbar:** "Added {value} to {n} assets" · "Set {field} to {value} on {n} assets", followed by ". {x} had another value." where any had. For one, use "1 asset" · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.", warnings · "At most 50 Field values in one search", a warning, where a click would pick one more · "Error changing {field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
+**Snackbar:** "Added {value} to {assets}" · "Set {field} to {value} on {assets}", followed by ". {x} had another value."
+where any had · "No assets changed. They already have {value}." and "No assets changed. {field} is already {value}.",
+warnings · "At most 50 Field values in one search", a warning, where a click would pick one more · "Error changing
+{field}: {error}" · "Failed to load fields" · "Failed to refresh field counts"
 
 ### Move to category
 
-Opens from "Move to category" in a Location's ⋯ menu in the explorer.
-
-**Title:** Move to category
+From "Move to category" in a Location's ⋯ menu in the explorer. **Buttons:** Cancel · Move.
 
 > Choose a category for **"{name}"**.
 
-**Fields:**
-
-- A drop-down (screen readers: "Category"): "(none)" first, then every category by name.
-
-**Errors:**
-
-- Under the drop-down: the reason the move is refused, or that the category chosen is no longer there.
-
-**Buttons:** Cancel · Move
+A drop-down (screen readers: "Category"): "(none)" first, then every category by name. **Errors**, under it: why the move
+is refused, or that the category chosen is no longer there.
 
 ### Empty Trash
 
-Opens from the "Empty Trash" button at the top of the Trash.
-
-**Title:** Empty Trash
+From the "Empty Trash" button at the top of the Trash. **Buttons:** Cancel · Delete everything permanently.
 
 > Delete everything in the Trash permanently?
-
-**Buttons:** Cancel · Delete everything permanently
 
 After it, the Trash reads "Trash emptied".
 
 ### Clear selection
 
-Opens before a search, sort, grouping, layout or map area that the user picks would clear the Selection. Leaving or
-reloading the page has the browser ask instead, in its own words.
-
-**Title:** Clear selection
+Before a search, sort, grouping, layout or map area that the user picks would clear the Selection. Leaving or reloading the
+page has the browser ask instead, in its own words. **Buttons:** Cancel · Clear selection.
 
 > Clear the selection and continue?
-
-**Buttons:** Cancel · Clear selection
 
 ## 2. Folders, albums, Locations, People and the Edit panel
 
 ### Add folder
 
-Opens from "Add folder" over the folder tree, or in a folder's ⋯ menu.
+From "Add folder" over the folder tree, or in a folder's ⋯ menu. **Title:** Add folder, or Add folders after "Add
+multiple". **Buttons:** Cancel · Add.
 
-**Buttons:** Cancel · Add
+**Fields:** one name field (read aloud as "Folder name"), placeholder "New folder name", with a link "Add multiple" under
+it. That link gives five fields (read aloud as "Folder name", "Folder name 2" … "Folder name 5"), same placeholder, and no
+link.
 
-#### One folder (as it opens)
+**Errors:** under each refused name, **Folder name errors** · This name is already in the list *(an earlier field of the
+same add has it)*. Once, under the names, for the folder added in: **Parent folder errors**.
 
-**Title:** Add folder
-
-**Fields:**
-- One name field (read aloud as "Folder name"), placeholder "New folder name"
-- Link under it: Add multiple
-
-#### Several folders (after Add multiple)
-
-**Title:** Add folders
-
-**Fields:**
-- Five name fields (read aloud as "Folder name", "Folder name 2" … "Folder name 5"), each with the placeholder "New folder name".
-- No Add multiple link.
-
-**Errors:**
-- Under each refused name: **Folder name errors** · This name is already in the list *(a name that an earlier field of the same add has)*
-- Once, under the names, of the folder it is added in: **Parent folder errors**
-
-**Snackbar**, for existing Triaged folders: "“{name}” is now available in Browse." · "“{a}”, “{b}” and “{c}” are now available in Browse."
+**Snackbar**, for existing Triaged folders: "“{name}” is now available in Browse." · "“{a}”, “{b}” and “{c}” are now
+available in Browse."
 
 ### Rename folder
 
-Opens from Rename in a folder's ⋯ menu.
-
-**Title:** Rename folder
-
-**Fields:** One name field (read aloud as "Folder name"), placeholder "New folder name".
-
-**Buttons:** Cancel · Rename
-
-**Errors** (under the name): **Folder name errors**
+One name field (read aloud as "Folder name"), placeholder "New folder name". **Buttons:** Cancel · Rename. **Errors**, under
+the name: **Folder name errors**.
 
 ### Delete folder
 
-Opens from Delete in a folder's ⋯ menu.
-
-**Title:** Delete folder
-
-**Buttons:** Cancel · Delete
-
-#### No Watch folder sorts into it
+**Buttons:** Cancel · Delete.
 
 > Delete **"{name}"** and all its subfolders? Their assets will be moved to the Trash.
 
-#### 1 Watch folder sorts into it, or into a folder below it
+Where Watch folders sort into it, or into a folder below it, one more paragraph (the last two names are joined with "and"):
 
-> Delete **"{name}"** and all its subfolders? Their assets will be moved to the Trash.
->
-> ⚠ The Watch folder **{watch folder}** imports files into this folder or its subfolders. Scanning will pause until the folder is restored or an Admin selects a new destination.
-
-#### Several Watch folders sort into it
-
-> Delete **"{name}"** and all its subfolders? Their assets will be moved to the Trash.
->
-> ⚠ The Watch folders **{a}**, **{b}** and **{c}** import files into this folder or its subfolders. Scanning will pause until the folder is restored or an Admin selects a new destination.
-
-Join the last two Watch folder names with "and".
+- One: "⚠ The Watch folder **{watch folder}** imports files into this folder or its subfolders. Scanning will pause until
+  the folder is restored or an Admin selects a new destination."
+- Several: "⚠ The Watch folders **{a}**, **{b}** and **{c}** import files into this folder or its subfolders. Scanning will
+  pause until the folder is restored or an Admin selects a new destination."
 
 **Snackbar:** "Folder "{name}" deleted", with Undo
 
-### Add album
+### Add album and Rename album
 
-Opens from "Add album" in the Albums tab.
-
-**Title:** Add album
-
-**Fields:** One name field (read aloud as "Album name"), placeholder "New album name".
-
-**Buttons:** Cancel · Add
-
-**Errors** (under the name): **Name errors** · Album already exists
-
-### Rename album
-
-Opens from Rename in an album's ⋯ menu.
-
-**Title:** Rename album
-
-**Fields:** One name field (read aloud as "Album name"), placeholder "New album name".
-
-**Buttons:** Cancel · Rename
-
-**Errors** (under the name): as Add album's.
+**Title:** Add album · Rename album. One name field (read aloud as "Album name"), placeholder "New album name".
+**Buttons:** Cancel · Add, or Cancel · Rename. **Errors**, under the name: **Name errors** · Album already exists.
 
 ### Delete album
 
-Opens from Delete in an album's ⋯ menu.
-
-**Title:** Delete album
+**Buttons:** Cancel · Delete.
 
 > Delete album **"{name}"**?
-
-**Buttons:** Cancel · Delete
 
 **Snackbar:** "Album "{name}" deleted", with Undo
 
 ### Add location
 
-Opens from "Add location" in the Locations tab, or "Add your first location" where there are none.
-
-**Title:** Add location
+From "Add location" in the Locations tab, or "Add your first location" where there are none. **Buttons:** Cancel · Add.
 
 **Fields:**
+
 - Name (a labeled field, no placeholder)
 - Category: a select whose first option is "(none)", then every category by name
 - Search places *(only where the place search is turned on in Settings)*: a field with the placeholder "Place name", and a Search button. Under it the places found, each by its label, or "No places found".
 - The map, where the pin is placed
 - Under the map, where the pin is: "No pin placed", then "{latitude}, {longitude}" once it is placed
-
-**Buttons:** Cancel · Add
 
 **Errors:**
 - Under the name: **Location name errors**
@@ -782,93 +465,42 @@ Opens from "Add location" in the Locations tab, or "Add your first location" whe
 
 ### Add category
 
-Opens from "Add category" in the Locations tab.
-
-**Title:** Add category
-
-**Fields:** One name field (read aloud as "Category name"), placeholder "New category name".
-
-**Buttons:** Cancel · Add
-
-**Errors** (under the name): **Location name errors** *("A Location or Category with this name already exists" for a category too)*
-
+One name field (read aloud as "Category name"), placeholder "New category name". **Buttons:** Cancel · Add. **Errors**,
+under the name: **Location name errors** *("A Location or Category with this name already exists" for a category too)*.
 **Snackbar**, where the name was a Triaged Category's: "“{name}” is now available in Browse."
 
 ### Rename location and Rename category
 
-Opens from Rename in a Location's or a category's ⋯ menu.
-
-**Buttons:** Cancel · Rename
-
-**Errors** (under the name, both): as Add category's.
-
-#### Location
-
-**Title:** Rename location
-
-**Fields:** One name field (read aloud as "Location name"), placeholder "New location name".
-
-#### Category
-
-**Title:** Rename category
-
-**Fields:** One name field (read aloud as "Category name"), placeholder "New category name".
+**Title:** Rename location · Rename category. One name field, read aloud as "Location name" or "Category name", placeholder
+"New location name" or "New category name". **Buttons:** Cancel · Rename. **Errors:** as Add category's.
 
 ### Delete location and Delete category
 
-Opens from Delete in a Location's or a category's ⋯ menu.
+**Title:** Delete location · Delete category. **Buttons:** Cancel · Delete.
 
-**Buttons:** Cancel · Delete
-
-#### Location
-
-**Title:** Delete location
-
-> Delete Location **"{name}"**?
-
-#### Category
-
-**Title:** Delete category
-
-> Delete category **"{name}"**? Its Locations will move to the top level, and their assets will not be affected.
+- Delete Location **"{name}"**?
+- Delete category **"{name}"**? Its Locations will move to the top level, and their assets will not be affected.
 
 **Snackbar** (both): ""{name}" deleted", with Undo
 
 ### Rename person
 
-Opens from the pencil beside a person in the People tab, or from the person's name in the title over their results.
+From the pencil beside a person in the People tab, or the person's name in the title over their results. One name field
+(read aloud as "Person name"), placeholder "New person name". **Buttons:** Cancel · Rename.
 
-**Title:** Rename person
+**Errors**, under the name: This field is required · Use at least 2 characters · Use no more than 80 characters · Remove
+tabs, line breaks, or other control characters. · Enter a shorter value. · Names such as "Unknown 42" are reserved. · A
+person with this name already exists
 
-**Fields:** One name field (read aloud as "Person name"), placeholder "New person name".
+In the dialog, with a button only an account that holds Organize gets:
 
-**Buttons:** Cancel · Rename
-
-**Errors** (under the name):
-- This field is required
-- Use at least 2 characters
-- Use no more than 80 characters
-- Remove tabs, line breaks, or other control characters.
-- Enter a shorter value.
-- Names such as "Unknown 42" are reserved.
-- A person with this name already exists
-
-#### The name is another person's
-
-> {other} already exists. [Merge into {other}…]
-
-#### The name is a hidden person's
-
-> A hidden person named {other} already exists. [Merge into {other}…]
-
-The button "Merge into {other}…" shows only to an account that holds Organize.
+- Another person's name: "{other} already exists. [Merge into {other}…]"
+- A hidden person's name: "A hidden person named {other} already exists. [Merge into {other}…]"
 
 ### Merge people
 
-Opens when one person is dropped on another in the People tab, from "Merge…" in a merge suggestion, or from "Merge into
-{other}…" in Rename person.
-
-**Title:** Merge people
+One person dropped on another in the People tab, "Merge…" in a merge suggestion, or "Merge into {other}…" in Rename person.
+**Buttons:** Cancel · Merge.
 
 > [face] {source name} ({n} faces) → [face] {destination name} ({n} faces)
 
@@ -885,78 +517,52 @@ When only the source is named, a warning notice follows the people:
 
 > The merged person will be named {source name}.
 
-**Buttons:** Cancel · Merge
-
 **Snackbar:** "People merged"
 
-**Where one of the two people is gone, in the snackbar as it opens or on Merge:**
-"One of these people is no longer available to merge", a warning. The People tab reloads and the dialog closes.
+**Where one of the two people is gone**, as the dialog opens or on Merge: "One of these people is no longer available to
+merge", a warning snackbar. The People tab reloads and the dialog closes.
 
 **Errors, in the snackbar:** "The merge failed"
 
 ### Change cover image
 
-Opens from the person's cover in the title over their results, for an account that holds Organize.
-
-**Title:** Change cover image
+From the person's cover in the title over their results, for an account that holds Organize. **Buttons:** none.
 
 > Best faces for **{name}**
 
 Under it, up to 24 of the person's faces, none on an asset in the Trash, each read aloud as "Face option for {name}".
 
-**Buttons:** none
-
-**Refused, in the snackbar:** This face belongs to someone else. · The face is on an asset in the Trash *(put there while the dialog was open)*
+**Refused, in the snackbar:** This face belongs to someone else. · The face is on an asset in the Trash *(put there while
+the dialog was open)*
 
 ### Discard person
 
-Opens from Discard under the name in the title over a person's results, for an account that holds Organize, while the
-person is on fewer than 3 assets.
-
-**Title:** Discard person
+From Discard under the name in the title over a person's results, for an account that holds Organize, while the person is
+on fewer than 3 assets. **Buttons:** Cancel · Discard.
 
 > Discard **{name}**? This will remove them from People and exclude them from future face matching.
-
-**Buttons:** Cancel · Discard
 
 After it, the title reads "Discarded" in place of its buttons.
 
 ### Unsaved changes (Asset detail)
 
-Opens when Asset detail is left, or one of its panels closed, with an Edit not saved or something typed in the Detail
-panel's Fields and not saved.
+Asset detail is left, or one of its panels closed, with an Edit not saved or something typed in the Detail panel's Fields
+and not saved. **Buttons:** Keep editing · Discard · Save.
 
-**Title:** Unsaved changes
-
-**Buttons:** Keep editing · Discard · Save
-
-#### Changes held, not yet saved
-
-> Save your changes to this photo?
-
-#### A save still on its way after a second
-
-> Save the last change to this photo?
-
-#### Something typed in the Fields
-
-> You have unsaved changes in “{field}”, “{field}”. Save or discard them?
-
-It names every such field.
+- Changes held, not yet saved: "Save your changes to this photo?"
+- A save still on its way after a second: "Save the last change to this photo?"
+- Something typed in the Fields, naming every such field: "You have unsaved changes in “{field}”, “{field}”. Save or discard
+  them?"
 
 ## 3. Accounts, Libraries, Watch folders and View settings
 
 ### Add User
 
-Opens from Add User on the Users page.
-
-**Title:** Add User
+From Add User on the Users page. **Buttons:** Cancel · Add User.
 
 **Fields:**
 
-- Name
-- Username
-- Email
+- Name, Username, Email
 - Password, with two buttons beside it: Generate · Show (it reads Hide while the password is shown)
 - Confirm password
 - **Account type**, one card for each type the creator may give, each with its name and description:
@@ -967,19 +573,20 @@ Opens from Add User on the Users page.
 Shown to an Admin only, while User or Guest is chosen:
 
 - A switch: Create Libraries (User only)
-- A switch: Access to every new Library, followed by a chip for each Permission (User only): Import · Curate own · Curate all · Organize · Edit metadata · Manage metadata · Create Users · Create Guests · Trash · Purge · Edit images
+- A switch: Access to every new Library, followed by a chip for each Permission (User only): Import · Curate own · Curate
+  all · Organize · Edit metadata · Manage metadata · Create Users · Create Guests · Trash · Purge · Edit images
 
 While Admin is chosen, in place of the Libraries:
 
 > Admins automatically have all Permissions in every Library.
 
-While User or Guest is chosen, the Libraries table. Its header reads: Library · All · then a column for each Permission the creator may pass on (the labels above). Each column header's tooltip reads "Toggle {permission} for all selected Libraries". Each row has a checkbox with the Library's name, an **All** button (screen-reader name "Every Permission in {library}"), and a checkbox for each Permission (screen-reader name "{permission} in {library}"). For a Guest only the Library column shows.
-
+While User or Guest is chosen, the Libraries table. Its header reads: Library · All · then a column for each Permission the
+creator may pass on (the labels above), each with the tooltip "Toggle {permission} for all selected Libraries". Each row
+has a checkbox with the Library's name, an **All** button (screen-reader name "Every Permission in {library}") and a
+checkbox for each Permission (screen-reader name "{permission} in {library}"). For a Guest only the Library column shows.
 Where the creator may give no Library at all, in place of the table:
 
 > You cannot grant access to any Libraries.
-
-**Buttons:** Cancel · Add User
 
 **Errors** (under the field they concern):
 
@@ -995,13 +602,9 @@ Where the creator may give no Library at all, in place of the table:
 
 ### Edit account
 
-Opens from an account's Edit on the Users page.
-
-**Title:** Edit {name}
+From an account's Edit on the Users page. **Title:** Edit {name}. **Buttons:** Cancel · Save.
 
 The same as Add User, without the two password fields, with the account's current values filled in.
-
-**Buttons:** Cancel · Save
 
 **Errors:** those of Add User but the password's, and:
 
@@ -1012,51 +615,28 @@ The same as Add User, without the two password fields, with the account's curren
 
 ### Set password
 
-An Admin opens it from an account's Set password on the Users page.
+An Admin, from an account's Set password on the Users page. **Title:** Set password for {name}. **Buttons:** Cancel · Set
+password.
 
-**Title:** Set password for {name}
-
-**Fields:**
-
-- New password (screen-reader label only), with two buttons beside it: Generate · Show (it reads Hide while the password is shown)
-
-**Buttons:** Cancel · Set password
-
-**Errors:**
-
-- New password: Use 8 to 50 characters
-
-**Snackbar:** "Password set for {name}"
+- Field: New password (screen-reader label only), with Generate · Show (Hide while shown) beside it
+- Error: Use 8 to 50 characters
+- Snackbar: "Password set for {name}"
 
 ### Delete account
 
-An Admin opens it from an account's Delete on the Users page.
+An Admin, from an account's Delete on the Users page. **Title:** Delete {name}. **Buttons:** Cancel · Delete.
 
-**Title:** Delete {name}
+> Permanently delete the account for {name} (@{username})? {what happens to their assets}
 
-**Buttons:** Cancel · Delete
-
-#### No assets
-
-> Permanently delete the account for {name} (@{username})? This account owns no assets.
-
-#### 1 asset
-
-> Permanently delete the account for {name} (@{username})? You will become the owner of their asset.
-
-#### Several assets
-
-> Permanently delete the account for {name} (@{username})? You will become the owner of their {n} assets across all Libraries.
+- No assets: "This account owns no assets."
+- 1 asset: "You will become the owner of their asset."
+- Several: "You will become the owner of their {n} assets across all Libraries."
 
 **Snackbar:** "{name} deleted"
 
 ### Your account
 
-Opens from the account button in the nav.
-
-**Title:** Your account
-
-At the top: {name}, then @{username} under it.
+From the account button in the nav. **Buttons:** Change password… · Log out. At the top: {name}, then @{username} under it.
 
 > **Email** {email}
 >
@@ -1080,9 +660,7 @@ At the top: {name}, then @{username} under it.
 >
 > **Session expires** {date and time}
 
-**Buttons:** Change password… · Log out
-
-#### How each value changes
+How each value reads:
 
 - **Type:** Admin, User or Guest, with its description as in Add User.
 - **What this account holds in this Library:**
@@ -1101,17 +679,9 @@ At the top: {name}, then @{username} under it.
 
 ### Change password
 
-Opens from Change password… in Your account.
+From Change password… in Your account. **Buttons:** Cancel · Change password.
 
-**Title:** Change password
-
-**Fields:**
-
-- Current password
-- New password
-- Confirm new password
-
-**Buttons:** Cancel · Change password
+**Fields:** Current password, New password, Confirm new password
 
 **Errors:**
 
@@ -1123,10 +693,9 @@ Opens from Change password… in Your account.
 
 ### Change shortcut
 
-Opens from a shortcut's keys on User Preferences, or from a changed shortcut's Reset when another shortcut has its
-default, or the default's second keys, by then: it opens on the default as pressed.
-
-**Title:** Change shortcut
+From a shortcut's keys on User Preferences, or from a changed shortcut's Reset when another shortcut has its default, or
+the default's second keys, by then: it opens on the default as pressed. **Buttons:** Cancel · Save (Swap, as a warning,
+where the keys are taken).
 
 > {what it does}
 
@@ -1147,27 +716,19 @@ default, or the default's second keys, by then: it opens on the default as press
 
 **Link, for a changed shortcut:** Reset to {default keys}
 
-**Buttons:** Cancel · Save (Swap, as a warning, where the keys are taken)
-
 **Snackbars:** "Shortcut changed to {keys}." · "Shortcuts swapped." · "Shortcut reset to {keys}."
 
 ### Reset all shortcuts
 
-Opens from Reset all on User Preferences.
-
-**Title:** Reset all shortcuts?
+From Reset all on User Preferences. **Title:** Reset all shortcuts? **Buttons:** Cancel · Reset (a warning).
 
 > Every shortcut will go back to its default.
-
-**Buttons:** Cancel · Reset (a warning)
 
 **Snackbar:** "All shortcuts reset."
 
 ### New library
 
-Opens from "New library…", the last entry of the nav's Library menu.
-
-**Title:** New library
+From "New library…", the last entry of the nav's Library menu. **Buttons:** Cancel · Create.
 
 **Fields:**
 
@@ -1177,88 +738,51 @@ Opens from "New library…", the last entry of the nav's Library menu.
   [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later
   under Settings → Library Features."
 
-**Buttons:** Cancel · Create
-
 **Errors:**
 
-- Library name:
-  - Enter a name for the library
-  - Remove tabs, line breaks, or other control characters.
-  - Use at least 2 characters
-  - Use at most 80 characters
-  - Enter a shorter value.
-  - A library named “{name}” already exists
+- Library name: Enter a name for the library · Remove tabs, line breaks, or other control characters. · Use at least 2
+  characters · Use at most 80 characters · Enter a shorter value. · A library named “{name}” already exists
 - Storage: **Storage errors**
 
 **Snackbar, where the dialog was closed before the Library was created:** "Library created", with Open.
 
 ### Add Watch folder
 
-An Admin opens it from Add Watch folder on the Import page.
+An Admin, from Add Watch folder on the Import page. **Buttons:** Cancel · Save.
 
-**Title:** Add Watch folder
-
-#### Both switches off
-
-**Source**
-
-- Name
-- Path on the server, with help text under it:
+**Source:** Name; Path on the server, with help text under it:
 
 > Altitude will scan this folder and its subfolders at startup and every {interval} thereafter.
 
-**Destination**
+**Destination:** a switch, Keep folder structure. Under it:
 
-- A switch: Keep folder structure
+- Off: "Imported assets will appear in Triage.", or "Imported assets will appear in the root folder." in a Library with
+  Triage off.
+- On, in place of that: a folder field **Destination folder**, placeholder "Choose a folder", and "Altitude will preserve
+  the original subfolder structure in the destination folder."
+- With Folders off there is no switch: "Imported assets will appear in Triage." It ends in "Browse." with Triage off too,
+  and for a Watch folder that has a destination from before.
 
-> Imported assets will appear in Triage.
-
-In a Library with Triage off: "Imported assets will appear in the root folder."
-
-With Folders off there is no switch, and the text reads "Imported assets will appear in Triage." It ends in "Browse."
-with Triage off too, and for a Watch folder that has a destination from before.
-
-**After import**
-
-- A switch: Delete imported files
+**After import:** a switch, Delete imported files.
 
 > You will own all assets imported from this folder.
 
-**Buttons:** Cancel · Save
+With "Delete imported files" on, a red notice shows under the switch, and the main button reads "Save and delete imported
+files". Where the files are counted, the notice starts with one of **This folder is currently empty.** · **This folder
+contains 1 file.** · **This folder contains {n} files.**, then:
 
-#### With "Keep folder structure" on
-
-"Imported assets will appear in Triage." is replaced by a folder field:
-
-- **Destination folder**, with the placeholder "Choose a folder"
-
-> Altitude will preserve the original subfolder structure in the destination folder.
-
-#### With "Delete imported files" on
-
-A red notice shows under the switch. The first paragraph gives the file count when available.
-
-When counted, the notice starts with one of these lines.
-
-- **This folder is currently empty.**
-- **This folder contains 1 file.**
-- **This folder contains {n} files.**
-
-The rest of the notice is the same for each count.
-
-> Altitude will delete files from the server after importing them. It will also delete duplicates of files already in the Library.
+> Altitude will delete files from the server after importing them. It will also delete duplicates of files already in the
+> Library.
 >
 > Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.
 
-A path that cannot be a Watch folder's shows this instead.
+A path that cannot be a Watch folder's shows this instead:
 
 > **Altitude will delete files from this folder after importing them.**
 >
 > It will also delete duplicates of files already in the Library.
 >
 > Altitude will keep unsupported files, files that fail to import, and files that may belong to an External folder.
-
-**Buttons:** Cancel · Save and delete imported files
 
 Where the files cannot be counted, in the snackbar: "Could not count the files in this folder: {error}"
 
@@ -1275,35 +799,21 @@ Where the files cannot be counted, in the snackbar: "Could not count the files i
 
 ### Edit Watch folder
 
-An Admin opens it from a Watch folder's Edit on the Import page.
-
-**Title:** Edit {name}
-
-The same as Add Watch folder in every permutation, with the Watch folder's values filled in.
-
-**Buttons:** Cancel · Save, or Cancel · Save and delete imported files while "Delete imported files" is on
-
-**Errors:** those of Add Watch folder.
-
-**Snackbar:** "Watch folder {name} saved"
+An Admin, from a Watch folder's Edit on the Import page. **Title:** Edit {name}. The same as Add Watch folder in every
+permutation and its errors, with the Watch folder's values filled in. **Buttons:** Cancel · Save, or Cancel · Save and
+delete imported files while "Delete imported files" is on. **Snackbar:** "Watch folder {name} saved"
 
 ### Remove Watch folder
 
-An Admin opens it from a Watch folder's Remove on the Import page.
-
-**Title:** Remove {name}
+An Admin, from a Watch folder's Remove on the Import page. **Title:** Remove {name}. **Buttons:** Cancel · Remove.
 
 > Stop scanning {path}?
-
-**Buttons:** Cancel · Remove
 
 **Snackbar:** "Watch folder {name} removed"
 
 ### Add field
 
-A holder of Manage metadata opens it from Add field on the Custom fields page.
-
-**Title:** Add field
+A holder of Manage metadata, from Add field on the Custom fields page. **Buttons:** Cancel · Add field.
 
 - **Name**
 - **Type**, one of six cards:
@@ -1324,8 +834,6 @@ With Presets on and none in the list:
 Beside a Preset: "new" · "unused" · "1 asset" · "{n} assets" · "in use", for a value that assets have and that the save makes a
 Preset. After a move with the arrow keys, a screen reader hears the Preset and its place: "{Preset}, 2 of 5".
 
-**Buttons:** Cancel · Add field
-
 **Errors:**
 
 - Name: This field is required · Use no more than 80 characters · Remove tabs, line breaks, or other control characters. · Enter a shorter value. · A Custom field with this name already exists
@@ -1340,49 +848,32 @@ Preset. After a move with the arrow keys, a screen reader hears the Preset and i
 
 ### Edit field
 
-A holder of Manage metadata opens it from a field's row, or its Edit, on the Custom fields page.
-
-**Title:** Edit {name}
-
-The same as Add field, with the field's values filled in, except for the type, which is shown as text:
+A holder of Manage metadata, from a field's row or its Edit on the Custom fields page. **Title:** Edit {name}.
+**Buttons:** Cancel · Save. The same as Add field, with the field's values filled in, except that the type is shown as text:
 
 > A field’s type can’t be changed.
 
-#### Presets turned on
-
-Where assets have values in the field:
+**Presets turned on**, where assets have values in the field:
 
 > Values already in use will become Presets. Different spellings of the same value will be merged.
 
-With more than 1,000 of them, in place of their rows:
+With more than 1,000 of them, in place of their rows: "{n} values are in use, too many to list here." If they cannot be
+read, in the snackbar: "Could not load the values in use: {error}"
 
-> {n} values are in use, too many to list here.
-
-If they cannot be read, in the snackbar: "Could not load the values in use: {error}"
-
-#### Presets turned off
+**Presets turned off:**
 
 > Assets will keep their values. Unused Presets will be deleted, and the order of the Presets will be lost.
 
-**Buttons:** Cancel · Save
+**A save that would lose something** shows a red notice at the end of the form, and the buttons Cancel · Delete and save. It
+has a line for each deleted Preset that assets have, or one for the unused Presets as Presets are turned off, then the last
+line once:
 
-#### A save that would lose something
-
-A red notice shows at the end of the form. It has a line for each deleted Preset that assets have, or one for the unused Presets
-as Presets are turned off, then its last line once:
-
-> **{Preset}** will be removed from **{n} assets**.
+> **{Preset}** will be removed from **{n} assets**. *(or)* **{n} unused Presets** will be deleted.
 >
 > This can’t be undone. Nothing has been saved.
 
-> **{n} unused Presets** will be deleted.
->
-> This can’t be undone. Nothing has been saved.
-
-For one: "1 asset" or "1 unused Preset". If the dialog was closed before the answer came, the snackbar says "Nothing has been
-saved."
-
-**Buttons:** Cancel · Delete and save
+For one: "1 asset" or "1 unused Preset". If the dialog was closed before the answer came, the snackbar says "Nothing has
+been saved."
 
 **Errors:** those of Add field, and
 
@@ -1395,72 +886,41 @@ saved."
 
 ### Delete field
 
-A holder of Manage metadata opens it from a field's Delete on the Custom fields page.
-
-**Title:** Delete field?
+A holder of Manage metadata, from a field's Delete on the Custom fields page. **Title:** Delete field? **Buttons:** Cancel
+· Delete.
 
 > Permanently delete **{name}** and its **{n} Presets**? **{n} assets** will lose their values in this field.
 
 - With no Presets, " and its **{n} Presets**" is left out. For one: "1 Preset".
 - For one asset: "**1 asset** will lose its values in this field." For none: "No assets have a value in this field."
 
-If the number of assets has changed by the time Delete is pressed, the dialog stays open with the new number, and a notice above it:
-
-> The number of assets has changed. Nothing was deleted.
-
-**Buttons:** Cancel · Delete
+If the number of assets has changed by the time Delete is pressed, the dialog stays open with the new number, and a notice
+above it: "The number of assets has changed. Nothing was deleted."
 
 **Snackbar:** "Custom field {name} deleted"
 
 ### View settings
 
-Opens from the ⚙ View button over the results. A panel with no title and no buttons.
+The ⚙ View button over the results opens a panel with no title and no buttons.
 
-Switches in the left column:
-
-- Triage To-dos (in Triage only)
-- File Name
-- Folder Path
-- Location
-- Date/Time Created
-- Date/Time Imported
-- Media Dimensions
-- Duration
-- File Size
-
-In the right column, for anybody but a Guest, where the view offers it:
-
-- Show triaged items
+- Switches in the left column: Triage To-dos (in Triage only) · File Name · Folder Path · Location · Date/Time Created ·
+  Date/Time Imported · Media Dimensions · Duration · File Size
+- In the right column, for anybody but a Guest, where the view offers it: Show triaged items
 
 ## 4. External folders
 
 ### Add External folder and Edit External folder
 
-An Admin opens Add from the explorer's Add External folder button, and Edit from an External folder's ⋯ menu or the Edit… button in its dialog.
-
-**Title:** Add External folder · Edit External folder
-
-**Fields:**
-- **Path on the server**
-- **Name**
-
-**Buttons:** Cancel · Save
-
-#### Add External folder
+An Admin opens Add from the explorer's Add External folder button, and Edit from an External folder's ⋯ menu or the Edit…
+button in its dialog. **Title:** Add External folder · Edit External folder. **Fields:** Path on the server, Name.
+**Buttons:** Cancel · Save.
 
 An info notice opens the form:
 
-> Indexes files in place at startup and every {interval}.
+- Add: "Indexes files in place at startup and every {interval}."
+- Edit: "If you moved the directory, enter its new path. Asset metadata will be preserved."
 
-#### Edit External folder
-
-An info notice opens the form:
-
-> If you moved the directory, enter its new path. Asset metadata will be preserved.
-
-**Errors:**
-- Under Path on the server: **Path errors**
-- Under Name: **Folder name errors**
+**Errors:** under Path on the server, **Path errors**; under Name, **Folder name errors**.
 
 **Snackbar after Save:** "External folder {name} added" (Add) · "External folder {name} saved" (Edit)
 
@@ -1468,13 +928,15 @@ An info notice opens the form:
 
 An Admin opens it from an External folder's ⋯ menu.
 
-**Title:** External folder
-
 Under the title is the External folder's name, with a status chip: **Available**, **Scanning now**, **Paused**, **Unavailable** or **On hold**.
 
-**Buttons:** Scan now · Pause · Retry reading · History · Edit… *(Retry reading only where files failed or are unsupported)*
+**Buttons:** Scan now · Pause · Retry reading · History · Edit… *(Retry reading only where files failed or are
+unsupported)*
 
-**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying {n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry {n} files in {name} when scanning resumes." All show as information except "{name} paused" and "{name} resumed", which are successes. On Scan now while the Library’s files cannot be reached, an error: "This Library’s files can’t be reached right now."
+**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying
+{n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry
+{n} files in {name} when scanning resumes." All show as information except "{name} paused" and "{name} resumed", which are
+successes. On Scan now while the Library’s files cannot be reached, the **Files out of reach** sentence, an error.
 
 It can open with a warning notice in place of what was asked for:
 
@@ -1540,17 +1002,16 @@ With the reason it is paused for its owner:
 
 > Owner deactivated. Resume to take ownership of the folder and its assets.
 
-The other reason starts with "The owner is no longer an Admin."
+The other reason starts with "The owner is no longer an Admin." Paused by an Admin, with no reason stored: "Scanning is
+paused."
 
-Paused by an Admin, with no reason stored:
-
-> Scanning is paused.
-
-On a server with Import off (`import.enabled`), in place of all of these, where a Removal hold says nothing under its lists:
+On a server with Import off (`import.enabled`), in place of all of these, where a Removal hold says nothing under its
+lists:
 
 > Import is turned off on this server, so this folder isn’t scanned.
 
-Its buttons are those of its own state, with Scan now disabled. The form that adds one says "Import is turned off on this server, so this folder won’t be scanned." in place of its first notice.
+Its buttons are those of its own state, with Scan now disabled. The form that adds one says "Import is turned off on this
+server, so this folder won’t be scanned." in place of its first notice.
 
 Then the details. Scanned shows {time} alone, with no "then every …".
 
@@ -1653,77 +1114,50 @@ The snackbar says "{n} assets removed from {name}: {x} files stay on hold", or "
 
 ### Delete External folder
 
-An Admin opens it from an External folder's ⋯ menu.
+An Admin opens it from an External folder's ⋯ menu. **Title:** Delete {name}. **Buttons:** Cancel · Delete.
 
-**Title:** Delete {name}
+The first paragraph:
 
-**Buttons:** Cancel · Delete
+- Several assets: "Delete **{name}**? You can restore this folder and its assets from the External folder history until
+  **{date}**. After that, the assets will be permanently deleted."
+- 1 asset: "Delete **{name}**? You can restore this folder and its asset from the External folder history until **{date}**.
+  After that, the asset will be permanently deleted."
+- No assets: "Delete **{name}**? You can restore it from the External folder history until **{date}**."
 
-#### Several assets
+Then, the last sentence left out where there are no assets:
 
-> Delete **{name}**? You can restore this folder and its assets from the External folder history until **{date}**. After that, the assets will be permanently deleted.
+> With the drive disconnected, Watch folders keep imported files while this folder can be restored. **Purge now** in
+> External folder history ends that protection.
 >
-> With the drive disconnected, Watch folders keep imported files while this folder can be restored. **Purge now** in External folder history ends that protection.
->
-> **The original files at {path} will remain untouched.** Adding the directory again instead of restoring it will create new assets.
-
-#### 1 asset
-
-> Delete **{name}**? You can restore this folder and its asset from the External folder history until **{date}**. After that, the asset will be permanently deleted.
->
-> With the drive disconnected, Watch folders keep imported files while this folder can be restored. **Purge now** in External folder history ends that protection.
->
-> **The original files at {path} will remain untouched.** Adding the directory again instead of restoring it will create new assets.
-
-#### No assets
-
-> Delete **{name}**? You can restore it from the External folder history until **{date}**.
->
-> With the drive disconnected, Watch folders keep imported files while this folder can be restored. **Purge now** in External folder history ends that protection.
->
-> **The original files at {path} will remain untouched.**
+> **The original files at {path} will remain untouched.** Adding the directory again instead of restoring it will create
+> new assets.
 
 **Snackbar:** "{name} deleted" · "{name} deleted, with its 1 asset" · "{name} deleted, with its {n} assets"
 
 ### Remove the assets on a Removal hold
 
-An Admin opens it with Remove … or Forget … in the External folder dialog.
+Remove … or Forget … in the External folder dialog. **Title:** Remove {n} assets · Remove 1 asset · Forget {n} files ·
+Forget 1 file. **Buttons:** Cancel · Remove assets, or Cancel · Forget files where only files that are no asset's are gone.
 
-**Title:** Remove {n} assets · Remove 1 asset · Forget {n} files · Forget 1 file
+- Several assets, and more files that are no asset's: "Remove **{n} assets** from the Library?" then "These assets can be
+  restored if their original files become available by **{date}**."
+- 1 asset: "Remove **1 asset** from the Library?" then "This asset can be restored if its original file becomes available by
+  **{date}**."
+- Only files that are no asset's: "Stop tracking **{n} missing files**?" · "Stop tracking **1 missing file**?"
 
-**Buttons:** Cancel · Remove assets, or Cancel · Forget files where only files that are no asset's are gone
+**Snackbar:** "1 asset removed from {name}" · "{n} assets removed from {name}" · "Stopped tracking missing files in
+{name}". Where files stay on hold, the External folder dialog opens instead (see **After a removal that left files on
+hold**).
 
-#### Several assets, and more files that are no asset's
-
-> Remove **{n} assets** from the Library?
->
-> These assets can be restored if their original files become available by **{date}**.
-
-#### 1 asset
-
-> Remove **1 asset** from the Library?
->
-> This asset can be restored if its original file becomes available by **{date}**.
-
-#### Only files that are no asset's
-
-> Stop tracking **{n} missing files**?
-
-> Stop tracking **1 missing file**?
-
-**Snackbar:** "1 asset removed from {name}" · "{n} assets removed from {name}" · "Stopped tracking missing files in {name}". Where files stay on hold, the External folder dialog opens instead (see **After a removal that left files on hold**).
-
-**Refused, in the snackbar:** "The External folder is paused" · "The External folder is being scanned: try again when the scan is over" · "The External folder is unavailable, so nothing was done: {reason}"
+**Refused, in the snackbar:** "The External folder is paused" · "The External folder is being scanned: try again when the
+scan is over" · "The External folder is unavailable, so nothing was done: {reason}"
 
 ### Accept the changed files on a Removal hold
 
-An Admin opens it with Accept … changed files… in the External folder dialog.
+Accept … changed files… in the External folder dialog. **Title:** Accept {n} changed files · Accept 1 changed file.
+**Buttons:** Cancel · Accept changed files.
 
-**Title:** Accept {n} changed files · Accept 1 changed file
-
-**Buttons:** Cancel · Accept changed files
-
-#### Several assets, with named people, copies and gone files
+With several assets, named people, copies and gone files:
 
 > Replace the originals for **{n} assets**? The old images will be lost. Albums, Locations and Edits will carry over.
 >
@@ -1733,7 +1167,7 @@ An Admin opens it with Accept … changed files… in the External folder dialog
 >
 > Missing files will remain on hold.
 
-#### 1 asset
+1 asset:
 
 > Replace the original for **1 asset**? The old image will be lost. Albums, Locations and the Edit will carry over.
 >
@@ -1741,40 +1175,25 @@ An Admin opens it with Accept … changed files… in the External folder dialog
 
 With multiple named people, use "{x} named people". With no named people, the second paragraph reads "Face detection will run again. Manual face corrections will be lost."
 With People off, it reads "Manual face corrections will be lost once People is turned on again."
-
-#### Every changed file is a copy
-
-> Skipping 1 file that matches an existing asset.
-
-> Skipping {c} files that match existing assets.
+- Every changed file is a copy: "Skipping 1 file that matches an existing asset." · "Skipping {c} files that match existing
+  assets."
 
 **Snackbar:** "Accepted 1 changed file in {name}" · "Accepted {n} changed files in {name}".
 
 ### Purge now
 
-An Admin opens it from an entry of the External folder history: "Purge now…" for all of an entry's assets that can still come back, or for one file's. It opens in place of the History dialog.
+"Purge now…" on an entry of the External folder history, for all of the entry's assets that can still come back or for one
+file's. It opens in place of the History dialog. **Buttons:** Cancel · Purge now.
 
-**Title:** Purge now
+- Several assets, windows still running: "Permanently delete **{n} assets** now?" then "Cancel to leave their Recovery
+  windows open. The last ends on **{date}**."
+- 1 asset, window still running: "Permanently delete **1 asset** now? Cancel to keep the chance to recover it by
+  **{date}**."
+- Windows ended, in place of the sentences after the question: "Its Recovery window ended on **{date}**." for 1 asset, "Last
+  Recovery window ended **{date}**." for several.
 
-**Buttons:** Cancel · Purge now
-
-#### Several assets, their windows still running
-
-> Permanently delete **{n} assets** now?
->
-> Cancel to leave their Recovery windows open. The last ends on **{date}**.
-
-#### 1 asset, its window still running
-
-> Permanently delete **1 asset** now? Cancel to keep the chance to recover it by **{date}**.
-
-#### Their windows have ended
-
-The explanation after the question changes:
-- 1 asset: "Its Recovery window ended on **{date}**."
-- Several: "Last Recovery window ended **{date}**."
-
-With several assets, `{date}` is the last of their windows to end. Where no window end is known, omit the explanation after the question.
+With several assets, `{date}` is the last of their windows to end. Where no window end is known, nothing follows the
+question.
 
 **Snackbar:** "Permanently deleted 1 asset from {name}" · "Permanently deleted {n} assets from {name}".
 
@@ -1789,23 +1208,12 @@ With several assets, `{date}` is the last of their windows to end. Where no wind
 
 ### Purge now of a deleted External folder
 
-An Admin opens it with "Purge now…" on the entry of the deletion in the External folder history, under "All", while the folder can still be restored.
+"Purge now…" on the entry of the deletion in the External folder history, under "All", while the folder can still be
+restored. **Title:** Purge now. **Buttons:** Cancel · Purge {name} now.
 
-**Title:** Purge now
-
-**Buttons:** Cancel · Purge {name} now
-
-#### Several Recoverable assets
-
-> Permanently delete **“{name}”** (removed **{date}**) and its **{n} Recoverable assets**?
-
-#### 1 Recoverable asset
-
-> Permanently delete **“{name}”** (removed **{date}**) and its **1 Recoverable asset**?
-
-#### No Recoverable asset
-
-> Permanently delete **“{name}”** (removed **{date}**)? It has no Recoverable assets.
+- Permanently delete **“{name}”** (removed **{date}**) and its **{n} Recoverable assets**?
+- Permanently delete **“{name}”** (removed **{date}**) and its **1 Recoverable asset**?
+- Permanently delete **“{name}”** (removed **{date}**)? It has no Recoverable assets.
 
 **Snackbar:** "Permanently deleted “{name}”" · "Permanently deleted “{name}” and 1 asset" · "Permanently deleted “{name}” and {n} assets"
 
@@ -1815,33 +1223,17 @@ An Admin opens it with "Purge now…" on the entry of the deletion in the Extern
 
 ### Restore External folder
 
-An Admin opens it with "Restore…" on the entry of the deletion in the External folder history, under "All". It opens in place of the History dialog.
+"Restore…" on the entry of the deletion in the External folder history, under "All". It opens in place of the History
+dialog. **Title:** Restore {name}. **Buttons:** Cancel · Restore.
 
-**Title:** Restore {name}
+- Several assets: "Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits
+  and Faces?"
+- 1 asset: "Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces?"
+- No assets: "Restore **{name}**, deleted on **{date}**?"
+- Paused by an Admin, added: "Scanning will stay paused. Select Resume to scan again."
 
-**Buttons:** Cancel · Restore
+**Refused, under Restore**, in red at the end of the body. Each sentence ends with a period:
 
-#### Several assets, not paused
-
-> Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits and Faces?
-
-#### 1 asset, not paused
-
-> Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces?
-
-#### No assets, not paused
-
-> Restore **{name}**, deleted on **{date}**?
-
-#### Paused by an Admin
-
-It adds:
-
-> Scanning will stay paused. Select Resume to scan again.
-
-#### Refused, under Restore
-
-The reason, in red at the end of the body. Each sentence ends with a period:
 - Another External folder or Watch folder holds the path: "{path error}. Change or remove the conflicting path, then retry Restore." `{path error}` is one of the **Path errors** that say what the path overlaps.
 - Another holds the name: "{name error}. Rename or delete the other one first, then restore this one." `{name error}` is, for example, "An External folder with this name already exists here" or "A folder with this name already exists here".
 - Both: "{path error}. {name error}. Resolve both conflicts, then retry Restore."
@@ -1873,11 +1265,9 @@ With **no assets**, the first sentence is "**{name}** has been restored."; with 
 
 ### External folder history
 
-An Admin opens it from an External folder's ⋯ menu or with History in its dialog, on that External folder's side. "External folder history" in the root folder's ⋯ menu opens it for the whole Library, with no toggle.
-
-**Title:** External folder history
-
-**Buttons:** Show more (under the list, when more entries follow)
+An Admin opens it from an External folder's ⋯ menu or with History in its dialog, on that External folder's side. "External
+folder history" in the root folder's ⋯ menu opens it for the whole Library, with no toggle. **Buttons:** Show more (under
+the list, when more entries follow).
 
 #### Its top
 
@@ -2061,8 +1451,8 @@ is expected after a Server restore." and the button "Use files on this server…
   the Library’s files", with an "Open".
 - Where the Object store fails: "The files can’t be used yet: {cause}."
 
-**A Preview that is still to be made after a Server restore**, edited or not, to screen readers: "The Preview is not ready
-yet". The cell shows an hourglass over the image's grey tile.
+**A Preview still to be made after a Server restore**, edited or not, to screen readers: "The Preview is not ready yet". The
+cell shows an hourglass over the image's grey tile.
 
 **Empty results**, over the grid:
 - Browse: "No assets here"
@@ -2394,11 +1784,12 @@ the **Results**.
   was cancelled.", " The upload was stopped.". A warning where not every file was sent.
 
 **Errors, in the snackbar:**
+
 - "Could not start the upload: {error}". Among the `{error}`s: "The destination folder is in the Trash" · "This External
-  folder is read-only and can’t be changed or moved." · "Use no more than 255 characters" · "The
-  library is busy: nothing was saved. Try again in a moment" · "This Library’s files can’t be reached right now."
-- "The upload was stopped: {error}". Among the `{error}`s: "This import has already ended." · "The
-  library is busy: nothing was saved. Try again in a moment" · "This Library’s files can’t be reached right now."
+  folder is read-only and can’t be changed or moved." · "Use no more than 255 characters" · "This Library’s files can’t be
+  reached right now."
+- "The upload was stopped: {error}". Among the `{error}`s: "This import has already ended." · "This Library’s files can’t
+  be reached right now."
 - "Import status will show In progress until the server restarts."
 
 ### Import history
@@ -2487,7 +1878,7 @@ To others:
 **Snackbars:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "{name} will retry failed files on its next scan."
 All show as information except "{name} paused" and "{name} resumed", which are successes. On Scan now from a card shown
 before a change, a warning: "The Watch folder is paused" · "The destination folder is in the Trash". While the Library’s
-files cannot be reached, an error: "This Library’s files can’t be reached right now."
+files cannot be reached, the **Files out of reach** sentence, an error.
 
 ## 9. Sign-in, accounts and settings
 
@@ -2499,8 +1890,8 @@ files cannot be reached, an error: "This Library’s files can’t be reached ri
 
 While the server’s database is behind, and until the app is ready, every address shows this page.
 
-`{x}` is a step's number, `{title}` its title, and `{duration}` a length of time, such as "41 s", "1 min 20 s",
-"12 min" or "1 h 5 min".
+`{x}` is a step's number, `{title}` its title, and `{duration}` a length of time, such as "41 s", "1 min 20 s", "12 min" or
+"1 h 5 min".
 
 #### Waiting for an Admin
 
@@ -2850,28 +2241,28 @@ and is left out where it says nothing.
 
 - A lock's title and accessible label: "Fixed shortcut"
 - The Reset tooltip for a customized shortcut: "Reset to {keys}". Its snackbar is "Shortcut reset to {keys}." If another
-  shortcut already uses the default or its second keys, Reset opens Change shortcut. If the conflict happens after
-  the list loads, the snackbar says "“{shortcut label}” already uses {keys} in {screen}."
+  shortcut already uses the default or its second keys, Reset opens Change shortcut. If the conflict happens after the list
+  loads, the snackbar says "“{shortcut label}” already uses {keys} in {screen}."
 - Above the table for focused controls: "Fixed shortcuts for the controls below."
-- The table lists Home, End, and Enter for "Explorer, Detail, or Edit divider".
-- In that table, the Move to folder filter box: "First match / Most recent destination". The video player's P key:
-  "Toggles picture-in-picture and may toggle Face highlights". The video player's ? key: "Opens the player's own list of
-  shortcuts, where ← →, F, M, and C do not apply". The map's `+` or `=` / `-`: "Zooms in / out by one level, or three
-  with Shift. Shift++ zooms by three levels."
+- The table for focused controls lists Home, End and Enter for "Explorer, Detail, or Edit divider". The Move to folder
+  filter box: "First match / Most recent destination". The video player's P key: "Toggles picture-in-picture and may toggle
+  Face highlights"; its ? key: "Opens the player's own list of shortcuts, where ← →, F, M, and C do not apply". The map's
+  `+` or `=` / `-`: "Zooms in / out by one level, or three with Shift. Shift++ zooms by three levels."
 
-**Shortcut descriptions**, grouped by screen. Where a description has several sentences, the list shows the first
-sentence as the label. For a customizable shortcut, Change shortcut shows the full description.
+**Shortcut descriptions** by screen, as far as they read as sentences. All are in `Shortcuts.rows`
+([Shortcuts.scala](../../altitude/src/altitude/core/models/Shortcuts.scala)), the focused controls' in `onControl`
+([shortcut_list.scala.html](../../altitude/views/htmx/shortcut_list.scala.html)). The list shows a description's first
+sentence as the label; Change shortcut shows all of it.
 
 - Everywhere: "Dismisses the active menu, dialog, or panel"
 - Results grid: "Select all. Press again to include excluded assets." · "Undoes the last change while its message shows" ·
   "Toggles asset selection" · "Includes or excludes an asset after Select all" · "Selects assets inside the box" ·
   "Excludes boxed assets from Select all" · "Cancels box selection"
-- Asset detail: "Shows or hides the members of a stack" · "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
-  "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."
-- Edit panel: "Saves edits when no button or link has focus" ·
-  "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."
+- Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." · "Exits fullscreen, clears the
+  selected face, or closes Asset detail, one step per press."
+- Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
+  closes the Crop tool, one step per press."
 - Crop tool: "Switches crop orientation"
-- Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" ·
-  "Keeps selected frames and recycles the rest" · "Stacks all frames under the focused one" · "Recycles the focused Bundle and preserves marked frames" ·
-  "Zooms the Loupe in" · "Zooms the Loupe out" ·
-  "Moves focus in the Sequence rail"
+- Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps
+  selected frames and recycles the rest" · "Stacks all frames under the focused one" · "Recycles the focused Bundle and
+  preserves marked frames" · "Zooms the Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"

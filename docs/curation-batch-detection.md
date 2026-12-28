@@ -1,22 +1,22 @@
 # Curation and Describe search research
 
-The measurements behind the defaults for Sequence matching, Eyes closed and Describe search. Read the one behind a default
-before you change it. The scripts are not kept. What the code does with the values is in
-[sequences.md](sequences.md#matching-frames-into-sequences) and [search.md](search.md#describe-search).
+The measurements behind the defaults for Sequence matching, Eyes closed and Describe search. Read the one behind a
+default before you change it. The scripts are not kept. Behavior:
+[sequences.md](sequences.md#matching-frames-into-sequences), [search.md](search.md#describe-search).
 
 ## Working thresholds (to calibrate on real files)
 
 | Signal | Setting | Default | Basis |
 |---|---|---|---|
 | Capture gap | `sequence.max_gap_ms` | 60 s | no measurement recorded |
-| pHash Hamming | `sequence.max_hash_distance` | 10 bits, only where an embedding is missing | no measurement recorded |
+| pHash Hamming | `sequence.max_hash_distance` | 10 bits, only where the frames share no Scene model's embedding | no measurement recorded |
 | DINOv2 cosine | `sequence.dinov2.min_similarity` | 0.80 | held fixed in the experiment below |
 | SigLIP 2 cosine | `sequence.siglip2.min_similarity` | 0.90 | the experiment below |
 
-Measured on **INRIA Holidays** (Jégou, Douze and Schmid, ECCV 2008): 1,491 personal holiday photos in 500 groups, a group
-being the photos of one scene or object, each embedded as an import embeds it. All 1,110,795 pairs are scored, of which
-the 2,072 pairs of one group are the positives. The baseline is the rule with the model that SigLIP 2 replaced, the CLIP
-ViT-B/16 image tower at its threshold of 0.90:
+Measured on **INRIA Holidays** (Jégou, Douze and Schmid, ECCV 2008): 1,491 personal holiday photos in 500 groups, a
+group being the photos of one scene or object, each embedded as an import embeds it. All 1,110,795 pairs are scored; the
+2,072 pairs of one group are the positives. The baseline uses the model that SigLIP 2 replaced, the CLIP ViT-B/16 image
+tower, at 0.90.
 
 | Rule | Precision | Recall | F1 |
 |---|---|---|---|
@@ -30,14 +30,15 @@ ViT-B/16 image tower at its threshold of 0.90:
 | `dinov2 ≥ 0.80 OR siglip2 ≥ 0.93` | 0.755 | 0.638 | 0.692 |
 | `dinov2 ≥ 0.80 OR siglip2 ≥ 0.94` | 0.792 | 0.599 | 0.682 |
 
-- The default keeps the baseline's recall at a better precision. F1 peaks at 0.92, where recall drops to 0.676.
-- Bursts can differ. A Holidays group can hold many viewpoints of a scene, and the experiment scores all pairs, while
-  dated candidates share an owner, a camera model and a capture window. On the 11,408 pairs of nearby group numbers
-  alone, precision, recall and F1 are 0.80 / 0.74 / 0.77 for the baseline and 0.83 / 0.75 / 0.79 for the default.
-- Both thresholds still need calibration on real bursts.
-- The models disagree on crops. On the fixtures of `SceneEmbedderTests`, DINOv2 rates a tight crop of a portrait closer to
-  the original than another portrait, while SigLIP 2 scores the other portrait 0.69 and the crop 0.68. So the test
-  asserts that ordering for DINOv2 alone.
+- The default is 0.90, not the F1 peak at 0.92: it keeps the baseline's recall at a better precision, while 0.92 drops
+  recall to 0.676.
+- On the 11,408 pairs of nearby group numbers alone, precision, recall and F1 are 0.80 / 0.74 / 0.77 for the baseline
+  and 0.83 / 0.75 / 0.79 for the default.
+- **Both thresholds still need calibration on real bursts.** A Holidays group can hold many viewpoints of a scene, and
+  all pairs are scored, while dated candidates share an owner, a camera model and a capture window.
+- On the portraits that `SceneEmbedderTests` used earlier, DINOv2 rated the middle third of one closer to it than
+  another portrait, while SigLIP 2 scored the other portrait 0.69 and the crop 0.68. The test's current photos show no
+  such difference between the models.
 
 ## Eye openness
 
@@ -54,22 +55,23 @@ measure and 120 at random. So the figures are rough.
 
 - **Lowered eyes are not told from shut ones**, by the lid gap or by MediaPipe's blink and look-down blendshapes.
 - **Laughing squints are the false alarms.** A third of them are under the default limit.
-- **Alternatives tried.** The blink blendshape is no better: it and the lid gap each rank a face with no visible iris above
-  an open one 98 to 99% of the time, and its net does not load in OpenCV 4.9. OpenVINO's `open-closed-eye-0001`
+- **Keep the second mesh pass.** On the region of YuNet's box alone the lid gap finds 83% of shut eyes at 0.16.
+- **Alternatives tried.** The blink blendshape is no better: it and the lid gap each rank a face with no visible iris
+  above an open one 98 to 99% of the time, and its net does not load in OpenCV 4.9. OpenVINO's `open-closed-eye-0001`
   classifier manages 86% and calls open eyes closed with full confidence.
-- **The second mesh pass matters.** On the region of YuNet's box alone the lid gap finds 83% of shut eyes at 0.16.
 - **A face YuNet misses has no reading.** It found none in 9 of 30 stock photos of closed eyes: people lying down,
   tilted heads and extreme close-ups.
-- The comparison within a Person was not measured, as the photos carried no identities.
+- Not measured: the comparison within a Person, as the photos carried no identities.
+- A score that ranks frames must not average across faces, or it hides a single poor face in a group shot.
 
 ## A description's match probability
 
-`search.describe.min_probability` defaults to 0.00009. The rule: the probability that 90% of true image and description
-pairs reach, rounded down to one significant figure. The model gives a pair the probability `sigmoid(cosine · t + b)`
+`search.describe.min_probability` defaults to 0.00009: the probability that 90% of true image and description pairs
+reach, rounded down to one significant figure. The model gives a pair the probability `sigmoid(cosine · t + b)`
 (`SceneModel.SIGLIP2_LOGIT_SCALE`, `SIGLIP2_LOGIT_BIAS`).
 
 Measured on **COCO 2017 val** (Lin et al., ECCV 2014): 5,000 everyday photos with 25,014 captions, images and texts
-embedded as the application embeds them. A caption is a sentence, where a description is short, so each is cut to its noun
+embedded as the application embeds them. A description is shorter than a caption, so each caption is cut to its noun
 phrase by spaCy's `en_core_web_sm` parse, without verbal clauses ("a man in a red shirt riding a wave" gives "a man in a
 red shirt"). A true pair is an image and a phrase of one of its captions (21,838 different ones). A mismatched pair is a
 phrase and any image it was not cut from (67.5 million).
@@ -94,27 +96,28 @@ The same rule over other texts for the same images, since what a user writes lie
 | Their noun phrases (median 4 words) | 21,838 | 0.024 | 0.0000928 | 0.00009 | 2.80% |
 | The head noun's bare chunk, without the prepositional phrases (median 2 words: "a man") | 19,649 | 0.0042 | 0.0000327 | 0.00003 | 7.74% |
 
-- **The probability is no likelihood to read at face value.** The model was trained against whole captions, and the
-  shorter the text, the lower a true pair scores. So the default is this low on purpose.
-- A phrase finds about one photo in fifty, so with a result limit of 1,000 it is the limit that ends most searches of a
-  library past some fifty thousand photos. The best matches come first either way.
+- **The default is this low on purpose. Do not read the probability as a likelihood.** The model was trained against
+  whole captions, and the shorter the text, the lower a true pair scores.
+- A phrase finds about one photo in fifty, so in a Library of more than about 50 × `search.describe.max_results` photos,
+  that limit, not the threshold, ends most searches.
 - The share of mismatched pairs admitted is a ceiling on the false matches: a photo that no caption described as "a man"
-  can still show one. A library of other subjects than COCO's everyday scenes can sit elsewhere on the scale.
-- **The application's path matches the reference.** On the first 1,000 images, its embeddings and those of the checkpoint's
-  processor and PyTorch model retrieve a caption's own image alike, 72.9% against 72.8%. The image embeddings are at a
-  median cosine of 0.993 to the reference's, the difference being the resize.
-- **Lowercasing the text is worth three points there**: the reference with the captions as written retrieves 69.6%.
+  can still show one. A Library of other subjects than COCO's everyday scenes can sit elsewhere on the scale.
+- **The application's path matches the reference.** On the first 1,000 images, its embeddings and those of the
+  checkpoint's processor and PyTorch model retrieve a caption's own image alike, 72.9% against 72.8%. The image
+  embeddings are at a median cosine of 0.993 to the reference's, the difference being the resize.
+- **Keep lowercasing the text.** It is worth three points there: the reference with the captions as written retrieves
+  69.6%.
 
 ## A description's weaker matches
 
-`search.describe.weaker_match_ratio` defaults to 0.75. The rule: the lowest fraction of the best match's cosine, to 0.05,
-at which nine in ten of the photos above the line show what the description names. It is a fraction and not a second
-probability, since a cosine at which the good matches of a sentence end is above every match of a two-word one. Nothing
-is hidden under the line, so a right photo under it costs a scroll, and a wrong one above it defeats its purpose.
+`search.describe.weaker_match_ratio` defaults to 0.75: the lowest fraction of the best match's cosine, to 0.05, at which
+nine in ten of the photos above the line show what the description names. Keep it a fraction, not a second probability:
+a cosine at which the good matches of a sentence end is above every match of a two-word one.
 
 Measured on COCO 2017 val again. The descriptions are the names of COCO's 80 object categories ("dog", "traffic light").
-The results are the photos within the default match threshold, the nearest 1,000 at most, and a photo is right when COCO
-annotates the category in it, at any size. Each figure is the mean over the 80 categories:
+The results are the photos within the default match threshold, the nearest 1,000 at most (the default result limit
+then), and a photo is right when COCO annotates the category in it, at any size. Each figure is the mean over the 80
+categories:
 
 | Ratio | Photos above the line, median | Right, of those above | Right results kept above | Wrong results let above | Kept less let (Youden's J) |
 |---|---|---|---|---|---|
@@ -127,22 +130,13 @@ annotates the category in it, at any size. Each figure is the mean over the 80 c
 | 0.80 | 34 | 94.4% | 40.0% | 2.1% | 0.379 |
 | 0.90 | 10 | 97.7% | 17.4% | 0.3% | 0.171 |
 
-- The default leaves half the right results under the header. The line that separates right from wrong best is 0.65, for an
-  Admin who would rather have fewer right photos under the header than fewer wrong ones above it.
-- With an article before the name ("a dog") the figures move little: 92.4% right above the line at 0.75, 89.8% at 0.70, and
-  the best separation at 0.65 again.
-- For a caption as written, its own photo is above the line at 0.75 for 91.3% of 5,000 captions, with a median of 8 photos
-  above the line.
-- The figures say nothing of a description that tells two alike subjects apart ("woman holding a baby" against a man
-  holding one), which the cosine ranks close together.
-
-## Not tried yet
-
-- **Sequence matching**: camera burst tags, focal length, filename sequence, Person overlap for borderline pairs, and
-  keypoint matching with geometric verification for crops, on borderline pairs alone to bound the cost of an import.
-- **Similar-image search**: image queries against the SigLIP 2 ranking of Describe search, and whether a DINOv2 index
-  does better on reframed photos.
-- **Image quality**: Tenengrad sharpness, noise and motion-blur estimates; BRISQUE, NIMA or a head trained on the stored
-  SigLIP 2 embeddings.
-- **Eyes closed**: a model that tells lowered eyes and laughing squints from shut ones.
-- **A score for ranking frames** must not average across faces, or it hides a single poor face in a group shot.
+- **0.65 separates right from wrong best, and is not the default on purpose.** Nothing under the line is hidden, so a
+  right photo there costs a scroll, while a wrong one above it defeats the line. The default leaves half the right
+  results under it. An Admin who would rather have fewer right photos under the line than fewer wrong ones above it can
+  set 0.65.
+- With an article before the name ("a dog") the figures move little: 92.4% right above the line at 0.75, 89.8% at 0.70,
+  and the best separation at 0.65 again.
+- For a caption as written, its own photo is above the line at 0.75 for 91.3% of 5,000 captions, with a median of 8
+  photos above the line.
+- Not measured: descriptions that tell two alike subjects apart ("woman holding a baby" against a man holding one),
+  which the cosine ranks close together.

@@ -1,262 +1,174 @@
 # Testing patterns
 
-The rules for a Scala test, and the helpers and traps that are easy to miss. [README-TESTING.md](../README-TESTING.md)
-tells how to run the tests and how the bundles work, [altitude/AGENTS.md](../altitude/AGENTS.md) describes the comment
-that opens every test, and [scripts/test-js/README.md](../scripts/test-js/README.md) is the guide for JS tests.
-
-Unless a recipe says otherwise, the helpers belong to `IntegrationTestCore`, the fixtures to `TestContext`
-(`testContext` in a test), and the shared utilities to `IntegrationTestUtil`, in `altitude/test/src/altitude/test/`. A
-helper's Scaladoc tells what it does and takes. This guide tells which one to reach for.
+Rules for a Scala test. Running, tags and bundles (a new suite goes on its list in `core/suites/`, or it never runs):
+[README-TESTING.md](../README-TESTING.md). The comment that opens every test:
+[altitude/AGENTS.md](../altitude/AGENTS.md). JS tests: [scripts/test-js/README.md](../scripts/test-js/README.md).
 
 ## Do
 
-- **Make an integration test pass on both engines as it is.** Where they differ it asks `testApp.dataSourceType`. A test
-  that means something on one engine alone says so with `assume`, which marks it canceled on the other, not passed.
-- **Write a unit or SQLite test for Linux, macOS and Windows** (**Tests on every system**). Only the Native jars
+- **Integration tests run on SQLite and PostgreSQL unchanged.** Branch on `testApp.dataSourceType` where they differ. A
+  test for one engine alone uses `assume`, which marks it canceled on the other, not passed.
+- **Unit and SQLite tests must pass on Linux, macOS and Windows** (**Tests on every system**). Only the Native jars
   workflow runs all three.
-- **Share the bundle's database.** It keeps the rows of every test before yours. Make your own Library and accounts,
-  give a Library that you name a random suffix, and never assert on a count over the whole instance.
-- **Put back what outlives the test, in a `finally`**: a Setting, a Library override, a trigger, the file store, the
-  JVM's time zone or locale. The helpers below do it or answer the cleanup to call.
-- **See a concurrency test fail without the fix, on PostgreSQL** (`make test-focused-psql`), with a deadlock or a writer
-  that waited where it must not. SQLite has one write connection, so its writers never truly overlap and the bug can
-  pass there. A test that still passes without the fix proves nothing: rework its interleaving.
-- **Wait with `Eventually`, never with `Thread.sleep`, and give every wait an end** (`joined`, `holdUntil`). The test
-  database has no `lock_timeout`, so a thread stuck on a lock would hang the bundle. Only a check that a thing does not
-  happen sleeps, since nothing signals that: long enough for it to have happened, with a comment that says why.
-- **Tag `SkipCi` a test that seeds a library's worth of rows, runs a model many times over, binds tens of thousands of
-  IDs or waits out a long time limit.** Run it yourself after a change that it covers, since the workflow skips it.
-- **Use `insertAsset` for a fixture**, and the much slower `persistAsset` only where the test reads a file, a Preview or
-  a measurement that it does not set itself (**Creating assets**).
-- **Leave the Scene models off** unless the embeddings are the test's subject (**Scene models in tests**).
+- **An integration bundle's database keeps every earlier test's rows.** Use your own Library and accounts, give a
+  Library that you name a random suffix, and never assert on an instance-wide count.
+- **Restore in a `finally` whatever outlives the test**: a Setting (`withSetting`), a Library override
+  (`saveOverrides(Map(name -> None))`, or `deleteOverrides()` in `afterEach`), a trigger, the file store, the JVM's time
+  zone (`IntegrationTestUtil.withJvmTimeZone`) or locale (`withDefaultLocale`).
+- **See a concurrency test fail without the fix on PostgreSQL** (`make test-focused-psql`): a deadlock, or a writer that
+  waited where it must not. SQLite's one write connection can hide the bug. If the test passes without the fix, rework
+  the interleaving.
+- **Wait with `Eventually`, never `Thread.sleep`, and bound every wait** (`joined`, `holdUntil`): the test database has
+  no `lock_timeout`, so a stuck thread hangs the bundle. Only a check that something does not happen sleeps, long enough
+  for it to have happened, with a comment that says why.
+- **Tag `SkipCi`** a test that seeds a library's worth of rows, runs a model many times, binds tens of thousands of IDs
+  or waits out a long time limit. The jars workflow skips it, so run it yourself after a change that it covers.
+- **Use `insertAsset` for a fixture**: indexed and complete, with no file, Preview, faces, Image quality, hash or Scene
+  embedding. The much slower `persistAsset` (a random image through the whole import) is for a test that reads a file, a
+  Preview or a measurement that it does not set itself.
+- **Leave the Scene models off** unless embeddings are the subject (**Scene models in tests**).
 - **Put a read that only tests need into `TestContext`**, never into a service.
 - **Never name Garage's address or keys**: the Object store bundle also runs against other services, whose bucket keeps
-  what a test leaves. `OnObjectStore` gives a suite the Library, and empties it.
-- **Capture log lines with `LoggedLine`**, not with a logger set up by hand (**Logs**).
-- **Search for a helper before you write one**: `TestContext`, `IntegrationTestCore` and the traits. Keep a new one
-  private to its suite. Move it up only when a second suite needs it: to the feature's trait, or to
-  `IntegrationTestCore` or `TestContext` when a second feature does. Give it a Scaladoc then.
-- **Add to this guide only what earns a place** (**What earns a place here**). A new helper adds nothing here by
-  default.
+  what a test leaves. Mix in `OnObjectStore`, which gives each test a Library there and empties it.
+- **Capture log lines with `LoggedLine`** (`during`; `capturing` to wait on one; `tracedDuring` has TRACE too). A logger
+  set up by hand misses the loggers that `logback-test.xml` pins to a level.
+- **Search `TestContext`, `IntegrationTestCore` and the traits before you write a helper.** Keep a new one private to
+  its suite. When a second suite needs it, move it to the feature's trait; when a second feature does, to
+  `IntegrationTestCore` or `TestContext`. Give it a Scaladoc then.
 
-## Test Structure
+## Integration tests
 
-An integration test extends `IntegrationTestCore`, a controller test `ControllerTestCore`, and a unit test
-`AnyFunSuite with TestFocus`. A test of a start or a stop builds an instance of its own with
-`TestAltitudeApp.build(dbEngine)`.
+- Each starts with the context Library and account (a User with no grant, though the test's thread holds every
+  Permission), an instance not yet set up, an empty data directory, and the Settings as the test before left them.
+- Services act as the context account in the context Library, whatever the test made last. Switch with
+  `switchContextUser` and `switchContextRepo`.
+- A Library made with `persistRepository` grants nobody until `testContext.grant`.
+- To test a Permission rule, narrow the thread's Permissions around the call:
+  `RequestContext.permissions.withValue(Permissions.of(Permission.Recycle)) { ... }`.
+- For an operation on a whole search, `NarrowedSearch.run` (`WholeSearches`) checks what holds for any such operation.
 
-**An integration test starts from** one Library and one account, which are the context's, an instance that is not set up
-yet, an empty data directory, and the Settings as the test before left them. The account is a User with no grant, but
-the test's thread holds every Permission, as an Admin's request does.
-
-**Traits to mix in.** Their Scaladocs list the helpers:
-
-| Trait | For a suite about |
-|---|---|
-| `ServerDirectories` | directories on the server. `WatchedDirectories` and `ExternalDirectories` add the scans of Watch folders and External folders |
-| `WholeSearches` | an operation on a whole search (`LibrarySearchService.onMatching`): a `NarrowedSearch`, and its `run`, which checks what holds for any operation |
-| `SearchPlans` | the index that a statement reads |
-| `BurstFrames` | Sequences: frames that are alike |
-
-### Tests on every system
+## Tests on every system
 
 - Get a resource's path from `TestResources.importFile(relPath)`, never from its URL's `getPath`.
-- Compare paths as text joined with `/`, or as real paths: macOS' temp folder is under `/var`, which is a link.
+- Compare paths as text joined with `/`, or as real paths (macOS' temp folder is under the link `/var`).
 - Build an absolute path from the file system's root, never from a literal `/`.
 - Expect `System.lineSeparator` at the end of a log line.
-- Where the behavior cannot be proven without POSIX permissions or a directory that has a size, `assume` them before the
-  `try` whose `finally` undoes what the test set, since on Windows that `finally` would fail itself.
-- Root reads and writes whatever the permissions say. A test of a file that the server may not read asks
-  `unreadableFiles` or runs in `withPermissions` (`ServerDirectories`). One of a directory that it may not write checks
-  `Files.isWritable` after the change, since `withPermissions` cancels a test whose paths can still be read.
+- A test that needs POSIX permissions or a directory that has a size must `assume` them before the `try` whose `finally`
+  undoes the setup. Otherwise the `finally` itself fails on Windows.
+- Root ignores permissions. For a file the server may not read, use `unreadableFiles` or `withPermissions`
+  (`ServerDirectories`). For a directory it may not write, check `Files.isWritable` after the change, since
+  `withPermissions` cancels a test whose paths stay readable.
 - Call a helper that cancels (`IntegrationTestUtil.symbolicLink`, `secondPathOf`, `withPermissions`) before `intercept`
-  or `refusal`, never inside: they catch the cancel and report a failure.
+  or `refusal`, never inside: they turn the cancel into a failure.
 
 ## The database
 
-`query(sql, values*)` and `update(sql, values*)` run raw SQL on the connection of the current transaction, so they go
-inside `testApp.txManager.asReadOnly` or `withTransaction`.
+`query` and `update` run raw SQL on the current transaction's connection: call them inside
+`testApp.txManager.asReadOnly` or `withTransaction`.
 
 | To show | Use |
 |---|---|
-| That nothing of a Library changed | `testContext.rowsOf(library)` before and after: every row of every table that belongs to it |
-| Which index a statement reads | `planOf(statement)` or `lookupPlanOf(sql, values)` of `SearchPlans`, run in `atScale(seed)(read)`: over a test's handful of rows the planner's choice means nothing. Such a test is tagged `SkipCi` |
-| That an operation's statements do not grow with its assets, or that it reads no table | `StatementCall.during(f)`, inside the transaction that `f` runs in. `RequestContext.readQueryCount` counts the reads alone |
-| A list's order | `TestContext.NATURAL_NAMES`, names in the natural order |
+| Nothing of a Library changed | `testContext.rowsOf(library)` before and after |
+| Which index a statement reads | `planOf` or `lookupPlanOf` (`SearchPlans`) inside `atScale(seed)(read)`, since over a few rows the planner's choice means nothing. Tag it `SkipCi` |
+| Statements do not grow with the assets, or read no table | `StatementCall.during(f)`, inside the transaction that `f` runs in. `RequestContext.readQueryCount` counts reads only |
+| A list's order | `TestContext.NATURAL_NAMES` |
 
 ## Fixtures
 
-### Creating assets
+- Set a measured value that the test depends on (date, coordinates, Image quality, Sequence) with `TestContext`'s
+  `setAsset…` helpers.
+- Import a file under `altitude/test/resources/import/` with `IntegrationTestUtil.getImportAsset(relPath)`. Make other
+  media at test time, so that no binary is added to git:
+  - `IntegrationTestUtil.generateRandomImagBytesBgr(dimensions)`: a random PNG. Equal dimensions give equal byte sizes,
+    so vary them where size tells files apart.
+  - `TestVideos` (MP4 clips), `TestRawFiles` (every `RawFormat`), `BurstFrames.frame(n)` (near-duplicates with different
+    checksums and near hashes).
 
-`insertAsset()` stores an asset that is indexed and complete, with no file, Preview, faces, Image quality, hash or Scene
-embedding. `persistAsset()` imports a random image through the whole pipeline. A fixture is sorted from the start unless
-`isTriaged` is set. `makeAsset` builds one without storing it:
+## People and faces
 
-```scala
-val named = testContext.insertAsset(testContext.makeAsset(filename = "beach.jpg"))
-```
+`addTestFacesAndAssets` gives new assets random Faces. To control how alike Faces are, give `addTestFace` the embeddings
+`TestContext.unitVector(seed)` (about cosine distance 1 between seeds) and `between(a, b, parts)` (nearer `a` the more
+`parts`).
 
-A test that depends on a measured value (a date, coordinates, Image quality, a Sequence) sets it with one of
-`TestContext`'s `setAsset…` helpers. `insertAsset` leaves none, and `persistAsset` has whatever its random image gave.
+## Scene models in tests
 
-### People and faces
+- Fixture imports store no Scene embedding, so Sequence matching uses the perceptual hash.
+- Turn the real models on with `withSceneModels { ... }` or `withDescribeModel` for one test, and by overriding
+  `usesSceneModels` or `usesDescribeModel` for a suite.
+- A ranking or threshold test needs no model: `TestContext.atCosine(embedding, cosine, seed)` is a Scene embedding at
+  exactly that cosine to another.
 
-`addTestFacesAndAssets` gives new assets random Faces of persisted people. A test that needs control over how alike two
-Faces are gives `addTestFace` known embeddings: `TestContext.unitVector(seed)` is about a cosine distance of 1 from
-another seed's, and `TestContext.between(a, b, parts)` mixes two, nearer `a` the more `parts`.
+## Directories on the server
 
-### Scene models in tests
-
-Fixture imports store no Scene embedding, so Sequence matching uses the perceptual hash. `withSceneModels { ... }` turns
-the real models on for one test, and an override of `usesSceneModels` for a suite. `withDescribeModel` and
-`usesDescribeModel` do the same for the Describe model.
-
-A test of a ranking or a threshold needs no model. `TestContext.atCosine(embedding, cosine, seed)` is a Scene embedding
-at exactly `cosine` to another, which places an asset just inside or just outside.
-
-### Real images and synthesized ones
-
-The files under `altitude/test/resources/import/` are imported as they are, by
-`IntegrationTestUtil.getImportAsset("images/exif/gps-north-east.jpg")`. Make other media at test time, so that no binary
-is added to git:
-
-- `IntegrationTestUtil.generateRandomImagBytesBgr(dimensions)`: a random PNG. Two of one size in pixels have one size in
-  bytes, so a test in which files are told apart by size gives them different dimensions.
-- `TestVideos`: MP4 clips of stills.
-- `TestRawFiles`: raw files in every `RawFormat`, with the tags and JPEGs that a test needs.
-- `BurstFrames.frame(n)`: near-duplicates of one image, with different checksums and near hashes.
-
-### Directories on the server
-
-A suite over `ServerDirectories` gets fresh directories from `directory()`, and every test acts as an Admin.
-`contentsOf(dir)` before and after shows whether anything wrote to a directory. `aged(dir)` sets it all back an hour
-first, so that any write shows.
-
-- A scan reads a file only once it has rested, so it takes two scans to import one: `scanTwice`.
-- What cannot be had on every test machine, or not in time, has a stand-in: a directory that hangs (`hangingAt`), a
-  second path to one (`secondPathOf`), a volume of its own (`testContext.noteVolume`), the system's watch
-  (`StandInWatch`), time that passes (`letDaysPass`, `testContext.letExternalFilesRest`), External assets with no scan
-  (`testContext.importExternal`), a confirmed Purge now (`confirmedPurge`). A service that the test builds can also
-  override what the app gives it, such as `realPaths` or `listings`.
-- Give a file that a test deletes, or rewrites with another picture, some neighbours. Where more than half of an
-  External folder's files are lost so, their assets stay as they are and it goes on a Removal hold (**Files that moved,
-  changed or are gone**, `docs/external-folders.md`).
-- Leave waiting for the system's own watch to `TreeWatchTests`, whose subject that is.
-
-## Accounts and Permissions
-
-- More accounts and Libraries are made with `persistUser`, `persistAdmin` and `persistRepository`. A Library grants
-  nobody until `testContext.grant` does.
-- The services act as the context account in the context Library, whatever the test made last. Switch them with
-  `switchContextUser` and `switchContextRepo`.
-- A test of a rule that reads Permissions narrows them around the call, since the test's thread holds every one:
-  `RequestContext.permissions.withValue(Permissions.of(Permission.Recycle)) { ... }`.
+- `ServerDirectories` (and `WatchedDirectories`, `ExternalDirectories`, which add scans) gives fresh directories from
+  `directory()`, and every test acts as an Admin.
+- To show that nothing wrote to a directory, compare `contentsOf(dir)`; call `aged(dir)` first, so that any write shows.
+- A scan reads a file only once it has rested: `scanTwice` imports one.
+- Stand-ins for what a test machine cannot do, or not in time: `hangingAt`, `secondPathOf`, `testContext.noteVolume`,
+  `letDaysPass`, `testContext.letExternalFilesRest`, `testContext.importExternal` (External assets with no scan),
+  `confirmedPurge`, and `StandInWatch` for the system's watch (only `TreeWatchTests` waits on the real one). A service
+  that the test builds can override `realPaths` or `listings`.
+- Give a file that you delete, or rewrite with another picture, some neighbors: with more than half of an External
+  folder's files lost, it goes on a Removal hold (**Files that moved, changed or are gone**,
+  `docs/external-folders.md`).
 
 ## Controller tests
 
-A controller test starts from an emptied database with the Settings seeded, an instance that is set up, and no Library
-or account. It builds its fixtures through its own instance, never over HTTP, logs in with `login()`, and makes its
-requests to the server that `withServer(App) { host => ... }` starts, with `cookies = testContext.cookies`.
-`FolderControllerTests` is a short example to copy.
-
-- The fixtures act with every Permission, the requests with those of the account that is logged in. `login()` grants a
-  User every Permission in the first Library when it has no grant there. A test that wants fewer grants them first, or
-  uses `loginAs(accountType, permissions)`, which makes the account and its Library.
-- The server has an instance of its own, `App.altitude`, with its own snapshot of the Settings and its own
-  `serverFileStores`. A save through `testApp.settings` does not reach it: use `App.altitude.settings.save` or
-  `saveOverrides`. Nothing needs putting back.
-- A request expected to fail passes `check = false`, or `requests` throws on a status of 400 and up. A redirect is
-  checked with `maxRedirects = 0`.
-- `Markup` reads rendered HTML: the text a reader sees (`plain`), the hidden fields, a select's options.
-
-## Settings in a test
-
-`withSetting(name, value) { ... }` saves the default back afterwards. A Library override outlives the test too: revert it
-with `saveOverrides(Map(name -> None))`, or call `deleteOverrides()` from `afterEach`. A unit test builds its Settings
-with `TestSettings`. `IntegrationTestUtil.withJvmTimeZone` and `withDefaultLocale` change the JVM's default zone and
-locale for a block.
+- Each starts with an emptied database, seeded Settings, the instance set up, and no Library or account. Build fixtures
+  through the test's instance, never over HTTP. Then `login()`, and send requests to the server that
+  `withServer(App) { host => ... }` starts, with `cookies = testContext.cookies`.
+- Fixtures act with every Permission, requests with those of the login. `login()` gives a User with no grant in the
+  first Library every Permission there. For fewer, grant them first, or use `loginAs(accountType, permissions)`, which
+  makes its own account and Library.
+- The server is its own instance, `App.altitude`, with its own Settings snapshot and `serverFileStores`. A save through
+  `testApp.settings` does not reach it: use `App.altitude.settings.save` or `saveOverrides`. These need no restoring.
 
 ## Concurrency
 
-### Two writers at once
-
-`contend(first, second)` runs each on a thread of its own, in its own transaction, and holds `first`'s transaction open
-until `second` waits on it. The test then checks what both left. A second that also writes files opens its transactions
-itself: `contendOutside(first)(second)`.
-
-A thread inherits neither the request's context nor the transaction (**Thread handoffs**, `docs/concurrency.md`).
-`onAnotherThread(f)` starts one that acts as the test's account, in its Library, with its Permissions, and a test that
-starts a thread itself wraps the work in `underThisContext(f)`. `onAnotherThread` answers the thread and what `f` threw,
-which the test rethrows after the join, or the failure is lost:
-
-```scala
-val (thread, failure) = onAnotherThread(testApp.service.library.recycleAssets(Set(asset.persistedId)))
-joined(thread)
-failure.get.foreach(throw _)
-```
-
-A transaction that a test holds open waits with `holdUntil(release)`, which fails the holder when the release never
-comes: one that let go by itself would commit, and the test would pass without the interleaving it names.
+- `contend(first, second)` runs each on its own thread and transaction, and holds `first` open until `second` waits on
+  it. Use `contendOutside(first)(second)` when `second` must open its own transactions, as when it also writes files.
+- A new thread has no request context or transaction (**Thread handoffs**, `docs/concurrency.md`). Use
+  `onAnotherThread(f)` and rethrow the failure it returns after `joined`, or it is lost. A thread you start yourself
+  runs `underThisContext(f)`.
 
 ### Lock-order tests
 
-A deadlock needs three writers, or a writer stopped in the middle of a statement, which `contend` cannot set up. These
-helpers are PostgreSQL's, so each test `assume`s it. The test belongs to the suite of the service that locks, and its
-order is in **Lock order** (`docs/concurrency.md`).
+`contend` cannot set up a deadlock, which needs three writers, or one stopped mid-statement. The helpers below are
+PostgreSQL's, so `assume` it. The test goes in the suite of the service that locks; the order is **Lock order**
+(`docs/concurrency.md`).
 
 | To set up | Use |
 |---|---|
-| Several writers that wait in turn on one holder | `whileHolding(first)(writers*)` |
-| The same, where the holder is met by work on threads that the test does not start (a scan, a pipeline stage) | `workWhileHolding(first)(work)(meanwhile*)` |
-| Any other wait on a holder | `backendsWaitingOn(holderPid)`, with the holder's `backendPid()`. Never count all the waiting backends: another test's leftovers can be among them |
+| Writers that wait in turn on one holder | `whileHolding(first)(writers*)`. Each must wait on a lock before the next starts. The first always waits; wrap a later one that the fix lets through in `ends(…)`: it must end before the holder lets go |
+| The same, with work on threads the test does not start (a scan, a pipeline stage) | `workWhileHolding(first)(work)(meanwhile*)` |
+| Any other wait | `backendsWaitingOn(holderPid)`, with the holder's `backendPid()`. Never count all waiting backends: other tests' leftovers can be among them |
 | A multi-row insert stopped between two rows | `pausingInserts` |
-| Two rows of `asset` that two scans meet in opposite orders | `assetsOutOfIdOrder` |
-| Operations on a whole search that wait for the tree's turn | `whileTheTreeIsHeld` of `WholeSearches` |
+| Two `asset` rows that two scans meet in opposite orders | `assetsOutOfIdOrder` |
+| Whole-search operations waiting for the tree's turn | `whileTheTreeIsHeld` (`WholeSearches`) |
 
-```scala
-whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedId): Unit)(
-  () => testApp.service.purge.deletePurgedAsset(asset.persistedId),
-  ends(testApp.service.person.merge(dest = d, source = s): Unit)
-)
-```
-
-- Every writer of `whileHolding` must wait on a lock before the next one starts, or the test fails, so the interleaving
-  is the one that its comment names. Wrap a writer that the fix lets through in `ends(…)`: it must end before the
-  holder lets go, where without the fix it would wait. The first writer always waits.
-- To show the deadlock of a row written twice (**A transaction writes a row once**, `docs/concurrency.md`), hold a row
-  that the transaction waits for between its two writes, and have a writer of a row that the first one's keys name wait
-  behind it.
+To show the deadlock of a row written twice (**A transaction writes a row once**, `docs/concurrency.md`), hold a row
+that the transaction waits for between its two writes. Have a writer of a row that the first one's keys name wait behind
+it.
 
 ## Making things fail
 
 | To have | Use |
 |---|---|
-| A row whose `DELETE`, `UPDATE` or `INSERT` the database rejects | `refuse(event, table, rowId)`, which answers the cleanup that lifts it. Use one at a time, as its trigger has one name. On PostgreSQL it can fail the first statement alone, as a deadlock's victim does (`sqlState`, `once`), so that a transaction run again gets through |
-| A file store that fails | `breakFileStore(repository)`, and `restoreFileStore(repository)` to put it back |
-| An Object store that is out | `fileStores`, a `SwitchableFileStores`, or a controller test's `serverFileStores` |
-| A stored file that cannot be deleted | `testContext.whileUndeletable(files*)`, which works on every system and for root |
-| An outside HTTP service | A local stub, as tests rarely mock. `NominatimStub` is the geocoder's. Stop it in a `finally` |
-| A crash, an exit, or a start under other environment variables | `ChildJvm.run(mainClass, arguments, environment)`, a second JVM. Give a start that may succeed a data folder of its own (`ChildJvm.prodOver`) |
-
-## Logs
-
-The tests log nothing of the application's. `LoggedLine.during(f)` runs `f` and answers the lines written meanwhile, on
-any thread. `LoggedLine.capturing` reads them as they come, for a test that waits on one. Both capture DEBUG and above,
-also from the loggers that `logback-test.xml` pins to a level of their own, which a logger set up by hand misses.
-`LoggedLine.tracedDuring` has the TRACE lines too, as for a check that no line holds a password hash.
+| A `DELETE`, `UPDATE` or `INSERT` of a row rejected | `refuse(event, table, rowId)`, which returns the cleanup. One at a time: its trigger has one name. On PostgreSQL, `sqlState` and `once` fail only the first statement, as a deadlock's victim, so a rerun transaction passes |
+| A file store that fails | `breakFileStore(repository)`, then `restoreFileStore(repository)` |
+| An Object store outage | `fileStores`, or `serverFileStores` in a controller test |
+| A stored file that cannot be deleted | `testContext.whileUndeletable(files*)`: works on every system and as root |
+| An outside HTTP service | A local stub, stopped in a `finally`. The geocoder's is `NominatimStub` |
+| A crash, an exit, or other environment variables | `ChildJvm.run(mainClass, arguments, environment)`. A start that may succeed gets its own data folder (`ChildJvm.prodOver`) |
 
 ## What earns a place here
 
-A helper's Scaladoc tells what it does, what it takes and why. This guide gets an entry only when all three hold:
+Add an entry only when all three hold:
 
-1. The neighbouring tests and the Scaladoc do not show it: an author would miss the helper, or use it wrongly.
+1. The neighbouring tests and the helper's Scaladoc do not show it.
 2. Getting it wrong costs: a test that passes falsely, hangs, flakes, runs slow or fails on another system.
-3. Suites of more than one feature need it. What one feature's suites need goes in its trait's Scaladoc or in the
-   feature's guide.
+3. Suites of more than one feature need it. Otherwise it goes in the trait's Scaladoc or the feature's guide.
 
-Never add how ScalaTest, Node's runner or another library works, a helper's parameters, a row for each helper of a
-family, or a code sample of what a signature or a named test shows. An entry is one line by default: when to reach for
-the helper, and its name. Delete an entry in the change that removes its helper or its trap.
-
-When this guide or `scripts/test-js/README.md` is over its size limit, cut an entry that fails the test before you add
-one.
+Keep it to one line: when to reach for the helper, and its name. No library behavior, parameters, row per helper of a
+family, or code sample. Delete it with its helper or trap. Over the size limit, here or in `scripts/test-js/README.md`,
+cut an entry that fails this test before you add one.

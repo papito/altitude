@@ -1,255 +1,182 @@
 # Asset detail: stepping, the Detail panel and the Edit panel
 
-How Asset detail loads and steps through assets, what its two docked panels own, and how an Edit is held and saved. Paths
-that start with `js/` are under `altitude/static/`, templates under `altitude/views/`. The Edit's format, math and
-renderers are in [image-edits.md](../image-edits.md), and the dialog hosts are **Modals** (`docs/ui/dialogs.md`).
+Paths that start with `js/` are under `altitude/static/`, templates under `altitude/views/`.
 
 ## Do
 
 - **Save an Edit by Done alone.** A control shows and holds its change through the coordinator, `js/edit/edit-panel.js`,
   and nothing else sends one to the server (**The Edit session**).
-- **Ask `detailLeave.beforeLeave()` before anything takes the asset away**, and a panel's own `beforeLeave()` before that
-  panel closes. Stay where it answers false: something may not be saved (**The warning**).
-- **Check after every `await` that the work is still wanted** before touching Asset detail. A step, a close or a later
-  drawing may have overtaken it. A load asks its `isCurrent` (its token and its open), the stage its presentation token,
-  and an Edit's state `isNewerEditState`.
-- **Never size or place anything by the asset's stored `width` and `height`.** They are the file header's, before the EXIF
-  orientation, and only a last resort. Take the shown element's natural size, or the `uprightWidth` and `uprightHeight`
-  that the server sends with an Edit.
-- **Step by the grid's cells**, and keep no list of the results beside it. Remember the cell rather than the asset: a
-  Location grouping holds an asset in several, and stepping stays in the group the user was in.
-- **Leave the grid alone while the asset that a correction or a change of its Stack touched is on show**, since stepping
-  starts from its cell (**The grid after a correction**).
-- **Take two presses for what cannot be undone** (Remove, a merge), and disarm the first on any change of what the second
-  would act on.
-- **Send the Person that the row showed** with a correction of a whole Person. The Face may have moved since, and the
-  server checks it.
-- **Add a field of the asset to both of its answers.** Opening reads the fragment's `data-app-image-detail-*`
-  (`js/fragments/image-detail.js`), a step the JSON of the same route (`loadAssetDetail`). Both hand it to `showMedia`.
-- **Push no history entry through htmx.** `js/search-results/detail-url.js` cancels every restore of htmx's, so Back would
-  change the URL and nothing else.
-- **Put a popover of Asset detail inside `#imageDetailModalContainer`.** The top layer stacks in order of entry, so one
-  outside it that was open before fullscreen lies under the host until it is shown again, as `raiseSnackbar` does.
-- **Add a key to the registry** (`SHORTCUTS.md`), then to `js/global.js`, as an event that `js/listeners/search.js` or
-  `js/listeners/edit.js` hands on, and to the key legend, Asset detail's or the Edit panel's. Escape is left out of both
-  legends on purpose, since what it does depends on what is open. An Edit control that takes the arrows or Space itself
-  joins `isInEditTools`.
+- **Ask `detailLeave.beforeLeave()` before anything takes the asset away**, and a panel's own `beforeLeave()` before
+  that panel closes. Stay where it answers false (**The warning**).
+- **After every `await`, check that the work is still wanted**: a step, a close or a later drawing may have overtaken
+  it. A load asks its `isCurrent`, the stage its presentation token, an Edit's state `isNewerEditState`.
+- **Never size or place anything by the asset's stored `width` and `height`**, which are read before the EXIF
+  orientation. Take the shown element's natural size, or the Edit's `uprightWidth` and `uprightHeight`. The stored size
+  is a last resort.
+- **Step by the grid's cells**, and keep no list of the results beside it. Remember the cell, not the asset: a Location
+  grouping holds an asset in several, and stepping stays in the user's group.
+- **Leave the grid alone while the asset that a correction or a Stack change touched is on show**, since stepping starts
+  from its cell (**The grid after a correction**).
+- **Take two presses for what cannot be undone** (Remove face, a merge), and disarm the first on any change of what the
+  second would act on.
+- **Add a field of the asset to both answers of the asset-detail route.** Opening reads the fragment's
+  `data-app-image-detail-*` (`js/fragments/image-detail.js`), a step reads the JSON (`loadAssetDetail`). Both hand it to
+  `showMedia`.
+- **Push no history entry through htmx.** `js/search-results/detail-url.js` cancels every restore of htmx's, so Back
+  would change the URL and nothing else.
+- **Fullscreen the whole host** (`js/search-results/detail-fullscreen.js`), and put a popover of Asset detail inside
+  `#imageDetailModalContainer`. An outside popover opened before fullscreen lies under the host until it is shown again,
+  as `raiseSnackbar` does.
+- **Add a key** to `altitude/src/altitude/core/models/Shortcuts.scala` and `js/common/shortcuts.js`. Handle it in
+  `js/global.js` as an event that `js/listeners/search.js` or `edit.js` hands on, and add it to the key legend of Asset
+  detail or the Edit panel. Both legends omit Escape on purpose.
+- **Escape does one thing per press**, in the order of its branch in `js/global.js`. An Edit control outside the areas
+  in `isInEditTools` that takes the arrows or Space itself joins them.
 
 ## Detail navigation
 
-`js/search-results/detail-navigator.js` steps and loads the media. A step clears the Detail panel before it reads the
-asset's JSON, and has the panel and the URL follow only once that succeeds. So a failed step makes one error, and the URL
-never names an asset that could not be read.
+`js/search-results/detail-navigator.js` steps and loads the media.
 
-The toolbar survives steps and later opens. Bind its controls in a module's `start`, and those inside the swapped fragment
-in its `attach`.
-
-Asset detail opened from no cell (a map pin, an asset's URL) can step only within a Stack. A search that swaps the grid
-under the open detail disconnects its cell: ask `currentCellEl()`, which finds the asset's first cell in the new grid.
-
-A Video plays as it is shown, muted where the browser refuses sound. Closing unloads it rather than pausing it, or the
-system's media controls could play it behind the closed dialog.
-
-**In a Stack** a toggle at the foot of the Detail panel sets whether stepping goes through the members
-(`js/search-results/detail-stack.js`, `stack-walk.js`). The cell of a Stack then is a step for each of its assets, and
-stays the cell that stepping is at. A hidden asset that a search found by itself (**Stacks in the results**,
-`docs/search.md`) has a cell of its own and is one step.
-
-**Asset detail's URL** names the asset and whether the Detail panel is open, and no search. While it is on show, a search's
-`HX-Replace-Url` is held and applied on closing. A page loaded on such a URL owns no history entry: closing replaces the
-URL, and Back reloads the page, since the results of the entry behind are another search's.
-
-**Asset detail's fullscreen** is the whole host, image or Video, so that the panels and the Face highlights come along.
-Every way in goes through `js/search-results/detail-fullscreen.js`.
-
-**The key legend** is a bar under the stage and the panels, outside their grid, which the docks measure.
+- A step clears the Detail panel, reads the asset's JSON, and only then has the panel and URL follow. So a failed step
+  makes one error, and the URL never names an asset that could not be read.
+- The toolbar survives steps and later opens. Bind its controls in a module's `start`, and those inside the swapped
+  fragment in its `attach`.
+- A search can swap the grid under the open detail: get the shown cell from `currentCellEl()`.
+- While Asset detail's URL is on show, a search's `HX-Replace-Url` is held until close. A page loaded on such a URL owns
+  no history entry: closing replaces the URL, and Back reloads, as the results behind are another search's.
 
 ### An original that is away
 
-The original of an External asset alone can be away: its drive is unplugged, or its file is gone (**The original of an
-asset**, `docs/external-folders.md`). The server looks as it answers. Asset detail then shows the Preview under a notice, a
-Video's too, and nothing asks for the original.
+Only an External asset's original can be away (**The original of an asset**, `docs/external-folders.md`). Asset detail
+then shows the Preview, a Video's too, or an edited asset's Display image, under a notice, and asks nothing of the
+original.
 
-- **No message to a viewer says where the original is or why it is away.** Everybody sees the same.
-- An edited asset still shows its rendered Display image, which is the store's.
-- A raw asset still opens in full and can be edited, as its Camera picture is the store's too. Only its download is
-  refused.
-- An original can go while Asset detail is open. What fails to load or to play gives way to the Preview only once the
-  server has answered 404 for the original (`isOriginalGone`). Any other failure is an error in the snackbar.
-
-### Media that did not load
-
-An image that does not load is a grey tile (`editStage.showFailed`), under an error in the snackbar. Where the server
-answers 503 for the media (`isOutOfReach`), the navigator itself shows the asset again once the Library's files can be
-reached (`showMediaAgain`), as the size of the box follows from the image. `failed-images.js` leaves the stage out (**Files
-that cannot be reached**, `docs/ui/results.md`).
+- **No message to a viewer says where the original is or why it is away.**
+- A raw asset never counts as away: it is shown and edited from its Camera picture.
+- An original can go while Asset detail is open. Fall back to the Preview only once the server has answered 404 for it
+  (`isOriginalGone`). Any other failure is an error.
+- `failed-images.js` skips the stage. After a 503 (`isOutOfReach`) the navigator shows the asset again
+  (`showMediaAgain`), as the box's size follows from the image (**Files that cannot be reached**, `docs/ui/results.md`).
 
 ## Detail panel
 
-The asset's People, its Fields and its Details. `js/search-results/detail-panel.js` owns the panel, the selected Face and
-what a correction's answer changes on screen; `face-corrections.js` beside it owns every correction's request.
+The asset's People, Fields and Details. `js/search-results/detail-panel.js` owns the panel, the selected Face and what a
+correction's answer changes on screen. `face-corrections.js` owns every correction's request.
 
 - The sections load only while the panel is open or the Face highlights, which read the People rows, are on
   (`wantsFragment`).
-- `Const.localStore.assetDetailView` is shared with the Edit panel and the Stack's toggle, so each module writes only its
-  own fields (`writeStoredFields`). An asset's URL overrides whether the panel is open for that open alone: only a toggle
-  is remembered.
-- Links in the Details open a new tab, so that Asset detail stays open. A plain click on the Curation row opens Curation in
-  its place, which brings Asset detail back as it closes (**Curation modal**, `docs/ui/curation.md`).
-
-**The Stack row** has a thumbnail of the primary on a hidden asset. Its size is that of the picture in the Preview
-(`AssetEditService.previewSize`), from the Edit or the stored metadata, never from the original, which may be away.
-
-**Face highlights** are placed as fractions of the shown media. A Face's box is in the pixels of the upright original, and
-the browser turns an image as the detector did, so the two are one space. Whatever changes what the stage shows hands the
-upright size and the Edit to `detailPanel.setShownSize`, or the Dimensions row and the highlights are wrong.
+- `Const.localStore.assetDetailView` is shared with the Edit panel and the Stack toggle: write only your own fields
+  (`writeStoredFields`). An asset's URL overrides whether the panel is open for that open alone. Only a toggle is
+  remembered.
+- A link in the Details opens a new tab, so that Asset detail stays open. A plain click on the Curation row instead
+  opens Curation in its place.
 
 ### Face corrections
 
-They act on the selected Face, one at most. The selection is `detail-panel.js`'s alone and is never remembered. Any change
-of it calls `corrections.selectionChanged()`, which disarms Remove and closes the combobox.
+The server's rules and refusals are **Corrections** (`docs/faces.md`).
 
-A pick in the Change combobox moves this Face alone where the row's Person is named or "This face only" is on. Otherwise a
-new name names the whole nameless Person, and a named Person takes them in, on the second pick. Two nameless people are
-never merged from here, and without Organize nobody is: the pick then moves the Face alone. What each does on the server,
-and what the client makes of each refusal, is **Corrections** (`docs/faces.md`).
-
-A 200 is the People section, swapped in whole. Its root carries the message, a deleted Person and a merge's two people. It
-does not say who was named, so that comes from the request (`send`'s `outcome`).
+- One Face at most is selected, and the selection is never remembered. Any change of it calls
+  `corrections.selectionChanged()`, which disarms Remove and closes the combobox.
+- Never merge two nameless people from here, and without Organize nobody: the pick then moves this Face alone (`pick`
+  and `mergesInto`, `js/alpine/components/face-combobox.js`).
+- A 200 is the whole People section. What it does not say on its root, such as who was named, comes from the request
+  (`send`'s `outcome`).
+- The server decides who the combobox offers and in what order. The client only filters: match typed text by
+  `partialMatchKey` on both sides, and compare whole names by `nameKey` (`js/common/name-key.js`).
+- Text that changes under `aria-activedescendant` is not announced reliably, so an armed merge is also said in a hidden
+  `role="status"`.
+- A control beside the input, as "This face only", sits inside the component's root, so that Tab reaches it with the
+  listbox open. Prevent its `mousedown`, so that focus stays in the input and Enter still picks.
 
 ### The Fields section
 
-The values that the asset has in the Library's Custom fields (`htmx/detail_panel_fields`,
-`js/search-results/detail-fields.js`, whose header says how the saves of a field take turns). It changes the asset on show
-alone, and leaves those that its Stack hides as they are. It never makes a Preset, and has no Undo.
+`htmx/detail_panel_fields` and `js/search-results/detail-fields.js`. It changes the asset on show alone (**Which assets
+a change of values reaches**, `docs/organizing.md`). The saves of one field take turns, and its input stays typable
+meanwhile.
 
-- A date, number, URL or text field of one value without Presets has its value in its input, and saving the input
-  empty clears the field. In the others the values are chips and the input is empty. So in every input, a `value` that
-  differs from `defaultValue` is typed and not saved.
-- A Text field is a read-only `<textarea>` until it is pressed (`startEditing`). It saves itself as it loses the focus
-  (`leaveField`), but not to what leaves the asset or closes the panel: the warning asks then. A save makes it read-only at once, before the answer, so its text can still differ from `defaultValue` then. A refusal or a
-  failure opens it again with that text.
-- **An answer never replaces an input**, which may be in use. It is the whole section, and only the saved field's parts
-  are taken from it (`data-app-custom-field-part`). A new thing that an answer can change is such a part, there even while
-  it is empty.
-- A refused value is a 200 with the reason at its field. A 404 or a 409 means that the section is stale: it is read again,
-  and what is typed is put back (`keepTyped`).
-- Each save refreshes the counts of the explorer's Fields tab (`afterChange` with `only: FIELDS`), also one that is answered
-  after Asset detail has closed.
-- A URL is a link by `FieldValue.href` alone, the address as the server validated it, never by the text that was typed.
+- A field with chips has an empty input. Any other input holds the value, and saving it empty clears the field. So a
+  `value` that differs from `defaultValue` is typed and not saved.
+- A Text field is a read-only `<textarea>` until pressed. It saves as it loses focus, unless what takes the focus leaves
+  the asset or closes the panel: the warning asks then. It turns read-only before the answer, and a refusal or failure
+  reopens it with the text.
+- **An answer never replaces an input**, which may be in use. The answer is the whole section, and only the saved
+  field's parts are taken (`data-app-custom-field-part`). Something new that an answer can change is such a part, there
+  even while empty, and is named in `replaceParts`.
+- A refused value is a 200 with the reason at its field. A 404 or 409 means a stale section: read it again and put back
+  what is typed (`keepTyped`).
+- Link a URL by `FieldValue.href` alone, the address as the server validated it, never by the typed text.
 
 ### The grid after a correction
 
-The results follow a correction only where it concerns the **viewed Person**, the one Person the search names
-(`searchParams.viewedPersonId()`; a search of several people has none), or a Person with a chip in a filtered search's
-title. `detail-panel.js` notes what is due and does it later (`flushLeaving`):
+The results follow a correction only where it concerns the **viewed Person** (`searchParams.viewedPersonId()`, none for
+a search of several people) or a Person with a chip in a filtered search's title. `detail-panel.js` does what is due
+later (`flushLeaving`):
 
-- **On the step away or the close**, where the viewed Person has no Face left on the asset: its cells leave, or the search
-  runs again without a Person who was deleted. A correction that gives a Face back before that keeps the cells.
-- **On the close alone**, after a merge of the viewed Person, or once a Person with a chip was named: the search runs again.
+- **On the step away or the close**, where the viewed Person has no Face left on the asset: its cells leave, and if the
+  Person was deleted the search runs again without them. A Face given back before that keeps the cells.
+- **On the close alone**, after a merge of the viewed Person or once a chip's Person was named: the search runs again.
 
-Only the title is read again at once, as the viewed Person is named. An answer that comes once another asset is on show
-reaches the results only if it answers a naming or a merge. The cells that a late move or removal concerns stay until
-the next search.
-
-### The Change combobox
-
-`js/alpine/components/face-combobox.js`, hand-built with core Alpine, as `@alpinejs/ui` is not vendored. The server decides
-who is offered and in what order, read once per opening, and the client only filters. What another combobox would hit too:
-
-- `x-show` shows an element a frame later. Focus given sooner does not take and falls to the body, and that `focusout`
-  closes the listbox, so `untilShown` waits for the draw.
-- Text that changes under `aria-activedescendant` is not announced reliably, so an armed merge is also said in a hidden
-  `role="status"`.
-- A control beside the input, as "This face only", sits inside the component's root, so that Tab reaches it with the listbox
-  open. Its `mousedown` is prevented, so that a pointer leaves focus in the input and Enter still picks.
-- Match typed text by `partialMatchKey` on both sides and compare whole names by `nameKey` (`js/common/name-key.js`). The
-  server's fold alone ends a word on a final sigma, so a Greek name would not match while it is being typed.
+Only the title is read again at once, when the viewed Person is named. An answer that arrives with another asset on show
+reaches the results only for a naming or a merge.
 
 ## The dock
 
-Both panels are docks of `js/common/dock.js`, as the explorer is (**Explorer dock**, `docs/ui/explorer.md`).
-`view_image_detail_modal.css` lays out the grid from the side and the share on the fragment, with a rule per side for either
-panel alone and for both open.
+Both panels are docks of `js/common/dock.js`, laid out by `view_image_detail_modal.css`.
 
-- The Detail panel docks right until a pick and, unlike the explorer, never follows the viewport's orientation. Its picks
-  carry an attribute of their own, since every dock listens for its picks on the body.
-- The Edit panel has no side of its own. It takes the one opposite (`followSide`) and remembers only its shares.
-- Each is laid out again as the other opens, closes or moves, and its bounds leave room for the other, that one's divider
-  and the stage (`panelMinimums`).
+- The Detail panel docks right until a pick and never follows the viewport's orientation. Each dock needs its own pick
+  attribute, since every dock listens for its picks on the body.
+- The Edit panel takes the side opposite (`followSide`) and remembers only its shares.
+- Each is laid out again as the other opens, closes or moves, and its bounds leave room for the other and the stage
+  (`panelMinimums`).
 
 ## Edit panel
 
-Where a holder of Edit images changes a still image's Edit. The panel, its divider and the tools over the stage are in the
-fragment for them alone. `#editCanvas` is there for every viewer, since the stage draws an edited asset whose render is
-pending.
+The panel, its divider and the stage tools are in the fragment only for a holder of Edit images. `#editCanvas` is there
+for every viewer, since the stage draws an edited asset whose render is pending.
 
-`js/edit/edit-panel.js` is the coordinator. The `editPanel` Alpine component holds the controls alone: the coordinator
-pushes a snapshot into it (`sync`), and it asks the coordinator for every change. Keep the Edit and the sessions out of
-Alpine's reactive object.
-
-- **A new control** gets its change as a pure function in `adjust.js`, named in the coordinator's `changes`. A new slider is
-  a spec in `recipe.js`'s `SLIDERS`, a key in its `SECTIONS`, and a key in that section's `@sliders` in
-  `includes/edit_panel`. Its math and its server side are **Parity** (`docs/image-edits.md`).
-- **One gesture is one change**, and one step of Undo. Show the values on the way with `preview`, and make the change with
-  `commit` at the end. Use `commitSoon` for keys, so that a held key is one change, and for a click that may be the first
-  of a double-click, whose reset would otherwise make two.
-- **Apply every value of a drag to the Edit that it started from** (`adjust.sliderDrag`). Straighten shrinks a crop on the
-  way, and only so does the crop grow back as the drag returns.
-- **On an asset that no Edit may change** the toggle is `aria-disabled` rather than `disabled`, so that a keyboard and a
-  screen reader still reach the reason in its title.
+- The `editPanel` Alpine component holds the controls alone: the coordinator pushes a snapshot into it (`sync`), and it
+  asks the coordinator for every change. Keep the Edit and the sessions out of Alpine's reactive object.
+- A new control's change is a pure function in `js/edit/adjust.js` (**The crop's rules**, `docs/image-edits.md`), named
+  in the coordinator's `changes`. A new slider follows **A new key** (`docs/image-edits.md`) and joins its section's
+  `@sliders` in `includes/edit_panel`.
+- **One gesture is one change** and one step of Undo: `preview` on the way, `commit` at the end. Use `commitSoon` for
+  keys, so that a held key is one change, and for a click that may start a double-click, whose reset would otherwise
+  make two.
+- **Apply every value of a drag to the Edit that it started from** (`adjust.sliderDrag`), or a crop that Straighten
+  shrank on the way does not grow back as the drag returns.
 
 ### The Edit session
 
-`edit-session.js`'s header is the full contract. What the rest of the page builds on:
-
-- Every change is **held**, Undo, Redo and Revert to original too: it is shown at once and not saved. **Done** saves the
-  Edit on show as one change and one step of Undo. **Cancel** shows the saved Edit again.
+- Every change, Undo, Redo and Revert to original too, is shown at once and held. Done saves the Edit on show as one
+  change and one step of Undo. Cancel shows the saved Edit again.
+- Saves run one at a time, and waiting ones collapse into one. A 409 or a failed save drops the waiting save, the held
+  changes and Undo/Redo, and adopts the server's state. A failed read changes nothing shown.
 - A session still saving as its asset leaves the screen finishes in the background, and stepping back picks it up.
-- An Edit's state reaches the page from three places, in any order: Asset detail's own read, a session's answers and the
-  render they wait for (`render-status.js`). The newest one goes to the stage even with the panel closed, and once it is
-  rendered the asset's cells get the new Preview.
-- A render that stores no edited images for an Edit that is not the identity (`rev` 0) means that the Edit could not be
-  rendered. While Asset detail still shows the photo, an error says that it shows its original.
+- An Edit's state arrives in any order from Asset detail's own read, a session's answers and `render-status.js`. The
+  newest goes to the stage even with the panel closed, and once it is rendered the asset's cells get the new Preview.
 
 ### The warning
 
-Both panels ask with one dialog (`js/search-results/leave-dialog.js`): the Edit panel with changes held, the Detail panel
-with a text in the Fields that is not saved, and either with a save that is not answered within a second.
+Both panels ask with one dialog (`js/search-results/leave-dialog.js`), about held changes, unsaved text in the Fields,
+or a save not answered within a second.
 
-- `js/search-results/detail-leave.js` asks one panel after the other. Its guard holds Asset detail's close
-  (`setCloseGuard`, `js/common/modal.js`). Back has changed the URL by then, so if the user stays, the entry is pushed
-  again.
-- Another dialog that opens in Asset detail's place asks nothing. The changes held are then saved as Done would, and what is
-  typed as a submit of its field would. The Curation link of the Details has the Detail panel ask first.
-- The Detail panel comes first in `panels`, since it has to know at once that the press on its way leaves the asset, or a
-  Text field would save itself.
-- Leaving the page has the browser ask, also for a save of another asset still on its way. Nothing is saved as the page
-  goes.
-- It is a native modal `<dialog>` inside the fragment, since a dialog in another host would replace Asset detail rather than
-  stack over it.
-- A Discard drops the texts that wait for their turn. One that the server has by then may still be stored.
+- Keep the Detail panel first in `detail-leave.js`'s `panels`: it has to know at once that the press on its way leaves
+  the asset, or a Text field saves itself.
+- Another dialog that opens in Asset detail's place asks nothing: held changes are saved as Done would, and typed text
+  as a submit would. The Curation link has the Detail panel ask first.
+- The warning is a native modal `<dialog>` inside the fragment, since a dialog in another host would replace Asset
+  detail.
 
 ### The Edit's stage
 
-`js/edit/edit-stage.js` shows every still image, with or without the panel. Its header lists the sources.
+`js/edit/edit-stage.js` shows every still image, with or without the panel (`Source`, `sourceNow`).
 
-- Change what it shows through `setLive`, `setEditing` or `adoptEdit`. Each presentation fits the box
-  (`setAssetDetailSize`), tells the Detail panel (`setShownSize`) and overtakes the one before.
-- While the panel is open the canvas draws every asset. With no change made it draws hidden behind the original's `<img>`:
-  the browser color-manages an image while the canvas takes its values as sRGB, so a wide-gamut photo would pale as the
-  panel opens. The Histogram and the Clipping blink still read that canvas, so it is hidden by `visibility` and keeps its
-  box.
-- What lies over the media shares its one grid cell, and joins the rule in `view_image_detail_modal.css` that sizes the
-  media. It takes pointer events only where it is pressed, or the player's control bar under it would be dead.
-- The Histogram and the Clipping blink are shared with Curation (**Loupe, Histogram strips and Clipping**,
-  `docs/ui/curation.md`). A canvas takes its colors from its own CSS rule (`color`, `border-color`, `outline-color`), so the
-  script holds none.
-
-The Crop tool is a view of the changes held: opening and closing it saves nothing and ends nothing. Its rules are **The
-crop's rules** (`docs/image-edits.md`). The Level tool works in it, and without it over the edited image.
-
-### Asset detail's keys
-
-Escape does one thing at a press, in the order that `global.js`'s header gives. Inside the Edit panel that is
-`escapeEdit`: the Level tool off, else the warning about the changes held, else the Crop tool closed.
+- Whatever changes what the stage shows gives the upright size and the Edit to `detailPanel.setShownSize`, or the
+  Dimensions row and Face highlights are wrong. Change a still through `showImage`, `setLive`, `setEditing` or
+  `adoptEdit`, which do.
+- With the panel open and no change made, the canvas draws behind the original's `<img>` (`isBehindImage`). Hide it by
+  `visibility`, so that it keeps its box: the Histogram and Clipping blink still read it.
+- What lies over the media shares its one grid cell and joins the rule in `view_image_detail_modal.css` that sizes the
+  media. It takes pointer events only where it is pressed, or the player's control bar under it is dead.
+- The Histogram and Clipping blink are shared with Curation (**Loupe, Histogram strips and Clipping**,
+  `docs/ui/curation.md`).

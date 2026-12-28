@@ -1,57 +1,47 @@
 # Watch folders and the scanning of directories
 
-**Watch folders** (`CONTEXT.md`) are directories on the server from which the app imports the files that arrive, and
-deletes them there once they are imported, where an Admin told it to. Nowhere else does the app delete a file outside its
-own directories. External folders ([external-folders.md](external-folders.md)) share the path rules, the walk, the rounds
-of scans and the owner's rules described here, and what they remember of their files decides what a Watch folder may
-delete.
+**Watch folders** (`CONTEXT.md`) are server directories that the app imports from and, where an Admin says so, deletes
+imported files from. Nowhere else does the app delete a file outside its own directories. External folders share the
+scanning code, and what they remember of their files decides what a Watch folder may delete (**Do**,
+`docs/external-folders.md`).
 
 ## Do
 
 Before a file is deleted:
 
-- **Delete a file of a scanned directory in `WatchFolderService.deleteSource` alone**, once every condition of
-  **Deletion** holds. No other code deletes, moves or writes one. A file is copied out of the directory, never moved:
-  while it is there, a failed import can be tried again.
-- **Where something cannot be told, keep the file.** An I/O error, a directory that does not answer, a listing that is
-  not whole and a case that nobody thought of all keep it. A file kept for nothing can still go later, and one deleted
-  by mistake may have been the last copy.
-- **Never delete a file that an External folder may have, by whatever path it was reached.** The evidence is a listing
-  of that External folder's directory with no file like it (`ShownFiles`), never a comparison of two paths
-  (**Two paths to one directory**).
-- **Never delete a file whose content the Library does not keep itself.** A duplicate of an External asset is `final`,
-  a separate copy as well as a hard link: the External folder's file may go any day, and this one would be the last.
-- **Never delete on the memory's word alone.** Compare a file that was imported some time ago with the Library anew, as
-  an edit that switches deletion on does (`handled` files become `seen`), and `recheck` by the content's checksum.
-- **Ask the store for the asset's original before each delete, and in no transaction** (`isStored`). A row is no proof
+- **Delete in `WatchFolderService.deleteSource` alone**, once every condition of **Deletion** holds. No other code
+  deletes, moves or writes a file of a scanned directory. Copy a file out, never move it, so a failed import can be
+  retried.
+- **When in doubt, keep the file**: an I/O error, a silent directory, a partial listing, an unforeseen case. It can go
+  later, and a wrong delete may take the last copy.
+- **Never delete a file that an External folder may have, by any path.** The only evidence is a listing of its directory
+  with no file like it (`ShownFiles`), never a comparison of paths (**Two paths to one directory**).
+- **Never delete a file whose content the Library does not store itself.** A duplicate of an External asset is `final`,
+  even as a separate copy.
+- **Never delete on the memory's word alone.** Check an older import against the Library anew: switching deletion on
+  turns `handled` files into `seen`, and `recheck` matches by checksum.
+- **Ask the store for the asset's original before each delete, outside any transaction** (`isStored`). A row is no proof
   of a file, and a store may be slow.
-- **Commit what became of a file before you delete it.** A stop in between then leaves a file too many, never one that
-  is gone with nothing recorded.
-- **Follow no symbolic link**, neither in the place of the file nor of a directory above it. Read with
-  `NOFOLLOW_LINKS`, and ask `DirectoryWalk.isWithin` and `Found.isAsFound` right before the delete.
-- **Add a directory that the app stores into or empties to `OwnDirectories.of`.** A Watch folder could otherwise import
-  the app's own files and delete them.
-- **Have `WatchFolderService.whatBecame` map a kind of drop (`DropCause.Kind`) and name no cause** (**Failures**,
-  `docs/import.md`). Only an import that completed and a duplicate of a completed asset are `InLibrary`, as that is
-  what gets deleted.
+- **Commit what became of a file, then delete it**, so a stop never leaves a file gone and unrecorded.
+- **Follow no symbolic link**, at the file or above it. Read with `NOFOLLOW_LINKS`, and ask `DirectoryWalk.isWithin` and
+  `Found.isAsFound` right before the delete.
+- **Add each directory that the app stores into or empties to `OwnDirectories.of`**, or a Watch folder can import and
+  delete the app's own files.
+- **Make only a completed import, or a duplicate of a completed asset, `InLibrary`**, as that is what gets deleted.
+  `WatchFolderService.whatBecame` maps each `DropCause.Kind` and names no cause (**Failures**, `docs/import.md`).
 
 In any scan:
 
-- **Take no file for gone because a walk did not find it.** Ask `Walked.isGone`, and before you move or remove what is
-  gone, `Walked.foundLike` (**What a walk vouches for**).
-- **Forget nothing that an External folder remembers** but by the rules by which its scans remove an asset (**Files
-  that moved, changed or are gone**, `docs/external-folders.md`). That memory alone tells a directory that was emptied
-  from the mount point of a drive that is away.
-- **Never wait for another directory in use inside a transaction, or on a thread that others need**
-  (**A directory that hangs**).
-- **Decide a write by the row as you locked it, or in its own `WHERE`**, never by what the scan read before its walk,
-  which may be hours old (**Status and owner**).
-- **Name no other directory in a status reason.** A Watch folder's card shows it to every holder of Import, and the
-  other directory may be of a Library they cannot open. Only what an Admin alone sees names the directory and its
-  Library: the error of the form's path field (`PathRules.OverlapWords`), and on an Admin's card the deleted External
-  folder that holds up its deletions, which no Library shows any more.
-- **Build on `service/scan/` for any directory that the app scans, and copy none of it** (**Shared by every scanned
-  directory**).
+- **Never take a file for gone because a walk missed it** (**What a walk vouches for**).
+- **Never wait for another directory in use inside a transaction, or on a thread that others need** (**A directory that
+  hangs**).
+- **Decide a write by the row as you locked it, or in its own `WHERE`**, never by what was read before the walk, which
+  may be hours old (**Status and owner**).
+- **Name no other directory in a status reason.** Every holder of Import reads the reason on the card, and the other
+  scanned directory may be of a Library they cannot open. Only what an Admin alone sees names it and its Library: the
+  path field's error (`PathRules.OverlapWords`) and, on an Admin's card, the deleted External folder that holds up
+  deletions.
+- **Scan any directory with `service/scan/`, and copy none of it** (**Shared by every scanned directory**).
 
 ## Deletion
 
@@ -59,213 +49,174 @@ A file goes only if all of this holds:
 
 | Condition | Asked by | Otherwise |
 |---|---|---|
-| Its import completed, or it is a duplicate of a completed asset that is not in the Trash | `whatBecame`, `whatCopyBecame` | The state of its outcome (**The states of a file**) |
-| That asset is no External asset | `whatCopyBecame` | `final` |
-| Its path is not that of a file that the app stores (**What may be a stored file**) | `isStored` | `final` |
-| The file is not that asset's own stored file, by a hard link on This server | `isStored` | `final` |
-| The store has that asset's original, with the asset's size | `isStored` | Stays for now, as `imported` (**Without a whole original**) |
-| No External folder may have it (**Beside an External folder**) | `settled` where there is none on the server, else `isToGo` | `final`, or `imported` while it cannot be told |
-| That asset is still there, and not marked for purging | `judge`, after the store and the listings | Stays, as `imported`, and is imported again |
-| The Watch folder is there, deletes imported files and is not paused | `settle`, and `judge` again after the store and the listings | Stays. A pause leaves the memory as it was, so the file is looked at again after it |
-| It is below the directory's real path, and no directory above it is a symbolic link | `DirectoryWalk.isWithin` | Stays, as `handled` |
-| It is a regular file of the size and modified time it was staged with | `Found.isAsFound` | Stays, and the next scan finds it changed |
-| It is not in or below one of the app's own directories, by the file system's identity of each | `OwnDirectories.at` | Stays, as `handled` |
+| Its import completed, or it duplicates a completed asset that is not in the Trash | `whatBecame`, `whatCopyBecame` | The state for its outcome (**The states of a file**) |
+| That asset is not External | `whatCopyBecame` | `final` |
+| Its path does not look like a stored file's (**What may be a stored file**) | `isStored` | `final` |
+| It is not that asset's own stored file, reached by another path or a hard link | `isStored` | `final` |
+| The store has the asset's original, at the asset's size | `isStored` | `imported` (**Without a whole original**) |
+| No External folder may have it (**Beside an External folder**) | `settled` if the server has none, else `isToGo` | `final`, or `imported` while unknown |
+| The asset still exists and is not marked for purging | `judge`, after the store and the listings | Stays `imported`, then is imported anew |
+| The Watch folder exists, deletes imported files and is not paused | `settle`, and `judge` again | Stays. A pause leaves the memory as it was |
+| It is below the directory's real path, with no symbolic link above it | `DirectoryWalk.isWithin` | `handled` |
+| It is a regular file with the staged size and modified time | `Found.isAsFound` | Stays, and the next scan finds it changed |
+| It is not in or below one of the app's own directories | `OwnDirectories.at` | `handled` |
 
-Each file is first written `imported`, then judged (`judge`), written `handled` and deleted. Then the directories that it
-leaves empty go too, up to the watched one, which stays. A `handled` file that is still there, as after a failed delete,
-is not tried again until it changes or deletion is switched off and on.
+After a delete, the directories left empty go too, up to the watched one. A `handled` file that is still there, as after
+a failed delete, is not tried again until it changes or deletion is switched off and on.
 
-Three things are not checked yet, so rely on none of them:
-
-- That the stored original still has the content that was imported. With the same size, it counts.
-- That the file still has the content that was imported. With the same size and modified time, it goes.
-- That no directory above it is swapped for a symbolic link between the last check and the delete.
+Not checked, so rely on none of it: that the stored original still has the imported content (its size counts), that the
+file still has it (size and modified time count), and that no directory above it becomes a symbolic link between the
+last check and the delete.
 
 ### What may be a stored file
 
-A Watch folder may come to read a store of Altitude's: a mount of the bucket, of a parent or a part of it, or a copy of
-a Data directory. A delete there may take the one original that some Library has, or a Preview or a Face image that
-nothing makes anew. Neither the file system nor the store can tell, so the path alone does, for every store and every
-Library, on this server or not: a file whose name begins with an ID, whatever follows, in a directory named by the first
-two characters of that ID (`FileStoreService.looksStored`). It is imported if it is new, and never deleted. Nor is a
-person's own file that happens to look so. A store's directory that is mounted alone under another name is not
-recognized, so its files are deleted.
+A Watch folder may read a store of Altitude's, such as a mounted bucket or a copy of a Data directory, where a delete
+can take a Library's only original. So a file whose name begins with an ID, in a directory named by the ID's first two
+characters, is imported if new and never deleted, whichever Library or server it is of (`FileStoreService.looksStored`).
+A person's own file that looks so stays too. Known gap: a store directory mounted alone under another name is not
+recognized, and its files are deleted.
 
 ### Without a whole original
 
-While the asset's original is missing, has another size or cannot be read, the file stays `imported`: it may be the last
-copy. No attempt is counted, the Import history has it as imported or a duplicate all the same, and the log alone names
-it, at WARN once. Each scan has the file read for its checksum and asks the store again, with no Import opened. Where the
-original is lost for good, moving the asset to the Trash has the file imported again: the Library then no longer has its
-content, and the next scan makes it `seen`.
+While the original is missing, has another size or cannot be read, the file stays `imported`. No attempt is counted, the
+Import history still says imported or duplicate, and only the log names the file (WARN once). Every scan asks the store
+again. If the original is lost for good, moving the asset to the Trash has the file imported again.
 
 ### Beside an External folder
 
-With no External folder on the server, the stage that settles a file judges it. With one, in any Library, a thread of
-the service's own does, one file at a time, so that no import and no scan waits for an External folder's directory.
+With an External folder anywhere on the server, `WatchFolderService` judges on a thread of its own, one file at a time,
+so no import or scan waits for an External directory. The rule: delete only if a walk of each External folder's own
+path, begun once the file is there, finds nothing that looks like it. Keep each part:
 
-The evidence rests on this: if the file is in that directory, then a walk of it by the External folder's own path, begun
-once the file is there, comes to a file that looks like it. Nothing has to be known of the two paths. Each part is needed:
+- Ask every External folder of every Library: paused, unavailable, never scanned, and deleted ones until their rows are
+  gone (`ExternalFolderService.everywhere`).
+- "Looks like it" is the same size, plus either the name (case and accents aside) or the modified time within 2 seconds.
+  Never require both: protocols differ in both, and a false match only keeps a file.
+- Begin the listing `REST_TO_DELETE_SECONDS` (90) or more after a scan first found the file, as a network mount can show
+  an old listing. Keep that under the shortest scan interval (2 minutes).
+- Every file can match, ignored ones too, so `Listing` has a walk of its own, not `DirectoryWalk`'s.
 
-- **Every External folder of every Library is asked**: a paused one, an unavailable one, one that was never scanned, and
-  one that was deleted, through its Recovery window and until its rows are gone (`ExternalFolderService.everywhere`).
-- **A file looks like it** that has its size and either its name, but for case and accents, or its modified time to 2
-  seconds. Never ask for both: protocols and file systems tell names and times differently, and a false match only keeps
-  a file.
-- **The listing begins 90 seconds or more after a scan first found the file** (`REST_TO_DELETE_SECONDS`), as a network
-  mount shows a directory as it was for a while. Keep it under the shortest scan interval, 2 minutes, so that two
-  scheduled scans span it.
-- **Every file counts as a possible match**, also one that a scan passes over, as in an ignored directory. So `Listing`
-  has a walk of its own, which `DirectoryWalk`'s cannot replace.
+No file of any Watch folder is deleted while one External directory has no listing (`Listing`, `Listings`), when it:
 
-A directory has no listing, and then **no file of any Watch folder is deleted**, when it (`Listing.of`, `Listing.Walk`):
+- is missing, is no directory, cannot be listed, or its walk reaches no new entry for a minute;
+- is unreadable in some part, for another reason than a missing permission (what permission denies is passed over);
+- changes while it is listed, twice in a row;
+- has no file but ignored and empty ones, as a mount point without its volume does;
+- has lost a remembered file, not moved elsewhere, and that file's directory has none left that was found as early. Its
+  volume may be away or swapped, and files found later prove nothing.
 
-- is missing, is no directory, cannot be listed, or its walk comes to no further entry for a minute;
-- cannot be read in some part, for another reason than a missing permission. What the server may not read, such as
-  `lost+found`, is passed over: it could not read that by the Watch folder's path either;
-- changes as it is listed, twice in a row, as where a volume is going away or a directory is moved;
-- has no file but ignored and empty ones, whatever is remembered of it. A mount point without its volume looks so too,
-  and an External folder that was never scanned remembers nothing to tell it by;
-- has lost a remembered file, and the directory which had it has none left that was found as early as that one. The volume
-  mounted there may be away, or another be in its place. A file found later proves nothing, as it may be of the other
-  volume.
+A single file stays if the External folder remembers a lost one like it or with its content, or if it has the name of an
+entry that cannot be looked into: unreadable, empty, or a symbolic link, which a share may show as its target
+(`Listing.doubtOn`).
 
-**A single file stays** where the External folder remembers one like it, or one of its content, that is not where it was:
-it may be on the volume that is away. So does one with the name of an entry that cannot be looked into (`Listing.doubtOn`).
-A share may show a symbolic link as the file it leads to, and to delete that deletes the link.
-
-**The price is accepted.** One External folder whose drive is away for a month stops every deletion on the server for a
-month. One with a directory that was emptied or rewritten whole, or whose path was edited, does so until its scans have
-caught up, or an Admin has decided on the Removal hold. The files wait as `imported`, and the Watch folder's card says so.
-Never end the wait by a timeout, nor by leaving an External folder out: an Admin who does not want to wait deletes that
-External folder and purges it now (**Purge now**, `docs/external-recovery.md`). If only deleted, it holds the deletions
-up, and keeps its path from a Watch folder, until its rows are gone, as a Restore would bring its assets back.
-
-`WatchFolderDeletionTests` has a directory of hard links, or of copies with the same names, sizes and times, stand for a
-second mount.
+**The price is accepted**: one External folder that is away, emptied, rewritten or given another path can stop every
+deletion on the server for as long as that lasts, even a month. Never end the wait by a timeout or by leaving an
+External folder out. An Admin who will not wait deletes that folder and purges it (**Purge now**,
+`docs/external-recovery.md`).
 
 ## The states of a file
 
-`watch_folder_file` remembers each file by its path, size and modified time, in one of these states (`WatchFileState`):
+`watch_folder_file` remembers each file by path, size and modified time (`WatchFileState`):
 
 | State | When | Read again |
 |---|---|---|
-| `seen` | New or changed; an Admin retries the failed files; deletion was switched on; the Library no longer has the content of a file that was kept | Once it has rested for 5 seconds |
-| `handled` | Imported, or a duplicate. It is deleted where the Watch folder deletes | Once it changes, or deletion is switched on |
+| `seen` | New or changed; an Admin retries the failed files; deletion was switched on; the Library lost the content of a kept file | Once it has rested for 5 seconds |
+| `handled` | Imported or a duplicate. Deleted where the Watch folder deletes | Once it changes, or deletion is switched on |
 | `imported` | The same, still to be judged where the Watch folder deletes, or kept for now | Looked at by every scan |
-| `final` | Unsupported or undecodable; maybe an External folder's file; a duplicate of an External asset; the matched asset's own stored file, or one that may be a file the app stores | Once it changes, or an Admin retries |
-| `retry` | Failed with attempts left; or its folder has the name of an External folder, which counts as no attempt | By the next scan; by the first that finds the name free |
+| `final` | Unsupported or undecodable; maybe an External folder's file; a duplicate of an External asset; the asset's own stored file, or maybe one the app stores | Once it changes, or an Admin retries |
+| `retry` | Failed with attempts left; or its folder has the name of an External folder, which counts no attempt | By the next scan; by the first that finds the name free |
 | `parked` | Failed `MAX_ATTEMPTS` times | Once it changes, or an Admin retries |
 
-- A file that is read again has to pass every condition of **Deletion** again: `final` keeps it only until then.
+- A file that is read again has to pass **Deletion** again: `final` protects it only until then.
 - Write a state only over the size and modified time that it is about (`ScannedFileDao.asIs`), or the outcome of one
   content lands on another.
-- A failure that says nothing of the file leaves the memory as it was, as a scan that is `Blocked`, a queue that refuses
-  and every `DropCause.Kind.NoFaultOfFile` do. The file is read again, and is a duplicate where it had been imported.
+- A failure that says nothing of the file (a `Blocked` scan, a refusing queue, `DropCause.Kind.NoFaultOfFile`) leaves
+  the memory as it was.
 
 ## Shared by every scanned directory
 
-`service/scan/` and the shared DAO traits (`ScannedDirectoryDao`, `ScannedFileDao`) serve Watch folders and External
-folders alike, with what differs as a parameter. The classes named `External…`, the watch (`DirectoryWatch`, `ScanPace`),
-`FilesInFlight`, `Relocation` and `Losses` are the External folders' alone.
+`service/scan/`, `ScannedDirectoryDao` and `ScannedFileDao` serve Watch folders and External folders, with differences
+as parameters.
 
-- Each feature has a `ScanRounds` of its own, so that their rounds run side by side and stop apart.
-- Work on each of many files goes through `ScanRun.oneByOne`, and files to import through `offerAll`.
-- A scan that somebody asked for shows its walk as a Background task (**A scan**, `docs/progress.md`).
-- A scan writes its directory's row once (**A transaction writes a row once**, `docs/concurrency.md`).
+- Work through many files with `ScanRun.oneByOne` or `offerAll`: the import dispatcher has few threads.
+- A scan's Background task and its one write of the directory's row: **A scan** (`docs/progress.md`) and **A transaction
+  writes a row once** (`docs/concurrency.md`).
 
-A Watch folder may overlap no other Watch folder and no External folder, of any Library, whether or not it deletes. An
-External folder may overlap no Watch folder of any Library and no other External folder of its own, while two Libraries may
-show one directory. A new kind of scanned directory joins the list of each (`WatchFolderService.inUse`,
-`ExternalFolderService.directoriesInUse`). The Backups' destination may overlap none of them (**What an Admin enters**,
-[backup.md](backup.md)).
+Overlaps that are refused. A new kind of scanned directory joins both `WatchFolderService.inUse` and
+`ExternalFolderService.directoriesInUse`:
+
+- A Watch folder, deleting or not, overlaps no Watch folder and no External folder of any Library.
+- An External folder overlaps no Watch folder of any Library and no other External folder of its own Library. Two
+  Libraries may show one directory.
 
 ### Two paths to one directory
 
-Two paths may lead to one directory, and nothing that the server can ask says so reliably. The overlap compares the real
-paths, and what the file system knows each directory and each one above it by (`Place`), which recognizes a bind mount
-and a macOS firmlink. It does not recognize a share that is mounted twice, a directory mounted apart from the one it
-lies in, or on Windows, which has no file key, anything but the real path.
-
-So **the overlap is an early refusal**, for an Admin to see what they are about to do, and never what keeps a file. Add
-no list of mounts, remembered key or stored real path to it. Each was tried, each could be led astray, and a false overlap
-makes an unrelated Watch folder unavailable.
+Nothing reliably tells that two paths are one directory. `Place` catches equal real paths, bind mounts and macOS
+firmlinks. It misses a share mounted twice, a subdirectory mounted apart, and on Windows (no file key) anything but the
+real path. So **the overlap check is only an early refusal**, never what keeps a file. Add no mount list, remembered key
+or stored real path to it: each was tried and could be led astray, and a false overlap makes an unrelated Watch folder
+unavailable.
 
 ### The app's own directories
 
-`OwnDirectories` tells them by file key, so under a second path too, for the path rules, the walk and the check before a
-delete. The walk alone finds a store *inside* the watched directory under a second path. It then stops, and nothing that
-it found is remembered or read. A store on a share that is mounted twice under two identities is not recognized;
-its files are still not deleted (**What may be a stored file**).
+`OwnDirectories` knows them by file key, so also under a second path. Only the walk finds a store *inside* the watched
+directory under a second path: it then stops, and nothing it found is remembered or read. A store on a share mounted
+twice under two identities goes unrecognized, though its files are still not deleted (**What may be a stored file**).
 
-**The Backups' destination** is one of them, but may be on a drive that hangs or is away, so `OwnDirectories` never reads
-it and has its `Place` from `RealPaths`. While it is away or does not answer, only its path is compared, and **files of
-Watch folders are still deleted**: keeping them all would stop every deletion whenever the backup drive is unplugged. A
-second path to a drive that hangs hangs as well, so nothing on it is deleted. But a backup drive that is mounted at
-another place, inside a Watch folder, is not recognized.
+**The Backups' destination** is one of them but may hang or be away, so never read it: take its `Place` from
+`RealPaths`. While it is away or silent, only its path is compared and Watch folders still delete, on purpose, or an
+unplugged backup drive would stop all deletion. Known gap: that drive mounted elsewhere, inside a Watch folder, is not
+recognized.
 
 ### A directory that hangs
 
-A call to a directory on a mount whose server is gone may never return, and nothing can interrupt it (a hard NFS mount).
+A call into a mount whose server is gone may never return, and nothing can interrupt it.
 
-- Ask another directory in use through `DirectoryCalls`, as `RealPaths`, `Listings` and `ExternalOriginals` do: each call
-  has a thread of that class, there is one at a time for a directory, and whoever asks waits for a limit once.
-- Ask them, and the Backups' destination, before you open the transaction (`RealPaths.askAhead`), as an add, an edit and a
-  Restore do. The transaction asks again, without waiting again for one that had its time.
-- The path being added, edited or scanned is asked directly, with no limit. While it hangs, an add or an edit holds the
-  paths' turn and SQLite's one write connection, and a scan holds a thread of the import dispatcher. This gap is open:
-  do not widen it.
+- Ask another directory in use through `DirectoryCalls`, as `RealPaths`, `Listings` and `ExternalOriginals` do.
+- Ask them, and the Backups' destination, before you open the transaction (`RealPaths.askAhead`).
+- Open gap, do not widen it: the path being added, edited or scanned is asked directly, with no limit. While it hangs,
+  an add or edit holds the paths' turn and SQLite's one write connection, and a scan holds an import dispatcher thread.
 
 ### What a walk vouches for
 
-A walk goes on past what it cannot read, follows no symbolic link, and passes over ignored names (`util/IgnoredFiles`),
-empty files and paths too long to remember. So a file that is not among `Walked.files` may be there all the same.
+`DirectoryWalk` goes on past what it cannot read, follows no link, and passes over ignored names (`util/IgnoredFiles`),
+empty files and too long paths. So a file that is not in `Walked.files` may be there.
 
-- `Walked.isGone(relPath)` is true only where the walk looked. It is false below a directory that was not listed to its
-  end, at an entry that the walk passed over, for a name that the server cannot read as text, and for everything once the
-  walk met one of the app's own directories.
-- A path that is gone may still open: where the file system ignores case or how an accent is spelled, `Trips/a.png` opens
-  the file that a rename made `trips/a.png`. What the directories list decides, never `Files.exists`. `Walked.foundLike`
-  answers the files whose paths are the same but for that, and the content says whether one of them is the file.
-
-A Watch folder forgets only files that have been absent for as long as an Import is kept, and never one that its last scan
-found, so one that is not scanned forgets nothing (`forgetAbsent`).
+- Ask `Walked.isGone`. Before you move or remove what is gone, also ask `Walked.foundLike` and compare content: where
+  the file system ignores case or accent spelling, a renamed file's old path still opens it. Never decide by
+  `Files.exists`.
+- A Watch folder forgets a file only once it has been absent for the Import history days (30 where history is kept
+  forever), and never one that its last scan found (`forgetAbsent`).
 
 ### Not scanned while its files cannot be reached
 
-A Library on an Object store that is not Reachable (**Object stores**, `docs/runtime.md`), or not checked yet, has none of
-its Watch folders and External folders scanned (`Availability.heldBack`): each scan would read every new file, and every
-one that is kept, for nothing. Nothing is remembered, forgotten or deleted.
+While a Library's Object store is not Reachable (**Object stores**, `docs/runtime.md`), or not checked yet, none of its
+Watch folders and External folders is scanned (`Availability.heldBack`), and nothing is remembered or deleted for them.
 
-- As the Library becomes Reachable, all of them are scanned at once (`scanLibrary`).
-- A scan that is under way ends before its next file. The files it has offered fail with no attempt counted.
-- It is no status: the card and the explorer show what they showed before. Scan now is refused with a 503 that says so.
-- For an External folder it is a gap in its scans (**What counts as gone**, `docs/external-folders.md`).
+- All of them are scanned once it becomes Reachable (`scanLibrary`).
+- A running scan ends before its next file. The files it offered fail with no attempt counted.
+- It is no status: cards and the explorer show what they showed. Scan now is refused with a 503.
 
 ## Status and owner
 
-The owner owns the assets that the scans import, so a directory whose owner is no active Admin is paused.
+The owner owns what the scans import, so a directory whose owner is no active Admin is paused (`OwnerRules`). For
+account changes see **Account management** (`docs/requests-and-access.md`), and for a Server restore **What differs on
+the restored server** (`docs/backup.md`).
 
-- `OwnerRules` has all of it. A write that makes the acting Admin the owner, or may (an add, an edit, a resume), calls
-  `lockEditor` after its turns and before it touches the row (**Lock order**, `docs/concurrency.md`).
-- A demotion or a deactivation pauses the account's directories in every Library, and a delete passes them to the Admin
-  who deletes it (**Account management**, `docs/requests-and-access.md`). One that an Admin has paused stays so with no
-  reason. `UserService` names each kind there (`pauseScannedFor`, `delete`), so a new kind joins both.
-- A Server restore pauses the Watch folders of every Library that are not paused already, with a reason of its own
-  (**What differs on the restored server**, [backup.md](backup.md)). A resume by an Admin ends it as any other pause.
-- A resume takes over from an owner who is no active Admin, decided on the row as locked: an edit that was committed
-  meanwhile made its editor the owner, and that stands.
+- An add, edit or resume calls `lockEditor` after its turns and before it touches the row (**Lock order**,
+  `docs/concurrency.md`).
+- A demotion or deactivation gives no reason to a directory that an Admin had paused. A new kind of scanned directory
+  joins both `UserService.pauseScannedFor` and `UserService.delete`.
+- A resume takes over from an owner who is no active Admin, decided on the locked row: an edit committed meanwhile made
+  its editor the owner, and that stands.
+- An edit writes no pause (`WatchFolderDao.update`), so a pause or resume that commits while it waits stands.
+- Call `changed()` after anything that changes what a card shows.
 
-What a scan writes holds only for what it read, as an Admin may edit, pause or remove the directory meanwhile:
+A scan writes only what holds for what it read, as an Admin may edit, pause or remove the directory meanwhile:
 
-- It remembers nothing where the row is gone or its path is another by then: the files that it found are the old
-  directory's.
-- It writes why a directory is unavailable only while the row has the path that it looked at, and is not paused.
-- It pauses a directory for its owner only after it has share-locked and read the account again, and while that account
-  still owns it.
-- It reads the Watch folder again before each file, and ends where that was paused, removed or edited.
-
-An edit writes no pause (`WatchFolderDao.update`), so a pause or a resume that commits while the edit waits for its locks
-stands.
-
-Whatever changes what a card shows calls `changed()`, at which the Import page reads the cards again after the commit.
+- It remembers nothing if the row is gone or has another path.
+- It writes why a directory is unavailable only while the row has the path it looked at and is not paused.
+- It pauses a directory for its owner only after it share-locks and re-reads the account, and while that account still
+  owns it.
+- It reads the Watch folder again before each file, and ends if it was paused or removed, its path, destination or owner
+  changed, or its destination went to the Trash.
