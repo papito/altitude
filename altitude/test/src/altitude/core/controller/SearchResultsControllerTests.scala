@@ -2280,6 +2280,8 @@ import altitude.core.util.Util
 
   private val selectAll = """<button id="selectAll""""
 
+  private val selectVisible = """<button id="selectVisible""""
+
   test("Select all uses the total when a Batch op is available in the view and is absent from Describe results") {
 
     /**
@@ -2296,7 +2298,8 @@ import altitude.core.util.Util
      * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three moves of the
      * Actions menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle.
      * In the Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a
-     * grouped one, on the map and over a map area, where it also follows the chip.
+     * grouped one, on the map and over a map area, where it also follows the chip. Visible is offered wherever Select all is,
+     * except on the map.
      *
      * Edge cases:
      *
@@ -2359,6 +2362,7 @@ import altitude.core.util.Util
           val ops = byPermission ++ Option.when(view != trash)("batchExportRequested")
           val page = results(cookies, view)
           page.contains(selectAll) shouldBe ops.nonEmpty
+          page.contains(selectVisible) shouldBe ops.nonEmpty
           opsOnEverything(page, view).sorted shouldBe ops.sorted
         }
 
@@ -2385,6 +2389,7 @@ import altitude.core.util.Util
           val page = htmlSearch(host, repoId, params).text()
           ordered(page, total, selectAll)
           ordered(page, selectAll, bar)
+          page.contains(selectVisible) shouldBe params != onMap
         }
         for (layout <- List(Map.empty, onMap)) withClue(s"$layout: ") {
           ordered(
@@ -2403,6 +2408,7 @@ import altitude.core.util.Util
           described should include("""data-results-total="1"""")
           described should include(bar)
           (described should not).include(selectAll)
+          (described should not).include(selectVisible)
         }
     }
   }

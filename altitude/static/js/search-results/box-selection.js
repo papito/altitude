@@ -41,11 +41,9 @@ export function commitBox(assetIds, mode) {
 
     if (mode === BoxMode.EXCLUDE && store.isAll) {
         store.exclude(assetIds)
+    } else if (mode === BoxMode.REPLACE) {
+        store.replaceWith(assetIds)
     } else {
-        if (mode === BoxMode.REPLACE) {
-            store.reset()
-        }
-
         assetIds.forEach((id) => store.select(id))
     }
 
