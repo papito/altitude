@@ -252,7 +252,15 @@ function _buildName(name, className) {
 function _buildChoice(checkedEl) {
     const choiceEl = document.createElement("span")
     choiceEl.className = "choice"
-    choiceEl.textContent = checkedEl?.textContent.trim() ?? ""
+    const pillEl = checkedEl?.querySelector("[data-scope]")
+    if (pillEl) {
+        choiceEl.append(
+            pillEl.cloneNode(true),
+            ` ${pillEl.nextSibling.textContent.trim()}`,
+        )
+    } else {
+        choiceEl.textContent = checkedEl?.textContent.trim() ?? ""
+    }
     return choiceEl
 }
 

@@ -189,7 +189,7 @@ The pages are in **Settings screen** (`docs/ui/pages.md`).
   opened while a Flag was off never turns it off again.
 - **A rule between two Settings** (`CrossRule`) is judged on every Library's values as they would be saved, so a new
   Default is refused too where it would break the rule against a Library's override. It is reported on its `field`, or on
-  its `other` where only that one's value changes and the rule has words for it (`otherMessage`). On Library overrides, a
+  its `other` where only that one's value changes and the rule has words for it (`otherMessage`). On Library Overrides, a
   rule between a Library setting and a Server setting is reported on the Library setting, as the page shows no Server
   setting.
 

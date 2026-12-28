@@ -9,6 +9,7 @@ import altitude.core.App
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.SettingDef
+import altitude.core.models.SettingGroup
 import altitude.core.models.Settings
 import altitude.core.models.SettingType
 import altitude.core.routes.BaseController
@@ -16,6 +17,10 @@ import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 
 object SettingsFormController:
+
+  private def features: List[SettingDef] = App.altitude.settings.overridable.filter(_.group == SettingGroup.Features)
+
+  private def otherOverridable: List[SettingDef] = App.altitude.settings.overridable.diff(features)
 
   def form(submitted: Map[String, String] = Map.empty, errors: Map[String, String] = Map.empty): Html =
     val saved = App.altitude.settings.defaults
@@ -28,19 +33,30 @@ object SettingsFormController:
       App.altitude.service.triage.triagedCountByDefault(),
       overrides = None)
 
+  def featuresForm(submitted: Map[String, Option[String]] = Map.empty, errors: Map[String, String] = Map.empty): Html =
+    libraryForm(features, submitted, errors, isFeaturesPage = true)
+
   def overridesForm(submitted: Map[String, Option[String]] = Map.empty, errors: Map[String, String] = Map.empty): Html =
+    libraryForm(otherOverridable, submitted, errors)
+
+  private def libraryForm(
+      shown: List[SettingDef],
+      submitted: Map[String, Option[String]],
+      errors: Map[String, String],
+      isFeaturesPage: Boolean = false): Html =
     val settings = App.altitude.settings
-    val own = settings.overrides
+    val own = settings.overrides.filter((name, _) => shown.exists(_.name == name))
     val saved = settings.defaults
     val entered = submitted.map((name, value) => name -> value.getOrElse(saved.value(name)))
     render(
-      settings.overridable,
+      shown,
       name => own.getOrElse(name, saved.value(name)),
       saved.value,
       entered,
       errors,
       App.altitude.service.triage.triagedCount(),
-      Some(own))
+      Some(own),
+      isFeaturesPage)
 
   private def render(
       shown: List[SettingDef],
@@ -49,7 +65,8 @@ object SettingsFormController:
       submitted: Map[String, String],
       errors: Map[String, String],
       leavesTriage: Int,
-      overrides: Option[Map[String, String]]): Html =
+      overrides: Option[Map[String, String]],
+      isFeaturesPage: Boolean = false): Html =
     htmx.html.settings_form(
       settings = shown,
       values = shown.map(s => s.name -> saved(s.name)).toMap ++ submitted,
@@ -58,7 +75,8 @@ object SettingsFormController:
       pending = App.altitude.settings.pendingRestart.map(p => p.setting.name -> p).toMap,
       notes = Map(Settings.IMPORT_PARALLELISM -> s"Running ${App.altitude.importParallelismResolution.summary}"),
       leavesTriage = leavesTriage,
-      overrides = overrides
+      overrides = overrides,
+      isFeaturesPage = isFeaturesPage
     )
 
 class SettingsFormController extends BaseController:
@@ -72,16 +90,20 @@ class SettingsFormController extends BaseController:
 
   @requireLogin()
   @requireAdmin()
+  @cask.post(Urls.Settings.saveFeatures.path)
+  def saveFeatures(repoId: String)(using request: Request): Response[String] =
+    saveLibrary(SettingsFormController.features, SettingsFormController.featuresForm)
+
+  @requireLogin()
+  @requireAdmin()
   @cask.post(Urls.Settings.saveOverrides.path)
   def saveOverrides(repoId: String)(using request: Request): Response[String] =
-    val settings = App.altitude.settings
+    saveLibrary(SettingsFormController.otherOverridable, SettingsFormController.overridesForm)
+
+  private def saveLibrary(fields: List[SettingDef], render: (Map[String, Option[String]], Map[String, String]) => Html)(using
+      Request): Response[String] =
     val textOrNull: PartialFunction[ujson.Value, Option[String]] = text.andThen(Some(_)).orElse { case ujson.Null => None }
-    saveAndAnswer(
-      settings.overridable,
-      (_, _) => Map.empty,
-      textOrNull,
-      settings.saveOverrides,
-      SettingsFormController.overridesForm)
+    saveAndAnswer(fields, (_, _) => Map.empty, textOrNull, App.altitude.settings.saveOverrides, render)
 
   private val text: PartialFunction[ujson.Value, String] = {
     case ujson.Str(value) => value

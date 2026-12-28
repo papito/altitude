@@ -41,6 +41,7 @@
         currentId = RequestContext.getRepository.persistedId,
         newLibraryDialogUrl = Option.when(mayCreateLibraries(RequestContext.getAccount))(Urls.Library.newDialog()),
         href = library => (current match {
+          case Const.NavEntry.LIBRARY_FEATURES => Urls.Page.libraryFeatures
           case Const.NavEntry.LIBRARY_OVERRIDES => Urls.Page.libraryOverrides
           case Const.NavEntry.STATISTICS => Urls.Page.statistics
           case _ => Urls.Page.library
@@ -87,19 +88,22 @@
 <div class="menu settings"@if(Const.NavEntry.SETTINGS_PAGES.contains(current)){ aria-current="page"}>
     <div id="settingsMenuHost" data-choice-menu="Settings" data-choice-menu-nav-entry data-choice-menu-icon="fas fa-cog" data-choice-menu-trigger-class="nav-menu-trigger">
         @if(isAdmin) {
-        <a href="@Urls.Page.defaults()"@checkedAttr(Const.NavEntry.DEFAULTS)>Defaults</a>
-        <a href="@Urls.Page.libraryOverrides()"@checkedAttr(Const.NavEntry.LIBRARY_OVERRIDES)>Library overrides</a>
-        }
-        @if(RequestContext.isMember) {
-        <a href="@Urls.Page.statistics()"@checkedAttr(Const.NavEntry.STATISTICS)>Library: Statistics</a>
+        <a href="@Urls.Page.defaults()"@checkedAttr(Const.NavEntry.DEFAULTS)>@includes.html.scope_pill("System") Defaults</a>
         }
         @if(RequestContext.holds(Permission.ManageMetadata)) {
-        <a href="@Urls.Page.customFields()"@checkedAttr(Const.NavEntry.CUSTOM_FIELDS)>Custom fields</a>
+        <a href="@Urls.Page.customFields()"@checkedAttr(Const.NavEntry.CUSTOM_FIELDS)>@includes.html.scope_pill("Library") Custom Fields</a>
         }
         @if(isAdmin) {
-        <a href="@Urls.Page.backup()"@checkedAttr(Const.NavEntry.BACKUP)>Backup @backupMark</a>
+        <a href="@Urls.Page.libraryFeatures()"@checkedAttr(Const.NavEntry.LIBRARY_FEATURES)>@includes.html.scope_pill("Library") Features</a>
+        <a href="@Urls.Page.libraryOverrides()"@checkedAttr(Const.NavEntry.LIBRARY_OVERRIDES)>@includes.html.scope_pill("Library") Overrides</a>
         }
-        <a href="@Urls.Page.preferences()"@checkedAttr(Const.NavEntry.PREFERENCES)>User Preferences</a>
+        @if(RequestContext.isMember) {
+        <a href="@Urls.Page.statistics()"@checkedAttr(Const.NavEntry.STATISTICS)>@includes.html.scope_pill("Library") Statistics</a>
+        }
+        @if(isAdmin) {
+        <a href="@Urls.Page.backup()"@checkedAttr(Const.NavEntry.BACKUP)>@includes.html.scope_pill("System") Backups @backupMark</a>
+        }
+        <a href="@Urls.Page.preferences()"@checkedAttr(Const.NavEntry.PREFERENCES)>@includes.html.scope_pill("User") Preferences</a>
     </div>
 </div>
 

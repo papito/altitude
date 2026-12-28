@@ -589,7 +589,8 @@ whole server, marked "System-wide" in the app) or a Library setting.
 _Avoid_: Config, Option, Preference, Parameter, Tunable, Global setting.
 
 **Defaults**:
-The settings page of the Settings, an Admin's alone.
+The settings page of the Settings, "System Defaults" in the app, an Admin's
+alone.
 _Avoid_: Default Configuration, Settings page.
 
 **Default**:
@@ -598,19 +599,21 @@ has no Library override. Not the Setting's default, which Reset fills in.
 _Avoid_: Inherited value, Global value.
 
 **Library override**:
-A Library's own value of a Library setting, set by an Admin on its Library
-overrides page. Saving the Default's value removes it.
+A Library's own value of a Library setting, set by an Admin on its
+"Library Features" page for a Feature, or "Library Overrides" for any other
+Setting. Saving the Default's value removes it.
 _Avoid_: Library setting (a Setting of that scope), Custom value.
 
 **Library statistics**:
-The settings page, "Library: Statistics" in the app, that shows every account
+The settings page, "Library Statistics" in the app, that shows every account
 but a Guest how many assets the current Library holds, how large their originals
 are, and what they are by state, type and year.
 _Avoid_: Repo stats, Dashboard, Analytics.
 
 **User Preferences**:
-The settings page that every account has of its own. It lists the keyboard
-shortcuts, and each account changes the keys of most of them for itself.
+The settings page, "User Preferences" in the app, that every account has of
+its own. It lists the keyboard shortcuts, and each account changes the keys of
+most of them for itself.
 _Avoid_: Profile, Account settings.
 
 **Live setting**:

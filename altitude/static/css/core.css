@@ -750,7 +750,7 @@ nav .search > form .filters span:empty {
     display: none;
 }
 
-@media (width < 111rem) {
+@media (width < 113rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -770,7 +770,7 @@ nav .search > form .filters span:empty {
     }
 }
 
-@media (width < 96rem) {
+@media (width < 98rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;
@@ -1506,6 +1506,20 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     display: grid;
 }
 
+.context-menu .actions:has(.scope-pill) {
+    grid-template-columns: calc(var(--space-4) + var(--space-6)) max-content 1fr auto;
+}
+
+.context-menu .actions a:has(> .scope-pill) {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: var(--space-4);
+}
+
+.context-menu .actions a:has(> [data-scope="Library"]) + a:has(> [data-scope="Library"]) {
+    border-top: none;
+}
+
 .context-menu .actions :is(button, a):focus-visible {
     outline-offset: -2px;
 }
@@ -1793,7 +1807,7 @@ img[data-app-image-failed] {
     text-shadow: var(--drop-shadow);
 }
 
-.status-chip, .custom-field-value {
+.status-chip, .custom-field-value, .scope-pill {
     --status-color: var(--theme-neutral-3);
     padding: var(--chip-padding);
     border: var(--border-hairline) hsl(from var(--status-color) h s l / 0.6);
@@ -1802,6 +1816,32 @@ img[data-app-image-failed] {
     color: var(--theme-neutral-4);
     font-size: var(--font-size-small);
     white-space: nowrap;
+}
+
+.scope-pill {
+    display: inline-block;
+    border-radius: var(--radius-small);
+    font-family: var(--font);
+    font-weight: normal;
+    letter-spacing: var(--letter-spacing-medium);
+    text-align: center;
+    text-transform: uppercase;
+}
+
+h1 .scope-pill {
+    font-size: var(--font-size-medium);
+}
+
+.scope-pill[data-scope="System"] {
+    --status-color: var(--theme-magenta);
+}
+
+.scope-pill[data-scope="Library"] {
+    --status-color: var(--info-color);
+}
+
+.scope-pill[data-scope="User"] {
+    --status-color: var(--success-color);
 }
 
 .status-chip:is(.watching, .available, .succeeded) {

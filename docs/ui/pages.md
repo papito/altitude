@@ -81,10 +81,11 @@ Easy to get wrong:
 switch in **Themes** (`docs/ui/themes.md`).
 
 - **The Library menu** (`includes/library_menu`) is built once, with the page, and a nav reload keeps what was built. On
-  Library overrides and Library: Statistics, a Library picked opens its own such page, as those have no picker.
+  Library Features, Library Overrides and Library Statistics, a Library picked opens its own such page, as those have
+  no picker.
 - **The Settings menu** is a choice menu whose options are links and whose host is a nav entry (**Choice menus**,
   `docs/ui/dialogs.md`). It is not `hx-preserve`, as a nav reload has to render it anew by `current`.
-- **The mark of the backups** shows on the menu's Backup and on the Settings entry, for an Admin alone, while
+- **The mark of the backups** shows on the menu's System Backups and on the Settings entry, for an Admin alone, while
   `BackupService.status` has an `attention`. The server renders it on the option, and the build of the menu copies it to
   the entry. The status is in memory, so every render of the nav has it with no query.
 
@@ -174,17 +175,17 @@ OffscreenCanvas.
 
 ## Settings screen
 
-The settings pages share `body.settings`. Defaults and Library overrides are one form (`htmx/settings_form`,
-`js/settings-page.js`), whose checks and writes are in **Settings** (`docs/runtime.md`). What the numbers of Library:
-Statistics count is in **Library stats and purging** (`docs/library-operations.md`), and the shortcuts of User Preferences
-are in `SHORTCUTS.md`.
+The settings pages share `body.settings`. System Defaults, Library Features and Library Overrides are one
+form (`htmx/settings_form`, `js/settings-page.js`), whose checks and writes are in **Settings** (`docs/runtime.md`). What the
+numbers of Library Statistics count is in **Library stats and purging** (`docs/library-operations.md`), and the shortcuts
+of User Preferences are in `SHORTCUTS.md`.
 
 - A new Setting shows with no change here: the form is built from the registry in `models/Settings.scala`. A new
   `SettingType` gets a text field unless the template says otherwise. The reset button knows a checkbox and a text
   input alone, and a numeric type joins the template's `number` class, which sets the field's width.
-- Library overrides sends only the fields edited, and a reverted one as null. Sending an untouched field would turn a
-  Default that has changed since into an override.
-- Library overrides names the Library's Storage on a server without an Object store too, as an Admin plans backups by it.
+- Library Features and Library Overrides send only the fields edited, and one back at its Default as null. Sending an
+  untouched field would turn a Default that has changed since into an override.
+- Library Overrides names the Library's Storage on a server without an Object store too, as an Admin plans backups by it.
 - A save reads the nav again, as it can take Triage's entry away or bring it back.
 
 ## Backup page
