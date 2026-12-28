@@ -22,7 +22,7 @@ object GeocoderService:
   private val RESULT_LIMIT = 5
 
   // Nominatim's usage policy requires a client to identify itself; the public service refuses a generic agent
-  private val USER_AGENT = "Altitude (+https://github.com/papito/altitude)"
+  private val USER_AGENT = "Altitude (+https://github.com/renegade-otter/altitude)"
 
 class GeocoderService(settings: () => ServerSettings):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)

@@ -6,7 +6,7 @@ is built for 64-bit x86 (`linux/amd64`) or 64-bit ARM (`linux/arm64`), whichever
 Altitude runs as one jar on Java 21: see [README-NATIVE.md](README-NATIVE.md).
 
 ```sh
-git clone https://github.com/papito/altitude.git
+git clone https://github.com/renegade-otter/altitude.git
 cd altitude
 docker compose up -d
 ```
@@ -213,7 +213,7 @@ Do not run `docker compose up` before step 7. If you already have, run `docker c
 1. Get Altitude:
 
    ```sh
-   git clone https://github.com/papito/altitude.git
+   git clone https://github.com/renegade-otter/altitude.git
    cd altitude
    ```
 

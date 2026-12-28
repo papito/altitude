@@ -133,7 +133,7 @@ make watch
 Run `npm install` to install dev-time dependencies (these are just formatters and linters)
 in order to have the `make lint` command work.
 
-[See the Makefile](https://github.com/papito/altitude/blob/trunk/Makefile) for all the available commands.
+[See the Makefile](https://github.com/renegade-otter/altitude/blob/trunk/Makefile) for all the available commands.
 
 
 ### Logging

@@ -65,9 +65,9 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   def pomSettings: T[PomSettings] = PomSettings(
     description = "Altitude DAM",
     organization = "altitude-dam",
-    url = "https://github.com/papito/altitude",
+    url = "https://github.com/renegade-otter/altitude",
     licenses = Seq(License.MIT),
-    versionControl = VersionControl.github("papito", "altitude"),
+    versionControl = VersionControl.github("renegade-otter", "altitude"),
     developers = Seq.empty
   )
 

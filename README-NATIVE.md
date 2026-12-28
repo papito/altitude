@@ -1,7 +1,7 @@
 # Install natively
 
 Without Docker, Altitude runs as one jar on Java 21. There is a jar per platform, each holding that platform's native
-libraries alone. A release's jars are on its page under [Releases](https://github.com/papito/altitude/releases), with
+libraries alone. A release's jars are on its page under [Releases](https://github.com/renegade-otter/altitude/releases), with
 what [checks a download](#checking-a-download). Where there is no release yet, or to run the sources as they are, build
 the jars from this repository, as [Building the jars](#building-the-jars) shows. To run Altitude under Docker instead,
 see [README-DOCKER.md](README-DOCKER.md).
@@ -436,7 +436,7 @@ Each jar also has a build provenance attestation: GitHub's signed record that it
 repository at the release's tag. The [GitHub CLI](https://cli.github.com) checks it:
 
 ```sh
-gh attestation verify altitude-<version>-<platform>.jar --repo papito/altitude
+gh attestation verify altitude-<version>-<platform>.jar --repo renegade-otter/altitude
 ```
 
 ## Building the jars
