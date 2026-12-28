@@ -9,6 +9,7 @@ import altitude.core.RequestContext
 import altitude.core.models._
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
+import altitude.core.util.DescribedPart
 import altitude.core.util.GroupedSearchResult
 import altitude.core.util.SearchCursor
 import altitude.core.util.SearchQuery
@@ -18,7 +19,8 @@ class LibrarySearchService(
     txManager: TransactionManager,
     dataSourceType: String,
     searchService: SearchService,
-    folderService: FolderService):
+    folderService: FolderService,
+    stackService: StackService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   def search(query: SearchQuery): SearchResult =
@@ -40,6 +42,17 @@ class LibrarySearchService(
       val hiddenExternal = searchService.countHidden(scoped, externalOnly = true)
       val hidden = searchService.countHidden(scoped) - hiddenExternal
       BatchCounts(taken = searchService.count(scoped) - external + hidden, external = external + hiddenExternal, hidden = hidden)
+    }
+
+  def describedMatches(query: SearchQuery, description: String, strongOnly: Boolean): Map[String, Int] =
+    searchService.rankingBy(description).fold(Map.empty) {
+      ranking =>
+        txManager.asReadOnly {
+          val part = Option.when(strongOnly)(DescribedPart.Nearer)
+          val matches = searchService.describedIds(searchService.withResolvedScope(query), ranking, part)
+          val stackSizes = stackService.sizesOf(matches)
+          matches.map(id => id -> stackSizes.get(id).fold(0)(_ - 1)).toMap
+        }
     }
 
   def cappedCount(query: SearchQuery): Int =

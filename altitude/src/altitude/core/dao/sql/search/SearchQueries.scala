@@ -838,12 +838,13 @@ object SearchQueries:
   private def describedCtes(engine: SearchDialect, query: SearchQuery, repositoryId: String): Seq[SqlStr] =
     query.described.fold(Seq.empty[SqlStr]) {
       described =>
-        val part = described.part match
-          case DescribedPart.Nearer => sql"NOT $IS_WEAKER"
-          case DescribedPart.Weaker => IS_WEAKER
+        val inPart = described.part.fold(SqlStr.empty) {
+          case DescribedPart.Nearer => sql" WHERE NOT $IS_WEAKER"
+          case DescribedPart.Weaker => sql" WHERE $IS_WEAKER"
+        }
         rankedCtes(engine, query.undescribed, repositoryId, described.ranking) :+
           sql"""${SqlStr.raw(DescribedRow.tableName)} (id, similarity) AS MATERIALIZED (
-            SELECT id, 1 - distance FROM ranked WHERE $part)"""
+            SELECT id, 1 - distance FROM ranked$inPart)"""
     }
 
   private case class Position(id: Expr[String], day: Expr[Option[LocalDate]], sortValue: Expr[?], taken: Expr[?])
