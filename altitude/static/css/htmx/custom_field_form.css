@@ -7,7 +7,7 @@
   row-gap: var(--space-7);
 }
 
-#customFieldForm input[type="text"], #customFieldForm input[type="date"] {
+#customFieldForm input[type="text"] {
   width: 100%;
   box-sizing: border-box;
 }

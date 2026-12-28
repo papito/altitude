@@ -20,7 +20,7 @@ enum CustomFieldType(
       canHavePresets = false,
       canBeMultiple = false,
       isSearched = true)
-  case Date extends CustomFieldType("date", "Date", "A day, with no time")
+  case Date extends CustomFieldType("date", "Date", "A day, with no time", canHavePresets = false, canBeMultiple = false)
   case Number extends CustomFieldType("number", "Number", "Whole or with a fraction")
   case Boolean extends CustomFieldType("boolean", "Boolean", "Yes or no", canHavePresets = false, canBeMultiple = false)
   case Url extends CustomFieldType("url", "URL", "A web address", isSearched = true)

@@ -111,7 +111,7 @@
                 <div class="unlisted" x-ref="unlisted"></div>
                 <p class="help empty">Assets can’t have a value in this field until you add a Preset.</p>
                 <div class="add">
-                    <input type="text" x-ref="added" x-bind:type="valueInputType" x-bind:inputmode="valueInputMode" x-on:keydown.enter.prevent="add($event)" placeholder="Add a Preset" aria-label="Add a Preset" autocomplete="off">
+                    <input type="text" x-ref="added" x-bind:inputmode="valueInputMode" x-on:keydown.enter.prevent="add($event)" placeholder="Add a Preset" aria-label="Add a Preset" autocomplete="off">
                     <button type="button" class="action-button small" x-on:click="add($event)">Add</button>
                 </div>
                 <template x-ref="newPreset">@includes.html.custom_field_preset(CustomFieldForm.Row(""))</template>

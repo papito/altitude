@@ -29,15 +29,15 @@ import altitude.core.models.FieldValue
     /**
      * Setup:
      *
-     * A field of each type added with a name alone, and a date field added with a color, several values and Presets.
+     * A field of each type added with a name alone, and a number field added with a color, several values and Presets.
      *
      * Assertions:
      *
      * Each field is listed as it was added. Those with a name alone have no color and no Presets, and only the keyword field
-     * takes several values. The date field has the options it was given.
+     * takes several values. The number field has the options it was given.
      */
     val plain = CustomFieldType.values.toList.map(fieldType => fieldType -> fields.add(fieldType.dbValue, fieldType).persistedId)
-    val dated = fields.add("Shot on", CustomFieldType.Date, Some("teal"), isMultiple = Some(true), hasPresets = true).persistedId
+    val rated = fields.add("Rating", CustomFieldType.Number, Some("teal"), isMultiple = Some(true), hasPresets = true).persistedId
 
     val listed = fields.getAll.map(field => field.persistedId -> field).toMap
     def optionsOf(field: CustomField) = (field.name, field.fieldType, field.color, field.isMultiple, field.hasPresets)
@@ -46,7 +46,7 @@ import altitude.core.models.FieldValue
     for ((fieldType, id) <- plain) withClue(s"$fieldType: ") {
       optionsOf(listed(id)) shouldBe (fieldType.dbValue, fieldType, None, fieldType == CustomFieldType.Keyword, false)
     }
-    optionsOf(listed(dated)) shouldBe ("Shot on", CustomFieldType.Date, Some(FieldColor.Teal), true, true)
+    optionsOf(listed(rated)) shouldBe ("Rating", CustomFieldType.Number, Some(FieldColor.Teal), true, true)
   }
 
   test("A Custom field refuses options that its type does not have, and an unknown color") {
@@ -54,8 +54,9 @@ import altitude.core.models.FieldValue
     /**
      * Setup:
      *
-     * Adds of a text field with a color, with Presets and with several values, of a boolean field with Presets and with several
-     * values, and of a field of each type with a color that is none of the eight. Then a text field, and a red boolean field.
+     * Adds of a text field with a color, with Presets and with several values, of a boolean field and of a date field, each with
+     * Presets and with several values, and of a field of each type with a color that is none of the eight. Then a text field, and
+     * a red boolean field.
      *
      * Assertions:
      *
@@ -66,14 +67,16 @@ import altitude.core.models.FieldValue
      *
      * The boolean field can be given another color, and none.
      */
-    import CustomFieldType.{ Boolean as Bool, Text }
+    import CustomFieldType.{ Boolean as Bool, Date, Text }
 
     val refused = List(
       (Text, Some("red"), None, false),
       (Text, None, None, true),
       (Text, None, Some(true), false),
       (Bool, None, None, true),
-      (Bool, None, Some(true), false)
+      (Bool, None, Some(true), false),
+      (Date, None, None, true),
+      (Date, None, Some(true), false)
     ) ++ CustomFieldType.values.map((_, Some("mauve"), None, false))
 
     for ((fieldType, color, isMultiple, hasPresets) <- refused)
@@ -243,7 +246,6 @@ import altitude.core.models.FieldValue
      */
     val cases = List(
       (CustomFieldType.Keyword, "calm", "wild", "Calm\u00a0", "two\nlines"),
-      (CustomFieldType.Date, "0001-02-28", "2024-06-01", " 0001-02-28 ", "2023-02-30"),
       (CustomFieldType.Number, "0.00001", "-123456789012345", "0.000010", "1e5"),
       (CustomFieldType.Url, "https://example.com/a", "https://example.com/b", "HTTPS://EXAMPLE.com/a", "example.com")
     )
@@ -276,13 +278,14 @@ import altitude.core.models.FieldValue
     /**
      * Setup:
      *
-     * A boolean and a text field, which can have no Presets, and a keyword field added without them.
+     * A boolean, a date and a text field, which can have no Presets, and a keyword field added without them.
      *
      * Assertions:
      *
      * An add of a Preset is refused for each, and no field has one.
      */
-    for (fieldType <- List(CustomFieldType.Boolean, CustomFieldType.Text, CustomFieldType.Keyword)) withClue(s"$fieldType: ") {
+    import CustomFieldType.{ Boolean as Bool, Date, Keyword, Text }
+    for (fieldType <- List(Bool, Date, Text, Keyword)) withClue(s"$fieldType: ") {
       val id = fields.add(fieldType.dbValue, fieldType).persistedId
       intercept[IllegalOperationException](fields.addPreset(id, "true"))
       presetsOf(id) shouldBe empty

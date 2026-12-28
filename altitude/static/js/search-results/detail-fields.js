@@ -322,23 +322,13 @@ export function createDetailFields({ reload, onSaved }) {
         const isBlank = !text.trim()
         showRefusal(fieldEl, "")
         if (partOf(fieldEl, "values")) {
-            empty(fieldEl)
+            type(fieldEl, "")
             if (isBlank) {
                 return
             }
         }
         stopEditing(fieldEl)
         save(fieldEl, isBlank ? clearOf(fieldEl) : putOf(fieldEl, text), text)
-    }
-
-    function empty(fieldEl) {
-        type(fieldEl, "")
-        const inputEl = inputOf(fieldEl)
-        if (inputEl.type === "date" && inputEl === document.activeElement) {
-            // The browser would keep the focus on the last part of the date
-            inputEl.blur()
-            inputEl.focus({ preventScroll: true })
-        }
     }
 
     function save(fieldEl, request, text = null) {

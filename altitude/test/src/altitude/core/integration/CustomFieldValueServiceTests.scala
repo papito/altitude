@@ -39,8 +39,8 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * An asset, and a Custom field of each type. For each type that can have Presets there is also a field with one Preset. The
-     * asset is given a value in each field, among them the first and the last day, a long number, a small fraction and a text
-     * with line breaks. Another asset is given none.
+     * asset is given a value in each field, among them the first day, a long number, a small fraction and a text with line
+     * breaks. Another asset is given none.
      *
      * Assertions:
      *
@@ -54,7 +54,7 @@ import altitude.core.util.SearchQuery
     val cases = List(
       (Keyword, "Calm 😀", Some("wild")),
       (Text, "one\ttwo\nthree", None),
-      (Date, "0001-01-01", Some("9999-12-31")),
+      (Date, "0001-01-01", None),
       (Number, "0.00001", Some("-123456789012345")),
       (Bool, "false", None),
       (Url, "https://example.com/é", Some("http://example.com"))
@@ -562,20 +562,19 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * An asset with several values in a keyword, a number, a date and a URL field without Presets, and in a field with Presets,
-     * whose order was changed. Both the fields and the values are added out of order.
+     * An asset with several values in a keyword, a number and a URL field without Presets, and in a field with Presets, whose
+     * order was changed. Both the fields and the values are added out of order.
      *
      * Assertions:
      *
-     * The fields are in natural order of their names. The Presets are in the order set for them. Numbers are by their value, days
-     * from the earliest, and keywords and URLs in natural order.
+     * The fields are in natural order of their names. The Presets are in the order set for them. Numbers are by their value, and
+     * keywords and URLs in natural order.
      */
-    import CustomFieldType.{ Date, Keyword, Number, Url }
+    import CustomFieldType.{ Keyword, Number, Url }
     val asset = insert()
     val unordered = List(
       ("Field 10", Keyword, List("img 10", "Émile", "IMG 2")),
       ("field 9", Number, List("10", "2", "-3", "2.5", "-20")),
-      ("Field 2", Date, List("2024-06-01", "0987-12-31", "2023-12-31")),
       ("Field 1", Url, List("https://example.com/10", "https://example.com/9"))
     )
     for ((name, fieldType, texts) <- unordered)
@@ -590,7 +589,6 @@ import altitude.core.util.SearchQuery
 
     valuesOf(asset) shouldBe List(
       "Field 1" -> List("https://example.com/9", "https://example.com/10"),
-      "Field 2" -> List("0987-12-31", "2023-12-31", "2024-06-01"),
       "Field 3" -> List("wild", "calm", "sad"),
       "field 9" -> List("-20", "-3", "2", "2.5", "10"),
       "Field 10" -> List("Émile", "IMG 2", "img 10")

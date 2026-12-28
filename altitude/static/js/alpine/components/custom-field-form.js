@@ -46,10 +46,6 @@ export function customFieldForm() {
             return this.types[this.type]
         },
 
-        get valueInputType() {
-            return this.type === "date" ? "date" : "text"
-        },
-
         get valueInputMode() {
             return { number: "decimal", url: "url" }[this.type] ?? "text"
         },

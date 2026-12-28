@@ -173,7 +173,7 @@ trait ServerBackups extends ExternalDirectories {
       (CustomFieldType.Boolean, "true", None),
       // SQLite reads it as 1.0E-5
       (CustomFieldType.Number, "0.00001", Some("-123456789012345")),
-      (CustomFieldType.Date, "0001-01-01", Some("9999-12-31"))
+      (CustomFieldType.Date, "0001-01-01", None)
     )
     for ((fieldType, own, preset) <- ofTypes) {
       values.add(Set(assetId), testApp.service.customField.add(fieldType.dbValue, fieldType).persistedId, Seq(own))
