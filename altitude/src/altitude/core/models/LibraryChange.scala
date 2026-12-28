@@ -46,8 +46,8 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
 
   case RemoveFromAlbum(album: Album, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromAlbum, assetIds.size)
 
-  case AddToLocation(location: Location, assetIds: Set[String], intoBrowse: Set[String])
-    extends LibraryChange(BatchOp.AddToLocation, assetIds.size)
+  case SetLocation(location: Location, assetIds: Set[String], from: Map[Location, Set[String]], intoBrowse: Set[String])
+    extends LibraryChange(BatchOp.SetLocation, assetIds.size)
 
   case RemoveFromLocation(location: Location, assetIds: Set[String])
     extends LibraryChange(BatchOp.RemoveFromLocation, assetIds.size)

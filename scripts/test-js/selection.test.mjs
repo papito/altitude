@@ -227,7 +227,7 @@ beforeEach(() => {
 })
 
 test("Picks use asset IDs, mark every cell of each picked asset and toggle off on a checkbox click", () => {
-    // Under two Locations, an asset has a cell in each
+    // An asset that changed its group between two pages has a cell in each
     show("A", "B", "A")
     assert.equal(selection().isEmpty, true)
 
@@ -507,7 +507,7 @@ for (const [gesture, unpick] of [
     ["A deselect", (id) => selection().deselect([id])],
 ]) {
     test(`${gesture} ends Select all and keeps the remaining non-excluded grid assets picked`, () => {
-        // B twice, as under two Locations
+        // B twice, as in two groups
         show("A", "B", "C", "D", "B")
         selection().selectAll()
         selection().toggleExclusion("C")
@@ -592,7 +592,7 @@ test("A plain selection box replaces Select all, and Shift restores Exclusions i
 
 for (const modifier of ["Ctrl", "Cmd"]) {
     test(`In the all state a Shift+${modifier} box excludes every asset under it, those excluded already too`, () => {
-        // Under two Locations, an asset has a cell in each
+        // An asset that changed its group between two pages has a cell in each
         show("A", "B", "C", "A")
         selection().selectAll()
         box(["A", "B"], "Shift", modifier)
@@ -650,7 +650,7 @@ test("Bulk exclusion leaves individual picks unchanged", () => {
 test("New grid cells are marked according to their assets' picks, including repeated cells", () => {
     selection().select("A")
     selection().select("B")
-    // A's page folded away and came back with A under two Locations; B's cell is not among the arrivals
+    // A's page folded away and came back with A in two groups; B's cell is not among the arrivals
     const arriving = [cell("A"), cell("E"), cell("A")]
     show(...arriving, "B")
     thumbnailQueries = 0
@@ -1150,11 +1150,11 @@ const ACTIONS = [
         counts: ["albums"],
     },
     {
-        name: "An add to a Location",
+        name: "A set to a Location",
         view: "repository",
         act: (actions, assetIds) =>
-            actions.addAssetsToLocation({ locationId: "lisbon", assetIds }),
-        answer: (assetIds) => ({ added: assetIds.length }),
+            actions.setAssetsLocation({ locationId: "lisbon", assetIds }),
+        answer: (assetIds) => ({ set: assetIds.length, replaced: 0 }),
         leaves: false,
         counts: ["locations", "triage"],
     },
@@ -1246,6 +1246,27 @@ for (const { name, view, act, answer, leaves, counts } of ACTIONS) {
         )
     })
 }
+
+test("Assets set to a Location leave the results of other Locations, and results that show it keep them", async () => {
+    for (const [shown, left] of [
+        ["view=repository&locationId=porto", ["C", "D"]],
+        ["view=repository&locationId=porto,faro", ["C", "D"]],
+        ["view=repository&locationId=porto,lisbon", ["A", "B", "C", "D"]],
+        ["view=repository&folderId=trips", ["A", "B", "C", "D"]],
+    ]) {
+        show("A", "B", "C", "D")
+        Alpine.store(Const.state.searchParams).resultsLanded(shown)
+
+        const setting = actionsIn("repository").setAssetsLocation({
+            locationId: "lisbon",
+            assetIds: ["A", "B"],
+        })
+        requests.shift()({ data: { set: 2, replaced: 2 } })
+        await setting
+
+        assert.deepEqual(painted(), left, shown)
+    }
+})
 
 test("Moving assets out of Trash preserves picks for duplicates and leaves Select all unchanged", async () => {
     const movePicked = async (meanwhile) => {
@@ -1523,7 +1544,7 @@ test("A move leaves the current grid unchanged when it contains none of the orig
 })
 
 test("Removing all cells for an asset clears its pick or Exclusion", () => {
-    // A twice, as under two Locations
+    // A twice, as in two groups
     show("A", "B", "A", "C", "D")
     selection().select("A")
     selection().select("B")

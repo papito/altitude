@@ -41,7 +41,7 @@ const BESIDE_PICKED = {
         ...context.viewVals(),
         ...context.triagedVals(),
     }),
-    [Const.batchOps.addToLocation]: () => context.triagedVals(),
+    [Const.batchOps.setLocation]: () => context.triagedVals(),
     [Const.batchOps.removeFromLocation]: () => ({
         targetId: searchParams().shownLocationId(),
     }),

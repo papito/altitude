@@ -392,7 +392,7 @@ class SearchResultsController extends BaseController:
     if folderIds.isEmpty || !App.altitude.settings.library.has(Feature.Folders) then Map.empty
     else folders.getPaths(folderIds).map((id, path) => id -> NamedPath(id, path.map(_.name)))
 
-  private def locationsOf(assets: List[Asset]): Map[String, List[Location]] =
+  private def locationsOf(assets: List[Asset]): Map[String, Location] =
     if !App.altitude.settings.library.has(Feature.Locations) then Map.empty
     else App.altitude.service.location.getLocationsOfAssets(assets.map(_.persistedId).toSet)
 

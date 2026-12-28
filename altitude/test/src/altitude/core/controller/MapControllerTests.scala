@@ -40,7 +40,7 @@ import altitude.core.models.Person
         val ownPoint = testContext.persistAsset()
         testContext.setAssetCoordinates(ownPoint.persistedId, 11, 21)
         val fallback = testContext.persistAsset()
-        testApp.service.location.addAssets(location.persistedId, Set(ownPoint.persistedId, fallback.persistedId))
+        testApp.service.location.setLocation(location.persistedId, Set(ownPoint.persistedId, fallback.persistedId))
         val outside = testContext.persistAsset()
         testContext.setAssetCoordinates(outside.persistedId, -40, -50)
         def get(endpoint: String, params: Map[String, String] = Map.empty) = {
@@ -200,7 +200,7 @@ import altitude.core.models.Person
         val located = testContext.persistAsset(isTriaged = true)
         testContext.setAssetCoordinates(located.persistedId, 10, 20)
         val beach = testApp.service.location.addLocation("Beach", 10, 20)
-        testApp.service.location.addAssets(beach.persistedId, Set(located.persistedId))
+        testApp.service.location.setLocation(beach.persistedId, Set(located.persistedId))
         val withUnknown = testContext.persistAsset(isTriaged = true)
         testContext.setAssetCoordinates(withUnknown.persistedId, 30, 40)
         testContext.addTestFace(testApp.service.person.addPerson(Person()), withUnknown, TestContext.unitVector(1))
@@ -268,8 +268,8 @@ import altitude.core.models.Person
         val aliceOnly = plottedAsset(11, Some("2024-06-15T10:00:00"), alice)
         val bobOnly = plottedAsset(12, Some("2024-07-01T10:00:00"), bob)
         val nobody = plottedAsset(13, None)
-        testApp.service.location.addAssets(lisbon.persistedId, Set(both))
-        testApp.service.location.addAssets(sintra.persistedId, Set(aliceOnly))
+        testApp.service.location.setLocation(lisbon.persistedId, Set(both))
+        testApp.service.location.setLocation(sintra.persistedId, Set(aliceOnly))
 
         def get(endpoint: String, params: Map[String, String]) =
           requests.get(s"$host/api/map/r/$repoId/$endpoint", params = params, cookies = testContext.cookies, check = false)

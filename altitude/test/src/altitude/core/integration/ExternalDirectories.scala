@@ -289,7 +289,7 @@ trait ExternalDirectories extends ServerDirectories {
     val ids = Set(asset.persistedId)
     val unique = java.util.UUID.randomUUID.toString
     testApp.service.album.addAssetsToNewAlbum(s"Album $unique", ids)
-    testApp.service.location.addAssets(testApp.service.location.addLocation(s"Place $unique", 1, 2).persistedId, ids)
+    testApp.service.location.setLocation(testApp.service.location.addLocation(s"Place $unique", 1, 2).persistedId, ids)
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), admin)
     for (name <- List(Some(s"Person $unique"), None)) {
       val person = testApp.service.person.addPerson(Person(name = name))
@@ -306,7 +306,7 @@ trait ExternalDirectories extends ServerDirectories {
     val faces = testApp.service.person.getAssetFacesWithPeople(assetId)
     Map(
       "albums" -> testApp.service.album.getAlbumsOfAsset(assetId).map(_.name).toSet,
-      "locations" -> testApp.service.location.getLocationsOfAsset(assetId).map(_.name).toSet,
+      "locations" -> testApp.service.location.getLocationOfAsset(assetId).map(_.name).toSet,
       "edit" -> Set(testApp.service.assetEdit.get(assetId).recipe.toString),
       "faces" -> faces.map((face, _) => face.persistedId).toSet,
       "covers" -> faces.filter((face, person) => person.coverFaceId == face.id).map((_, person) => person.persistedId).toSet,

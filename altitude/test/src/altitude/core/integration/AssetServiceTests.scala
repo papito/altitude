@@ -223,7 +223,7 @@ import altitude.core.util.Query
       "the owner" -> (
         () => testApp.txManager.withTransaction(assets.reassignOwner(importer.persistedId, otherOwner.persistedId))),
       "an album" -> (() => testApp.service.album.addAssets(album.persistedId, Set(id))),
-      "a Location" -> (() => testApp.service.location.addAssets(location.persistedId, Set(id)))
+      "a Location" -> (() => testApp.service.location.setLocation(location.persistedId, Set(id)))
     )
     for ((name, write) <- bookkeeping) withClue(s"$name: ")(isStampedBy(write()) shouldBe false)
 

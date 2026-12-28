@@ -262,7 +262,7 @@ import altitude.core.util.SortDirection
         assets.getById(asset.persistedId),
         word,
         album = testApp.service.album.getAlbumsOfAsset(asset.persistedId).head.persistedId,
-        location = testApp.service.location.getLocationsOfAsset(asset.persistedId).head.persistedId,
+        location = testApp.service.location.getLocationOfAsset(asset.persistedId).get.persistedId,
         person = person.persistedId,
         face = face.persistedId
       )
@@ -558,7 +558,7 @@ import altitude.core.util.SortDirection
       val Some((unnamed, unnamedPerson)) = faces.find(!_._2.isNamed): @unchecked
       val Some((_, other)) = people.getAssetFacesWithPeople(kept.persistedId).find(_._2.isNamed): @unchecked
       val album = testApp.service.album.getAlbumsOfAsset(id).head.persistedId
-      val location = testApp.service.location.getLocationsOfAsset(id).head.persistedId
+      val location = testApp.service.location.getLocationOfAsset(id).get.persistedId
       val values = testApp.service.customFieldValue
       val client = values.getValues(Set(id))(id).find(!_.field.hasPresets).get
 
@@ -611,7 +611,7 @@ import altitude.core.util.SortDirection
         Write("a removal from the album it was in", LeavesOut(Set.empty[String]))(
           () => testApp.service.album.removeAssets(album, ids).assetIds),
         Write("an add to a Location", LeavesOut(Set.empty[String]))(
-          () => testApp.service.location.addAssets(ownLocation.persistedId, ids).assetIds),
+          () => testApp.service.location.setLocation(ownLocation.persistedId, ids).assetIds),
         Write("a removal from the Location it was in", LeavesOut(Set.empty[String]))(
           () => testApp.service.location.removeAssets(location, ids).assetIds),
         Write("a Curation recycling", LeavesOut(Set.empty[String]))(() => curation.recycle(ids).recycled),

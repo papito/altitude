@@ -399,7 +399,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         faces = app.service.person.getAssetFacesForDetail(assetId),
         folderPath = folderPath,
         albums = app.service.album.getAlbumsOfAsset(assetId),
-        locations = app.service.location.getLocationsOfAsset(assetId),
+        location = app.service.location.getLocationOfAsset(assetId),
         fields = app.service.customFieldValue.getFieldsOf(assetId),
         curationSetSize = app.service.curation.setSizeOf(asset),
         stack = stack,
@@ -435,6 +435,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def shareLockLive(assetIds: Set[String]): Unit =
     txManager.withTransaction {
       dao.shareLockLive(assetIds)
+    }
+
+  def lockInAnyState(assetIds: Set[String]): Unit =
+    txManager.withTransaction {
+      dao.lockInAnyState(assetIds)
     }
 
   def shareLockRemaining(assetIds: Set[String]): Unit =

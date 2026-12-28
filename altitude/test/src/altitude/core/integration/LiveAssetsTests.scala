@@ -40,7 +40,7 @@ import altitude.core.util.Util
       assets: List[Asset],
       control: Asset,
       albums: List[String],
-      locations: List[String],
+      location: String,
       covered: List[Covered]) {
     val ids: Set[String] = assets.map(_.persistedId).toSet
     val persons: List[Person] = covered.map(_.person)
@@ -67,7 +67,7 @@ import altitude.core.util.Util
 
   /**
    * `count` assets that the way out takes, and a control: for the Trash, assets of the store, the first of them triaged; for
-   * Recoverable assets, External assets of one External folder. All are in two albums and at two Locations. Each asset but the
+   * Recoverable assets, External assets of one External folder. All are in two albums and at one Location. Each asset but the
    * control has the covers of two people of its own, who each have a second Face, on the control.
    */
   private def fixtureOf(how: Leaving, count: Int): Fixture = {
@@ -81,9 +81,9 @@ import altitude.core.util.Util
     }
     val everyId = (control :: assets).map(_.persistedId).toSet
     val albums = List.fill(2)(testApp.service.album.add(s"Album ${UUID.randomUUID}").persistedId)
-    val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${UUID.randomUUID}", 1, 2).persistedId)
+    val location = testApp.service.location.addLocation(s"Place ${UUID.randomUUID}", 1, 2).persistedId
     albums.foreach(testApp.service.album.addAssets(_, everyId))
-    locations.foreach(testApp.service.location.addAssets(_, everyId))
+    testApp.service.location.setLocation(location, everyId)
     val covered = for (asset <- assets; n <- 1 to 2) yield {
       val person = people.addPerson(Person())
       val cover = testContext.addTestFace(person, asset, TestContext.unitVector(n), x1 = n)
@@ -92,7 +92,7 @@ import altitude.core.util.Util
       people.setFaceAsCover(person.persistedId, cover.persistedId)
       Covered(person, asset, cover, onControl)
     }
-    Fixture(how, assets, control, albums, locations, covered)
+    Fixture(how, assets, control, albums, location, covered)
   }
 
   /**
@@ -148,8 +148,8 @@ import altitude.core.util.Util
   private def facesOf(persons: List[Person]): List[Int] = persons.map(person => people.getById(person.persistedId).numOfFaces)
 
   /** The assets that each of the albums and Locations lists */
-  private def membersOf(albums: List[String], locations: List[String]): Set[Set[String]] =
-    (albums.map(testApp.service.album.getAssetIds) ++ locations.map(testApp.service.location.getAssetIds)).toSet
+  private def membersOf(albums: List[String], location: String): Set[Set[String]] =
+    (testApp.service.location.getAssetIds(location) :: albums.map(testApp.service.album.getAssetIds)).toSet
 
   /** What tells an asset's row from another state of it: its ID, whether it is in the Trash and triaged, its folder and name */
   private def rowOf(asset: Asset) = (asset.persistedId, asset.isRecycled, asset.isTriaged, asset.folderId, asset.fileName)
@@ -190,19 +190,19 @@ import altitude.core.util.Util
      * For each way back, with the way out that it follows (into the Trash, or back into it as an Undo puts assets, then out of it
      * where the assets were or into a folder; as Recoverable assets, then back with their files or with their External folder):
      * two assets and then six, those for the Trash with one triaged among sorted ones, and a control that stays live. All are in
-     * two albums and at two Locations. Each asset that leaves has the covers of two people, who each have another Face on the
+     * two albums and at one Location. Each asset that leaves has the covers of two people, who each have another Face on the
      * control. The rows are locked as the operation of that way locks them, and handed to the module in one transaction. While
-     * the assets are out, an album and a Location are deleted, and one Person is given a cover on a third asset.
+     * the assets are out, an album is deleted, and one Person is given a cover on a third asset.
      *
      * Assertions:
      *
      * Out: the assets are not live. Each has left the stat it counted in, and those in the Trash count there; the stored stats
      * are what a count of the assets gives. Each Person counts the control alone and has their Face on it as cover, each move
-     * kept. Every album and Location lists the control alone, and all four memberships of each asset that left are kept aside.
+     * kept. The albums and the Location list the control alone, and all three memberships of each asset that left are kept aside.
      * Each Recoverable asset has a row of where its file was.
      *
      * Back: the module answers the rows as they are stored, all live, and none as having stayed. The stats are what they were
-     * before, a triaged asset in Triage again, and each Person counts their Faces again. The album and the Location that are left
+     * before, a triaged asset in Triage again, and each Person counts their Faces again. The album that is left and the Location
      * list every asset. Each Person has the cover they had, except the one given another meanwhile, who keeps it. Nothing is kept
      * of the assets any more.
      *
@@ -227,14 +227,13 @@ import altitude.core.util.Util
         coversOf(fixture.persons) shouldBe fixture.covered.map(_.onControl.id)
         coversMovedOf(fixture.persons*) shouldBe
           fixture.covered.map(of => (of.person.persistedId, of.cover.persistedId, of.onControl.id)).toSet
-        membersOf(fixture.albums, fixture.locations) shouldBe Set(Set(fixture.control.persistedId))
+        membersOf(fixture.albums, fixture.location) shouldBe Set(Set(fixture.control.persistedId))
         val kept = fixture.ids.toList.map(keptOf)
-        kept.map(_.memberships).distinct shouldBe List((fixture.albums ++ fixture.locations).toSet)
+        kept.map(_.memberships).distinct shouldBe List((fixture.location :: fixture.albums).toSet)
         (kept.map(of => (of.isRecoverable, of.place.isDefined)).distinct, unheld) shouldBe
           (List((isRecoverable, isRecoverable)), (Set(), Set()))
 
         testApp.service.album.delete(fixture.albums.head)
-        testApp.service.location.delete(fixture.locations.head)
         val changed = fixture.covered.head.person
         val chosen = testContext.addTestFace(people.getById(changed.persistedId), elsewhere, TestContext.unitVector(5))
         people.setFaceAsCover(changed.persistedId, chosen.persistedId)
@@ -246,7 +245,7 @@ import altitude.core.util.Util
         liveAssets.intersect(everyId) shouldBe everyId
         (statsNow, testApp.service.stats.reconcile()) shouldBe (before, Map())
         facesOf(fixture.persons) shouldBe 3 :: fixture.persons.tail.map(_ => 2)
-        membersOf(fixture.albums.tail, fixture.locations.tail) shouldBe Set(everyId)
+        membersOf(fixture.albums.tail, fixture.location) shouldBe Set(everyId)
         coversOf(fixture.persons) shouldBe chosen.id :: fixture.covered.tail.map(_.cover.id)
         (coversMovedOf(fixture.persons*), fixture.ids.map(keptOf), unheld) shouldBe
           (Set(), Set(Kept(isRecoverable = false, None, Set())), (Set(), Set()))
@@ -273,7 +272,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Once the imported copy has left, the third comes back into its albums and Locations, and the second still stays, as the
+     * Once the imported copy has left, the third comes back into its albums and its Location, and the second still stays, as the
      * first has its content.
      */
     for ((way, how) <- waysBack) withClue(s"${how.productPrefix}, $way: ") {
@@ -288,20 +287,20 @@ import altitude.core.util.Util
         staying.map(keptOf),
         coversMovedOf(fixture.covered.filter(of => staying.contains(of.asset.persistedId)).map(_.person)*))
       val kept = keptOfStaying
-      def inAlbumsAndLocations = membersOf(fixture.albums, fixture.locations).map(_.intersect(fixture.ids))
+      def inAlbumsAndLocation = membersOf(fixture.albums, fixture.location).map(_.intersect(fixture.ids))
 
       val (rejoined, _) = rejoin(way, fixture.assets)
 
       (rejoined.back.map(_.persistedId), rejoined.stayed) shouldBe
         (List(first.persistedId), Map(copy.persistedId -> first.persistedId, taken.persistedId -> holder.persistedId))
       (liveAssets.intersect(fixture.ids), keptOfStaying) shouldBe (Set(first.persistedId), kept)
-      inAlbumsAndLocations shouldBe Set(Set(first.persistedId))
+      inAlbumsAndLocation shouldBe Set(Set(first.persistedId))
       testApp.service.stats.reconcile() shouldBe empty
 
       testApp.service.library.recycleAssets(Set(holder.persistedId))
       val (again, _) = rejoin(way, List(copy, taken))
       (again.back.map(_.persistedId), again.stayed) shouldBe (List(taken.persistedId), Map(copy.persistedId -> first.persistedId))
-      inAlbumsAndLocations shouldBe Set(Set(first.persistedId, taken.persistedId))
+      inAlbumsAndLocation shouldBe Set(Set(first.persistedId, taken.persistedId))
     }
   }
 

@@ -758,7 +758,7 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/location/r/:repoId/tab"),
     none(GET, "/htmx/location/r/:repoId/dialogs/add-location").needs(Permission.Organize),
     none(GET, "/htmx/location/r/:repoId/dialogs/add-category").needs(Permission.Organize),
-    none(GET, "/htmx/location/r/:repoId/dialogs/add-to-location").needs(Permission.Organize),
+    none(GET, "/htmx/location/r/:repoId/dialogs/set-location").needs(Permission.Organize),
     probed(GET, "/htmx/location/r/:repoId/dialogs/rename-location")(fx => List(Probe(404, query = Map("id" -> fx.location))))
       .needs(Permission.Organize),
     probed(GET, "/htmx/location/r/:repoId/dialogs/delete-location")(fx => List(Probe(404, query = Map("id" -> fx.location))))
@@ -999,7 +999,7 @@ import altitude.core.util.Sha256
           List(
             Probe(404, body = text(of(BatchOp.Move, Api.Field.TARGET_ID -> fx.folder))),
             Probe(404, body = text(of(BatchOp.AddToAlbum, Api.Field.TARGET_ID -> fx.album))),
-            Probe(404, body = text(of(BatchOp.AddToLocation, Api.Field.TARGET_ID -> fx.location))),
+            Probe(404, body = text(of(BatchOp.SetLocation, Api.Field.TARGET_ID -> fx.location))),
             Probe(404, body = text(of(BatchOp.RemoveFromLocation, LOCATION -> fx.category))),
             pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Purge.apiValue)),
             pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Restore.apiValue)),
@@ -1764,7 +1764,7 @@ import altitude.core.util.Sha256
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
     val category = testApp.service.location.addCategory(s"$MARK category")
     val location = testApp.service.location.addLocation(s"$MARK place", 48.8566, 2.3522, Some(category.persistedId))
-    testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
     val person = testApp.service.person.addPerson(Person(name = Some(s"$MARK Eve")))
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(2), withFiles = true)
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)

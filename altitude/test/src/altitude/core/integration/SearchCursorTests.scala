@@ -574,34 +574,32 @@ import altitude.core.util.*
      * Setup:
      *
      * The 16-asset fixture (12 assets over four capture days, 4 undated). It is spread over Rome and Alba in the Italy category
-     * and an uncategorized Berlin, with overlapping memberships: Rome holds 6, Berlin 8 (three shared with Rome), Alba 2, and 3
-     * assets are in no Location.
+     * and an uncategorized Berlin: Rome holds 6, Berlin 5, Alba 2, and 3 assets are in no Location.
      *
      * Assertions:
      *
      * For every sort field and direction, walking 5, 1 and 6 assets a page reproduces the Locations in path order (Berlin, then
-     * Italy's Alba and Rome) and then the assets in none, each block in sort order then by ID. The first page counts each asset
-     * once although some repeat across Locations, and its cursor names the Location by its path key and ID, the path key of a
-     * categorized one carrying its category.
+     * Italy's Alba and Rome) and then the assets in none, each block in sort order then by ID. The first page counts every asset,
+     * and its cursor names the Location by its path key and ID, the path key of a categorized one carrying its category.
      *
      * Edge cases:
      *
      * Walking one asset a page makes each group boundary an anchor, and at six a page Rome fills exactly one page. Deleting the
-     * anchor's Location mid-walk moves on to the trailing group, which its members in no other Location have joined.
+     * anchor's Location mid-walk moves on to the trailing group, which its members have joined.
      */
     val assets = fixture()
     val italy = testApp.service.location.addCategory("Italy")
     val rome = testApp.service.location.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId))
     val alba = testApp.service.location.addLocation("Alba", 44.7, 8.0, Some(italy.persistedId))
     val berlin = testApp.service.location.addLocation("Berlin", 52.5, 13.4, None)
-    // Overlapping memberships, a Location the size of a page, and a trailing group with every kind of tie
+    // A Location the size of a page, and a trailing group with every kind of tie
     val inRome = assets.slice(0, 6)
-    val inBerlin = assets.slice(3, 9) ++ assets.slice(12, 14)
+    val inBerlin = assets.slice(6, 9) ++ assets.slice(12, 14)
     val inAlba = assets.slice(9, 11)
     val inNone = assets.slice(11, 12) ++ assets.slice(14, 16)
-    testApp.service.location.addAssets(rome.persistedId, inRome.map(_.id).toSet)
-    testApp.service.location.addAssets(berlin.persistedId, inBerlin.map(_.id).toSet)
-    testApp.service.location.addAssets(alba.persistedId, inAlba.map(_.id).toSet)
+    testApp.service.location.setLocation(rome.persistedId, inRome.map(_.id).toSet)
+    testApp.service.location.setLocation(berlin.persistedId, inBerlin.map(_.id).toSet)
+    testApp.service.location.setLocation(alba.persistedId, inAlba.map(_.id).toSet)
     val blocks = List(inBerlin, inAlba, inRome, inNone)
     val grouping = SearchGrouping(GroupBy.Location)
 
@@ -615,11 +613,10 @@ import altitude.core.util.*
       }
     }
 
-    // Within a group the rows are one asset each; across groups an asset repeats, and the first page counts assets once
     val sort = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
     val page1 = firstPage(grouping, sort, rpp = 5)
     page1.total shouldBe Some(16)
-    page1.groups.map(_.total) shouldEqual List(8)
+    page1.groups.map(_.total) shouldEqual List(5)
     page1.nextCursor.map(cursor => (cursor.key, cursor.groupId)) shouldBe Some(
       (Some(pathKeyOf("Berlin")), Some(berlin.persistedId)))
     val cursorInRome = {
@@ -631,7 +628,7 @@ import altitude.core.util.*
     cursorInRome.key shouldBe Some(pathKeyOf("Italy", "Rome"))
 
     testApp.service.location.delete(rome.persistedId)
-    val afterRome = expectedLocationOrder(List(inNone ++ assets.slice(0, 3)), sort)
+    val afterRome = expectedLocationOrder(List(inNone ++ inRome), sort)
     var cursor = Option(cursorInRome)
     var remaining = List.empty[String]
     while (cursor.isDefined) {
@@ -713,8 +710,8 @@ import altitude.core.util.*
      * Setup:
      *
      * The 16-asset fixture, with "img" matching in three sources (`rankByImg`): Relevance 5 for the person, 2 for the album, 1
-     * for the file name alone. The assets are spread over Rome and Berlin with overlapping memberships, both Locations and the
-     * trailing group mixing dated and undated assets of every Relevance.
+     * for the file name alone. The assets are spread over Rome, Berlin and the trailing group, each mixing dated and undated
+     * assets of several Relevances.
      *
      * Assertions:
      *
@@ -726,10 +723,10 @@ import altitude.core.util.*
     val rome = testApp.service.location.addLocation("Rome", 41.9, 12.5, None)
     val berlin = testApp.service.location.addLocation("Berlin", 52.5, 13.4, None)
     val inRome = assets.slice(0, 6) ++ assets.slice(12, 13)
-    val inBerlin = assets.slice(3, 9) ++ assets.slice(13, 15)
+    val inBerlin = assets.slice(6, 9) ++ assets.slice(13, 15)
     val inNone = assets.slice(9, 12) ++ assets.slice(15, 16)
-    testApp.service.location.addAssets(rome.persistedId, inRome.map(_.id).toSet)
-    testApp.service.location.addAssets(berlin.persistedId, inBerlin.map(_.id).toSet)
+    testApp.service.location.setLocation(rome.persistedId, inRome.map(_.id).toSet)
+    testApp.service.location.setLocation(berlin.persistedId, inBerlin.map(_.id).toSet)
     val expected = List(inBerlin, inRome, inNone).flatMap(_.sorted(relevanceThenId(relevance)).map(_.id))
 
     for (rpp <- List(1, 2, 5)) withClue(s"$rpp a page: ") {

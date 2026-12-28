@@ -305,7 +305,7 @@ import altitude.core.models.Storage
               List(
                 "batchMoveToFolderRequested",
                 "batchAddToAlbumRequested",
-                "batchAddToLocationRequested",
+                "batchSetLocationRequested",
                 "batchStackRequested",
                 "batchUnstackRequested")
 

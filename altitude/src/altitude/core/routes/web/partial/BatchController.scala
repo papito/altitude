@@ -296,7 +296,7 @@ class BatchController extends TargetForms:
           external = over.external,
           hidden = over.hidden)
       case BatchOp.AddToAlbum => addToAlbumForm(over, form)
-      case BatchOp.AddToLocation => addToLocationForm(over, form)
+      case BatchOp.SetLocation => setLocationForm(over, form)
 
   private def pickedFor(
       op: BatchOp.CountedPicked,
@@ -306,7 +306,7 @@ class BatchController extends TargetForms:
     op match
       case BatchOp.RemoveFromLocation => PickedAssets(assetIds, target.map(Api.Field.TARGET_ID -> _.id).toSeq)
       case BatchOp.Move if target.isEmpty => pickedForTargetForm(op, assetIds, form)
-      case BatchOp.AddToAlbum | BatchOp.AddToLocation => pickedForTargetForm(op, assetIds, form)
+      case BatchOp.AddToAlbum | BatchOp.SetLocation => pickedForTargetForm(op, assetIds, form)
       case _ => PickedAssets(assetIds)
 
   private def moveForm(over: CountedSubject, errors: Map[String, String] = Map.empty, form: ujson.Obj = ujson.Obj()): Html =
@@ -339,7 +339,7 @@ class BatchController extends TargetForms:
       Some(BatchOp.Target(location.persistedId, location.name))
     case BatchOp.AddToAlbum =>
       targetIdIn(form).map(App.altitude.service.album.getById).map(album => BatchOp.Target(album.persistedId, album.name))
-    case BatchOp.AddToLocation =>
+    case BatchOp.SetLocation =>
       targetIdIn(form)
         .map(App.altitude.service.location.requireLocation)
         .map(location => BatchOp.Target(location.persistedId, location.name))

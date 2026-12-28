@@ -227,6 +227,7 @@ _Avoid_: Task, Phase, Stage, Job.
 **Location**:
 A user-defined place: a name and a pin (a WGS84 point placed on a map, never
 typed), holding pointers to any number of assets, optionally under a Category.
+An asset is in one Location at most.
 _Avoid_: Place, Geotag, Pin when referring to the entity rather than its point.
 
 **Category**:
@@ -273,8 +274,8 @@ _Avoid_: Coordinates, Lat/Long in user-facing text.
 
 **Plotted point**:
 Where the map draws an asset of a search: at the asset's own GPS position, or,
-when it has none, at the Pin of each Location it is in. Counts on the map count
-plotted points, so an asset without a position in two Locations counts twice.
+when it has none, at the Pin of its Location. Counts on the map count plotted
+points.
 _Avoid_: Marker, Geotag.
 
 **Map area**:
@@ -429,7 +430,7 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from
-album, Add to location, Remove from location, Date shift, Edit fields and
+album, Set location, Remove from location, Date shift, Edit fields and
 Export; in Triage, Sort and Curate Selected too; in the Trash, Purge and
 Restore. Stack, Unstack and Curate Selected are of picked assets alone, and
 Stack and Unstack do not take those that Select strong picked. After Select all
@@ -446,16 +447,16 @@ _Avoid_: Revert (an Edit's), Restore (from the Trash), Rollback.
 
 **Move**:
 Putting an asset in a folder, which takes it out of the one it was in. Nothing
-else is a Move: an asset is added to an album or to a Location, and stays in
-its folder. An External asset is never moved, and nothing is moved into an
-External folder.
-_Avoid_: Move for an add to an album or a Location; File, Transfer.
+else is a Move: an asset is added to an album, or its Location is set, and it
+stays in its folder. An External asset is never moved, and nothing is moved into
+an External folder.
+_Avoid_: Move for an add to an album or a set of a Location; File, Transfer.
 
 **Actions menu**:
 The Batch ops' menu of what changes the Selection's place, fields or Stack: Move
-to folder, Move to album, Move to location, Edit fields, Stack together and
-Unstack. Only Move to folder starts a Move. The album and Location items add,
-and their dialogs and messages say "add".
+to folder, Move to album, Set location, Edit fields, Stack together and Unstack.
+Only Move to folder starts a Move. The album item adds, and its dialog and
+messages say "add".
 _Avoid_: Move to menu, Destination menu, Add menu.
 
 **Date shift**:

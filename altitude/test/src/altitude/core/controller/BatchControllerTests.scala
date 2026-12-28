@@ -64,7 +64,7 @@ import altitude.core.util.TriageSubset
   private val served: List[BatchOp] = BatchOp.values.toList.filterNot(_ == BatchOp.Export)
 
   /** The ops confirmed in the dialog where their target is picked */
-  private val adds: List[BatchOp] = List(BatchOp.AddToAlbum, BatchOp.AddToLocation)
+  private val adds: List[BatchOp] = List(BatchOp.AddToAlbum, BatchOp.SetLocation)
 
   /** The fields of a shift's submit: the date its dialog opened with and the one it was left at */
   private def shifting(from: String, to: String): Map[String, String] =
@@ -237,7 +237,7 @@ import altitude.core.util.TriageSubset
     val triaged: List[Asset] = List.fill(3)(asset(Some(trips), isTriaged = true))
     val inTrash: List[Asset] = List.fill(3)(recycled(trips))
     testApp.service.album.addAssets(portfolio.persistedId, browsed.map(_.persistedId).toSet)
-    testApp.service.location.addAssets(lisbon.persistedId, browsed.map(_.persistedId).toSet)
+    testApp.service.location.setLocation(lisbon.persistedId, browsed.map(_.persistedId).toSet)
     // Control asset outside every search used by this fixture.
     asset()
     asset(isTriaged = true)
@@ -723,7 +723,7 @@ import altitude.core.util.TriageSubset
           Map(fields.ALBUM_ID -> album.persistedId) ->
             having(made => testApp.service.album.addAssets(album.persistedId, Set(made.persistedId)): Unit),
           Map(fields.LOCATION_ID -> beach.persistedId) ->
-            having(made => testApp.service.location.addAssets(beach.persistedId, Set(made.persistedId)): Unit),
+            having(made => testApp.service.location.setLocation(beach.persistedId, Set(made.persistedId)): Unit),
           Map(
             fields.PERSON_ID -> s"${bob.persistedId},${carol.persistedId}",
             fields.PEOPLE_MATCH -> PeopleMatch.Any.apiValue) -> withFaceOf(bob),
@@ -838,7 +838,7 @@ import altitude.core.util.TriageSubset
       Move -> (ofTrash + fixture.inTrips ++ toNew("New", fixture.summer.persistedId)),
       ofOp(Recycle, ofTrash),
       AddToAlbum -> (ofTrash + fixture.inTrips + (Api.Field.TARGET_ID -> fixture.portfolio.persistedId)),
-      AddToLocation -> (ofTrash + fixture.inTrips + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId)),
+      SetLocation -> (ofTrash + fixture.inTrips + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId)),
       ofOp(RemoveFromAlbum, ofTrash),
       ofOp(RemoveFromLocation, ofTrash),
       ShiftDate -> (ofTrash + fixture.inTrips ++ shifting("2024-07-04T08:09", "2024-07-04T09:09")),
@@ -890,7 +890,7 @@ import altitude.core.util.TriageSubset
     val added = ofBrowse + fixture.inTrips
     val searches: List[(BatchOp, (Map[String, String], List[Asset]))] = fixture.searches.toList ++ List(
       BatchOp.AddToAlbum -> (added + (Api.Field.TARGET_ID -> fixture.portfolio.persistedId), fixture.browsed),
-      BatchOp.AddToLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed),
+      BatchOp.SetLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed),
       BatchOp.ShiftDate -> (added ++ shifting("2024-07-04T08:09", "2024-07-04T09:09"), fixture.browsed),
       BatchOp.EditFields -> (added ++ fixture.rated, fixture.browsed)
     )
@@ -974,7 +974,7 @@ import altitude.core.util.TriageSubset
       "a move to an empty ID" -> moveTo("") -> 400,
       "a move to no ID" -> moveTo("not-an-id") -> 400,
       "an add to an album that is no ID" -> toTarget(AddToAlbum, "") -> 400,
-      "an add to a Location that is no ID" -> toTarget(AddToLocation, "not-an-id") -> 400,
+      "an add to a Location that is no ID" -> toTarget(SetLocation, "not-an-id") -> 400,
       "a removal from no album" -> (RemoveFromAlbum.apiValue -> inTrips) -> 400,
       "a removal from an album that is no ID" -> removeFromAlbum("not-an-id") -> 400,
       "a removal from no Location" -> (RemoveFromLocation.apiValue -> inTrips) -> 400,
@@ -984,15 +984,15 @@ import altitude.core.util.TriageSubset
       "a move to an unknown folder" -> moveTo(unknown) -> 404,
       "an add to their album" -> toTarget(AddToAlbum, theirAlbum) -> 404,
       "an add to an unknown album" -> toTarget(AddToAlbum, unknown) -> 404,
-      "an add to their Location" -> toTarget(AddToLocation, theirLocation) -> 404,
-      "an add to an unknown Location" -> toTarget(AddToLocation, unknown) -> 404,
+      "an add to their Location" -> toTarget(SetLocation, theirLocation) -> 404,
+      "an add to an unknown Location" -> toTarget(SetLocation, unknown) -> 404,
       "a removal from their album" -> removeFromAlbum(theirAlbum) -> 404,
       "a removal from an unknown album" -> removeFromAlbum(unknown) -> 404,
       "a removal from their Location" -> removeFromLocation(theirLocation) -> 404,
       "a removal from an unknown Location" -> removeFromLocation(unknown) -> 404,
       "a move to a folder in the Trash" -> moveTo(gone.persistedId) -> 409,
       "a move to an External folder" -> moveTo(archive) -> 409,
-      "an add to a Category" -> toTarget(AddToLocation, portugal.persistedId) -> 409,
+      "an add to a Category" -> toTarget(SetLocation, portugal.persistedId) -> 409,
       "a removal from a Category" -> removeFromLocation(portugal.persistedId) -> 409,
       "a description" -> (Recycle.apiValue -> (ofBrowse + (fields.DESCRIBE -> "a dog on a beach"))) -> 409,
       "a move of a description with no folder" -> (Move.apiValue -> (ofBrowse + (fields.DESCRIBE -> "a dog on a beach"))) -> 409,
@@ -1039,15 +1039,15 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * Each is the add's own dialog, with its title and its success event, submitting to its own route. It asks whether to add all
-     * 3 assets to the album or the Location, its hidden fields are the request's filters, and it has no field of picked assets.
-     * Its one select is `targetId`, offering the albums and a new one, or the Locations, with focus. With one excluded it asks
-     * about 2, says nothing of the Exclusion and carries it too.
+     * 3 assets to the album or to set their Location, its hidden fields are the request's filters, and it has no field of picked
+     * assets. Its one select is `targetId`, offering the albums and a new one, or the Locations, with focus. With one excluded it
+     * asks about 2, says nothing of the Exclusion and carries it too.
      *
      * Edge cases:
      *
-     * Over one asset it says so in the singular. With every match excluded it says there is nothing to add, with no field and no
-     * action, and asks the page to search again once it closes. While a submit is pending, its button is disabled and a second
-     * submit is dropped. The dialog of picked assets, which the add's own route serves, mentions no count.
+     * Over one asset it says so in the singular. With every match excluded it says there is nothing to add or set, with no field
+     * and no action, and asks the page to search again once it closes. While a submit is pending, its button is disabled and a
+     * second submit is dropped. The dialog of picked assets, which the add's own route serves, mentions no count.
      */
     testContext.persistRepository()
     login()
@@ -1058,16 +1058,17 @@ import altitude.core.util.TriageSubset
 
     val offered = Map(
       BatchOp.AddToAlbum -> List(archive.persistedId, portfolio.persistedId, ""),
-      BatchOp.AddToLocation -> List(faro.persistedId, lisbon.persistedId))
+      BatchOp.SetLocation -> List(faro.persistedId, lisbon.persistedId))
     val event =
-      Map(BatchOp.AddToAlbum -> "ASSETS_ADDED_TO_ALBUM_EVENT", BatchOp.AddToLocation -> "ASSETS_ADDED_TO_LOCATION_EVENT")
-    val title = Map(
-      BatchOp.AddToAlbum -> Const.UI.ADD_TO_ALBUM_DIALOG_TITLE,
-      BatchOp.AddToLocation -> Const.UI.ADD_TO_LOCATION_DIALOG_TITLE)
-    val target = Map(BatchOp.AddToAlbum -> "the album", BatchOp.AddToLocation -> "the Location")
-    val ownDialog = Map(
-      BatchOp.AddToAlbum -> "album/r/%s/dialogs/add-to-album",
-      BatchOp.AddToLocation -> "location/r/%s/dialogs/add-to-location")
+      Map(BatchOp.AddToAlbum -> "ASSETS_ADDED_TO_ALBUM_EVENT", BatchOp.SetLocation -> "ASSETS_SET_TO_LOCATION_EVENT")
+    val title =
+      Map(BatchOp.AddToAlbum -> Const.UI.ADD_TO_ALBUM_DIALOG_TITLE, BatchOp.SetLocation -> Const.UI.SET_LOCATION_DIALOG_TITLE)
+    val asks = Map[BatchOp, String => String](
+      BatchOp.AddToAlbum -> (assets => s"Add $assets to the album?"),
+      BatchOp.SetLocation -> (assets => s"Set the Location of $assets?"))
+    val none = Map(BatchOp.AddToAlbum -> "There is nothing to add.", BatchOp.SetLocation -> "There is nothing to set.")
+    val ownDialog =
+      Map(BatchOp.AddToAlbum -> "album/r/%s/dialogs/add-to-album", BatchOp.SetLocation -> "location/r/%s/dialogs/set-location")
 
     withServer(App) {
       host =>
@@ -1088,7 +1089,7 @@ import altitude.core.util.TriageSubset
           whole should include(s"""hx-put="${op.submitUrl(repoId)}"""")
           whole should include("""hx-sync="drop"""")
           whole should include("""hx-disable="findAll button"""")
-          plain(whole) should startWith(s"Add all 3 assets to ${target(op)}?")
+          plain(whole) should startWith(asks(op)("all 3 assets"))
           hiddenFieldsOf(whole) shouldBe search.toList
           whole should include("""<select id="field-targetId" name="targetId"""")
           whole should include("""data-app-dialog-autofocus-selector="#field-targetId"""")
@@ -1096,15 +1097,15 @@ import altitude.core.util.TriageSubset
           offeredIn(whole) shouldBe offered(op)
 
           val without = dialog(browsed.take(1))
-          plain(without) should startWith(s"Add all 2 assets to ${target(op)}?")
+          plain(without) should startWith(asks(op)("all 2 assets"))
           plain(without) shouldNot include("excluded")
           hiddenFieldsOf(without).toMap shouldBe search + (Api.Field.EXCEPT_IDS -> browsed.head.persistedId)
 
-          plain(dialog(browsed.take(2))) should startWith(s"Add 1 asset to ${target(op)}?")
+          plain(dialog(browsed.take(2))) should startWith(asks(op)("1 asset"))
 
           val nothing = dialog(browsed)
           nothing should include(s"""data-app-modal-title="${title(op)}"""")
-          plain(nothing) shouldBe "There is nothing to add."
+          plain(nothing) shouldBe none(op)
           List("<button", "<select", "<input").foreach(control => nothing shouldNot include(control))
           searchesAgain(nothing) shouldBe true
           searchesAgain(whole) shouldBe false
@@ -1113,7 +1114,7 @@ import altitude.core.util.TriageSubset
             requests.get(s"$host/htmx/${ownDialog(op).format(repoId)}", cookies = testContext.cookies, check = false).text()
           picked should include(s"""hx-put="${op.submitUrl(repoId)}"""")
           hiddenFieldsOf(picked) shouldBe List(Api.Field.ASSET_IDS -> "")
-          picked shouldNot include(s"to ${target(op)}?")
+          plain(picked) shouldNot include("?")
           picked should include("""<select id="field-targetId" name="targetId"""")
           offeredIn(picked) shouldBe offered(op)
         }
@@ -1167,7 +1168,7 @@ import altitude.core.util.TriageSubset
         val showing = ofBrowse + (fields.TRIAGED -> "true")
         for ((search, offered) <- List(ofBrowse -> inBrowse, showing -> everywhere, ofTriage -> everywhere))
           withClue(s"$search: ") {
-            def toLocation(targetId: Option[String]) = dialog(BatchOp.AddToLocation, search + inTrips, targetId)
+            def toLocation(targetId: Option[String]) = dialog(BatchOp.SetLocation, search + inTrips, targetId)
             offeredIn(toLocation(None)) shouldBe offered
             chosenIn(toLocation(Some(lisbon.persistedId))) shouldBe Some(lisbon.persistedId)
             offeredIn(toLocation(Some(lisbon.persistedId))) shouldBe offered
@@ -1213,7 +1214,7 @@ import altitude.core.util.TriageSubset
         holiday.name shouldBe "Holiday"
         testApp.service.album.getAssetIds(holiday.persistedId) shouldBe Set(alone.persistedId)
 
-        val toLocation = dialogOf(host, BatchOp.AddToLocation.apiValue, ofBrowse).text()
+        val toLocation = dialogOf(host, BatchOp.SetLocation.apiValue, ofBrowse).text()
         offeredIn(toLocation) shouldBe Nil
         toLocation should include("""<button type="submit" class="action-button primary" disabled>""")
     }
@@ -2132,8 +2133,8 @@ import altitude.core.util.TriageSubset
       (RemoveFromLocation, to(location), """Remove 2 assets from Location "Lisbon"?""", to(location)),
       (AddToAlbum, to(album), "Add all 3 assets to the album?", counted),
       (AddToAlbum, nothing, "Add all 3 assets to the album?", counted),
-      (AddToLocation, to(location), "Add all 3 assets to the Location?", counted),
-      (AddToLocation, showing, "Add all 3 assets to the Location?", counted ++ showing)
+      (SetLocation, to(location), "Set the Location of all 3 assets?", counted),
+      (SetLocation, showing, "Set the Location of all 3 assets?", counted ++ showing)
     )
     // The op, what its request has beside the IDs, the assets it takes and whether an asset is as the op leaves it
     val submits = List[(BatchOp, Map[String, String], List[Asset], Asset => Boolean)](
@@ -2152,7 +2153,7 @@ import altitude.core.util.TriageSubset
       (RemoveFromLocation, nothing, 400),
       (RemoveFromLocation, to(portugal), 409),
       (AddToAlbum, to(UUID.randomUUID.toString), 404),
-      (AddToLocation, to(portugal), 409)
+      (SetLocation, to(portugal), 409)
     )
 
     withServer(App) {
@@ -2175,7 +2176,7 @@ import altitude.core.util.TriageSubset
           if (adds.contains(op)) {
             page should include(s"""name="${Api.Field.TARGET_ID}"""")
             beside.get(Api.Field.TARGET_ID).foreach(id => chosenIn(page) shouldBe Some(id))
-            offeredIn(page).contains(sintra) shouldBe (op == AddToLocation && beside == showing)
+            offeredIn(page).contains(sintra) shouldBe (op == SetLocation && beside == showing)
           }
           if (op == Move && !beside.contains(Api.Field.TARGET_ID))
             radiosIn(page).contains(drafts) shouldBe beside.contains(fields.TRIAGED)
@@ -2236,10 +2237,10 @@ import altitude.core.util.TriageSubset
         Map(Api.Field.TARGET_ID -> "", Api.Field.Album.NAME -> "Portfolio"),
         "Add all 2 assets to the album?"),
       (
-        BatchOp.AddToLocation,
+        BatchOp.SetLocation,
         Map(fields.TRIAGED -> "true"),
         Map(Api.Field.TARGET_ID -> UUID.randomUUID.toString),
-        "Add all 2 assets to the Location?")
+        "Set the Location of all 2 assets?")
     )
 
     withServer(App) {
@@ -2258,7 +2259,7 @@ import altitude.core.util.TriageSubset
           val stated = again(hidden)
           plain(stated) should startWith(asks)
           hiddenFieldsOf(stated).toMap shouldBe hidden
-          if (op == BatchOp.AddToLocation) offeredIn(stated) should contain(sintra)
+          if (op == BatchOp.SetLocation) offeredIn(stated) should contain(sintra)
 
           val unstated = again(hidden - Api.Field.IS_COUNTED)
           plain(unstated) shouldNot include("2 assets")
@@ -2286,7 +2287,7 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * The `view` and `triaged` that a move's form carries are not filters there, so they are not sent as such, nor is the
-     * `triaged` of the request for the Add to location dialog. A body with neither picked assets nor a search is a 400 for its
+     * `triaged` of the request for the Set location dialog. A body with neither picked assets nor a search is a 400 for its
      * missing view, as is a move's without its form's `view`. A User who holds every Permission but the op's gets a 403 in the
      * same words from the dialog and the submit, though they may see every ID.
      */
@@ -2314,7 +2315,7 @@ import altitude.core.util.TriageSubset
             else if (op == BatchOp.ShiftDate)
               shifting("2024-07-04T08:09", "2024-07-04T09:09").view.mapValues(ujson.Str(_)).toList
             else if (op == BatchOp.EditFields) fixture.rated.view.mapValues(ujson.Str(_)).toList
-            else if (op == BatchOp.AddToLocation)
+            else if (op == BatchOp.SetLocation)
               List(Api.Field.TARGET_ID -> fixture.lisbon.persistedId, fields.TRIAGED -> "true")
             else if (op == BatchOp.RemoveFromLocation) List(Api.Field.TARGET_ID -> fixture.lisbon.persistedId)
             else if (op == BatchOp.AddToAlbum || op == BatchOp.RemoveFromAlbum)
@@ -2374,11 +2375,11 @@ import altitude.core.util.TriageSubset
       host =>
         val outside = asset()
         testApp.service.album.addAssets(portfolio.persistedId, Set(outside.persistedId))
-        testApp.service.location.addAssets(lisbon.persistedId, Set(outside.persistedId))
+        testApp.service.location.setLocation(lisbon.persistedId, Set(outside.persistedId))
         val excluded = Api.Field.EXCEPT_IDS -> browsed.head.persistedId
         def inLisbon: Set[String] = (outside :: browsed)
           .map(_.persistedId)
-          .filter(id => testApp.service.location.getLocationsOfAsset(id).nonEmpty)
+          .filter(id => testApp.service.location.getLocationOfAsset(id).nonEmpty)
           .toSet
 
         val fromPortfolio = searches(BatchOp.RemoveFromAlbum)._1 + inTrips + excluded

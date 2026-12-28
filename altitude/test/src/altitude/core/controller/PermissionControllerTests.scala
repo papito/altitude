@@ -217,7 +217,7 @@ import altitude.core.models.Permissions
 
     val newLibrary = s"/htmx/library/r/$repoId/dialogs/new"
     val actionsMenuTrigger = """popovertarget="actionsMenu-footer""""
-    val places = List("batchMoveToFolderRequested", "batchAddToAlbumRequested", "batchAddToLocationRequested")
+    val places = List("batchMoveToFolderRequested", "batchAddToAlbumRequested", "batchSetLocationRequested")
     val organizes = actionsMenuTrigger :: places
     val controls = Map(
       "main" -> ("""class="menu import"""" :: "batchAssetsRecycled" :: organizes),

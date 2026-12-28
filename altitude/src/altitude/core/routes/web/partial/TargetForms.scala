@@ -31,15 +31,15 @@ trait TargetForms extends BaseController:
       formJson = form,
       over = Some(over))
 
-  def addToLocationForm(over: CountedSubject, form: ujson.Obj, errors: Map[String, String] = Map.empty): Html =
+  def setLocationForm(over: CountedSubject, form: ujson.Obj, errors: Map[String, String] = Map.empty): Html =
     val chosen = targetIn(form)
     val offered = App.altitude.service.location.getListed(showTriaged = true).filter {
       location =>
         location.kind == LocationKind.Location &&
         (over.subject.reachesTriaged || !location.isTriaged || chosen.contains(location.persistedId))
     }
-    htmx.html.add_to_location_dialog(
-      Const.UI.ADD_TO_LOCATION_DIALOG_TITLE,
+    htmx.html.set_location_dialog(
+      Const.UI.SET_LOCATION_DIALOG_TITLE,
       offered,
       fieldErrors = errors,
       formJson = form,

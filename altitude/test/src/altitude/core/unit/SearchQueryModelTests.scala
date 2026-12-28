@@ -398,7 +398,7 @@ import altitude.core.util.TriageSubset
      * with a dialog of its own, and no op's URL has a path parameter left.
      */
     BatchOp.RemoveFromAlbum.submitUrl("library-1") shouldBe "/htmx/batch/r/library-1/remove-from-album"
-    BatchOp.AddToLocation.submitUrl("library-1") shouldBe "/htmx/location/r/library-1/assets"
+    BatchOp.SetLocation.submitUrl("library-1") shouldBe "/htmx/location/r/library-1/assets"
     for (op <- BatchOp.values) withClue(op)(op.submitUrl("library-1").contains(":") shouldBe false)
   }
 }

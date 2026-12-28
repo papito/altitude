@@ -103,9 +103,9 @@ import altitude.core.util.Util
      * Setup:
      *
      * Added in Triage: the folder Trips holding 2024 and Notes, the Category Italy holding the Locations Rome and Milan, and the
-     * top-level Location Oslo. Three triaged assets: the first moved into 2024 and added to Rome, the second moved into Notes and
-     * added to Milan and Oslo, the third in no folder and no Location. The first and the third are sorted as a selection, and
-     * then the search of Triage narrowed to Notes is sorted.
+     * top-level Location Oslo. Four triaged assets: the first moved into 2024 and set to Rome, the second and the third moved
+     * into Notes, one set to Milan and one to Oslo, and the fourth in no folder and no Location. The first and the fourth are
+     * sorted as a selection, and then the search of Triage narrowed to Notes is sorted.
      *
      * Assertions:
      *
@@ -114,9 +114,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Moving triaged assets into the folders and adding them to the Locations took nothing into Browse: every folder and Location
-     * was still triaged before the first sort. Notes, Milan and Oslo, which held only the asset left in Triage, were still
-     * triaged after it. The asset in no folder lands in the root folder, which is not triaged.
+     * Moving triaged assets into the folders and setting their Locations took nothing into Browse: every folder and Location was
+     * still triaged before the first sort. Notes, Milan and Oslo, which held only the assets left in Triage, were still triaged
+     * after it. The asset in no folder lands in the root folder, which is not triaged.
      */
     val folders = testApp.service.folder
     val locations = testApp.service.location
@@ -128,23 +128,23 @@ import altitude.core.util.Util
     val rome = locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId), fromTriage = true)
     val milan = locations.addLocation("Milan", 45.46, 9.19, Some(italy.persistedId), fromTriage = true)
     val oslo = locations.addLocation("Oslo", 59.9, 10.7, fromTriage = true)
-    val List(first, second, third) = List.fill(3)(triagedAsset())
+    val List(first, second, third, fourth) = List.fill(4)(triagedAsset())
     library.moveAssetsToFolder(Set(first.persistedId), year.persistedId)
-    library.moveAssetsToFolder(Set(second.persistedId), notes.persistedId)
-    locations.addAssets(rome.persistedId, Set(first.persistedId))
-    locations.addAssets(milan.persistedId, Set(second.persistedId))
-    locations.addAssets(oslo.persistedId, Set(second.persistedId))
+    library.moveAssetsToFolder(Set(second.persistedId, third.persistedId), notes.persistedId)
+    locations.setLocation(rome.persistedId, Set(first.persistedId))
+    locations.setLocation(milan.persistedId, Set(second.persistedId))
+    locations.setLocation(oslo.persistedId, Set(third.persistedId))
     triagedFolders shouldBe Set("Trips", "2024", "Notes")
     triagedLocations shouldBe Set("Italy", "Rome", "Milan", "Oslo")
 
-    testApp.service.triage.sortAssets(Set(first.persistedId, third.persistedId)).numOfAssets shouldBe 2
+    testApp.service.triage.sortAssets(Set(first.persistedId, fourth.persistedId)).numOfAssets shouldBe 2
 
     triagedFolders shouldBe Set("Notes")
     triagedLocations shouldBe Set("Milan", "Oslo")
-    testApp.service.asset.getById(third.persistedId).folderId shouldBe testContext.repository.rootFolderId
+    testApp.service.asset.getById(fourth.persistedId).folderId shouldBe testContext.repository.rootFolderId
     folders.getById(testContext.repository.rootFolderId).isTriaged shouldBe false
 
-    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = Set(notes.persistedId))) shouldBe 1
+    sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = Set(notes.persistedId))) shouldBe 2
 
     triagedFolders shouldBe Set.empty
     triagedLocations shouldBe Set.empty
@@ -200,7 +200,7 @@ import altitude.core.util.Util
     val loose = inTriageNow()
     val frames = List.fill(2)(inTriageNow(Some(day)))
     testContext.setAssetSequence(frames, UUID.randomUUID().toString)
-    testApp.service.location.addAssets(harbor.persistedId, Set(frames.head.persistedId))
+    testApp.service.location.setLocation(harbor.persistedId, Set(frames.head.persistedId))
     val sorted = testContext.insertAsset()
     val (looseInTrash, dayInTrash) = (inTriageNow(), inTriageNow(Some(day)))
     testApp.service.library.recycleAssets(Set(looseInTrash, dayInTrash).map(_.persistedId)): Unit
@@ -1226,8 +1226,8 @@ import altitude.core.util.Util
     val beach = testApp.service.location.addLocation("Beach", 1, 2)
     val lake = testApp.service.location.addLocation("Lake", 3, 4)
     val List(onBeach, alsoOnBeach, onLake, nowhere) = List.fill(4)(triagedAsset())
-    testApp.service.location.addAssets(beach.persistedId, Set(onBeach.persistedId, alsoOnBeach.persistedId))
-    testApp.service.location.addAssets(lake.persistedId, Set(onLake.persistedId))
+    testApp.service.location.setLocation(beach.persistedId, Set(onBeach.persistedId, alsoOnBeach.persistedId))
+    testApp.service.location.setLocation(lake.persistedId, Set(onLake.persistedId))
 
     sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, locationIds = Set(beach.persistedId))) shouldBe 2
 
@@ -1285,7 +1285,7 @@ import altitude.core.util.Util
      */
     val beach = testApp.service.location.addLocation("Beach", 1, 2)
     val List(onBeach, nowhere, alsoNowhere) = List.fill(3)(triagedAsset())
-    testApp.service.location.addAssets(beach.persistedId, Set(onBeach.persistedId))
+    testApp.service.location.setLocation(beach.persistedId, Set(onBeach.persistedId))
 
     sortTriage(new SearchQuery(params = SearchQuery.TRIAGE_VIEW, subset = Some(TriageSubset.NoLocation))) shouldBe 2
 

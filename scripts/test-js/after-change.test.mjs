@@ -131,6 +131,13 @@ const CHANGES = [
         searches: ["nothing"],
     },
     {
+        says: "assetIds, regrouped",
+        change: { assetIds: AB, regrouped: true },
+        leaves: UNPICKED,
+        rows: EVERY_ROW,
+        searches: ["nothing"],
+    },
+    {
         says: "assetIds, left, stayed, with a search out",
         change: { assetIds: AB, left: true, stayed: 1 },
         isOut: true,

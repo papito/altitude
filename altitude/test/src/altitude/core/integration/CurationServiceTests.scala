@@ -555,7 +555,7 @@ import altitude.core.service.FaceDetectionService
     frames.foreach(testContext.addTestFace(person, _, TestContext.unitVector(1)))
     val List(inAlbum, inLocation) = frames.map(_.persistedId): @unchecked
     testApp.service.album.addAssets(testApp.service.album.add("Best").persistedId, Set(inAlbum))
-    testApp.service.location.addAssets(testApp.service.location.addLocation("Harbor", 1, 2).persistedId, Set(inLocation))
+    testApp.service.location.setLocation(testApp.service.location.addLocation("Harbor", 1, 2).persistedId, Set(inLocation))
 
     def shown(): Map[String, (Int, Boolean)] =
       testApp.service.curation
@@ -588,7 +588,7 @@ import altitude.core.service.FaceDetectionService
     val album = testApp.service.album.add("kept")
     val location = testApp.service.location.addLocation("Paris", 48.85, 2.35)
     testApp.service.album.addAssets(album.persistedId, Set(frames.head.persistedId, frames(2).persistedId))
-    testApp.service.location.addAssets(location.persistedId, Set(frames(1).persistedId, frames(2).persistedId))
+    testApp.service.location.setLocation(location.persistedId, Set(frames(1).persistedId, frames(2).persistedId))
 
     def held(set: Option[CurationSet]): List[Boolean] = set.value.frames.map(_.inAlbumOrLocation)
     held(curation.sequenceSet(sequenceOf(frames))) shouldBe List(true, true, true, false)
@@ -1393,7 +1393,7 @@ import altitude.core.service.FaceDetectionService
     val location = testApp.service.location.addLocation("Beach", 10, 20).persistedId
     testApp.service.album.addAssets(album, Set(second))
     testApp.service.album.addAssets(other, Set(third))
-    testApp.service.location.addAssets(location, Set(second))
+    testApp.service.location.setLocation(location, Set(second))
 
     val outcome = curation.resolve(Set(pick), Set(second, third), None)
     testApp.service.album.getAssetIds(album) shouldBe empty

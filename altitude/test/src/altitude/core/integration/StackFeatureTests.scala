@@ -107,7 +107,7 @@ import altitude.core.util.SearchQuery
     val stack @ List(primary, plotted, pinned) = insert(3): @unchecked
     List(primary, plotted).foreach(asset => testContext.setAssetCoordinates(asset.persistedId, 38.7, -9.1))
     val harbor = testApp.service.location.addLocation("Harbor", 1, 2)
-    testApp.service.location.addAssets(harbor.persistedId, ids(pinned)): Unit
+    testApp.service.location.setLocation(harbor.persistedId, ids(pinned)): Unit
     stacked(stack*)
 
     withoutFeature(Feature.Locations) {

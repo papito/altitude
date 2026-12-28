@@ -69,7 +69,7 @@ class UndoService(
       case shift: LibraryChange.ShiftDate => (libraryService.undoShift(shift), false)
       case edit: LibraryChange.EditFields => customFieldValueService.undoChange(edit)
       case add: LibraryChange.AddToAlbum => albumService.undoAdd(add)
-      case add: LibraryChange.AddToLocation => locationService.undoAdd(add)
+      case set: LibraryChange.SetLocation => locationService.undoSet(set)
       case LibraryChange.RemoveFromAlbum(album, assetIds) => (albumService.undoRemoval(album, assetIds), false)
       case LibraryChange.RemoveFromLocation(location, assetIds) => (locationService.undoRemoval(location, assetIds), false)
       case LibraryChange.DeleteAlbum(album, assetIds) => albumService.undoDelete(album, assetIds)

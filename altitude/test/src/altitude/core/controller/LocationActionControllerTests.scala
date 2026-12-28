@@ -39,7 +39,7 @@ import altitude.core.models.Permissions
      *
      * The Locations tab and every Location dialog render as HTML documents with their titles. Rename, delete and move name their
      * item, worded for a category when given one. Each picker offers only what it can pick: categories in add and move, the
-     * current one selected, and Locations by path in add-to-location. The add dialog carries the pin map's configuration.
+     * current one selected, and Locations by path in set-location. The add dialog carries the pin map's configuration.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -87,9 +87,9 @@ import altitude.core.models.Permissions
         move should include("Beach")
         move should include(s"""value="${category.persistedId}" selected""")
         (move should not).include(s"""value="${root.persistedId}"""")
-        val membership = get("dialogs/add-to-location")
-        membership should include("""id="addToLocation"""")
-        membership should include(s"""data-app-modal-title="${Const.UI.ADD_TO_LOCATION_DIALOG_TITLE}"""")
+        val membership = get("dialogs/set-location")
+        membership should include("""id="setLocation"""")
+        membership should include(s"""data-app-modal-title="${Const.UI.SET_LOCATION_DIALOG_TITLE}"""")
         membership should include("Italy › Beach")
         membership should include("Park")
         (membership should not).include(s"""value="${category.persistedId}"""")
@@ -242,12 +242,12 @@ import altitude.core.models.Permissions
         membership.text() shouldBe ""
         testApp.service.location.getAssetIds(location.persistedId) shouldBe Set(first.persistedId, second.persistedId)
         def added(response: requests.Response): Int =
-          ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)("added").num.toInt
+          ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)("set").num.toInt
         added(membership) shouldBe 2
         val repeat = put("assets", ujson.Obj("targetId" -> location.persistedId, "assetIds" -> first.persistedId))
         repeat.statusCode shouldBe 200
         added(repeat) shouldBe 0
-        validation(put("assets", ujson.Obj("targetId" -> category.persistedId, "assetIds" -> first.persistedId)), "addToLocation")
+        validation(put("assets", ujson.Obj("targetId" -> category.persistedId, "assetIds" -> first.persistedId)), "setLocation")
         def delete(id: String) = requests.delete(
           s"$host/htmx/location/r/$repoId/",
           params = Map("id" -> id),
@@ -486,7 +486,7 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * Opened with no view or with Browse's alone, the Add location and Move location dialogs offer Italy alone as a Category and
-     * the Add to location dialog Rome alone, and no form carries the triaged field. Opened with `triaged=true` or with Triage's
+     * the Set location dialog Rome alone, and no form carries the triaged field. Opened with `triaged=true` or with Triage's
      * view, they offer both Categories, and Rome, Kyoto and Pier, and each form carries the hidden triaged field. A refused
      * submit that carries the field answers the form with the triaged ones offered and the field kept; one without it offers them
      * no more than its dialog did.
@@ -544,7 +544,7 @@ import altitude.core.models.Permissions
             offered(form) shouldBe Set(italy.persistedId)
             (form should not).include(s"""name="$triaged"""")
           }
-          val membership = dialog("add-to-location", params).text()
+          val membership = dialog("set-location", params).text()
           offered(membership) shouldBe Set(rome.persistedId)
           (membership should not).include(s"""name="$triaged"""")
         }
@@ -554,7 +554,7 @@ import altitude.core.models.Permissions
             offered(form) shouldBe categories
             form should include(triagedField)
           }
-          val membership = dialog("add-to-location", params).text()
+          val membership = dialog("set-location", params).text()
           offered(membership) shouldBe everyLocation
           membership should include("Japan › Kyoto")
           membership should include(triagedField)
@@ -567,7 +567,7 @@ import altitude.core.models.Permissions
           (path, extra) <- List(
             "add-location" -> Map.empty[String, String],
             "move-location" -> moveRome,
-            "add-to-location" -> Map.empty[String, String])
+            "set-location" -> Map.empty[String, String])
         )
           withClue(s"[$path]: ")(dialog(path, extra + (triaged -> "maybe")).statusCode shouldBe 400)
 
@@ -575,12 +575,12 @@ import altitude.core.models.Permissions
         val refusals = List(
           ("POST", "add", "addLocation", ujson.Obj("name" -> " ", "latitude" -> "1", "longitude" -> "2"), categories),
           ("PUT", "move", "moveLocation", ujson.Obj("id" -> rome.persistedId, "categoryId" -> pier.persistedId), categories),
-          ("PUT", "assets", "addToLocation", ujson.Obj("targetId" -> rome.persistedId, "assetIds" -> ""), everyLocation)
+          ("PUT", "assets", "setLocation", ujson.Obj("targetId" -> rome.persistedId, "assetIds" -> ""), everyLocation)
         )
         for ((method, path, form, json, whole) <- refusals) withClue(s"[$path]: ") {
           val hidden = send(method, path, json)
           validation(hidden, form)
-          if (form == "addToLocation") plain(hidden.text()) should include(Const.Msg.Err.ASSET_SELECTION_REQUIRED)
+          if (form == "setLocation") plain(hidden.text()) should include(Const.Msg.Err.ASSET_SELECTION_REQUIRED)
           offered(hidden.text()) shouldBe whole.intersect(Set(italy.persistedId, rome.persistedId))
           (hidden.text() should not).include(s"""name="$triaged"""")
 
@@ -598,7 +598,7 @@ import altitude.core.models.Permissions
     testContext.insertAsset(
       testContext.makeAsset(repository = Some(testContext.repositories.head), folder = Some(folder), isTriaged = isTriaged))
 
-  /** The submit of the Add to location dialog, in the first repository */
+  /** The submit of the Set location dialog, in the first repository */
   private def putAssets(host: String, body: ujson.Obj): requests.Response =
     requests.put(
       s"$host/htmx/location/r/${testContext.repositories.head.persistedId}/assets",
@@ -629,7 +629,8 @@ import altitude.core.models.Permissions
      *
      * Edge cases:
      *
-     * Repeating the add reports 0. A search narrowed to the Location Lisbon adds its assets to Porto, the target.
+     * Repeating the add reports 0. A search narrowed to the Location Lisbon takes its assets out of it and into Porto, the
+     * target.
      */
     testContext.persistRepository()
     login()
@@ -641,7 +642,7 @@ import altitude.core.models.Permissions
     val porto = locations.addLocation("Porto", 41.1, -8.6).persistedId
     val faro = locations.addLocation("Faro", 37.0, -7.9, fromTriage = true).persistedId
     val sintra = locations.addLocation("Sintra", 38.8, -9.4, fromTriage = true).persistedId
-    locations.addAssets(lisbon, Set(first.persistedId))
+    locations.setLocation(lisbon, Set(first.persistedId))
 
     withServer(App) {
       host =>
@@ -649,8 +650,8 @@ import altitude.core.models.Permissions
           response.statusCode shouldBe 200
           response.text() shouldBe ""
           val detail = successDetail(response)
-          val added = detail("added").num.toInt
-          detail.obj.keySet shouldBe Set("added") ++ Option.when(added > 0)("undo")
+          val added = detail("set").num.toInt
+          detail.obj.keySet shouldBe Set("set", "replaced") ++ Option.when(added > 0)("undo")
           added
         }
         def inTrips(view: (String, ujson.Value), target: String, others: (String, ujson.Value)*) =
@@ -664,7 +665,8 @@ import altitude.core.models.Permissions
         added(putAssets(host, toLisbon)) shouldBe 0
 
         added(putAssets(host, ujson.Obj(ofBrowse, search.LOCATION_ID -> lisbon, Api.Field.TARGET_ID -> porto))) shouldBe 2
-        locations.getAssetIds(porto) shouldBe locations.getAssetIds(lisbon)
+        locations.getAssetIds(porto) shouldBe Set(first.persistedId, second.persistedId)
+        locations.getAssetIds(lisbon) shouldBe empty
 
         added(putAssets(host, inTrips(ofBrowse, faro))) shouldBe 3
         locations.getById(faro).isTriaged shouldBe false
@@ -687,12 +689,12 @@ import altitude.core.models.Permissions
      *
      * No Location, an invalid ID, an unknown one, the other repository's and a Category each replace the submitted form with one
      * that shows the error, and add nothing. Its hidden fields are only the submitted filters and Exclusion, and it still asks
-     * whether to add 2 assets to the Location without mentioning the Exclusion. Its select, still `targetId`, offers Lisbon by
+     * whether to set the Location of 2 assets without mentioning the Exclusion. Its select, still `targetId`, offers Lisbon by
      * its path, and Faro too for a search that shows the triaged items.
      *
      * Edge cases:
      *
-     * A search of Triage, which holds no asset of Trips, says there is nothing to add, with no action. No form names the other
+     * A search of Triage, which holds no asset of Trips, says there is nothing to set, with no action. No form names the other
      * repository's Location.
      */
     val repo = testContext.persistRepository()
@@ -718,7 +720,7 @@ import altitude.core.models.Permissions
           val body = fields + (Api.Field.TARGET_ID -> target)
           val response = putAssets(host, ujson.Obj.from(body.view.mapValues(ujson.Str(_))))
           response.headers("hx-retarget") shouldBe Seq("this")
-          response.text() should include("""id="addToLocation"""")
+          response.text() should include("""id="setLocation"""")
           response.text() shouldNot include("Elsewhere")
           response.text()
         }
@@ -731,7 +733,7 @@ import altitude.core.models.Permissions
         ) withClue(s"[$target], $fields: ") {
           val form = refused(target, fields)
           form should include("""class="error"""")
-          plain(form) should startWith("Add all 2 assets to the Location?")
+          plain(form) should startWith("Set the Location of all 2 assets?")
           hiddenFieldsOf(form) should have size fields.size
           hiddenFieldsOf(form).toMap shouldBe fields
           form should include(s"""name="${Api.Field.TARGET_ID}"""")
@@ -740,7 +742,7 @@ import altitude.core.models.Permissions
         }
 
         val nothing = refused("", carried + (search.VIEW -> Const.Search.View.TRIAGE))
-        plain(nothing) shouldBe "There is nothing to add."
+        plain(nothing) shouldBe "There is nothing to set."
         nothing shouldNot include("<button")
         testContext.rowsOf(repo) shouldBe before
     }
@@ -817,8 +819,8 @@ import altitude.core.models.Permissions
         refused(ofPicked - Api.Field.ASSET_IDS, 400) should include(search.VIEW)
 
         // The rest of either body above is valid
-        successDetail(putAssets(host, ujson.Obj.from(ofPicked)))("added").num shouldBe 1
-        successDetail(putAssets(host, ujson.Obj.from(valid)))("added").num shouldBe 1
+        successDetail(putAssets(host, ujson.Obj.from(ofPicked)))("set").num shouldBe 1
+        successDetail(putAssets(host, ujson.Obj.from(valid)))("set").num shouldBe 1
     }
   }
 
@@ -921,7 +923,7 @@ import altitude.core.models.Permissions
           "dialogs/rename-location",
           "dialogs/delete-location",
           "dialogs/move-location",
-          "dialogs/add-to-location"
+          "dialogs/set-location"
         ).foreach {
           path =>
             withClue(s"GET $path: ") {
@@ -959,14 +961,14 @@ import altitude.core.models.Permissions
      * Setup:
      *
      * A logged-in user's repository with the Category "Italy" holding the Location "Rome", and the top-level Location "Alba". An
-     * asset in Rome and Alba, one in Alba alone, one in no Location, and an asset of another Library in a Location of its own.
-     * Their Location rows are requested together, with an unknown ID and one of the IDs twice.
+     * asset in Rome, one in Alba, one in no Location, and an asset of another Library in a Location of its own. Their Location
+     * rows are requested together, with an unknown ID and one of the IDs twice.
      *
      * Assertions:
      *
      * The answer holds an entry for each asset asked for, once, keyed by its ID in `data-app-asset-id`, in the order of the IDs,
-     * and nothing else. The entry of an asset in Locations holds the same Location row as its cell in Browse's results, which
-     * names its Locations. Every other entry holds the hidden, empty row of an asset in no Location.
+     * and nothing else. The entry of an asset in a Location holds the same Location row as its cell in Browse's results, which
+     * names its Location. Every other entry holds the hidden, empty row of an asset in no Location.
      *
      * Edge cases:
      *
@@ -982,8 +984,7 @@ import altitude.core.models.Permissions
         val italy = locations.addCategory("Italy")
         val rome = locations.addLocation("Rome", 1, 2, Some(italy.persistedId))
         val alba = locations.addLocation("Alba", 1, 2)
-        val inTwo = testContext.insertAssetAt(rome)
-        locations.addAssets(alba.persistedId, Set(inTwo.persistedId))
+        val inRome = testContext.insertAssetAt(rome)
         val inAlba = testContext.insertAssetAt(alba)
         val inNone = testContext.insertAsset()
         val grid = requests.get(s"$host/htmx/search/r/$repoId", cookies = testContext.cookies).text()
@@ -996,14 +997,14 @@ import altitude.core.models.Permissions
         val unknownId = UUID.randomUUID.toString
 
         val hiddenEmpty = List(inNone, foreign).map(_.persistedId) :+ unknownId
-        val asked = List(inTwo, inAlba).map(_.persistedId) ++ hiddenEmpty
-        val entries = rowEntriesOf(rowsOf(locationRowsUrl(host), asked :+ inTwo.persistedId))
+        val asked = List(inRome, inAlba).map(_.persistedId) ++ hiddenEmpty
+        val entries = rowEntriesOf(rowsOf(locationRowsUrl(host), asked :+ inRome.persistedId))
         entries.map(_._1) shouldBe asked.sorted
 
         val held = entries.map((id, row) => id -> row.trim).toMap
-        for ((asset, names) <- List(inTwo -> List("Alba", "Rome"), inAlba -> List("Alba"))) withClue(s"${asset.fileName}: ") {
+        for ((asset, name) <- List(inRome -> "Rome", inAlba -> "Alba")) withClue(s"${asset.fileName}: ") {
           held(asset.persistedId) shouldBe cellRowOf(grid, asset)
-          for (name <- names) held(asset.persistedId) should include(name)
+          held(asset.persistedId) should include(name)
         }
         for (id <- hiddenEmpty) withClue(s"$id: ")(held(id) shouldBe cellRowOf(grid, inNone))
 

@@ -292,7 +292,7 @@ class ControllerTestCore
 
   /** The method of a Batch op's submit route. The adds' is the one their dialogs for picked assets submit to, a PUT. */
   def submitMethodOf(op: BatchOp): String = op match {
-    case BatchOp.AddToAlbum | BatchOp.AddToLocation => "PUT"
+    case BatchOp.AddToAlbum | BatchOp.SetLocation => "PUT"
     case _ => "POST"
   }
 

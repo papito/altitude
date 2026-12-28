@@ -5,7 +5,7 @@ case class DetailPanelData(
     faces: List[(Face, Person)],
     folderPath: List[Folder],
     albums: List[Album],
-    locations: List[Location],
+    location: Option[Location],
     fields: List[AssetField],
     curationSetSize: Option[Int],
     stack: Option[Stack],

@@ -48,7 +48,7 @@ middle of what the step names.
     on a photo, it drags to the sixth photo, 60% of the way across it and 60% of the way down, and lets go. The six photos
     under the box are selected, and the figure rests.
 17. It moves to the middle of the first photo and drags the six photos onto The Family Cabin. The first photo’s tile then
-    names both of its Locations, and the figure rests until it ends.
+    names The Family Cabin in place of Central Park, and the figure rests until it ends.
 
 ## Checks
 
@@ -60,5 +60,5 @@ middle of what the step names.
 - After step 13, the saved Edit of the photo crops a tenth from the left and a tenth from the top.
 - After step 14, the photo’s tile shows the cropped image, its File Name, Sophie’s Graduation and Central Park.
 - In step 16, the box touches the first six photos and no other, and the photos selected are those six.
-- In step 17, the dragged photo says that six are moving. Afterwards the first photo’s tile names Central Park and The Family
-  Cabin, and The Family Cabin has six more photos.
+- In step 17, the dragged photo says that six are moving. Afterwards the first photo’s tile names The Family Cabin and no longer
+  Central Park, and The Family Cabin has six more photos.

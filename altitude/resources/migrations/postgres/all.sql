@@ -505,8 +505,8 @@ CREATE TABLE location_asset (
 
 CREATE TRIGGER location_asset_updated_at BEFORE UPDATE ON location_asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
-CREATE UNIQUE INDEX location_asset_01 ON location_asset (location_id, asset_id);
-CREATE INDEX location_asset_02 ON location_asset (asset_id, location_id);
+CREATE INDEX location_asset_01 ON location_asset (location_id, asset_id);
+CREATE UNIQUE INDEX location_asset_02 ON location_asset (asset_id) INCLUDE (location_id);
 
 CREATE TABLE custom_field (
   id CHAR(36) COLLATE "C" PRIMARY KEY,
@@ -754,6 +754,7 @@ CREATE TRIGGER recoverable_membership_updated_at BEFORE UPDATE ON recoverable_me
 CREATE INDEX recoverable_membership_01 ON recoverable_membership (asset_id);
 CREATE UNIQUE INDEX recoverable_membership_02 ON recoverable_membership (album_id, asset_id) WHERE album_id IS NOT NULL;
 CREATE UNIQUE INDEX recoverable_membership_03 ON recoverable_membership (location_id, asset_id) WHERE location_id IS NOT NULL;
+CREATE UNIQUE INDEX recoverable_membership_04 ON recoverable_membership (asset_id) WHERE location_id IS NOT NULL;
 
 CREATE TABLE recoverable_cover (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,

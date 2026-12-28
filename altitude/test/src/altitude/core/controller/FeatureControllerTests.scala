@@ -61,12 +61,12 @@ import altitude.core.util.TriageSubset
     case Feature.Locations =>
       Traces(
         searches = Seq(Api.Field.Search.LOCATION_ID -> randomId, Api.Field.Search.SUBSET -> TriageSubset.NoLocation.apiValue),
-        batchOps = Seq(BatchOp.AddToLocation, BatchOp.RemoveFromLocation),
+        batchOps = Seq(BatchOp.SetLocation, BatchOp.RemoveFromLocation),
         shown = Seq(
           """id="locationsTab"""",
-          "batchAddToLocationRequested",
+          "batchSetLocationRequested",
           "batchAssetsRemovedFromLocation",
-          "<dt>Locations</dt>",
+          "<dt>Location</dt>",
           "Harbor",
           """data-app-search-group-by="location"""",
           """data-results-group-by="location"""",
@@ -244,7 +244,7 @@ import altitude.core.util.TriageSubset
     val album = testApp.service.album.add("Best")
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
     val harbor = testApp.service.location.addLocation("Harbor", 1, 2)
-    testApp.service.location.addAssets(harbor.persistedId, Set(asset.persistedId))
+    testApp.service.location.setLocation(harbor.persistedId, Set(asset.persistedId))
 
     withServer(App) {
       host =>

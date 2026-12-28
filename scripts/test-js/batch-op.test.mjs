@@ -139,7 +139,7 @@ const app = {
         "sortAssets",
         "addAssetsToAlbum",
         "removeAssetsFromAlbum",
-        "addAssetsToLocation",
+        "setAssetsLocation",
         "removeAssetsFromLocation",
         "giveFieldValue",
     ),
@@ -380,9 +380,9 @@ const choices = [
         listsTriaged: false,
     },
     {
-        event: events.batchAddToLocationRequested,
-        op: "addToLocation",
-        picked: "/htmx/location/r/library/dialogs/add-to-location",
+        event: events.batchSetLocationRequested,
+        op: "setLocation",
+        picked: "/htmx/location/r/library/dialogs/set-location",
         listsTriaged: true,
     },
 ]
@@ -462,10 +462,10 @@ for (const { event, detail, action, asks } of [
         asks: { op: "addToAlbum", targetId: "best" },
     },
     {
-        event: events.assetAddedToLocation,
+        event: events.assetSetToLocation,
         detail: { locationId: "lisbon" },
-        action: "addAssetsToLocation",
-        asks: { op: "addToLocation", targetId: "lisbon" },
+        action: "setAssetsLocation",
+        asks: { op: "setLocation", targetId: "lisbon" },
     },
 ]) {
     test(`${event} applies to the Selection from a selected asset and only to that asset otherwise, including an excluded asset`, () => {
@@ -526,13 +526,13 @@ const unconfirmed = [
     },
     { event: events.batchAddToAlbumRequested, asks: { op: "addToAlbum" } },
     {
-        event: events.assetAddedToLocation,
+        event: events.assetSetToLocation,
         detail: { locationId: "porto" },
-        asks: { op: "addToLocation", targetId: "porto", triaged: "true" },
+        asks: { op: "setLocation", targetId: "porto", triaged: "true" },
     },
     {
-        event: events.batchAddToLocationRequested,
-        asks: { op: "addToLocation", triaged: "true" },
+        event: events.batchSetLocationRequested,
+        asks: { op: "setLocation", triaged: "true" },
     },
     {
         event: events.batchAssetsRemovedFromLocation,
@@ -907,7 +907,7 @@ test("The message of a change to picked assets offers the Undo from the server's
         [of("sortAssets"), { sorted: 1 }, "success"],
         [of("addAssetsToAlbum"), { added: 1 }, "success"],
         [of("removeAssetsFromAlbum"), { removed: 1 }, "success"],
-        [of("addAssetsToLocation"), { added: 1 }, "success"],
+        [of("setAssetsLocation"), { set: 1, replaced: 0 }, "success"],
         [of("removeAssetsFromLocation"), { removed: 1 }, "success"],
     ]) {
         for (const [undo, expected] of [

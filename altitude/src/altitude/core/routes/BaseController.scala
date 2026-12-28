@@ -120,6 +120,9 @@ abstract class BaseController extends cask.Routes:
     App.altitude.service.undo.remember(change).foreach(id => answer(Api.Field.Undo.UNDO) = id)
     answer
 
+  def setLocationAnswer(change: LibraryChange.SetLocation): ujson.Obj =
+    withUndo(ujson.Obj("set" -> change.assetIds.size, "replaced" -> change.from.values.map(_.size).sum), change)
+
   def restoreResponse(result: RestoreResult, more: ujson.Obj = ujson.Obj()): Response[String] =
     val answer = ujson.Obj(
       Api.Field.Asset.RESTORED -> result.restored.toSeq,

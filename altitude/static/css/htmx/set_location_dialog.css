@@ -1,9 +1,9 @@
-#addToLocation .dialog-body {
+#setLocation .dialog-body {
     display: grid;
     row-gap: var(--control-vertical-space);
 }
 
-#addToLocation select {
+#setLocation select {
     width: 100%;
     box-sizing: border-box;
 }

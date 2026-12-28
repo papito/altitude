@@ -60,6 +60,7 @@ export function createAfterChange({ removeFromGrid, reloads }) {
         keptIds = [],
         stayed = 0,
         came = false,
+        regrouped = false,
         only,
     } = {}) {
         let searches
@@ -72,9 +73,9 @@ export function createAfterChange({ removeFromGrid, reloads }) {
             } else if (isOnShow && selectedAssets().isAll) {
                 selectedAssets().reset()
             }
-            searches = left && (isOnShow || !isSelectedSince())
+            searches = (left || regrouped) && (isOnShow || !isSelectedSince())
         } else if (assetIds) {
-            const isEachNamed = !(left && stayed > 0)
+            const isEachNamed = !regrouped && !(left && stayed > 0)
             if (left && isEachNamed) {
                 removeFromGrid(assetIds.filter((id) => !keptIds.includes(id)))
             }

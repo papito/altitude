@@ -108,7 +108,7 @@ import altitude.core.util.Util
       people.getAssetFacesWithPeople(tram.persistedId).map(_._2).filterNot(_.id == shared.id).sortBy(!_.isNamed): @unchecked
     val (album, location) = (
       testApp.service.album.getAlbumsOfAsset(tram.persistedId).head,
-      testApp.service.location.getLocationsOfAsset(tram.persistedId).head)
+      testApp.service.location.getLocationOfAsset(tram.persistedId).get)
     val (stats, work, made) = (storedStats, workOf(tram.persistedId), rowsMadeOf(tram.persistedId))
 
     Files.delete(dir.resolve("Trips/tram.png"))
@@ -354,28 +354,28 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * On PostgreSQL, an External folder with three assets, one of which is in two albums and at two Locations. One of the albums,
-     * or of the Locations, is deleted, and the removal of the asset waits for the delete to commit.
+     * On PostgreSQL, an External folder with three assets, one of which is in two albums and at a Location. One of the albums, or
+     * the Location, is deleted, and the removal of the asset waits for the delete to commit.
      *
      * Assertions:
      *
-     * The removal goes through, and keeps the memberships in the albums and Locations that are left.
+     * The removal goes through, and keeps the memberships in those that are left.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for (kind <- List("album", "Location")) withClue(s"$kind: ") {
       val archive = withImages(directory(), numbered(1 to 3))
       val id = assetAt(archive, "1.png").persistedId
       val albums = List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${BaseDao.genId}", Set(id)).album.persistedId)
-      val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${BaseDao.genId}", 1, 2).persistedId)
-      locations.foreach(testApp.service.location.addAssets(_, Set(id)))
-      val gone = if (kind == "album") albums.head else locations.head
+      val location = testApp.service.location.addLocation(s"Place ${BaseDao.genId}", 1, 2).persistedId
+      testApp.service.location.setLocation(location, Set(id))
+      val gone = if (kind == "album") albums.head else location
 
       def delete(): Unit =
         if (kind == "album") testApp.service.album.delete(gone): Unit else testApp.service.location.delete(gone): Unit
       contend(delete(), testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(id))(_ => ()) shouldBe 1)
 
       val kept = keptOf(id)
-      (kept.isRecoverable, kept.memberships) shouldBe (true, (albums ++ locations).toSet - gone)
+      (kept.isRecoverable, kept.memberships) shouldBe (true, (location :: albums).toSet - gone)
     }
   }
 

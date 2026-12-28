@@ -193,8 +193,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * On PostgreSQL, an asset in two albums and at two Locations. One of the albums, or of the Locations, is deleted, and the
-     * recycle of the asset waits for the delete to commit. Then the asset is restored.
+     * On PostgreSQL, an asset in two albums and at a Location. One of the albums, or the Location, is deleted, and the recycle of
+     * the asset waits for the delete to commit. Then the asset is restored.
      *
      * Assertions:
      *
@@ -203,7 +203,7 @@ import altitude.core.util.Util
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val library = testApp.service.library
     for (kind <- List("album", "Location")) withClue(s"$kind: ") {
-      val asset = new InAlbumsAndLocations(kind)
+      val asset = new InAlbumsAndLocation(kind)
       contend(asset.delete(), library.recycleAssets(Set(asset.id)).recycled shouldBe Set(asset.id))
 
       library.restoreRecycledAssets(Set(asset.id)).restored shouldBe Set(asset.id)

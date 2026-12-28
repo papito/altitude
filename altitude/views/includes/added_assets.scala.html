@@ -1,15 +1,15 @@
 @import altitude.core.routes.BatchOpForm.CountedSubject
 @import play.twirl.api.StringInterpolation
 
-@(over: CountedSubject, target: String)
+@(over: CountedSubject)
 
 @if(over.count == 0) {
 <p>There is nothing to add.</p>
 } else {
 @includes.html.batch_assets(
   over.count,
-  one = html"Add 1 asset to $target?",
-  many = html"Add all ${over.count} assets to $target?",
+  one = html"Add 1 asset to the album?",
+  many = html"Add all ${over.count} assets to the album?",
   over.subject.fields,
   over.subject.exceptIds,
   hidden = over.hidden)

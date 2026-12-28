@@ -229,7 +229,7 @@ import altitude.core.util.TriageSubset
         val unknownFace = triagedWithFaceOf(unknown, Some(trips), TestContext.DATE_TAKEN)
         val nothingToDo = triaged(Some(trips), TestContext.DATE_TAKEN)
         val located = Set(atRoot, unknownFace, nothingToDo).map(_.persistedId)
-        testApp.service.location.addAssets(beach.persistedId, located)
+        testApp.service.location.setLocation(beach.persistedId, located)
 
         var pages: List[String] = Nil
         todoReadsDuring { pages = pagesOf(host, Map("rpp" -> "1")) } shouldBe 4
@@ -255,15 +255,15 @@ import altitude.core.util.TriageSubset
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips", the Locations "Beach" and "Lake", an unnamed person and three
-     * triaged assets: one in Beach and in Lake with no folder and no Date Taken, one with every Triage to-do, and one in Trips
-     * and Beach with a Date Taken. Triage's results grouped by Location one cell to a page, walked by cursor to the last, and
-     * grouped by Date Taken on one page.
+     * triaged assets: one in Lake with no folder and no Date Taken, one with every Triage to-do, and one in Trips and Beach with
+     * a Date Taken. Triage's results grouped by Location one cell to a page, walked by cursor to the last, and grouped by Date
+     * Taken on one page.
      *
      * Assertions:
      *
-     * Grouped by Location, the asset in two Locations has a cell under each, both with its TODO row: No folder, then No Date
-     * Taken. The asset with every to-do has its four badges, and the one with none no row. Each page reads the to-dos once.
-     * Grouped by Date Taken, each asset has its one cell with the same row.
+     * Grouped by Location, the asset in Lake has a cell with its TODO row: No folder, then No Date Taken. The asset with every
+     * to-do has its four badges, and the one with none no row. Each page reads the to-dos once. Grouped by Date Taken, each asset
+     * has its one cell with the same row.
      */
     testContext.persistRepository()
     login()
@@ -274,25 +274,23 @@ import altitude.core.util.TriageSubset
         val beach = testApp.service.location.addLocation("Beach", 1, 2)
         val lake = testApp.service.location.addLocation("Lake", 3, 4)
 
-        val inTwo = triaged()
+        val inLake = triaged()
         val allFour = triagedWithFaceOf(unknown)
         val nothingToDo = triaged(Some(trips), TestContext.DATE_TAKEN)
-        testApp.service.location.addAssets(beach.persistedId, Set(inTwo.persistedId, nothingToDo.persistedId))
-        testApp.service.location.addAssets(lake.persistedId, Set(inTwo.persistedId))
+        testApp.service.location.setLocation(beach.persistedId, Set(nothingToDo.persistedId))
+        testApp.service.location.setLocation(lake.persistedId, Set(inLake.persistedId))
 
         val expected = List(
-          inTwo -> rowOf(TriageSubset.NoFolder, TriageSubset.NoDateTaken),
+          inLake -> rowOf(TriageSubset.NoFolder, TriageSubset.NoDateTaken),
           allFour -> rowOf(TriageSubset.values*),
           nothingToDo -> None
         )
 
         var byLocation: List[String] = Nil
-        todoReadsDuring { byLocation = pagesOf(host, Map("groupBy" -> "location", "rpp" -> "1")) } shouldBe 4
-        byLocation.size shouldBe 4
+        todoReadsDuring { byLocation = pagesOf(host, Map("groupBy" -> "location", "rpp" -> "1")) } shouldBe 3
+        byLocation.size shouldBe 3
         for ((asset, row) <- expected) withClue(s"By Location, ${asset.fileName}: ") {
-          val cells = cellsOf(byLocation, asset)
-          cells.size shouldBe (if (asset == inTwo) 2 else 1)
-          cells.map(todoRowOf).distinct shouldBe List(row)
+          cellsOf(byLocation, asset).map(todoRowOf) shouldBe List(row)
         }
 
         val byDateTaken = results(host, Map("groupBy" -> "dateTaken"))
@@ -326,7 +324,7 @@ import altitude.core.util.TriageSubset
         val unsorted = lookingLike(description, 0.8, seed = 1, isTriaged = true)
         val placed = lookingLike(description, 0.5, seed = 2, isTriaged = true)
         testApp.service.library.moveAssetsToFolder(Set(placed.persistedId), trips.persistedId)
-        testApp.service.location.addAssets(beach.persistedId, Set(placed.persistedId))
+        testApp.service.location.setLocation(beach.persistedId, Set(placed.persistedId))
 
         for (params <- List(Map("describe" -> description), Map("describe" -> description, "groupBy" -> "dateTaken")))
           withClue(s"$params: ") {
@@ -416,7 +414,7 @@ import altitude.core.util.TriageSubset
         val allFour = triagedWithFaceOf(unknown)
         val undated = triaged(Some(trips))
         val nothingToDo = triaged(Some(trips), TestContext.DATE_TAKEN)
-        testApp.service.location.addAssets(beach.persistedId, Set(undated.persistedId, nothingToDo.persistedId))
+        testApp.service.location.setLocation(beach.persistedId, Set(undated.persistedId, nothingToDo.persistedId))
         val sorted = testContext.insertAsset()
         testContext.addTestFace(unknown, sorted, TestContext.unitVector(1))
         val recycled = triagedWithFaceOf(unknown)
@@ -554,7 +552,7 @@ import altitude.core.util.TriageSubset
         testApp.service.library.moveAssetsToFolder(Set(atRoot.persistedId), testContext.repository.rootFolderId)
         triaged(originalCreatedAt = TestContext.DATE_TAKEN)
         val inTripsAndBeach = triaged(Some(trips), TestContext.DATE_TAKEN)
-        testApp.service.location.addAssets(beach.persistedId, Set(unknownInBeach.persistedId, inTripsAndBeach.persistedId))
+        testApp.service.location.setLocation(beach.persistedId, Set(unknownInBeach.persistedId, inTripsAndBeach.persistedId))
         val sorted = testContext.insertAsset()
         testContext.addTestFace(unknown, sorted, TestContext.unitVector(1))
         testApp.service.library.recycleAssets(Set(triagedWithFaceOf(unknown).persistedId))
@@ -659,7 +657,7 @@ import altitude.core.util.TriageSubset
         val trips = testApp.service.folder.add("Trips")
         val beach = testApp.service.location.addLocation("Beach", 1, 2)
         val nothingToDo = List.fill(2)(triagedWithFaceOf(named, Some(trips), TestContext.DATE_TAKEN))
-        testApp.service.location.addAssets(beach.persistedId, nothingToDo.map(_.persistedId).toSet)
+        testApp.service.location.setLocation(beach.persistedId, nothingToDo.map(_.persistedId).toSet)
 
         val page = summary(host).text()
         plain(page) shouldBe
@@ -796,7 +794,7 @@ import altitude.core.util.TriageSubset
         val bob = testApp.service.person.addPerson(Person(name = Some("Bob")))
         testContext.addTestFace(bob, testContext.insertAsset(), TestContext.unitVector(1))
         val beach = testApp.service.location.addLocation("Beach", 1, 2)
-        testApp.service.location.addAssets(beach.persistedId, Set(testContext.insertAsset().persistedId))
+        testApp.service.location.setLocation(beach.persistedId, Set(testContext.insertAsset().persistedId))
 
         val empty = testApp.service.folder.add("Empty")
         val nobody = testApp.service.person.addPerson(Person(name = Some("Nobody")))

@@ -46,7 +46,7 @@ import altitude.core.util.BatchOp
     val List(place, placeToLeave) = List("Beach", "Lake").map(locations.addLocation(_, 38.7, -9.1).persistedId): @unchecked
     val archive = withImages(directory(), List("1.png", "2.png"))
     val external = List("1.png", "2.png").map(assetAt(archive, _))
-    def hold(assets: Asset*): Unit = locations.addAssets(placeToLeave, ids(assets*)): Unit
+    def hold(assets: Asset*): Unit = locations.setLocation(placeToLeave, ids(assets*)): Unit
     hold(external.head)
     stacked(external*)
 
@@ -60,16 +60,13 @@ import altitude.core.util.BatchOp
         Some(album),
         ids => BatchCounts(albums.addAssets(album, ids).assetIds.size),
         BatchCounts(8, hidden = 4)),
-      (
-        BatchOp.AddToLocation,
-        None,
-        ids => BatchCounts(locations.addAssets(place, ids).assetIds.size),
-        BatchCounts(8, hidden = 4)),
+      // Before the set, which takes the External asset out of the Location too
       (
         BatchOp.RemoveFromLocation,
         Some(placeToLeave),
         ids => BatchCounts(locations.removeAssets(placeToLeave, ids).assetIds.size),
-        BatchCounts(4, hidden = 1))
+        BatchCounts(4, hidden = 1)),
+      (BatchOp.SetLocation, None, ids => BatchCounts(locations.setLocation(place, ids).assetIds.size), BatchCounts(8, hidden = 4))
     )
 
     for (case (op: BatchOp.CountedPicked, targetId, run, expected) <- ops) withClue(s"$op: ") {

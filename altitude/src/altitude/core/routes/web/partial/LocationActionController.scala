@@ -113,13 +113,13 @@ class LocationActionController extends TargetForms:
 
   @requireLogin()
   @requirePermission(Permission.Organize)
-  @cask.get(f"/$prefix/r/:repoId/dialogs/add-to-location")
-  def addToLocationDialog(repoId: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
+  @cask.get(f"/$prefix/r/:repoId/dialogs/set-location")
+  def setLocationDialog(repoId: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
       request: Request): Response[String] =
     val showTriaged = offersTriaged(view, triaged)
     htmlResponse(
       htmx.html
-        .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), offersTriaged = showTriaged))
+        .set_location_dialog(Const.UI.SET_LOCATION_DIALOG_TITLE, locations(showTriaged), offersTriaged = showTriaged))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -203,52 +203,47 @@ class LocationActionController extends TargetForms:
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Location.assets.path)
-  def addAssets(repoId: String)(using request: Request): Response[String] =
+  def setAssets(repoId: String)(using request: Request): Response[String] =
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
-      if BatchOpForm.namesPickedAssets(json, BatchOp.AddToLocation) then addPicked(json)
-      else addMatching(json, searchToAdd(json, BatchOp.AddToLocation))
+      if BatchOpForm.namesPickedAssets(json, BatchOp.SetLocation) then setPicked(json)
+      else setSearched(json, searchToAdd(json, BatchOp.SetLocation))
     }
 
-  private def addPicked(json: ujson.Obj): Response[String] =
+  private def setPicked(json: ujson.Obj): Response[String] =
     val target = Api.Field.TARGET_ID
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
-        formOverPicked(BatchOp.AddToLocation, json)(addToLocationForm(_, json, errors)) {
+        formOverPicked(BatchOp.SetLocation, json)(setLocationForm(_, json, errors)) {
           val assetIds = Api.Field.ASSET_IDS
           val dialogErrors =
             if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
               errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
             else errors
           htmx.html
-            .add_to_location_dialog(
-              Const.UI.ADD_TO_LOCATION_DIALOG_TITLE,
-              locations(showTriaged),
-              dialogErrors,
-              json,
-              showTriaged)
+            .set_location_dialog(Const.UI.SET_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged)
         },
       Some(target)
     ) {
       normalize(json)
       validate(json, required = List(target, Api.Field.ASSET_IDS), uuid = List(target))
       val ids = selectionIds(json, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-      addedResponse(App.altitude.service.location.addAssets(json(target).str, ids))
+      setResponse(App.altitude.service.location.setLocation(json(target).str, ids))
     }
 
-  private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
+  private def setSearched(json: ujson.Obj, search: WholeSearch): Response[String] =
     val target = Api.Field.TARGET_ID
     respond(
-      errors => addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
+      errors => setLocationForm(search.counted(BatchOp.SetLocation), json, errors),
       Some(target)
     ) {
       validate(json, required = List(target), uuid = List(target))
-      addedResponse(App.altitude.service.location.addMatching(json(target).str, search.query, search.scope.description))
+      setResponse(App.altitude.service.location.setMatching(json(target).str, search.query, search.scope.description))
     }
 
-  private def addedResponse(change: LibraryChange.AddToLocation): Response[String] =
-    dialogSuccessResponse(withUndo(ujson.Obj("added" -> change.assetIds.size), change))
+  private def setResponse(change: LibraryChange.SetLocation): Response[String] =
+    dialogSuccessResponse(setLocationAnswer(change))
 
   @requireLogin()
   @requirePermission(Permission.Organize)

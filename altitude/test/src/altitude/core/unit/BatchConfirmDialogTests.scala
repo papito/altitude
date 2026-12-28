@@ -124,7 +124,7 @@ import altitude.core.util.BatchOp
      */
     BatchOp.values.toList.collect { case op: BatchOp.Confirmed => op }.toSet shouldBe words.keySet
     BatchOp.values.toSet.diff(words.keySet.toSet[BatchOp]) shouldBe
-      Set(BatchOp.AddToAlbum, BatchOp.AddToLocation, BatchOp.ShiftDate, BatchOp.EditFields, BatchOp.Export)
+      Set(BatchOp.AddToAlbum, BatchOp.SetLocation, BatchOp.ShiftDate, BatchOp.EditFields, BatchOp.Export)
 
     for (op <- words.keys) withClue(s"$op: ") {
       val expected = words(op)

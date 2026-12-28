@@ -326,9 +326,9 @@ const dialogs = {
         kind: "add-to-album",
         success: events.assetsAddedToAlbum,
     },
-    "add-to-location": {
-        kind: "add-to-location",
-        success: events.assetsAddedToLocation,
+    "set-location": {
+        kind: "set-location",
+        success: events.assetsSetToLocation,
     },
     "shift-date": {
         kind: "shift-date",
@@ -347,7 +347,7 @@ function dialogOf({ op, targetId }) {
     const ownDialogs = {
         ...(targetId ? {} : { move: "move-to-folder" }),
         addToAlbum: "add-to-album",
-        addToLocation: "add-to-location",
+        setLocation: "set-location",
         shiftDate: "shift-date",
         editFields: "edit-fields",
         export: "export",
@@ -662,11 +662,11 @@ const asks = [
     },
     { op: batchOps.addToAlbum, event: events.batchAddToAlbumRequested },
     {
-        op: batchOps.addToLocation,
-        event: events.assetAddedToLocation,
+        op: batchOps.setLocation,
+        event: events.assetSetToLocation,
         detail: { locationId: "lisbon", assetId: "C" },
     },
-    { op: batchOps.addToLocation, event: events.batchAddToLocationRequested },
+    { op: batchOps.setLocation, event: events.batchSetLocationRequested },
     { op: batchOps.sort, event: events.sortOutOfTriageRequested },
     { op: batchOps.shiftDate, event: events.batchShiftDateRequested },
     { op: batchOps.editFields, event: events.batchEditFieldsRequested },
@@ -875,7 +875,7 @@ for (const [what, before, after] of [
         for (const event of [
             events.batchMoveToFolderRequested,
             events.batchAddToAlbumRequested,
-            events.batchAddToLocationRequested,
+            events.batchSetLocationRequested,
         ]) {
             before()
             app.dispatch(event)
@@ -982,7 +982,7 @@ test("Only the latest operation's dialog opens, and the older one is never reque
 const pickedRequests = [
     events.batchMoveToFolderRequested,
     events.batchAddToAlbumRequested,
-    events.batchAddToLocationRequested,
+    events.batchSetLocationRequested,
     events.batchAssetsPurged,
     events.batchAssetsRestored,
     events.batchShiftDateRequested,
@@ -1219,14 +1219,14 @@ test("One listener reports every operation confirmed by the shared dialog", () =
     // Nor does it report an Export, which changes nothing and has no success event
     const {
         addToAlbum,
-        addToLocation,
+        setLocation,
         export: exporting,
         ...confirmed
     } = batchOps
     const ops = new Set(Object.values(confirmed))
     assert.deepEqual(new Set(reports.map(({ op }) => op)), ops)
     assert.deepEqual(new Set(confirmations.map(({ op }) => op)), ops)
-    assert.ok(addToAlbum && addToLocation && exporting)
+    assert.ok(addToAlbum && setLocation && exporting)
 })
 
 for (const { op, ask, name, left } of confirmations) {
@@ -2062,7 +2062,7 @@ test("The message of a change confirmed in a dialog offers the Undo from the ser
             () => openWhole(batchOps.addToAlbum),
             { added: 0, created: true, albumId: "new", name: "New" },
         ],
-        [() => openWhole(batchOps.addToLocation), { added: 1 }],
+        [() => openWhole(batchOps.setLocation), { set: 1, replaced: 0 }],
         [() => openWhole(batchOps.removeFromAlbum), { taken: 1 }],
         [() => openWhole(batchOps.removeFromLocation), { taken: 1 }],
         [() => openWhole(batchOps.sort), { taken: 1 }],
@@ -2622,20 +2622,23 @@ test("peopleChanged reloads the Triage summary and every loaded cell's TODO rows
     assert.deepEqual(todosRead, [["A", "B"]])
 })
 
-for (const { event, rows, added } of [
+for (const { event, rows, answered, added } of [
     {
         event: events.batchAddToAlbumRequested,
         // An album membership changes no row
         rows: () => [],
+        answered: (count) => ({ added: count }),
         added: (what) => `${what} added to album "Lisbon"`,
     },
     {
-        event: events.batchAddToLocationRequested,
+        event: events.batchSetLocationRequested,
         rows: (assetIds) => [
             ["todoRows", assetIds],
             ["locationRows", assetIds],
         ],
-        added: (what) => `${what} added to Location "Lisbon"`,
+        answered: (count) => ({ set: count, replaced: 1 }),
+        added: (what) =>
+            `${what} set to Location "Lisbon". 1 had another Location.`,
     },
 ]) {
     const openAdd = async () => {
@@ -2656,7 +2659,7 @@ for (const { event, rows, added } of [
             folderId: "trips",
         })
         assert.equal("assetIds" in detail(), false)
-        await answer(whole, { header: { added: 1231 } })
+        await answer(whole, { header: answered(1231) })
         assert.equal(selection().isEmpty, true)
         assert.deepEqual(said, [["success", added("1231 assets")]])
         // Over a whole search no asset is named
@@ -2668,14 +2671,14 @@ for (const { event, rows, added } of [
         closeModal()
         at("view=repository")
         selection().selectAll()
-        await answer(late, { header: { added: 3 } })
+        await answer(late, { header: answered(3) })
         assert.equal(selection().isAll, true)
 
         const second = await openAdd()
         closeModal()
         selection().reset()
         selection().select("A")
-        await answer(second, { header: { added: 3 } })
+        await answer(second, { header: answered(3) })
         assert.deepEqual(selection().toArray(), ["A"])
     })
 
@@ -2689,7 +2692,7 @@ for (const { event, rows, added } of [
         // Picked once the dialog was submitted and closed, before the answer
         closeModal()
         selection().select("C")
-        await answer(request, { header: { added: 2 } })
+        await answer(request, { header: answered(2) })
         assert.deepEqual(selection().toArray(), ["C"])
         assert.deepEqual(said, [["success", added("2 assets")]])
         assert.deepEqual(rowsRead(), rows(["A", "B"]))
@@ -2697,8 +2700,23 @@ for (const { event, rows, added } of [
         const late = await openAdd()
         closeModal()
         selection().selectAll()
-        await answer(late, { header: { added: 1 } })
+        await answer(late, { header: answered(1) })
         assert.equal(selection().isAll, true)
+    })
+}
+
+for (const [what, select] of [
+    ["picked assets", () => selection().select("A")],
+    ["a whole search", () => selection().selectAll()],
+]) {
+    test(`Results grouped by Location are searched again after a set of ${what}`, async () => {
+        at("view=repository&groupBy=location")
+        select()
+        app.dispatch(events.batchSetLocationRequested)
+        await answer()
+        await answer(submit(), { header: { set: 1, replaced: 0 } })
+
+        assert.equal(searches().length, 1)
     })
 }
 
