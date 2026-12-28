@@ -162,7 +162,7 @@ image imported test after test is embedded once.
 
 The unit and SQLite suites and the JS tests also run on Linux, macOS and Windows, in the jars workflow
 (`.github/workflows/jars.yml`). What a test must do for that is in **Tests on every system**
-(`docs/testing-patterns.md`). On Linux x86-64 the workflow runs the controller suites too.
+(`docs/testing-patterns.md`).
 
 ### Checks
 
