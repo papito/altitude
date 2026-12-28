@@ -106,8 +106,9 @@ a change touched.
   in several. The client takes it apart and never swaps it in.
 
 **Sorting a whole search.** `TriageController.sort` follows **An operation on a whole search**
-(`docs/library-operations.md`). It refuses a request that does not name Triage as its view, so that one that lost its
-search does not sort all of Triage. Picked assets are sorted by the asset API, with no dialog.
+(`docs/library-operations.md`). It refuses a search that does not name Triage as its view, so that a request that lost
+its search does not sort all of Triage. It takes picked assets from the **Sort dialog** (`docs/ui/batch-ops.md`) alone:
+the asset API sorts those that need no dialog.
 
 ## Triaged folders and Locations
 

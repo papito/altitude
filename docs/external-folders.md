@@ -105,8 +105,8 @@ the Edit, a shift of its Date Taken. What its file says is not: where it is, whe
   header cannot hold thousands of IDs.
 - A move to a new folder is refused where External assets are all there is, so that no folder is added, adopted or
   restored for nothing.
-- The confirmation of an op over a whole search counts both kinds from one snapshot
-  (`LibrarySearchService.countManaged`), for the ops that `BatchOp.leavesExternal` names.
+- A confirmation that states a number counts both kinds from one snapshot (`LibrarySearchService.countManaged`), for the
+  ops that `BatchOp.leavesExternal` names.
 
 ## The original of an asset
 

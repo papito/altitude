@@ -147,8 +147,9 @@ in memory as the search runs (`SearchService.resolveText`). The Search document 
 A description ranks the still images that the search's other filters match by how much they look like it.
 
 - **The description is beside the query, not in it** (`SearchRequestParser.Scope.description`). A route that counts or
-  acts on everything a search matches refuses a description first, or leaves the counts out. Otherwise it takes
-  every asset the filters match.
+  acts on everything a search matches refuses a description first, or leaves the counts out. Otherwise it takes every
+  asset the filters match. To act on the matches of a description, act on the IDs that
+  `LibrarySearchService.describedMatches` lists.
 - **Rank `matching` itself.** Ranked first and filtered after, the limit would cut assets that the filters had yet to
   drop.
 - Every page ranks again, by the exact cosine distance, then the ID, on both engines. PostgreSQL ranks few matches one by
@@ -170,10 +171,11 @@ two in step, or the count and the header disagree.
 
 ### Sorted or grouped
 
-Under another sort, or grouped, a Describe search is read in two parts (`DescribedPart`): the matches above the line, then
-the weaker ones under their header, each sorted and grouped as asked. So a day with matches on both sides of the line is
-two groups. For a part, the description is one more filter of `matching` (`SearchQuery.described`, set by `SearchService`
-alone), so every statement works on a part unchanged. A cursor continues one part, which its fingerprint names.
+Under another sort, or grouped, a Describe search is read in two parts (`DescribedPart`): the matches above the line,
+then the weaker ones under their header, each sorted and grouped as asked. So a day with matches on both sides of the
+line is two groups. For a part, or for the whole ranking where none is named, the description is one more filter of
+`matching` (`SearchQuery.described`, set by `SearchService` alone), so every statement works on it unchanged. A cursor
+continues one part, which its fingerprint names.
 
 ## Search requests
 

@@ -27,9 +27,9 @@ Paths such as `js/context.js` are under `altitude/static/`, and templates such a
   without Trash, which is disabled while the folder is not empty, as the count changes under a menu that stays.
 - **A menu left with no action is `buildNoMenuCell()`** (`js/common/context-menu-markup.js`), so that the row keeps its
   grid columns.
-- **Change `RequestContext.selectsAllIn` with the Trash's Batch ops.** Select all shows only where the bar has an op for
-  everything it selects. Outside the Trash that is every account's Export. In the Trash, a new Batch op, or a change to
-  who a button of the bar is for, changes both.
+- **Change `RequestContext.selectsAllIn` with the Trash's Batch ops.** The Select buttons show only where the bar has an
+  op for everything they select. Outside the Trash that is every account's Export. In the Trash, a new Batch op, or a
+  change to who a button of the bar is for, changes both.
 
 Easy to get wrong:
 
@@ -111,9 +111,8 @@ of the nav an ID (**Keyboard focus**, `docs/ui/themes.md`).
 ### After an action on assets
 
 `js/assets/asset-actions.js` sends the actions on assets given by ID, and owns the words in which every operation is
-reported. A drop and a button reach it through a listener and `app.assetActions`. An operation on a whole search, and the
-purge and restore that a dialog sends, are followed up by the listeners of `js/listeners/assets.js` (**What follows**,
-`docs/ui/batch-ops.md`).
+reported. A drop and a button reach it through a listener and `app.assetActions`. An operation that a dialog confirmed,
+but for an add, is followed up by the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.md`).
 
 - **Assets that left the view end in `afterChange({ assetIds, left: true })`**, a new action of the kind too.
 - **A move ends in `assetsMoved`**, by a drop and by the Move to folder dialog alike. Whether the cells leave is decided
