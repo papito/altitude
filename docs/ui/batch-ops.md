@@ -99,9 +99,12 @@ has a route of its own that a Guest may ask too. The page sends either request f
 
 `openWhileOnShow` snapshots the results on show, the Selection's form and the picked IDs or Exclusions. A results
 fragment that lands invalidates the snapshot even if it renders the same search. Another page of the grid does not.
+Listed matches are a form of their own, so the dialog of picked assets, which states no number, never opens on them.
 
 - **Before opening**, an answer that comes too late opens nothing. The dialog is asked for again with the latest IDs or
   Exclusions where the same search and the same form of the Selection still apply, and is dropped otherwise.
+- **As it is asked for, and again as it opens**, a dialog drops a list of matches that is still on its way (**Select
+  all**, `docs/ui/wiring.md`), which would otherwise replace the Selection that the dialog acts on.
 - **While open**, a dialog whose snapshot changes closes with a warning. A submit already sent runs to completion.
 
 ### What the dialog says and sends

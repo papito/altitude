@@ -15,12 +15,14 @@ export async function selectMatches({ strongOnly }) {
 
     const results = searchParams().shown
     const picked = pickedNow()
+    selectedAssets().listing = { results }
+    const { listing } = selectedAssets()
     const isStale = () =>
+        selectedAssets().listing !== listing ||
         searchParams().shown !== results ||
         isSearchOut() ||
         pickedNow() !== picked
 
-    selectedAssets().listingResults = results
     try {
         const { data } = await http.get(
             `/api/search/r/${context.getRepoId()}/matches`,
@@ -37,8 +39,8 @@ export async function selectMatches({ strongOnly }) {
             )
         }
     } finally {
-        if (selectedAssets().listingResults === results) {
-            selectedAssets().listingResults = null
+        if (selectedAssets().listing === listing) {
+            selectedAssets().listing = null
         }
     }
 }

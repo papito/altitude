@@ -7,12 +7,14 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.ValidationException
 import altitude.core.models.LocationKind
+import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.CountedSubject
+import altitude.core.routes.BatchOpForm.PickedAssets
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.util.BatchOp
 
-object WholeSearchAdds:
+trait TargetForms extends BaseController:
 
   def searchToAdd(form: ujson.Obj, op: BatchOp): WholeSearch =
     val search = BatchOpForm.wholeSearch(form, op)
@@ -42,5 +44,16 @@ object WholeSearchAdds:
       fieldErrors = errors,
       formJson = form,
       over = Some(over))
+
+  def pickedForTargetForm(op: BatchOp.CountedPicked, assetIds: Set[String], form: ujson.Obj): PickedAssets =
+    val offersTriaged = submittedOfferingTriaged(form)
+    val view = Option.when(op == BatchOp.Move)(
+      Api.Field.Search.VIEW -> (if submittedInTriage(form) then Const.Search.View.TRIAGE else Const.Search.View.DEFAULT))
+    val triaged = Option.when(offersTriaged)(Api.Field.Search.TRIAGED -> true.toString)
+    PickedAssets(assetIds, Seq(Api.Field.IS_COUNTED -> true.toString) ++ view ++ triaged, offersTriaged)
+
+  def formOverPicked(op: BatchOp.CountedPicked, form: ujson.Obj)(counted: CountedSubject => Html)(plain: => Html): Html =
+    if form.value.contains(Api.Field.IS_COUNTED) then counted(pickedForTargetForm(op, selectionIds(form), form).counted(op))
+    else plain
 
   private def targetIn(form: ujson.Obj): Option[String] = form.value.get(Api.Field.TARGET_ID).flatMap(_.strOpt)

@@ -168,9 +168,10 @@ const show = (query) => searchParams().resultsLanded(query)
 /** The body of the one request made, which is one for a confirmation dialog, checked against the page as it lands */
 function dialogAsked() {
     assert.equal(asked.length, 1)
-    const { values, isStale, onStale, ...request } = asked[0]
+    const { values, isStale, onStale, onOpen, ...request } = asked[0]
     assert.equal(isStale(), false)
     assert.equal(typeof onStale, "function")
+    assert.equal(typeof onOpen, "function")
     assert.deepEqual(request, {
         method: "POST",
         url: "/htmx/batch/r/library/dialogs/confirm",

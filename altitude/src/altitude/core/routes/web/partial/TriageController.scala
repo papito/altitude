@@ -43,12 +43,11 @@ class TriageController extends BaseController:
       requireFeatures(BatchOp.Sort.feature)
       val form = unscrubbedJson.get
       val triage = App.altitude.service.triage
-      val change =
-        if BatchOpForm.namesPickedAssets(form, BatchOp.Sort) then triage.sortAssets(selectionIds(form))
-        else
+      batchOpResponse(pickedIn(form, BatchOp.Sort) match
+        case Some(assetIds) => triage.sortAssets(assetIds)
+        case None =>
           val search = BatchOpForm.wholeSearch(form, BatchOp.Sort)
-          triage.sortMatching(search.query, search.scope.description)
-      batchOpResponse(change)
+          triage.sortMatching(search.query, search.scope.description))
     }
 
   initialize()

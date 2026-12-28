@@ -31,7 +31,7 @@ export function createSelectedAssetsStore() {
 
         canSelectVisible: false,
 
-        listingResults: null,
+        listing: null,
 
         get isEmpty() {
             return !this.isAll && this.ids.size === 0
@@ -43,7 +43,7 @@ export function createSelectedAssetsStore() {
 
         get isListing() {
             const { shown } = Alpine.store(Const.state.searchParams)
-            return this.listingResults === shown
+            return this.listing?.results === shown
         },
 
         get size() {

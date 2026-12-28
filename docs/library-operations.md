@@ -179,7 +179,7 @@ Exclusions, the target and a purge's bound. The submit resolves the search again
 - The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
   With none in the dialog's request it is still to be picked there; an empty one is refused. A removal's target is the
   one album or Location its search is narrowed to, and a search of none or of several is a 400. A removal of picked
-  assets names it as `targetId`.
+  assets from a Location names it as `targetId`.
 - The dialog and the submit both read the target, scoped, even if the search matches nothing: unknown or another
   Library's it is a 404, and a folder in the Trash or of an External folder, or a Category in a Location's place, is a
   409. The submit of an add shows these as errors of its form.
@@ -233,8 +233,11 @@ as a search. Beside it any field of a search is a 400, but for `BatchOpForm.fiel
 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.
-- **Every op's dialog and submit take picked assets too.** A dialog that states their number counts them by the same
-  rules as a search (`LibrarySearchService.countPicked`). Otherwise the number would depend on how they were selected.
+- **The dialog and the submit of every op take picked assets too, except a removal from an album.** The page removes
+  picked assets from an album through the album API, and no matches are ever listed in an album, since a description
+  cannot be combined with one.
+- A dialog that states the number of picked assets counts them by the same rules as a search
+  (`LibrarySearchService.countPicked`). Otherwise the number would depend on how they were selected.
 - **A form of picked assets that states a number has `isCounted`.** Without it a refused submit is answered with the
   form that states none.
 - **The dialog of a purge or a restore** counts the picked assets that are in the Trash now
@@ -259,7 +262,7 @@ is then the folder to make it in. An empty name is refused as a name, never read
 - `FolderForm` is the one place of the rules for a folder's name in a form, and a new form reads the name through it.
 
 **The adds.** Add to album and Add to location have one submit each for both forms, on the album's and the Location's
-own routes (`WholeSearchAdds`). An error of a field answers the form again, with a new count if it stated one, so that
+own routes (`TargetForms`). An error of a field answers the form again, with a new count if it stated one, so that
 it states what the next submit adds. A malformed search, or one with no `targetId` at all, is a plain-text 400: an empty
 `targetId` asks Add to album for a new album, and a missing one must never be read so.
 

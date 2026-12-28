@@ -57,6 +57,8 @@ let external = []
 let explorer = {}
 /** What fails each request for the folder tree, oldest first */
 let failTree = []
+/** Answers the matches of a Describe search asked of the server */
+let list = null
 /** The folders the Move to folder dialog's tree has as it opens, each as its path, the IDs from the root folder's down to it */
 let treeHas = []
 
@@ -137,7 +139,16 @@ standInForBrowser({
     },
     http: {
         get: (url) =>
-            new Promise((_, fail) => {
+            new Promise((land, fail) => {
+                if (url.endsWith("/matches")) {
+                    list = (...ids) =>
+                        land({
+                            data: {
+                                matches: ids.map((id) => ({ id, hidden: 0 })),
+                            },
+                        })
+                    return
+                }
                 if (url.endsWith("/album/r/library/list")) {
                     done.push(["albumList"])
                 }
@@ -845,6 +856,86 @@ for (const [what, change] of [
         assert.deepEqual(said, [])
     })
 }
+
+const LISTED = [{ id: "A", hidden: 0 }]
+
+for (const [what, before, after] of [
+    [
+        "picked assets become listed matches",
+        () => selection().replaceWith(["B"]),
+        () => selection().replaceWithMatches(LISTED),
+    ],
+    [
+        "listed matches become picked assets",
+        () => selection().replaceWithMatches(LISTED),
+        () => selection().replaceWith(["A", "B"]),
+    ],
+]) {
+    test(`If ${what} while a target dialog loads, it neither opens nor is requested again`, async () => {
+        for (const event of [
+            events.batchMoveToFolderRequested,
+            events.batchAddToAlbumRequested,
+            events.batchAddToLocationRequested,
+        ]) {
+            before()
+            app.dispatch(event)
+            after()
+
+            await answer()
+            assert.deepEqual(opened, [], event)
+            assert.deepEqual(out, [], event)
+        }
+    })
+}
+
+const pressAll = () =>
+    document.body.dispatchEvent(
+        new CustomEvent(events.selectAllRequested, {
+            detail: {},
+            cancelable: true,
+        }),
+    )
+const askToMove = () => app.dispatch(events.batchMoveToFolderRequested)
+
+for (const [what, presses] of [
+    ["requested", [pressAll, askToMove]],
+    ["opened", [askToMove, pressAll]],
+]) {
+    test(`A dialog on picked assets ${what} while the matches are being listed stays open, and the list is dropped`, async () => {
+        explorer = { selectAll: element() }
+        at("view=repository&describe=a+cactus")
+        selection().select("A")
+        presses.forEach((press) => press())
+        await answer()
+        assert.equal(isOpen(), true)
+        assert.equal(selection().isListing, false)
+
+        list("A", "B")
+        await turn()
+        assert.equal(isOpen(), true)
+        assert.deepEqual(selection().toArray(), ["A"])
+        assert.deepEqual(said, [])
+    })
+}
+
+test("A list that a dialog dropped does not replace a newer list when its answer arrives late", async () => {
+    explorer = { selectAll: element() }
+    at("view=repository&describe=a+cactus")
+    selection().select("C")
+    pressAll()
+    const listFirst = list
+    askToMove()
+    await answer()
+    closeModal()
+    app.dispatch(events.selectStrongRequested)
+
+    listFirst("A", "B")
+    await turn()
+    assert.deepEqual(selection().toArray(), ["C"])
+    list("A")
+    await turn()
+    assert.deepEqual(selection().toArray(), ["A"])
+})
 
 /** Triage's results, nothing selected, and a press of its button, which then offers everything */
 function sortAll() {

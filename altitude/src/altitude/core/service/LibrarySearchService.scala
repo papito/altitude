@@ -59,7 +59,7 @@ class LibrarySearchService(
           case _ => None
       )
 
-  def countPicked(op: BatchOp, assetIds: Set[String], targetId: Option[String]): BatchCounts =
+  def countPicked(op: BatchOp.CountedPicked, assetIds: Set[String], targetId: Option[String]): BatchCounts =
     txManager.asReadOnly {
       val withStacks = assetService.withStacks(assetIds)
       if withStacks.isEmpty then BatchCounts(taken = 0)
@@ -68,9 +68,7 @@ class LibrarySearchService(
           new SearchQuery(params = view + (FieldConst.ID -> Query.IN(withStacks.toSet)))
         val live = picked(SearchQuery.repositoryView(withTriaged = true))
         val query = op match
-          case BatchOp.Restore | BatchOp.Purge => picked(SearchQuery.TRASH_VIEW)
           case BatchOp.Sort => picked(SearchQuery.TRIAGE_VIEW)
-          case BatchOp.RemoveFromAlbum => live.copy(albumIds = Set(targetId.get))
           case BatchOp.RemoveFromLocation => live.copy(locationIds = Set(targetId.get))
           case _ => live
         countFor(op, query)

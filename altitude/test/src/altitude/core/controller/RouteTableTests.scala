@@ -329,17 +329,6 @@ import altitude.core.util.Sha256
       why = "a target belongs to an op on a search, so beside picked assets it is refused before any asset is read"
     )
 
-  /** The probes of a removal of picked assets, from the album or Location of the other repository and of the first one */
-  private def pickedRemovalProbes(fx: Fixtures, theirs: String, mine: String): List[Probe] =
-    List(
-      Probe(404, body = text(Map(Api.Field.ASSET_IDS -> fx.myAsset, Api.Field.TARGET_ID -> theirs))),
-      Probe(
-        200,
-        body = text(Map(Api.Field.ASSET_IDS -> fx.asset, Api.Field.TARGET_ID -> mine)),
-        why = "picked assets that are not the repository's are left out of a removal, as when they are gone"
-      )
-    )
-
   /** The probes of a route that reads what to export, `nothing` being its status where that holds no asset */
   private def exportProbes(fx: Fixtures, nothing: Int): List[Probe] =
     wholeSearchProbes(fx, ofBrowse).map(probe => if (probe.status == 200) probe.copy(status = nothing) else probe) ++ List(
@@ -1096,14 +1085,19 @@ import altitude.core.util.Sha256
         )
     }.needs(Permission.EditMetadata),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-album") {
-      fx =>
-        wholeSearchProbes(fx, ofBrowse + albumOf(fx), target = Some(ALBUM)) ++
-          pickedRemovalProbes(fx, theirs = fx.album, mine = fx.myAlbum)
+      fx => wholeSearchProbes(fx, ofBrowse + albumOf(fx), target = Some(ALBUM))
     }.needs(Permission.Organize),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-location") {
       fx =>
         wholeSearchProbes(fx, ofBrowse + locationOf(fx), target = Some(LOCATION)) ++
-          pickedRemovalProbes(fx, theirs = fx.location, mine = fx.myLocation)
+          List(
+            Probe(404, body = text(Map(Api.Field.ASSET_IDS -> fx.myAsset, Api.Field.TARGET_ID -> fx.location))),
+            Probe(
+              200,
+              body = text(Map(Api.Field.ASSET_IDS -> fx.asset, Api.Field.TARGET_ID -> fx.myLocation)),
+              why = "picked assets that are not the repository's are left out of a removal, as when they are gone"
+            )
+          )
     }.needs(Permission.Organize),
     // Export, which needs no Permission: a Guest exports what Browse shows it (`ExportControllerTests`)
     probed(POST, "/htmx/export/r/:repoId/dialog")(fx => exportProbes(fx, nothing = 200))
