@@ -72,8 +72,8 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
 
 - In Claude Code, a `Read` of more than 80 lines of a test file shows each test comment as `/** hidden */`. Before
   you change a test, read its comment with a `Read` of 80 lines or fewer.
-- The Unit and SQLite suites also run on Windows and Linux, where paths, line endings and permissions differ. The rules,
-  fixtures and helpers are in [docs/testing-patterns.md](../docs/testing-patterns.md).
+- The Unit, SQLite and PostgreSQL suites also run on Windows and Linux, where paths, line endings and permissions
+  differ. The rules, fixtures and helpers are in [docs/testing-patterns.md](../docs/testing-patterns.md).
 
 ## Architecture Overview
 

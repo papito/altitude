@@ -160,7 +160,7 @@ image imported test after test is embedded once.
 
 ### On every system
 
-The unit and SQLite suites and the JS tests also run on Linux, macOS and Windows, in the jars workflow
+The unit, SQLite and PostgreSQL suites and the JS tests also run on Linux, macOS and Windows, in the jars workflow
 (`.github/workflows/jars.yml`). What a test must do for that is in **Tests on every system**
 (`docs/testing-patterns.md`).
 

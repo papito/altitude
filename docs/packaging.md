@@ -43,7 +43,7 @@
 | The Linux packages that OpenCV and FFmpeg need | the `Dockerfile`, `jars.yml`, `SystemLibraries`, `README-NATIVE.md` | a start on a system that lacks one |
 | The form of a version | `publishVersion` (`build.mill`), the first job of `release.yml` | the release's run |
 | The time a stop may take | the places that **Shutdown** (`docs/runtime.md`) lists | nothing |
-| The PostgreSQL image | the three Compose files | nothing |
+| The PostgreSQL and pgvector versions | the three Compose files, `jars.yml` (macOS and Windows) | nothing |
 
 ## A dependency with native libraries
 
@@ -88,12 +88,12 @@ A library vendored under `altitude/resources/`, as sqlite-vector is, needs steps
 
 ## The workflows
 
-- **No workflow runs the Docker build and smoke test, or the Controller, PostgreSQL and Object store suites**: run them
-  on your machine. No workflow starts on a push to `trunk`, or to a branch without a pull request.
+- **No workflow runs the Docker build and smoke test, or the Controller and Object store suites**: run them on your
+  machine. No workflow starts on a push to `trunk`, or to a branch without a pull request.
 - A version tag runs `release.yml`, which calls `jars.yml` and drafts a release to publish by hand. Change a step of the
   release's build or tests in `jars.yml` alone.
-- `jars.yml` repeats the commands of `make test-unit`, `test-sqlite`, `test-js` and `smoke-jar`, as Windows has no
-  `make`: change both together. Only the workflow adds `-l skipci`.
+- `jars.yml` repeats the commands of `make test-unit`, `test-sqlite`, `test-psql`, `test-js` and `smoke-jar`, as
+  Windows has no `make`: change both together. Only the workflow adds `-l skipci`.
 - `jars.yml` parses the model pins out of the text of `ModelFiles.scala`: a change to that file's layout can break it.
 
 ## The smoke test

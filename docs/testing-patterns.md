@@ -8,8 +8,8 @@ Rules for a Scala test. Running, tags and bundles (a new suite goes on its list 
 
 - **Integration tests run on SQLite and PostgreSQL unchanged.** Branch on `testApp.dataSourceType` where they differ. A
   test for one engine alone uses `assume`, which marks it canceled on the other, not passed.
-- **Unit and SQLite tests must pass on Linux, macOS and Windows** (**Tests on every system**). Only the Native jars
-  workflow runs all three.
+- **Unit, SQLite and PostgreSQL tests must pass on Linux, macOS and Windows** (**Tests on every system**). Only the
+  Native jars workflow runs all three.
 - **An integration bundle's database keeps every earlier test's rows.** Use your own Library and accounts, give a
   Library that you name a random suffix, and never assert on an instance-wide count.
 - **Restore in a `finally` whatever outlives the test**: a Setting (`withSetting`), a Library override

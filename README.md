@@ -179,8 +179,8 @@ The native jars, one per platform:
     make dist-jars
 
 A push to a pull request into `trunk` starts the "Native jars" GitHub Actions workflow (`.github/workflows/jars.yml`).
-On each of the four platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and
-smoke-tests the jar.
+On each of the four platforms' own systems it builds the jar, runs the unit, SQLite, PostgreSQL and JS
+tests, and smoke-tests the jar.
 The jars are not kept: the jars are only published with a release ([Releases](#releases)).
 
 To skip the workflow for one push, put `[skip ci]` in the message of the last commit pushed:

@@ -127,10 +127,45 @@ jobs:
       - name: Build the jar
         run: ${{ matrix.mill }} altitude.platformJar
 
+      - name: PostgreSQL and pgvector on Windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          "%CONDA%\Scripts\conda.exe" create --yes --quiet --prefix "%RUNNER_TEMP%\pg" --override-channels --channel conda-forge postgresql=18 || exit /b 1
+          git clone --quiet --depth 1 --branch v0.8.2 https://github.com/pgvector/pgvector.git "%RUNNER_TEMP%\pgvector" || exit /b 1
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cd /d "%RUNNER_TEMP%\pgvector"
+          set "PGROOT=%RUNNER_TEMP%\pg\Library"
+          nmake /nologo /F Makefile.win || exit /b 1
+          nmake /nologo /F Makefile.win install
+
+      # The test database's container starts on the Linux runners alone
+      - name: Test PostgreSQL server
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              docker compose -f compose.test.yaml up --wait altitude_core_postgres_test_db
+              exit
+              ;;
+            macOS)
+              brew install postgresql@18
+              bin="$(brew --prefix postgresql@18)/bin"
+              git clone --quiet --depth 1 --branch v0.8.2 https://github.com/pgvector/pgvector.git "$RUNNER_TEMP/pgvector"
+              make -C "$RUNNER_TEMP/pgvector" PG_CONFIG="$bin/pg_config" install
+              # PostgreSQL on macOS can stop at startup without a valid LC_ALL
+              export LC_ALL=en_US.UTF-8
+              ;;
+            Windows) bin="$RUNNER_TEMP/pg/Library/bin" ;;
+          esac
+          "$bin/initdb" -D "$RUNNER_TEMP/pgdata" -U altitude-test --auth=trust --encoding=UTF8
+          "$bin/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l "$RUNNER_TEMP/postgres.log" -o "-p 5433" -w start ||
+            { cat "$RUNNER_TEMP/postgres.log"; exit 1; }
+          "$bin/createdb" -h localhost -p 5433 -U altitude-test altitude-test
+
       - name: Scala suites
         env:
           ALTITUDE_ENV: test
-        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' -- -l skipci -l flaky
+        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' '*PostgresSuiteBundle' -- -l skipci -l flaky
 
       - name: JS tests
         run: node --no-experimental-webstorage --test 'scripts/test-js/*.test.mjs'
