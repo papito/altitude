@@ -14,6 +14,7 @@ import altitude.core.unit.CaptureDateResolverTests
 import altitude.core.unit.ClearDbTests
 import altitude.core.unit.ContentSignerTests
 import altitude.core.unit.CoreModelTests
+import altitude.core.unit.Cr3Tests
 import altitude.core.unit.CurationRuleTests
 import altitude.core.unit.DataScrubberTests
 import altitude.core.unit.DescribeEmbedderTests
@@ -178,6 +179,7 @@ abstract class AllUnitTestSuites
     new ReadingFormatTests,
     new RangeStreamingTests,
     new RawFileTests,
+    new Cr3Tests,
     new ContentSignerTests,
     new TransactionBoundaryTests,
     new SqlExplainerTests,

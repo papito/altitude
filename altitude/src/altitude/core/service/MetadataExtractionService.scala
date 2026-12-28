@@ -1,6 +1,5 @@
 package altitude.core.service
 
-import com.drew.imaging.ImageMetadataReader
 import com.drew.imaging.ImageProcessingException
 import com.drew.lang.KeyValuePair
 import com.drew.metadata.Directory
@@ -62,7 +61,7 @@ class MetadataExtractionService:
       catch case failure: IOException => unreadable(failure)
     try
       val extracted = extractFrom(path, reading, rawFormat)
-      // ImageMetadataReader swallows a failed read inside GIF blocks and video boxes and returns what it has
+      // metadata-extractor swallows a failed read inside GIF blocks and video boxes and returns what it has
       reading.failure.foreach(unreadable)
       extracted
     finally reading.close()
@@ -71,7 +70,7 @@ class MetadataExtractionService:
     val extractedMetadata = ExtractedMetadata()
 
     try
-      val rawMetadata: com.drew.metadata.Metadata = ImageMetadataReader.readMetadata(reading, reading.size)
+      val rawMetadata: com.drew.metadata.Metadata = RawFile.metadataOf(reading, reading.size)
       reading.noting(FileSystemMetadataReader().read(path.toFile, rawMetadata))
 
       for (directory: Directory <- rawMetadata.getDirectories.asScala) {

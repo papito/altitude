@@ -18,6 +18,7 @@ import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorBottomBorder
 import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorLeftBorder
 import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorRightBorder
 import com.drew.metadata.exif.PanasonicRawIFD0Directory.TagSensorTopBorder
+import com.drew.metadata.exif.makernotes.CanonMakernoteDirectory.TAG_SENSOR_INFO_ARRAY
 import java.awt.Color
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -1196,7 +1197,8 @@ import altitude.core.util.RawFile
      *
      * Edge cases:
      *
-     * A raw file that contains only the thumbnail is dropped with `NoCameraPictureException`.
+     * A raw file that contains only the thumbnail is dropped with `NoCameraPictureException`, and so is a CR3 that is cut off
+     * inside its photo.
      */
     def run(content: Array[Byte]) =
       val upload = testApp.service.intake.fileToAsset("photo.nef", testApp.service.staging.stage(content))
@@ -1215,7 +1217,9 @@ import altitude.core.util.RawFile
     IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data).empty shouldBe false
     testApp.service.person.getAllAssetFaces(asset.persistedId) should have size 1
 
-    dropped(run(TestRawFiles.raw(RawFormat.Nef, thumbnail))).cause.failure shouldBe a[NoCameraPictureException]
+    val cutOff = TestRawFiles.raw(RawFormat.Cr3, TestRawFiles.jpeg(1400, 900)).dropRight(100)
+    for (unusable <- List(TestRawFiles.raw(RawFormat.Nef, thumbnail), cutOff))
+      dropped(run(unusable)).cause.failure shouldBe a[NoCameraPictureException]
   }
 
   test("Importing a raw file records the size of its raw image if the file provides it") {
@@ -1223,19 +1227,22 @@ import altitude.core.util.RawFile
     /**
      * Setup:
      *
-     * Five raw files, four of which provide the size of their raw image, each as its format does: a Nikon file shot in portrait
-     * and a Sony file with a default crop, beside the sensor data; a Panasonic file, as borders on the sensor; and a Fujifilm
-     * file, in a directory of its own. The fifth, another Nikon file, provides none.
+     * Six raw files, five of which provide the size of their raw image, each as its format does: a Nikon file shot in portrait
+     * and a Sony file with a default crop, beside the sensor data; a Panasonic file and a CR3, as borders on the sensor; and a
+     * Fujifilm file, in a directory of its own. The sixth, another Nikon file, provides none.
      *
      * Assertions:
      *
-     * Each of the four assets has that size, without the unused edges of the sensor where the file tells them apart, and turned
-     * upright. The fifth file is imported without one.
+     * Each of the five assets has that size, without the unused edges of the sensor where the file tells them apart, and turned
+     * upright. The sixth file is imported without one.
      */
     val fujiDirectory = ByteBuffer.allocate(28).putInt(2)
     for ((tag, height, width) <- List((0x100, 4182, 6384), (0x111, 4160, 6240)))
       fujiDirectory.putShort(tag.toShort).putShort(4).putShort(height.toShort).putShort(width.toShort)
     val fujiHeader = ByteBuffer.allocate(148).put("FUJIFILMCCD-RAW 0201".getBytes).putInt(92, 148)
+
+    val canonSensor =
+      TestRawFiles.tiff(Directory(TAG_SENSOR_INFO_ARRAY -> Longs(34, 6288, 4056, 1, 1, 276, 48, 6275, 4047)))
 
     val picture = Seq(TestRawFiles.jpeg(1400, 900))
     val files = List(
@@ -1268,6 +1275,7 @@ import altitude.core.util.RawFile
           TagSensorRightBorder -> 5196),
         picture,
         TestRawFiles.RW2_HEADER),
+      ("canon.cr3", Some((6000, 4000))) -> TestRawFiles.cr3(Seq(TestRawFiles.box("CMT3", canonSensor)), picture*),
       ("fuji.raf", Some((6240, 4160))) -> (fujiHeader.array ++ fujiDirectory.array ++ picture.head),
       ("no-size.nef", None) -> TestRawFiles.raw(RawFormat.Nef, picture.head)
     )

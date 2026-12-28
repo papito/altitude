@@ -10,9 +10,11 @@ import com.drew.metadata.Metadata
 import com.drew.metadata.exif.ExifDirectoryBase
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
+import com.drew.metadata.file.FileTypeDirectory
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
+import java.io.InputStream
 import java.nio.file.Path
 
 import scala.jdk.CollectionConverters._
@@ -36,7 +38,9 @@ object RawFile:
   def detect(file: Path): Detected =
     val signature = Using.resource(BufferedInputStream(FileInputStream(file.toFile)))(FileTypeDetector.detectFileType(_))
     signature match
-      case FileType.Crw | FileType.Crx => Detected.NotCovered
+      case FileType.Crw => Detected.NotCovered
+      // A Canon raw movie (CRM) has the signature of a CR3
+      case FileType.Crx if Cr3.isMovie(file) => Detected.NotCovered
       // FileTypeDetector reports any little-endian TIFF whose first directory is at offset 8 as an ARW
       case FileType.Tiff | FileType.Arw => detectTiff(file)
       case _ => RawFormat.values.find(_.signature.contains(signature)).fold(Detected.NotRaw)(Detected.Covered(_))
@@ -61,8 +65,13 @@ object RawFile:
       .largestIn(raw)
       .filter(jpeg => jpeg.width.max(jpeg.height) >= MEASUREMENT_BOX_SIZE)
       .flatMap(_.withoutExif)
-      .map(ExifCopy.intoJpeg(_, ExifBlock.of(metadataOf(raw))))
+      .map(ExifCopy.intoJpeg(_, ExifBlock.of(Try(metadataOf(ByteArrayInputStream(raw), raw.length)).getOrElse(Metadata()))))
       .getOrElse(throw NoCameraPictureException(s"The largest JPEG is missing, cut off or under $MEASUREMENT_BOX_SIZE pixels"))
 
-  private def metadataOf(raw: Array[Byte]): Metadata =
-    Try(ImageMetadataReader.readMetadata(ByteArrayInputStream(raw))).getOrElse(Metadata())
+  def metadataOf(stream: InputStream, size: Long): Metadata =
+    val file = BufferedInputStream(stream)
+    val fileType = FileTypeDetector.detectFileType(file)
+    val metadata =
+      if fileType == FileType.Crx then Cr3.metadataOf(file) else ImageMetadataReader.readMetadata(file, size, fileType)
+    metadata.addDirectory(FileTypeDirectory(fileType))
+    metadata

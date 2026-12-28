@@ -40,7 +40,7 @@ object RawSize:
           .filter(RawFile.hasSensorData)
           .flatMap(sensorDataSize)
           .maxByOption((width, height) => width.toLong * height)
-      case RawFormat.Cr2 =>
+      case RawFormat.Cr2 | RawFormat.Cr3 =>
         first(classOf[CanonMakernoteDirectory]).flatMap(numbers(_, TAG_SENSOR_INFO_ARRAY)).collect {
           case Seq(_, _, _, _, _, left, top, right, bottom, _*) => (right - left + 1, bottom - top + 1)
         }

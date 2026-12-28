@@ -4,10 +4,10 @@ import altitude.test.TestFocus
 import altitude.test.TestRawFiles
 import altitude.test.TestRawFiles.COLOR_FILTER_ARRAY
 import altitude.test.TestRawFiles.Directory
+import altitude.test.TestRawFiles.fromFile
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
 import java.io.IOException
-import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDateTime
 import org.scalatest.DoNotDiscover
@@ -28,12 +28,6 @@ import altitude.core.util.RawFile
 import altitude.core.util.RawFile.Detected
 
 @DoNotDiscover class RawFileTests extends AnyFunSuite with TestFocus {
-
-  private def fromFile[A](content: Array[Byte])(read: Path => A): A = {
-    val file = Files.createTempFile("raw", "")
-    try read(Files.write(file, content))
-    finally Files.delete(file)
-  }
 
   private def typeOf(content: Array[Byte]): AssetType =
     fromFile(content)(new MetadataExtractionService().detectAssetType)
@@ -60,7 +54,7 @@ import altitude.core.util.RawFile.Detected
     /**
      * Setup:
      *
-     * A Pentax raw file and a CR3, then files that are not raw: a TIFF from a Nikon scanner and a text file.
+     * A Pentax raw file and a Canon raw movie, then files that are not raw: a TIFF from a Nikon scanner and a text file.
      *
      * Assertions:
      *
@@ -69,16 +63,18 @@ import altitude.core.util.RawFile.Detected
      *
      * Edge cases:
      *
-     * A TIFF cut off inside its header is not raw. A file that cannot be read throws, so that it does not pass for one that is
-     * not raw.
+     * The movie has the signature of a CR3. A TIFF cut off inside its header is not raw. A file that cannot be read throws, so
+     * that it does not pass for one that is not raw.
      */
     val pentax = Directory(TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY, TAG_MAKE -> "PENTAX Corporation")
     val scan = TestRawFiles.tiff(Directory(TAG_PHOTOMETRIC_INTERPRETATION -> 2, TAG_MAKE -> "NIKON CORPORATION"))
 
+    val movie = TestRawFiles.box("CNCV", "CanonCRM0001/02.09.00/00.00.00".getBytes)
+
     for (
       (name, content, expected, isImage) <- List(
         ("Pentax", TestRawFiles.tiff(pentax), Detected.NotCovered, false),
-        ("CR3", "\u0000\u0000\u0000\u0018ftypcrx \u0000\u0000\u0000\u0001".getBytes, Detected.NotCovered, false),
+        ("Canon movie", TestRawFiles.cr3(Seq(movie)), Detected.NotCovered, false),
         ("scan", scan, Detected.NotRaw, true),
         ("cut off", scan.take(6), Detected.NotRaw, true),
         ("text", "II".getBytes, Detected.NotRaw, false)

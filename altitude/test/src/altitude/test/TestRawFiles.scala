@@ -18,6 +18,9 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets.ISO_8859_1
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.HexFormat
 import javax.imageio.ImageIO
 
 import altitude.core.models.RawFormat
@@ -65,6 +68,13 @@ object TestRawFiles {
       ))
   )
 
+  /** Runs `read` on a temporary file with this content */
+  def fromFile[A](content: Array[Byte])(read: Path => A): A = {
+    val file = Files.createTempFile("raw", "")
+    try read(Files.write(file, content))
+    finally Files.delete(file)
+  }
+
   /** A black JPEG that decodes */
   def jpeg(width: Int, height: Int): Array[Byte] = {
     val bytes = new ByteArrayOutputStream
@@ -76,6 +86,7 @@ object TestRawFiles {
   def raw(format: RawFormat, jpegs: Array[Byte]*): Array[Byte] = format match {
     case RawFormat.Cr2 =>
       tiff(Directory(TAG_MAKE -> "Canon"), jpegs, header = "II*\u0000\u0010\u0000\u0000\u0000CR\u0002".padTo(16, '\u0000'))
+    case RawFormat.Cr3 => cr3(canonBoxes(Directory(TAG_MAKE -> "Canon")), jpegs*)
     case RawFormat.Nef => tiff(Directory(TAG_MAKE -> "NIKON CORPORATION", TAG_SUB_IFD_OFFSET -> List(RGB, SENSOR)), jpegs)
     case RawFormat.Arw => tiff(Directory(TAG_MAKE -> "SONY", TAG_SUB_IFD_OFFSET -> List(SENSOR)), jpegs)
     case RawFormat.Raf => "FUJIFILMCCD-RAW 0201".padTo(148, '\u0000').getBytes(ISO_8859_1) ++ jpegs.flatten
@@ -94,6 +105,34 @@ object TestRawFiles {
 
   /** An RW2 shot in portrait: its own tag says so, while the JPEGs inside carry no orientation */
   def portrait(jpegs: Array[Byte]*): Array[Byte] = tiff(Directory(TAG_ORIENTATION -> 6), jpegs, RW2_HEADER)
+
+  /**
+   * The boxes in which a CR3 keeps this metadata. The EXIF and GPS directories, which a tag points to in other formats, are each
+   * a TIFF of their own.
+   */
+  def canonBoxes(details: Directory): Seq[Array[Byte]] = {
+    def pointedTo(from: Int) = details.entries.collectFirst { case (`from`, List(directory: Directory)) => directory }
+    val main = Directory(details.entries.filterNot { case (_, value) => value.isInstanceOf[List[?]] }*)
+
+    box("CMT1", tiff(main)) +:
+      List("CMT2" -> TAG_EXIF_SUB_IFD_OFFSET, "CMT4" -> TAG_GPS_INFO_OFFSET).flatMap {
+        case (kind, tag) => pointedTo(tag).map(directory => box(kind, tiff(directory)))
+      }
+  }
+
+  /** A CR3 with these boxes in the place where Canon keeps the metadata, followed by the JPEGs in the given order */
+  def cr3(canonBoxes: Seq[Array[Byte]], jpegs: Array[Byte]*): Array[Byte] = {
+    val canonId = HexFormat.of.parseHex("85c0b687820f11e08111f4ce462b6a48")
+    box("ftyp", "crx \u0000\u0000\u0000\u0001crx isom".getBytes(ISO_8859_1)) ++
+      box("moov", box("uuid", canonId +: canonBoxes*)) ++
+      box("mdat", jpegs*)
+  }
+
+  /** A box of the ISO base media format: its size, its type and its content */
+  def box(kind: String, content: Array[Byte]*): Array[Byte] = {
+    val size = 8 + content.map(_.length).sum
+    ByteBuffer.allocate(8).putInt(size).put(kind.getBytes(ISO_8859_1)).array ++ content.flatten
+  }
 
   /**
    * A TIFF with this first directory, followed by the JPEGs. The directory comes right after the header, which has to give that
