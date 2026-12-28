@@ -1,0 +1,42 @@
+@import altitude.core.Api
+@import altitude.core.models.Location
+
+@(categories: List[Location], tileUrl: String, attribution: String, geocoderEnabled: Boolean, fieldErrors: Map[String, String], formJson: ujson.Obj)
+
+<div id="locationFields">
+  <div>
+    <label for="field-@{Api.Field.Location.NAME}">Name</label>
+    <input id="field-@{Api.Field.Location.NAME}" name="@{Api.Field.Location.NAME}" type="text" autocomplete="off"
+           maxlength="@{Api.Constraints.MAX_LOCATION_NAME_LENGTH}"
+           value="@{formJson.obj.get(Api.Field.Location.NAME).flatMap(_.strOpt).getOrElse("")}">
+    @if(fieldErrors.contains(Api.Field.Location.NAME)) {<div class="error">@{fieldErrors(Api.Field.Location.NAME)}</div>}
+  </div>
+  <div>
+    @includes.html.location_category_select(categories, formJson, fieldErrors)
+  </div>
+  <div class="location-editor-fields"
+       data-app-fragment="location-editor"
+       data-map-tile-url="@{tileUrl}"
+       data-map-attribution="@{attribution}"
+       data-geocoder-enabled="@{geocoderEnabled}">
+    @if(geocoderEnabled) {
+      <div>
+        <label for="locationGeocode">Search places</label>
+        <div class="geocode-row">
+          <input id="locationGeocode" type="search" autocomplete="off" placeholder="Place name">
+          <button type="button" id="locationGeocodeBtn" class="action-button small">Search</button>
+        </div>
+        <div id="locationGeocodeResults"></div>
+      </div>
+    }
+    <div id="locationEditorMap" tabindex="-1"></div>
+    @for(pinError <- fieldErrors.get(Api.Field.Location.LATITUDE).orElse(fieldErrors.get(Api.Field.Location.LONGITUDE))) {
+      <div class="error">@{pinError}</div>
+    }
+    <div id="locationPinReadout" aria-live="polite">No pin placed</div>
+    <input type="hidden" id="field-@{Api.Field.Location.LATITUDE}" name="@{Api.Field.Location.LATITUDE}"
+           value="@{formJson.obj.get(Api.Field.Location.LATITUDE).flatMap(_.strOpt).getOrElse("")}">
+    <input type="hidden" id="field-@{Api.Field.Location.LONGITUDE}" name="@{Api.Field.Location.LONGITUDE}"
+           value="@{formJson.obj.get(Api.Field.Location.LONGITUDE).flatMap(_.strOpt).getOrElse("")}">
+  </div>
+</div>
