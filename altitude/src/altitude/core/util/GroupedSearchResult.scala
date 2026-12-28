@@ -42,7 +42,8 @@ case class GroupedSearchResult(
     sort: SearchSort,
     nextCursor: Option[SearchCursor],
     continuesGroup: Boolean,
-    weaker: Option[WeakerMatches] = None):
+    weaker: Option[WeakerMatches] = None,
+    weakerTotal: Option[Int] = None):
   val assets: List[Asset] = groups.flatMap(_.assets)
   val isEmpty: Boolean = groups.isEmpty
 

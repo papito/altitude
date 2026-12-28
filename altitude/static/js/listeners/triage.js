@@ -1,6 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
-import { requestBatchOpDialog } from "../assets/batch-op.js"
+import { requestBatchOpDialog, startBatchOp } from "../assets/batch-op.js"
 import { reloadTriageTodos } from "../search-results/todo-rows.js"
 
 export function registerTriageListeners(app) {
@@ -20,19 +20,22 @@ export function registerTriageListeners(app) {
                 return
             }
 
-            const selectedAssets = Alpine.store(Const.state.selectedAssets)
+            const op = Const.batchOps.sort
 
-            if (selectedAssets.size > 0) {
-                sortingPicked = true
-                app.assetActions
-                    .sortAssets({ assetIds: selectedAssets.toArray() })
-                    .finally(() => {
-                        sortingPicked = false
-                    })
+            if (Alpine.store(Const.state.selectedAssets).isEmpty) {
+                requestBatchOpDialog({ op })
                 return
             }
 
-            requestBatchOpDialog({ op: Const.batchOps.sort })
+            startBatchOp({
+                op,
+                onPicked: (assetIds) => {
+                    sortingPicked = true
+                    app.assetActions.sortAssets({ assetIds }).finally(() => {
+                        sortingPicked = false
+                    })
+                },
+            })
         },
     )
 }

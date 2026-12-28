@@ -314,6 +314,66 @@ for (const [state, enter] of [
     })
 }
 
+/** What a Describe search matched, as the server lists it: two of the matches have no cell */
+const MATCHES = [
+    { id: "A", hidden: 0 },
+    { id: "B", hidden: 0 },
+    { id: "unloaded", hidden: 0 },
+    { id: "unloaded stack", hidden: 3 },
+]
+
+test("Listed matches stay marked as possibly unseen when assets are unpicked or picked by hand", () => {
+    setTotal(MATCHES.length)
+    selection().select("D")
+
+    selection().replaceWithMatches(MATCHES)
+
+    assert.equal(selection().mayIncludeUnseen, true)
+    assert.deepEqual(
+        selection().toArray(),
+        MATCHES.map(({ id }) => id),
+    )
+    assert.deepEqual(painted(), ["A selected", "B selected", "C", "D"])
+    assert.equal(selection().label, "4 selected, 3 more in stacks")
+    assert.equal(selection().canSelectAll, false)
+
+    selection().toggle("A")
+    selection().forget(["B"])
+    assert.equal(selection().mayIncludeUnseen, true)
+    assert.equal(selection().canSelectAll, true)
+
+    selection().select("C")
+    assert.equal(selection().mayIncludeUnseen, true)
+
+    selection().deselect(["unloaded stack"])
+    assert.equal(selection().label, "2 selected")
+})
+
+for (const [way, clear] of [
+    [
+        "toggling off each asset",
+        () => ["A", "B"].forEach((id) => selection().toggle(id)),
+    ],
+    ["every asset leaving the grid", () => selection().forget(["A", "B"])],
+    ["a reset", () => selection().reset()],
+    ["a list of seen assets", () => selection().replaceWith(["A", "B"])],
+    ["Select all", () => selection().selectAll()],
+    ["a plain selection box", () => commitBox(["A", "B"], boxModeOf({}))],
+]) {
+    test(`After ${way}, the Selection and later picks are not marked as possibly unseen`, () => {
+        selection().replaceWithMatches(MATCHES.slice(0, 2))
+        assert.equal(selection().mayIncludeUnseen, true)
+
+        clear()
+        assert.equal(selection().mayIncludeUnseen, false)
+
+        // Ends the all state, whose loaded assets are then the picks
+        selection().deselect([])
+        selection().select("C")
+        assert.equal(selection().mayIncludeUnseen, false)
+    })
+}
+
 test("An Exclusion removes its asset from the Selection and applies the exclusion class to each of its cells", () => {
     show("A", "B", "A")
     selection().selectAll()

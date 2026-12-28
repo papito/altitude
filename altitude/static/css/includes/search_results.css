@@ -208,8 +208,8 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   margin-left: var(--space-5);
 }
 
-#searchControl .select-group:not(:has(> button:not(.invisible))),
-#searchControl .select-group > .invisible {
+#searchControl .select-group:not(:has(> button:is(:not(.invisible), :focus-visible))),
+#searchControl .select-group > .invisible:not(:focus-visible) {
   visibility: hidden;
 }
 

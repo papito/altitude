@@ -8,7 +8,12 @@ case class SearchRow(asset: Asset, day: Option[LocalDate], sortValue: SortValue,
 
 case class WeakerMatches(index: Int, count: Int)
 
-case class SearchPage(rows: List[SearchRow], total: Option[Int], hasMore: Boolean, weaker: Option[WeakerMatches] = None)
+case class SearchPage(
+    rows: List[SearchRow],
+    total: Option[Int],
+    hasMore: Boolean,
+    weaker: Option[WeakerMatches] = None,
+    weakerTotal: Option[Int] = None)
 
 case class SearchResult(
     records: List[Asset],
@@ -16,6 +21,7 @@ case class SearchResult(
     nextCursor: Option[SearchCursor],
     rpp: Int,
     sort: List[SearchSort],
-    weaker: Option[WeakerMatches] = None):
+    weaker: Option[WeakerMatches] = None,
+    weakerTotal: Option[Int] = None):
   val nonEmpty: Boolean = records.nonEmpty
   val isEmpty: Boolean = records.isEmpty

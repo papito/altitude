@@ -304,7 +304,9 @@ class SearchService(val app: Altitude):
           page.nextCursor,
           query.rpp,
           query.searchSort,
-          page.weaker.map((index, count) => WeakerMatches(index, count)))
+          page.weaker.map((index, count) => WeakerMatches(index, count)),
+          page.weakerTotal
+        )
       else
         val scope =
           SearchCursor.describeFingerprint(description, query, RequestContext.getRepository.persistedId, app.dataSourceType)
@@ -317,7 +319,14 @@ class SearchService(val app: Altitude):
           val last = page.rows.last
           SearchCursor(key = None, groupId = None, sortValue = last.sortValue, id = last.asset.persistedId, scope = scope)
         }
-        SearchResult(page.rows.map(_.asset), page.total, nextCursor, query.rpp, List(SearchSort.Similarity), page.weaker)
+        SearchResult(
+          page.rows.map(_.asset),
+          page.total,
+          nextCursor,
+          query.rpp,
+          List(SearchSort.Similarity),
+          page.weaker,
+          page.weakerTotal)
 
     logDescribed(description, query, result.records.length, result.total, result.weaker, started)
     result
@@ -342,7 +351,8 @@ class SearchService(val app: Altitude):
       sort = query.searchSort.head,
       nextCursor = page.nextCursor,
       continuesGroup = page.continuesCursor && query.cursor.exists(cursor => groups.headOption.exists(_.key.continues(cursor))),
-      weaker = page.weaker.map((_, count) => WeakerMatches(nearerGroups.length, count))
+      weaker = page.weaker.map((_, count) => WeakerMatches(nearerGroups.length, count)),
+      weakerTotal = page.weakerTotal
     )
 
     logDescribed(description, query, result.assets.length, result.total, result.weaker, started)
@@ -363,6 +373,7 @@ class SearchService(val app: Altitude):
       total: Option[Int],
       nextCursor: Option[SearchCursor],
       weaker: Option[(Int, Int)],
+      weakerTotal: Option[Int],
       continuesCursor: Boolean)
 
   private def describedInParts[Row](description: String, query: SearchQuery)(
@@ -382,7 +393,7 @@ class SearchService(val app: Altitude):
           .getOrElse(throw SearchCursorException("The cursor does not belong to this search"))
     }
 
-    rankingBy(description).fold(DescribedPage[Row](Nil, Option.when(query.isTotalCounted)(0), None, None, false)) {
+    rankingBy(description).fold(DescribedPage[Row](Nil, Option.when(query.isTotalCounted)(0), None, None, None, false)) {
       embedded =>
         txManager.withVectorSearch(embedded.limit) {
           val resolved = withResolvedScope(query)
@@ -398,12 +409,19 @@ class SearchService(val app: Altitude):
               None,
               continuing(DescribedPart.Weaker, weaker),
               None,
+              None,
               continuesCursor = weaker.rows.nonEmpty)
           else
             val nearer = read(among(DescribedPart.Nearer))
             if nearer.hasMore then
-              val total = nearer.total.map(_ + searchDao.count(among(DescribedPart.Weaker)))
-              DescribedPage(nearer.rows, total, continuing(DescribedPart.Nearer, nearer), None, continuesCursor = true)
+              val weakerTotal = Option.when(query.isTotalCounted)(searchDao.count(among(DescribedPart.Weaker)))
+              DescribedPage(
+                nearer.rows,
+                nearer.total.map(_ + weakerTotal.getOrElse(0)),
+                continuing(DescribedPart.Nearer, nearer),
+                None,
+                weakerTotal,
+                continuesCursor = true)
             else
               val room = query.rpp - nearer.rows.length
               val weaker = read(among(DescribedPart.Weaker).paged(room.max(1), None))
@@ -418,6 +436,7 @@ class SearchService(val app: Altitude):
                       cursorAfter(among(DescribedPart.Nearer), scopeOf(DescribedPart.Nearer), nearer.rows.last))
                 ,
                 weaker = Option.when(shown.nonEmpty)((nearer.rows.length, weaker.total.getOrElse(0))),
+                weakerTotal = weaker.total,
                 continuesCursor = nearer.rows.nonEmpty
               )
         }

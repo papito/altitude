@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { externalFolderIds } from "../common/folder-tree.js"
+import { context } from "../context.js"
 import { isExternalAsset } from "../search-results/cells.js"
 import { isSearchOut } from "../search-results/search.js"
 import { reportOnlyExternal } from "./asset-actions.js"
@@ -12,6 +13,13 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
 export function startBatchOp({ op, targetId, values, onPicked, droppedId }) {
     if (droppedId && !selectedAssets().contains(droppedId)) {
         onPicked([droppedId])
+        return
+    }
+
+    if (selectedAssets().mayIncludeUnseen) {
+        requestPickedBatchOpDialog(op, {
+            values: { targetId, ...BESIDE_PICKED[op]?.(), ...values },
+        })
         return
     }
 
@@ -27,6 +35,17 @@ export function startBatchOp({ op, targetId, values, onPicked, droppedId }) {
 }
 
 const LEAVES_EXTERNAL = [Const.batchOps.move, Const.batchOps.recycle]
+
+const BESIDE_PICKED = {
+    [Const.batchOps.move]: () => ({
+        ...context.viewVals(),
+        ...context.triagedVals(),
+    }),
+    [Const.batchOps.addToLocation]: () => context.triagedVals(),
+    [Const.batchOps.removeFromLocation]: () => ({
+        targetId: searchParams().shownLocationId(),
+    }),
+}
 
 function onlyExternal() {
     const { isAll, isAllExcluded, countLabel } = selectedAssets()

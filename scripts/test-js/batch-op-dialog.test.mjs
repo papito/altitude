@@ -1267,6 +1267,32 @@ test("An operation clears its Selection and reruns the search whether its dialog
     }
 })
 
+test("An operation on every listed match of a Describe search clears its Selection and reruns the search", async () => {
+    const query = "view=repository&describe=people"
+    for (const [event, choice] of [
+        [events.batchAssetsRecycled],
+        [events.batchMoveToFolderRequested, ["root", "summer"]],
+    ]) {
+        done = []
+        failAll()
+        at(query)
+        selection().replaceWithMatches([
+            { id: "A", hidden: 0 },
+            { id: "B", hidden: 0 },
+        ])
+        app.dispatch(event)
+        await answer()
+        if (choice) {
+            choose(...choice)
+        }
+        await answer(submit(), { header })
+
+        assert.equal(selection().isEmpty, true, event)
+        assert.deepEqual(searches(), [query], event)
+        assert.deepEqual(rowsRead(), [], event)
+    }
+})
+
 test("A late operation response preserves the newer grid and selection and reloads their rows", async () => {
     for (const select of [
         () => selection().select("A"),
