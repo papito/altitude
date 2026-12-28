@@ -129,7 +129,7 @@ fractional height counts rounded down, or the grid shows in a gap above the head
   layout toggle leads back to the grid. A control needed over an empty grid goes in the empty state too, as the map
   area's chip does.
 - **Select all** (`docs/ui/wiring.md`) stands for the whole search the total counts, on the map too, and never for the
-  area of an open crowded-pin panel.
+  area of an open crowded-pin panel. In a Describe search Select strong takes its place.
 - **A Select button that is hidden keeps its room.** Visible comes and goes with what is on screen, so if the toolbar
   wrapped differently without it, the button could flicker without end.
 - The Select buttons have words alone. Any other new button has an icon, its words in a `.label` and in its `title`, and

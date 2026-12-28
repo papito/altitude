@@ -2304,9 +2304,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. A description changes nothing in
-     * Browse or Triage: the same day's results offer Select all and Visible with it and without it. Strong matches only is
-     * offered in neither, as no result is a Weaker match.
+     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. With a description Strong matches
+     * only takes the place of Select all, in Browse or Triage, also where no result is a Weaker match.
      */
     testContext.persistRepository()
     val library = testContext.repository
@@ -2403,12 +2402,16 @@ import altitude.core.util.Util
         val thatDay = Map(Api.Field.Search.TAKEN_FROM -> "2026-09-06", Api.Field.Search.TAKEN_TO -> "2026-09-06")
         for (view <- List(browse, triage)) withClue(s"[$view]: ") {
           val filtered = thatDay + (Api.Field.Search.VIEW -> view)
-          for (params <- List(filtered, filtered + ("describe" -> description))) withClue(s"$params: ") {
+          for (
+            (params, offered, absent) <- List(
+              (filtered, selectAll, selectStrong),
+              (filtered + ("describe" -> description), selectStrong, selectAll))
+          ) withClue(s"$params: ") {
             val page = htmlSearch(host, repoId, params).text()
             page should include("""data-results-total="1"""")
-            ordered(page, selectAll, selectVisible)
+            ordered(page, offered, selectVisible)
             ordered(page, selectVisible, bar)
-            (page should not).include(selectStrong)
+            (page should not).include(absent)
           }
         }
     }
@@ -3957,12 +3960,11 @@ import altitude.core.util.Util
      * Assertions:
      *
      * On one page the weaker matches' header stands between the third cell and the fourth, with their count of 2 for the client
-     * to count down and no checkbox. Two to a page, it is on the second page alone, between its two cells. Either way the first
-     * page offers Strong matches only, between Select all and Visible.
+     * to count down and no checkbox. Two to a page, it is on the second page alone, between its two cells.
      *
      * Edge cases:
      *
-     * With a ratio of 0 the page has no header and does not offer Strong matches only.
+     * With a ratio of 0 the page has no header.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3987,10 +3989,6 @@ import altitude.core.util.Util
 
         val page1 = search("rpp" -> "2")
         (page1 should not).include(header)
-        for (firstPage <- List(whole, page1)) {
-          ordered(firstPage, selectAll, selectStrong)
-          ordered(firstPage, selectStrong, selectVisible)
-        }
         val page2 = search("rpp" -> "2", "after" -> cursorOf(page1).head, "isContinuousScroll" -> "true")
         ordered(page2, cell(nearest(2)), header)
         ordered(page2, weakerCount, cell(nearest(3)))
@@ -3999,9 +3997,7 @@ import altitude.core.util.Util
         (page3 should not).include(header)
 
         App.altitude.settings.save(Map(Settings.SEARCH_DESCRIBE_WEAKER_MATCH_RATIO -> "0"))
-        val unmarked = search()
-        (unmarked should not).include(header)
-        (unmarked should not).include(selectStrong)
+        (search() should not).include(header)
     }
   }
 
@@ -4020,8 +4016,7 @@ import altitude.core.util.Util
      * By file name the cells are a, c, e, then the weaker matches' header with their count, then b, d; the Sort menu checks the
      * file name sort with Similarity offered unchecked, and the replaced URL keeps the sort. Two to a page, the second page holds
      * e, the header and b. Grouped by Date Taken, January 2 (c, e) and January 1 (a) come before the weaker matches' header, and
-     * January 2 (b) and January 1 (d) after it; the Group menu checks the grouping, and the replaced URL keeps it. Each first
-     * page offers Strong matches only, even if it ends before or at the header.
+     * January 2 (b) and January 1 (d) after it; the Group menu checks the grouping, and the replaced URL keeps it.
      *
      * Edge cases:
      *
@@ -4082,8 +4077,6 @@ import altitude.core.util.Util
         cellIds(page3) shouldBe named("d")
         (page3 should not).include(weakerHeader)
         search("after" -> cursorOf(page1).head, "isContinuousScroll" -> "true").statusCode shouldBe 400
-        for (arrangement <- List("sort" -> "filename0", "groupBy" -> "dateTaken"); rpp <- List("2", "3", "5"))
-          withClue(s"$arrangement, $rpp to a page: ")(search(arrangement, "rpp" -> rpp).text() should include(selectStrong))
 
         val grouped = search("groupBy" -> "dateTaken")
         grouped.statusCode shouldBe 200

@@ -2110,21 +2110,22 @@ all results (in new tab)" in Triage.
 
 | Button | Tooltip |
 |---|---|
-| All | Select all results ({keys}) |
-| Strong matches only, or "Strong" in a narrow pane. Only in a Describe search with Weaker matches | Select strong matches only |
+| All, but in a Describe search | Select all results ({keys}) |
+| Strong matches only, or "Strong" in a narrow pane. Only in a Describe search | Select strong matches only |
 | Visible | Select visible results |
 
 **Snackbars:**
 - "This folder is no longer in the Library" · "This album is no longer in the Library" · "This Location is no longer in the
   Library", a warning, where the one searched was deleted for good. The search runs again without it.
 - "The search took too long", where a read of the results or the map passes the time limit.
-- "Could not select the results: {error}", where the matches of a Describe search cannot be listed for All or Strong matches
+- "Could not select the results: {error}", where the matches of a Describe search cannot be listed for Strong matches
   only. The Selection stays as it was. Among the `{error}`s: "The search took too long".
+- "Cannot select all on a Describe search", a warning, on the Select all shortcut there.
 - "Triage to-dos took too long to load.", where Triage's TODO rows pass it.
 - "Locations took too long to load.", where the cells' Location rows pass it.
 - "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
 
-**Selection count**: "{n} selected", and with Stacks picked "{n} selected, {x} more in stacks", in short "{n} +{x}". After Select all outside a Describe search: "All {total} selected" or "All {total} selected except {x}", `{total}` being
+**Selection count**: "{n} selected", and with Stacks picked "{n} selected, {x} more in stacks", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
 "{n}+" where the count is capped.
 
 ### List of snackbar messages

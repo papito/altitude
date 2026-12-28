@@ -70,11 +70,10 @@ export function createSelectedAssetsStore() {
         },
 
         get canSelectAll() {
-            const { count } = resultsTotal()
-            const isEverything = this.isAll
-                ? this.excludedCount === 0
-                : this.mayIncludeUnseen && this.size >= count
-            return count > 0 && !isEverything
+            return (
+                resultsTotal().count > 0 &&
+                (!this.isAll || this.excludedCount > 0)
+            )
         },
 
         get isAllExcluded() {

@@ -11,7 +11,6 @@ import altitude.core.models._
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BatchOp
 import altitude.core.util.BoundingBox
-import altitude.core.util.DescribedPart
 import altitude.core.util.GroupedSearchResult
 import altitude.core.util.Query
 import altitude.core.util.SearchCursor
@@ -74,12 +73,11 @@ class LibrarySearchService(
         countFor(op, query)
     }
 
-  def describedMatches(query: SearchQuery, description: String, strongOnly: Boolean): Map[String, Int] =
+  def strongMatches(query: SearchQuery, description: String): Map[String, Int] =
     searchService.rankingBy(description).fold(Map.empty) {
       ranking =>
         txManager.asReadOnly {
-          val part = Option.when(strongOnly)(DescribedPart.Nearer)
-          val matches = searchService.describedIds(searchService.withResolvedScope(query), ranking, part)
+          val matches = searchService.strongIds(searchService.withResolvedScope(query), ranking)
           val stackSizes = stackService.sizesOf(matches)
           matches.map(id => id -> stackSizes.get(id).fold(0)(_ - 1)).toMap
         }

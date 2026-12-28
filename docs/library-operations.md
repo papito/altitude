@@ -147,7 +147,7 @@ the primary's row first, a restore too (`lockWithPrimaries`), so nothing is miss
 
 ## An operation on a whole search
 
-After Select all outside a Describe search a Batch op names a search and its Exclusions, not assets.
+After Select all a Batch op names a search and its Exclusions, not assets.
 `LibrarySearchService.onMatching` takes the tree's turn, resolves the search, reads the ID of every match and hands the
 IDs to the operation, all in one transaction that rolls back whole.
 
@@ -160,7 +160,7 @@ IDs to the operation, all in one transaction that rolls back whole.
   dialog's count and the operation use that query. Never take them off a count or a set of IDs afterwards.
 - **A Describe search is refused**: its ranking ends where a threshold and a limit say. A count knows nothing of a
   description, so a route that counts calls `WholeSearch.refuseDescription` first. The page asks for the IDs of the
-  matches as the user selects them (`LibrarySearchService.describedMatches`), and the op is then one on picked assets.
+  strong matches as the user selects them (`LibrarySearchService.strongMatches`), and the op is then one on picked assets.
 - **The services do not check the view**, but for the sort. A move of a search of the Trash would go through and restore
   the assets. `BatchOp.actsIn` says which views an op acts in, and the reader of the form refuses any other.
 - **An operation that takes live and recycled assets alike is held to the state its search is of**, as `moveMatching`

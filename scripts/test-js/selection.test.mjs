@@ -323,7 +323,6 @@ const MATCHES = [
 ]
 
 test("Listed matches stay marked as possibly unseen when assets are unpicked or picked by hand", () => {
-    setTotal(MATCHES.length)
     selection().select("D")
 
     selection().replaceWithMatches(MATCHES)
@@ -335,12 +334,10 @@ test("Listed matches stay marked as possibly unseen when assets are unpicked or 
     )
     assert.deepEqual(painted(), ["A selected", "B selected", "C", "D"])
     assert.equal(selection().label, "4 selected, 3 more in stacks")
-    assert.equal(selection().canSelectAll, false)
 
     selection().toggle("A")
     selection().forget(["B"])
     assert.equal(selection().mayIncludeUnseen, true)
-    assert.equal(selection().canSelectAll, true)
 
     selection().select("C")
     assert.equal(selection().mayIncludeUnseen, true)

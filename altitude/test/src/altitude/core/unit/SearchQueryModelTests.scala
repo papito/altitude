@@ -57,7 +57,7 @@ import altitude.core.util.TriageSubset
     "countsTotal" -> search.copy(countsTotal = false),
     "textProbeLimit" -> search.copy(textProbeLimit = 7),
     "describeExactLimit" -> search.copy(describeExactLimit = 7),
-    "described" -> search.copy(described = Some(Described(ranking, Some(DescribedPart.Nearer))))
+    "described" -> search.copy(described = Some(Described(ranking, DescribedPart.Nearer)))
   )
 
   test("Search queries reject an invalid results-per-page value") {

@@ -80,8 +80,7 @@ abstract class SearchDao(override val config: Config)
       hasMore = candidates.length > query.rpp,
       weaker = rows.headOption.flatMap {
         (_, _, weakerUnder, weakerCount) => weakerMatches(rows.map(_._2), query.cursor, weakerUnder, weakerCount)
-      },
-      weakerTotal = Option.when(isTotalCounted)(rows.headOption.fold(0)(_._4))
+      }
     )
     logPage(page.rows.length, page.total, page.hasMore)
     page

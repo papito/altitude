@@ -2,8 +2,8 @@
  * The Select all key: what `altitude/static/js/global.js` takes Ctrl/Cmd+A for, and what the page does
  * with it (`altitude/static/js/listeners/assets.js`), on stand-ins for the document and for what can be
  * open over the page. A key the page takes is kept from the browser, whose own Select all highlights the
- * page's text. The button asks by the same event. In a Describe search the server lists the matches
- * (`altitude/static/js/search-results/select-matches.js`). Run by `make test-js`.
+ * page's text. The button asks by the same event. In a Describe search the key only warns, and the server lists the strong matches
+ * (`altitude/static/js/search-results/select-strong.js`). Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -201,7 +201,7 @@ test("A message or the map with its panel closed lets the page handle Select all
 
 for (const [what, without] of [
     [
-        "the page has no Select all (a Permission, a description, no grid)",
+        "the page has no Select all (a Permission, no grid)",
         () => (elements = {}),
     ],
     ["the results hold nothing", () => setTotal(0)],
@@ -259,22 +259,47 @@ for (const [what, ask] of [
 
 const DESCRIBED = "view=repository&describe=a+cactus"
 
-test("In a Describe search the key asks for all matches once, and Strong matches only asks for the strong ones", async () => {
+const showDescribed = () => {
+    elements = { selectStrong: {} }
     showResults(DESCRIBED)
-    setTotal(2)
-    selection().select("C")
+}
 
-    assert.equal(press({ ctrlKey: true }), true)
-    assert.equal(press({ ctrlKey: true }), true)
+const pressStrong = () =>
     document.body.dispatchEvent(
         new CustomEvent(Const.events.selectStrongRequested),
     )
+
+/** The kinds of message the page showed */
+const listenToSnackbar = () => {
+    const said = []
+    Alpine.store(Const.state.snackbar, { add: (type) => said.push(type) })
+    return said
+}
+
+test("In a Describe search the key selects nothing and warns once, however long it is held", () => {
+    showDescribed()
+    const said = listenToSnackbar()
+    selection().select("C")
+
+    assert.equal(press({ ctrlKey: true }), true)
+    assert.equal(press({ ctrlKey: true, repeat: true }), true)
+
+    assert.deepEqual(said, ["warning"])
+    assert.deepEqual(selection().toArray(), ["C"])
+    assert.deepEqual(asked, [])
+})
+
+test("Strong matches only asks the server once and selects the matches it lists", async () => {
+    showDescribed()
+    selection().select("C")
+
+    pressStrong()
+    pressStrong()
 
     assert.equal(asked.length, 1)
     assert.deepEqual(asked[0].params, {
         view: "repository",
         describe: "a cactus",
-        strongOnly: false,
     })
     assert.deepEqual(selection().toArray(), ["C"])
     assert.equal(selection().isListing, true)
@@ -292,15 +317,6 @@ test("In a Describe search the key asks for all matches once, and Strong matches
     assert.equal(selection().mayIncludeUnseen, true)
     assert.equal(selection().isListing, false)
     assert.deepEqual(announced, ["2 selected"])
-
-    // Even with everything selected, the browser does not receive the key
-    assert.equal(press({ ctrlKey: true }), true)
-    assert.equal(asked.length, 1)
-
-    document.body.dispatchEvent(
-        new CustomEvent(Const.events.selectStrongRequested),
-    )
-    assert.equal(asked[1].params.strongOnly, true)
 })
 
 for (const [what, change, picked] of [
@@ -313,9 +329,9 @@ for (const [what, change, picked] of [
     ["an asset was picked by hand", () => selection().select("D"), ["C", "D"]],
 ]) {
     test(`The list of matches is dropped if ${what} meanwhile`, async () => {
-        showResults(DESCRIBED)
+        showDescribed()
         selection().select("C")
-        press({ ctrlKey: true })
+        pressStrong()
 
         change()
         asked[0].answer({ data: { matches: [{ id: "A", hidden: 0 }] } })
@@ -327,19 +343,16 @@ for (const [what, change, picked] of [
 }
 
 test("If the matches cannot be listed, the Selection stays and the next press asks again", async () => {
-    const said = []
-    Alpine.store(Const.state.snackbar, {
-        add: (type) => said.push(type),
-    })
-    showResults(DESCRIBED)
+    showDescribed()
+    const said = listenToSnackbar()
     selection().select("C")
-    press({ ctrlKey: true })
+    pressStrong()
 
     asked[0].refuse(new Error("No answer"))
     await turn()
 
     assert.deepEqual(selection().toArray(), ["C"])
     assert.deepEqual(said, ["error"])
-    press({ ctrlKey: true })
+    pressStrong()
     assert.equal(asked.length, 2)
 })

@@ -489,7 +489,7 @@ object Settings:
       Search,
       "Describe result limit",
       "Maximum Describe results, best matches first.",
-      Integer(1, Const.Search.TOTAL_CAP)
+      Integer(1, Const.Search.MAX_DESCRIBE_RESULTS)
     ),
     SettingDef(
       SEARCH_DESCRIBE_WEAKER_MATCH_RATIO,

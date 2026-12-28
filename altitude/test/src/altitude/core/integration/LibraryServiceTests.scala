@@ -1390,7 +1390,7 @@ import altitude.core.util.Util
       Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
     val ranking = DescribeRanking(SceneEmbedding(IArray(1f)), minCosine = 0, limit = 1, weakerRatio = 0)
-    val nearerPart = wholeOfTriage.describedBy(Described(ranking, Some(DescribedPart.Nearer)))
+    val nearerPart = wholeOfTriage.describedBy(Described(ranking, DescribedPart.Nearer))
     intercept[IllegalOperationException](sortTriage(nearerPart)).getMessage shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
 
     stillTriaged(asset) shouldBe Set(asset.persistedId)

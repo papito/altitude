@@ -84,6 +84,7 @@ object Const:
     val MAX_RPP = 500
 
     val TOTAL_CAP = 10000
+    val MAX_DESCRIBE_RESULTS = 15000
 
     val TEXT_PROBE_LIMIT = 5000
 

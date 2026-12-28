@@ -9,7 +9,8 @@ object Migrations:
   private val FIRST_VERSION = 1
 
   val VERSIONS: List[MigrationVersion] = List(
-    MigrationVersion(2, List(ScriptStep("add-custom-fields", StepMessage("Prepare the database for Custom fields"))))
+    MigrationVersion(2, List(ScriptStep("add-custom-fields", StepMessage("Prepare the database for Custom fields")))),
+    MigrationVersion(3, List(ScriptStep("raise-describe-limit", StepMessage("Raise the limit of Describe results"))))
   )
 
   val SNAPSHOT: StepMessage = StepMessage("Save a copy of the database")

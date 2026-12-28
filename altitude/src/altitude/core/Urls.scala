@@ -223,7 +223,7 @@ object Urls:
     val feed: InLibrary = InLibrary("/progress/r/:repoId/feed")
 
   object Search:
-    val matches: InLibrary = InLibrary("/api/search/r/:repoId/matches")
+    val strongMatches: InLibrary = InLibrary("/api/search/r/:repoId/strong-matches")
     val panel: InLibrary = InLibrary("/htmx/search/r/:repoId/panel")
     val folderOptions: InLibrary = InLibrary("/htmx/search/r/:repoId/options/folders")
     val peopleOptions: InLibrary = InLibrary("/htmx/search/r/:repoId/options/people")

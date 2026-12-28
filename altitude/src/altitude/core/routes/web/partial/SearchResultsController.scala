@@ -266,7 +266,6 @@ class SearchResultsController extends BaseController:
           text = scope.query.text,
           isNarrowed = isNarrowed,
           foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
-          hasWeakerMatches = results.weakerTotal.exists(_ > 0),
           requestQuery = requestQuery
         ),
         ("HX-Replace-Url", browserUrl)
@@ -330,7 +329,6 @@ class SearchResultsController extends BaseController:
         text = scope.query.text,
         isNarrowed = isNarrowed,
         foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
-        hasWeakerMatches = results.weakerTotal.exists(_ > 0),
         requestQuery = requestQuery
       ),
       ("HX-Replace-Url", browserUrl)

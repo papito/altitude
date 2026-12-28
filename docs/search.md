@@ -148,8 +148,8 @@ A description ranks the still images that the search's other filters match by ho
 
 - **The description is beside the query, not in it** (`SearchRequestParser.Scope.description`). A route that counts or
   acts on everything a search matches refuses a description first, or leaves the counts out. Otherwise it takes every
-  asset the filters match. To act on the matches of a description, act on the IDs that
-  `LibrarySearchService.describedMatches` lists.
+  asset the filters match. To act on the strong matches of a description, act on the IDs that
+  `LibrarySearchService.strongMatches` lists.
 - **Rank `matching` itself.** Ranked first and filtered after, the limit would cut assets that the filters had yet to
   drop.
 - Every page ranks again, by the exact cosine distance, then the ID, on both engines. PostgreSQL ranks few matches one by

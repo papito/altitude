@@ -140,7 +140,7 @@ standInForBrowser({
     http: {
         get: (url) =>
             new Promise((land, fail) => {
-                if (url.endsWith("/matches")) {
+                if (url.endsWith("/strong-matches")) {
                     list = (...ids) =>
                         land({
                             data: {
@@ -888,21 +888,14 @@ for (const [what, before, after] of [
     })
 }
 
-const pressAll = () =>
-    document.body.dispatchEvent(
-        new CustomEvent(events.selectAllRequested, {
-            detail: {},
-            cancelable: true,
-        }),
-    )
+const pressStrong = () => app.dispatch(events.selectStrongRequested)
 const askToMove = () => app.dispatch(events.batchMoveToFolderRequested)
 
 for (const [what, presses] of [
-    ["requested", [pressAll, askToMove]],
-    ["opened", [askToMove, pressAll]],
+    ["requested", [pressStrong, askToMove]],
+    ["opened", [askToMove, pressStrong]],
 ]) {
     test(`A dialog on picked assets ${what} while the matches are being listed stays open, and the list is dropped`, async () => {
-        explorer = { selectAll: element() }
         at("view=repository&describe=a+cactus")
         selection().select("A")
         presses.forEach((press) => press())
@@ -919,15 +912,14 @@ for (const [what, presses] of [
 }
 
 test("A list that a dialog dropped does not replace a newer list when its answer arrives late", async () => {
-    explorer = { selectAll: element() }
     at("view=repository&describe=a+cactus")
     selection().select("C")
-    pressAll()
+    pressStrong()
     const listFirst = list
     askToMove()
     await answer()
     closeModal()
-    app.dispatch(events.selectStrongRequested)
+    pressStrong()
 
     listFirst("A", "B")
     await turn()
