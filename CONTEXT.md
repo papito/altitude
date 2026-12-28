@@ -397,8 +397,8 @@ _Avoid_: Header, Banner, Scope bar.
 
 **Selection**:
 The assets a Batch op acts on, in one of two forms: the assets picked in the
-grid, or, after Select all, everything the results hold, shown in the grid or
-not, but its Exclusions. A new search clears it.
+grid or by a Select button, or, after Select all, everything the results hold,
+shown in the grid or not, but its Exclusions. A new search clears it.
 _Avoid_: Batch as a noun for the assets (the op is a Batch op), Result set,
 Marked, Checked.
 
@@ -406,9 +406,19 @@ Marked, Checked.
 The act, and the button beside the results' total, that makes the Selection
 everything the results hold. Unpicking an asset afterwards ends it: the
 Selection is then the assets shown in the grid, without that one and without
-the Exclusions. A Describe search's results have none: they are selected as
-picked assets alone.
+the Exclusions. A Describe search has none: Select strong takes its place.
 _Avoid_: Select everything, Check all, Mark all.
+
+**Select strong**:
+The act, and the "Strong matches only" button in a Describe search, that picks
+the Strong matches in place of the Selection, shown in the grid or not.
+_Avoid_: Select best, Select top.
+
+**Select visible**:
+The act, and the "Visible" button, that picks the assets on screen in place of
+the Selection. An asset is on screen when at least 80% of its preview
+is. It is not offered where every result is on screen.
+_Avoid_: Select page, Select loaded, Select shown.
 
 **Exclusion**:
 An asset taken out of the Selection after Select all without ending it, by a
@@ -421,9 +431,10 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from
 album, Add to location, Remove from location, Date shift, Edit fields and
 Export; in Triage, Sort and Curate Selected too; in the Trash, Purge and
-Restore. Stack, Unstack and Curate Selected are of picked assets alone. After
-Select all every Batch op is confirmed first, by a dialog that says how many
-assets it takes.
+Restore. Stack, Unstack and Curate Selected are of picked assets alone, and
+Stack and Unstack do not take those that Select strong picked. After Select all
+or Select strong every Batch op but Curate Selected is confirmed first, by a
+dialog that says how many assets it takes.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
 **Undo**:
@@ -530,8 +541,12 @@ Setting, of the best match's. The Weaker matches are the end of the results,
 under the header "Weaker matches" with their count; none is hidden. In a sorted
 or grouped Describe search they are sorted and grouped apart, after the other
 matches.
-_Avoid_: Poor match, Bad match, Low-confidence result, Irrelevant result; Strong
-match for the ones above the header, which have no name.
+_Avoid_: Poor match, Bad match, Low-confidence result, Irrelevant result.
+
+**Strong match**:
+A result of a Describe search that is not a Weaker match. The Strong matches
+come first and have no header.
+_Avoid_: Best match (the one at the top), Good match, Top result.
 
 **Search term**:
 One word or one quoted phrase of the Search text. A word matches the start of a

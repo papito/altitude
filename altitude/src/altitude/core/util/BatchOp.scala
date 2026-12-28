@@ -52,6 +52,8 @@ object BatchOp:
 
   type Counted = Confirmed | AddToAlbum.type | AddToLocation.type
 
+  type CountedPicked = Move.type | Recycle.type | RemoveFromLocation.type | Sort.type | AddToAlbum.type | AddToLocation.type
+
   case class Target(id: String, name: String)
 
   def fromApiValue(value: String): Option[BatchOp] = BatchOp.values.find(_.apiValue == value)

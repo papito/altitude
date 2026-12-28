@@ -142,6 +142,7 @@ export function openModal({
         }
         openedByPointer = pendingOpen?.byPointer ?? isLastPressByPointer()
         openIsStale = pendingOpen?.ctx?.isStale ?? null
+        pendingOpen?.ctx?.onOpen?.()
     }
     const anchorId = pendingOpen?.anchorId
     openSource = pendingOpen?.ctx?.sourceElement ?? null

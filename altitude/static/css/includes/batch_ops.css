@@ -15,7 +15,7 @@
     white-space: nowrap;
 }
 
-:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl, .total) > .action-button {
+:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl, .select-group) > .action-button {
     padding: var(--space-4) var(--space-5);
     font-size: var(--font-size-small);
     font-weight: normal;

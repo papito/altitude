@@ -6,6 +6,13 @@ const STICKY_HEIGHT_PROPERTY = "--results-sticky-height"
 
 let observer = null
 
+export function stickyHeightOf(fragmentEl) {
+    return (
+        parseFloat(fragmentEl.style.getPropertyValue(STICKY_HEIGHT_PROPERTY)) ||
+        0
+    )
+}
+
 export function bindStickyOffsets({ fragmentEl }) {
     observer?.disconnect()
     observer = null

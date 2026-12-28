@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selection playground</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;
+--line:#33363d;--panel:#1b1d22;--muted:#a3a8b3;--text:#f2f4f7;--blue:#5b93ff}
+body{margin:0;height:100vh;display:grid;grid-template-columns:310px minmax(0,1fr);font:14px/1.45 var(--font);background:#121317;color:var(--text)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+aside{overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:16px}
+aside h1{font-size:17px;margin:0 0 4px}
+aside>p{margin:0 0 14px;color:var(--muted);font-size:13px}
+aside h2{font-size:13px;margin:20px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button,.seg button,.copy{background:#292c33;border:1px solid var(--line);border-radius:5px;padding:5px 9px;font-size:13px}
+.presets button:hover,.seg button:hover{background:#343842}
+.ctl{margin:0 0 12px}
+.ctl .name{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
+.ctl output{font-family:var(--mono);color:var(--muted);font-size:12px}
+.ctl input[type=range]{width:100%;margin:0;accent-color:var(--blue)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button[aria-pressed=true]{background:#234a92;border-color:var(--blue)}
+label.check{display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:8px}
+label.check input{accent-color:var(--blue);margin:0}
+main{display:grid;grid-template-rows:minmax(0,1fr) auto auto;min-width:0;min-height:0}
+#stage{min-height:0;padding:14px;display:flex;justify-content:center;background:#0c0d10}
+
+#pane{position:relative;min-width:0;height:100%;border:1px solid var(--line);border-radius:8px;overflow:hidden;
+--p:light-dark(#4159d4,#005bff);--on:light-dark(#f7f8fa,#fff);--sec:light-dark(#dfe1e6,#484b52);--acc:light-dark(#1e7777,#3bcfce);
+--bg:light-dark(#f4f5f7,#353639);--dim:light-dark(#565b66,#babdc5);--fg:light-dark(#12161f,#f7f8fa);--warn:light-dark(#b4541a,#f0a35e);
+background:var(--bg);color:var(--fg)}
+#scroller{height:100%;overflow:auto;overflow-anchor:none;position:relative}
+#head{position:sticky;top:0;z-index:3;background:var(--bg)}
+#title{padding:12px 20px 0;font-size:20px;font-weight:600}
+#title small{display:block;font-size:13px;font-weight:400;color:var(--dim)}
+#bar{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;padding:12px 20px;min-height:58px}
+.sel{display:flex;align-items:center;gap:6px;position:relative;white-space:nowrap}
+.sel .word,.total{color:var(--dim)}
+.total b{color:var(--fg);font-variant-numeric:tabular-nums}
+.ab{background:var(--sec);color:var(--fg);border:0;border-radius:5px;padding:6px 11px;font-weight:600;white-space:nowrap}
+.ab:hover:not(:disabled){filter:brightness(1.12)}
+.ab:disabled{opacity:.42;cursor:default}
+.ab.warn{color:var(--warn)}
+.ab.go{background:var(--p);color:var(--on)}
+.ab.ghost{visibility:hidden}
+.ab.gone{display:none}
+.split{display:flex;gap:1px}.split .ab:first-child{border-radius:5px 0 0 5px}.split .ab:last-child{border-radius:0 5px 5px 0;padding-inline:8px}
+.menu{position:absolute;top:calc(100% + 5px);left:44px;background:light-dark(#fff,#24262b);border:1px solid var(--sec);border-radius:7px;padding:5px;display:grid;box-shadow:0 8px 24px #0006;z-index:9}
+.menu button{background:none;border:0;text-align:left;padding:7px 12px;border-radius:4px;white-space:nowrap;color:inherit}
+.menu button:hover:not(:disabled){background:var(--sec)}.menu button:disabled{opacity:.4}
+.ops{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ops .n{font-weight:600;margin-right:4px;font-variant-numeric:tabular-nums}
+#grid{display:flex;flex-wrap:wrap;gap:14px;padding:6px 20px 40px;align-content:flex-start}
+.group{flex:1 0 100%;position:sticky;top:var(--headh);z-index:2;background:var(--bg);padding:8px 0;font-weight:600}
+.group span{color:var(--dim);font-weight:400;margin-left:8px}
+.cell{width:var(--box);display:grid;grid-template-rows:var(--box) auto;place-items:center}
+.th{position:relative;border-radius:4px;cursor:pointer;padding:0;border:0;outline-offset:2px;background-size:cover}
+.th.on{outline:3px solid var(--p)}
+.th.ex{outline:3px dashed var(--dim);opacity:.6}
+.th .ck{position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#0008;color:#fff;font-size:13px;opacity:0}
+.th:hover .ck{opacity:1}.th.on .ck,.th.ex .ck{opacity:1;background:var(--p)}.th.ex .ck{background:#555}
+.th .st{position:absolute;top:6px;right:6px;background:#000a;color:#fff;border-radius:4px;padding:1px 6px;font-size:12px}
+.th .pc{position:absolute;bottom:6px;left:50%;translate:-50%;background:#000b;color:#fff;border-radius:4px;padding:1px 6px;font:12px var(--mono);display:none}
+#pane.meter .pc{display:block}#pane.meter .th.vis{box-shadow:0 0 0 2px var(--acc)}#pane.meter .th.vis .pc{background:#1e7777}
+.fn{font-size:12px;color:var(--dim);padding-top:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.more,.none{flex:1 0 100%;text-align:center;color:var(--dim);padding:20px}
+#dlg{position:absolute;inset:0;display:none;place-items:center;background:#0007;z-index:20}
+#dlg.open{display:grid}
+#dlg>div{width:min(400px,90%);background:light-dark(#fdfdfe,#24262b);border:1px solid var(--sec);border-radius:10px;padding:18px}
+#dlg h3{margin:0 0 8px;font-size:16px}#dlg p{margin:0 0 16px}#dlg .acts{display:flex;justify-content:flex-end;gap:8px}
+#snack{position:absolute;bottom:18px;left:50%;translate:-50%;display:none;align-items:center;gap:14px;background:#0f1115;color:#f7f8fa;border:1px solid #484b52;border-radius:7px;padding:9px 14px;z-index:15;max-width:92%}
+#snack.open{display:flex}#snack.warn{border-color:#f0a35e}
+#snack button{background:none;border:0;color:#a4bbfe;font-weight:600;padding:0}
+#facts{display:flex;flex-wrap:wrap;gap:4px 22px;padding:9px 16px;border-top:1px solid var(--line);background:var(--panel);font-size:13px;color:var(--muted)}
+#facts b{color:var(--text);font-weight:600}
+#out{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) auto;gap:12px;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel);align-items:start}
+#out textarea{width:100%;height:88px;resize:vertical;background:#121317;border:1px solid var(--line);border-radius:5px;padding:8px;font-size:13px}
+#prompt{margin:0;height:88px;overflow:auto;white-space:pre-wrap;font:12px/1.5 var(--mono);background:#121317;border:1px solid var(--line);border-radius:5px;padding:8px}
+.copy{background:#234a92;border-color:var(--blue);min-width:96px}
+@media(max-width:820px){body{grid-template-columns:1fr;height:auto}main{grid-template-rows:75vh auto auto}#out{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Selection playground</h1>
+  <p>It opens on the plan’s behavior. Scroll the results, press the buttons, and change a rule to compare.</p>
+  <div class="presets" id="presets"></div>
+  <div id="controls"></div>
+</aside>
+<main>
+  <div id="stage"><div id="pane">
+    <div id="scroller"><div id="head"><div id="title"></div><div id="bar"></div></div><div id="grid"></div></div>
+    <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"><div><h3 id="dlgTitle"></h3><p></p><div class="acts"></div></div></div>
+    <div id="snack" role="status"><span></span><button type="button">Undo</button></div>
+  </div></div>
+  <div id="facts"></div>
+  <div id="out">
+    <textarea id="notes" aria-label="Your notes" placeholder="Your notes, added to the prompt"></textarea>
+    <pre id="prompt"></pre>
+    <button class="copy" id="copy" type="button">Copy prompt</button>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s)
+const PAGE = 60, CURATE_MAX = 100
+
+const DEFAULTS = { kind:"describe", total:240, weaker:45, stacks:false, box:170, width:100, light:false,
+  threshold:80, meter:false, press:"replace", ask:"unseen", ui:"row", na:"room", curate:"refuse", delay:400 }
+const state = { ...DEFAULTS }
+
+const PRESETS = {
+  "The plan": {},
+  "Any other search": { kind:"plain" },
+  "Everything fits": { kind:"plain", total:6, box:130 },
+  "Large previews": { box:330, meter:true },
+  "Narrow pane": { width:52 },
+  "Near the 100 limit": { total:130, weaker:25 },
+}
+
+const CONTROLS = [
+  ["Results", [
+    ["kind","Search",{ plain:"Any search", describe:"Describe search" }],
+    ["total","Results",[1,1000,1],(v)=>v],
+    ["weaker","Weaker matches",[0,95,5],(v)=>v+"%", ()=>state.kind==="describe"],
+    ["stacks","Some results are stacks"],
+  ]],
+  ["Visible", [
+    ["threshold","How much of a preview must show",[1,100,1],(v)=>v+"%"],
+    ["meter","Show each preview’s visible share"],
+  ]],
+  ["Rules", [
+    ["press","A press on Visible",{ replace:"Replaces", add:"Adds" }],
+    ["ask","Ask before an op",{ unseen:"All and Strong", always:"Always", never:"Never" }],
+    ["curate","Curate over 100 assets",{ refuse:"Refuse", disable:"Disable", first:"Take first 100" }],
+  ]],
+  ["Toolbar", [
+    ["ui","Buttons",{ row:"In a row", menu:"One menu", split:"Split button" }],
+    ["na","An option that doesn’t apply",{ room:"Hide, keep room", gone:"Hide, close gap", grey:"Grey out" }],
+  ]],
+  ["Screen", [
+    ["box","Preview size",[90,420,10],(v)=>v+"px"],
+    ["width","Pane width",[35,100,1],(v)=>v+"%"],
+    ["delay","Server delay",[0,3000,100],(v)=>v+"ms"],
+    ["light","Light theme"],
+  ]],
+]
+const REBUILDS = ["kind","total","weaker","stacks"]
+
+let items = [], loaded = 0, menuOpen = false, pending = null, removedLast = null, snackTimer
+let sel = blank()
+function blank(){ return { all:false, ids:new Set(), except:new Set(), marked:false, from:null } }
+
+/* ---------- data ---------- */
+const RATIOS = [1.5,1.5,.67,1.33,1,1.78,.75]
+function rebuild(){
+  const strong = state.kind==="describe" ? Math.max(1,Math.round(state.total*(1-state.weaker/100))) : state.total
+  items = Array.from({length:state.total},(_,i)=>({ id:i, weak:i>=strong, ratio:RATIOS[(i*5+(i>>3))%7],
+    hidden: state.stacks && i%9===4 ? 2+i%4 : 0, hue:(i*47)%360, h2:30+(i*29)%35 }))
+  loaded = Math.min(PAGE,items.length); sel = blank(); cancelPending(); removedLast = null
+  hideSnack(); closeDialog(); $("#scroller").scrollTop = 0
+}
+const item = (id)=>items.find(i=>i.id===id)
+const strongItems = ()=>items.filter(i=>!i.weak)
+
+/* ---------- grid ---------- */
+function drawGrid(){
+  const grid=$("#grid"); grid.innerHTML=""
+  if(!items.length){ grid.innerHTML='<div class="none">No results</div>'; return }
+  appendCells(0,loaded)
+}
+function appendCells(from,to){
+  const grid=$("#grid"); grid.querySelector(".more")?.remove()
+  const strong=strongItems().length
+  for(let i=from;i<to;i++){
+    const it=items[i]
+    if(it.weak && i===strong){
+      const g=document.createElement("div"); g.className="group"
+      g.innerHTML=`Weaker matches<span>${items.length-strong} items</span>`; grid.append(g)
+    }
+    const c=document.createElement("div"); c.className="cell"
+    const w=it.ratio>=1?100:it.ratio*100, h=it.ratio>=1?100/it.ratio:100
+    c.innerHTML=`<button type="button" class="th" data-id="${it.id}" aria-label="IMG_${1000+it.id}.jpg" style="width:${w}%;height:${h}%;background-image:radial-gradient(circle at 72% 24%,hsl(${it.hue} 80% 88%) 0 7%,#0000 8%),linear-gradient(168deg,#0000 ${it.h2}%,hsl(${it.hue+30} 30% 32%) ${it.h2+1}%),linear-gradient(192deg,#0000 ${it.h2+16}%,hsl(${it.hue+60} 34% 22%) ${it.h2+17}%),linear-gradient(hsl(${it.hue} 45% 62%),hsl(${it.hue+25} 50% 78%))"><span class="ck">✓</span>${it.hidden?`<span class="st">⧉ ${it.hidden+1}</span>`:""}<span class="pc"></span></button><div class="fn">IMG_${1000+it.id}.jpg</div>`
+    grid.append(c)
+  }
+  if(to<items.length){ const m=document.createElement("div"); m.className="more"; m.textContent="Loading more…"; grid.append(m) }
+}
+function loadMore(){
+  const s=$("#scroller")
+  while(loaded<items.length && s.scrollTop+s.clientHeight>s.scrollHeight-200){
+    const from=loaded; loaded=Math.min(items.length,loaded+PAGE); appendCells(from,loaded)
+  }
+}
+
+/* ---------- what is visible ---------- */
+let visible=[], everythingOnScreen=false
+function measure(){
+  const pane=$("#scroller").getBoundingClientRect(), head=$("#head").getBoundingClientRect()
+  $("#pane").style.setProperty("--headh",head.height+"px")
+  let top=head.bottom
+  const g=$("#grid .group")?.getBoundingClientRect()
+  if(g && g.top<=head.bottom+1) top=Math.max(top,g.bottom)
+  visible=[]
+  const thumbs=document.querySelectorAll(".th")
+  thumbs.forEach(el=>{
+    const r=el.getBoundingClientRect()
+    const share=Math.max(0,Math.min(r.bottom,pane.bottom)-Math.max(r.top,top))/r.height
+    const is=share*100>=state.threshold-.01
+    if(is) visible.push(+el.dataset.id)
+    el.classList.toggle("vis",is)
+    if(state.meter) el.querySelector(".pc").textContent=Math.floor(share*100+.01)+"%"
+  })
+  everythingOnScreen = items.length>0 && loaded===items.length && visible.length===items.length
+}
+
+/* ---------- selection ---------- */
+const has=(id)=>sel.all?!sel.except.has(id):sel.ids.has(id)
+const count=()=>sel.all?items.length-sel.except.size:sel.ids.size
+const chosen=()=>items.filter(i=>has(i.id))
+const isEmpty=()=>!sel.all && sel.ids.size===0
+function cancelPending(){ clearTimeout(pending?.timer); pending=null }
+
+function applies(which){
+  if(which==="all") return items.length>0 && !(sel.all?sel.except.size===0:sel.from==="all"&&sel.ids.size===items.length)
+  if(which==="strong") return state.kind==="describe" && items.some(i=>i.weak)
+  return visible.length>0 && !everythingOnScreen
+}
+function choose(which){
+  menuOpen=false
+  if(!applies(which) || pending) return refresh()
+  if(which==="visible"){
+    const ids = state.press==="add" && !isEmpty() ? new Set([...chosen().map(i=>i.id),...visible]) : new Set(visible)
+    const keepMark = state.press==="add" && sel.marked
+    sel={...blank(),ids,marked:keepMark,from:"visible"}
+  } else if(state.kind==="plain"){
+    sel={...blank(),all:true,marked:true,from:"all"}
+  } else {
+    pending={ which, timer:setTimeout(()=>{
+      pending=null
+      sel={...blank(),ids:new Set((which==="strong"?strongItems():items).map(i=>i.id)),marked:true,from:which}
+      refresh()
+    },state.delay) }
+  }
+  refresh()
+}
+function toggle(id){
+  cancelPending()
+  if(sel.all && has(id)){
+    const ids=new Set(items.slice(0,loaded).map(i=>i.id).filter(i=>has(i)&&i!==id))
+    sel={...blank(),ids,from:"hand"}
+  } else if(sel.all) sel.except.delete(id)
+  else if(sel.ids.has(id)) sel.ids.delete(id)
+  else { sel.ids.add(id); sel.from ??= "hand" }
+  if(isEmpty()) sel=blank()
+  refresh()
+}
+function exclude(id){ if(!sel.all) return toggle(id); sel.except.has(id)?sel.except.delete(id):sel.except.add(id); refresh() }
+
+/* ---------- toolbar ---------- */
+const narrow=()=>$("#pane").clientWidth<760
+const LABEL={ all:["All","All"], strong:["Strong matches only","Strong"], visible:["Visible","Visible"] }
+const TIP={ all:"Select all results (Ctrl/Cmd+A)", strong:"Select strong matches only", visible:"Select visible results" }
+function optionBtn(which,label){
+  const ok=applies(which), cls=ok?"":state.na==="room"?"ghost":state.na==="gone"?"gone":""
+  const text=pending?.which===which?"Selecting…":label ?? LABEL[which][narrow()?1:0]
+  return `<button type="button" class="ab ${cls}" data-pick="${which}" title="${TIP[which]}" ${ok&&!pending?"":"disabled"}>${text}</button>`
+}
+function drawBar(){
+  const options=state.kind==="describe"?["all","strong","visible"]:["all","visible"]
+  const menuItems=(list)=>menuOpen?`<div class="menu">${list.filter(o=>applies(o)||state.na==="grey").map(o=>`<button type="button" data-pick="${o}" ${applies(o)?"":"disabled"}>${LABEL[o][0]}</button>`).join("")||"<button disabled>Nothing more to select</button>"}</div>`:""
+  let s
+  if(state.ui==="row") s=`<span class="word">Select:</span>${options.map(o=>optionBtn(o)).join("")}`
+  else if(state.ui==="menu") s=`<button type="button" class="ab" data-menu aria-expanded="${menuOpen}">${pending?"Selecting…":"Select"} ▾</button>${menuItems(options)}`
+  else s=`<span class="split">${optionBtn("all",narrow()?"All":"Select all")}<button type="button" class="ab" data-menu aria-label="More ways to select" aria-expanded="${menuOpen}">▾</button></span>${menuItems(options.slice(1))}`
+  let ops=""
+  if(!isEmpty()){
+    const n=count(), extra=sel.all?0:chosen().reduce((a,i)=>a+i.hidden,0)
+    const label=sel.all?`All ${items.length} selected${sel.except.size?` except ${sel.except.size}`:""}`:`${n} selected${extra?`, ${extra} more in stacks`:""}`
+    const curates=!sel.all&&n>1, stacks=!sel.marked&&n>1
+    ops=`<div class="ops"><span class="n">${narrow()?n+(extra?` +${extra}`:""):label}</span><button type="button" class="ab" data-op="clear" aria-label="Deselect all" title="Deselect all">×</button>
+      <button type="button" class="ab warn" data-op="trash">Trash</button><button type="button" class="ab" data-op="album">Add to album</button>
+      ${stacks?'<button type="button" class="ab" data-op="stack">Stack</button>':""}
+      ${curates?`<button type="button" class="ab" data-op="curate" ${state.curate==="disable"&&n>CURATE_MAX?'disabled title="Select up to 100 images to compare."':""}>Curate Selected</button>`:""}</div>`
+  }
+  const html=`<div class="total">Total: <b>${items.length}</b></div><div class="sel" role="group" aria-label="Select">${s}</div>${ops}`
+  const bar=$("#bar")
+  if(bar.dataset.html===html) return
+  const f=document.activeElement, key=f&&bar.contains(f)?["pick","op","menu"].find(k=>k in f.dataset):null, val=key&&f.dataset[key]
+  bar.innerHTML=bar.dataset.html=html
+  if(key) bar.querySelector(`[data-${key}${val?`="${val}"`:""}]:not(:disabled)`)?.focus({preventScroll:true})
+}
+
+/* ---------- ops ---------- */
+const assets=(n)=>`${n} ${n===1?"asset":"assets"}`
+const WORDS={ trash:{title:"Move to Trash",ask:n=>`Move ${n} to Trash?`,go:"Move to Trash",done:n=>`${n} moved to Trash`},
+  album:{title:"Add to album",ask:n=>`Add ${n} to “Holidays”?`,go:"Add",done:n=>`${n} added to “Holidays”`},
+  stack:{title:"Stack",ask:n=>`Stack ${n} together?`,go:"Stack",done:n=>`${n} stacked`} }
+const mustAsk=()=>state.ask==="always"||(state.ask==="unseen"&&sel.marked)
+function op(name){
+  if(name==="clear"){ cancelPending(); sel=blank(); return refresh() }
+  const picked=chosen(), n=picked.length
+  if(!n) return snack("Everything is excluded",{warn:true})
+  if(name==="curate"){
+    if(n>CURATE_MAX && state.curate==="refuse") return snack("Select up to 100 images to compare.",{warn:true})
+    return snack(`Curation would open on ${n>CURATE_MAX?`the first 100 of ${n}`:n} images`)
+  }
+  const w=WORDS[name], total=n+picked.reduce((a,i)=>a+i.hidden,0)
+  if(!mustAsk()) return run(name,picked,total)
+  $("#dlgTitle").textContent=w.title
+  $("#dlg p").textContent=w.ask(assets(total))+(total>n?` This includes ${assets(total-n)} hidden in stacks.`:"")+(sel.except.size?` Altitude will skip ${sel.except.size} excluded ${sel.except.size===1?"asset":"assets"}.`:"")
+  $("#dlg .acts").innerHTML='<button type="button" class="ab" data-no>Cancel</button><button type="button" class="ab go" data-yes></button>'
+  $("#dlg [data-yes]").textContent=w.go
+  $("#dlg [data-yes]").onclick=()=>{ closeDialog(); run(name,picked,total) }
+  $("#dlg [data-no]").onclick=closeDialog
+  $("#dlg").classList.add("open"); $("#dlg [data-no]").focus()
+}
+function closeDialog(){ $("#dlg").classList.remove("open") }
+function run(name,picked,total){
+  const marked=sel.marked; sel=blank()
+  if(name==="trash"){
+    removedLast=items; const gone=new Set(picked.map(i=>i.id))
+    items=items.filter(i=>!gone.has(i.id))
+    loaded=Math.min(items.length,marked?PAGE:Math.max(PAGE,loaded-picked.length))
+    const s=$("#scroller"), at=s.scrollTop; drawGrid(); s.scrollTop=marked?0:at
+  }
+  refresh(); snack(WORDS[name].done(assets(total)),{undo:name==="trash"})
+}
+function snack(text,{undo=false,warn=false}={}){
+  const el=$("#snack"); el.querySelector("span").textContent=text; el.querySelector("button").hidden=!undo
+  el.className="open"+(warn?" warn":""); clearTimeout(snackTimer); snackTimer=setTimeout(hideSnack,undo?7000:4000)
+}
+function hideSnack(){ $("#snack").className="" }
+$("#snack button").onclick=()=>{ items=removedLast; loaded=Math.min(Math.max(loaded,PAGE),items.length); drawGrid(); hideSnack(); refresh() }
+
+/* ---------- facts and prompt ---------- */
+function drawFacts(){
+  const holds=sel.all?`the search${sel.except.size?` and ${sel.except.size} exclusions`:""}, run again when you act`:isEmpty()?"nothing":`a list of ${sel.ids.size} IDs`
+  const offScreen=chosen().filter(i=>!visible.includes(i.id)).length
+  $("#facts").innerHTML=`<span>On screen <b>${visible.length}</b></span><span>Loaded <b>${loaded}</b> of <b>${items.length}</b></span>${state.kind==="describe"?`<span>Strong <b>${strongItems().length}</b></span>`:""}<span>Selection holds <b>${holds}</b></span>${isEmpty()?"":`<span>Selected but not on screen <b>${offScreen}</b></span><span>Trash <b>${mustAsk()?"asks first":"runs at once"}</b></span>`}`
+}
+function updatePrompt(){
+  const d=(k)=>state[k]!==DEFAULTS[k], out=[]
+  if(d("threshold")) out.push(`Count a preview as visible when at least ${state.threshold}% of it is on screen, instead of 80%.`)
+  if(d("press")) out.push("Have Visible add to the current selection instead of replacing it, so a selection can be built up screen by screen. If the selection came from All or Strong matches only, it still asks first.")
+  if(d("ask")) out.push(state.ask==="always"?"Ask for confirmation before every op on a selection, Visible and hand-picked assets included.":"Never ask for confirmation because of how assets were selected: ops on All and Strong matches only run at once and rely on Undo.")
+  if(d("curate")) out.push(state.curate==="disable"?"Disable Curate Selected above 100 assets and give the reason in its tooltip, instead of refusing on the press.":"Above 100 assets, open Curate Selected on the first 100 in the current order, and say that the rest were left out.")
+  if(d("ui")) out.push(state.ui==="menu"?"Put the ways to select in one “Select” menu instead of a row of buttons.":"Use a split button: “Select all” on its own press, with the other options in a menu beside it.")
+  if(d("na")) out.push(state.na==="gone"?"Remove a select option that doesn’t apply and close the gap, instead of keeping its room.":"Grey out a select option that doesn’t apply, instead of hiding it.")
+  const notes=$("#notes").value.trim(), seen=[]
+  if(d("kind")) seen.push("an ordinary search"); if(d("total")) seen.push(`${state.total} results`); if(d("box")) seen.push(`${state.box}px previews`); if(d("width")) seen.push(`a pane at ${state.width}% width`)
+  $("#prompt").textContent = !out.length&&!notes ? "I tried the selection playground and want to keep plans/todo/select-all-strong-visible.md as it is."
+    : "Update the plan in plans/todo/select-all-strong-visible.md (selecting results by All, Strong matches only or Visible) after my playground session."
+      +(out.length?"\n\nChange these decisions, with the tasks and tests that follow from them:\n"+out.map(o=>"- "+o).join("\n"):"\n\nThe decisions themselves stay as they are.")
+      +(notes?`\n\nMy notes:\n${notes}`:"")+(seen.length?`\n\nI was looking at ${seen.join(", ")}.`:"")
+}
+
+/* ---------- controls ---------- */
+function drawControls(){
+  $("#presets").innerHTML=Object.keys(PRESETS).map(p=>`<button type="button" data-preset="${p}">${p}</button>`).join("")
+  $("#controls").innerHTML=CONTROLS.map(([title,list])=>`<h2>${title}</h2>`+list.map(([key,name,spec])=>
+    !spec?`<label class="check"><input type="checkbox" data-key="${key}">${name}</label>`
+    :Array.isArray(spec)?`<div class="ctl" data-for="${key}"><label class="name" for="c-${key}"><span>${name}</span><output></output></label><input id="c-${key}" type="range" data-key="${key}" min="${spec[0]}" max="${spec[1]}" step="${spec[2]}"></div>`
+    :`<div class="ctl" role="group" aria-label="${name}"><div class="name">${name}</div><div class="seg">${Object.entries(spec).map(([v,l])=>`<button type="button" data-key="${key}" data-value="${v}">${l}</button>`).join("")}</div></div>`).join("")).join("")
+}
+function syncControls(){
+  for(const [,list] of CONTROLS) for(const [key,,spec,fmt,when] of list){
+    if(!spec) $(`input[data-key=${key}]`).checked=state[key]
+    else if(Array.isArray(spec)){ const box=$(`[data-for=${key}]`); box.hidden=when?!when():false; box.querySelector("input").value=state[key]; box.querySelector("output").textContent=fmt(state[key]) }
+    else document.querySelectorAll(`button[data-key=${key}]`).forEach(b=>b.setAttribute("aria-pressed",b.dataset.value===state[key]))
+  }
+}
+function set(changes){
+  Object.assign(state,changes); menuOpen=false
+  if(REBUILDS.some(k=>k in changes)) { rebuild(); drawGrid() }
+  updateAll()
+}
+$("#controls").addEventListener("input",e=>{ const k=e.target.dataset.key; if(k) set({[k]:e.target.type==="checkbox"?e.target.checked:+e.target.value}) })
+$("#controls").addEventListener("click",e=>{ const b=e.target.closest("button[data-key]"); if(b) set({[b.dataset.key]:b.dataset.value}) })
+$("#presets").addEventListener("click",e=>{ const b=e.target.closest("[data-preset]"); if(b) set({...DEFAULTS,...PRESETS[b.dataset.preset]}) })
+
+/* ---------- drawing ---------- */
+function refresh(){
+  // The bar's height decides what it covers, and what is covered decides the bar
+  loadMore(); measure(); drawBar(); measure(); drawBar()
+  document.querySelectorAll(".th").forEach(el=>{
+    const id=+el.dataset.id, on=has(id), ex=sel.all&&!on
+    el.classList.toggle("on",on); el.classList.toggle("ex",ex); el.setAttribute("aria-pressed",on)
+    el.querySelector(".ck").textContent=ex?"−":"✓"
+  })
+  drawFacts()
+}
+function updateAll(){
+  const p=$("#pane"); p.style.width=state.width+"%"; p.style.colorScheme=state.light?"light":"dark"
+  p.style.setProperty("--box",state.box+"px"); p.classList.toggle("meter",state.meter)
+  $("#title").innerHTML=state.kind==="describe"?"Search results<small>Description: dog on a beach</small>":"Summer 2024"
+  syncControls(); refresh(); updatePrompt()
+}
+let frame
+const later=()=>{ cancelAnimationFrame(frame); frame=requestAnimationFrame(refresh) }
+$("#scroller").addEventListener("scroll",later); new ResizeObserver(later).observe($("#pane"))
+$("#bar").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return
+  if("menu" in b.dataset){ menuOpen=!menuOpen; refresh() } else if(b.dataset.pick) choose(b.dataset.pick); else if(b.dataset.op) op(b.dataset.op)
+})
+$("#grid").addEventListener("click",e=>{ const t=e.target.closest(".th"); if(!t) return; const id=+t.dataset.id
+  e.shiftKey&&(e.ctrlKey||e.metaKey)?exclude(id):toggle(id) })
+document.addEventListener("click",e=>{ if(menuOpen&&!e.target.closest(".sel")&&e.target.isConnected){ menuOpen=false; refresh() } })
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){ closeDialog(); if(menuOpen){ menuOpen=false; refresh() } }
+  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==="a"&&!e.target.closest("textarea")&&!$("#dlg").classList.contains("open")){ e.preventDefault(); if(!e.repeat) choose("all") }
+})
+$("#notes").addEventListener("input",updatePrompt)
+$("#copy").onclick=async()=>{
+  const text=$("#prompt").textContent
+  try{ await navigator.clipboard.writeText(text) }catch{ const t=document.createElement("textarea"); t.value=text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove() }
+  $("#copy").textContent="Copied!"; setTimeout(()=>$("#copy").textContent="Copy prompt",1400)
+}
+drawControls(); rebuild(); drawGrid(); updateAll()
+</script>
+</body>
+</html>

@@ -35,6 +35,7 @@ import altitude.core.controller.PeopleActionControllerTests
 import altitude.core.controller.PermissionControllerTests
 import altitude.core.controller.ProgressControllerTests
 import altitude.core.controller.RouteTableTests
+import altitude.core.controller.SearchControllerTests
 import altitude.core.controller.SearchPanelControllerTests
 import altitude.core.controller.SearchResultsControllerTests
 import altitude.core.controller.SettingsControllerTests
@@ -76,6 +77,7 @@ abstract class AllControllerTestSuites
     new CurationControllerTests(),
     new MapControllerTests(),
     new PeopleActionControllerTests(),
+    new SearchControllerTests(),
     new SearchResultsControllerTests(),
     new SearchPanelControllerTests(),
     new SettingsControllerTests(),

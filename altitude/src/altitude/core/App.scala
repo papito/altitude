@@ -26,6 +26,7 @@ import altitude.core.routes.api.FolderController
 import altitude.core.routes.api.HealthController
 import altitude.core.routes.api.LocationController
 import altitude.core.routes.api.MapController
+import altitude.core.routes.api.SearchController
 import altitude.core.routes.api.StackController
 import altitude.core.routes.api.UndoController
 import altitude.core.routes.decorators
@@ -292,6 +293,7 @@ object App extends ServerApp:
     new CustomFieldController,
     new LocationController,
     new MapController,
+    new SearchController,
     new AssetController,
     new StackController,
     new UndoController,

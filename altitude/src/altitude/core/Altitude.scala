@@ -271,7 +271,7 @@ class Altitude(
     val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
     val customField: CustomFieldService =
       CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex)
-    val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
+    val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder, asset, stack)
     val customFieldValue: CustomFieldValueService =
       CustomFieldValueService(
         txManager,

@@ -46,8 +46,8 @@ Curate all alone. Its detail says what Curation opens on:
 - Nothing: the queue.
 - `sequenceId`: that Sequence, with every eligible frame, even when the search on show finds only some. The Detail
   panel's link adds `resumeDetail`, to return to Asset detail on close.
-- `assetIds`: a selection of at least two picked assets in Triage. After Select all there are no IDs, so it is not
-  offered.
+- `assetIds`: a selection of at least two picked assets in Triage. The all state (**Selection**, `docs/ui/wiring.md`)
+  has no IDs, so it is not offered there.
 
 A modified click on the Detail panel's link opens a new tab with `?curate=<sequenceId>`. Call `openCurationInLocation`
 once the page has started its first search, since that search replaces the URL.

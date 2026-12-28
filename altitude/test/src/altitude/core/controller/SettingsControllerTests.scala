@@ -490,7 +490,7 @@ import altitude.core.models.Storage
         page should include("Describe result limit")
         page should include("Describe weaker matches")
         (page should include).regex(field(threshold, "0\\.00009"))
-        (page should include).regex(field(Settings.SEARCH_DESCRIBE_MAX_RESULTS, "1000"))
+        (page should include).regex(field(Settings.SEARCH_DESCRIBE_MAX_RESULTS, "15000"))
         page should include("""data-setting-default="0.00009"""")
         page should include("Default: 0.00009")
         (page should not).include("E-5")

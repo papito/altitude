@@ -141,6 +141,7 @@ const app = {
         "removeAssetsFromAlbum",
         "addAssetsToLocation",
         "removeAssetsFromLocation",
+        "giveFieldValue",
     ),
 }
 
@@ -167,9 +168,10 @@ const show = (query) => searchParams().resultsLanded(query)
 /** The body of the one request made, which is one for a confirmation dialog, checked against the page as it lands */
 function dialogAsked() {
     assert.equal(asked.length, 1)
-    const { values, isStale, onStale, ...request } = asked[0]
+    const { values, isStale, onStale, onOpen, ...request } = asked[0]
     assert.equal(isStale(), false)
     assert.equal(typeof onStale, "function")
+    assert.equal(typeof onOpen, "function")
     assert.deepEqual(request, {
         method: "POST",
         url: "/htmx/batch/r/library/dialogs/confirm",
@@ -498,6 +500,91 @@ for (const { event, detail, action, asks } of [
 }
 
 const EXTERNAL = { isExternal: "true" }
+
+/** Each way to start an op that needs no confirmation on seen assets, with what its dialog is asked for beside the IDs */
+const unconfirmed = [
+    { event: events.batchAssetsRecycled, asks: { op: "recycle" } },
+    { event: events.assetTrashed, asks: { op: "recycle" } },
+    {
+        event: events.assetMoved,
+        detail: { folderId: "summer" },
+        asks: {
+            op: "move",
+            targetId: "summer",
+            view: "repository",
+            triaged: "true",
+        },
+    },
+    {
+        event: events.batchMoveToFolderRequested,
+        asks: { op: "move", view: "repository", triaged: "true" },
+    },
+    {
+        event: events.assetAddedToAlbum,
+        detail: { albumId: "best" },
+        asks: { op: "addToAlbum", targetId: "best" },
+    },
+    { event: events.batchAddToAlbumRequested, asks: { op: "addToAlbum" } },
+    {
+        event: events.assetAddedToLocation,
+        detail: { locationId: "porto" },
+        asks: { op: "addToLocation", targetId: "porto", triaged: "true" },
+    },
+    {
+        event: events.batchAddToLocationRequested,
+        asks: { op: "addToLocation", triaged: "true" },
+    },
+    {
+        event: events.batchAssetsRemovedFromLocation,
+        asks: { op: "removeFromLocation", targetId: "lisbon" },
+    },
+    {
+        event: events.fieldValueDropped,
+        detail: { field: { id: "rating" }, value: { value: "5" } },
+        asks: { op: "editFields", fieldId: "rating", value: "5" },
+    },
+    { event: events.sortOutOfTriageRequested, asks: { op: "sort" } },
+]
+
+for (const { event, detail = {}, asks } of unconfirmed) {
+    test(`${event} for ${asks.op} asks for its dialog on the listed matches of a Describe search, and not on the visible assets`, () => {
+        show(
+            "view=repository&describe=a+cactus&locationId=lisbon&triaged=true",
+        )
+        searchParams().merge({ triaged: "true" })
+        const start = () => app.dispatch(event, { ...detail, assetId: "A" })
+
+        // Even if every loaded asset is External, the unloaded ones may not be
+        grid = { A: EXTERNAL, B: EXTERNAL }
+        selection().replaceWithMatches([
+            { id: "A", hidden: 0 },
+            { id: "B", hidden: 2 },
+            { id: "unloaded", hidden: 0 },
+        ])
+        start()
+        assert.deepEqual(dialogAsked(), { ...asks, assetIds: "A,B,unloaded" })
+        assert.deepEqual([done, said], [[], []])
+
+        asked = []
+        grid = { A: {}, B: {} }
+        selection().replaceWith(["A", "B"])
+        start()
+        assert.equal(done.length + asked.length, 1)
+        assert.equal(
+            asked.some(({ method }) => method === "POST"),
+            false,
+        )
+    })
+}
+
+test("Dropping an asset that is not among the listed matches affects only that asset, without asking", () => {
+    selection().replaceWithMatches([{ id: "A", hidden: 0 }])
+
+    app.dispatch(events.assetTrashed, { assetId: "C" })
+
+    assert.deepEqual(done, [["recycleAssets", { assetIds: ["C"] }]])
+    assert.deepEqual(asked, [])
+})
 
 /** What moves or recycles the Selection: the buttons, and a drop of one of its thumbnails, here X's, on a folder */
 const taking = [

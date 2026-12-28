@@ -387,15 +387,15 @@ import altitude.core.util.Sha256
      * first version's table was never created.
      */
     val before = testApp.service.system.readMetadata
-    // The resources hold the script of version 3, the one after the current version
-    testApp.schemaVersion shouldBe 2
-    val next = MigrationVersion(3, List(ScriptStep("add-table", StepMessage("Add a table"))))
+    // The resources hold the script of version 4, the one after the current version
+    testApp.schemaVersion shouldBe 3
+    val next = MigrationVersion(4, List(ScriptStep("add-table", StepMessage("Add a table"))))
     val scripts = "/schema-scripts/one-ahead"
 
     val incomplete = List(
-      MigrationVersion(4, List(ScriptStep("add-index", StepMessage("Add an index")))) ->
-        List("version 2", "at 4", s"$scripts/${testApp.dataSourceType}/4/add-index.sql"),
-      MigrationVersion(5, List()) -> List("version 2", "needs 5")
+      MigrationVersion(5, List(ScriptStep("add-index", StepMessage("Add an index")))) ->
+        List("version 3", "at 5", s"$scripts/${testApp.dataSourceType}/5/add-index.sql"),
+      MigrationVersion(6, List()) -> List("version 3", "needs 6")
     )
     for ((last, named) <- incomplete) withClue(s"Up to version ${last.number}: ") {
       val service = MigrationService(testApp.config, testApp.txManager, List(next, last), scripts)

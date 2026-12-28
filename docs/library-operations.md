@@ -147,19 +147,20 @@ the primary's row first, a restore too (`lockWithPrimaries`), so nothing is miss
 
 ## An operation on a whole search
 
-After Select all a Batch op names a search and its Exclusions, not assets. `LibrarySearchService.onMatching` takes the
-tree's turn, resolves the search, reads the ID of every match and hands the IDs to the operation, all in one transaction
-that rolls back whole.
+After Select all a Batch op names a search and its Exclusions, not assets.
+`LibrarySearchService.onMatching` takes the tree's turn, resolves the search, reads the ID of every match and hands the
+IDs to the operation, all in one transaction that rolls back whole.
 
 - **It takes the assets that match as it runs**, past the page and the cap of the total, and one imported since the dialog
   counted too. So the number a dialog states is a promise for a purge alone.
 - **The matches are the results, and the operation adds what they hide**, as it does for picked assets. The dialog's
-  count has both (`WholeSearch.counted`), a removal's only those that are in its album or Location. An excluded primary
-  keeps the assets it hides out as well.
+  count has both (`LibrarySearchService.countFor`), a removal's only those that are in its album or Location. An
+  excluded primary keeps the assets it hides out as well.
 - **The Exclusions are part of the query** (`SearchQuery.exceptIds`). `WholeSearch.query` puts them in, and both the
   dialog's count and the operation use that query. Never take them off a count or a set of IDs afterwards.
 - **A Describe search is refused**: its ranking ends where a threshold and a limit say. A count knows nothing of a
-  description, so a route that counts calls `WholeSearch.refuseDescription` first.
+  description, so a route that counts calls `WholeSearch.refuseDescription` first. The page asks for the IDs of the
+  strong matches as the user selects them (`LibrarySearchService.strongMatches`), and the op is then one on picked assets.
 - **The services do not check the view**, but for the sort. A move of a search of the Trash would go through and restore
   the assets. `BatchOp.actsIn` says which views an op acts in, and the reader of the form refuses any other.
 - **An operation that takes live and recycled assets alike is held to the state its search is of**, as `moveMatching`
@@ -177,7 +178,8 @@ Exclusions, the target and a purge's bound. The submit resolves the search again
   hold thousands.
 - The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
   With none in the dialog's request it is still to be picked there; an empty one is refused. A removal's target is the
-  one album or Location its search is narrowed to, and a search of none or of several is a 400.
+  one album or Location its search is narrowed to, and a search of none or of several is a 400. A removal of picked
+  assets from a Location names it as `targetId`.
 - The dialog and the submit both read the target, scoped, even if the search matches nothing: unknown or another
   Library's it is a 404, and a folder in the Trash or of an External folder, or a Category in a Location's place, is a
   409. The submit of an add shows these as errors of its form.
@@ -187,7 +189,8 @@ Exclusions, the target and a purge's bound. The submit resolves the search again
 1. A case in `BatchOp`: its API value, which `Const.batchOps` in `static/js/constants.js` repeats; its submit route; and
    in `anyOf` the Permissions its route for picked assets takes.
 2. Its views in `BatchOp.actsIn`, and a place in `leavesExternal` if it leaves External assets where they are.
-3. A twin over `onMatching`, and a submit that reads its form with `BatchOpForm.wholeSearch(form, op)`.
+3. A twin over `onMatching`, and a submit that takes picked assets too (**Picked assets or a whole search**) and reads a
+   search with `BatchOpForm.wholeSearch(form, op)`.
 4. Its words in `htmx/batch_confirm_dialog`, or a dialog of its own, and then no place in `BatchOp.Confirmed`.
 
 An op that writes nothing has no Permission and no twin. Each of its routes that is no GET says so in `RouteTableTests`
@@ -230,16 +233,24 @@ as a search. Beside it any field of a search is a 400, but for `BatchOpForm.fiel
 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.
-- **The page confirms a purge and a restore of picked assets too.** Their dialog counts those in the Trash now
+- **The dialog and the submit of every op take picked assets too, except a removal from an album.** The page removes
+  picked assets from an album through the album API, and no matches are ever listed in an album, since a description
+  cannot be combined with one.
+- A dialog that states the number of picked assets counts them by the same rules as a search
+  (`LibrarySearchService.countPicked`). Otherwise the number would depend on how they were selected.
+- **A form of picked assets that states a number has `isCounted`.** Without it a refused submit is answered with the
+  form that states none.
+- **The dialog of a purge or a restore** counts the picked assets that are in the Trash now
   (`AssetService.getIdsInTrash`) and hands on these IDs alone: one that was left out can be back in the Trash by the
   submit, and would be purged beyond the number confirmed. The asset API's purge and restore ask nothing and are for API
   clients. Never call them from the page.
 
 **A move's own dialog.** A move whose folder is not named yet is confirmed where the folder is chosen,
 `htmx/move_to_folder_dialog`. Its submit, `BatchController.move`, holds picked assets to those out of the Trash, so one
-recycled since it was picked stays there. A drop of picked assets on a folder has no dialog: it is the asset API's move,
-which takes them out of the Trash too. The success detail names a folder made for the move as `newFolder`, with its
-`adoptedNames` (**The success detail**, `docs/organizing.md`).
+recycled since it was picked stays there. A drop of picked assets on a folder has no dialog, unless they are listed
+matches (**Selection**, `docs/ui/wiring.md`): it is the asset API's move, which takes them out of the Trash too. The
+success detail names a folder made for the move as `newFolder`, with its `adoptedNames` (**The success detail**,
+`docs/organizing.md`).
 
 **A new folder.** A move's form that has the field `name`, whatever it holds, asks for a new folder, and its `targetId`
 is then the folder to make it in. An empty name is refused as a name, never read as a move into the parent.
@@ -247,13 +258,13 @@ is then the folder to make it in. An empty name is refused as a name, never read
 - The folder is added as Add folder adds one (**Triaged folders and Locations**, `docs/organizing.md`), in the
   transaction of the move: both or neither. It is added even where nothing is left to move, but not for External assets
   alone.
-- A refused name or parent answers the form again, over a search with a new count. Any other refusal is plain text.
+- A refused name or parent answers the form again, with a new count if it stated one. Any other refusal is plain text.
 - `FolderForm` is the one place of the rules for a folder's name in a form, and a new form reads the name through it.
 
 **The adds.** Add to album and Add to location have one submit each for both forms, on the album's and the Location's
-own routes (`WholeSearchAdds`). An error of a field answers the form again, with a new count, so that it states what the
-next submit adds. A malformed search, or one with no `targetId` at all, is a plain-text 400: an empty `targetId` asks
-Add to album for a new album, and a missing one must never be read so.
+own routes (`TargetForms`). An error of a field answers the form again, with a new count if it stated one, so that
+it states what the next submit adds. A malformed search, or one with no `targetId` at all, is a plain-text 400: an empty
+`targetId` asks Add to album for a new album, and a missing one must never be read so.
 
 **A change of fields.** The dialog (`htmx/edit_fields_dialog`) says what the assets have now in each field, from a tally in
 SQL (`CustomFieldValueService.tally`), as the values of a whole search would take too much memory. A `fieldId` in the

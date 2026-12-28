@@ -73,8 +73,8 @@ The rules for every change to Twirl templates, `altitude/static/js/` and CSS, on
 - A control that picks one of several values is a **choice menu**, built by `buildChoiceMenuCtrl`
   (`static/js/common/context-menu-markup.js`) from a server-rendered host of option buttons. Never a `<select>`, which
   stays a form field.
-- A dialog is never sent on other assets than the page shows as selected, and one over a whole search, a purge or a
-  restore says what it acts on (`docs/ui/batch-ops.md`).
+- A dialog is never sent on other assets than the page shows as selected, and one over a whole search or the listed
+  matches of a Describe search, a purge or a restore says what it acts on (`docs/ui/batch-ops.md`).
 - Every menu panel wears the popover dialog's frosted surface.
 
 ## Stack

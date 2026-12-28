@@ -127,7 +127,7 @@ case class SearchQuery(
     copy(countsTotal = false)
 
   def describedBy(described: Described): SearchQuery =
-    copy(described = Some(described))
+    copy(described = Some(described), totalCap = described.ranking.limit)
 
   def undescribed: SearchQuery =
     copy(described = None)
@@ -159,6 +159,8 @@ object SearchQuery:
   private lazy val UNFILTERED: SearchQuery = new SearchQuery()
 
   val TRIAGE_VIEW: Map[String, Any] = Map(FieldConst.Asset.IS_TRIAGED -> true, FieldConst.Asset.IS_RECYCLED -> false)
+
+  val TRASH_VIEW: Map[String, Any] = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false)
 
   def repositoryView(withTriaged: Boolean): Map[String, Any] =
     Map(FieldConst.Asset.IS_RECYCLED -> false) ++ Option.unless(withTriaged)(FieldConst.Asset.IS_TRIAGED -> false)

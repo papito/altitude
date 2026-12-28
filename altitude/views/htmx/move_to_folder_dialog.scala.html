@@ -1,11 +1,11 @@
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.models.Folder
-@import altitude.core.routes.BatchOpForm.CountedSearch
+@import altitude.core.routes.BatchOpForm.CountedSubject
 @import altitude.core.util.BatchOp
 @import play.twirl.api.StringInterpolation
 
-@(root: Folder, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, fromTriage: Boolean = false, over: Option[CountedSearch] = None)
+@(root: Folder, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, fromTriage: Boolean = false, over: Option[CountedSubject] = None)
 
 @isOfNone = @{ over.exists(_.count == 0) }
 
@@ -90,8 +90,8 @@
       counted.count,
       one = html"Move <strong>1 asset</strong>?",
       many = html"Move ${if (counted.external == 0) "all " else ""}<strong>${counted.count} assets</strong>?",
-      counted.search.filters,
-      counted.search.exceptIds,
+      counted.subject.fields,
+      counted.subject.exceptIds,
       hidden = counted.hidden))
     @if(over.isEmpty) {
     <input type="hidden" name="@Api.Field.ASSET_IDS" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">

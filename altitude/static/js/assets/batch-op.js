@@ -1,6 +1,7 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { externalFolderIds } from "../common/folder-tree.js"
+import { context } from "../context.js"
 import { isExternalAsset } from "../search-results/cells.js"
 import { isSearchOut } from "../search-results/search.js"
 import { reportOnlyExternal } from "./asset-actions.js"
@@ -12,6 +13,13 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
 export function startBatchOp({ op, targetId, values, onPicked, droppedId }) {
     if (droppedId && !selectedAssets().contains(droppedId)) {
         onPicked([droppedId])
+        return
+    }
+
+    if (selectedAssets().mayIncludeUnseen) {
+        requestPickedBatchOpDialog(op, {
+            values: { targetId, ...BESIDE_PICKED[op]?.(), ...values },
+        })
         return
     }
 
@@ -27,6 +35,17 @@ export function startBatchOp({ op, targetId, values, onPicked, droppedId }) {
 }
 
 const LEAVES_EXTERNAL = [Const.batchOps.move, Const.batchOps.recycle]
+
+const BESIDE_PICKED = {
+    [Const.batchOps.move]: () => ({
+        ...context.viewVals(),
+        ...context.triagedVals(),
+    }),
+    [Const.batchOps.addToLocation]: () => context.triagedVals(),
+    [Const.batchOps.removeFromLocation]: () => ({
+        targetId: searchParams().shownLocationId(),
+    }),
+}
 
 function onlyExternal() {
     const { isAll, isAllExcluded, countLabel } = selectedAssets()
@@ -80,8 +99,10 @@ export function requestPickedAssetsDialog(url, values = {}) {
 async function openWhileOnShow(request) {
     const asked = onShow()
     const search = searchParams().shownParams()
+    const dropListing = () => (selectedAssets().listing = null)
     let cameTooLate = false
 
+    dropListing()
     await request({
         swap: "innerHTML",
         target: "#modalContent",
@@ -93,6 +114,7 @@ async function openWhileOnShow(request) {
             )
         },
         onStale: () => (cameTooLate = true),
+        onOpen: dropListing,
     })
 
     if (
@@ -106,14 +128,15 @@ async function openWhileOnShow(request) {
 }
 
 function onShow() {
-    const { isAll, isEmpty } = selectedAssets()
+    const { isAll, isEmpty, mayIncludeUnseen } = selectedAssets()
     const assetIds = isAll
         ? selectedAssets().excludedIds()
         : selectedAssets().toArray()
+    const pickedForm = mayIncludeUnseen ? "listed" : "picked"
 
     return {
         results: searchParams().shown,
-        form: isAll ? "all" : isEmpty ? "none" : "picked",
+        form: isAll ? "all" : isEmpty ? "none" : pickedForm,
         assetIds: assetIds.sort().join(","),
     }
 }

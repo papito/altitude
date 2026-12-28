@@ -16,7 +16,6 @@ import altitude.core.models.LibraryChange
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Permission
-import altitude.core.routes.BaseController
 import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
@@ -25,7 +24,7 @@ import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
-class LocationActionController extends BaseController:
+class LocationActionController extends TargetForms:
   private val prefix = "htmx/location"
   private val fields = Api.Field.Location
   private val scrubber =
@@ -208,33 +207,40 @@ class LocationActionController extends BaseController:
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
       if BatchOpForm.namesPickedAssets(json, BatchOp.AddToLocation) then addPicked(json)
-      else addMatching(json, WholeSearchAdds.searchToAdd(json, BatchOp.AddToLocation))
+      else addMatching(json, searchToAdd(json, BatchOp.AddToLocation))
     }
 
   private def addPicked(json: ujson.Obj): Response[String] =
+    val target = Api.Field.TARGET_ID
     val showTriaged = submittedOfferingTriaged(json)
     respond(
       errors =>
-        val assetIds = Api.Field.ASSET_IDS
-        val dialogErrors =
-          if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
-            errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-          else errors
-        htmx.html
-          .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged)
-      ,
-      Some(fields.LOCATION_ID)
+        formOverPicked(BatchOp.AddToLocation, json)(addToLocationForm(_, json, errors)) {
+          val assetIds = Api.Field.ASSET_IDS
+          val dialogErrors =
+            if errors.get(assetIds).contains(Const.Msg.Err.VALUE_REQUIRED) then
+              errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
+            else errors
+          htmx.html
+            .add_to_location_dialog(
+              Const.UI.ADD_TO_LOCATION_DIALOG_TITLE,
+              locations(showTriaged),
+              dialogErrors,
+              json,
+              showTriaged)
+        },
+      Some(target)
     ) {
       normalize(json)
-      validate(json, required = List(fields.LOCATION_ID, Api.Field.ASSET_IDS), uuid = List(fields.LOCATION_ID))
+      validate(json, required = List(target, Api.Field.ASSET_IDS), uuid = List(target))
       val ids = selectionIds(json, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-      addedResponse(App.altitude.service.location.addAssets(json(fields.LOCATION_ID).str, ids))
+      addedResponse(App.altitude.service.location.addAssets(json(target).str, ids))
     }
 
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val target = Api.Field.TARGET_ID
     respond(
-      errors => WholeSearchAdds.addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
+      errors => addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
       Some(target)
     ) {
       validate(json, required = List(target), uuid = List(target))

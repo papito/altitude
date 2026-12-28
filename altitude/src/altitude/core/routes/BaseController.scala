@@ -42,6 +42,7 @@ import altitude.core.routes.decorators.forbidden
 import altitude.core.routes.decorators.isSameOriginOrNone
 import altitude.core.routes.decorators.refusedFeature
 import altitude.core.routes.decorators.refusedView
+import altitude.core.util.BatchOp
 import altitude.core.util.Util
 
 object BaseController:
@@ -134,6 +135,9 @@ abstract class BaseController extends cask.Routes:
       errors.errors += Api.Field.ASSET_IDS -> emptyMessage
       errors.trigger()
     ids
+
+  def pickedIn(form: ujson.Obj, op: BatchOp): Option[Set[String]] =
+    Option.when(BatchOpForm.namesPickedAssets(form, op))(selectionIds(form))
 
   def openedInTriage(view: Option[String]): Boolean =
     view.contains(C.Search.View.TRIAGE) && App.altitude.settings.library.has(Feature.Triage)

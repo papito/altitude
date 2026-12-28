@@ -12,14 +12,13 @@ import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Album
 import altitude.core.models.LibraryChange
 import altitude.core.models.Permission
-import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
-class AlbumActionController extends BaseController:
+class AlbumActionController extends TargetForms:
   private val prefix = "htmx/album"
 
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Album.NAME))
@@ -112,20 +111,21 @@ class AlbumActionController extends BaseController:
     answering {
       val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
       if BatchOpForm.namesPickedAssets(jsonIn, BatchOp.AddToAlbum) then addPicked(jsonIn)
-      else addMatching(jsonIn, WholeSearchAdds.searchToAdd(jsonIn, BatchOp.AddToAlbum))
+      else addMatching(jsonIn, searchToAdd(jsonIn, BatchOp.AddToAlbum))
     }
 
   private def addPicked(json: ujson.Obj): Response[String] =
     val albums = App.altitude.service.album
     submitting(
       errors =>
-        htmx.html
-          .add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, albums.getAll, fieldErrors = errors, formJson = json),
+        formOverPicked(BatchOp.AddToAlbum, json)(addToAlbumForm(_, json, errors)) {
+          htmx.html.add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, albums.getAll, fieldErrors = errors, formJson = json)
+        },
       taken = albumNameTaken,
-      refusedAt = Some(Api.Field.Album.ALBUM_ID)
+      refusedAt = Some(Api.Field.TARGET_ID)
     ) {
       val ids = selectionIds(json, C.Msg.Err.ASSET_SELECTION_REQUIRED)
-      chosenAlbum(json, Api.Field.Album.ALBUM_ID) match
+      chosenAlbum(json) match
         case Some(album) => addedResponse(albums.addAssets(album.persistedId, ids))
         case None => addedResponse(albums.addAssetsToNewAlbum(newAlbumName(json), ids))
     }
@@ -134,19 +134,19 @@ class AlbumActionController extends BaseController:
     val albums = App.altitude.service.album
     val (query, description) = (search.query, search.scope.description)
     submitting(
-      errors => WholeSearchAdds.addToAlbumForm(search.counted(BatchOp.AddToAlbum), json, errors),
+      errors => addToAlbumForm(search.counted(BatchOp.AddToAlbum), json, errors),
       taken = albumNameTaken,
       refusedAt = Some(Api.Field.TARGET_ID)
     ) {
-      chosenAlbum(json, Api.Field.TARGET_ID) match
+      chosenAlbum(json) match
         case Some(album) => addedResponse(albums.addMatching(album.persistedId, query, description))
         case None => addedResponse(albums.addMatchingToNewAlbum(newAlbumName(json), query, description))
     }
 
-  private def chosenAlbum(json: ujson.Obj, field: String): Option[Album] =
-    json.obj.get(field).flatMap(_.strOpt).filter(_.nonEmpty).map {
+  private def chosenAlbum(json: ujson.Obj): Option[Album] =
+    json.obj.get(Api.Field.TARGET_ID).flatMap(_.strOpt).filter(_.nonEmpty).map {
       id =>
-        ApiRequestValidator(uuid = List(field)).validate(json)
+        ApiRequestValidator(uuid = List(Api.Field.TARGET_ID)).validate(json)
         App.altitude.service.album.getById(id)
     }
 

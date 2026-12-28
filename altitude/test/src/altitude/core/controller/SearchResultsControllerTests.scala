@@ -2280,7 +2280,10 @@ import altitude.core.util.Util
 
   private val selectAll = """<button id="selectAll""""
 
-  test("Select all uses the total when a Batch op is available in the view and is absent from Describe results") {
+  private val selectVisible = """<button id="selectVisible""""
+  private val selectStrong = """<button id="selectStrong""""
+
+  test("The Select buttons follow the total when a Batch op is available in the view, with or without a description") {
 
     /**
      * Setup:
@@ -2296,12 +2299,13 @@ import altitude.core.util.Util
      * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three moves of the
      * Actions menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle.
      * In the Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a
-     * grouped one, on the map and over a map area, where it also follows the chip.
+     * grouped one, on the map and over a map area, where it also follows the chip. Visible is offered wherever Select all is,
+     * except on the map.
      *
      * Edge cases:
      *
-     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. With a description nobody is
-     * offered it, in Browse or Triage, though they are for the same day's results without one.
+     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. With a description Strong matches
+     * only takes the place of Select all, in Browse or Triage, also where no result is a Weaker match.
      */
     testContext.persistRepository()
     val library = testContext.repository
@@ -2359,6 +2363,7 @@ import altitude.core.util.Util
           val ops = byPermission ++ Option.when(view != trash)("batchExportRequested")
           val page = results(cookies, view)
           page.contains(selectAll) shouldBe ops.nonEmpty
+          page.contains(selectVisible) shouldBe ops.nonEmpty
           opsOnEverything(page, view).sorted shouldBe ops.sorted
         }
 
@@ -2385,6 +2390,7 @@ import altitude.core.util.Util
           val page = htmlSearch(host, repoId, params).text()
           ordered(page, total, selectAll)
           ordered(page, selectAll, bar)
+          page.contains(selectVisible) shouldBe params != onMap
         }
         for (layout <- List(Map.empty, onMap)) withClue(s"$layout: ") {
           ordered(
@@ -2396,13 +2402,17 @@ import altitude.core.util.Util
         val thatDay = Map(Api.Field.Search.TAKEN_FROM -> "2026-09-06", Api.Field.Search.TAKEN_TO -> "2026-09-06")
         for (view <- List(browse, triage)) withClue(s"[$view]: ") {
           val filtered = thatDay + (Api.Field.Search.VIEW -> view)
-          val undescribed = htmlSearch(host, repoId, filtered).text()
-          undescribed should include("""data-results-total="1"""")
-          undescribed should include(selectAll)
-          val described = htmlSearch(host, repoId, filtered + ("describe" -> description)).text()
-          described should include("""data-results-total="1"""")
-          described should include(bar)
-          (described should not).include(selectAll)
+          for (
+            (params, offered, absent) <- List(
+              (filtered, selectAll, selectStrong),
+              (filtered + ("describe" -> description), selectStrong, selectAll))
+          ) withClue(s"$params: ") {
+            val page = htmlSearch(host, repoId, params).text()
+            page should include("""data-results-total="1"""")
+            ordered(page, offered, selectVisible)
+            ordered(page, selectVisible, bar)
+            (page should not).include(absent)
+          }
         }
     }
   }

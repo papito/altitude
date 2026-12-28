@@ -16,6 +16,7 @@ import { bindPageWindow } from "../search-results/page-window.js"
 import { bindStickyOffsets } from "../search-results/sticky-offsets.js"
 import { bindAssetSelection } from "../search-results/selection.js"
 import { ensureViewSettingsControl } from "../search-results/view-settings-control.js"
+import { bindVisibleThumbnails } from "../search-results/visible-thumbnails.js"
 
 export function hydrateSearchResultsFragment({ fragmentEl }) {
     const contentElement = document.getElementById("content")
@@ -55,6 +56,7 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
         }
 
         bindBoxSelection({ assetsElement, contentElement })
+        bindVisibleThumbnails({ fragmentEl, assetsElement, contentElement })
     }
 
     if (!assetsElement) {

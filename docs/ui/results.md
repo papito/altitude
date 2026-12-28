@@ -128,10 +128,13 @@ fractional height counts rounded down, or the grid shows in a gap above the head
 - An empty grid has no toolbar, in any view (`hasToolbar`, `includes/search_results`). An empty map keeps it, as its
   layout toggle leads back to the grid. A control needed over an empty grid goes in the empty state too, as the map
   area's chip does.
-- **Select all** stands for the whole search the total counts, on the map too, and never for the area of an open
-  crowded-pin panel. Over a description there is none.
-- A new button has an icon, its words in a `.label` and in its `title`, and a `.short` with `aria-hidden` for what must
-  still show in a narrow pane, such as a count. The hidden words still name it, so it needs no `aria-label`.
+- **Select all** (`docs/ui/wiring.md`) stands for the whole search the total counts, on the map too, and never for the
+  area of an open crowded-pin panel. In a Describe search Select strong takes its place.
+- **A Select button that is hidden keeps its room.** Visible comes and goes with what is on screen, so if the toolbar
+  wrapped differently without it, the button could flicker without end.
+- The Select buttons have words alone. Any other new button has an icon, its words in a `.label` and in its `title`, and
+  a `.short` with `aria-hidden` for what must still show in a narrow pane, such as a count. The hidden words still name
+  it, so it needs no `aria-label`.
 - A control added or widened means measuring the widths of `js/search-results/toolbar-steps.js` again. The steps go by
   the pane's width, not the window's, and are on the body for the Batch ops' copy in the footer.
 
@@ -147,10 +150,11 @@ fractional height counts rounded down, or the grid shows in a gap above the head
 
 A sort, a grouping and the map layout narrow nothing.
 
-**The sort button** (`#sortOutOfTriage`) sorts picked assets on the click, with no confirmation. With none picked, so
-after Select all too, it offers everything the results hold but the Exclusions, and asks for the **Sort dialog**
-(`docs/ui/batch-ops.md`). Its press thus changes what the next press would do. A control like that needs three guards,
-each for a press the others let through:
+**The sort button** (`#sortOutOfTriage`) sorts picked assets on the click, with no confirmation, unless they are listed
+matches (**Selection**, `docs/ui/wiring.md`). For those it asks for the **Sort dialog** (`docs/ui/batch-ops.md`). With
+none picked, so in the all state too, it asks for that dialog over everything the results hold but the Exclusions. Its
+press thus changes what the next press would do. A control like that needs three guards, each for a press the others let
+through:
 
 - Drop the later clicks of a double click (`event.detail > 1`).
 - Cancel the repeats of a held key on `keydown` (`dropRepeat`, `js/common/held-key.js`), since a key's click does not

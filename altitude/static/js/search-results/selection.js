@@ -19,6 +19,8 @@ export function createSelectedAssetsStore() {
 
         isAll: false,
 
+        isListed: false,
+
         exclusions: new Set(),
 
         hidden: new Map(),
@@ -27,8 +29,21 @@ export function createSelectedAssetsStore() {
 
         gridVersion: 0,
 
+        canSelectVisible: false,
+
+        listing: null,
+
         get isEmpty() {
             return !this.isAll && this.ids.size === 0
+        },
+
+        get mayIncludeUnseen() {
+            return this.isListed && this.ids.size > 0
+        },
+
+        get isListing() {
+            const { shown } = Alpine.store(Const.state.searchParams)
+            return this.listing?.results === shown
         },
 
         get size() {
@@ -40,6 +55,14 @@ export function createSelectedAssetsStore() {
                 (count, id) => count + (this.hidden.get(id) ?? 0),
                 0,
             )
+        },
+
+        get canStack() {
+            return !this.mayIncludeUnseen && this.size > 1
+        },
+
+        get canUnstack() {
+            return !this.mayIncludeUnseen && this.hiddenCount > 0
         },
 
         get excludedCount() {
@@ -119,6 +142,20 @@ export function createSelectedAssetsStore() {
             paintGrid(this)
         },
 
+        replaceWith(ids) {
+            this.isAll = false
+            this.isListed = false
+            this.ids = new Set(ids)
+            this.exclusions.clear()
+            paintGrid(this)
+        },
+
+        replaceWithMatches(matches) {
+            this.hidden = new Map(matches.map(({ id, hidden }) => [id, hidden]))
+            this.replaceWith(matches.map(({ id }) => id))
+            this.isListed = true
+        },
+
         select(id) {
             if (this.contains(id)) {
                 return
@@ -127,6 +164,7 @@ export function createSelectedAssetsStore() {
             if (this.isAll) {
                 this.exclusions.delete(id)
             } else {
+                this.isListed = this.mayIncludeUnseen
                 this.ids.add(id)
             }
             paint(this, id)
@@ -177,10 +215,7 @@ export function createSelectedAssetsStore() {
         },
 
         reset() {
-            this.isAll = false
-            this.ids.clear()
-            this.exclusions.clear()
-            paintGrid(this)
+            this.replaceWith([])
         },
 
         setDragging(dragging) {
@@ -206,14 +241,11 @@ function resultsTotal() {
 
 function endAll(store, unpickedIds) {
     const unpicked = new Set(unpickedIds)
-    const picked = loadedAssetIds().filter(
-        (id) => store.contains(id) && !unpicked.has(id),
+    store.replaceWith(
+        loadedAssetIds().filter(
+            (id) => store.contains(id) && !unpicked.has(id),
+        ),
     )
-
-    store.isAll = false
-    store.exclusions.clear()
-    picked.forEach((id) => store.ids.add(id))
-    paintGrid(store)
 }
 
 function paint(store, id) {

@@ -717,11 +717,11 @@ import altitude.core.util.Sha256
         List(
           Probe(
             200,
-            body = json(Api.Field.Album.ALBUM_ID -> fx.album, Api.Field.ASSET_IDS -> fx.myAsset),
+            body = json(Api.Field.TARGET_ID -> fx.album, Api.Field.ASSET_IDS -> fx.myAsset),
             why = "the dialog's form again, with the album's field error"),
           Probe(
             200,
-            body = json(Api.Field.Album.ALBUM_ID -> fx.myAlbum, Api.Field.ASSET_IDS -> fx.asset),
+            body = json(Api.Field.TARGET_ID -> fx.myAlbum, Api.Field.ASSET_IDS -> fx.asset),
             why = "assets that are not the repository's are left out, and the success says none was added"
           ),
           Probe(
@@ -801,12 +801,12 @@ import altitude.core.util.Sha256
         List(
           Probe(
             200,
-            body = json(Api.Field.Location.LOCATION_ID -> fx.location, Api.Field.ASSET_IDS -> fx.myAsset),
+            body = json(Api.Field.TARGET_ID -> fx.location, Api.Field.ASSET_IDS -> fx.myAsset),
             why = "the dialog's form again, with the Location's field error"
           ),
           Probe(
             200,
-            body = json(Api.Field.Location.LOCATION_ID -> fx.myLocation, Api.Field.ASSET_IDS -> fx.asset),
+            body = json(Api.Field.TARGET_ID -> fx.myLocation, Api.Field.ASSET_IDS -> fx.asset),
             why = "assets that are not the repository's are left out, and the success says none was added"
           ),
           Probe(
@@ -927,6 +927,25 @@ import altitude.core.util.Sha256
               )
           }
     },
+    probed(GET, "/api/search/r/:repoId/strong-matches") {
+      fx =>
+        val filters = List(
+          "folderId" -> fx.folder,
+          "personId" -> fx.person,
+          "locationId" -> fx.location,
+          "fieldValues" -> s"${fx.customField}:true")
+        filters.map {
+          filter =>
+            Probe(
+              200,
+              query = Map("describe" -> "a cactus", filter),
+              why = "a filter the repository does not hold matches nothing, so the list is empty")
+        } :+ Probe(
+          400,
+          query = Map("describe" -> "a cactus", "albumId" -> fx.album),
+          why = "a description cannot be combined with an album, so the search is refused before the ID is read"
+        )
+    },
     none(GET, "/htmx/search/r/:repoId/options/folders"),
     none(GET, "/htmx/search/r/:repoId/options/people"),
     none(GET, "/htmx/search/r/:repoId/options/locations"),
@@ -953,10 +972,19 @@ import altitude.core.util.Sha256
             why = "assets that are not the repository's are answered with nothing of theirs (placeholders: TriageControllerTests)"
           ))
     }.forMembers,
-    probed(POST, "/htmx/triage/r/:repoId/sort")(fx => wholeSearchProbes(fx, ofTriage)).needs(Permission.Organize),
-    // Batch ops on a whole search, and a move, a restore, a purge, a date shift and a change of fields of picked assets. The
-    // dialog's Permission is that of the op the body names, which no decorator reads, so the gate is the member's and the route
-    // checks the op's Permissions itself (`BatchControllerTests`)
+    probed(POST, "/htmx/triage/r/:repoId/sort") {
+      fx =>
+        wholeSearchProbes(fx, ofTriage) ++ List(
+          targetBesidePickedProbe(fx),
+          Probe(
+            200,
+            body = text(Map(Api.Field.ASSET_IDS -> fx.frames.mkString(","))),
+            why = "picked assets that are not the repository's are left out of a sort, as when they are gone"
+          )
+        )
+    }.needs(Permission.Organize),
+    // Batch ops on a whole search or on picked assets. The dialog's Permission is that of the op the body names, which no
+    // decorator reads, so the gate is the member's and the route checks the op's Permissions itself (`BatchControllerTests`)
     probed(POST, "/htmx/batch/r/:repoId/dialogs/confirm") {
       fx =>
         def of(op: BatchOp, named: (String, String)*): Map[String, String] =
@@ -1006,8 +1034,17 @@ import altitude.core.util.Sha256
               why = "the dialog's form again, with the parent's field error, as the explorer's add of a folder answers"
             ))
     }.needs(Permission.Organize).ignoring(Api.Field.ID -> "the ID of the folder it added, written into its answer"),
-    probed(POST, "/htmx/batch/r/:repoId/recycle")(fx => wholeSearchProbes(fx, ofBrowse))
-      .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    probed(POST, "/htmx/batch/r/:repoId/recycle") {
+      fx =>
+        wholeSearchProbes(fx, ofBrowse) ++ List(
+          targetBesidePickedProbe(fx),
+          Probe(
+            200,
+            body = text(Map(Api.Field.ASSET_IDS -> fx.asset)),
+            why = "picked assets that are not the repository's are left out of a recycle, as when they are gone"
+          )
+        )
+    }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/restore") {
       fx =>
         wholeSearchProbes(fx, ofTrash) ++ List(
@@ -1052,7 +1089,16 @@ import altitude.core.util.Sha256
       fx => wholeSearchProbes(fx, ofBrowse + albumOf(fx), target = Some(ALBUM))
     }.needs(Permission.Organize),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-location") {
-      fx => wholeSearchProbes(fx, ofBrowse + locationOf(fx), target = Some(LOCATION))
+      fx =>
+        wholeSearchProbes(fx, ofBrowse + locationOf(fx), target = Some(LOCATION)) ++
+          List(
+            Probe(404, body = text(Map(Api.Field.ASSET_IDS -> fx.myAsset, Api.Field.TARGET_ID -> fx.location))),
+            Probe(
+              200,
+              body = text(Map(Api.Field.ASSET_IDS -> fx.asset, Api.Field.TARGET_ID -> fx.myLocation)),
+              why = "picked assets that are not the repository's are left out of a removal, as when they are gone"
+            )
+          )
     }.needs(Permission.Organize),
     // Export, which needs no Permission: a Guest exports what Browse shows it (`ExportControllerTests`)
     probed(POST, "/htmx/export/r/:repoId/dialog")(fx => exportProbes(fx, nothing = 200))
@@ -1804,8 +1850,8 @@ import altitude.core.util.Sha256
      *
      * The rows that expect another status by design: a dialog's form with a field error, a batch operation or Curation's
      * selection that leaves out the foreign assets, a search, map, panel or Sequence where a foreign ID matches nothing, as it
-     * does in a Batch op on a whole search, among its Exclusions too, and in its dialog, a purge of picked assets and its dialog,
-     * which take none of them, a folder move to a foreign parent (400), and pages that do not read the ID.
+     * does in a Batch op on a whole search, among its Exclusions too, and in its dialog, a Batch op on picked assets and its
+     * dialog, which take none of them, a folder move to a foreign parent (400), and pages that do not read the ID.
      */
     val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
 

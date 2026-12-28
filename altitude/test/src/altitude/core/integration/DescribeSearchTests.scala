@@ -234,6 +234,10 @@ object DescribeSearchTests {
       testApp.DAO.search.describe(query, DescribeRanking(embedding, minCosine, limit, weakerRatio = 0))
     }
 
+  /** The strong matches of a description, each with the number of assets its Stack hides */
+  private def strongMatches(description: String, query: SearchQuery): Map[String, Int] =
+    testApp.service.librarySearch.strongMatches(query, description)
+
   private def ids(result: SearchResult): List[String] = result.records.map(_.persistedId)
 
   /** The assets the filters' own search finds, with no description */
@@ -589,6 +593,85 @@ object DescribeSearchTests {
     }
   }
 
+  test("Listing a Describe search's strong matches covers every page and respects its filters and result limit") {
+
+    /**
+     * Setup:
+     *
+     * The folder Trips with five assets at cosines of 0.25 to 0.14 to "a cactus", the nearest hidden in the Stack of the second,
+     * and a nearer asset outside the folder. The weaker matches ratio is 0, so every match is strong.
+     *
+     * Assertions:
+     *
+     * Within the folder, a search of two assets a page lists the same four assets as its pages show. The Stack's primary hides
+     * one asset and the others none.
+     *
+     * Edge cases:
+     *
+     * PostgreSQL lists the same assets through its vector index. A result limit of 3 leaves out the least similar one.
+     */
+    val description = "a cactus"
+    val trips = testApp.service.folder.add("Trips")
+    val inFolder =
+      List(0.25, 0.20, 0.18, 0.16, 0.14).zipWithIndex.map(
+        (cosine, seed) => placed(description, cosine, seed, folder = Some(trips)))
+    placed(description, 0.30, seed = 10)
+    val hidden :: shown = inFolder.map(_.id): @unchecked
+    testApp.service.stack.stack(List(shown.head, hidden))
+    val within = Filters(folderIds = Set(trips.persistedId))
+    val matches = shown.map(_ -> 0).toMap + (shown.head -> 1)
+
+    withSetting(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY, EVERY_IMAGE) {
+      withSetting(Settings.SEARCH_DESCRIBE_WEAKER_MATCH_RATIO, "0") {
+        pages(description, pageSize = 2, within).flatMap(ids) shouldBe shown
+        for (exactLimit <- List(Const.Search.DESCRIBE_EXACT_LIMIT, 0))
+          withClue(s"Ranked exactly up to $exactLimit assets: ") {
+            strongMatches(description, within.query(pageSize = 2, exactLimit = exactLimit)) shouldBe matches
+          }
+        withSetting(Settings.SEARCH_DESCRIBE_MAX_RESULTS, "3") {
+          strongMatches(description, within.query(pageSize = 2)) shouldBe matches - shown.last
+        }
+      }
+    }
+  }
+
+  test("A Describe search's strong matches are exactly those shown above the weaker matches") {
+
+    /**
+     * Setup:
+     *
+     * Six photos at cosines of 0.40, 0.38, 0.36, 0.29, 0.25 and 0.20 to "a cactus", every one clearing the threshold, and a
+     * weaker matches ratio of 0.75, so the last three are weaker.
+     *
+     * Assertions:
+     *
+     * Two to a page, the strong matches are the three that the results show above the weaker ones, sorted by similarity or by
+     * file name.
+     *
+     * Edge cases:
+     *
+     * Under a ratio of 0 all six are strong.
+     */
+    val description = "a cactus"
+    val photos =
+      List(0.40, 0.38, 0.36, 0.29, 0.25, 0.20).zipWithIndex.map((cosine, seed) => placed(description, cosine, seed).id)
+
+    withSetting(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY, EVERY_IMAGE) {
+      for (sort <- List(None, Some(SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)))) withClue(s"$sort: ") {
+        val query = Filters().query(pageSize = 2, sort = sort)
+        withSetting(Settings.SEARCH_DESCRIBE_WEAKER_MATCH_RATIO, "0.75") {
+          val whole = describe(description, sort = sort)
+          val strong = strongMatches(description, query).keySet
+          strong shouldBe photos.take(3).toSet
+          strong shouldBe ids(whole).take(whole.weaker.value.index).toSet
+        }
+        withSetting(Settings.SEARCH_DESCRIBE_WEAKER_MATCH_RATIO, "0") {
+          strongMatches(description, query).keySet shouldBe photos.toSet
+        }
+      }
+    }
+  }
+
   test("Describe search applies the selected sort separately to stronger and weaker matches") {
 
     /**
@@ -607,7 +690,7 @@ object DescribeSearchTests {
      *
      * Three to a page, the weaker matches open the second page. Under a ratio of 0 the six are one part, a to f. A cursor of the
      * sorted search is refused by the similarity order, the reverse sort and another description, and a similarity cursor by the
-     * sorted search.
+     * sorted search. Neither count is cut short by the cap on an ordinary search's total.
      */
     val description = "a cactus"
     val byName = Some(SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC))
@@ -625,6 +708,10 @@ object DescribeSearchTests {
         whole.total shouldBe Some(6)
         whole.nextCursor shouldBe None
         whole.sort shouldBe byName.toList
+
+        val capped = testApp.service.search.describe(description, Filters().query(sort = byName).copy(totalCap = 1))
+        capped.weaker shouldBe threeWeaker(3)
+        capped.total shouldBe Some(6)
 
         val byTwo = pages(description, pageSize = 2, sort = byName)
         byTwo.map(ids) shouldBe List(named("ac"), named("eb"), named("df"))
@@ -856,7 +943,7 @@ object DescribeSearchTests {
      *
      * Assertions:
      *
-     * "a cactus" finds nothing, with a total of 0, rather than failing.
+     * "a cactus" finds nothing, with a total of 0, and lists no strong match, rather than failing.
      */
     sorted(CACTUS)
     val embedder = testApp.describeEmbedder.asInstanceOf[altitude.test.SwitchableDescribeEmbedder]
@@ -865,6 +952,7 @@ object DescribeSearchTests {
       val found = describe("a cactus")
       found.records shouldBe empty
       found.total shouldBe Some(0)
+      strongMatches("a cactus", Filters().query()) shouldBe empty
     } finally embedder.turnOn()
   }
 

@@ -423,7 +423,12 @@ class SearchService(val app: Altitude):
         }
     }
 
-  private def rankingBy(description: String): Option[DescribeRanking] =
+  def strongIds(query: SearchQuery, ranking: DescribeRanking): Set[String] =
+    txManager.withVectorSearch(ranking.limit) {
+      searchDao.matchingIds(query.describedBy(Described(searchDao.rankingFor(query, ranking), DescribedPart.Nearer)))
+    }
+
+  private[service] def rankingBy(description: String): Option[DescribeRanking] =
     val settings = app.settings.library
     app.describeEmbedder
       .embed(description)
