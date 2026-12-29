@@ -335,9 +335,9 @@ import altitude.core.util.SearchQuery
      * Sequence in Triage. That Sequence has only the two uploaded frames.
      *
      * Sorting the four takes only the two uploaded, both by ID and as a whole search of Triage, which does not match the External
-     * ones. A Curation set that names all four, resolved keeping an External one, then keeping one of the Library's own, and
-     * recycled whole, recycles only the Library's own frames, and its Undo brings those back. The External assets stay as they
-     * were imported throughout.
+     * ones. A Curation selection of the four holds the two uploaded. A Curation set that names all four, resolved keeping an
+     * External one, then keeping one of the Library's own, and recycled whole, recycles only the Library's own frames, and its
+     * Undo brings those back. The External assets stay as they were imported throughout.
      */
     withSceneModels {
       val dir = directory()
@@ -364,6 +364,7 @@ import altitude.core.util.SearchQuery
 
       val curation = testApp.service.curation
       val all = ids(first, second, third, fourth)
+      curation.selectionSet(all).toList.flatMap(_.frames).map(_.asset.persistedId).toSet shouldBe ids(second, third)
       for (kept <- List(first, second)) {
         val outcome = curation.resolve(ids(kept), all - kept.persistedId, sequenceId = None)
         outcome.recycled shouldBe ids(second, third) - kept.persistedId

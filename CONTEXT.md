@@ -432,11 +432,11 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from
 album, Set location, Remove from location, Date shift, Edit fields and
-Export; in Triage, Sort and Curate Selected too; in the Trash, Purge and
-Restore. Stack, Unstack and Curate Selected are of picked assets alone, and
-Stack and Unstack do not take those that Select strong picked. After Select all
-or Select strong every Batch op but Curate Selected is confirmed first, by a
-dialog that says how many assets it takes.
+Export; outside the Trash, Curate Selected too; in Triage, Sort; in the Trash,
+Purge and Restore. Stack, Unstack and Curate Selected are of picked assets
+alone, and Stack and Unstack do not take those that Select strong picked. After
+Select all or Select strong every Batch op but Curate Selected is confirmed
+first, by a dialog that says how many assets it takes.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
 **Undo**:
@@ -864,7 +864,7 @@ _Avoid_: Culling, Review.
 **Curation set**:
 The frames being compared: the members of one Sequence still out of the trash,
 the first of them when it has very many, or the still images among the assets
-picked in Triage's grid.
+picked in Triage or Browse, without External assets.
 _Avoid_: Batch (a Batch op is the Selection's), Group.
 
 **Sequence rail**:

@@ -207,7 +207,7 @@ Rules for the route:
 unedited Preview carry `?c=` (`Asset.contentKey`).
 
 - Whatever shows External assets hands the key on: a Preview or Camera picture asked for without it is cached for good
-  and goes stale. Curation leaves it out, safe only because it shows no External asset.
+  and goes stale. Curation leaves it out, safe only because its sets hold no External asset.
 - The `ETag` is the checksum of what the file holds now (`ExternalFolderService.contentOf`), not the asset's. A file
   touched since the last scan has none and is sent whole, so a player never joins parts of two contents.
 

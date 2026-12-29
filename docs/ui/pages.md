@@ -13,8 +13,8 @@
   holds them all. The account type and `context.isAdmin()` are for what is an Admin's alone.
 - **Only `index.scala.html` gives scripts these answers**, on its body (`data-app-permissions` and the like). On every
   other page `context.holds`, `isAdmin`, `recyclesHere` and `hasFeature` are false: decide in the template.
-- **A rule that also depends on the view is a method of `RequestContext`** (`recyclesIn`, `selectsAllIn`). Give a script
-  its answer as an attribute (`data-app-recycles`), not the rule.
+- **A rule that also depends on the view is a method of `RequestContext`** (`recyclesIn`, `curatesIn`, `selectsAllIn`).
+  Give a script its answer as an attribute (`data-app-recycles`), not the rule.
 - **Leave out the controls of a Feature that is off** (**Features**, `docs/runtime.md`).
 - **Leave out a control that the account may not use; do not disable it.** Disabling is for what can do nothing now, such
   as a folder's Search here and Export on an empty folder. The one exception: without Trash, a folder's Delete is
@@ -23,8 +23,8 @@
   grid columns.
 - **The Select buttons show only where the bar has an op for everything they select** (outside the Trash, every account's
   Export). Change `RequestContext.selectsAllIn` with any change to who gets a button of the Trash's bar.
-- **Inside Curation offer every control**: a set holds only the frames the account may curate
-  (`AssetRules.curatedOwner`).
+- **Inside Curation offer every control but Stack**: a set holds only the frames the account may curate and recycle
+  (`AssetRules.curatedOwner`, `mayCurateAndRecycle`). Stack shows only where it may stack them all.
 - **Offer Show original and the "Edited" badge to every viewer**, not only to a holder of Edit images.
 
 ### The nav, the counts and the other pages

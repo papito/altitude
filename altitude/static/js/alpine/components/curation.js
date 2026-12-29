@@ -368,6 +368,7 @@ export function curation() {
     let isClosed = false
     let isOutcomeUnknownSoFar = false
     let hasStacked = false
+    let canStack = false
     let isWriteOutAtClose = false
     let busySpinnerTimer = null
     let retryRead = null
@@ -1021,6 +1022,7 @@ export function curation() {
             const isInSet = (frameId) =>
                 frames.some((frame) => frame.id === frameId)
 
+            canStack = "canStack" in setEl.dataset
             this.frames = frames
             this.bundleOf = Object.fromEntries(
                 frames.map((frame) => [frame.id, frame.bundleKind]),
@@ -1607,7 +1609,7 @@ export function curation() {
 
         stackSet() {
             const primaryId = this.focusedId
-            if (!primaryId) {
+            if (!primaryId || !canStack) {
                 return
             }
 

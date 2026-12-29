@@ -50,6 +50,8 @@ object RequestContext:
 
   def isMember: Boolean = account.value.exists(_.accountType != AccountType.Guest)
 
+  def curatesIn(view: String): Boolean = holds(Permission.CurateOwn, Permission.CurateAll) && recyclesIn(view)
+
   def recyclesIn(view: String): Boolean = view match
     case Const.Search.View.TRIAGE => holds(Permission.CurateOwn, Permission.CurateAll)
     case Const.Search.View.TRASHBIN => false

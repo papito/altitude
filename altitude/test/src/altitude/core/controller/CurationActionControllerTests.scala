@@ -8,10 +8,13 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
+import altitude.core.models.Permission
+import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Shortcuts
 import altitude.core.service.FaceDetectionService
@@ -40,12 +43,16 @@ import altitude.core.service.FaceDetectionService
       headers = identity,
       check = false)
 
-  private def postSelection(host: String, repoId: String, assetIds: Iterable[String]) =
+  private def postSelection(
+      host: String,
+      repoId: String,
+      assetIds: Iterable[String],
+      cookies: Map[String, java.net.HttpCookie] = testContext.cookies) =
     requests.post(
       s"$host/htmx/curation/r/$repoId/selection",
       headers = Map("Content-Type" -> "application/json"),
       data = ujson.Obj("assetIds" -> assetIds.mkString(",")).toString,
-      cookies = testContext.cookies,
+      cookies = cookies,
       check = false
     )
 
@@ -502,7 +509,8 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("Both copies of the Batch ops offer Curate only in Triage outside Trash, require two images and include the cap") {
+  test(
+    "Both copies of the Batch ops offer Curate in Triage and Browse but not in Trash, require two images and include the cap") {
 
     /**
      * Setup:
@@ -511,13 +519,13 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Triage's results and main page each hold one Curate button in the non-trash template, shown from two selected images and
-     * carrying `Const.Curation.MAX_SELECTION`. The trash's template holds none.
+     * The results and the main page of Triage and of Browse, also while triaged items are shown, each hold one Curate button in
+     * the non-trash template, shown from two selected images and carrying `Const.Curation.MAX_SELECTION`. The trash's template
+     * holds none.
      *
      * Edge cases:
      *
-     * Browse's results and main page, also while triaged items are shown, and the Trash's hold the batch ops without the button,
-     * though the user holds every Permission.
+     * The Trash's results and main page hold the batch ops without the button, though the user holds every Permission.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -531,7 +539,9 @@ import altitude.core.service.FaceDetectionService
           List(s"$host/htmx/search/r/$repoId", s"$host/r/$repoId").map(
             requests.get(_, params = params, cookies = testContext.cookies).text())
 
-        resultsAndMainPage(Map("view" -> "triage")).foreach {
+        val offering =
+          List(Map("view" -> "triage"), Map("view" -> "repository"), Map("view" -> "repository", "triaged" -> "true"))
+        offering.flatMap(resultsAndMainPage).foreach {
           html =>
             val batchOps = html.substring(html.indexOf("""<div class="batch-ops""""))
             val trashTemplate = batchOps.indexOf("""x-if="$store.currentView.isTrashBinView()"""")
@@ -546,13 +556,11 @@ import altitude.core.service.FaceDetectionService
             (inTrash should not).include("batchCurateRequested")
         }
 
-        val elsewhere =
-          List(Map("view" -> "repository"), Map("view" -> "repository", "triaged" -> "true"), Map("view" -> "trashbin"))
-        for (params <- elsewhere; html <- resultsAndMainPage(params))
-          withClue(params) {
+        resultsAndMainPage(Map("view" -> "trashbin")).foreach {
+          html =>
             html should include("""<div class="batch-ops"""")
             (html should not).include("batchCurateRequested")
-          }
+        }
     }
   }
 
@@ -717,6 +725,46 @@ import altitude.core.service.FaceDetectionService
         response.text() should startWith("<!doctype html>")
         frameIds(response.text()).toSet shouldBe Set(first.persistedId, second.persistedId)
         response.text() should include("Too close to call")
+    }
+  }
+
+  test("Curation offers Stack only when the account may stack every frame") {
+
+    /**
+     * Setup:
+     *
+     * Two triaged frames and a sorted one. Two Users hold Curate all and Recycle, and one of them Organize too.
+     *
+     * Assertions:
+     *
+     * Both can stack the triaged frames. Only the holder of Organize can stack a set with the sorted one, which the other still
+     * compares.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val triaged = List(frame(), frame()).map(_.persistedId)
+    val withSorted = triaged :+ testContext.insertAsset().persistedId
+    def holding(permissions: Permission*) = {
+      val user = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.User)))
+      testContext.grant(user, library, Permissions.of(permissions*))
+      user
+    }
+    val curator = holding(Permission.CurateAll, Permission.Recycle)
+    val organizer = holding(Permission.CurateAll, Permission.Recycle, Permission.Organize)
+
+    withServer(App) {
+      host =>
+        for {
+          (account, ids, offered) <- List(
+            (curator, triaged, true),
+            (curator, withSorted, false),
+            (organizer, triaged, true),
+            (organizer, withSorted, true))
+        } {
+          val html = postSelection(host, repoId, ids, cookiesOf(host, account)).text()
+          frameIds(html).toSet shouldBe ids.toSet
+          (html.contains("stackSet()"), html.contains("data-can-stack")) shouldBe (offered, offered)
+        }
     }
   }
 

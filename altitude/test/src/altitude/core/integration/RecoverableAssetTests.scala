@@ -185,7 +185,7 @@ import altitude.core.util.SortDirection
         () => whose(external.flatMap(held => people.getPersonFaces(held.person)).map(_.persistedId).toSet, _.face)
       },
       Shows("the values in Custom fields")(() => testApp.service.customFieldValue.getValues(allIds).keySet),
-      Shows("a Curation set of picked assets") {
+      Shows("a Curation set of picked assets", View.Triage) {
         () => testApp.service.curation.selectionSet(allIds).toList.flatMap(_.frames).map(_.asset.persistedId).toSet
       },
       Shows("Triage's results", View.Triage) {
@@ -236,15 +236,16 @@ import altitude.core.util.SortDirection
      * of Browse shows the other two alone: the results, grouped or not, the counts and the stats, a search of an asset's folder,
      * album, Location, Person or a word of its name, the map's cells, Locations and bounds, the counts of the folder tree, the
      * albums, the Locations and the People tab, the options a search offers, the people's covers, the Faces a cover is chosen
-     * among, the values in Custom fields, and a Curation set of picked assets. Each read by its ID refuses it as unknown
-     * (`NotFoundException`): the asset, its Asset detail, its Edit and that Edit's status, its edited images, its Preview, its
-     * Face and its Face's crop, the people suggested for that Face, and a restore of it; while the other two are still found.
+     * among, and the values in Custom fields. Each read by its ID refuses it as unknown (`NotFoundException`): the asset, its
+     * Asset detail, its Edit and that Edit's status, its edited images, its Preview, its Face and its Face's crop, the people
+     * suggested for that Face, and a restore of it; while the other two are still found.
      *
      * Edge cases:
      *
      * Every read of the Trash shows the Library's own asset alone, before and after: the results, the counts and the stats,
      * Select all, a purge's count, the picked assets in the Trash, and what a purge, the emptying of the Trash and a restore
-     * take. The reads of Triage and Curation's queue show no External asset, as none is ever triaged or in a Sequence.
+     * take. The reads of Triage and Curation's queue show no External asset, as none is ever triaged or in a Sequence. Nor does a
+     * Curation set of picked assets, which leaves them out.
      */
     val dir = directory()
     val archive = withImages(dir, List("Trams/tram.png", "Buses/bus.png", "Ferries/ferry.png"))

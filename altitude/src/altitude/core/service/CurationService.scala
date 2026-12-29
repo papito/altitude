@@ -70,8 +70,8 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     if assetIds.size < C.Curation.MIN_FRAMES then return None
 
     txManager.asReadOnly {
-      val owner = AssetRules.curatedOwner
-      assess(liveAmong(assetIds).filter(asset => asset.isStillImage && owner.forall(_ == asset.ownerUserId)))
+      assess(
+        liveAmong(assetIds).filter(asset => asset.isStillImage && !asset.isExternal && AssetRules.mayCurateAndRecycle(asset)))
     }
 
   def resolve(keepIds: Set[String], recycleIds: Set[String], sequenceId: Option[String]): CurationOutcome =
