@@ -237,9 +237,9 @@
     --nav-search-focus-width: 20rem;
     /* The longest a Library's name runs in the nav's Library menu, its trigger and its entries, before an ellipsis */
     --library-name-max-width: 16rem;
-    /* The Browse entry's least width, wide enough for some of the Library's name on a laptop; capped by the viewport,
-       so the nav still fits a narrow window */
-    --nav-browse-min-width: min(18.5rem, 18vw);
+    /* The Library menu's least width in the nav, wide enough for some of the Library's name on a laptop; capped by the
+       viewport, so the nav still fits a narrow window */
+    --nav-library-min-width: min(12.5rem, 18vw);
 
     /* The widest a message gets in the footer. In a window under 67rem, 30% would hold too few words */
     --snackbar-max-width: max(30%, 20rem);
@@ -580,17 +580,7 @@ nav .menu:has(> [data-choice-menu]) {
 }
 
 nav .menu.repository {
-    min-width: var(--nav-browse-min-width);
-}
-
-nav .menu:has(> [data-choice-menu]) > a {
-    flex: 0 0 auto;
-    align-self: stretch;
-    padding: var(--space-5) 0 var(--space-5) var(--space-3);
-}
-
-nav .menu:has(> [data-choice-menu]):hover > a:not(:hover) {
-    filter: none;
+    min-width: var(--nav-library-min-width);
 }
 
 nav .menu > [data-choice-menu], nav .menu .choice-menu-ctrl {
@@ -622,7 +612,7 @@ nav .nav-menu-trigger .choice {
     white-space: nowrap;
     text-transform: none;
 
-    &::before {
+    &:not(:first-child)::before {
         content: "·" / "";
         margin-right: var(--space-3);
         color: hsl(from currentColor h s l / 0.6);
@@ -850,7 +840,7 @@ nav .search .context-menu small {
     }
 }
 
-@media (width < 77rem) {
+@media (width < 78rem) {
     nav .search {
         --nav-search-width: 11.5rem;
         --nav-search-focus-width: 15.5rem;

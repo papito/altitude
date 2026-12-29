@@ -39,10 +39,9 @@
 <div class="brand">
     <a id="navHome" href="@Urls.Page.home()"><i class="fas fa-chevron-up"></i><span>Altitude</span></a>
 </div>
-<div class="menu repository"@currentAttr(Const.NavEntry.BROWSE)>
+<div class="menu repository">
     @includes.html.library_menu(
         hostId = libraryMenuHostId,
-        browseHref = Urls.Page.library(),
         libraries = if (reload) Seq.empty else App.altitude.service.repository.getAccessibleTo(RequestContext.getAccount),
         currentId = RequestContext.getRepository.persistedId,
         newLibraryDialogUrl = Option.when(mayCreateLibraries(RequestContext.getAccount))(Urls.Library.newDialog()),
@@ -66,6 +65,10 @@
     <button type="button" id="clearQuickSearch" class="clear" aria-label="Clear search"><i class="fas fa-times"></i></button>
   </form>
   <dialog id="searchPanel" class="search-panel" popover="auto" aria-label="Advanced search" data-panel-url="@Urls.Search.panel()"@if(RequestContext.isMember && hasTriage) { data-app-sees-triaged} hx-preserve></dialog>
+</div>
+
+<div class="menu browse"@currentAttr(Const.NavEntry.BROWSE)>
+    <a id="navBrowse" href="@Urls.Page.library()" title="Browse"><i class="fas fa-database"></i><span class="label">Browse</span></a>
 </div>
 
 @if(RequestContext.isMember && hasTriage) {

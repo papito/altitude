@@ -90,7 +90,7 @@ import altitude.core.models.Storage
         for (params <- Seq(Map.empty[String, String], Map("panel" -> "open"))) {
           val text = page(params)
           text should include("""id="imageDetailModalContent"""")
-          text should include("""class="menu repository" aria-current="page"""")
+          text should include("""class="menu browse" aria-current="page"""")
         }
     }
   }
@@ -445,7 +445,7 @@ import altitude.core.models.Storage
           marked.headOption
         }
 
-        current(get(s"r/$repoId")) shouldBe Some("repository")
+        current(get(s"r/$repoId")) shouldBe Some("browse")
         current(get(s"r/$repoId", Map("view" -> "triage"))) shouldBe Some("triage")
         current(get(s"pipeline/r/$repoId")) shouldBe Some("import")
         current(get(s"settings/defaults/r/$repoId")) shouldBe Some("settings")
@@ -616,10 +616,10 @@ import altitude.core.models.Storage
      *
      * Assertions:
      *
-     * On the main, Import and Settings pages of "client 2", the Browse cell holds a Browse link to its main page, then the
-     * Library menu, whose trigger shows the Library's name alone. The menu lists the Libraries in natural, case-insensitive
-     * order, each linking to its main page, "client 2" alone checked, then a separator and New library, which loads its dialog
-     * into the popover. The main page's Browse cell keeps `aria-current`.
+     * On the main, Import and Settings pages of "client 2", the Browse entry links to its main page, and the Library menu's
+     * trigger shows the Library's name alone. The menu lists the Libraries in natural, case-insensitive order, each linking to
+     * its main page, "client 2" alone checked, then a separator and New library, which loads its dialog into the popover. The
+     * main page's Browse entry has `aria-current`.
      *
      * Edge cases:
      *
@@ -643,11 +643,11 @@ import altitude.core.models.Storage
         }
 
         val mainPage = get(s"r/$repoId")
-        mainPage should include("""<div class="menu repository" aria-current="page">""")
+        mainPage should include("""<div class="menu browse" aria-current="page">""")
 
         for (page <- List(mainPage, get(s"pipeline/r/$repoId"), get(s"settings/defaults/r/$repoId"))) {
           val browseLink =
-            s"""<div class="menu repository"[^>]*>\\s*<a [^>]*href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>""".r
+            s"""<div class="menu browse"[^>]*>\\s*<a [^>]*href="/r/$repoId"[^>]*><i class="fas fa-database"></i><span class="label">[^<]*</span></a>""".r
           browseLink.findFirstIn(page).isDefined shouldBe true
           val menu = browseMenu(page)
           menu should include("data-choice-menu-choice-only")
@@ -691,7 +691,7 @@ import altitude.core.models.Storage
     }
   }
 
-  test("A nav reload leaves the Library menu host empty after the Browse link so the page can reinsert the menu") {
+  test("A nav reload leaves the Library menu host empty so the page can reinsert the menu") {
 
     /**
      * Setup:
@@ -700,8 +700,8 @@ import altitude.core.models.Storage
      *
      * Assertions:
      *
-     * A nav reload's Browse cell holds the Browse link, then the Library menu's host, `hx-preserve` and empty, since htmx keeps
-     * the page's built host and drops the reload's. The Settings menu's host comes whole, as nothing keeps it.
+     * A nav reload's Library cell holds only the Library menu's host, `hx-preserve` and empty, since htmx keeps the page's built
+     * host and drops the reload's. The Settings menu's host comes whole, as nothing keeps it.
      */
     val admin = testContext.persistAdmin()
     val repoId = addLibrary("Library A", admin).persistedId
@@ -714,7 +714,7 @@ import altitude.core.models.Storage
         response.statusCode shouldBe 200
         val nav = response.text()
         val emptyHost =
-          s"""<div class="menu repository">\\s*<a [^>]*href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>\\s*<div id="libraryMenuHost" hx-preserve></div>\\s*</div>""".r
+          """<div class="menu repository">\s*<div id="libraryMenuHost" hx-preserve></div>\s*</div>""".r
         emptyHost.findFirstIn(nav).isDefined shouldBe true
         nav.contains("""data-choice-menu="Library"""") shouldBe false
         nav should include("""<div id="settingsMenuHost" data-choice-menu="Settings"""")
