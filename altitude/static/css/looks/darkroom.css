@@ -10,4 +10,10 @@
     --theme-neutral-3: light-dark(#b3a89d, #b3a89d);
     --theme-neutral-4: light-dark(#f2ece5, #f2ece5);
     --warning-color: light-dark(#f38562, #f38562);
+
+    --radius: 0.3125rem;
+    --radius-small: 0.1875rem;
+    --radius-large: 0.5rem;
+    --radius-xl: 0.75rem;
+    --nav-background: hsl(from var(--theme-primary) h s l / 0.1);
 }

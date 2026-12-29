@@ -132,6 +132,8 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
   writing-mode: vertical-rl;
   border-right: var(--border-band) var(--band-color);
   background-color: hsl(from var(--band-color) h s l / 0.24);
+  /* 7 is the least step that keeps the name at 4.6:1 on the band's tint, in both views, both themes and every look */
+  color: light-dark(hsl(from var(--band-color) h s calc(l - 7)), hsl(from var(--band-color) h s calc(l + 7)));
   backdrop-filter: var(--popover-backdrop-filter);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-bold);

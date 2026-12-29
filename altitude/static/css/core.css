@@ -164,7 +164,7 @@
     --radius: 0.4375rem;
     --radius-small: 0.25rem;
     --radius-large: 0.75rem;
-    --radius-xl: 0.75rem;
+    --radius-xl: 1rem;
 
     --drop-shadow: 0 1px 6px hsl(from var(--shadow-color) h s l / 0.6);
     --text-shadow: light-dark(hsl(from var(--shadow-color) h s l / 0), hsl(from var(--shadow-color) h s l / 0.75)) 0 1px;
@@ -867,7 +867,7 @@ nav .search .context-menu small {
 
 #content.triage {
     --view-tint: hsl(from var(--theme-accent) h s l / 0.07);
-    --view-line: hsl(from var(--theme-accent) h s l / 0.2) 0 1px, transparent 1px var(--space-8);
+    --view-line: hsl(from var(--theme-accent) h s l / 0.2) 0 1px, transparent 1px calc(var(--space-8) + var(--space-2));
     background:
         repeating-linear-gradient(0deg, var(--view-line)),
         repeating-linear-gradient(90deg, var(--view-line)),
