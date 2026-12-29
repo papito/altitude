@@ -56,6 +56,13 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
   case RemoveFromLocation(location: Location, assetIds: Set[String])
     extends LibraryChange(BatchOp.RemoveFromLocation, assetIds.size)
 
+  case RemoveFromStack(assetId: String, primaryId: String, wasPrimary: Boolean)
+    extends LibraryChange(
+      "removeFromStack",
+      Seq(Permission.Organize, Permission.CurateOwn, Permission.CurateAll),
+      feature = None,
+      numOfAssets = 1)
+
   case DeleteAlbum(album: Album, assetIds: Set[String])
     extends LibraryChange("deleteAlbum", Seq(Permission.Organize), Some(Feature.Albums), assetIds.size)
 

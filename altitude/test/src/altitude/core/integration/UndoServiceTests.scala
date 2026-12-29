@@ -41,6 +41,7 @@ import altitude.core.util.SearchQuery
   private def locations = testApp.service.location
   private def triage = testApp.service.triage
   private def undos = testApp.service.undo
+  private def stacks = testApp.service.stack
 
   /** Undoes the change, which says that so many of its assets are back and so many left */
   private def undoes(change: LibraryChange, back: Int, left: Int = 0, isUndone: Boolean = true): Unit =
@@ -63,6 +64,13 @@ import altitude.core.util.SearchQuery
         originalCreatedAt = Some(LocalDateTime.parse("2024-02-28T23:30:15.250")),
         originalCreatedAtSource = Some(CaptureDateSource.ExifOriginal)
       ))
+
+  /** A Stack of new assets in the folder, the primary first */
+  private def stackIn(folder: Folder, size: Int): List[Asset] = {
+    val assets = List.fill(size)(datedAsset(Some(folder)))
+    stacked(assets*)
+    assets
+  }
 
   private def isTriaged(folder: Folder): Boolean = (folders.getById(folder.persistedId): Folder).isTriaged
 
@@ -1026,6 +1034,74 @@ import altitude.core.util.SearchQuery
     locations.getMemberships(ids(taken, member)) shouldBe Map(current.persistedId -> ids(taken, member))
   }
 
+  test("The Undo of a removal from a Stack puts the asset back as what it was there") {
+
+    /**
+     * Setup:
+     *
+     * Stacks of three and of two assets in a folder. A hidden asset is taken out of one of each, and the primary out of the
+     * others.
+     *
+     * Assertions:
+     *
+     * The Undo says that the asset is back, and every row is as it was: the former primary hides the others again.
+     *
+     * Edge cases:
+     *
+     * An asset stacked with the rest after the primary was taken out stays in the Stack, under the former primary.
+     */
+    for (size <- List(3, 2); (what, taken) <- List("hidden" -> 1, "primary" -> 0)) withClue(s"$what of $size: ") {
+      val assets = stackIn(folders.add(s"Trip ${UUID.randomUUID}"), size)
+      val before = rows
+      val change = stacks.remove(assets(taken).persistedId).change
+      rows should not be before
+
+      undoes(change, back = 1)
+      rows shouldBe before
+    }
+
+    val folder = folders.add("Grown")
+    val List(primary, second, third) = stackIn(folder, 3): @unchecked
+    val change = stacks.remove(primary.persistedId).change
+    val newcomer = datedAsset(Some(folder))
+    stacked(second, newcomer)
+    undoes(change, back = 1)
+    (stackWith(primary).head, stackWith(primary).toSet) shouldBe (primary.persistedId, ids(primary, second, third, newcomer))
+  }
+
+  test("The Undo of a removal from a Stack leaves an asset that can no longer go back") {
+
+    /**
+     * Setup:
+     *
+     * For each row of the table, a hidden asset is taken out of a Stack of three. Then it, the primary or the whole Stack is
+     * changed.
+     *
+     * Assertions:
+     *
+     * The Undo says that it undid nothing and left the asset, and changes no row.
+     */
+    val elsewhere = folders.add("Elsewhere")
+    for (
+      (what, happens) <- List[(String, (Asset, Asset, Asset) => Unit)](
+        "it was put in the Trash" -> ((_, _, taken) => library.recycleAssets(ids(taken)): Unit),
+        "it was moved" -> ((_, _, taken) => moveTo(elsewhere, taken): Unit),
+        "it hides another" -> ((_, _, taken) => stacked(taken, datedAsset(Some(folders.getById(taken.folderId): Folder)))),
+        "the Stack was moved" -> ((primary, _, _) => moveTo(elsewhere, primary): Unit),
+        "the Stack was put in the Trash" -> ((primary, _, _) => library.recycleAssets(ids(primary)): Unit),
+        "the Stack has another primary" -> ((_, other, _) => stacks.makePrimary(other.persistedId): Unit)
+      )
+    ) withClue(s"$what: ") {
+      val List(primary, other, taken) = stackIn(folders.add(s"Trip ${UUID.randomUUID}"), 3): @unchecked
+      val change = stacks.remove(taken.persistedId).change
+      happens(primary, other, taken)
+      val before = rows
+
+      undoes(change, back = 0, left = 1, isUndone = false)
+      rows shouldBe before
+    }
+  }
+
   test("An Undo works once, for its account and Library alone, and only while it is one of the last three") {
 
     /**
@@ -1054,7 +1130,7 @@ import altitude.core.util.SearchQuery
      * PostgreSQL, a second press is refused while the first still waits to begin.
      */
     var passed = Duration.ZERO
-    val service = new UndoService(library, folders, albums, locations, triage, values) {
+    val service = new UndoService(library, folders, albums, locations, triage, values, stacks) {
       override protected def now(): Instant = Instant.now.plus(passed)
     }
     val (owner, home) = (testContext.user, testContext.repository)

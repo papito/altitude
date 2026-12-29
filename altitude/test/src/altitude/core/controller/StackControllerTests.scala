@@ -57,7 +57,8 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Each route answers the Stack as it is then, the primary first: the first asset sent, then the one made the primary. An
-     * asset removed is in no Stack, and Unstack answers how many assets it shows again.
+     * asset removed is in no Stack, and the Undo that its removal names puts it back. Unstack answers how many assets it shows
+     * again.
      *
      * Edge cases:
      *
@@ -77,13 +78,21 @@ import altitude.core.util.BatchOp
         (stack.head, stack.toSet) shouldBe (c.persistedId, assets.map(_.persistedId).toSet)
 
         stackIn(send("PUT", host, "/primary", Api.Field.ASSET_ID -> b.persistedId)).head shouldBe b.persistedId
-        stackIn(send("DELETE", host, "/member", Api.Field.ASSET_ID -> c.persistedId)).toSet shouldBe
-          Set(a, b, d).map(_.persistedId)
+        val removal = send("DELETE", host, "/member", Api.Field.ASSET_ID -> c.persistedId)
+        stackIn(removal).toSet shouldBe Set(a, b, d).map(_.persistedId)
+        val undone = requests.post(
+          s"$host/api/undo/r/${testContext.repository.persistedId}",
+          headers = Map("Content-Type" -> "application/json"),
+          data = ujson.write(ujson.Obj(Api.Field.Undo.UNDO -> removal._2(Api.Field.Undo.UNDO))),
+          cookies = testContext.cookies
+        )
+        ujson.read(undone.text())(Api.Field.Undo.BACK).num shouldBe 1
+        stackIn(send("DELETE", host, "/member", Api.Field.ASSET_ID -> c.persistedId)).size shouldBe 3
 
         send("DELETE", host, "", Api.Field.ASSET_IDS -> ids(a)) shouldBe (200, ujson.Obj(Name.SHOWN -> 2))
         stackIn(send("POST", host, "", Api.Field.ASSET_IDS -> ids(a, b)))
-        send("DELETE", host, "/member", Api.Field.ASSET_ID -> a.persistedId) shouldBe
-          (200, ujson.Obj(Name.STACK -> ujson.Null))
+        val (status, answer) = send("DELETE", host, "/member", Api.Field.ASSET_ID -> a.persistedId)
+        (status, answer(Name.STACK)) shouldBe (200, ujson.Null)
     }
   }
 
