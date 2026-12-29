@@ -3,6 +3,7 @@ name: Checks
 on:
   pull_request:
     branches: [trunk]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +16,7 @@ concurrency:
 jobs:
   checks:
     name: Rules, lint and format
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

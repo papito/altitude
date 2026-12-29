@@ -3,6 +3,7 @@ name: Native jars
 on:
   pull_request:
     branches: [trunk]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -26,6 +27,7 @@ concurrency:
 jobs:
   jar:
     name: ${{ matrix.platform }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
