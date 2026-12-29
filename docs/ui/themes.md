@@ -87,7 +87,8 @@ A color that one component varies is a custom property that its rule declares fr
 - A padding, margin, gap or inset is a `--space-*` step or a role token over one (`core.css`).
 - Steps and sizes are in rem, to follow the browser's font size. Border widths, shadow offsets and server-set sizes
   (`--face-box`, `--preview-box`) are in px.
-- A width or height is a token too. Neither Stylelint nor a test catches a literal one.
+- A width or height that one stylesheet uses is written there: a literal where one rule reads it once, a custom property
+  on the component where several do. One that several stylesheets share is a `:root` token.
 - Register a token that a script reads in px with `@property` as a `<length>`, or it comes back in rem.
 - A media or container query cannot read a token: write its breakpoint in rem.
 - `stylelint-disable` a literal only for a distance beyond the scale, such as the room above a popover dialog that has no
@@ -106,8 +107,10 @@ A Person's cover Face has a radius of 25%, written in its rule.
 
 - A font size is a step, `--font-size-xs` to `--font-size-display`. A button or menu action does not inherit the body's
   `--font-size-base`, so its rule sets it. A new step also joins `typeScale` in `js/design-tweaks.js`.
-- `--font-weight-semibold`: buttons, labels, what a dialog or notice sets off. `--letter-spacing-wide`: small caps.
-  `--line-height-text`: wrapping text. `--line-height-tight`: a large headline.
+- `--font` is Inter and `--font-nav` JetBrains Mono. The app ships both (`static/webfonts/`), as no system font is on
+  every machine. Text in a script that they lack falls to the system fonts after them.
+- `--font-weight-semibold`, a regular 400: buttons, labels, what a dialog or notice sets off. `--letter-spacing-wide`:
+  small caps. `--line-height-text`: wrapping text. `--line-height-tight`: a large headline.
 - `--font-nav` (monospace): the brand, nav entries, quick search field, and identifiers or measures (username, account
   type, number field, a path that stands alone).
 - A glyph's own size, in em, and its `line-height: 1` stay in its rule.
@@ -145,8 +148,7 @@ Only these remove the ring:
 
 ## The look of Triage and the Trash
 
-Triage is marked by `--theme-accent` and the Trash by `--warning-color`, each at an alpha. Only Triage's nav entry is in
-`--success-color`.
+Triage is marked by `--theme-accent` and the Trash by `--warning-color`, each at an alpha.
 
 - The pane, which is the scroll container, is striped in `--view-tint` and `--view-stripe`. A bar that sticks inside it
   must be opaque:

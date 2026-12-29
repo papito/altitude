@@ -46,6 +46,7 @@
     border-radius: 50%;
     background: none;
     color: inherit;
+    font-size: var(--font-size-medium);
     cursor: pointer;
 }
 

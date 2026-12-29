@@ -1,8 +1,8 @@
 # Vendored front-end libraries
 
 There is no bundler and no npm runtime dependency. Each file is copied verbatim from the upstream release listed here, so
-that it can be checked byte for byte against its source. `alpine-focus.esm.js` alone has local patches (**The focus
-plugin's patches**). Update the table whenever a file is replaced.
+that it can be checked byte for byte against its source. Only `alpine.esm.min.js` (**The Alpine patch**) and
+`alpine-focus.esm.js` (**The focus plugin's patches**) have local patches. Update the table whenever a file is replaced.
 
 | File | Library | Version | Source and license |
 |---|---|---|---|
@@ -18,6 +18,8 @@ plugin's patches**). Update the table whenever a file is replaced.
 | `viselect.esm.js` | Viselect (`@viselect/vanilla`) | 3.9.0 | `dist/viselect.mjs` in https://registry.npmjs.org/@viselect/vanilla/-/vanilla-3.9.0.tgz; renamed to `.js` so it is served as JavaScript. Its MIT license is `viselect.LICENSE` |
 | `media-chrome.js` | media-chrome | 4.19.2 | `dist/iife/index.js` in https://registry.npmjs.org/media-chrome/-/media-chrome-4.19.2.tgz, renamed; its MIT license is `media-chrome.LICENSE` |
 | `flatpickr.min.js` | Flatpickr | 4.6.13 | `dist/flatpickr.min.js` in https://registry.npmjs.org/flatpickr/-/flatpickr-4.6.13.tgz; its MIT license (`LICENSE.md` of the tarball) is `flatpickr.LICENSE`. `dist/flatpickr.css` of the same tarball is `static/css/flatpickr.css` |
+| `static/webfonts/inter-*.woff2` | Inter | 6.0.1 | The `wght-normal` files of `files/` in https://registry.npmjs.org/@fontsource-variable/inter/-/inter-6.0.1.tgz; its OFL license is `inter.LICENSE` beside them. The `@font-face` rules of its `index.css`, unicode ranges included, are in `core.css` |
+| `static/webfonts/jetbrains-mono-*.woff2` | JetBrains Mono | 6.0.1 | The same from https://registry.npmjs.org/@fontsource-variable/jetbrains-mono/-/jetbrains-mono-6.0.1.tgz; its OFL license is `jetbrains-mono.LICENSE` |
 | `tokentweak.js` | tokentweak | 0.3.0 | `dist/tokentweak.js` in `tokentweak-0.3.0.tgz` (`npm pack` of the author's own package, built from `~/projects/tokentweak`; not on the registry yet); its MIT license is `tokentweak.LICENSE`. Refreshed by `make vendor-tokentweak`, below |
 | `tokentweak-boot.js` | tokentweak boot script | 0.3.0 | `dist/boot.js` in the same tarball, renamed |
 
@@ -29,6 +31,12 @@ packed as it stands, so run `npm run build` there first. Update the two rows abo
 forms links the first, one with a WebSocket the second. htmx's `hx-alpine-compat.js` is left out on purpose: the app
 morphs only markup that has no Alpine in it (**HTMX 4 conventions**, `docs/ui/wiring.md`), and Alpine's own mutation
 observer initializes swapped-in markup.
+
+## The Alpine patch
+
+Releasing an element's effect also takes it off the job queue (`Ee(i)`, upstream's `dequeueJob`). Otherwise an effect
+queued just before its element is cleaned up still runs, and an `x-for` in replaced results throws. Alpine 3.14.3 has its
+own fix, so an upgrade to it or later drops this patch.
 
 ## The focus plugin's patches
 

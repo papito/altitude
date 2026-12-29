@@ -79,7 +79,7 @@
 }
 
 #sqlDebug pre {
-  max-height: var(--sql-debug-text-max-height);
+  max-height: 20rem;
   overflow: auto;
   padding: var(--space-4) var(--space-5);
   border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);

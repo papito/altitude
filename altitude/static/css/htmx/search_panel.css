@@ -1,5 +1,5 @@
 .search-panel {
-    width: var(--search-panel-width);
+    width: 26rem;
     padding: var(--space-5);
     border: var(--border-hairline) var(--popover-border-color);
     border-radius: var(--radius-xl);
@@ -168,6 +168,7 @@
 }
 
 .search-panel .cover {
+    --search-panel-option-cover-size: 1.75rem;
     flex: none;
     width: var(--search-panel-option-cover-size);
     height: var(--search-panel-option-cover-size);

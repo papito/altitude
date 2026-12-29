@@ -63,7 +63,7 @@
 }
 
 :where(#searchControl, #triageOnlyNotice) .action-button {
-  border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
+  border-color: transparent;
   border-radius: var(--radius);
 }
 
@@ -74,6 +74,7 @@
 
 :is(#searchControl, #triageOnlyNotice) .action-button:hover:not(:disabled) {
   --button-fill: hsl(from var(--theme-neutral-4) h s l / 0.1);
+  border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
 }
 
 #sortOutOfTriage > i {
@@ -90,19 +91,6 @@
 }
 
 #searchControl .triage-actions .action-button {
-  font-weight: normal;
-  white-space: nowrap;
-}
-
-body[data-toolbar-shrunk~="controls"] #searchControl .controls :is(.choice-menu-ctrl, .dialog-trigger-ctrl) > .action-button > :not(:first-child),
-body[data-toolbar-shrunk~="batch-ops"] .batch-ops .label,
-body[data-toolbar-shrunk~="lead"] #searchControl :is(.total, .triage-actions) .label,
-body[data-toolbar-shrunk~="lead"] #searchControl .total strong {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
   white-space: nowrap;
 }
 
@@ -268,11 +256,9 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 #assets .cell {
-  margin: var(--space-2);
-  border: var(--border-hairline);
-  border-radius: var(--radius);
-  border-color: hsl(from var(--theme-neutral-3) h s l / 40%);
-  box-shadow: var(--soft-shadow);
+  margin: var(--space-3);
+  border-radius: var(--radius-large);
+  background: hsl(from var(--theme-neutral-4) h s l / 0.045);
   touch-action: none;
 }
 
@@ -284,13 +270,15 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 #assets .cell .metadata {
   display: none;
   align-self: start;
-  background-color: hsl(from var(--theme-secondary) h s l / 40%);
   width: 100%;
-  padding-top: var(--space-3);
-  padding-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-4);
   grid-auto-rows: auto;
-  row-gap: var(--space-2);
-  margin-top: var(--space-2);
+  row-gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--theme-neutral-3);
+}
+
+#assets .cell .metadata .fileName {
   font-size: var(--font-size-small);
   color: var(--theme-neutral-4);
 }
@@ -424,29 +412,29 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 /* Each step is the least that keeps the name at 4.6:1, just over WCAG AA's 4.5:1, on the badge's tint over the cell's
-   strip and Triage's stripes. Measure again when any of those colors changes */
+   tile and Triage's stripes. Measure again when any of those colors changes */
 #assets .todo-badge[data-triage-todo="noFolder"] {
   --todo-color: var(--info-color);
   --todo-step-light: 6;
-  --todo-step-dark: 14;
+  --todo-step-dark: 0;
 }
 
 #assets .todo-badge[data-triage-todo="noLocation"] {
   --todo-color: var(--warning-color);
-  --todo-step-light: 8;
-  --todo-step-dark: 14;
+  --todo-step-light: 7;
+  --todo-step-dark: 0;
 }
 
 #assets .todo-badge[data-triage-todo="unknownPeople"] {
   --todo-color: var(--theme-accent);
-  --todo-step-light: 7;
-  --todo-step-dark: 23;
+  --todo-step-light: 3;
+  --todo-step-dark: 0;
 }
 
 #assets .todo-badge[data-triage-todo="noDateTaken"] {
   --todo-color: var(--error-color);
-  --todo-step-light: 8;
-  --todo-step-dark: 13;
+  --todo-step-light: 7;
+  --todo-step-dark: 2;
 }
 
 #assets .cell .metadata div {
@@ -459,16 +447,12 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   text-shadow: none;
 }
 
-#assets .cell .metadata span {
-  color: var(--theme-neutral-3);
-  letter-spacing: var(--letter-spacing-wide);
-}
-
 #assets {
+  --marker-size: 1.25rem;
   --cell-box: calc(var(--preview-box) + 10px);
   padding: 0 var(--space-5) var(--space-5);
   display: grid;
-  grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-2) * 2));
+  grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-3) * 2));
   justify-content: center;
   isolation: isolate;
   /* The script corrects the scroll position as pages fold; the browser's scroll anchoring would correct it twice */
@@ -513,6 +497,7 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 #assets .result-group .group-checkmark {
+  --marker-size-small: 1rem;
   width: var(--marker-size-small);
   height: var(--marker-size-small);
   margin: 0;
@@ -532,6 +517,7 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 #assets .cell .drag-drop .play-badge {
+  --play-badge-size: 2.75rem;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -607,23 +593,35 @@ img[data-app-image-failed] + .preview-pending {
 #assets .cell .drag-drop .no-date-marker {
   position: absolute;
   bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color-scheme: dark;
   color: var(--theme-neutral-4);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-small);
-  letter-spacing: var(--letter-spacing-wide);
+  text-transform: capitalize;
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  border-radius: var(--chip-border-radius);
+  background-color: hsl(from var(--shadow-color) h s l / 0.7);
+}
+
+#assets .cell .drag-drop .triage-marker::before,
+#assets .cell .drag-drop .no-date-marker::before {
+  content: "";
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: 50%;
+  background-color: var(--marker-color);
 }
 
 #assets .cell .drag-drop .triage-marker {
   right: var(--space-4);
-  background-color: var(--success-background-color);
+  --marker-color: var(--success-color);
 }
 
 #assets .cell .drag-drop .no-date-marker {
   left: var(--space-4);
-  background-color: var(--warning-background-color);
+  --marker-color: var(--warning-color);
 }
 
 #content.triage #assets .cell .drag-drop :is(.triage-marker, .no-date-marker) {

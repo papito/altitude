@@ -23,8 +23,8 @@ const VIEWPORT = { width: 1240, height: 900 }
 
 export const DEVICE_SCALE = 2
 
-// Not the app's system fonts: a figure embeds the glyphs it shows, which the
-// license of macOS' system font forbids
+// The app's fonts without their system fallbacks: a figure embeds the glyphs it
+// shows, which the license of macOS' system font forbids
 const FONTS = [
     { token: "--font", family: "Inter", package: "inter" },
     {

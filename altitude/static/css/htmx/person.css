@@ -9,6 +9,7 @@
 }
 
 #person .cover :is(img, .no-cover) {
+    --person-avatar-size: 5rem;
     width: var(--person-avatar-size);
     height: var(--person-avatar-size);
     border-radius: 25%;

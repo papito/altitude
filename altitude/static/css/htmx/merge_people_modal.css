@@ -1,3 +1,7 @@
+#mergePeople {
+    --merge-arrow-column: 5rem;
+}
+
 #mergePeople .dialog-body {
     display: grid;
     justify-content: center;

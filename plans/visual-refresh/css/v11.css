@@ -1,0 +1,20 @@
+:root { --theme-neutral-2:#121110; --theme-secondary:#2b2725; --theme-neutral-3:#b6aea8; --theme-neutral-4:#f6f1ec; --theme-neutral-1:#fffaf5;
+ --theme-accent:#ff5a26; --theme-on-accent:#1c0700; --theme-primary:#ff5a26; --theme-primary-text:#ff9d7a; --theme-on-primary:#1c0700;
+ --m-cell:#1c1a18; --m-nav:#ff5a26; --radius-large:0.25rem; --radius:0.1875rem; }
+nav { border-bottom: 0; color: #1c0700; }
+nav .menu, nav .menu.triage, nav .menu.trashbin, nav .theme-switch { color: #1c0700; font-weight: 500; }
+nav .menu:hover > a, nav .nav-menu-trigger:hover, nav .theme-switch:hover { color: #000; }
+nav .brand a { background: none; -webkit-text-fill-color: currentColor; color: #1c0700; }
+nav .menu[aria-current="page"] { background: #121110; color: #ff8a5e; box-shadow: none; font-weight: 700; }
+nav .menu .count { background: #1c0700; color: #ffb499; }
+nav .search > form { background: rgb(28 7 0 / 0.16); }
+nav .search > form input, nav .search-mode { color: #1c0700; }
+nav .search > form input::placeholder { color: rgb(28 7 0 / 0.75); }
+nav .menu.account .fa-user-circle, nav .attention { color: #1c0700; }
+#explorerHeader { border-bottom: 2px solid var(--theme-neutral-4); }
+[role="tab"] { text-transform: uppercase; font-weight: 700; font-size: var(--font-size-small); letter-spacing: 0.04em; }
+[role="tab"][aria-selected="true"] { border-bottom-width: 4px; }
+#searchControl .total { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; }
+#assets .cell .metadata .fileName { font-weight: 700; }
+#assets .cell .drag-drop .triage-marker { background: #ff5a26; color: #1c0700; font-weight: 700; text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.06em; border-radius: 2px; backdrop-filter: none; }
+#assets .cell .drag-drop .triage-marker::before { display: none; }

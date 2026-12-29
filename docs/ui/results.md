@@ -104,8 +104,8 @@ joins, in one change:
 - Select buttons have words alone. Any other new button has an icon, its words in `.label` and `title`, and an
   `aria-hidden` `.short` for what must show in a narrow pane, such as a count. The hidden words still name it, so add no
   `aria-label`.
-- After you add or widen a control, measure the widths in `js/search-results/toolbar-steps.js` again. They go by the
-  pane's width, and are set on the body for the footer's copy of the Batch ops.
+- After you add or widen a control, or change a font size, measure the widths in `js/search-results/toolbar-steps.js`
+  again. They go by the pane's width, and are set on the body for the footer's copy of the Batch ops.
 
 ## Triage's row
 

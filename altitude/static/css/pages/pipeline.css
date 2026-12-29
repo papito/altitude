@@ -1,4 +1,5 @@
 :where(body.pipeline) main {
+  --import-page-max-width: 75rem;
   display: flex;
   flex-wrap: wrap;
   align-items: start;
@@ -12,7 +13,7 @@
 }
 
 #importSources {
-  flex: 5 1 var(--import-uploads-min-width);
+  flex: 5 1 18.75rem;
   display: grid;
   align-content: start;
   gap: var(--space-9);
@@ -20,7 +21,7 @@
 }
 
 #importHistory {
-  flex: 7 1 var(--import-history-min-width);
+  flex: 7 1 26.25rem;
   min-width: 0;
 }
 

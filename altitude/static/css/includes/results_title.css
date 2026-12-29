@@ -13,7 +13,8 @@
 }
 
 .results-title .scope {
-  flex: 1 1 var(--results-title-width);
+  /* What the title keeps before the Triage-only notice beside it wraps under it */
+  flex: 1 1 20rem;
   min-width: 0;
   max-width: max-content;
   display: flex;

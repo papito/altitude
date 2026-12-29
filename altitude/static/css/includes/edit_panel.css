@@ -1,4 +1,5 @@
 #editPanel {
+    --edit-column-width: 15rem;
     grid-area: edit;
     min-width: 0;
     min-height: 0;
@@ -83,10 +84,8 @@
     border-right: none;
     background: none;
     font: inherit;
-    font-size: var(--font-size-medium);
     letter-spacing: normal;
     text-transform: none;
-    padding: var(--space-3) var(--space-4);
 }
 
 #editPanel .edit-dot {
@@ -137,10 +136,6 @@
     gap: var(--space-2);
 }
 
-#editPanel .action-button.small {
-    font-size: var(--font-size-base);
-}
-
 #editPanel .edit-tools .action-button[aria-pressed="true"] {
     --button-fill: hsl(from var(--theme-accent) h s l / 0.2);
     border-color: var(--theme-accent);
@@ -155,8 +150,7 @@
 }
 
 #editPanel .edit-aspects button {
-    padding: var(--space-2) var(--space-4);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
 }
 
 #editPanel .edit-crop-size {
@@ -177,7 +171,7 @@
 #editPanel .edit-curve {
     justify-self: center;
     width: 100%;
-    max-width: var(--edit-curve-max-size);
+    max-width: 16rem;
     aspect-ratio: 1;
     border-radius: var(--radius-small);
     background-color: var(--field-background-color);

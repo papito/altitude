@@ -1,0 +1,54 @@
+html { --explorer-share: 21% !important; }
+:root { --letter-spacing-wide: 0.02em; --letter-spacing-medium: 0.01em;
+  --asset-detail-backdrop-color: hsl(from var(--shadow-color) h s l / 0.97);
+  --panel-border-color: hsl(from var(--theme-neutral-3) h s l / 0.16); }
+
+/* nav: one quiet bar, places on the left, tools on the right */
+nav { background: var(--m-nav, var(--theme-neutral-2)); column-gap: 0; }
+nav .menu { flex: 0 0 auto; padding-inline: var(--space-6); font-weight: 400; }
+nav > :is(.search, .menu)::before { display: none !important; }
+nav .search { flex: 1 1 auto; justify-content: flex-start; padding-inline: var(--space-6); }
+nav .menu .label { position: static; width: auto; height: auto; clip-path: none; overflow: visible; }
+nav .menu .count { margin-left: var(--space-2); background: hsl(from var(--theme-neutral-3) h s l / 0.16); font-size: var(--font-size-small); }
+nav .menu.triage, nav .menu.trashbin { color: var(--theme-neutral-3); }
+nav .menu:hover > a, nav .nav-menu-trigger:hover, nav .theme-switch:hover { filter: none; color: var(--theme-neutral-4); }
+nav .menu[aria-current="page"] { background: none; color: var(--theme-neutral-4); font-weight: 500; box-shadow: inset 0 -2px 0 var(--theme-accent); }
+nav .menu.repository { min-width: 0; }
+nav .search > form { background: hsl(from var(--theme-neutral-3) h s l / 0.1); border-color: transparent; }
+
+/* tabs */
+[role="tab"] { letter-spacing: normal; border-radius: var(--radius) var(--radius) 0 0; }
+[role="tab"][aria-selected="true"] { border-bottom-color: var(--theme-accent); }
+
+/* results toolbar: buttons without boxes until used */
+#searchControl .action-button { border-color: transparent; }
+#searchControl .action-button:hover:not(:disabled) { border-color: hsl(from var(--theme-neutral-3) h s l / 0.3); }
+
+/* grid: the photo is the cell */
+#assets .cell { border: 0; box-shadow: none; margin: var(--space-3); border-radius: var(--radius-large); background: var(--m-cell, hsl(from var(--theme-neutral-4) h s l / 0.045)); overflow: hidden; }
+#assets { grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-3) * 2)); }
+#assets .cell .metadata { background: none; margin-top: 0; padding: var(--space-3) var(--space-2) var(--space-4); row-gap: var(--space-1); font-size: var(--font-size-xs); color: var(--theme-neutral-3); }
+#assets .cell .metadata > div > span:first-child { display: none; }
+#assets .cell .metadata .fileName { font-size: var(--font-size-small); color: var(--theme-neutral-4); }
+#assets .cell .drag-drop .triage-marker { background: var(--scrim-color); backdrop-filter: blur(6px); color: #fff; font-weight: 500; text-transform: none; letter-spacing: 0; border-radius: var(--chip-border-radius); padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3); display: flex; align-items: center; gap: var(--space-2); }
+#assets .cell .drag-drop .triage-marker::before { content: ""; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--success-color); }
+
+/* menus: rows, not a ruled table */
+.context-menu .actions :is(button, a) + :is(button, a) { border-top: 0; }
+.context-menu .actions :is(button, a) { padding-block: var(--space-4); }
+.context-menu { padding: var(--space-3); }
+
+/* people */
+#people .cell { border: 0; height: auto; padding-block: var(--space-3); border-radius: var(--radius-large); }
+#people .cell:hover { background: hsl(from var(--theme-neutral-4) h s l / 0.05); }
+#people .name { background: none; }
+#people .cell a { letter-spacing: normal; }
+#people .cell a.unknown { color: var(--theme-neutral-3); font-style: italic; }
+
+/* detail and curation */
+.panel-keys { background: var(--theme-neutral-2); }
+#content.triage { --view-tint: hsl(from var(--theme-accent) h s l / 0.05); --view-stripe: hsl(from var(--theme-accent) h s l / 0.025); }
+#content.triage { --view-tint: hsl(from var(--theme-accent) h s l / 0.05) !important; --view-stripe: hsl(from var(--theme-accent) h s l / 0.02) !important; }
+main:has(> #content.triage) > #explorer { background-color: hsl(from var(--theme-accent) h s l / 0.04) !important; }
+main:has(> #content:is(.triage, .trashbin))::after { border-width: 0 1px 0 0 !important; background-color: hsl(from var(--band-color) h s l / 0.12) !important; font-size: var(--font-size-small) !important; font-weight: 500 !important; letter-spacing: 0.25em !important; color: var(--band-color); opacity: 1 !important; }
+#assets .cell .metadata .todo-badge { border-radius: var(--chip-border-radius); }

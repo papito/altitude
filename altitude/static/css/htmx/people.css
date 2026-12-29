@@ -47,8 +47,7 @@ html[data-dock-side="bottom"] #people {
 #people .cell {
     margin: var(--space-2);
     padding-top: var(--space-2);
-    border: var(--border-hairline) var(--theme-neutral-3);
-    border-radius: var(--radius);
+    border-radius: var(--radius-large);
     display: grid;
     width: calc(var(--face-box) + 60px);
     height: calc(var(--face-box) + 40px);
@@ -95,7 +94,6 @@ html[data-dock-side="bottom"] #people {
     height: 100%;
     place-items: center;
     text-align: center;
-    background-color: var(--theme-secondary);
 }
 
 #people .name span {
@@ -107,11 +105,11 @@ html[data-dock-side="bottom"] #people {
     text-decoration: none;
     font-size: var(--font-size-small);
     color: var(--theme-neutral-4);
-    letter-spacing: var(--letter-spacing-wide);
 }
 
 #people .cell a.unknown {
-    color: var(--warning-color);
+    color: var(--theme-neutral-3);
+    font-style: italic;
 }
 
 #people .cell .rename {

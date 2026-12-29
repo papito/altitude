@@ -4,7 +4,7 @@
 
 #purgeRecycleBin .action-button {
     padding: var(--space-4) var(--space-5);
-    font-size: var(--font-size-small);
+    font-size: var(--font-size-medium);
 }
 
 #purgeRecycleBinConfirm p {

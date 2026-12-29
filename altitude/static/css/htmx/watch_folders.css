@@ -23,7 +23,7 @@
 
 #watchFolderList .watch-folder-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(var(--watch-folder-card-width), 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
   gap: var(--space-6);
 }
 

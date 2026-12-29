@@ -1,0 +1,5 @@
+:root { --theme-neutral-2:#f5f2ec; --theme-secondary:#e6e1d7; --theme-neutral-3:#5e5950; --theme-neutral-4:#1c1a17; --theme-neutral-1:#fffdf9;
+ --theme-accent:#2d4c8f; --theme-on-accent:#fbf9f5; --theme-primary:#2d4c8f; --theme-primary-text:#2d4c8f; --theme-on-primary:#fbf9f5;
+ --m-cell:#fffdf9; --shadow-color:#3a2f1c; --asset-detail-backdrop-color: #14120ffa; }
+#assets .cell { box-shadow: 0 1px 2px rgb(58 47 28 / 0.10), 0 4px 14px rgb(58 47 28 / 0.07); border-radius: var(--radius-small); }
+#assets .cell .drag-drop .triage-marker { background: rgb(20 18 15 / 0.62); }

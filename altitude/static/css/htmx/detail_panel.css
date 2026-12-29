@@ -1,4 +1,5 @@
 .detail-panel {
+    --detail-cover-size: 2.5rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -7,7 +8,7 @@
 }
 
 #imageDetailView:is([data-detail-dock-side="top"], [data-detail-dock-side="bottom"]) .detail-panel {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--detail-column-min-width)), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 }
 
 .detail-panel section > header {
@@ -38,7 +39,7 @@
 
 .detail-panel .members img {
     display: block;
-    height: var(--detail-member-height);
+    height: 2.75rem;
     aspect-ratio: 3 / 2;
     object-fit: cover;
     border-radius: inherit;
@@ -261,7 +262,7 @@
     border: 0;
     background: none;
     color: inherit;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-small);
     cursor: pointer;
 }
 
@@ -390,7 +391,7 @@
 .panel-keys {
     padding: var(--space-2) var(--panel-padding);
     border-top: var(--border-hairline) var(--panel-border-color);
-    background: linear-gradient(hsl(from var(--theme-accent) h s l / 0.12) 0 0), var(--theme-neutral-2);
+    background: var(--theme-neutral-2);
     color: var(--theme-neutral-3);
     font-size: var(--font-size-base);
 }

@@ -101,16 +101,6 @@
     margin-bottom: var(--control-vertical-space);
 }
 
-#folderActions .action-button span {
-    margin-left: var(--space-3);
-}
-
-#deleteFolder p {
-    max-width: var(--popover-form-width);
-    margin: 0;
-    line-height: var(--line-height-text);
-}
-
 #deleteFolder .notice {
     margin-top: var(--space-5);
 }

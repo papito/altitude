@@ -3,7 +3,7 @@
   align-content: start;
   row-gap: var(--space-7);
   width: 100%;
-  max-width: var(--users-page-max-width);
+  max-width: 75rem;
   margin: 0 auto;
   padding: var(--space-8) var(--space-6);
 }
@@ -33,7 +33,7 @@
 
 #accounts .account-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--account-card-width), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: var(--space-6);
   justify-self: stretch;
 }
@@ -44,6 +44,7 @@
 }
 
 .account-card {
+  --account-avatar-size: 2.5rem;
   display: grid;
   align-content: start;
   row-gap: var(--space-6);
@@ -109,7 +110,7 @@
 }
 
 #modalContent:has(#accountForm) {
-  --modal-content-width: var(--account-form-width);
+  --modal-content-width: 66rem;
 }
 
 #accountForm .dialog-body {
@@ -120,7 +121,7 @@
 #accountForm .account-form-body {
   display: grid;
   row-gap: var(--space-8);
-  max-height: var(--account-form-body-max-height);
+  max-height: calc(100dvh - 16rem);
   overflow: auto;
 }
 
@@ -155,15 +156,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
-}
-
-#accountForm .switch-row > label {
-  margin: 0;
-  font-size: var(--font-size-base);
-  font-weight: normal;
-  text-transform: none;
-  letter-spacing: normal;
-  color: var(--theme-neutral-4);
 }
 
 #accountForm .permission-chips {
@@ -223,7 +215,7 @@
 }
 
 #accountForm .permission-matrix :is(th, td):is(.permission, .all) {
-  width: var(--permission-column-width);
+  width: 4.4rem;
   text-align: center;
 }
 
@@ -259,10 +251,4 @@
 #setPassword .dialog-body {
   display: grid;
   row-gap: var(--space-5);
-}
-
-#deleteAccount p {
-  margin: 0;
-  max-width: var(--popover-form-width);
-  line-height: var(--line-height-text);
 }

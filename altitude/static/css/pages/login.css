@@ -26,7 +26,7 @@ body:where(.login, .migration) {
 #loginForm {
   display: grid;
   row-gap: var(--space-6);
-  width: var(--login-form-width);
+  width: 20rem;
 }
 
 #loginForm input, #startForm .fields input {

@@ -1,0 +1,4 @@
+:root { --theme-neutral-2:#f1f4f2; --theme-secondary:#dde4e0; --theme-neutral-3:#525e59; --theme-neutral-4:#16201c; --theme-neutral-1:#fcfdfc;
+ --theme-accent:#1e6a54; --theme-on-accent:#f5faf8; --theme-primary:#1e6a54; --theme-primary-text:#1e6a54; --theme-on-primary:#f5faf8;
+ --m-cell:#e6ebe8; --radius-large:0.75rem; --radius:0.5rem; }
+#assets .cell .drag-drop .triage-marker { background: rgb(15 25 21 / 0.62); }

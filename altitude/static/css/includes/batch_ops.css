@@ -18,7 +18,6 @@
 :is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl, .select-group, .picked) > .action-button {
     padding: var(--space-4) var(--space-5);
     font-size: var(--font-size-small);
-    font-weight: normal;
     white-space: nowrap;
 
     &:hover:not(:disabled) {

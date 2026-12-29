@@ -65,9 +65,6 @@
 }
 
 #setupForm .action-button {
-    padding: var(--space-5);
-    font-size: var(--font-size-medium);
-    font-weight: var(--font-weight-bold);
     color: var(--setup-form-base);
     background: var(--setup-form-accent);
     border: var(--setup-form-card-border);

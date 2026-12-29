@@ -1,6 +1,6 @@
 #curationSetView {
   display: grid;
-  grid-template-columns: var(--curation-rail-width) minmax(0, 1fr);
+  grid-template-columns: 20rem minmax(0, 1fr);
   height: 100%;
 }
 
@@ -55,6 +55,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.curation-frame, .curation-preview {
+  --curation-preview-size: 5rem;
 }
 
 .curation-frame {
@@ -260,7 +264,7 @@
 
 #curationStage .loupe {
   position: absolute;
-  width: min(calc(100% / 3), var(--curation-loupe-max-size));
+  width: min(calc(100% / 3), 20rem);
   aspect-ratio: 1;
   pointer-events: none;
   background-color: var(--asset-detail-backdrop-color);
@@ -303,7 +307,8 @@
 }
 
 #curationStage .file-name {
-  flex: 1 1 var(--curation-file-name-width);
+  /* What the file name keeps before the buttons beside it wrap under it */
+  flex: 1 1 10rem;
   min-width: 0;
   overflow: hidden;
   font-size: var(--font-size-medium);
@@ -341,8 +346,9 @@
 }
 
 #curationFaces {
+  --curation-crop-size: 4rem;
   flex: 0 999 auto;
-  max-height: var(--curation-strip-max-height);
+  max-height: 16rem;
   padding: 0 var(--panel-padding);
   overflow: auto;
 }

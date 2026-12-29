@@ -12,6 +12,7 @@
 }
 
 #importHistoryList .timeline {
+  --import-node-size: 0.625rem;
   display: grid;
   gap: var(--space-7);
   margin: 0 0 0 calc(var(--import-node-size) / 2);

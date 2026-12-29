@@ -106,7 +106,7 @@
 }
 
 #imageDetailView[data-app-crop-tool-open] #imageDetailStage {
-    --stage-gutter: var(--edit-crop-gutter);
+    --stage-gutter: var(--space-9);
     overflow: hidden;
 }
 

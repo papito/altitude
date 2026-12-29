@@ -121,17 +121,11 @@
     min-height: 60vh;
 }
 
-#locationActions .action-button span, #noLocations .action-button span {
+#noLocations .action-button span {
     margin-left: var(--space-3);
 }
 
 #moveLocation .dialog-body {
     display: grid;
     row-gap: var(--control-vertical-space);
-}
-
-:is(#deleteLocation, #moveLocation) p {
-    max-width: var(--popover-form-width);
-    margin: 0;
-    line-height: var(--line-height-text);
 }

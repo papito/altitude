@@ -1,0 +1,9 @@
+:root { --theme-neutral-2:#161616; --theme-secondary:#2a2a28; --theme-neutral-3:#aaa596; --theme-neutral-4:#efe9dc; --theme-neutral-1:#faf6ec;
+ --theme-accent:#f0c05a; --theme-on-accent:#1a1404; --theme-primary:#e4573d; --theme-primary-text:#ff9d88; --theme-on-primary:#1a0703;
+ --radius:2px; --radius-large:3px; --radius-small:2px; --m-cell:#0a0a0a; }
+#assets .cell { margin: var(--space-2); outline: 1px solid hsl(from var(--theme-neutral-3) h s l / 0.14); }
+#assets { grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-2) * 2)); }
+#assets .cell .metadata { font-family: var(--font-nav); padding-inline: var(--space-3); }
+#assets .cell .metadata .fileName { color: var(--theme-accent); letter-spacing: 0.04em; }
+#assets .cell .drag-drop .triage-marker { border-radius: 2px; font-family: var(--font-nav); }
+[role="tab"], #searchControl .total { font-family: var(--font-nav); }
