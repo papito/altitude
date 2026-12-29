@@ -44,7 +44,8 @@ own or Curate all. Its detail says what opens:
 - `sequenceId`: that Sequence with every eligible frame, even when the search on show finds only some. With
   `resumeDetail` (the Detail panel's link), the close returns to Asset detail.
 - `assetIds`: two or more picked assets in Triage or Browse, through `batchCurateRequested`, which refuses more than
-  `MAX_SELECTION`. In Browse it also takes Trash (`RequestContext.curatesIn`). The all state has no IDs, so it is not offered there (**Selection**, `docs/ui/wiring.md`).
+  `MAX_SELECTION`. In Browse it also takes Trash (`RequestContext.curatesIn`). The all state has no IDs, so it is not
+  offered there (**Selection**, `docs/ui/wiring.md`).
 
 A modified click on the Detail panel's link opens `?curate=<sequenceId>` in a new tab. Keep `openCurationInLocation`
 beside the page's first `runSearch()` (`index.scala.html`): it must read the URL before the search's response replaces
