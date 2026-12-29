@@ -85,11 +85,9 @@
 }
 
 .detail-panel h3 {
-    margin: 0 0 var(--space-4);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: var(--letter-spacing-wide);
+    margin: 0 0 var(--space-5);
+    font-size: var(--font-size-large);
+    font-weight: var(--font-weight-medium);
     color: var(--theme-neutral-3);
 }
 
