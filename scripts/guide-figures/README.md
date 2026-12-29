@@ -110,6 +110,6 @@ glyphs that the figures' fonts lack. A new scene may meet another: the compariso
 
 - Photos: [Pexels](https://www.pexels.com/license/), by way of
   [altitude-doc-images](https://github.com/renegade-otter/altitude-doc-images), whose README has the terms of their use.
-- Text: [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), in place of the system
-  fonts the app uses, whose glyphs a figure may not embed. Icons: the app's Font Awesome. All three are under the SIL
+- Text: [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), as in the app, without
+  the system fonts it falls back to, whose glyphs a figure may not embed. Icons: the app's Font Awesome. All three are under the SIL
   Open Font License.

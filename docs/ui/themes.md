@@ -106,8 +106,10 @@ A Person's cover Face has a radius of 25%, written in its rule.
 
 - A font size is a step, `--font-size-xs` to `--font-size-display`. A button or menu action does not inherit the body's
   `--font-size-base`, so its rule sets it. A new step also joins `typeScale` in `js/design-tweaks.js`.
-- `--font-weight-semibold`: buttons, labels, what a dialog or notice sets off. `--letter-spacing-wide`: small caps.
-  `--line-height-text`: wrapping text. `--line-height-tight`: a large headline.
+- `--font` is Inter and `--font-nav` JetBrains Mono. The app ships both (`static/webfonts/`), as no system font is on
+  every machine. Text in a script that they lack falls to the system fonts after them.
+- `--font-weight-semibold`, a regular 400: buttons, labels, what a dialog or notice sets off. `--letter-spacing-wide`:
+  small caps. `--line-height-text`: wrapping text. `--line-height-tight`: a large headline.
 - `--font-nav` (monospace): the brand, nav entries, quick search field, and identifiers or measures (username, account
   type, number field, a path that stands alone).
 - A glyph's own size, in em, and its `line-height: 1` stay in its rule.

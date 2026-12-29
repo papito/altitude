@@ -9,8 +9,8 @@ const literals = (colorProperties) => [
         "/^(padding|margin|inset)(-|$)|^(row-|column-)?gap$/": [LENGTH],
         "/^border(-\\w+)*-radius$/": [LENGTH],
         "font-size": [LENGTH],
-        // 900 stays allowed: Font Awesome's solid face has no other weight
-        "font-weight": [/^([1-8]\d\d|bold)/],
+        // 900 stays allowed: Font Awesome's solid face has no other weight. So does a range, as @font-face reads no token
+        "font-weight": [/^([1-8]\d\d|bold)(?! \d)/],
         outline: [/^(none|0)$/],
     },
     {
