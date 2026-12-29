@@ -611,12 +611,12 @@ nav .nav-menu-trigger .choice {
     text-overflow: ellipsis;
     white-space: nowrap;
     text-transform: none;
+}
 
-    &:not(:first-child)::before {
-        content: "·" / "";
-        margin-right: var(--space-3);
-        color: hsl(from currentColor h s l / 0.6);
-    }
+nav .nav-menu-trigger .label ~ .choice::before {
+    content: "·" / "";
+    margin-right: var(--space-3);
+    color: hsl(from currentColor h s l / 0.6);
 }
 
 nav .attention {

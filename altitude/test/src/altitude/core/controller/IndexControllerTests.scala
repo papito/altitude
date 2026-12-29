@@ -617,9 +617,9 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * On the main, Import and Settings pages of "client 2", the Browse entry links to its main page, and the Library menu's
-     * trigger shows the Library's name alone. The menu lists the Libraries in natural, case-insensitive order, each linking to
-     * its main page, "client 2" alone checked, then a separator and New library, which loads its dialog into the popover. The
-     * main page's Browse entry has `aria-current`.
+     * trigger shows the database icon and the Library's name. The menu lists the Libraries in natural, case-insensitive order,
+     * each linking to its main page, "client 2" alone checked, then a separator and New library, which loads its dialog into the
+     * popover. The main page's Browse entry has `aria-current`.
      *
      * Edge cases:
      *
@@ -647,11 +647,11 @@ import altitude.core.models.Storage
 
         for (page <- List(mainPage, get(s"pipeline/r/$repoId"), get(s"settings/defaults/r/$repoId"))) {
           val browseLink =
-            s"""<div class="menu browse"[^>]*>\\s*<a [^>]*href="/r/$repoId"[^>]*><i class="fas fa-database"></i><span class="label">[^<]*</span></a>""".r
+            s"""<div class="menu browse"[^>]*>\\s*<a [^>]*href="/r/$repoId"[^>]*><i class="fas fa-home"></i><span class="label">[^<]*</span></a>""".r
           browseLink.findFirstIn(page).isDefined shouldBe true
           val menu = browseMenu(page)
           menu should include("data-choice-menu-choice-only")
-          menu.contains("data-choice-menu-icon") shouldBe false
+          menu should include("""data-choice-menu-icon="fas fa-database"""")
           browseMenuOptions(page) shouldBe List(
             (s"/r/${alpha.persistedId}", "Alpha", false),
             (s"/r/${beta.persistedId}", "Beta", false),

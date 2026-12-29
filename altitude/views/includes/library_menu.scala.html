@@ -12,7 +12,7 @@
 @if(emptyHost) {
 <div id="@hostId" hx-preserve></div>
 } else {
-<div id="@hostId" data-choice-menu="Library" data-choice-menu-choice-only data-choice-menu-trigger-class="nav-menu-trigger" hx-preserve>
+<div id="@hostId" data-choice-menu="Library" data-choice-menu-choice-only data-choice-menu-icon="fas fa-database" data-choice-menu-trigger-class="nav-menu-trigger" hx-preserve>
     @for(library <- libraries) {
     <a href="@href(library)" title="@library.name"@if(library.persistedId == currentId){ aria-checked="true"}><span>@library.name</span></a>
     }
