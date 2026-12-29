@@ -7,8 +7,7 @@ case class DetailPanelData(
     albums: List[Album],
     location: Option[Location],
     fields: List[AssetField],
-    curationSetSize: Option[Int],
-    stack: Option[Stack],
-    stackPrimary: Option[StackPrimary])
+    curationSet: Option[Members],
+    stack: Option[Members])
 
-case class StackPrimary(asset: Asset, width: Int, height: Int)
+case class Members(assets: List[Asset], total: Int)

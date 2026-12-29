@@ -34,8 +34,8 @@ middle of what the step names.
 5. It clicks the row of the photo’s one person, who has no name yet. The row shows its buttons, and the figure rests.
 6. It clicks Change, and a field for the name opens. The name Lydia appears in it at once, with the one choice to rename the
    person below, and the figure rests. It clicks that choice, the row reads Lydia, and the figure rests.
-7. It clicks into the Occasion Field, which opens the list of Presets, and rests. It clicks Graduation, and rests.
-8. It clicks into the Priority Field, which opens the list of Presets, and rests. It clicks 8, and rests.
+7. It clicks Add in the Occasion Field, which opens the list of Presets, and rests. It clicks Graduation, and rests.
+8. It clicks Add in the Priority Field, which opens the list of Presets, and rests. It clicks 8, and rests.
 9. It clicks the Detail panel button again, the panel closes, and the figure rests.
 10. It clicks the Edit panel button, the panel opens on the right, and it rests.
 11. It clicks the Crop button, and rests.

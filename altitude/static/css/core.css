@@ -135,8 +135,9 @@
     --custom-field-form-width: 34rem;
     --custom-field-presets-height: 17rem;
     --detail-cover-size: 2.5rem;
-    /* The thumbnail of a Stack's primary, in the Detail panel */
-    --detail-stack-primary-height: 3.5rem;
+    /* The Detail panel: a thumbnail of a Stack or a Curation set, and a section's column when docked top or bottom */
+    --detail-member-height: 2.75rem;
+    --detail-column-min-width: 17rem;
     /* The most height a combobox's listbox takes before it scrolls */
     --listbox-max-height: 16rem;
     /* The advanced search panel: its width, and a Person's cover Face on a chip and in the options */

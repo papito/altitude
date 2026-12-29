@@ -1321,16 +1321,22 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     updateByBySql(sql, inSequences ::: List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
 
   override def getStack(primaryId: String): List[String] =
+    liveOfStack(primaryId, FieldConst.ID).map(_(FieldConst.ID).toString)
+
+  override def getStackMembers(primaryId: String): List[Asset] =
+    liveOfStack(primaryId, assetWithoutBulkyMetadata).map(makeModel)
+
+  private def liveOfStack(primaryId: String, columns: String): List[Map[String, AnyRef]] =
     val (stack, values) = withStacks(Set(primaryId))
     val taken = FieldConst.Asset.ORIGINAL_CREATED_AT
     val sql = s"""
-      SELECT ${FieldConst.ID}
+      SELECT $columns
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.IS_RECYCLED} = FALSE $stack
     ORDER BY CASE WHEN ${FieldConst.Asset.STACK_PRIMARY_ID} IS NULL THEN 0 ELSE 1 END,
              CASE WHEN $taken IS NULL THEN 1 ELSE 0 END, $taken, ${FieldConst.ID}
     """
-    manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values).map(_(FieldConst.ID).toString)
+    manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values)
 
   override def countHiddenBy(primaryIds: Set[String]): Map[String, Int] =
     if primaryIds.isEmpty then return Map.empty

@@ -176,14 +176,13 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Both answers of Asset detail name the same Stack, the primary first, for the primary and for a hidden asset, and none for
-     * the other asset. The panel tells the place of the asset. A hidden asset can be made the primary, taken out, or have its
-     * Stack ended, and the primary the last two. The panel of a hidden asset shows the Preview of the primary, with its file
-     * name.
+     * the other asset. The panel tells the place of the asset and shows the Preview of every asset of the Stack, the primary
+     * first, with the asset on show marked. A hidden asset can be made the primary, taken out, or have its Stack ended, and the
+     * primary the last two.
      *
      * Edge cases:
      *
-     * The Guest sees the place and the primary's Preview, and is offered nothing. The panels of the primary and of the asset in
-     * no Stack show no Preview.
+     * The Guest sees the place and the Previews, and is offered no change. The panel of the asset in no Stack shows neither.
      */
     testContext.persistRepository()
     login()
@@ -215,7 +214,7 @@ import altitude.core.util.BatchOp
 
         def actions(asset: Asset, cookies: Map[String, HttpCookie] = testContext.cookies): List[String] = {
           val panel = get("detail-panel", asset, cookies)
-          if (asset != single) plain(panel) should include(s"${stack.positionOf(asset.persistedId)} of 3")
+          if (asset != single) plain(panel) should include(s"${stack.assetIds.indexOf(asset.persistedId) + 1} of 3")
           valuesOf(panel, "data-app-stack-action")
         }
         actions(hidden) shouldBe List("primary", "remove", "unstack")
@@ -223,12 +222,15 @@ import altitude.core.util.BatchOp
         actions(single) shouldBe Nil
         actions(hidden, guest) shouldBe Nil
 
-        for (cookies <- List(testContext.cookies, guest)) {
-          val panel = get("detail-panel", hidden, cookies)
-          valuesOf(panel, "src") shouldBe List(Urls.Content.preview(primary))
-          plain(panel) should include(primary.fileName)
+        val previews = stack.assetIds.map(id => Urls.Content.preview(assets.find(_.persistedId == id).get))
+        for (cookies <- List(testContext.cookies, guest); asset <- List(primary, hidden)) {
+          val panel = get("detail-panel", asset, cookies)
+          valuesOf(panel, "src") shouldBe previews
+          valuesOf(panel, "data-app-detail-member") shouldBe stack.assetIds
+          "data-app-detail-member=\"([^\"]+)\" aria-current".r.findAllMatchIn(panel).map(_.group(1)).toList shouldBe
+            List(asset.persistedId)
         }
-        for (asset <- List(primary, single)) valuesOf(get("detail-panel", asset), "src") shouldBe Nil
+        valuesOf(get("detail-panel", single), "src") shouldBe Nil
     }
   }
 

@@ -40,7 +40,6 @@ import altitude.core.models.MimedPreviewData
 import altitude.core.models.PerceptualHash
 import altitude.core.models.Picture
 import altitude.core.models.SceneModel
-import altitude.core.models.StackPrimary
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ImageMeasurement
@@ -392,8 +391,6 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         if asset.folderId.isEmpty || folders.isRootFolder(asset.folderId) then Nil
         else folders.getAncestors(asset.folderId) :+ folders.getById(asset.folderId)
 
-      val stack = app.service.stack.stackOf(asset)
-
       DetailPanelData(
         asset = asset,
         faces = app.service.person.getAssetFacesForDetail(assetId),
@@ -401,14 +398,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         albums = app.service.album.getAlbumsOfAsset(assetId),
         location = app.service.location.getLocationOfAsset(assetId),
         fields = app.service.customFieldValue.getFieldsOf(assetId),
-        curationSetSize = app.service.curation.setSizeOf(asset),
-        stack = stack,
-        stackPrimary = stack.flatMap(_ => asset.stackPrimaryId).map {
-          primaryId =>
-            val primary: Asset = dao.getById(primaryId)
-            val (width, height) = app.service.assetEdit.previewSize(primary)
-            StackPrimary(primary, width, height)
-        }
+        curationSet = app.service.curation.framesOf(asset),
+        stack = app.service.stack.membersOf(asset)
       )
     }
 

@@ -20,6 +20,15 @@
 </ul>
 }
 
+@isChip(shown: AssetField) = @{ shown.field.hasPresets || shown.field.isMultiple || shown.field.fieldType == CustomFieldType.Keyword }
+
+@shownValues(shown: AssetField, id: String) = {
+<div class="shown" data-app-custom-field-part="shown">
+    <button type="button" id="@{id}-edit" aria-labelledby="@{id}-name @{id}-edit" data-app-custom-field-edit>@if(shown.values.isEmpty) {<span class="empty">Add</span>} else {@for(value <- shown.values) {@if(isChip(shown)) {@includes.html.custom_field_value(shown.field.color, value)(Html(""))} else {<span class="plain">@{value.shown}</span>}}}</button>
+    @for(value <- shown.values) {@openLink(value)}
+</div>
+}
+
 @inputAttributes(id: String, isRefused: Boolean) = {id="@id" name="@{Api.Field.CustomField.VALUE}" autocomplete="off" aria-describedby="@{id}-error"@if(isRefused) { aria-invalid="true"}}
 
 @combobox(shown: AssetField, id: String, isRefused: Boolean) = {
@@ -66,18 +75,16 @@
            value="@{only.fold("")(_.plain)}"
            @inputAttributes(id, isRefused)>
     @save
-    <span data-app-custom-field-part="link">@for(value <- only) {@openLink(value)}</span>
 </div>
 }
 }
 
 @text(shown: AssetField, id: String, isRefused: Boolean) = {
-<div class="box"><textarea readonly @inputAttributes(id, isRefused)>@{shown.values.headOption.fold("")(_.plain)}</textarea></div>
+<div class="box"><textarea @inputAttributes(id, isRefused)>@{shown.values.headOption.fold("")(_.plain)}</textarea></div>
 <div class="typed-only">
     <button type="reset" class="action-button small">Cancel</button>
     <button type="submit" class="action-button small primary">Save</button>
 </div>
-<span class="saved" aria-hidden="true" data-app-custom-field-saved hidden>Saved</span>
 }
 
 @buttons(shown: AssetField, id: String) = {
@@ -96,30 +103,38 @@
       data-app-custom-field-id="@fieldId"
       data-app-custom-field-name="@{shown.field.name}"
       data-app-custom-field-kind="@{shown.field.fieldType.dbValue} @{shown.field.isMultiple} @{shown.field.hasPresets} @{shown.buttons.nonEmpty}"
+      @if(shown.field.isMultiple) { data-multiple }
       @if(isCombobox) {
       x-data="filterCombobox"
+      x-on:custom-field-open="onBoxClick($event)"
       x-on:focusout="onFocusOut($event)"
       x-on:submit="hideListbox()"
+      x-on:reset="hideListbox()"
       data-submits-picks
       @if(!shown.field.hasPresets) { data-takes-text }
-      @if(shown.field.isMultiple) { data-multiple }
       data-options-url="@{Urls.withQuery(Urls.CustomField.options(), Api.Field.CustomField.FIELD_ID -> fieldId)}"
       }>
     @if(shown.buttons.nonEmpty) {
     <span id="@{id}-name" class="field-name">@dotAndName(shown)</span>
-    @buttons(shown, id)
     } else {
-    <label for="@id" class="field-name">@dotAndName(shown)</label>
-    @if(isCombobox) {
-    @combobox(shown, id, why.isDefined)
-    } else {
-    @if(shown.field.fieldType == CustomFieldType.Text) {
-    @text(shown, id, why.isDefined)
-    } else {
-    @typed(shown, id, why.isDefined)
+    <label id="@{id}-name" for="@id" class="field-name">@dotAndName(shown)</label>
     }
-    }
-    }
+    @shownValues(shown, id)
+    <div class="editor">
+        @if(shown.buttons.nonEmpty) {
+        @buttons(shown, id)
+        } else {
+        @if(isCombobox) {
+        @combobox(shown, id, why.isDefined)
+        } else {
+        @if(shown.field.fieldType == CustomFieldType.Text) {
+        @text(shown, id, why.isDefined)
+        } else {
+        @typed(shown, id, why.isDefined)
+        }
+        }
+        }
+    </div>
     <div id="@{id}-error" class="error" data-app-custom-field-part="refusal">@{why.getOrElse("")}</div>
 </form>
 }

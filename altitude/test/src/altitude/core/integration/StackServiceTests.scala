@@ -1,6 +1,5 @@
 package altitude.core.integration
 
-import altitude.test.IntegrationTestUtil
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -56,42 +55,31 @@ import altitude.core.models.Stack
     stackWith(c).toSet shouldBe ids(a, b, c, alone)
   }
 
-  test("A hidden asset's detail has the primary of its Stack, with the size of the picture in its Preview") {
+  test("An asset's detail has every live asset of its Stack, the primary first") {
 
     /**
      * Setup:
      *
-     * In Triage, an imported JPEG stored 640 × 724 and tagged with EXIF orientation 6 (a quarter turn clockwise), the primary of
-     * a Stack that hides two assets, and an asset in no Stack.
+     * In Triage, a Stack of a primary and three hidden assets, one of them in the Trash, and an asset in no Stack.
      *
      * Assertions:
      *
-     * The detail of a hidden asset has the primary at its upright size, 724 × 640. Once an Edit that turns the primary a quarter
-     * is rendered, it has the primary at the edited size, 640 × 724.
+     * The details of the primary and of a hidden asset have the same three assets, in the order of the Stack.
      *
      * Edge cases:
      *
-     * Until the Edit is rendered, the size stays the upright one, as the Preview does. The details of the primary, of the asset
-     * in no Stack and of a hidden asset in the Trash have no primary.
+     * The details of the asset in no Stack and of the hidden asset in the Trash have none.
      */
-    val primary = testContext.addAsset(
-      testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("images/exif/orientation-6.jpg")))
-    val List(hidden, recycled, alone) = insert(3, isTriaged = true)
-    stacked(primary, hidden, recycled)
+    val List(primary, a, b, recycled, alone) = insert(5, isTriaged = true)
+    stacked(primary, a, b, recycled)
     testApp.service.library.recycleAssets(ids(recycled))
-    def shownWith(asset: Asset): Option[(String, Int, Int)] =
-      testApp.service.asset
-        .detailOf(asset.persistedId)
-        .stackPrimary
-        .map(shown => (shown.asset.persistedId, shown.width, shown.height))
+    val live = stackWith(primary)
+    def shownWith(asset: Asset): Option[List[String]] =
+      testApp.service.asset.detailOf(asset.persistedId).stack.map(_.assets.map(_.persistedId))
 
-    shownWith(hidden) shouldBe Some((primary.persistedId, 724, 640))
-    List(primary, recycled, alone).flatMap(shownWith) shouldBe Nil
-
-    edit(primary, brighter.copy(rotate = 90))
-    shownWith(hidden) shouldBe Some((primary.persistedId, 724, 640))
-    testApp.service.editRender.render(primary.persistedId): Unit
-    shownWith(hidden) shouldBe Some((primary.persistedId, 640, 724))
+    (live.head, live.toSet) shouldBe (primary.persistedId, ids(primary, a, b))
+    List(primary, a).map(shownWith) shouldBe List.fill(2)(Some(live))
+    List(recycled, alone).flatMap(shownWith) shouldBe Nil
   }
 
   test("Assets that cannot be stacked are refused, and nothing changes") {

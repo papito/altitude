@@ -29,6 +29,7 @@ const STAGE_ID = "imageDetailStage"
 const CONTENT_ID = "detailPanelContent"
 const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
+const ALL_DETAILS = `[${Const.attributes.allDetails}]`
 
 export function createDetailPanel({ context, detailUrl, afterChange }) {
     const state = rememberedState()
@@ -43,6 +44,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     let mergedInto = null
     let hasStaleChip = false
     const layoutListeners = new Set()
+    const loadedListeners = new Set()
 
     const highlights = createFaceHighlights()
     const corrections = createFaceCorrections({
@@ -120,6 +122,8 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
                 target.closest(`[${Const.attributes.faceHighlightsToggle}]`)
             ) {
                 toggleHighlights()
+            } else if (target.closest(`[${Const.attributes.detailMember}]`)) {
+                showMember(target.closest(`[${Const.attributes.detailMember}]`))
             } else if (target.closest(`[${Const.attributes.faceRow}]`)) {
                 selectFace(
                     target
@@ -136,6 +140,17 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
                 )
             }
         })
+
+        // `toggle` does not bubble
+        document.addEventListener(
+            "toggle",
+            (event) => {
+                if (event.target.matches?.(ALL_DETAILS)) {
+                    remember({ allDetails: event.target.open })
+                }
+            },
+            true,
+        )
 
         syncToggleButtons()
     }
@@ -203,9 +218,34 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
 
         if (state.panelOpen) {
             dock.layOut()
+            centerShownMembers()
             loadIfWanted()
         }
         announceLayout()
+    }
+
+    function showMember(memberEl) {
+        const assetId = memberEl.getAttribute(Const.attributes.detailMember)
+        if (assetId !== subject?.assetId) {
+            document.body.dispatchEvent(
+                new CustomEvent(Const.events.showDetailMember, {
+                    detail: { assetId },
+                }),
+            )
+        }
+    }
+
+    function centerShownMembers() {
+        contentEl()
+            ?.querySelectorAll(`[${Const.attributes.detailMembers}]`)
+            .forEach((listEl) => {
+                const shownEl = listEl.querySelector("[aria-current]")
+                if (shownEl) {
+                    listEl.scrollLeft =
+                        shownEl.offsetLeft -
+                        (listEl.clientWidth - shownEl.offsetWidth) / 2
+                }
+            })
     }
 
     function toggleHighlights() {
@@ -281,6 +321,10 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             hostEl.innerHTML = response.data
             putTypedBack()
             htmx.process(hostEl)
+            hostEl.querySelector(ALL_DETAILS).open =
+                rememberedState().allDetails
+            centerShownMembers()
+            loadedListeners.forEach((listener) => listener())
             writeDimensions()
             paintRows()
             drawHighlights()
@@ -603,6 +647,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         return {
             panelOpen: saved.panelOpen === true,
             highlightsOn: saved.highlightsOn === true,
+            allDetails: saved.allDetails === true,
         }
     }
 
@@ -623,6 +668,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         dockSide: () => dock.side(),
         isOpen: () => state.panelOpen,
         onLayoutChange: (listener) => layoutListeners.add(listener),
+        onLoaded: (listener) => loadedListeners.add(listener),
         layOut: () => dock.layOut(),
     }
 }

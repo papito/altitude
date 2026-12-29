@@ -204,6 +204,8 @@ trait AssetDao extends BaseDao[Asset]:
 
   def getStack(primaryId: String): List[String]
 
+  def getStackMembers(primaryId: String): List[Asset]
+
   def countHiddenBy(primaryIds: Set[String]): Map[String, Int]
 
   def countOwnedBy(accountId: String): Int

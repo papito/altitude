@@ -21,7 +21,7 @@ import {
     editPanelButton,
     eventually,
     expect,
-    fieldInput,
+    fieldValue,
     fieldOption,
     folderCount,
     folderNameBox,
@@ -57,7 +57,7 @@ import {
     waitForPreviews,
 } from "../helpers.mjs"
 
-export const proseHash = "9ae7f39efc59"
+export const proseHash = "058bf298b630"
 
 export const maxBytes = 3_000_000
 
@@ -185,7 +185,7 @@ export async function play(stage) {
     await rest()
 
     const choose = async (field, preset) => {
-        await tap(fieldInput(page, field))
+        await tap(fieldValue(page, field))
         const option = fieldOption(page, field, preset)
         await option.waitFor()
         await rest()

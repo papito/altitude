@@ -12,13 +12,11 @@ const FIELD = `[${Const.attributes.customFieldId}]`
 const STALE = [404, 409]
 
 const SAVE_SETTLE_MS = 1000
-const SAVED_SHOWN_MS = 2000
 
 const MAX_QUOTED_LENGTH = 60
 
 export function createDetailFields({ reload, onSaved }) {
     const saves = new Set()
-    const savedTimers = new WeakMap()
     let isLeaving = false
 
     function start() {
@@ -29,7 +27,13 @@ export function createDetailFields({ reload, onSaved }) {
                 press(fieldEl, buttonEl)
             } else if (buttonEl?.hasAttribute(Const.attributes.chipRemove)) {
                 remove(fieldEl, buttonEl)
-            } else if (fieldEl && isPressToEdit(event, fieldEl)) {
+            } else if (
+                fieldEl &&
+                !isEditing(fieldEl) &&
+                event.target.closest(
+                    `[${Const.attributes.customFieldEdit}], label`,
+                )
+            ) {
                 startEditing(fieldEl)
             }
         })
@@ -42,7 +46,7 @@ export function createDetailFields({ reload, onSaved }) {
                 return
             }
             if (isLastPressByPointer()) {
-                // Text that shrinks under a press would move what is pressed
+                // A row that closes under a press would move what is pressed
                 document.addEventListener(
                     "pointerup",
                     () => setTimeout(() => leaveField(fieldEl)),
@@ -131,29 +135,18 @@ export function createDetailFields({ reload, onSaved }) {
         return fieldEl.querySelector("input, textarea")
     }
 
-    function isPressToEdit(event, fieldEl) {
-        const textEl = fieldEl.querySelector("textarea[readonly]")
-        if (!textEl || event.target.closest("label")) {
-            return Boolean(textEl)
-        }
-        const isSelecting =
-            textEl === document.activeElement &&
-            textEl.selectionStart !== textEl.selectionEnd
-        return Boolean(event.target.closest(".box")) && !isSelecting
+    function editButtonOf(fieldEl) {
+        return fieldEl.querySelector(`[${Const.attributes.customFieldEdit}]`)
     }
 
     function pressKey(event) {
         const fieldEl = fieldOf(event)
-        if (!fieldEl?.querySelector("textarea")) {
-            return
-        }
-        const { readOnly } = inputOf(fieldEl)
-        if (event.key === "Enter" && readOnly) {
-            event.preventDefault()
-            startEditing(fieldEl)
-        } else if (
+        if (
             event.key === "Escape" &&
-            !readOnly &&
+            fieldEl &&
+            isEditing(fieldEl) &&
+            // The combobox closes its own listbox
+            inputOf(fieldEl)?.getAttribute("aria-expanded") !== "true" &&
             !document.fullscreenElement
         ) {
             event.preventDefault()
@@ -162,25 +155,38 @@ export function createDetailFields({ reload, onSaved }) {
         }
     }
 
+    function isEditing(fieldEl) {
+        return fieldEl.hasAttribute(Const.attributes.customFieldOpen)
+    }
+
+    function setEditing(fieldEl, isOpened) {
+        fieldEl.toggleAttribute(Const.attributes.customFieldOpen, isOpened)
+    }
+
     function startEditing(fieldEl) {
-        const textEl = inputOf(fieldEl)
-        textEl.readOnly = false
-        textEl.focus({ preventScroll: true })
+        setEditing(fieldEl, true)
+        const inputEl = inputOf(fieldEl)
+        if (inputEl) {
+            inputEl.focus({ preventScroll: true })
+            inputEl.select()
+        } else {
+            focusBack(
+                fieldEl.querySelector(`[aria-pressed="true"]`) ??
+                    fieldEl.querySelector("[aria-pressed]"),
+                isLastPressByPointer(),
+                { preventScroll: true },
+            )
+        }
+        fieldEl.dispatchEvent(new CustomEvent("custom-field-open"))
     }
 
     function stopEditing(fieldEl) {
-        const textEl = fieldEl.querySelector("textarea:not([readonly])")
-        if (!textEl) {
-            return
-        }
-        textEl.readOnly = true
-        if (!fieldEl.contains(document.activeElement)) {
-            return
-        }
-        if (isLastPressByPointer()) {
-            document.activeElement.blur()
-        } else {
-            textEl.focus({ preventScroll: true })
+        const hadFocus = fieldEl.contains(document.activeElement)
+        setEditing(fieldEl, false)
+        if (hadFocus) {
+            focusBack(editButtonOf(fieldEl), isLastPressByPointer(), {
+                preventScroll: true,
+            })
         }
     }
 
@@ -189,35 +195,28 @@ export function createDetailFields({ reload, onSaved }) {
         if (isLeaving && isTyped(fieldEl)) {
             return
         }
-        if (fieldEl.isConnected && !fieldEl.contains(document.activeElement)) {
-            finishEditing(fieldEl)
+        if (!fieldEl.isConnected || fieldEl.contains(document.activeElement)) {
+            return
+        }
+        if (isTyped(fieldEl) && fieldEl.querySelector("textarea")) {
+            submit(fieldEl)
+        } else {
+            closeIfLeft(fieldEl)
         }
     }
 
-    function finishEditing(fieldEl) {
-        if (!fieldEl.querySelector("textarea:not([readonly])")) {
-            return
-        }
-        if (isTyped(fieldEl)) {
-            submit(fieldEl)
-        } else {
+    function closeIfLeft(fieldEl) {
+        if (
+            !fieldEl.contains(document.activeElement) &&
+            !isTyped(fieldEl) &&
+            savesOf(fieldEl).length === 0
+        ) {
             stopEditing(fieldEl)
         }
     }
 
-    function showSaved(fieldEl) {
-        const savedEl = fieldEl.querySelector(
-            `[${Const.attributes.customFieldSaved}]`,
-        )
-        if (!savedEl || isTyped(fieldEl)) {
-            return
-        }
-        savedEl.hidden = false
-        clearTimeout(savedTimers.get(savedEl))
-        savedTimers.set(
-            savedEl,
-            setTimeout(() => (savedEl.hidden = true), SAVED_SHOWN_MS),
-        )
+    function savesOf(fieldEl) {
+        return [...saves].filter((made) => shownElOf(made) === fieldEl)
     }
 
     function isTyped(fieldEl) {
@@ -295,7 +294,9 @@ export function createDetailFields({ reload, onSaved }) {
                 .closest(`[${Const.attributes.optionId}]`)
                 .getAttribute(Const.attributes.optionId),
         }
-        save(fieldEl, (config) => http.delete(url, { ...config, params }))
+        save(fieldEl, (config) => http.delete(url, { ...config, params }), {
+            staysOpen: true,
+        })
     }
 
     function putOf(fieldEl, value) {
@@ -315,10 +316,17 @@ export function createDetailFields({ reload, onSaved }) {
     }
 
     function submit(fieldEl) {
-        if (!isTyped(fieldEl) || !fieldEl.reportValidity()) {
+        if (!isTyped(fieldEl)) {
+            stopEditing(fieldEl)
+            return
+        }
+        if (!fieldEl.reportValidity()) {
             return
         }
         const text = inputOf(fieldEl).value
+        if (savesOf(fieldEl).at(-1)?.text === text) {
+            return
+        }
         const isBlank = !text.trim()
         showRefusal(fieldEl, "")
         if (partOf(fieldEl, "values")) {
@@ -327,16 +335,25 @@ export function createDetailFields({ reload, onSaved }) {
                 return
             }
         }
-        stopEditing(fieldEl)
-        save(fieldEl, isBlank ? clearOf(fieldEl) : putOf(fieldEl, text), text)
+        save(fieldEl, isBlank ? clearOf(fieldEl) : putOf(fieldEl, text), {
+            text,
+        })
     }
 
-    function save(fieldEl, request, text = null) {
+    function save(
+        fieldEl,
+        request,
+        {
+            text = null,
+            staysOpen = fieldEl.hasAttribute(Const.attributes.multiple),
+        } = {},
+    ) {
         const made = {
             assetId: assetIdOf(sectionEl()),
             fieldId: idOf(fieldEl),
             name: nameOf(fieldEl),
             text,
+            staysOpen,
             isDropped: false,
         }
         const earlier = [...saves].findLast(
@@ -345,7 +362,13 @@ export function createDetailFields({ reload, onSaved }) {
         )
         made.done = Promise.resolve(earlier?.done)
             .then(() => send(made, request))
-            .finally(() => saves.delete(made))
+            .finally(() => {
+                saves.delete(made)
+                const shownEl = shownElOf(made)
+                if (shownEl) {
+                    closeIfLeft(shownEl)
+                }
+            })
         saves.add(made)
     }
 
@@ -401,7 +424,7 @@ export function createDetailFields({ reload, onSaved }) {
         const inputEl = fieldEl && inputOf(fieldEl)
         const isBack = Boolean(inputEl) && inputEl.value === made.text
         if (isBack) {
-            inputEl.readOnly = false
+            setEditing(fieldEl, true)
         }
         return isBack
     }
@@ -438,8 +461,8 @@ export function createDetailFields({ reload, onSaved }) {
         if (isAtField) {
             showRefusal(shownEl, refusal)
         }
-        if (!refusal) {
-            showSaved(shownEl)
+        if (!refusal && !made.staysOpen && !isTyped(shownEl)) {
+            stopEditing(shownEl)
         }
         if (!refusal || isAtField) {
             sectionEl().querySelector(
@@ -452,7 +475,7 @@ export function createDetailFields({ reload, onSaved }) {
         const focusedEl = shownEl.contains(document.activeElement)
             ? document.activeElement
             : null
-        for (const name of ["values", "buttons", "link"]) {
+        for (const name of ["shown", "values", "buttons"]) {
             const newPartEl = partOf(newEl, name)
             if (newPartEl) {
                 partOf(shownEl, name).replaceChildren(...newPartEl.childNodes)
@@ -463,7 +486,9 @@ export function createDetailFields({ reload, onSaved }) {
                 Const.attributes.customFieldValue,
             )
             focusBack(
-                buttonOf(shownEl, value) ?? inputOf(shownEl),
+                isEditing(shownEl)
+                    ? (buttonOf(shownEl, value) ?? inputOf(shownEl))
+                    : editButtonOf(shownEl),
                 isLastPressByPointer(),
                 { preventScroll: true },
             )
@@ -479,7 +504,7 @@ export function createDetailFields({ reload, onSaved }) {
         const isAsSaved =
             !partOf(shownEl, "values") && inputEl.value === made?.text
         const isLeft =
-            inputEl.readOnly &&
+            !isEditing(shownEl) &&
             !textsOnTheirWay().some(
                 (save) => save !== made && save.fieldId === idOf(shownEl),
             )
@@ -570,14 +595,13 @@ export function createDetailFields({ reload, onSaved }) {
         const typed = typedEls().map((fieldEl) => [
             idOf(fieldEl),
             inputOf(fieldEl).value,
-            inputOf(fieldEl).readOnly,
         ])
 
         return () =>
-            typed.forEach(([fieldId, text, readOnly]) => {
+            typed.forEach(([fieldId, text]) => {
                 const fieldEl = fieldElOf(fieldId)
                 if (fieldEl && inputOf(fieldEl)) {
-                    inputOf(fieldEl).readOnly = readOnly
+                    setEditing(fieldEl, true)
                     type(fieldEl, text)
                 }
             })

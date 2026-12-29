@@ -32,6 +32,8 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
     let hasChanged = false
 
     function start() {
+        detailPanel.onLoaded(syncToggle)
+
         Alpine.effect(() => {
             if (!isOpen()) {
                 // Called directly, Alpine would track all that `flush` reads
@@ -49,11 +51,6 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
             if (target.closest(`[${Const.attributes.stackMembersToggle}]`)) {
                 toggleMembers()
             }
-            if (target.closest(`[${Const.attributes.stackPrimary}]`)) {
-                document.body.dispatchEvent(
-                    new CustomEvent(Const.events.showStackPrimary),
-                )
-            }
             const actionEl = target.closest(`[${Const.attributes.stackAction}]`)
             if (actionEl) {
                 change(actionEl.getAttribute(Const.attributes.stackAction))
@@ -67,7 +64,6 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
 
     function show({ assetId, stack }) {
         shown = { assetId, stack }
-        syncToggle()
     }
 
     function toggleMembers() {
@@ -79,16 +75,9 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
     }
 
     function syncToggle() {
-        const membersEl = document.querySelector(
-            `[${Const.attributes.stackMembers}]`,
-        )
-        membersEl.hidden = !shown.stack
-        membersEl.querySelector(".label").textContent = showsMembers
-            ? "Collapse stacks"
-            : "Expand stacks"
-        membersEl.querySelector(".help").textContent = showsMembers
-            ? "Previous/Next steps through every asset in a stack"
-            : "Previous/Next shows only the primary of each stack"
+        document
+            .querySelector(`[${Const.attributes.stackMembersToggle}]`)
+            ?.setAttribute("aria-checked", String(showsMembers))
     }
 
     async function change(action) {

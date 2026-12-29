@@ -59,16 +59,18 @@ original.
 
 ## Detail panel
 
-The asset's People, Fields and Details. `js/search-results/detail-panel.js` owns the panel, the selected Face and what a
-correction's answer changes on screen. `face-corrections.js` owns every correction's request.
+The asset's Stack and Curation set, People, Fields and Details. `js/search-results/detail-panel.js` owns the panel, the
+selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every correction's request.
 
 - The sections load only while the panel is open or the Face highlights, which read the People rows, are on
   (`wantsFragment`).
 - `Const.localStore.assetDetailView` is shared with the Edit panel and the Stack toggle: write only your own fields
   (`writeStoredFields`). An asset's URL overrides whether the panel is open for that open alone. Only a toggle is
   remembered.
-- A link in the Details opens a new tab, so that Asset detail stays open. A plain click on the Curation row instead
+- A link in the Details opens a new tab, so that Asset detail stays open. A plain click on Open in Curation instead
   opens Curation in its place.
+- A control that a script sets from remembered state, as the stepping switch, is new with every fragment: set it in an
+  `onLoaded` listener.
 
 ### Face corrections
 
@@ -93,11 +95,12 @@ The server's rules and refusals are **Corrections** (`docs/faces.md`).
 a change of values reaches**, `docs/organizing.md`). The saves of one field take turns, and its input stays typable
 meanwhile.
 
+- A field is a row with its value until pressed (`startEditing`). It closes once its value is saved or it is left with
+  nothing typed. A field of several values, and any that lost a value, stays open while it has the focus.
 - A field with chips has an empty input. Any other input holds the value, and saving it empty clears the field. So a
   `value` that differs from `defaultValue` is typed and not saved.
-- A Text field is a read-only `<textarea>` until pressed. It saves as it loses focus, unless what takes the focus leaves
-  the asset or closes the panel: the warning asks then. It turns read-only before the answer, and a refusal or failure
-  reopens it with the text.
+- A Text field saves as it loses focus, unless what takes the focus leaves the asset or closes the panel: the warning
+  asks then. Any other field with typed text stays open.
 - **An answer never replaces an input**, which may be in use. The answer is the whole section, and only the saved
   field's parts are taken (`data-app-custom-field-part`). Something new that an answer can change is such a part, there
   even while empty, and is named in `replaceParts`.

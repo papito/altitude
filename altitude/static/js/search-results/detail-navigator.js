@@ -207,21 +207,17 @@ export function createSearchDetailCoordinator({
         return step({ direction: "previousElementSibling" })
     }
 
-    async function showStackPrimary() {
+    async function showMember(assetId) {
         const byPointer = isLastPressByPointer()
         if (!(await mayLeave())) {
             return
         }
 
-        const { stack } = detailStack.shown()
-        if (!stack) {
-            return
-        }
         focusBack(
             document.querySelector(`[${Const.attributes.detailPanelToggle}]`),
             byPointer,
         )
-        loadAssetDetail(stack.primaryId, currentCellEl())
+        loadAssetDetail(assetId, cellsOf(assetId)[0] ?? currentCellEl())
     }
 
     function isCurrentImageRequest({ token, openId }) {
@@ -503,7 +499,7 @@ export function createSearchDetailCoordinator({
         currentCellEl,
         handleShowNext,
         handleShowPrevious,
-        showStackPrimary,
+        showMember,
         showMedia,
         showMediaAgain,
         loadAssetDetail,
