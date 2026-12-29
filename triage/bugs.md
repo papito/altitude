@@ -299,3 +299,11 @@ Source: When running the full test suite on PR #152
 "Swapping mounted volumes with the same file names preserves the original assets" (`ExternalFolderDoubtTests.scala`) failed once on macOS CI, in the PostgreSQL suite: `hdiutil: couldn't eject "disk9" - Resource busy`, exit code 16. The test's `run` cancels the test when a disk command hangs, but fails it when the command answers that the disk is busy. Trying the eject again, or cancelling the test for that answer too, would fix it.
 
 Source: When checking CI on PR #168
+
+## The PR body hook rejects a valid body file followed by ";"
+
+`MINOR` · fix `TRIVIAL` · developer tooling · 2026-12-28 20:38 EST
+
+`.claude/hooks/check-pr-body.mjs` reads the path after `--body-file` up to the next space or quote. In `gh pr create --body-file /tmp/body.md; echo done`, it takes the `;` as part of the file name, doesn't find the file, and refuses the command. Leaving `;`, `&` and `|` out of an unquoted path would fix it.
+
+Source: When working on "Curate Selection should be in Browse"

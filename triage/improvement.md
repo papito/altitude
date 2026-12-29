@@ -468,3 +468,19 @@ Source: When investigating "Detailed audit log"
 The same change made through a Batch op offers Undo. The Detail panel's changes (`CustomFieldValueService.addToOne`, `removeFromOne`, `clearOne`) don't.
 
 Source: When investigating "Detailed audit log"
+
+## Curation opened on picked assets says "No sequences left"
+
+`MINOR` · fix `LOW` · user-facing text · 2026-12-28 20:38 EST
+
+When Curation opens on selected assets, its header shows "No sequences left", though the user never asked for Sequences. Triage already did this, and Browse will too once PR #173 is merged.
+
+Source: When working on "Curate Selection should be in Browse"
+
+## docs/guide.draft.md says Curate Selected is only in Triage
+
+`MINOR` · fix `TRIVIAL` · documentation drift · 2026-12-28 20:38 EST
+
+PR #173 adds Curate Selected to Browse. The draft guide still names Triage only. Agents are not allowed to read that file, so the line needs a change by hand.
+
+Source: When working on "Curate Selection should be in Browse"
