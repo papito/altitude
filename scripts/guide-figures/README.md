@@ -13,7 +13,7 @@ make guide-figures FRESH=1              # on a Library seeded anew
 ```
 
 It needs Node, Git and a Java that the native jar runs on. The first run downloads the sample photos, Playwright's
-Chromium and, where no other Altitude on the machine has them, the model files (about 1.6 GB). A server that you have
+Chromium and, where no other Altitude on the machine has them, the model files (around 2GB). A server that you have
 running is not touched. Builds in one checkout share `out/guide-figures/` and break each other, so run one at a time.
 
 Then open `out/guide-figures/review/preview.html` and watch each figure once. Beside it are pictures of each figure at
