@@ -897,18 +897,18 @@ import altitude.core.models.Storage
     lastActiveRepoIdOf(user) shouldBe Some(b.persistedId)
   }
 
-  test("Every page links the look's stylesheet after the bundle, and a look with no light scheme offers no theme switch") {
+  test("Every page links the look's stylesheet after the bundle and offers the theme switch") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository, on a server with the default look and then with Darkroom, a look that has no light scheme.
+     * A logged-in user's repository, on a server with the default look and then with Darkroom.
      *
      * Assertions:
      *
-     * With the default look the main page and the login page link no look stylesheet, run the script that shows the remembered
-     * theme, and the nav has the theme switch. With Darkroom both pages link its stylesheet after the bundle, neither runs that
-     * script, and the nav has no theme switch.
+     * With the default look the main page and the login page link no look stylesheet. With Darkroom both link its stylesheet
+     * after the bundle. With either look both pages run the script that shows the remembered theme, and the nav has the theme
+     * switch.
      *
      * Edge cases:
      *
@@ -937,9 +937,9 @@ import altitude.core.models.Storage
           Seq(mainPage(), loginPage()).foreach {
             page =>
               page.indexOf(link) should be > page.indexOf(Assets.appCss)
-              (page should not).include(themeBoot)
+              page should include(themeBoot)
           }
-          (mainPage() should not).include(themeSwitch)
+          mainPage() should include(themeSwitch)
         } finally App.look = Look.Default
 
         Look.values.flatMap(_.stylesheet).toSeq should have size (Look.values.length - 1)

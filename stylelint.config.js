@@ -66,10 +66,10 @@ export default {
                     },
                 ],
                 "selector-disallowed-list": [
-                    ["/^(?!:root$)/"],
+                    ['/^(?!:root:not\\(\\[data-theme="light"\\]\\)$)/'],
                     {
                         message:
-                            "A look is one :root block of tokens (docs/ui/themes.md)",
+                            'A look is one :root:not([data-theme="light"]) block of tokens, as every look shares one light theme (docs/ui/themes.md)',
                     },
                 ],
             },

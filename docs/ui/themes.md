@@ -6,11 +6,11 @@ Only what the code, its comments and Stylelint do not show. The CSS rules are in
 ## Do
 
 - `scripts/checks/contrast.test.mjs` checks only the pairs it lists. Measure any other text and surface yourself: at
-  least 4.5:1, in both themes and every look.
+  least 4.5:1, in the light theme and in every look's dark one.
 - Measure the TODO badges again (`css/includes/search_results.css`) after a change to `--theme-secondary`,
   `--theme-neutral-2` or `--cell-background` too: the comments in `core.css` name only the other colors.
-- In a look, write each color as a `light-dark()` pair of hex values, even if both are the same. The contrast check
-  skips a plain value and measures the default look's instead.
+- A look changes the dark theme only: every look shares the light theme of `core.css`. Write its colors as plain hex
+  values: the contrast check skips any other value and measures the default look's instead.
 - Keep `js/theme-boot.js` in step with `applyTheme` (`js/common/theme.js`), and its `data-key` in
   `includes/header_common` with `Const.localStore.theme`.
 - Declare `color-scheme: dark` on an element over a pane that is dark in either theme.

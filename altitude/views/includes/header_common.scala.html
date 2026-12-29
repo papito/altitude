@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
 @* Not deferred: the page would first paint without the remembered theme *@
-@if(themed && App.look.hasLightScheme) {
+@if(themed) {
 <script src="/static/js/theme-boot.js" data-key="theme"></script>
 }
 <link rel="stylesheet" href="@altitude.core.Assets.appCss">

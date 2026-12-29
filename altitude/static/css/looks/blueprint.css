@@ -1,14 +1,14 @@
-:root {
-    --theme-primary: light-dark(#ffd84a, #ffd84a);
-    --theme-primary-text: light-dark(#ffe58a, #ffe58a);
-    --theme-on-primary: light-dark(#1f1800, #1f1800);
-    --theme-secondary: light-dark(#1a3f93, #1a3f93);
-    --theme-accent: light-dark(#ffd84a, #ffd84a);
-    --theme-on-accent: light-dark(#1f1800, #1f1800);
-    --theme-neutral-1: light-dark(#fff, #fff);
-    --theme-neutral-2: light-dark(#0b2a6f, #0b2a6f);
-    --theme-neutral-3: light-dark(#bccff6, #bccff6);
-    --theme-neutral-4: light-dark(#f4f8ff, #f4f8ff);
+:root:not([data-theme="light"]) {
+    --theme-primary: #ffd84a;
+    --theme-primary-text: #ffe58a;
+    --theme-on-primary: #1f1800;
+    --theme-secondary: #1a3f93;
+    --theme-accent: #ffd84a;
+    --theme-on-accent: #1f1800;
+    --theme-neutral-1: #fff;
+    --theme-neutral-2: #0b2a6f;
+    --theme-neutral-3: #bccff6;
+    --theme-neutral-4: #f4f8ff;
 
     --radius: 0rem;
     --radius-small: 0rem;
