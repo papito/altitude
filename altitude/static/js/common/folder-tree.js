@@ -2,7 +2,7 @@ import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { Folder } from "../models/folder.js"
 import { closeOpenContextMenu } from "../alpine/components/context-menu.js"
-import { http } from "../http/client.js"
+import { allowHttpStatuses, http } from "../http/client.js"
 import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import {
     buildContextMenuCtrl,
@@ -10,7 +10,7 @@ import {
 } from "./context-menu-markup.js"
 import { createExternalFollower } from "./external-follower.js"
 import { isPaused, isScanning, markExternalRow } from "./external-row.js"
-import { keepFocusWithin } from "./focus.js"
+import { focusBack, isLastPressByPointer, keepFocusWithin } from "./focus.js"
 import { ModalHost } from "./modal.js"
 import { reportHttpFailure } from "./request-failure.js"
 import { isUnauthorized } from "./session.js"
@@ -503,14 +503,7 @@ function _buildMenuCtrl(folder, repoId, folderName) {
     const folderActions = folder.externalFolderId
         ? _externalFolderActions(folder, repoId)
         : [
-              ..._folderActions(folder).map(
-                  ({ label, dialog, vals, isDisabled }) => ({
-                      label,
-                      url: `/htmx/folder/r/${repoId}/dialogs/${dialog}`,
-                      vals,
-                      isDisabled,
-                  }),
-              ),
+              ..._folderActions(folder, repoId),
               ..._libraryHistoryAction(folder, repoId),
           ]
     const separator = folderActions.length > 0 ? [{ separator: true }] : []
@@ -539,7 +532,10 @@ function _requestExport(folderId) {
     })
 }
 
-function _folderActions(folder) {
+const _dialogUrl = (repoId, dialog) =>
+    `/htmx/folder/r/${repoId}/dialogs/${dialog}`
+
+function _folderActions(folder, repoId) {
     if (!context.holds(Const.permission.organize)) {
         return []
     }
@@ -547,7 +543,7 @@ function _folderActions(folder) {
     const actions = [
         {
             label: "Add folder",
-            dialog: "add-folder",
+            url: _dialogUrl(repoId, "add-folder"),
             vals: { parentId: folder.id, ...context.viewVals() },
         },
     ]
@@ -555,13 +551,13 @@ function _folderActions(folder) {
     if (!folder.isRoot) {
         actions.push({
             label: "Rename",
-            dialog: "rename-folder",
+            url: _dialogUrl(repoId, "rename-folder"),
             vals: { id: folder.id },
         })
         actions.push({
             label: "Delete",
-            dialog: "delete-folder",
-            vals: { id: folder.id },
+            run: ({ currentTarget }) =>
+                _deleteFolder(folder, repoId, currentTarget),
             isDisabled: () =>
                 !context.holds(Const.permission.recycle) &&
                 !_isEmpty(folder.id),
@@ -569,6 +565,48 @@ function _folderActions(folder) {
     }
 
     return actions
+}
+
+async function _deleteFolder(folder, repoId, actionEl) {
+    if (_isEmpty(folder.id) && (await _deleteIfEmpty(folder, repoId))) return
+
+    actionEl.dataset.appDialogAnchor = `folderMenuCtrl-${folder.id}`
+    htmx.ajax("GET", _dialogUrl(repoId, "delete-folder"), {
+        source: actionEl,
+        target: "#popoverContent",
+        swap: "innerHTML",
+        values: { id: folder.id },
+    })
+}
+
+async function _deleteIfEmpty({ id, parentId }, repoId) {
+    closeOpenContextMenu({ reason: "option picked", returnFocus: true })
+    try {
+        const { status, headers } = await http.delete(
+            `/htmx/folder/r/${repoId}`,
+            {
+                params: { id, onlyEmpty: true },
+                validateStatus: allowHttpStatuses(409),
+            },
+        )
+        if (status === 409) return false
+
+        if (document.activeElement?.id === `folderMenuCtrl-${id}`) {
+            focusBack(
+                document.getElementById(`folderMenuCtrl-${parentId}`),
+                isLastPressByPointer(),
+            )
+        }
+        const detail = headers[Const.http.successDetailHeader.toLowerCase()]
+        document.body.dispatchEvent(
+            new CustomEvent(Const.events.folderDeleted, {
+                detail: { id, ...JSON.parse(detail) },
+            }),
+        )
+    } catch (error) {
+        reportHttpFailure(error)
+    }
+    return true
 }
 
 function _libraryHistoryAction(folder, repoId) {

@@ -7,6 +7,7 @@ import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.DuplicateException
+import altitude.core.IllegalOperationException
 import altitude.core.Urls
 import altitude.core.models.Folder
 import altitude.core.models.Permission
@@ -133,9 +134,11 @@ class FolderActionController extends BaseController:
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(Urls.Folder.delete.path)
-  def htmxDeleteFolder(repoId: String, id: String)(using request: Request): Response[String] =
+  def htmxDeleteFolder(repoId: String, id: String, onlyEmpty: Boolean = false)(using request: Request): Response[String] =
     answering {
-      dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.library.deleteFolderById(id)))
+      if onlyEmpty && App.altitude.service.watchFolder.targeting(id).nonEmpty then
+        throw IllegalOperationException("A Watch folder imports into the folder")
+      dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.library.deleteFolderById(id, onlyEmpty)))
     }
 
   initialize()

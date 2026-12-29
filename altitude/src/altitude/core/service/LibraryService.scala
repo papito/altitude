@@ -30,7 +30,7 @@ class LibraryService(
     assetService: AssetService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  def deleteFolderById(id: String): LibraryChange.DeleteFolder =
+  def deleteFolderById(id: String, onlyEmpty: Boolean = false): LibraryChange.DeleteFolder =
     if folderService.isRootFolder(id) then throw IllegalOperationException("Cannot delete the root folder")
 
     txManager.withTransaction {
@@ -43,7 +43,10 @@ class LibraryService(
 
       folderService.updateByQuery(Query.withIds(folderIds), Map(FieldConst.Folder.IS_RECYCLED -> true))
 
-      val recycle = recycleAssets(assetService.getIdsInFolders(folderIds)).change
+      val assetIds = assetService.getIdsInFolders(folderIds)
+      if onlyEmpty && assetService.getAssetsToRecycle(assetIds).nonEmpty then
+        throw IllegalOperationException("The folder has assets")
+      val recycle = recycleAssets(assetIds).change
       LibraryChange.DeleteFolder(folders.filterNot(_.isRecycled).map(_.persistedId).toSet, recycle)
     }
 
