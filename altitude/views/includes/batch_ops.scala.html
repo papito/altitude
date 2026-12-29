@@ -20,7 +20,6 @@
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
             @if(places || editsFields || stacks) {
-            <div class="actions-menu"@if(!places && !editsFields) { x-show="$store.selectedAssets.canStack || $store.selectedAssets.canUnstack"}>
             @includes.html.menu_ctrl(s"actionsMenuBtn-$copy", s"actionsMenu-$copy", title = "Actions", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-bolt" aria-hidden="true"></i><span class="label">Actions</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
                 @if(organizes && has(Feature.Folders)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)"><i class="fas fa-fw fa-folder" aria-hidden="true"></i>Move to folder</button>
@@ -35,11 +34,10 @@
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchEditFieldsRequested)"><i class="fas fa-fw fa-tags" aria-hidden="true"></i>Edit fields</button>
                 }
                 @if(stacks) {
-                <button type="button" x-show="$store.selectedAssets.canStack" @@click="handleActionClick($event); $dispatch(window.Const.events.batchStackRequested)"><i class="fas fa-fw fa-layer-group" aria-hidden="true"></i>Stack together</button>
+                <button type="button" :disabled="!$store.selectedAssets.canStack" @@click="handleActionClick($event); $dispatch(window.Const.events.batchStackRequested)"><i class="fas fa-fw fa-layer-group" aria-hidden="true"></i>Stack together</button>
                 <button type="button" x-show="$store.selectedAssets.canUnstack" @@click="handleActionClick($event); $dispatch(window.Const.events.batchUnstackRequested)"><i class="fas fa-fw fa-object-ungroup" aria-hidden="true"></i>Unstack</button>
                 }
             }
-            </div>
             }
             @includes.html.menu_ctrl(s"toolsMenuBtn-$copy", s"toolsMenu-$copy", title = "Tools", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-tools" aria-hidden="true"></i><span class="label">Tools</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
                 @if(RequestContext.holds(Permission.EditMetadata)) {
