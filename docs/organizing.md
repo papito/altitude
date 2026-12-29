@@ -77,7 +77,7 @@ Albums and Locations share `MembershipService` and `MembershipDao`.
 - its API value in `Const.search.subsets` (`static/js/constants.js`)
 - if a Feature gates it, the case's `feature` and an entry in `FEATURE_PARAMS` (`js/stores/search-params.js`)
 - the `asset` columns its filter reads, in the index `asset_triage_date_taken` on both engines: the summary counts from
-  that index alone (a `SkipCi` plan test in `SearchServiceTests`)
+  that index alone
 - its badge's color (**TODO row**, `docs/ui/results.md`) and its name in the glossary.
 
 **Empty results.** `SearchResultsController.foundWithTriaged` runs where narrowed Triage results, or Browse results that
@@ -120,7 +120,7 @@ reports no adoption.
 - `ensurePath` and `addExternal` use neither. Add the rule there too if it holds for them.
 
 **The success detail.** The add of a Location or Category answers `adopted` and `name` as stored, a Location also
-`categoryId`. An add of folders answers `adoptedNames`, and so does a move's `newFolder`.
+`categoryId`, and so does Set location. An add of folders answers `adoptedNames`, and so does a move's `newFolder`.
 
 **Who lists them.** Triaged folders and Locations are listed or offered only in Triage, and in Browse while "Show
 triaged items" is on.
@@ -183,8 +183,8 @@ A row of `location` is a Location or a Category. Memberships: **Albums**.
 - `viewport` clips what is drawn and is no filter: a Location in it counts all its matching members, wherever they are.
   `bbox` is the Map area of a Crowded pin's panel. The map's routes ignore it, so the map keeps the whole search.
 
-**Place names.** Only `GeocoderService` calls the geocoder, never the browser. Queries go to a third party, so
-`map.geocoder.enabled` stays off by default. Log a failure by the geocoder's host alone: its URL may hold a key.
+**Place names.** Only `GeocoderService` calls the geocoder, never the browser. Log a failure by the geocoder's host alone:
+its URL may hold a key.
 
 ## Custom fields
 

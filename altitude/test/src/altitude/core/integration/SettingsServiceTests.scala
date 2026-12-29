@@ -105,7 +105,7 @@ import altitude.core.models.SettingType
     library.searchDescribeWeakerMatchRatio shouldBe 0.75
     server.mapTileUrl shouldBe "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     server.mapTileAttribution shouldBe "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
-    server.mapGeocoderEnabled shouldBe false
+    server.mapGeocoderEnabled shouldBe true
     server.mapGeocoderUrl shouldBe "https://nominatim.openstreetmap.org/search"
     server.dbPostgresReadStatementTimeout shouldBe 30
     server.pipelineShutdownTimeout shouldBe 30
@@ -404,19 +404,19 @@ import altitude.core.models.SettingType
     testApp.settings.save(
       Map(
         Settings.FACE_DETECTION_MIN_FACE_SIZE -> "60",
-        Settings.MAP_GEOCODER_ENABLED -> "true",
+        Settings.MAP_GEOCODER_ENABLED -> "false",
         Settings.MAP_TILE_ATTRIBUTION -> ""))
 
     val (library, server) = (testApp.settings.library, testApp.settings.server)
     library.faceDetectionMinFaceSize shouldBe 60
-    server.mapGeocoderEnabled shouldBe true
+    server.mapGeocoderEnabled shouldBe false
     server.mapTileAttribution shouldBe ""
     // Not submitted, so unchanged
     library.faceDetectionBoundingBoxSize shouldBe 1280
 
     val stored = storedValues
     stored(Settings.FACE_DETECTION_MIN_FACE_SIZE) shouldBe "60"
-    stored(Settings.MAP_GEOCODER_ENABLED) shouldBe "true"
+    stored(Settings.MAP_GEOCODER_ENABLED) shouldBe "false"
     stored(Settings.MAP_TILE_ATTRIBUTION) shouldBe ""
     stored(Settings.FACE_DETECTION_BOUNDING_BOX_SIZE) shouldBe "1280"
 
@@ -1292,7 +1292,7 @@ import altitude.core.models.SettingType
     /**
      * Setup:
      *
-     * A stub of a Nominatim-compatible endpoint on localhost that answers one place; the geocoder is seeded off.
+     * A stub of a Nominatim-compatible endpoint on localhost that answers one place, and the geocoder turned off.
      *
      * Assertions:
      *
@@ -1304,6 +1304,7 @@ import altitude.core.models.SettingType
     stub.start()
 
     try {
+      testApp.settings.save(Map(Settings.MAP_GEOCODER_ENABLED -> "false"))
       intercept[IllegalOperationException] {
         testApp.service.geocoder.search("Paris")
       }

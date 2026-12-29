@@ -118,7 +118,7 @@ The server's rules are **An add in Triage or in Browse**, **Adoption** and **Who
 page's half:
 
 - Send `context.viewVals()` from every control whose dialog can add a folder, a Location or a Category, the Move to folder
-  dialog of picked assets too.
+  and Set location dialogs of picked assets too.
 - Send `context.triagedVals()` from every control whose dialog lists them. "Show triaged items" flips after a control is
   built, so pass it as `liveVals: () => context.triagedVals()`, never in `vals`.
 - The listener of an add's event says an adoption in the snackbar, and of a Location that it kept its own pin and

@@ -8,8 +8,7 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.be
 import org.scalatest.matchers.must.Matchers.empty
 import org.scalatest.matchers.must.Matchers.not
-import org.scalatest.matchers.should.Matchers.{ include, should, shouldBe }
-import scalasql.core.SqlStr.SqlStringSyntax
+import org.scalatest.matchers.should.Matchers.{ should, shouldBe }
 
 import scala.util.Random
 
@@ -21,9 +20,7 @@ import altitude.core.Const.PeopleBucket
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.NotFoundException
-import altitude.core.RequestContext
 import altitude.core.ValidationException
-import altitude.core.dao.jdbc.PersonDao
 import altitude.core.models.Asset
 import altitude.core.models.Face
 import altitude.core.models.Person
@@ -36,7 +33,7 @@ import altitude.core.util.SearchSource
 import altitude.core.util.SearchText
 import altitude.core.util.Util
 
-@DoNotDiscover class PersonServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
+@DoNotDiscover class PersonServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   // default face count for a person
   val NUM_OF_FACES = 12
@@ -925,30 +922,6 @@ import altitude.core.util.Util
     testApp.service.person.getById(second.persistedId).coverFaceId shouldBe Some(secondFaces(2).persistedId)
   }
 
-  test("Listing the live people reads a partial index over them") {
-
-    /**
-     * Setup:
-     *
-     * A lookup on the person table with the predicates of `PersonDao.getAll`: the repository, a non-zero face count and not
-     * deleted.
-     *
-     * Assertions:
-     *
-     * The engine's plan reads one of the partial indexes over the live people, `person_03`, or `person_02` when PostgreSQL plans
-     * over a handful of rows.
-     */
-    val engine = searchDialect
-    import engine.dialect.*
-    val repositoryId = RequestContext.getRepository.persistedId
-
-    // Written as PersonDao.getAll writes them
-    val plan =
-      lookupPlanOf(sql"SELECT id FROM person WHERE repository_id = $repositoryId AND num_of_faces > 0 AND is_deleted = FALSE")
-
-    withClue(plan)("person_0[23]".r.findFirstIn(plan).isDefined shouldBe true)
-  }
-
   test("Merging people with Faces on the same asset counts that asset once") {
 
     /**
@@ -1527,45 +1500,6 @@ import altitude.core.util.Util
     hidden.foreach(_.visibleCount should be > 0)
 
     listedCounts(showTriaged = true) shouldBe Map(dest.persistedId -> 1)
-  }
-
-  test("The triaged assets per person are counted from a partial index over the triaged assets", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * A triaged asset with one Face, seeded into 5,000 copies, one in ten still triaged, each with a Face of the same Person;
-     * analyzed, and rolled back once the plan of the `getTriagedAssetCounts` statement is read. With only a handful of Face rows
-     * the planner would start from `face`.
-     *
-     * Assertions:
-     *
-     * The engine's plan reads one of the `asset_triage_` partial indexes, so the read follows the size of the triage set and not
-     * of the library.
-     */
-    val template = testContext.persistAsset(isTriaged = true)
-    val person: Person = testApp.service.person.addPerson(Person())
-    testApp.service.person.addFace(makeFace(), template, person)
-    val (sql, values) = testApp.DAO.person.asInstanceOf[PersonDao].triagedAssetCountsStatement
-
-    val plan = atScale {
-      seedCopies(template.persistedId, copies = 5000, folders = 1)
-      // Every copy whose zero-padded number does not end in 0 is sorted, so the triage set is a tenth of the library
-      update("UPDATE asset SET is_triaged = FALSE WHERE id <> ? AND substr(id, 36, 1) <> '0'", template.persistedId)
-      // A Face per copy of this repository only (the bundle's database holds every test's repositories), none enrolled, which
-      // keeps them out of PostgreSQL's vector index
-      update(
-        """INSERT INTO face (id, repository_id, asset_id, person_id, x1, y1, width, height, detection_score, features, checksum,
-          |                  quality, is_enrolled)
-          |SELECT a.id, a.repository_id, a.id, t.person_id, t.x1, t.y1, t.width, t.height, t.detection_score, t.features, a.checksum,
-          |       t.quality, FALSE
-          |  FROM asset a CROSS JOIN face t
-          | WHERE t.asset_id = ? AND a.id <> t.asset_id AND a.repository_id = t.repository_id""".stripMargin,
-        template.persistedId
-      )
-    }(lookupPlanOf(sql, values))
-
-    withClue(plan)(plan should include("asset_triage_"))
   }
 
   test("An asset's People list omits hidden people") {

@@ -370,24 +370,23 @@ const choices = [
         event: events.batchMoveToFolderRequested,
         op: "move",
         picked: "/htmx/folder/r/library/dialogs/move-to-folder",
-        listsTriaged: true,
-        saysView: true,
+        carriesView: true,
     },
     {
         event: events.batchAddToAlbumRequested,
         op: "addToAlbum",
         picked: "/htmx/album/r/library/dialogs/add-to-album",
-        listsTriaged: false,
+        carriesView: false,
     },
     {
         event: events.batchSetLocationRequested,
         op: "setLocation",
         picked: "/htmx/location/r/library/dialogs/set-location",
-        listsTriaged: true,
+        carriesView: true,
     },
 ]
 
-for (const { event, op, picked, listsTriaged, saysView = false } of choices) {
+for (const { event, op, picked, carriesView } of choices) {
     test(`${event} opens a dialog for picked assets or, after Select all, for search matches minus Exclusions and with no preset target`, () => {
         for (const ids of [["A"], ["A", "B"]]) {
             asked = []
@@ -415,15 +414,15 @@ for (const { event, op, picked, listsTriaged, saysView = false } of choices) {
         assert.deepEqual(done, [])
     })
 
-    test(`${event} on picked assets ${listsTriaged ? "includes triaged rows when visible" : "omits triaged rows"} and ${saysView ? "includes" : "omits"} the view`, () => {
+    test(`${event} on picked assets ${carriesView ? "includes the view, and triaged rows when visible" : "omits the view and triaged rows"}`, () => {
         const valuesAsked = () => {
             asked = []
             app.dispatch(event)
             return asked[0].values
         }
         const currentView = Alpine.store(Const.state.currentView)
-        const triaged = listsTriaged ? { triaged: "true" } : {}
-        const browse = saysView ? { view: "repository" } : {}
+        const triaged = carriesView ? { triaged: "true" } : {}
+        const browse = carriesView ? { view: "repository" } : {}
         pick("A")
         assert.deepEqual(valuesAsked(), browse)
 
@@ -436,7 +435,7 @@ for (const { event, op, picked, listsTriaged, saysView = false } of choices) {
         currentView.view = "triage"
         currentView.isTriageView = () => true
         assert.deepEqual(valuesAsked(), {
-            ...(saysView ? { view: "triage" } : {}),
+            ...(carriesView ? { view: "triage" } : {}),
             ...triaged,
         })
     })
@@ -528,11 +527,16 @@ const unconfirmed = [
     {
         event: events.assetSetToLocation,
         detail: { locationId: "porto" },
-        asks: { op: "setLocation", targetId: "porto", triaged: "true" },
+        asks: {
+            op: "setLocation",
+            targetId: "porto",
+            view: "repository",
+            triaged: "true",
+        },
     },
     {
         event: events.batchSetLocationRequested,
-        asks: { op: "setLocation", triaged: "true" },
+        asks: { op: "setLocation", view: "repository", triaged: "true" },
     },
     {
         event: events.batchAssetsRemovedFromLocation,

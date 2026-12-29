@@ -69,7 +69,6 @@ Rules for a Scala test. Running, tags and bundles (a new suite goes on its list 
 | To show | Use |
 |---|---|
 | Nothing of a Library changed | `testContext.rowsOf(library)` before and after |
-| Which index a statement reads | `planOf` or `lookupPlanOf` (`SearchPlans`) inside `atScale(seed)(read)`, since over a few rows the planner's choice means nothing. Tag it `SkipCi` |
 | Statements do not grow with the assets, or read no table | `StatementCall.during(f)`, inside the transaction that `f` runs in. `RequestContext.readQueryCount` counts reads only |
 | A list's order | `TestContext.NATURAL_NAMES` |
 

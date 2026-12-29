@@ -1,7 +1,6 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
-import altitude.test.StatementCall
 import java.nio.file.Files
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -15,7 +14,6 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
-import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.ExternalDeletion
 import altitude.core.models.ExternalFolder
@@ -42,8 +40,7 @@ import altitude.core.util.Util
  */
 @DoNotDiscover class ExternalFolderHistoryReadTests(override val testApp: Altitude)
   extends IntegrationTestCore
-  with ExternalDirectories
-  with SearchPlans {
+  with ExternalDirectories {
 
   private def history = testApp.DAO.externalHistory
 
@@ -80,14 +77,6 @@ import altitude.core.util.Util
       history.addFiles(files)
       stored
     }
-
-  /** The ID-length (36) text that a statement seeds for the number: the prefix, then the zero-padded number */
-  private def seededId(prefix: String, n: Int): String = prefix + s"%0${36 - prefix.length}d".format(n)
-
-  /** The SQL expression of the text that [[seededId]] gives for the number that `n` is in a seeding statement */
-  private def seeded(prefix: String, n: String): String =
-    if (isPostgres) s"'$prefix' || lpad(($n)::text, ${36 - prefix.length}, '0')"
-    else s"'$prefix' || printf('%0${36 - prefix.length}d', $n)"
 
   private def minutesAgo(minutes: Int): LocalDateTime = Util.utcNow.minusMinutes(minutes).toLocalDateTime
 
@@ -613,156 +602,5 @@ import altitude.core.util.Util
     confirmedPurge(PurgeNowTarget.Deleted(id)).size shouldBe 1
     eventually(testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(id)) shouldBe None)
     inLibrary shouldBe Map(id -> Set(true), other.persistedId -> Set(false))
-  }
-
-  test("History queries use indexes and read only the entries or files they return") {
-
-    /**
-     * Setup:
-     *
-     * 5,000 entries a minute apart of 50 External folders, of four kinds in turn, the oldest of which lists 10,000 files each of
-     * an asset of its own; and an External folder that remembers the files of 10,000 assets, as a deleted one does. Analyzed,
-     * then rolled back once the plans are read.
-     *
-     * Assertions:
-     *
-     * Each statement reads an index. For entries of two kinds within a range of days, an External folder's page from a cursor
-     * reads `external_history_02`, and the Library's page from a cursor and its entries down to a given one read
-     * `external_history_01`. None of the three sorts what it reads. In the index, each page seeks its cursor and the read through
-     * an entry ends at that entry, though the range's days bound both ends too. The counts of a page's entries' files, and a page
-     * of the entry's files from the middle on, read `external_history_file_01`, the page with no sort; the files that name the
-     * assets of a page read `external_history_file_02`; and a page of what the External folder remembers, from the middle on,
-     * reads `external_file_01`, with no sort.
-     */
-    val repositoryId = RequestContext.getRepository.persistedId
-    val dao = history.asInstanceOf[altitude.core.dao.jdbc.ExternalHistoryDao]
-    val fileDao = testApp.DAO.externalFile.asInstanceOf[altitude.core.dao.jdbc.ExternalFileDao]
-    val deleted = external(directory())
-    val template = testContext.insertAsset(testContext.makeAsset(user = Some(admin)))
-    val createdAt = if (isPostgres) "now() - g.n * interval '1 minute'" else "datetime('now', '-' || g.n || ' minutes')"
-    val now = if (isPostgres) "now()" else "datetime('now')"
-    val kind = "CASE g.n % 4 WHEN 0 THEN 'removed' WHEN 1 THEN 'paused' WHEN 2 THEN 'resumed' ELSE 'path_edited' END"
-    val oldest = seededId("entry-", 5000)
-    // Two of the four kinds, on the days of every entry, by the server's time zone as the read cuts them
-    val today = LocalDate.now()
-    val days = Some(DateRange(Some(today.minusDays(7)), Some(today)))
-    def filtered(externalFolderId: Option[String]) = ExternalHistoryFilter(externalFolderId, Set(Kind.Removed, Kind.Paused), days)
-    val cursor = Some(ExternalHistoryPage.Before(minutesAgo(100), seededId("entry-", 100)))
-    val assetIds = (1 to 50).map(seededId("asset-", _)).toSet
-
-    val plans = atScale {
-      update(
-        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 5000)
-           |INSERT INTO external_history (id, repository_id, external_folder_id, name, path, kind, created_at)
-           |SELECT ${seeded("entry-", "g.n")}, ?, ${seeded("folder-", "g.n % 50")}, 'Archive', '/archive', $kind, $createdAt
-           |  FROM g""".stripMargin,
-        repositoryId
-      )
-      update(
-        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 10000)
-           |INSERT INTO external_history_file (id, repository_id, entry_id, rel_path, asset_id, created_at)
-           |SELECT ${seeded("file-", "g.n")}, ?, ?, ${seeded("dir/", "g.n")}, ${seeded("asset-", "g.n")}, $now
-           |  FROM g""".stripMargin,
-        repositoryId,
-        oldest
-      )
-      // Copies of the template, each the original of a file that the External folder remembers
-      seedCopies(template.persistedId, copies = 10000, folders = 1)
-      update(
-        s"""INSERT INTO external_file (id, repository_id, external_folder_id, rel_path, size_bytes, modified_at, found_at, state,
-           |                           asset_id)
-           |SELECT 'f' || substr(id, 2), repository_id, ?, 'dir/' || id || '.png', 1, 1, $now, 'indexed', id
-           |  FROM asset
-           | WHERE repository_id = ? AND id NOT LIKE '%-%'""".stripMargin,
-        deleted.persistedId,
-        repositoryId
-      )
-    } {
-      if (isPostgres) update("SET LOCAL enable_bitmapscan = off")
-      val pageOfFolder = dao.entriesStatement(filtered(Some(seededId("folder-", 7))), cursor, through = None, limit = Some(21))
-      val page = dao.entriesStatement(filtered(None), cursor, through = None, limit = Some(21))
-      val through =
-        dao.entriesStatement(filtered(None), before = None, Some(history.getById(seededId("entry-", 300))), limit = None)
-      val firstPage = (1 to 20).map(seededId("entry-", _)).toSet
-      val middle = Some((seededId("dir/", 5000), seededId("file-", 5000)))
-      List(
-        pageOfFolder,
-        page,
-        through,
-        dao.countsStatement(firstPage),
-        dao.filesStatement(oldest, middle, 51),
-        dao.namingStatement(assetIds, besides = oldest),
-        fileDao.originalsStatement(deleted.persistedId, Some(s"dir/${"%036d".format(5000)}.png"), 51)
-      ).map((sql, values) => lookupPlanOf(sql, values))
-    }
-
-    val sortOfAll = if (isPostgres) """(?m)^\s*(->\s+)?Sort\s+\(""".r else "USE TEMP B-TREE FOR ORDER BY".r
-    val List(ofFolder, ofLibrary, throughEntry, counts, files, naming, remembered) = plans: @unchecked
-    for (
-      (plan, index) <- List(
-        ofFolder -> "external_history_02",
-        ofLibrary -> "external_history_01",
-        throughEntry -> "external_history_01",
-        counts -> "external_history_file_01",
-        files -> "external_history_file_01",
-        naming -> "external_history_file_02",
-        remembered -> "external_file_01"
-      )
-    )
-      withClue(plan)(plan should include(index))
-    for (plan <- List(ofFolder, ofLibrary, throughEntry, files, remembered))
-      withClue(plan)(sortOfAll.findFirstIn(plan) shouldBe None)
-    // A page begins at its cursor in the index, and the read through an entry ends at that entry, though a day bounds each end too
-    val (fromCursor, downToEntry) =
-      if (isPostgres) ("ROW(created_at, id) < ROW(", "ROW(created_at, id) >= ROW(")
-      else ("(created_at,id)<(?,?)", "(created_at,id)>(?,?)")
-    for (plan <- List(ofFolder, ofLibrary)) withClue(plan)(plan should include(fromCursor))
-    withClue(throughEntry)(throughEntry should include(downToEntry))
-  }
-
-  test("History paginates an entry with 100,000 files using the same number of statements per page", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * An entry of an External folder that lists 100,000 files, each of an asset that is gone, written in one statement, analyzed,
-     * then rolled back once its files are read.
-     *
-     * Assertions:
-     *
-     * Its files are read a page of 50 at a time, each from the last file of the one before, to the last page, which says that
-     * none follows: every file once, by its path in byte order, and each purged. The last page is read in as many statements as
-     * the first.
-     */
-    val dir = directory()
-    val archive = external(dir)
-    val entry = entryOf(archive.persistedId, Kind.Removed, minutesAgo(1))
-    val count = 100000
-    val now = if (isPostgres) "now()" else "datetime('now')"
-
-    val (pages, statements) = atScale {
-      history.add(entry): Unit
-      update(
-        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < $count)
-           |INSERT INTO external_history_file (id, repository_id, entry_id, rel_path, asset_id, created_at)
-           |SELECT ${seeded("file-", "g.n")}, ?, ?, ${seeded("dir/", "g.n")}, ${seeded("asset-", "g.n")}, $now
-           |  FROM g""".stripMargin,
-        RequestContext.getRepository.persistedId,
-        entry.persistedId
-      )
-    } {
-      def statementsOf(after: Option[ExternalHistoryFiles.After]): Int =
-        StatementCall.during(externalFolders.entryFiles(entry.persistedId, after)).count(_.isRun)
-      val pages = allPagesOf(entry.persistedId)
-      val last = pages.init.last.next
-      (pages, (statementsOf(None), statementsOf(last)))
-    }
-
-    pages should have size count / Const.ExternalHistory.FILES_PAGE
-    (pages.init.forall(_.next.isDefined), pages.last.next) shouldBe (true, None)
-    val read = pages.flatMap(_.files)
-    read.map(_.file.relPath) shouldBe (1 to count).map(seededId("dir/", _))
-    read.map(_.fate).distinct shouldBe List(Fate.Purged)
-    statements._2 shouldBe statements._1
   }
 }

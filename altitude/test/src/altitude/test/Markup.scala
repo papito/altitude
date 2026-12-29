@@ -31,6 +31,12 @@ object Markup {
       .map(field => field.group(1) -> unescaped(field.group(2)))
       .toList
 
+  /** A form's select of this name, whose options the readers below then read alone */
+  def selectIn(html: String, name: String): String =
+    val select = s"""(?s)<select [^>]*name="$name".*?</select>""".r.findFirstIn(html)
+    require(select.isDefined, s"No select $name")
+    select.get
+
   /** The values a form's select offers, in their order */
   def offeredIn(html: String): List[String] = optionsIn(html).map(_._1)
 

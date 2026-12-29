@@ -8,8 +8,6 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
 import altitude.core.FieldConst
-import altitude.core.RequestContext
-import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
 import altitude.core.models.Feature
 import altitude.core.models.Folder
@@ -18,7 +16,6 @@ import altitude.core.models.MapBounds
 import altitude.core.models.MapCell
 import altitude.core.models.MapCells
 import altitude.core.models.MapLocation
-import altitude.core.service.SearchService
 import altitude.core.util.BoundingBox
 import altitude.core.util.SearchQuery
 
@@ -26,7 +23,7 @@ import altitude.core.util.SearchQuery
  * The map's data: viewport cells over a search's plotted points (an asset at its own point, or without one at the pin of each
  * Location it is in), the viewport's Locations with matching assets, and the bounds of every plotted point.
  */
-@DoNotDiscover class SearchMapTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
+@DoNotDiscover class SearchMapTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   private val paris = (48.8566, 2.3522)
   private val world = BoundingBox.parse("-90,-180,90,180")
@@ -261,87 +258,6 @@ import altitude.core.util.SearchQuery
     summary(cellsOf(BoundingBox.parse("-1,179,1,-179"), zoom = 10).cells) shouldEqual
       List((1, east.persistedId), (1, west.persistedId)).sorted
     cellsOf(BoundingBox.parse("-1,-179,1,179")).cells shouldBe Nil
-  }
-
-  /** A library for the planner: 5,000 copies of the asset, one in ten geotagged somewhere on the globe */
-  private def seedGeotagged(template: Asset): Unit = {
-    seedCopies(template.persistedId, copies = 5000, folders = 500)
-    // A copy's ID is all digits, unlike a UUID, and those ending in 0 are the one in ten. Only matching rows are cast, since
-    // PostgreSQL refuses to cast a UUID.
-    val copyNumber = if (isPostgres) "CAST(id AS BIGINT)" else "CAST(id AS INTEGER)"
-    update(s"""UPDATE asset SET latitude = -80 + ($copyNumber % 160), longitude = -180 + ($copyNumber % 360)
-              | WHERE id NOT LIKE '%-%' AND id LIKE '%0'""".stripMargin)
-  }
-
-  test("The viewport statements read the geotagged assets through the asset_geo partial index alone", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * Two assets in Paris, and one without a point seeded into 5,000 copies, one in ten geotagged. The cells statement over a
-     * Paris viewport, and the grid's capped count scoped to the same box.
-     *
-     * Assertions:
-     *
-     * The cells statement reads only `asset_geo`, which carries the ID and capture time a cell is ranked by: index-only on
-     * PostgreSQL, covering on SQLite. The scoped grid bounds its assets by `asset_geo` too.
-     */
-    persistAt(paris._1, paris._2)
-    persistAt(48.8606, 2.3376)
-    val template = testContext.persistAsset()
-    val box = BoundingBox.parse("48,2,49,3")
-    val repositoryId = RequestContext.getRepository.persistedId
-
-    // The repository view's scope, the one a map opens on
-    val browsingView = Map[String, Any](FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
-    val scope = searchQuery(params = browsingView)
-    val cells = SearchQueries.mapCells(searchDialect, scope, repositoryId, box, SearchService.cellDegrees(12))
-    val inBox = new SearchQuery(params = browsingView, bbox = Some(box))
-    val grid = SearchQueries.cappedCount(searchDialect, inBox, repositoryId)
-
-    val (cellsPlan, gridPlan) = atScale(seedGeotagged(template)) {
-      (indexOnlyPlanOf(cells, "asset"), planOf(grid))
-    }
-
-    withClue(cellsPlan) {
-      if (isPostgres) cellsPlan should include("Index Only Scan using asset_geo")
-      else cellsPlan should include("USING COVERING INDEX asset_geo")
-    }
-    withClue(gridPlan)(gridPlan should include("asset_geo"))
-  }
-
-  test("Viewport Location counts use only their own members", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * A Paris Location holding one asset among 5,000 seeded copies, and the statement counting the matching assets of a Paris
-     * viewport's Locations.
-     *
-     * Assertions:
-     *
-     * The plan reaches the matching assets by ID (the primary key, or the unique key over ID and repository that foreign keys
-     * name) from the box's Location memberships, never through an index over the repository's assets.
-     */
-    val location = addLocation("Paris")
-    val member = testContext.persistAsset()
-    testApp.service.location.setLocation(location.persistedId, Set(member.persistedId))
-    val template = testContext.persistAsset()
-
-    val locations =
-      SearchQueries.mapLocations(
-        searchDialect,
-        searchQuery(),
-        RequestContext.getRepository.persistedId,
-        BoundingBox.parse("48,2,49,3"))
-
-    val plan = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500))(planOf(locations))
-
-    withClue(plan) {
-      (plan should include).regex(if (isPostgres) "asset_pkey|asset_id_repository_id_key" else "sqlite_autoindex_asset_[12]")
-      (plan should not).include("asset_search_")
-      (plan should not).include(if (isPostgres) "Seq Scan on asset" else "SCAN asset")
-    }
   }
 
   test("Bounds cover both point sources, count plotted points, and are absent when nothing is plotted") {

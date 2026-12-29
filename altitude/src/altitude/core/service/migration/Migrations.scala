@@ -11,7 +11,8 @@ object Migrations:
   val VERSIONS: List[MigrationVersion] = List(
     MigrationVersion(2, List(ScriptStep("add-custom-fields", StepMessage("Prepare the database for Custom fields")))),
     MigrationVersion(3, List(ScriptStep("raise-describe-limit", StepMessage("Raise the limit of Describe results")))),
-    MigrationVersion(4, List(ScriptStep("one-location-per-asset", StepMessage("Allow one Location for each asset"))))
+    MigrationVersion(4, List(ScriptStep("one-location-per-asset", StepMessage("Allow one Location for each asset")))),
+    MigrationVersion(5, List(ScriptStep("turn-on-place-search", StepMessage("Turn on place-name search"))))
   )
 
   val SNAPSHOT: StepMessage = StepMessage("Save a copy of the database")

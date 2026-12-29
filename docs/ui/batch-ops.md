@@ -124,7 +124,7 @@ it, so that its close searches again: the results on show are out of date, and e
   Export's: the picked `assetIds`, the `search`, or both for listed matches.
 - The server's answer is merged over it: numbers, never asset IDs, and `undo` where the op has one and changed anything.
 - The event of Add to album carries `albumId`, `name`, `added` and `created`, that of Set location `locationId`, `name`,
-  `set` and `replaced`.
+  `categoryId`, `set`, `replaced`, `created` and `adopted` (**Adoption**, `docs/organizing.md`).
 - The `assetIds` of a purge or a restore are the whole Selection, with those that had left the Trash, so that the page
   unpicks these too.
 

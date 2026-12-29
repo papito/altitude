@@ -1,15 +1,27 @@
-#modalContent:has(.location-editor) {
+#modalContent:has(#locationFields:not([hidden])) {
   --modal-content-width: 45rem;
 }
 
-#addLocation .dialog-body, #addLocation .location-editor-fields {
+#locationFields:not([hidden]) {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--control-vertical-space) var(--space-6);
+}
+
+@media (width < 44rem) {
+  #locationFields:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#locationFields .location-editor-fields {
+  display: grid;
+  grid-column: 1 / -1;
   row-gap: var(--control-vertical-space);
 }
 
-#addLocation input[type="text"], #addLocation input[type="search"], #addLocation select {
+#locationFields :is(input, select) {
   width: 100%;
-  box-sizing: border-box;
 }
 
 #locationEditorMap {
@@ -21,7 +33,7 @@
   font-size: var(--font-size-small);
 }
 
-#addLocation .geocode-row {
+#locationFields .geocode-row {
   display: grid;
   grid-template-columns: 1fr max-content;
   column-gap: var(--space-3);

@@ -390,18 +390,36 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         )
     }
 
-    function reportSetLocation({ locationId, set, replaced, name, undo }) {
+    function reportSetLocation({
+        locationId,
+        set,
+        replaced,
+        name,
+        categoryId,
+        created,
+        adopted,
+        undo,
+    }) {
         const label = name ?? locationName(locationId)
 
-        if (set === 0) {
+        if (set === 0 && !created && !adopted) {
             showWarningSnackBar(`Already in Location "${label}"`)
             return
         }
 
+        const more = []
+        if (replaced > 0) {
+            more.push(`${set === 1 ? "It" : replaced} had another Location.`)
+        }
+        if (adopted) {
+            const kept = categoryId ? "pin and Category" : "pin"
+            more.push(`“${label}” keeps its own ${kept}.`)
+        }
+
         const message = `${countedAssets(set)} set to Location "${label}"`
-        const had = set === 1 ? "It" : replaced
-        showSuccessSnackBar(
-            replaced > 0 ? `${message}. ${had} had another Location.` : message,
+        reportDone(
+            set,
+            more.length > 0 ? `${message}. ${more.join(" ")}` : message,
             undoAction(undo),
         )
     }

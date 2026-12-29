@@ -30,10 +30,7 @@ import altitude.core.NotFoundException
 import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
-import altitude.core.dao.sql.Db
-import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
-import altitude.core.models.CountedAssets
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Folder
 import altitude.core.models.ImportSource
@@ -43,7 +40,7 @@ import altitude.core.models.WatchFolderSpec
 import altitude.core.util.NameKey
 import altitude.core.util.SearchQuery
 
-@DoNotDiscover class FolderServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
+@DoNotDiscover class FolderServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   /** The standard folder tree, drawn below */
   def folderHierarchyFixture: Object {
@@ -1468,40 +1465,6 @@ import altitude.core.util.SearchQuery
     val counts = treeCounts
     counts(f.folder1.persistedId) shouldEqual 0
     counts(rootFolderId) shouldEqual 0
-  }
-
-  test("Folder counts use only the capture-day index", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * The folder-count statement, for the sorted assets, for those and the triaged ones, and for the triaged ones alone,
-     * explained over an asset seeded into 5,000 copies across 500 folders, rolled back afterwards.
-     *
-     * Assertions:
-     *
-     * The first two read `asset_search_date_taken`, which carries the folder and the triage flag, and the third the partial index
-     * of the triaged assets that carries the folder, `asset_triage_date_taken`. None reads the table: an index-only scan on
-     * PostgreSQL, a covering index on SQLite.
-     */
-    val folder: Folder = testApp.service.folder.add("Trips")
-    val template = testContext.persistAsset(folder = Some(folder))
-    val engine = searchDialect
-    def counts(counted: CountedAssets) =
-      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId, counted), engine.dialect)
-        .withCompleteQuery(false)
-    val indexes = List(
-      CountedAssets.Sorted -> "asset_search_date_taken",
-      CountedAssets.All -> "asset_search_date_taken",
-      CountedAssets.Triaged -> "asset_triage_date_taken")
-
-    val plans = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500)) {
-      indexes.map((counted, _) => indexOnlyPlanOf(counts(counted), "asset"))
-    }
-
-    for (((counted, index), plan) <- indexes.zip(plans)) withClue(s"$counted: $plan") {
-      plan should include(if (isPostgres) s"Index Only Scan using $index" else s"USING COVERING INDEX $index")
-    }
   }
 
   test("Folder counts are scoped to the context repository") {

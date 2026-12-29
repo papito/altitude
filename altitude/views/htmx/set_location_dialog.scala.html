@@ -1,20 +1,33 @@
 @import altitude.core.Api
+@import altitude.core.Const
 @import altitude.core.models.Location
+@import altitude.core.models.LocationKind
 @import altitude.core.routes.BatchOpForm.CountedSubject
 @import altitude.core.util.BatchOp
 
-@(title: String, locations: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), offersTriaged: Boolean = false, over: Option[CountedSubject] = None)
+@(title: String, listed: List[Location], fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), fromTriage: Boolean = false, offersTriaged: Boolean = false, over: Option[CountedSubject] = None)
 
 @isOfNone = @{ over.exists(_.count == 0) }
+@locations = @{ listed.filter(_.kind == LocationKind.Location) }
+@categories = @{ listed.filter(_.kind == LocationKind.Category) }
 @chosenId = @{ formJson.obj.get(Api.Field.TARGET_ID).flatMap(_.strOpt) }
+@creating = @{ locations.isEmpty || chosenId.contains("") }
+@focused = @{
+  val fields = Api.Field.Location
+  if (!creating) s"#field-${Api.Field.TARGET_ID}"
+  else if (fieldErrors.contains(fields.NAME)) s"#field-${fields.NAME}"
+  else if (fieldErrors.contains(fields.CATEGORY_ID)) s"#field-${fields.CATEGORY_ID}"
+  else if (fieldErrors.contains(fields.LATITUDE) || fieldErrors.contains(fields.LONGITUDE)) "#locationEditorMap"
+  else s"#field-${fields.NAME}"
+}
 
 <form id="setLocation" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-kind="set-location"
-      data-app-dialog-autofocus-selector="#field-@{Api.Field.TARGET_ID}"
+      data-app-dialog-autofocus-selector="@{focused}"
       data-app-success-event="ASSETS_SET_TO_LOCATION_EVENT"
       @if(isOfNone) {data-app-dialog-search-again="true"}
-      hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
+      hx-target="this" hx-swap="none" hx-json-enc hx-sync="drop" hx-disable="findAll button"
       hx-put="@{BatchOp.SetLocation.submitUrl()}">
   <div class="dialog-body">
   @if(isOfNone) {
@@ -35,16 +48,19 @@
       @for(location <- locations) {
         <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.namedPath.label}</option>
       }
+      <option value="" @if(creating) {selected}>@{Const.UI.NEW_LOCATION_OPTION}</option>
     </select>
     @if(fieldErrors.contains(Api.Field.TARGET_ID)) {<div class="error">@{fieldErrors(Api.Field.TARGET_ID)}</div>}
   </div>
+  @includes.html.location_fields(categories, fieldErrors, formJson, hidden = !creating)
   @if(over.isEmpty) {
   <input type="hidden" name="@{Api.Field.ASSET_IDS}" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
+  @includes.html.view_field(fromTriage)
   @includes.html.triaged_field(offersTriaged)
   }
   }
   </div>
   @if(!isOfNone) {
-  @includes.html.dialog_actions() {<button type="submit" class="action-button primary" @if(locations.isEmpty) {disabled}>Set</button>}
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Set</button>}
   }
 </form>

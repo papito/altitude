@@ -16,8 +16,8 @@
 - **Keep the spelling an index is built on**, or the search reads the whole Library: a capture day through
   `SearchDialect.day` or `BaseDao.dayOf`, an import time compared bare, and no `NULLS FIRST` or `NULLS LAST` where an
   index can give the order.
-- **Check the plan of a changed statement on both engines** with `SearchPlans` in `atScale` (**The database**,
-  `docs/testing-patterns.md`).
+- **Check the plan of a changed statement on both engines** by hand, over a library's worth of rows: no test checks which
+  index a statement reads.
 - **Write the Search document in the transaction that changes what it holds** (the file name, the asset's own field
   values), after the change, with `SearchService.indexAsset` or `indexAssets`. Never copy into it a Preset, or the name
   of a Person, Location, Category, folder or album: these are read as the search runs, so a rename or move needs no

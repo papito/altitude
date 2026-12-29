@@ -194,8 +194,8 @@ the Undo of a move put back with its old stamp. Emptying the whole Trash and a p
 The field `assetIds` decides by being there: an empty or malformed list is refused as a list, never read as a search.
 Beside it any field of a search is a 400, but for `BatchOpForm.fieldsBesidePickedAssets`.
 
-- **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
-  it would be a move of that whole view.
+- **A form of picked assets always sends `assetIds`, even empty.** That of a move or of Set location has a `view` as
+  well, so without the field it would take that whole view.
 - **The dialog and the submit of every op take picked assets too**, but for a removal from an album, which the page does
   through the album API.
 - A dialog that states the number of picked assets counts them by the same rules as a search
@@ -217,8 +217,12 @@ is then the folder to make it in. An empty name is refused as a name, never read
 - Read a folder's name in a form through `FolderForm`, the one place of its rules.
 
 **The adds.** Add to album and Set location have one submit each for both forms (`TargetForms`). An error of a field
-answers the form again, with a new count if it stated one. A malformed search, or one with no `targetId` at all, is a
-plain-text 400: an empty `targetId` asks Add to album for a new album, and a missing one must never be read so.
+answers the form again, with a new count if it stated one. A malformed search is a plain-text 400.
+
+- An empty `targetId` asks for a new album or Location. A missing one must never be read so: it is a plain-text 400 for a
+  search, and for Set location with picked assets too.
+- The form sends the fields of a new target with an existing one as well, blank or not. Check them only where `targetId`
+  is empty.
 
 **A change of fields.** `htmx/edit_fields_dialog` shows a tally made in SQL (`CustomFieldValueService.tally`): the values
 of a whole search would take too much memory. A change is applied whole or not at all, and a refused value answers the

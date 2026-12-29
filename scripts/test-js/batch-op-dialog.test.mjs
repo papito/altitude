@@ -30,8 +30,8 @@ let out = []
 /** The dialogs that opened, as the elements `dialogFor` made */
 let opened = []
 /**
- * What the page was asked to reload, the folders announced and each read of the album list, in order, each as its name
- * and what it was asked for
+ * What the page was asked to reload, the folders announced and each read of the album or the Location list, in
+ * order, each as its name and what it was asked for
  */
 let done = []
 /** The TODO rows read from the server, each as the assets asked for */
@@ -151,6 +151,9 @@ standInForBrowser({
                 }
                 if (url.endsWith("/album/r/library/list")) {
                     done.push(["albumList"])
+                }
+                if (url.endsWith("/location/r/library/list")) {
+                    done.push(["locationList"])
                 }
                 failTree.push(fail)
             }),
@@ -397,6 +400,7 @@ function dialogFor({ values, url }) {
                   selectedOptions: [{ dataset: { name: "Lisbon" } }],
               }),
         "#newAlbum": element(),
+        "#locationFields": element(),
         ...(kind === "move-to-folder" && !isOfNone
             ? {
                   '[role="radiogroup"]': element({
@@ -2593,6 +2597,50 @@ test("An add that created its album reloads the album list after the follow-up",
     })
     // The count read stands down for a reload of the list that starts after it
     assert.deepEqual(done, [["albums"], ["albumList"]])
+})
+
+test("A set that created or adopted a Location reloads the Location list once, and says when an existing one kept its pin", () => {
+    explorer = { locationList: element() }
+    const inItaly = { categoryId: "italy" }
+    for (const { of, reloads = 1, keeps, type = "success" } of [
+        { of: { set: 1 }, reloads: 0 },
+        { of: { set: 0 }, reloads: 0, type: "warning" },
+        { of: { set: 2, replaced: 1, created: true, ...inItaly } },
+        { of: { set: 0, created: true }, type: "warning" },
+        {
+            of: { set: 2, adopted: true, ...inItaly },
+            keeps: "pin and Category",
+        },
+        { of: { set: 1, replaced: 1, adopted: true }, keeps: "pin." },
+        { of: { set: 0, adopted: true }, keeps: "pin.", type: "warning" },
+    ]) {
+        done = []
+        said = []
+        offered = []
+        const undo = of.set > 0 || reloads ? { undo: "change" } : {}
+        app.dispatch(events.assetsSetToLocation, {
+            assetIds: ["A", "B"],
+            locationId: "rome",
+            name: "Rome",
+            replaced: 0,
+            categoryId: null,
+            created: false,
+            adopted: false,
+            ...of,
+            ...undo,
+        })
+
+        const what = JSON.stringify(of)
+        const lists = done.filter(([name]) => name === "locationList")
+        assert.equal(lists.length, reloads, what)
+        assert.equal(said.length, 1, what)
+        const [[tone, message]] = said
+        assert.equal(tone, type, message)
+        assert.ok(message.includes(`"Rome"`), message)
+        assert.equal(message.includes("keeps its own"), Boolean(keeps), message)
+        assert.ok(message.includes(keeps ?? ""), message)
+        assert.equal(offered[0]?.label, undo.undo && "Undo", message)
+    }
 })
 
 test("peopleChanged reloads the Triage summary and every loaded cell's TODO rows, unless it carries countsOnly", async () => {

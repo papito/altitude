@@ -1229,6 +1229,159 @@ import altitude.core.util.SearchQuery
     }
   }
 
+  test("Setting a new Location creates it with its assets, triaged or in Browse as the view it comes from") {
+
+    /**
+     * Setup:
+     *
+     * A Triaged Category, a Location with one asset, another with a Stack of two, and an asset in none. The Stack is picked by
+     * its primary alone. All are set to a new Location in the Category, from Browse. Then two whole searches each make a Location
+     * in a Triaged Category of its own: Triage with one asset in it, and the search of Browse of `NarrowedSearch`.
+     *
+     * Assertions:
+     *
+     * The picked set counts all four and names the Location that each came from. The new Location has the name, pin and Category
+     * given and holds the four, and the others none. It and its Category are of Browse. Each search sets the assets that match
+     * it. Each change says that its Location is new, and names what it took into Browse: the Category alone, or nothing.
+     *
+     * Edge cases:
+     *
+     * The Location made from Triage is triaged, and so is its Category still. One made from Triage for a sorted asset is taken
+     * into Browse, and its change names it. A set of no assets creates its Location too, which is a change.
+     */
+    val locations = testApp.service.location
+    val List(italy, spain, greece) =
+      List("Italy", "Spain", "Greece").map(locations.addCategory(_, fromTriage = true)): @unchecked
+    val List(home, cabin) = List("home", "cabin").map(addLocation(_)): @unchecked
+    val assets @ List(atHome, primary, hidden, nowhere) = List.fill(4)(testContext.insertAsset()): @unchecked
+    stacked(primary, hidden)
+    locations.setLocation(home.persistedId, ids(atHome))
+    locations.setLocation(cabin.persistedId, ids(primary))
+
+    val change = locations.setNewLocation(" Rome ", 41.9, 12.5, italy.id, ids(atHome, primary, nowhere), fromTriage = false)
+
+    change.assetIds shouldBe ids(assets*)
+    change.from.map((location, assetIds) => location.persistedId -> assetIds) shouldBe
+      Map(home.persistedId -> ids(atHome), cabin.persistedId -> ids(primary, hidden))
+    val rome: Location = locations.getById(change.location.persistedId)
+    (rome.name, rome.latitude, rome.longitude, rome.categoryId) shouldBe ("Rome", Some(41.9), Some(12.5), italy.id)
+    List(home, cabin, rome).map(location => locations.getAssetIds(location.persistedId)) shouldBe
+      List(Set.empty, Set.empty, ids(assets*))
+    List(rome, italy).map(isTriaged) shouldBe List(false, false)
+    (change.isNew, change.intoBrowse) shouldBe (true, italy.id.toSet)
+
+    val inTriage = triagedAsset()
+    val triage = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)
+    val fromTriage = locations.setMatchingToNewLocation("Madrid", 40.4, -3.7, spain.id, triage, None)
+    val madrid = fromTriage.location
+    locations.getAssetIds(madrid.persistedId) shouldBe ids(inTriage)
+    List(madrid, spain).map(isTriaged) shouldBe List(true, true)
+    (fromTriage.isNew, fromTriage.intoBrowse) shouldBe (true, Set.empty)
+
+    val search = new NarrowedSearch()
+    val fromBrowse = search.run(locations.setMatchingToNewLocation("Athens", 38, 23.7, greece.id, _, _))
+    val athens = fromBrowse.location
+    locations.getAssetIds(athens.persistedId) shouldBe search.matches
+    List(athens, greece).map(isTriaged) shouldBe List(false, false)
+    (fromBrowse.isNew, fromBrowse.intoBrowse) shouldBe (true, greece.id.toSet)
+
+    val porto = locations.setNewLocation("Porto", 41.1, -8.6, None, ids(nowhere), fromTriage = true)
+    porto.intoBrowse shouldBe porto.location.id.toSet
+
+    val empty = locations.setNewLocation("Nowhere", 0, 0, None, Set.empty, fromTriage = false)
+    (empty.assetIds, empty.isNothing) shouldBe (Set.empty, false)
+    listedNames.contains("Nowhere") shouldBe true
+  }
+
+  test("A new Location that is refused is not created, and leaves every asset where it was") {
+
+    /**
+     * Setup:
+     *
+     * An asset in the Location home, the Category Italy, the Triaged Location Milan, and a Category deleted since. The asset is
+     * set to a new Location that is refused for one reason at a time: a name in use, a pin that is not on the map, or a Category
+     * that cannot hold it.
+     *
+     * Assertions:
+     *
+     * Each case is refused with its own exception, and no row of the Library changes.
+     *
+     * Edge cases:
+     *
+     * From Triage the name of a Triaged Location is in use too. The names differ only by case.
+     */
+    val locations = testApp.service.location
+    val home = addLocation("home")
+    locations.addCategory("Italy")
+    locations.addLocation("Milan", 45.46, 9.19, fromTriage = true)
+    val gone = locations.addCategory("gone")
+    locations.delete(gone.persistedId)
+    val asset = testContext.insertAsset()
+    locations.setLocation(home.persistedId, ids(asset))
+    val before = testContext.rowsOf(testContext.repository)
+
+    def set(name: String, latitude: Double = 41.9, categoryId: Option[String] = None, fromTriage: Boolean = false) =
+      () => locations.setNewLocation(name, latitude, 12.5, categoryId, ids(asset), fromTriage)
+
+    val refused = List(
+      ("the name of a Location", set("HOME"), classOf[DuplicateException]),
+      ("the name of a Category", set("ITALY"), classOf[DuplicateException]),
+      ("the name of a Triaged Location, from Triage", set("MILAN", fromTriage = true), classOf[DuplicateException]),
+      ("no name", set(" "), classOf[ValidationException]),
+      ("a pin off the map", set("Rome", latitude = 90.1), classOf[ValidationException]),
+      ("a Category that is gone", set("Rome", categoryId = gone.id), classOf[NotFoundException]),
+      ("a Location as its Category", set("Rome", categoryId = home.id), classOf[IllegalOperationException])
+    )
+    for ((reason, set, exception) <- refused) withClue(s"$reason: ") {
+      intercept[Exception](set()).getClass shouldBe exception
+      testContext.rowsOf(testContext.repository) shouldBe before
+    }
+  }
+
+  test("A new Location with a Triaged Location's name in Browse sets the assets to that one, which keeps its pin") {
+
+    /**
+     * Setup:
+     *
+     * The Triaged Location Rome, pinned at 41.9, 12.5, in the Triaged Category Italy, with a triaged asset in it. The Category
+     * France, of Browse. A sorted asset in the Location home and Rome's own are set from Browse to a new Location named ROME,
+     * pinned at Paris in France.
+     *
+     * Assertions:
+     *
+     * The assets go to Rome, which keeps its name, pin and Category, and no Location is added. Rome and Italy are of Browse, and
+     * the change names both and says that Rome is not new.
+     *
+     * Edge cases:
+     *
+     * The asset that Rome held already is not counted. An adoption that sets no asset is a change too.
+     */
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy", fromTriage = true)
+    val rome = locations.addLocation("Rome", 41.9, 12.5, italy.id, fromTriage = true)
+    val france = locations.addCategory("France")
+    val home = addLocation("home")
+    val (held, asset) = (triagedAsset(), testContext.insertAsset())
+    locations.setLocation(rome.persistedId, ids(held))
+    locations.setLocation(home.persistedId, ids(asset))
+    val namesBefore = listedNames
+
+    val change = locations.setNewLocation("ROME", paris._1, paris._2, france.id, ids(held, asset), fromTriage = false)
+
+    change.location.persistedId shouldBe rome.persistedId
+    change.assetIds shouldBe ids(asset)
+    listedNames shouldBe namesBefore
+    locations.getAssetIds(rome.persistedId) shouldBe ids(held, asset)
+    val stored: Location = locations.getById(rome.persistedId)
+    (stored.name, stored.latitude, stored.longitude, stored.categoryId) shouldBe ("Rome", Some(41.9), Some(12.5), italy.id)
+    List(rome, italy).map(isTriaged) shouldBe List(false, false)
+    (change.isNew, change.intoBrowse) shouldBe (false, italy.id.toSet ++ rome.id)
+
+    locations.addLocation("Milan", 45.46, 9.19, fromTriage = true)
+    val empty = locations.setNewLocation("Milan", paris._1, paris._2, None, Set.empty, fromTriage = false)
+    (empty.isNew, empty.isNothing) shouldBe (false, false)
+  }
+
   test("Two sets of one asset to different Locations take turns, and it ends in the later one") {
 
     /**
@@ -1295,6 +1448,40 @@ import altitude.core.util.SearchQuery
     )
 
     locations.getMemberships(ids(member, other)) shouldBe Map(target.persistedId -> ids(other))
+  }
+
+  test("A set to a new Location and a set that takes the same asset and Category into Browse do not deadlock") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, the triaged Category Italy with the Triaged Location Rome, and a sorted asset. A third transaction holds
+     * Rome's row; then a set of the asset to Rome starts, then a set of it to the new Location Milan in Italy, each waiting; then
+     * the row is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails: the asset ends in Milan, and Rome, Milan and Italy are of Browse.
+     *
+     * Edge cases:
+     *
+     * A set that created Milan before it locked the asset would hold Italy, which the first set takes last, while it waits for
+     * the asset, which the first set holds: a deadlock PostgreSQL ends by failing one of them.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val locations = testApp.service.location
+    val italy = locations.addCategory("Italy", fromTriage = true)
+    val rome = locations.addLocation("Rome", 41.9, 12.5, italy.id, fromTriage = true)
+    val asset = testContext.insertAsset()
+
+    whileHolding(lockRow(rome))(
+      () => locations.setLocation(rome.persistedId, ids(asset)): Unit,
+      () => locations.setNewLocation("Milan", 45.46, 9.19, italy.id, ids(asset), fromTriage = false): Unit
+    )
+
+    val milan = locations.getLocationOfAsset(asset.persistedId).get
+    milan.name shouldBe "Milan"
+    List(rome, milan, italy).map(isTriaged) shouldBe List(false, false, false)
   }
 
   test("Adding and removing a whole search changes only matching memberships and brings the Location into Browse") {

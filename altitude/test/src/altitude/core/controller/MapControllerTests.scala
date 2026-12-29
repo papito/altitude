@@ -9,6 +9,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.App
 import altitude.core.models.EditRecipe
 import altitude.core.models.Person
+import altitude.core.models.Settings
 
 @DoNotDiscover class MapControllerTests extends ControllerTestCore {
   test("Map cells and bounds share the grid scope and count plotted points") {
@@ -342,7 +343,7 @@ import altitude.core.models.Person
     /**
      * Setup:
      *
-     * A logged-in user's repository with no assets, and the geocoder disabled, as the test configuration has it.
+     * A logged-in user's repository with no assets, and the geocoder disabled.
      *
      * Assertions:
      *
@@ -410,6 +411,7 @@ import altitude.core.models.Person
           check = false)
         ignoredBounds.statusCode shouldBe 200
         ujson.read(ignoredBounds.text()) shouldBe ujson.Obj("count" -> 0)
+        App.altitude.settings.save(Map(Settings.MAP_GEOCODER_ENABLED -> "false"))
         val disabled = requests.get(
           s"$host/api/map/r/$repoId/geocode",
           params = Map("q" -> "Paris"),

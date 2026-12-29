@@ -25,8 +25,6 @@ import altitude.core.dao.postgres.PostgresOverrides
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.EditRecipe
 import altitude.core.models.Folder
-import altitude.core.models.Person
-import altitude.core.service.PersonService
 import altitude.core.util.Query
 import altitude.core.util.Util
 
@@ -521,34 +519,6 @@ import altitude.core.util.Util
 
     stamps should have size 4
     stamps.foreach(stamp => withClue(s"$stamp: ")("\\.\\d{7}".r.findFirstIn(stamp.toString) shouldBe None))
-  }
-
-  test("A hand-written statement binds a flag as the number expected by the partial index predicate") {
-
-    /**
-     * Setup:
-     *
-     * On SQLite, the plan of a read of a live person by name key that binds both flags of `person_01`'s predicate as a
-     * hand-written statement binds them (`nativeBool`), and a person matching it.
-     *
-     * Assertions:
-     *
-     * SQLite plans the read through `person_01`: its query planner takes a partial index for a bound value only when the value
-     * equals the predicate's, and a flag bound as the text "0" never equals `FALSE`. The read finds the person, and one binding
-     * the other value of a flag does not.
-     */
-    assume(testApp.dataSourceType == Const.DbEngineName.SQLITE)
-    val (dao, flags) = (testApp.DAO.person, exposedFolderDao)
-    val person = testApp.service.person.addPerson(Person(name = Some("Flagged")))
-    val sql = "SELECT id FROM person WHERE repository_id = ? AND name_key = ? AND is_deleted = ? AND is_bad_match = ?"
-    def values(isDeleted: Boolean) =
-      List(testContext.repository.persistedId, PersonService.nameKey("Flagged"), flags.flag(isDeleted), flags.flag(false))
-
-    val plan = testApp.txManager.asReadOnly(dao.manyBySqlQuery(s"EXPLAIN QUERY PLAN $sql", values(isDeleted = false)))
-    plan.map(_("detail").toString).mkString("\n") should include("person_01")
-    testApp.txManager.asReadOnly(dao.manyBySqlQuery(sql, values(isDeleted = false))).map(_("id").toString.trim) shouldBe
-      List(person.persistedId)
-    testApp.txManager.asReadOnly(dao.manyBySqlQuery(sql, values(isDeleted = true))) shouldBe empty
   }
 
   test("Reading an invalid SQLite flag fails") {

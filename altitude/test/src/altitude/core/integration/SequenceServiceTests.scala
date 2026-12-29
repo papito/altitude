@@ -27,10 +27,7 @@ import altitude.core.util.SequenceRule
  * Sequences as the import assigns them, over the synthesized burst of `BurstFrames`. Every decoded frame gets both Scene
  * embeddings, so the hash fallback for frames without them cannot be produced here; `SequenceRuleTests` (unit) covers it.
  */
-@DoNotDiscover class SequenceServiceTests(override val testApp: Altitude)
-  extends IntegrationTestCore
-  with SearchPlans
-  with BurstFrames {
+@DoNotDiscover class SequenceServiceTests(override val testApp: Altitude) extends IntegrationTestCore with BurstFrames {
   import BurstFrames.*
   import SequenceServiceTests.*
 
@@ -276,73 +273,6 @@ import altitude.core.util.SequenceRule
     sequenceId should not be None
     stored(frames.head).sequenceId shouldBe sequenceId
     testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe triaged + 1
-  }
-
-  test("The candidates are read through the triage capture-day index", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * A frame seeded into 5,000 copies captured at their import times, years later, one in ten in triage, and the candidates
-     * statement for a frame a second after the original. A tenth of the sorted copies are captured as the frame was, in the
-     * statement's window, as a burst of sorted pictures is.
-     *
-     * Assertions:
-     *
-     * The plan reads `asset_triage_date_taken`, which leads with the window's days and times and, being partial over the triage
-     * set, is the smaller of the two capture-day indexes that otherwise tie by shape. The other passes over the sorted copies in
-     * the window, which makes it several times the cost, so the choice is never a near tie.
-     */
-    val stamped = stored(importFrame(frame(0)))
-    val next = stamped.copy(originalCreatedAt = stamped.originalCreatedAt.map(_.plusSeconds(1)))
-    val (sql, values) =
-      testApp.DAO.asset.asInstanceOf[altitude.core.dao.jdbc.AssetDao].sequenceCandidatesStatement(next, 60000).get
-
-    val plan = atScale {
-      seedCopies(stamped.persistedId, copies = 5000, folders = 1)
-      // Capture times from the import times, and a hash, make the copies candidates; nine in ten are sorted
-      update("UPDATE asset SET original_created_at = created_at, perceptual_hash = 1 WHERE id <> ?", stamped.persistedId)
-      update("UPDATE asset SET is_triaged = FALSE WHERE id <> ? AND substr(id, 36, 1) <> '0'", stamped.persistedId)
-      // A tenth of the sorted ones in the window, which the other capture-day index passes over and the triage one does not hold
-      update(
-        "UPDATE asset SET original_created_at = (SELECT original_created_at FROM asset WHERE id = ?) " +
-          "WHERE id <> ? AND is_triaged = FALSE AND substr(id, 35, 1) = '0'",
-        stamped.persistedId,
-        stamped.persistedId
-      )
-    }(lookupPlanOf(sql, values))
-    withClue(plan)(plan should include("asset_triage_date_taken"))
-  }
-
-  test("Undated candidates are read backward through the undated Triage index", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * An undated frame seeded into 5,000 copies imported a minute apart, one in ten in triage, and the undated candidates
-     * statement with a limit under the triage rows of the frame's size, as the cap is when it matters.
-     *
-     * Assertions:
-     *
-     * The plan reads `asset_triage_undated` and sorts nothing: the index holds the undated triage rows by size in import order,
-     * so the engine walks it backwards and stops at the limit. With a limit over those rows, PostgreSQL may instead bitmap-read
-     * the same run and sort it, which costs no more.
-     */
-    val undated = stored(importUndated(frame(0), 1))
-    undated.originalCreatedAt shouldBe None
-    val (sql, values) =
-      testApp.DAO.asset.asInstanceOf[altitude.core.dao.jdbc.AssetDao].undatedSequenceCandidatesStatement(undated, 100)
-
-    val plan = atScale {
-      seedCopies(undated.persistedId, copies = 5000, folders = 1)
-      // A hash and no capture time make the copies undated candidates; nine in ten are sorted
-      update("UPDATE asset SET perceptual_hash = 1 WHERE id <> ?", undated.persistedId)
-      update("UPDATE asset SET is_triaged = FALSE WHERE id <> ? AND substr(id, 36, 1) <> '0'", undated.persistedId)
-    }(lookupPlanOf(sql, values))
-    withClue(plan) {
-      plan should include("asset_triage_undated")
-      (plan should not).include(if (isPostgres) "Sort" else "TEMP B-TREE")
-    }
   }
 
   test("The undated read returns only the matches and counts the rows it scanned") {

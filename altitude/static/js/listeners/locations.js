@@ -114,7 +114,10 @@ export function registerLocationListeners(app) {
                 onPicked: () =>
                     requestPickedAssetsDialog(
                         `/htmx/location/r/${repoId()}/dialogs/set-location`,
-                        app.context.triagedVals(),
+                        {
+                            ...app.context.viewVals(),
+                            ...app.context.triagedVals(),
+                        },
                     ),
             })
         },
@@ -122,8 +125,14 @@ export function registerLocationListeners(app) {
 
     document.body.addEventListener(
         Const.events.assetsSetToLocation,
-        (event) => {
+        async (event) => {
+            const { categoryId, created, adopted } = event.detail
             app.assetActions.assetsSetToLocation(event.detail)
+
+            if (created || adopted) {
+                await reloadLocationList(repoId())
+                expandLocationCategory(categoryId)
+            }
         },
     )
 }

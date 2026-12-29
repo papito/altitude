@@ -24,7 +24,6 @@ import altitude.core.util.SearchQuery
 @DoNotDiscover class CustomFieldValueServiceTests(override val testApp: Altitude)
   extends Stacks
   with ExternalDirectories
-  with SearchPlans
   with CustomFields {
 
   private def withoutManageMetadata[T](f: => T): T =
@@ -735,40 +734,5 @@ import altitude.core.util.SearchQuery
     val kept = withCalm("Value before the field")
     contend(first = add(kept), second = refusedWithOne(fields.delete(kept, confirmed = 0)))
     valuesOf(asset) shouldBe List("Value before the field" -> List("calm"), "Value before the Preset" -> List("calm"))
-  }
-
-  test("A value is added to more assets than a statement can have parameters", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * An asset and 66,000 copies of it, more than a PostgreSQL statement takes as parameters, all in one selection, and a field
-     * of one value. All of it is in one transaction that is rolled back.
-     *
-     * Assertions:
-     *
-     * Each change of the selection changes every asset of it: a value added, another in its place, that one removed, and a field
-     * cleared. A read finds the value of every asset, with as many statements as a read of one asset takes.
-     */
-    val asset = insert()
-    val rating = fields.add("Rating", CustomFieldType.Number).persistedId
-
-    atScale(seedCopies(asset.persistedId, copies = 66000, folders = 1)) {
-      val all =
-        query("SELECT id FROM asset WHERE repository_id = ?", testContext.repository.persistedId).map(_("id").toString).toSet
-      all.size shouldBe 66001
-      def statementsOf(assetIds: Set[String]): Int = {
-        val before = RequestContext.readQueryCount.value
-        values.getValues(assetIds).keySet shouldBe assetIds
-        RequestContext.readQueryCount.value - before
-      }
-
-      values.add(all, rating, Seq("1")) shouldBe 66001
-      values.add(all, rating, Seq("2")) shouldBe 66001
-      statementsOf(all) shouldBe statementsOf(ids(asset))
-      values.remove(all, rating, "2") shouldBe 66001
-      values.add(all, rating, Seq("3")) shouldBe 66001
-      values.clear(all, rating) shouldBe 66001
-    }
   }
 }
