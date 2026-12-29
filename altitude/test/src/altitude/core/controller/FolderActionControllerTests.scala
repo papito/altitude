@@ -14,6 +14,7 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.Folder
 import altitude.core.models.Repository
+import altitude.core.models.WatchFolder
 import altitude.core.util.BatchOp
 
 @DoNotDiscover class FolderActionControllerTests extends ControllerTestCore {
@@ -1087,6 +1088,71 @@ import altitude.core.util.BatchOp
         response.text() should include("""id="addFolder"""")
         response.text() should include(Const.Msg.Err.PARENT_FOLDER_IN_TRASH)
         (testApp.service.folder.getAll.map(_.name) should not).contain("Summer")
+    }
+  }
+
+  test("Deleting a folder only if empty deletes it when nothing in its subtree needs a confirmation") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with five folders, each holding a subfolder. The subfolders hold, in order: nothing, a
+     * recycled asset, a sorted asset, a triaged asset, and nothing but the files that a Watch folder sorts into it.
+     *
+     * Assertions:
+     *
+     * Asked to delete each folder only if it is empty, the server deletes the first two with their subfolders, and answers with
+     * an Undo. It refuses the other three with a 409, and leaves their folders and assets as they were.
+     */
+    val repo = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val folders = testApp.service.folder
+        val library = testApp.service.library
+        def withChild(name: String): (Folder, Folder) = {
+          val parent = folders.add(name)
+          (parent, folders.add("Inner", Some(parent.persistedId)))
+        }
+        def isRecycled(folder: Folder): Boolean = folders.getById(folder.persistedId).isRecycled
+        def deleteIfEmpty(folder: Folder): requests.Response =
+          folderRoute(
+            requests.delete,
+            host,
+            repo.persistedId,
+            "",
+            Map(Api.Field.ID -> folder.persistedId, Api.Field.Folder.ONLY_EMPTY -> "true"))
+
+        val empty = withChild("Empty")
+        val trashed = withChild("Trashed")
+        library.recycleAssets(Set(testContext.insertAssetIn(trashed._2).persistedId))
+        val sorted = withChild("Sorted")
+        val triaged = withChild("Triaged")
+        val assets = List(testContext.insertAssetIn(sorted._2), testContext.insertAssetIn(triaged._2, isTriaged = true))
+        val watched = withChild("Watched")
+        testApp.txManager.withTransaction {
+          testApp.DAO.watchFolder.add(
+            WatchFolder(
+              name = "Scanner",
+              path = "/nonexistent/scanner",
+              destFolderId = watched._2.id,
+              isPaused = true,
+              accountId = testContext.user.persistedId))
+        }
+
+        for ((parent, child) <- List(empty, trashed)) withClue(s"${parent.name}: ") {
+          val answer = deleteIfEmpty(parent)
+          answer.statusCode shouldBe 200
+          answer.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head should include(Api.Field.Undo.UNDO)
+          List(parent, child).map(isRecycled) shouldBe List(true, true)
+        }
+
+        for ((parent, child) <- List(sorted, triaged, watched)) withClue(s"${parent.name}: ") {
+          deleteIfEmpty(parent).statusCode shouldBe 409
+          List(parent, child).map(isRecycled) shouldBe List(false, false)
+        }
+        assets.map(asset => testApp.service.asset.getById(asset.persistedId).isRecycled) shouldBe List(false, false)
     }
   }
 }

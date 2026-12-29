@@ -215,6 +215,7 @@ object Api:
       val PARENT_ID = "parentId"
       val MOVED_FOLDER_ID = "movedFolderId"
       val NEW_PARENT_ID = "newParentId"
+      val ONLY_EMPTY = "onlyEmpty"
       val ROOT_FOLDER = "rootFolder"
 
     object SqlDebug:

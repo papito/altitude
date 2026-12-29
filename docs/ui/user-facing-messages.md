@@ -421,6 +421,7 @@ the name: **Folder name errors**.
 
 ### Delete folder
 
+No dialog where the folder and its subfolders hold no assets outside the Trash and no Watch folder sorts into them.
 **Buttons:** Cancel · Delete.
 
 > Delete **"{name}"** and all its subfolders? Their assets will be moved to the Trash.

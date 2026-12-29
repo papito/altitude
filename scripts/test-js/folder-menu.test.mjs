@@ -47,6 +47,10 @@ standInForBrowser({
             written.push([path, body])
             return answerWrite()
         },
+        delete: async (path, { params }) => {
+            written.push([path, params])
+            return answerWrite()
+        },
     },
 })
 /** The dialogs a script asked for */
@@ -336,7 +340,7 @@ test("With Organize and without Recycle, Delete is offered but disabled for none
         ...viewing(!isEmpty),
         "add-folder": true,
         "rename-folder": true,
-        "delete-folder": isEmpty,
+        Delete: isEmpty,
     })
     await render({ trips: 1, lisbon: 0 }, organize)
     assert.deepEqual(openMenuOf("trips"), menuWith({ isEmpty: false }))
@@ -352,12 +356,67 @@ test("With Organize and without Recycle, Delete is offered but disabled for none
 
 test("Delete is enabled with Recycle and hidden without Organize", async () => {
     await render({ trips: 1, lisbon: 0 }, organize, recycle)
-    assert.equal(openMenuOf("trips")["delete-folder"], true)
-    assert.equal(openMenuOf("lisbon")["delete-folder"], true)
+    assert.equal(openMenuOf("trips").Delete, true)
+    assert.equal(openMenuOf("lisbon").Delete, true)
 
     await render({ trips: 1, lisbon: 0 }, recycle)
     assert.deepEqual(openMenuOf("trips"), viewing(true))
     assert.deepEqual(openMenuOf("lisbon"), viewing(false))
+})
+
+test("Delete asks first unless both the page and the server find the folder empty", async () => {
+    document.querySelector = () => null
+    const told = []
+    const hear = ({ detail }) => told.push(detail)
+    document.body.addEventListener("FOLDER_DELETED_EVENT", hear)
+    const press = async () => {
+        actionOf("lisbon", "Delete").dispatchEvent(new Event("click"))
+        await turn()
+    }
+    const asked = () =>
+        requested.map(([method, url, { target, values }]) => [
+            method,
+            url,
+            target,
+            values,
+        ])
+    const dialog = [
+        "GET",
+        "/htmx/folder/r/library/dialogs/delete-folder",
+        "#popoverContent",
+        { id: "lisbon" },
+    ]
+    const deletion = [
+        "/htmx/folder/r/library",
+        { id: "lisbon", onlyEmpty: true },
+    ]
+
+    await render({ trips: 1, lisbon: 1 }, organize, recycle)
+    await press()
+    assert.deepEqual([written, asked(), told], [[], [dialog], []])
+
+    await patch({ trips: 0, lisbon: 0 })
+    answerWrite = () => ({ status: 409, headers: {} })
+    await press()
+    assert.deepEqual(
+        [written, asked(), told],
+        [[deletion], [dialog, dialog], []],
+    )
+
+    answerWrite = () => ({
+        status: 200,
+        headers: { "app-success-detail": '{"undo":"u1"}' },
+    })
+    await press()
+    document.body.removeEventListener("FOLDER_DELETED_EVENT", hear)
+    assert.deepEqual(
+        [written, asked(), told],
+        [
+            [deletion, deletion],
+            [dialog, dialog],
+            [{ id: "lisbon", undo: "u1" }],
+        ],
+    )
 })
 
 const STATUSES = ["available", "scanning", "paused", "unavailable", "on_hold"]
