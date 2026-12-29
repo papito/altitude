@@ -10,7 +10,9 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, have, include, not, should, shouldBe, startWith }
 
 import altitude.core.App
+import altitude.core.Assets
 import altitude.core.Const
+import altitude.core.Look
 import altitude.core.ObjectStoreException
 import altitude.core.models.AccountType
 import altitude.core.models.CustomFieldType
@@ -893,5 +895,62 @@ import altitude.core.models.Storage
     finally ddl("DROP TRIGGER refuse_account_update")
 
     lastActiveRepoIdOf(user) shouldBe Some(b.persistedId)
+  }
+
+  test("Every page links the look's stylesheet after the bundle, and a look with no light scheme offers no theme switch") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository, on a server with the default look and then with Graphite, a look that has no light scheme.
+     *
+     * Assertions:
+     *
+     * With the default look the main page and the login page link no look stylesheet, run the script that shows the remembered
+     * theme, and the nav has the theme switch. With Graphite both pages link its stylesheet after the bundle, neither runs that
+     * script, and the nav has no theme switch.
+     *
+     * Edge cases:
+     *
+     * The stylesheet of every look but the default is served as CSS.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+    val themeBoot = "/static/js/theme-boot.js"
+    val themeSwitch = "data-app-theme-switch"
+
+    withServer(App) {
+      host =>
+        def mainPage(): String = requests.get(s"$host/r/$repoId", cookies = testContext.cookies).text()
+        def loginPage(): String = requests.get(s"$host/login").text()
+
+        Seq(mainPage(), loginPage()).foreach {
+          page =>
+            (page should not).include("/static/css/looks/")
+            page should include(themeBoot)
+        }
+        mainPage() should include(themeSwitch)
+
+        App.look = Look.Graphite
+        try {
+          val link = """<link rel="stylesheet" href="/static/css/looks/graphite.css">"""
+          Seq(mainPage(), loginPage()).foreach {
+            page =>
+              page.indexOf(link) should be > page.indexOf(Assets.appCss)
+              (page should not).include(themeBoot)
+          }
+          (mainPage() should not).include(themeSwitch)
+        } finally App.look = Look.Default
+
+        Look.values.flatMap(_.stylesheet).toSeq should have size (Look.values.length - 1)
+        Look.values.flatMap(_.stylesheet).foreach {
+          path =>
+            withClue(path) {
+              val response = requests.get(s"$host$path", check = false)
+              response.statusCode shouldBe 200
+              response.contentType.head should startWith("text/css")
+            }
+        }
+    }
   }
 }

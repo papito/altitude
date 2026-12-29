@@ -26,6 +26,7 @@
 
 #searchControl .total {
   gap: var(--space-3);
+  font-family: var(--font-label);
   padding-right: 0;
   white-space: nowrap;
 }
@@ -256,9 +257,10 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 #assets .cell {
-  margin: var(--space-3);
+  margin: var(--cell-gap);
   border-radius: var(--radius-large);
-  background: hsl(from var(--theme-neutral-4) h s l / 0.045);
+  background: var(--cell-background);
+  box-shadow: 0 0 0 1px var(--cell-edge-color);
   touch-action: none;
 }
 
@@ -274,13 +276,14 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   padding: var(--space-3) var(--space-2) var(--space-4);
   grid-auto-rows: auto;
   row-gap: var(--space-1);
+  font-family: var(--font-label);
   font-size: var(--font-size-xs);
   color: var(--theme-neutral-3);
 }
 
 #assets .cell .metadata .fileName {
   font-size: var(--font-size-small);
-  color: var(--theme-neutral-4);
+  color: var(--cell-title-color);
 }
 
 #assets .drag-drop {
@@ -412,7 +415,7 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 /* Each step is the least that keeps the name at 4.6:1, just over WCAG AA's 4.5:1, on the badge's tint over the cell's
-   tile and Triage's stripes. Measure again when any of those colors changes */
+   tile and Triage's stripes, in every look. Measure again when any of those colors changes */
 #assets .todo-badge[data-triage-todo="noFolder"] {
   --todo-color: var(--info-color);
   --todo-step-light: 6;
@@ -422,19 +425,19 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 #assets .todo-badge[data-triage-todo="noLocation"] {
   --todo-color: var(--warning-color);
   --todo-step-light: 7;
-  --todo-step-dark: 0;
+  --todo-step-dark: 3;
 }
 
 #assets .todo-badge[data-triage-todo="unknownPeople"] {
   --todo-color: var(--theme-accent);
   --todo-step-light: 3;
-  --todo-step-dark: 0;
+  --todo-step-dark: 1;
 }
 
 #assets .todo-badge[data-triage-todo="noDateTaken"] {
   --todo-color: var(--error-color);
   --todo-step-light: 7;
-  --todo-step-dark: 2;
+  --todo-step-dark: 4;
 }
 
 #assets .cell .metadata div {
@@ -452,7 +455,7 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   --cell-box: calc(var(--preview-box) + 10px);
   padding: 0 var(--space-5) var(--space-5);
   display: grid;
-  grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-3) * 2));
+  grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--cell-gap) * 2));
   justify-content: center;
   isolation: isolate;
   /* The script corrects the scroll position as pages fold; the browser's scroll anchoring would correct it twice */
@@ -598,6 +601,7 @@ img[data-app-image-failed] + .preview-pending {
   gap: var(--space-2);
   color-scheme: dark;
   color: var(--theme-neutral-4);
+  font-family: var(--font-label);
   font-size: var(--font-size-xs);
   text-transform: capitalize;
   padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);

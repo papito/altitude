@@ -78,6 +78,18 @@ TZ=Europe/Berlin
 The day an asset was imported on (Date Imported) is a day in the server's time zone, which is UTC unless this line
 names another. Each start logs the zone it runs in.
 
+## Look
+
+Altitude has four looks besides its own: `graphite`, `darkroom`, `contact-sheet` and `blueprint`. To use one, set it in
+`.env` and run `docker compose up -d`:
+
+```sh
+ALTITUDE_UI_LOOK=graphite
+```
+
+Every account then sees that look. These four are dark only, so the switch between the light and the dark theme is not
+shown. A name that is none of them stops the start.
+
 ## Memory
 
 Altitude needs 6 GB of memory at least, and 8 GB or more is recommended. `compose.yaml` sets no limit, so the

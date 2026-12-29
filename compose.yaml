@@ -32,6 +32,7 @@ services:
       ALTITUDE_LOG_LEVEL:
       ALTITUDE_IMPORT_ENABLED:
       ALTITUDE_IMPORT_PARALLELISM_MAX:
+      ALTITUDE_UI_LOOK:
     volumes:
       # The Data directory: the database, the files of every Library on This server, the uploads not yet imported. A
       # backup must cover it, and the bucket of each Object store.

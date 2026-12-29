@@ -1,0 +1,13 @@
+:root {
+    --theme-primary: light-dark(#d18a33, #d18a33);
+    --theme-primary-text: light-dark(#f1bb7c, #f1bb7c);
+    --theme-on-primary: light-dark(#1d1205, #1d1205);
+    --theme-secondary: light-dark(#2c2622, #2c2622);
+    --theme-accent: light-dark(#e9a24f, #e9a24f);
+    --theme-on-accent: light-dark(#1d1205, #1d1205);
+    --theme-neutral-1: light-dark(#fbf7f2, #fbf7f2);
+    --theme-neutral-2: light-dark(#1a1715, #1a1715);
+    --theme-neutral-3: light-dark(#b3a89d, #b3a89d);
+    --theme-neutral-4: light-dark(#f2ece5, #f2ece5);
+    --warning-color: light-dark(#f38562, #f38562);
+}

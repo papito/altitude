@@ -23,13 +23,16 @@ const TEXT_ON = {
     "theme-accent": ["theme-on-accent"],
 }
 
-const pairs = Object.fromEntries(
-    [
-        ...read("altitude/static/css/core.css").matchAll(
-            /--([\w-]+):\s*light-dark\((#\w+),\s*(#\w+)\);/g,
-        ),
-    ].map(([, name, light, dark]) => [name, { light, dark }]),
-)
+const CORE = "altitude/static/css/core.css"
+
+const pairsOf = (path) =>
+    Object.fromEntries(
+        [
+            ...read(path).matchAll(
+                /--([\w-]+):\s*light-dark\((#\w+),\s*(#\w+)\);/g,
+            ),
+        ].map(([, name, light, dark]) => [name, { light, dark }]),
+    )
 
 function luminance(hex) {
     const digits = hex.length === 4 ? hex.replace(/\w/g, "$&$&") : hex
@@ -47,21 +50,42 @@ function contrast(a, b) {
     return (light + 0.05) / (dark + 0.05)
 }
 
-test("Text in a theme or semantic color reads at least 4.5:1 on the surfaces it is for", () => {
-    const unreadable = Object.entries(TEXT_ON).flatMap(([surface, texts]) =>
-        texts.flatMap((text) =>
-            ["light", "dark"].flatMap((theme) => {
-                const ratio = contrast(
-                    pairs[text][theme],
-                    pairs[surface][theme],
-                )
-                return ratio < READABLE
-                    ? [
-                          `--${text} on --${surface}, ${theme}: ${ratio.toFixed(2)}`,
-                      ]
-                    : []
-            }),
-        ),
+const looks = [
+    ...read("altitude/src/altitude/core/Look.scala").matchAll(
+        /\bcase \w+ extends Look\("([^"]+)"(, hasLightScheme = true)?\)/g,
+    ),
+].map(([, name, hasLightScheme]) => ({
+    path: name === "default" ? CORE : `altitude/static/css/looks/${name}.css`,
+    themes: hasLightScheme ? ["light", "dark"] : ["dark"],
+}))
+
+test("Text in a theme or semantic color reads at least 4.5:1 on the surfaces it is for, in every look", () => {
+    assert.ok(looks.length > 1, "No looks in Look.scala")
+    assert.deepEqual(
+        looks
+            .filter(({ themes }) => themes.length === 2)
+            .map(({ path }) => path),
+        [CORE],
+        "The default look alone has a light theme: when another gets one, expect it here",
     )
+
+    const unreadable = looks.flatMap(({ path, themes }) => {
+        const pairs = { ...pairsOf(CORE), ...pairsOf(path) }
+        return Object.entries(TEXT_ON).flatMap(([surface, texts]) =>
+            texts.flatMap((text) =>
+                themes.flatMap((theme) => {
+                    const ratio = contrast(
+                        pairs[text][theme],
+                        pairs[surface][theme],
+                    )
+                    return ratio < READABLE
+                        ? [
+                              `${path}: --${text} on --${surface}, ${theme}: ${ratio.toFixed(2)}`,
+                          ]
+                        : []
+                }),
+            ),
+        )
+    })
     assert.deepEqual(unreadable, [])
 })

@@ -150,6 +150,18 @@
     --popover-border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
     --dashed-border-color: hsl(from var(--theme-neutral-3) h s l / 0.45);
 
+    /* The page behind every pane: a look may lay a pattern over the page color */
+    --page-background: var(--theme-neutral-2);
+    --nav-background: hsl(from var(--theme-primary) h s l / 0.1);
+    /* A results cell's tile */
+    --cell-background: hsl(from var(--theme-neutral-4) h s l / 0.045);
+    --cell-edge-color: transparent;
+    /* The room around a results cell */
+    --cell-gap: var(--space-3);
+    /* A results cell's File Name */
+    --cell-title-color: var(--theme-neutral-4);
+    --tab-text-transform: capitalize;
+
     --radius: 0.3125rem;
     --radius-small: 0.1875rem;
     --radius-large: 0.5rem;
@@ -294,6 +306,8 @@
 
     --font: "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
     --font-nav: "JetBrains Mono","SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;
+    /* Small labels: a results cell's caption and markers, a tab, the results total */
+    --font-label: var(--font);
 
     --font-size-xs: 0.71875rem;
     --font-size-small: 0.8125rem;
@@ -407,7 +421,7 @@
 body {
     font-size: var(--font-size-base);
     margin: 0;
-    background-color: var(--theme-neutral-2);
+    background: var(--page-background);
     color: var(--theme-neutral-4);
     font-family: var(--font);
     display: grid;
@@ -456,7 +470,7 @@ kbd {
 nav {
     display: flex;
     column-gap: var(--nav-cell-gap);
-    background: hsl(from var(--theme-primary) h s l / 0.1);
+    background: var(--nav-background);
     color: var(--theme-neutral-4);
     align-items: center;
     border-bottom: var(--border-hairline) var(--panel-border-color);

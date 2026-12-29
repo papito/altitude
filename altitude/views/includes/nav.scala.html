@@ -145,4 +145,6 @@
     <form id="logoutForm" method="post" action="@Urls.Session.logout()"></form>
 }
 
+@if(App.look.hasLightScheme) {
 <button type="button" id="themeSwitch" class="menu theme-switch" data-app-theme-switch title="Toggle light and dark theme" aria-label="Toggle light and dark theme"><i class="fas fa-sun" aria-hidden="true"></i><i class="fas fa-moon" aria-hidden="true"></i></button>
+}

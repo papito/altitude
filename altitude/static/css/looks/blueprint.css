@@ -1,0 +1,30 @@
+:root {
+    --theme-primary: light-dark(#ffd84a, #ffd84a);
+    --theme-primary-text: light-dark(#ffe58a, #ffe58a);
+    --theme-on-primary: light-dark(#1f1800, #1f1800);
+    --theme-secondary: light-dark(#1a3f93, #1a3f93);
+    --theme-accent: light-dark(#ffd84a, #ffd84a);
+    --theme-on-accent: light-dark(#1f1800, #1f1800);
+    --theme-neutral-1: light-dark(#fff, #fff);
+    --theme-neutral-2: light-dark(#0b2a6f, #0b2a6f);
+    --theme-neutral-3: light-dark(#bccff6, #bccff6);
+    --theme-neutral-4: light-dark(#f4f8ff, #f4f8ff);
+
+    --radius: 0rem;
+    --radius-small: 0rem;
+    --radius-large: 0rem;
+    --chip-border-radius: 0rem;
+    --panel-border-color: hsl(from var(--theme-neutral-1) h s l / 0.3);
+
+    --page-background:
+        linear-gradient(hsl(from var(--theme-neutral-1) h s l / 0.05) 1px, transparent 1px) 0 0 / 1.5rem 1.5rem,
+        linear-gradient(90deg, hsl(from var(--theme-neutral-1) h s l / 0.05) 1px, transparent 1px) 0 0 / 1.5rem 1.5rem,
+        var(--theme-neutral-2);
+    --nav-background: hsl(from var(--shadow-color) h s l / 0.2);
+    --cell-background: hsl(from var(--shadow-color) h s l / 0.2);
+    --cell-edge-color: hsl(from var(--theme-neutral-1) h s l / 0.32);
+    --cell-gap: var(--space-4);
+    --cell-title-color: var(--theme-accent);
+    --font: var(--font-nav);
+    --tab-text-transform: uppercase;
+}

@@ -8,12 +8,13 @@ are under `altitude/static/`, and templates under `altitude/views/`.
 - **Leave the style guide page alone unless a shared class or variant of `core.css` or `tabs.css` is added, renamed or
   removed, or its markup changes**. Then follow **What earns a place on the page** under [Style guide](#style-guide).
 - **Give every theme and semantic color a literal `light-dark(light, dark)` pair of hex values.** Text reads at least
-  4.5:1 on each surface it lies on. `scripts/checks/contrast.test.mjs` checks only the pairs it lists, so measure any
-  other in both themes.
-- **Add no token that renames a color or mixes two** (**A new color**).
-- **Measure the TODO badges again** after a change to `--theme-accent`, `--theme-secondary`, `--theme-neutral-2`, the
-  warning, error or info color, or the tints of Triage's stripes. `css/includes/search_results.css` says how. No test
-  covers them.
+  4.5:1 on each surface it lies on. `scripts/checks/contrast.test.mjs` checks only the pairs it lists, in each look, so
+  measure any other in both themes.
+- **Add no token that renames a color or mixes two** (**A new color**), a look's hook aside (**Looks**).
+- **Write a look as one `:root` block of tokens**, each color a `light-dark()` pair (**Looks**).
+- **Measure the TODO badges again, in every look**, after a change to `--theme-accent`, `--theme-secondary`,
+  `--theme-neutral-2`, `--cell-background`, the warning, error or info color, or the tints of Triage's stripes.
+  `css/includes/search_results.css` says how. No test covers them.
 - **Change the theme only through `chooseTheme`** (`js/common/theme.js`), which also remembers and announces it.
 - **Declare `color-scheme: dark` on an element over a pane that is dark in either theme.**
 - **In a script, read a token's color as a computed `color` or `border-color`**: the custom property comes back as the
@@ -30,6 +31,23 @@ are under `altitude/static/`, and templates under `altitude/views/`.
 - `js/theme-boot.js` shows the remembered theme before the first paint and can import nothing. Change in step with it
   `Const.localStore.theme` (its `data-key` in `includes/header_common`) and `applyTheme` (what it writes on `<html>`).
 - Only the setup page follows no theme (`themed = false`; **Setup background**, `docs/ui/pages.md`).
+
+## Looks
+
+A look restyles every page but Setup. The server's config names one (`ui.look`, `Look.scala`), and
+`includes/header_common` links its stylesheet, `css/looks/<name>.css`, after the bundle. The default look has no file.
+
+- **A look's file sets tokens and nothing else**, so no stylesheet of a component names a look. What a look reshapes
+  beyond a color, a radius or a font is a hook: a `:root` token of `core.css` that holds today's value and that the
+  component's rule reads (`--page-background`, `--nav-background`, `--cell-*`, `--font-label`, `--tab-text-transform`).
+  Add a hook only when a look needs it.
+- **A look with no light theme repeats its dark color in both halves of each pair**, and its case in `Look.scala` leaves
+  `hasLightScheme` off: the page then skips `theme-boot.js` and the nav has no theme switch, as the status colors of
+  `core.css` would flip to light on a dark page. To finish a light theme, change the first halves and set the flag.
+- A new look is a case in `Look.scala`, its file, and its name in `reference.conf`, `.env.example` and
+  `README-DOCKER.md`. The contrast check reads the looks from `Look.scala`.
+- A look is not bundled: its file is served from `/static/`, revalidated, so it holds no relative URL.
+- The guide figures and screenshots are built in the default look.
 
 ## Color tokens
 

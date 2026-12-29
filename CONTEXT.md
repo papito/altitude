@@ -10,6 +10,11 @@ People, Locations, Triage and Trash. Nothing crosses between Libraries, and the
 user works in one at a time. It belongs to the server, not to an account.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
+**Look**:
+The colors and shapes of the whole app, chosen for the server in its config. The
+default look has a light and a dark theme; every other look is dark only.
+_Avoid_: Theme (light or dark, which each browser chooses), Skin.
+
 **Feature**:
 One of Triage, Folders, Albums, Locations and People, which a Library can be
 without. One that is off is nowhere in the app and keeps what it holds, but for

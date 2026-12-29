@@ -22,6 +22,7 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Environment
+import altitude.core.Look
 import altitude.core.service.filestore.ObjectStore
 import altitude.core.util.ImportParallelism
 
@@ -256,7 +257,7 @@ import altitude.core.util.ImportParallelism
     /**
      * Setup:
      *
-     * The eleven variables that set a config key, each given a value unlike the key's default, with no config file.
+     * The twelve variables that set a config key, each given a value unlike the key's default, with no config file.
      *
      * Assertions:
      *
@@ -279,6 +280,7 @@ import altitude.core.util.ImportParallelism
       "ALTITUDE_IMPORT_ENABLED" -> "false",
       "ALTITUDE_IMPORT_PARALLELISM_MAX" -> "3",
       "ALTITUDE_MODELS_DIR" -> "/models",
+      "ALTITUDE_UI_LOOK" -> "graphite",
       "ALTITUDE_ENV" -> "prod",
       "ALTITUDE_UNKNOWN" -> "ignored"
     )
@@ -299,6 +301,7 @@ import altitude.core.util.ImportParallelism
         config.getInt(Const.Conf.IMPORT_PARALLELISM_MAX) shouldBe 3
         ImportParallelism.configuredCap(config) shouldBe 3
         config.getString(Const.Conf.MODELS_DIR) shouldBe "/models"
+        config.getString(Const.Conf.UI_LOOK) shouldBe "graphite"
 
         // Nothing but the keys above differs from a start with no variable at all. The Models directory is left out of the
         // comparison: reference.conf reads its variable from the process itself, which may set it for the test run.
@@ -314,7 +317,8 @@ import altitude.core.util.ImportParallelism
           Const.Conf.POSTGRES_USER,
           Const.Conf.POSTGRES_PASSWORD,
           Const.Conf.IMPORT_ENABLED,
-          Const.Conf.IMPORT_PARALLELISM_MAX
+          Const.Conf.IMPORT_PARALLELISM_MAX,
+          Const.Conf.UI_LOOK
         )
         config.entrySet.size shouldBe plain.entrySet.size
     }
@@ -610,6 +614,45 @@ import altitude.core.util.ImportParallelism
               failure.getMessage should include("ALTITUDE_PORT")
             }
         }
+    }
+  }
+
+  test("An unknown look stops startup and names ALTITUDE_UI_LOOK") {
+
+    /**
+     * Setup:
+     *
+     * The config of a start with no `ALTITUDE_UI_LOOK`, of starts where it names each look, and of starts where it is a word that
+     * names none, a look's name in capitals and an empty value.
+     *
+     * Assertions:
+     *
+     * With no variable the look is the default one. A look's name is that look. Every other value throws, naming the config key,
+     * the value as it was given, the variable to set and the names it may take.
+     *
+     * Edge cases:
+     *
+     * `prepareConfig`, which a start runs before it opens anything, refuses the unknown name too.
+     */
+    withRoot {
+      root =>
+        def configOf(value: String) = Altitude.loadConfig(PROD, Map("ALTITUDE_UI_LOOK" -> value), root.toString)
+
+        Altitude.lookOf(Altitude.loadConfig(PROD, noVariables, root.toString)) shouldBe Look.Default
+        Look.values.foreach(look => Altitude.lookOf(configOf(look.name)) shouldBe look)
+
+        Seq("neon", "GRAPHITE", "").foreach {
+          value =>
+            withClue(s"[$value]: ") {
+              val failure = the[IllegalStateException] thrownBy Altitude.lookOf(configOf(value))
+              failure.getMessage should include(Const.Conf.UI_LOOK)
+              failure.getMessage should include(s"\"$value\"")
+              failure.getMessage should include("ALTITUDE_UI_LOOK")
+              Look.values.foreach(look => failure.getMessage should include(look.name))
+            }
+        }
+
+        an[IllegalStateException] should be thrownBy Altitude.prepareConfig(configOf("neon"))
     }
   }
 
