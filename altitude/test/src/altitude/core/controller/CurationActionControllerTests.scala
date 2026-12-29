@@ -728,7 +728,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("Curation offers Stack only when the account may stack every frame") {
+  test("Curation marks a set as stackable only when the account may stack every frame") {
 
     /**
      * Setup:
@@ -737,8 +737,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Both can stack the triaged frames. Only the holder of Organize can stack a set with the sorted one, which the other still
-     * compares.
+     * The set of triaged frames is marked for both. The set with the sorted one is marked only for the holder of Organize, though
+     * the other still compares it.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -755,7 +755,7 @@ import altitude.core.service.FaceDetectionService
     withServer(App) {
       host =>
         for {
-          (account, ids, offered) <- List(
+          (account, ids, stackable) <- List(
             (curator, triaged, true),
             (curator, withSorted, false),
             (organizer, triaged, true),
@@ -763,7 +763,7 @@ import altitude.core.service.FaceDetectionService
         } {
           val html = postSelection(host, repoId, ids, cookiesOf(host, account)).text()
           frameIds(html).toSet shouldBe ids.toSet
-          (html.contains("stackSet()"), html.contains("data-can-stack")) shouldBe (offered, offered)
+          html.contains("data-can-stack") shouldBe stackable
         }
     }
   }

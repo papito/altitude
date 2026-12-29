@@ -1733,7 +1733,6 @@ folders to compare."
   frame kept yet" where either has more than two keys
 - The button that ends the set: "Only keep {Left / Right} and trash others" · "Only keep this and trash others", with one
   frame on the stage · "Keep {n}, trash {m}", for several frames or one that is not on the stage
-- "Stack under {Right / this}"
 - The mark on a Pick: "Keep" · "Keep and {n} more"
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged

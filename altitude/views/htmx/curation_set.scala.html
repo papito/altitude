@@ -302,9 +302,6 @@
           </div>
           <div class="actions">
             <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.onButton(Id.KEEP_ALL)</button>
-            @if(canStack(curationSet)) {
-            <button type="button" class="action-button" data-app-click-once x-on:click="stackSet()"><span x-text="stackLabel"></span> @ShortcutHints.onButton(Id.STACK_SET)</button>
-            }
           </div>
         </footer>
       </section>
