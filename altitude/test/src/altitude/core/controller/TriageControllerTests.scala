@@ -701,13 +701,14 @@ import altitude.core.util.TriageSubset
      *
      * Triage's results hold the row with the summary's host and no Triage-only notice. Triage's results narrowed to the asset by
      * the Person, by the folder or by the No Location, Unknown people or No Date Taken subset, and on the map narrowed by the No
-     * folder subset, by Search text, by a Field value, by a date range or by a map area, hold the row with the Triage-only notice
-     * and its link opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the empty state.
+     * folder subset, by Search text, by a Field value or by a date range, hold the Triage-only notice and its link opening in a
+     * new tab in their title, above the toolbar, and no row. None of them shows the summary's host or the empty state.
      *
      * Edge cases:
      *
-     * A sort, a grouping and the map layout narrow nothing: Triage's results under each still hold the summary's host. The
-     * repository and trash views' results hold no row.
+     * Results narrowed by a map area alone have no title, so the row under the toolbar holds the notice. A sort, a grouping and
+     * the map layout narrow nothing: Triage's results under each still hold the summary's host. The repository and trash views'
+     * results hold no row and no notice.
      */
     testContext.persistRepository()
     login()
@@ -730,18 +731,21 @@ import altitude.core.util.TriageSubset
           Map("subset" -> TriageSubset.NoFolder.apiValue) ++ onTheMap,
           Map("q" -> "beach") ++ onTheMap,
           Map("fieldValues" -> s"$printed:true") ++ onTheMap,
-          Map("takenFrom" -> "2999-01-01") ++ onTheMap,
-          Map("bbox" -> "0,0,10,10") ++ onTheMap
+          Map("takenFrom" -> "2999-01-01") ++ onTheMap
         )
         for (params <- narrowed)
           withClue(params) {
             val page = results(host, params)
-            page should include("""id="triageRow"""")
-            page should include("""id="triageOnlyNotice"""")
-            page should include("""target="_blank"""")
+            page should include.regex("""(?s)class="results-title.*id="triageOnlyNotice".*target="_blank".*id="searchControl"""")
+            (page should not).include("triageRow")
             (page should not).include("triageSummary")
             (page should not).include("emptyResults")
           }
+
+        val inArea = results(host, Map("bbox" -> "0,0,10,10") ++ onTheMap)
+        (inArea should not).include("results-title")
+        inArea should include.regex("""(?s)id="searchControl".*id="triageRow".*id="triageOnlyNotice"""")
+        (inArea should not).include("triageSummary")
 
         for (params <- List(Map("view" -> "repository"), Map("view" -> "trashbin")))
           withClue(params) {
@@ -867,17 +871,17 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * For the User holding Organize alone, the whole of Triage's results, on the grid and on the map, and the results narrowed to
-     * Trips each hold the button, a small success action button, in the toolbar before the Batch ops. Triage's row under it holds
-     * the summary's host or the Triage-only notice, and no button. For the User holding every Permission the button precedes
-     * Curate all in the toolbar over the whole of Triage. The User without Organize is shown the same rows with no button. The
-     * Guest is refused Triage, and Browse shows them none.
+     * Trips each hold the button, a small success action button, in the toolbar before the Batch ops. Over the whole of Triage,
+     * the row under it holds the summary's host and no button. For the User holding every Permission the button precedes Curate
+     * all in the toolbar over the whole of Triage. The User without Organize is shown no button. The Guest is refused Triage, and
+     * Browse shows them none.
      *
      * Edge cases:
      *
      * The button is rendered only over results that hold something: Triage narrowed to Empty has none, neither on the grid, where
-     * the empty state stands in for the row, nor on the map, whose row keeps the notice; and once the asset is sorted the whole
-     * of Triage keeps its row and the summary's host with no button and no toolbar. Browse showing the triaged asset holds none,
-     * and neither does the Trash.
+     * the empty state shows, nor on the map, whose title keeps the notice; and once the asset is sorted the whole of Triage keeps
+     * its row and the summary's host with no button and no toolbar. Browse showing the triaged asset holds none, and neither does
+     * the Trash.
      */
     val library = testContext.persistRepository()
 
@@ -898,22 +902,19 @@ import altitude.core.util.TriageSubset
         for (params <- whole) withClue(params) {
           val page = results(host, params, organizer)
           val (toolbar, row) = toolbarAndRow(page)
-          toolbar should include.regex("""<button id="sortOutOfTriage"[^>]*class="action-button small success"""")
+          toolbar should include(s"""<button id="$sortButton"""")
           (toolbar should not).include(curateAllButton)
           row should include("""id="triageSummary"""")
 
           val (toolbarOfAll, _) = toolbarAndRow(results(host, params, holderOfAll))
           toolbarOfAll should include.regex(s"""(?s)id="$sortButton".*$curateAllButton""")
         }
-        val (toolbarInTrips, rowInTrips) = toolbarAndRow(results(host, inTrips, holderOfAll))
-        toolbarInTrips should include(sortButton)
-        (toolbarInTrips should not).include(curateAllButton)
-        rowInTrips should include("""id="triageOnlyNotice"""")
+        val pageInTrips = results(host, inTrips, holderOfAll)
+        pageInTrips should include.regex(s"""(?s)id="searchControl".*id="$sortButton".*class="batch-ops"""")
+        (pageInTrips should not).include(curateAllButton)
 
         for (params <- whole :+ inTrips) withClue(params) {
-          val page = results(host, params, withoutOrganize)
-          page should include("""id="triageRow"""")
-          (page should not).include(sortButton)
+          (results(host, params, withoutOrganize) should not).include(sortButton)
         }
 
         val refused = requests.get(

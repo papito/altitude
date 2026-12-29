@@ -63,7 +63,7 @@ class PeopleActionController extends BaseController:
   def showPersonTitle(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person: Person = App.altitude.service.person.getById(personId)
-      htmlResponse(htmx.html.person_inner(person = person))
+      htmlResponse(htmx.html.person(person = person))
     }
 
   @requireLogin()
@@ -89,7 +89,7 @@ class PeopleActionController extends BaseController:
       logger.trace(s"Setting cover image for person $personId to face $faceId")
       val updatedPerson = App.altitude.service.person.setFaceAsCover(personId, faceId)
 
-      htmlResponse(htmx.html.person_inner(person = updatedPerson))
+      htmlResponse(htmx.html.person(person = updatedPerson))
     }
 
   @requireLogin()
@@ -237,7 +237,7 @@ class PeopleActionController extends BaseController:
 
       val updatedPerson = App.altitude.service.person.setVisibility(person, isHidden = true)
 
-      htmlResponse(htmx.html.person_inner(person = updatedPerson))
+      htmlResponse(htmx.html.person(person = updatedPerson))
     }
 
   @requireLogin()
@@ -250,7 +250,7 @@ class PeopleActionController extends BaseController:
 
       val updatedPerson = App.altitude.service.person.markAsBadMatch(person)
 
-      htmlResponse(htmx.html.person_inner(person = updatedPerson))
+      htmlResponse(htmx.html.person(person = updatedPerson))
     }
 
   @requireLogin()
@@ -263,7 +263,7 @@ class PeopleActionController extends BaseController:
 
       val updatedPerson = App.altitude.service.person.setVisibility(person, isHidden = false)
 
-      htmlResponse(htmx.html.person_inner(person = updatedPerson))
+      htmlResponse(htmx.html.person(person = updatedPerson))
     }
 
   initialize()

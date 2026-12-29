@@ -789,9 +789,9 @@ those counts above zero shows its Triage subset.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:
-The warning above Triage's results, in the Triage summary's place while they are
-narrowed (by a scope, a filter or a map area), saying they are only the triaged
-assets, with a link to the same search in Browse, triaged items shown.
+The warning above Triage's results while they are narrowed (by a scope, a filter
+or a map area), saying they are only the triaged assets, with a link to the same
+search in Browse, triaged items shown. It stands in the results title.
 _Avoid_: Banner, Filter warning.
 
 **Empty state**:

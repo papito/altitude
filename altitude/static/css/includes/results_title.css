@@ -4,15 +4,24 @@
   z-index: 2;
   anchor-name: --results-title;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-8) var(--space-6);
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-5) var(--space-6);
   border-bottom: var(--border-hairline) var(--panel-border-color);
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
+.results-title .scope {
+  flex: 1 1 var(--results-title-width);
+  min-width: 0;
+  max-width: max-content;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
 .results-title .text {
-  flex: 1;
   min-width: 0;
   display: grid;
   row-gap: var(--space-2);

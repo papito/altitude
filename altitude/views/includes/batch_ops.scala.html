@@ -13,8 +13,10 @@
 @editsFields = @{ RequestContext.holds(Permission.EditMetadata) && App.altitude.service.customField.getAll.nonEmpty }
 @stacks = @{ organizes || curates }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
+    @if(copy == "footer") {
     <span class="selected-count" :title="$store.selectedAssets.label"><span class="label" x-text="$store.selectedAssets.label"></span><span class="short" aria-hidden="true" x-text="$store.selectedAssets.shortLabel"></span></span>
     <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
+    }
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
             @if(places || editsFields || stacks) {

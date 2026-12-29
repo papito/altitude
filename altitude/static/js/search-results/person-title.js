@@ -4,7 +4,7 @@ export function reloadPersonTitle(repoId, personId) {
     }
 
     htmx.ajax("GET", `/htmx/people/r/${repoId}/p/${personId}/title`, {
-        target: "#person",
+        target: "#personTitle",
         swap: "innerHTML",
     })
 }

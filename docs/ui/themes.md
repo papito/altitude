@@ -55,8 +55,8 @@ and edge.
 
 - Text on a semantic fill (`--success-background-color` and its siblings), and small type on any tint, is
   `--theme-neutral-4`, with the semantic color on the edge (`.status-chip`).
-- A success, warning or error button is tinted, with its color as text and edge. Only a dialog's main action and
-  Triage's Sort button are solid.
+- A success, warning or error button is tinted, with its color as text and edge. Only a dialog's main action is
+  solid. In the results toolbar every button is clear, for the contrast of its text on the tinted groups.
 - Text over a picture needs a ground of its own, such as `--scrim-color`.
 
 **A new color** is the first of these that fits:

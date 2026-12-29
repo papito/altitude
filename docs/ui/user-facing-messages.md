@@ -1470,7 +1470,8 @@ all results (in new tab)" in Triage.
 - In Triage: "Nothing in Triage looks like that."
 - Otherwise: "Nothing in this Library looks like that."
 
-**Triage, results narrowed**, a warning notice under the toolbar: "Triage results only. Show all matches in a new tab."
+**Triage, results narrowed**, in the results title, or under the toolbar where there is none: "Triage results only", then the
+button "Show all matches", titled "Show all matches in a new tab".
 
 **Triage summary**, a notice over the whole of Triage:
 - With no items: "There are no items in triage."
@@ -1518,7 +1519,7 @@ all results (in new tab)" in Triage.
 - "Locations took too long to load.", where the cells' Location rows pass it.
 - "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
 
-**Selection count**: "{n} selected", and with Stacks picked "{n} selected, {x} more in stacks", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
+**Selection count**: "Selected: {n}", and with Stacks picked "Selected: {n} +{x} stacked", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
 "{n}+" where the count is capped.
 
 ### List of snackbar messages

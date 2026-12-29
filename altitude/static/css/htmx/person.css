@@ -1,5 +1,4 @@
 #person {
-    gap: var(--space-8);
     background:
         linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)),
         linear-gradient(to right, hsl(from var(--theme-secondary) h s l / 0.8), transparent 70%) var(--theme-neutral-2);

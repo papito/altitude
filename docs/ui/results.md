@@ -76,18 +76,19 @@ a reload.
 
 ## Results title
 
-One block for every scope: `includes/results_title` around `includes/results_title_inner`. A new scope joins, in one
-change:
+One block for every scope, `.results-title` in `includes/search_results`, around `includes/results_title`. A new scope
+joins, in one change:
 
 1. the title's branches in `includes/search_results`;
-2. `scopeIcon` there, which the empty state shows too;
+2. `scopeIcon` there, without which the results have no title, and which the empty state shows too;
 3. `isNarrowed` in `SearchResultsController`, by which Triage's row and the empty state go, and the `scopes` of
    `isFiltered` if it can stand beside another scope;
 4. the store's `PLACES` and `CLEARS` (**A new parameter on the client**, `docs/ui/search-panel.md`).
 
 - The way back, the × (`.clear-scope`), is a search trigger with an empty `personId`, which clears every place. Give it
   no `folderId`: in the Trash a trigger with one, even empty, does nothing.
-- A route that swaps into `#person`, the Person's title, answers `htmx/person_inner`.
+- A route that answers `htmx/person` swaps into `#personTitle`, never into `#person` around it, which also holds the
+  Triage-only notice.
 - Code elsewhere that changes a Person's name or Faces calls `reloadPersonTitle`, as the title's buttons follow the
   number of Faces. A rename also calls `searchAgainForPersonChip`, as a filtered search's chip has no `#person` to
   reload (after a Face correction: **The grid after a correction**, `docs/ui/detail.md`).
@@ -109,8 +110,8 @@ change:
 ## Triage's row
 
 The Triage summary counts all of Triage, so `#triageRow` shows it only over the whole of Triage, empty or not. Narrowed
-results (`isNarrowed`, which no sort, grouping or layout sets) show the Triage-only notice instead, and no row when the
-grid is empty.
+results (`isNarrowed`, which no sort, grouping or layout sets) show the Triage-only notice instead, in their title. Those
+narrowed by a map area alone have no title, so the row holds it. An empty grid shows neither.
 
 `#sortOutOfTriage` sorts picked assets at the press (what asks first: **Sort dialog**, `docs/ui/batch-ops.md`). That
 empties the Selection, so a second press would mean everything. A control like that needs three guards:
