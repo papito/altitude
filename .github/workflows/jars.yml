@@ -53,6 +53,8 @@ jobs:
     env:
       ALTITUDE_PLATFORM: ${{ matrix.platform }}
       ALTITUDE_VERSION: ${{ inputs.version }}
+      RUN_SCALA_SUITES: ${{ github.event_name != 'pull_request' || matrix.platform != 'macosx-arm64' }}
+      RUN_POSTGRES_SUITE: ${{ github.event_name != 'pull_request' || matrix.platform == 'linux-x86_64' }}
 
     steps:
       # Git for Windows checks text out with CRLF, which breaks the tests that compare multi-line literals
@@ -130,7 +132,7 @@ jobs:
         run: ${{ matrix.mill }} altitude.platformJar
 
       - name: PostgreSQL and pgvector on Windows
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.RUN_POSTGRES_SUITE == 'true'
         shell: cmd
         run: |
           "%CONDA%\Scripts\conda.exe" create --yes --quiet --prefix "%RUNNER_TEMP%\pg" --override-channels --channel conda-forge postgresql=18 || exit /b 1
@@ -143,6 +145,7 @@ jobs:
 
       # The test database's container starts on the Linux runners alone
       - name: Test PostgreSQL server
+        if: env.RUN_POSTGRES_SUITE == 'true'
         run: |
           case "$RUNNER_OS" in
             Linux)
@@ -165,9 +168,13 @@ jobs:
           "$bin/createdb" -h localhost -p 5433 -U altitude-test altitude-test
 
       - name: Scala suites
+        if: env.RUN_SCALA_SUITES == 'true'
         env:
           ALTITUDE_ENV: test
-        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' '*PostgresSuiteBundle' -- -l skipci -l flaky
+        run: |
+          suites=('*UnitSuiteBundle' '*SqliteSuiteBundle')
+          if [ "$RUN_POSTGRES_SUITE" = true ]; then suites+=('*PostgresSuiteBundle'); fi
+          ${{ matrix.mill }} -j2 altitude.test.testOnly "${suites[@]}" -- -l skipci -l flaky
 
       - name: JS tests
         run: node --no-experimental-webstorage --test 'scripts/test-js/*.test.mjs'

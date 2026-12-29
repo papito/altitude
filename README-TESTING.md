@@ -161,7 +161,8 @@ image imported test after test is embedded once.
 ### On every system
 
 The unit, SQLite and PostgreSQL suites and the JS tests also run on Linux, macOS and Windows, in the jars workflow
-(`.github/workflows/jars.yml`). What a test must do for that is in **Tests on every system**
+(`.github/workflows/jars.yml`). On a pull request, macOS runs the JS tests alone, and only Linux x86-64 runs the
+PostgreSQL suite: run the suites on a Mac before you merge. What a test must do for that is in **Tests on every system**
 (`docs/testing-patterns.md`).
 
 ### Checks
