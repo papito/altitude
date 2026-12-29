@@ -898,7 +898,7 @@ import altitude.core.util.TriageSubset
         for (params <- whole) withClue(params) {
           val page = results(host, params, organizer)
           val (toolbar, row) = toolbarAndRow(page)
-          toolbar should include.regex("""<button id="sortOutOfTriage"[^>]*class="action-button small success"""")
+          toolbar should include(s"""<button id="$sortButton"""")
           (toolbar should not).include(curateAllButton)
           row should include("""id="triageSummary"""")
 

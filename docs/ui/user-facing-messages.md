@@ -1517,7 +1517,7 @@ all results (in new tab)" in Triage.
 - "Locations took too long to load.", where the cells' Location rows pass it.
 - "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
 
-**Selection count**: "{n} selected", and with Stacks picked "{n} selected, {x} more in stacks", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
+**Selection count**: "{n} selected", and with Stacks picked "{n} +{x} stacked", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
 "{n}+" where the count is capped.
 
 ### List of snackbar messages

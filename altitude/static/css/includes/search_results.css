@@ -35,33 +35,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4) var(--space-8);
-}
-
-#searchControl .triage-actions:not([hidden]) + .batch-ops {
-  position: relative;
-  margin-left: var(--space-9);
-}
-
-#searchControl .triage-actions:not([hidden]) + .batch-ops::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 calc(-1 * var(--space-9));
-  border-left: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
-}
-
-#sortOutOfTriage {
-  --button-fill: var(--success-color);
-  color: var(--theme-on-primary);
-}
-
-#curateSequences {
-  --button-fill: var(--theme-accent);
 }
 
 #searchControl .triage-actions .action-button {
   font-weight: normal;
   white-space: nowrap;
+}
+
+#sortOutOfTriage > i {
+  color: var(--success-color);
+}
+
+#curateSequences > i {
+  color: var(--theme-accent);
 }
 
 body[data-toolbar-shrunk~="controls"] #searchControl .controls :is(.choice-menu-ctrl, .dialog-trigger-ctrl) > .action-button > :not(:first-child),
@@ -82,17 +68,8 @@ body:not([data-toolbar-shrunk~="lead"]) #searchControl :is(.total, .triage-actio
 }
 
 body[data-toolbar-shrunk~="controls"] #searchControl .controls,
-body[data-toolbar-shrunk~="batch-ops"] :is(.batch-ops, .batch-ops > .actions),
-body[data-toolbar-shrunk~="lead"] #searchControl .triage-actions {
+body[data-toolbar-shrunk~="batch-ops"] :is(.batch-ops, .batch-ops > .actions) {
   column-gap: var(--space-5);
-}
-
-body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops {
-  margin-left: 0;
-}
-
-body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::before {
-  display: none;
 }
 
 #triageRow {
@@ -195,6 +172,77 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   font-size: var(--font-size-large);
   font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
+}
+
+#content:not(.trashbin) #searchControl {
+  padding-block: var(--space-4);
+  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
+}
+
+#content:not(.trashbin) :is(#searchControl, #searchControl .lead, #searchControl .action-groups) {
+  column-gap: var(--space-6);
+}
+
+#content:not(.trashbin) #searchControl :is(.total, .triage-actions, .batch-ops, .controls) {
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-large);
+}
+
+#content:not(.trashbin) #searchControl .triage-actions {
+  background: light-dark(hsl(from var(--theme-accent) h s l / 0.16), hsl(from var(--success-color) h s l / 0.06));
+}
+
+#content:not(.trashbin) #searchControl .batch-ops {
+  background: light-dark(hsl(from var(--theme-primary) h s l / 0.11), hsl(from var(--theme-primary) h s l / 0.07));
+}
+
+#content:not(.trashbin) #searchControl .select-group {
+  gap: var(--space-4);
+}
+
+#content:not(.trashbin) #searchControl :is(.total > :is(button, .select-group), .select-group > button) {
+  margin-left: 0;
+}
+
+#content:not(.trashbin) #searchControl :is(.total, .triage-actions) strong {
+  font-size: var(--font-size-small);
+  font-weight: normal;
+  letter-spacing: normal;
+  color: var(--theme-neutral-4);
+}
+
+#content:not(.trashbin) #searchControl .results-total {
+  font-size: var(--font-size-medium);
+  font-weight: var(--font-weight-semibold);
+}
+
+#content:not(.trashbin) #searchControl .selected-count {
+  padding-inline: var(--space-3);
+  font-weight: var(--font-weight-semibold);
+}
+
+#content:not(.trashbin) #searchControl .action-button {
+  --button-fill: transparent;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+#content:not(.trashbin) #searchControl .action-button:hover:not(:disabled) {
+  --button-fill: hsl(from var(--theme-neutral-4) h s l / 0.1);
+}
+
+:where(#content:not(.trashbin) #searchControl) .action-button {
+  border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
+}
+
+#content:not(.trashbin) #searchControl .choice-name {
+  color: hsl(from currentColor h s l / 0.75);
+}
+
+#content:not(.trashbin) #searchControl .toggle-group {
+  padding: 0;
+  background: none;
 }
 
 [data-app-fragment="search-results"].map-layout {

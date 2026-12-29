@@ -333,7 +333,7 @@ test("Listed matches stay marked as possibly unseen when assets are unpicked or 
         MATCHES.map(({ id }) => id),
     )
     assert.deepEqual(painted(), ["A selected", "B selected", "C", "D"])
-    assert.equal(selection().label, "4 selected, 3 more in stacks")
+    assert.equal(selection().label, "4 +3 stacked")
 
     selection().toggle("A")
     selection().forget(["B"])
@@ -734,7 +734,7 @@ test("The label counts what the picked Stacks hide, also after a pick's cell has
     assert.equal(selection().hiddenCount, 4)
     assert.deepEqual(
         [selection().label, selection().shortLabel],
-        ["2 selected, 4 more in stacks", "2 +4"],
+        ["2 +4 stacked", "2 +4"],
     )
 
     selection().deselect(["stack"])
@@ -747,7 +747,7 @@ test("The label counts what the picked Stacks hide, also after a pick's cell has
         [0, "All 1234 selected"],
     )
     selection().toggle("A")
-    assert.equal(selection().label, "1 selected, 4 more in stacks")
+    assert.equal(selection().label, "1 +4 stacked")
 })
 
 test("Stacking leaves the primary's cell with its size, and what is picked next is not stacked with it", async () => {

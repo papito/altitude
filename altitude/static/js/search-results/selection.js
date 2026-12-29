@@ -87,11 +87,9 @@ export function createSelectedAssetsStore() {
 
         get label() {
             if (!this.isAll) {
-                const more =
-                    this.hiddenCount > 0
-                        ? `, ${this.hiddenCount} more in stacks`
-                        : ""
-                return `${this.size} selected${more}`
+                return this.hiddenCount > 0
+                    ? `${this.shortLabel} stacked`
+                    : `${this.size} selected`
             }
             const except =
                 this.excludedCount > 0 ? ` except ${this.excludedCount}` : ""

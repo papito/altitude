@@ -169,7 +169,7 @@
         @if(offersSortOut) {
         <button id="sortOutOfTriage"
                 type="button"
-                class="action-button small success"
+                class="action-button small"
                 style="display: none"
                 x-show="isOffered"
                 :title="label"
@@ -179,7 +179,7 @@
         @if(offersCurateAll) {
         <button id="curateSequences"
                 type="button"
-                class="action-button small primary"
+                class="action-button small"
                 style="display: none"
                 x-show="$store.sequencesToCurate.hasAny"
                 :title="$store.sequencesToCurate.label"
