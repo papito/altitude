@@ -157,15 +157,6 @@
   gap: var(--space-4);
 }
 
-#accountForm .switch-row > label {
-  margin: 0;
-  font-size: var(--font-size-base);
-  font-weight: normal;
-  text-transform: none;
-  letter-spacing: normal;
-  color: var(--theme-neutral-4);
-}
-
 #accountForm .permission-chips {
   display: flex;
   flex-wrap: wrap;
@@ -259,10 +250,4 @@
 #setPassword .dialog-body {
   display: grid;
   row-gap: var(--space-5);
-}
-
-#deleteAccount p {
-  margin: 0;
-  max-width: var(--popover-form-width);
-  line-height: var(--line-height-text);
 }

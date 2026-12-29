@@ -935,6 +935,15 @@ footer {
     color: hsl(from currentColor h s l / 0.6);
 }
 
+:is(#accountForm, #customFieldForm, #watchFolderForm) .switch-row > label {
+    margin: 0;
+    color: var(--theme-neutral-4);
+    font-size: var(--font-size-base);
+    font-weight: normal;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
 :is(#popoverContent, #modalContent, #loginForm, #startForm) label:where(:not(:has(input))) {
     display: block;
     margin-bottom: var(--space-2);
@@ -2329,6 +2338,12 @@ h1 .scope-pill {
     max-width: 100%;
 }
 
+:is(#deleteAccount, #deleteAlbum, #deleteCustomField, #deleteFolder, #deleteLocation, #discardPersonConfirm, #moveLocation, #removeWatchFolder) p {
+    max-width: var(--popover-form-width);
+    margin: 0;
+    line-height: var(--line-height-text);
+}
+
 #popoverContent > form:has(> .dialog-body) {
     width: calc(var(--popover-form-width) + 2 * var(--modal-content-padding));
 }
@@ -2357,7 +2372,11 @@ h1 .scope-pill {
     display: none !important;
 }
 
-.visually-hidden {
+.visually-hidden,
+body[data-toolbar-shrunk~="controls"] #searchControl .controls :is(.choice-menu-ctrl, .dialog-trigger-ctrl) > .action-button > :not(:first-child),
+body[data-toolbar-shrunk~="batch-ops"] .batch-ops .label,
+body[data-toolbar-shrunk~="lead"] #searchControl :is(.total, .triage-actions) .label,
+body[data-toolbar-shrunk~="lead"] #searchControl .total strong {
     position: absolute;
     width: 1px;
     height: 1px;

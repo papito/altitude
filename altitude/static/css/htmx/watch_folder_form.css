@@ -58,15 +58,6 @@
   gap: var(--space-4);
 }
 
-#watchFolderForm .switch-row > label {
-  margin: 0;
-  color: var(--theme-neutral-4);
-  font-size: var(--font-size-base);
-  font-weight: normal;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
 #watchFolderForm .destination {
   display: contents;
 }
@@ -84,11 +75,4 @@
 
 #watchFolderForm .destination :is(div.error, .help) {
   margin-top: 0;
-}
-
-#removeWatchFolder p {
-  margin: 0;
-  max-width: var(--popover-form-width);
-  line-height: var(--line-height-text);
-  overflow-wrap: anywhere;
 }

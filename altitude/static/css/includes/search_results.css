@@ -93,18 +93,6 @@
   white-space: nowrap;
 }
 
-body[data-toolbar-shrunk~="controls"] #searchControl .controls :is(.choice-menu-ctrl, .dialog-trigger-ctrl) > .action-button > :not(:first-child),
-body[data-toolbar-shrunk~="batch-ops"] .batch-ops .label,
-body[data-toolbar-shrunk~="lead"] #searchControl :is(.total, .triage-actions) .label,
-body[data-toolbar-shrunk~="lead"] #searchControl .total strong {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 body:not([data-toolbar-shrunk~="batch-ops"]) .batch-ops .short,
 body:not([data-toolbar-shrunk~="lead"]) #searchControl :is(.total, .triage-actions) .short {
   display: none;

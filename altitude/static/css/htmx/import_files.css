@@ -25,7 +25,6 @@
   border-radius: var(--chip-border-radius);
   background: none;
   color: var(--outcome-color);
-  font-family: inherit;
   font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

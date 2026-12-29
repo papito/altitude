@@ -96,10 +96,6 @@
   user-select: none;
 }
 
-#fieldList .value button {
-  font-family: inherit;
-}
-
 #fieldList .value button:not([aria-disabled="true"]) {
   cursor: pointer;
 }

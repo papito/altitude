@@ -75,15 +75,6 @@
   gap: var(--space-4);
 }
 
-#customFieldForm .switch-row > label {
-  margin: 0;
-  color: var(--theme-neutral-4);
-  font-size: var(--font-size-base);
-  font-weight: normal;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
 #customFieldForm .presets-field {
   display: grid;
   row-gap: var(--space-4);
@@ -195,11 +186,4 @@
 #deleteCustomField .dialog-body {
   display: grid;
   row-gap: var(--space-5);
-}
-
-#deleteCustomField p {
-  max-width: var(--popover-form-width);
-  margin: 0;
-  line-height: var(--line-height-text);
-  overflow-wrap: anywhere;
 }

@@ -16,7 +16,6 @@
   row-gap: var(--space-1);
   padding: 0;
   color: var(--theme-neutral-3);
-  font-family: inherit;
   font-size: var(--font-size-small);
   cursor: pointer;
   background: none;
