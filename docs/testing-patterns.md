@@ -108,8 +108,7 @@ Rules for a Scala test. Running, tags and bundles (a new suite goes on its list 
   `confirmedPurge`, and `StandInWatch` for the system's watch (only `TreeWatchTests` waits on the real one). A service
   that the test builds can override `realPaths` or `listings`.
 - Give a file that you delete, or rewrite with another picture, some neighbors: with more than half of an External
-  folder's files lost, it goes on a Removal hold (**Files that moved, changed or are gone**,
-  `docs/external-folders.md`).
+  folder's files lost, it goes on a Removal hold (**What counts as gone**, `docs/external-folders.md`).
 
 ## Controller tests
 

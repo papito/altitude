@@ -41,7 +41,7 @@ Run the `fix-english` skill on the message if you have it.
 
 - The models, DAOs and other code that use the change. For a Setting or a Feature, follow `docs/runtime.md`.
 - The statements in **What must stay readable** (`docs/migrations.md`), if the change touches a column they use.
-- The test versions (**Trying a Migration**, `docs/migrations.md`): renumber `TestMigrations`, its script folders, and the
+- The test versions: renumber `TestMigrations`, the script folders in `schema-scripts/one-ahead/` and `two-ahead/`, and the
   numbers in `MigrationTests`, `StartupTests` and `MigrationServerTests`.
 
 ## 5. Check it

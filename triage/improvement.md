@@ -476,11 +476,3 @@ Source: When investigating "Detailed audit log"
 When Curation opens on selected assets, its header shows "No sequences left", though the user never asked for Sequences. Triage already did this, and Browse will too once PR #173 is merged.
 
 Source: When working on "Curate Selection should be in Browse"
-
-## docs/guide.draft.md says Curate Selected is only in Triage
-
-`MINOR` · fix `TRIVIAL` · documentation drift · 2026-12-28 20:38 EST
-
-PR #173 adds Curate Selected to Browse. The draft guide still names Triage only. Agents are not allowed to read that file, so the line needs a change by hand.
-
-Source: When working on "Curate Selection should be in Browse"

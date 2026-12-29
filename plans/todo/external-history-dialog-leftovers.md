@@ -18,7 +18,7 @@ its own or a check:
   - The gap that the plan accepted closes. The delete dialog of the Library's last External folder says where its
     History is now instead (its "which you can add at any path" was not right either: a path that is, holds or is inside
     the deleted External folder's is refused while it can be restored), or says nothing more. `docs/external-recovery.md`
-    (**A Restore**), **The External folder history** in `docs/ui/explorer.md`, `docs/guide.draft.md`, the
+    (**A Restore**), **The External folder history** in `docs/ui/explorer.md`, the
     **Delete External folder** section of `docs/ui/user-facing-messages.md`, and the glossary's **External folder history**
     (`CONTEXT.md`), which says it is opened from an External folder, follow.
   - Tests: the History dialog opened from the root lists every External folder's entries with no toggle, a test of

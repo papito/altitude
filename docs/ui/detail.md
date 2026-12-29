@@ -91,9 +91,8 @@ The server's rules and refusals are **Corrections** (`docs/faces.md`).
 
 ### The Fields section
 
-`htmx/detail_panel_fields` and `js/search-results/detail-fields.js`. It changes the asset on show alone (**Which assets
-a change of values reaches**, `docs/organizing.md`). The saves of one field take turns, and its input stays typable
-meanwhile.
+`htmx/detail_panel_fields` and `js/search-results/detail-fields.js`. It changes the asset on show alone,
+even a Stack's primary. The saves of one field take turns, and its input stays typable meanwhile.
 
 - A field is a row with its value until pressed (`startEditing`). It closes once its value is saved or it is left with
   nothing typed. A field of several values, and any that lost a value, stays open while it has the focus.

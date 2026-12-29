@@ -124,8 +124,8 @@ purging** (`docs/library-operations.md`).
   read again.
 - **The list is read after the page, as its drive may hang.** Put whatever needs the drive in the list, like the warning
   about the Data directory's disk.
-- `BackupController.restoreCommands` writes the restore commands: change it with **The command**
-  ([backup.md](../backup.md)).
+- `BackupController.restoreCommands` writes the restore commands: change it with `README-DOCKER.md` and
+  `README-NATIVE.md`.
 
 ## Custom fields page
 
@@ -139,7 +139,7 @@ in **Custom fields** (`docs/organizing.md`).
 
 ## Import page
 
-What the page does with each answer to a file is in **Uploads** (`docs/import.md`).
+What the page does with each answer to a file is in `js/import/upload-run.js`.
 
 - **Read the Import history, an Import's files and the Watch folders' cards through `readAgain`** (`js/import-status.js`),
   never with a request of your own. It reads each part one request at a time, so that a read begun before a click does

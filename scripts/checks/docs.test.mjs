@@ -17,7 +17,7 @@ const TOPIC_GUIDE_LIMIT = 40
 // Read by a search, never whole
 const REFERENCES = ["docs/ui/user-facing-messages.md"]
 // Written for people, not agents
-const DRAFTS = ["docs/READINESS.md", "docs/guide.draft.md"]
+const DRAFTS = ["docs/READINESS.md"]
 
 const topicGuides = files(/^docs\/(ui\/)?[^/]+\.md$/).filter(
     (path) => !DRAFTS.includes(path),
