@@ -3,7 +3,7 @@ package altitude.core.controller
 import altitude.test.{ TestContext, TestObjectStore }
 import altitude.test.Markup.{ divIn, errorsIn, hiddenFieldsOf, plain, valuesOf }
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, contain, empty, include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, contain, empty, have, include, not, should, shouldBe }
 
 import scala.util.matching.Regex
 
@@ -182,9 +182,11 @@ import altitude.core.models.Storage
       host =>
         val pagePath = s"/settings/libraries/r/$repoId"
         val page = requests.get(s"$host$pagePath", cookies = testContext.cookies).text()
-        val rows = """(?s)<tr>.*?</tr>""".r.findAllIn(page.substring(page.indexOf("<tbody>"))).map(plain).toList
-        rows.map(row => names.find(row.startsWith).map(name => row.stripPrefix(name).trim)).toSet shouldBe
-          Set(Some("2 1.3 KB"), Some("0 0 B"))
+        val rows = """(?s)<tr>.*?</tr>""".r.findAllIn(page.substring(page.indexOf("<tbody>"))).toList
+        def numbersOf(name: String): List[String] =
+          """<td class="number">(.*?)</td>""".r.findAllMatchIn(rows.find(plain(_).startsWith(name)).get).map(_.group(1)).toList
+        rows should have size 2
+        names.map(numbersOf) shouldBe List(List("2", "1.3 KB"), List("0", "0 B"))
         linksOf(page) should contain(pagePath)
     }
 

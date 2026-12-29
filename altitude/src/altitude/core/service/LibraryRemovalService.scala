@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory
 
 import scala.annotation.tailrec
 import scala.concurrent.duration.DurationInt
+import scala.util.control.NonFatal
 
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao
@@ -45,7 +46,8 @@ class LibraryRemovalService(
     if !worker.isShutdown && removing.add(library.persistedId) then
       RequestContext.repository.withValue(Some(library)) {
         // Not in the transaction of the delete: an import can hold these rows and the Library's in either order, and deadlock
-        txManager.withTransaction(watchFolderDao.freePaths()): Unit
+        try txManager.withTransaction(watchFolderDao.freePaths()): Unit
+        catch case NonFatal(e) => logger.warn("The Watch folders of the deleted Library keep their paths until it is removed", e)
         purgePipeline.onceReleased(worker.execute(() => removeOrRetry(library)))
       }
 

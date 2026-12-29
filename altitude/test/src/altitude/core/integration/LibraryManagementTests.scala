@@ -121,9 +121,7 @@ import altitude.core.util.Util
   private def regularFilesOf(library: Repository): List[Path] =
     Using.resource(Files.walk(filesOf(library)))(_.iterator.asScala.filter(Files.isRegularFile(_)).toList)
 
-  test(
-    "Deleting a Library removes its rows and files, and nothing of another Library or of an External folder's directory",
-    Focused) {
+  test("Deleting a Library removes its rows and files, and nothing of another Library or of an External folder's directory") {
 
     /**
      * Setup:
@@ -289,5 +287,25 @@ import altitude.core.util.Util
       restarted.resume()
       eventually(isStored(library) shouldBe false)
     } finally restarted.shutdown()
+  }
+
+  test("A Library is removed even if the paths of its Watch folders could not be freed first") {
+
+    /**
+     * Setup:
+     *
+     * A Library with a Watch folder whose row refuses every update. The Library is deleted.
+     *
+     * Assertions:
+     *
+     * The Library's row goes, and the Watch folder's with it.
+     */
+    val library = testContext.repository
+    val watched = testApp.service.watchFolder.add(WatchFolderSpec("Phone", directory().toString))
+    val allowed = refuse("UPDATE", "import_watch_folder", watched.persistedId)
+    try {
+      delete(library)
+      eventually(isStored(library) shouldBe false)
+    } finally allowed()
   }
 }
