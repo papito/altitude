@@ -461,7 +461,6 @@ object Const:
 
     object FaceCorrection:
       val MOVED = "Moved to %s"
-      val REMOVED = "Removed face for %s."
       val PERSON_REMOVED = "%s had no other faces and was removed"
       val NAMED = "%s is now %s"
       val MERGED = "%s merged into %s"

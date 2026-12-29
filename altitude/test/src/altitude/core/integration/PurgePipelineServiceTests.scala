@@ -24,6 +24,7 @@ import altitude.core.FieldConst
 import altitude.core.NotFoundException
 import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.Asset
+import altitude.core.models.AssetType
 import altitude.core.models.DetectedFaces
 import altitude.core.models.Face
 import altitude.core.models.Person
@@ -33,6 +34,7 @@ import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetWithContext
 import altitude.core.pipeline.sinks.VoidAssetSink
+import altitude.core.service.PersonService.FaceTarget
 import altitude.core.service.PurgePipelineService
 import altitude.core.service.filestore.StorageState
 import altitude.core.util.Query
@@ -502,15 +504,16 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Two assets in the Trash, the second with a Face, a third asset outside it with a Face too, and a listener that collects the
-     * reports of the Library's purging tasks. The first asset is purged. Then the purge queue is held, the second asset is purged
-     * with another, whose row is then deleted, and the third one's Face removed meanwhile, and the work under the hold fails.
+     * Two assets in the Trash, the second with a Face, a Video outside it with a Face of each of two people, and a listener that
+     * collects the reports of the Library's purging tasks. The first asset is purged. Then the purge queue is held, the second
+     * asset is purged with another, whose row is then deleted, and the Video's worse Face lost to the better one by a move
+     * meanwhile, and the work under the hold fails.
      *
      * Assertions:
      *
      * The second asset is out of the Trash at once, while its row, its original file and the image of its Face stay for as long
-     * as the queue is held. So does the image of the Face removed, whose row is gone at once. All of them are gone after the
-     * hold, though the work under it failed.
+     * as the queue is held. So does the image of the lost Face, whose row is gone at once. All of them are gone after the hold,
+     * though the work under it failed.
      *
      * Edge cases:
      *
@@ -522,10 +525,15 @@ import altitude.core.util.Query
     val gone = testContext.insertAsset()
     val face =
       testContext.addTestFace(testApp.service.person.addPerson(Person()), held, TestContext.unitVector(1), withFiles = true)
-    val removed = testContext.addTestFace(
+    val video = testContext.insertAsset()
+    testContext.setAssetType(video.persistedId, AssetType("video", "mp4", "video/mp4"))
+    val keeper = testApp.service.person.addPerson(Person())
+    testContext.addTestFace(keeper, video, TestContext.unitVector(2), quality = 25.0)
+    val lost = testContext.addTestFace(
       testApp.service.person.addPerson(Person()),
-      testContext.insertAsset(),
-      TestContext.unitVector(2),
+      video,
+      TestContext.unitVector(3),
+      quality = 15.0,
       withFiles = true)
     testApp.service.library.recycleAssets(Set(queued.persistedId, held.persistedId, gone.persistedId))
     val reports = reportsOf(TaskPhase.Purging)
@@ -536,7 +544,7 @@ import altitude.core.util.Query
       testApp.service.purgePipeline.holding {
         testApp.service.purge.purgeSelectedAssets(Set(held.persistedId, gone.persistedId)) shouldBe 2
         testApp.txManager.withTransaction(update("DELETE FROM asset WHERE id = ?", gone.persistedId))
-        testApp.service.person.removeFace(removed.persistedId)
+        testApp.service.person.moveFace(lost.persistedId, FaceTarget.ExistingPerson(keeper.persistedId))
 
         testApp.service.asset.getIdsInTrash(Set(held.persistedId)) shouldBe empty
         eventually {
@@ -547,8 +555,8 @@ import altitude.core.util.Query
         testContext.storedAsset(held.persistedId) should not be None
         Files.exists(testContext.storedFile(held.persistedId)) shouldBe true
         testContext.hasFaceImage(face.persistedId) shouldBe true
-        intercept[NotFoundException](testApp.service.person.getFaceById(removed.persistedId))
-        testContext.hasFaceImage(removed.persistedId) shouldBe true
+        intercept[NotFoundException](testApp.service.person.getFaceById(lost.persistedId))
+        testContext.hasFaceImage(lost.persistedId) shouldBe true
         latest.map(report => (report.state, report.total)) shouldBe List((TaskState.Finished, Some(1)))
 
         throw new IllegalStateException("The work under the hold failed")
@@ -561,7 +569,7 @@ import altitude.core.util.Query
     }
     Files.exists(testContext.storedFile(held.persistedId)) shouldBe false
     testContext.hasFaceImage(face.persistedId) shouldBe false
-    testContext.hasFaceImage(removed.persistedId) shouldBe false
+    testContext.hasFaceImage(lost.persistedId) shouldBe false
     latest.flatMap(_.total).sum shouldBe 2
   }
 

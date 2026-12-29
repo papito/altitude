@@ -14,16 +14,15 @@ export function createFaceCorrections({
     reloadSection,
     cancelChange,
 }) {
-    let armed = null
     const inFlight = new Set()
 
     function bind() {
         document.addEventListener("click", (event) => {
             const buttonEl = event.target.closest?.(
-                `[${Const.attributes.faceRemove}]`,
+                `[${Const.attributes.faceUnmatch}]`,
             )
             if (buttonEl) {
-                handleRemoveClick(buttonEl)
+                removeMatch(faceIdOf(buttonEl), isLastPressByPointer())
             }
         })
 
@@ -57,7 +56,6 @@ export function createFaceCorrections({
     }
 
     function selectionChanged() {
-        disarm()
         sectionEl()
             ?.querySelectorAll(".face-actions")
             .forEach((actionsEl) =>
@@ -71,38 +69,12 @@ export function createFaceCorrections({
             ?.getAttribute(Const.attributes.faceId)
     }
 
-    function handleRemoveClick(buttonEl) {
-        const faceId = faceIdOf(buttonEl)
-        if (!faceId || inFlight.has(faceId)) {
-            return
-        }
-
-        if (armed?.faceId !== faceId) {
-            disarm()
-            armed = { faceId, buttonEl, firstLabel: buttonEl.textContent }
-            buttonEl.textContent = buttonEl.getAttribute(
-                Const.attributes.faceRemoveLastLabel,
-            )
-            return
-        }
-
-        disarm()
-        remove(faceId, isLastPressByPointer())
-    }
-
-    function disarm() {
-        if (armed?.buttonEl.isConnected) {
-            armed.buttonEl.textContent = armed.firstLabel
-        }
-        armed = null
-    }
-
-    function remove(faceId, byPointer) {
+    function removeMatch(faceId, byPointer) {
         return send(
             faceId,
             () =>
                 http.delete(
-                    `/htmx/asset/r/${context.getRepoId()}/face/${faceId}`,
+                    `/htmx/asset/r/${context.getRepoId()}/face/${faceId}/person`,
                     {
                         validateStatus: allowHttpStatuses(...REFUSED, ...STALE),
                     },
@@ -177,7 +149,7 @@ export function createFaceCorrections({
                 `[${Const.attributes.faceId}="${CSS.escape(faceId)}"]`,
             )
             ?.querySelectorAll(
-                `[${Const.attributes.faceChange}], [${Const.attributes.faceRemove}]`,
+                `[${Const.attributes.faceChange}], [${Const.attributes.faceUnmatch}]`,
             )
             .forEach((buttonEl) => {
                 buttonEl.disabled = busy

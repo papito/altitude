@@ -33,14 +33,17 @@ import altitude.core.ValidationException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
+import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditRecipe
+import altitude.core.models.Person
 import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
 import altitude.core.service.EditRenderService.Outcome
+import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.Query
 
 /** A Library on an Object store, beside one on the server's disk */
@@ -125,22 +128,32 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A photo with a Face in a Library on an Object store. While the purge queue is held, as during a backup, the Face is
-     * removed, and the photo is then purged.
+     * A photo with a Face in a Library on an Object store, and a Video with a Face of each of two people. While the purge queue
+     * is held, as during a backup, the Video's worse Face is lost to the better one by a move, and both assets are then purged.
      *
      * Assertions:
      *
-     * The image of the Face is gone as soon as it is removed, and all files of the photo while the queue is still held.
+     * The image of the lost Face is gone at once, and all files of both assets while the queue is still held.
      */
     val asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
-    val List(face) = testApp.service.person.getAllAssetFaces(asset.persistedId): @unchecked
+    val video = testContext.insertAsset()
+    testContext.setAssetType(video.persistedId, AssetType("video", "mp4", "video/mp4"))
+    val keeper = testApp.service.person.addPerson(Person())
+    testContext.addTestFace(keeper, video, TestContext.unitVector(1), quality = 25.0, withFiles = true)
+    val lost = testContext.addTestFace(
+      testApp.service.person.addPerson(Person()),
+      video,
+      TestContext.unitVector(2),
+      quality = 15.0,
+      withFiles = true)
+    val both = Set(asset, video).map(_.persistedId)
 
     testApp.service.purgePipeline.holding {
-      testApp.service.person.removeFace(face.persistedId)
-      objects.filter(_.contains(face.persistedId)) shouldBe empty
+      testApp.service.person.moveFace(lost.persistedId, FaceTarget.ExistingPerson(keeper.persistedId))
+      objects.filter(_.contains(lost.persistedId)) shouldBe empty
 
-      testApp.service.library.recycleAssets(Set(asset.persistedId))
-      testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId)) shouldBe 1
+      testApp.service.library.recycleAssets(both)
+      testApp.service.purge.purgeSelectedAssets(both) shouldBe 2
       soon(objects shouldBe empty)
     }
   }

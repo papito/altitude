@@ -16,8 +16,8 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
 - **Step by the grid's cells**, and keep no list of the results beside it.
 - **Leave the grid alone while the asset that a correction or a Stack change touched is on show**, since stepping starts
   from its cell (**The grid after a correction**).
-- **Take two presses for what cannot be undone** (Remove face, a merge), and disarm the first on any change of what the
-  second would act on.
+- **Take two presses for what cannot be undone** (a merge), and disarm the first on any change of what the second would
+  act on.
 - **Add a field of the asset to both answers of the asset-detail route.** Opening reads the fragment's
   `data-app-image-detail-*` (`js/fragments/image-detail.js`), a step reads the JSON (`loadAssetDetail`). Both hand it to
   `showMedia`.
@@ -75,7 +75,7 @@ correction's answer changes on screen. `face-corrections.js` owns every correcti
 The server's rules and refusals are **Corrections** (`docs/faces.md`).
 
 - One Face at most is selected, and the selection is never remembered. Any change of it calls
-  `corrections.selectionChanged()`, which disarms Remove and closes the combobox.
+  `corrections.selectionChanged()`, which closes the combobox.
 - Never merge two nameless people from here, and without Organize nobody: the pick then moves this Face alone (`pick`
   and `mergesInto`, `js/alpine/components/face-combobox.js`).
 - A 200 is the whole People section. What it does not say on its root, such as who was named, comes from the request
