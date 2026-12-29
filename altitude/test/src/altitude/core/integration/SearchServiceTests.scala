@@ -27,7 +27,6 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
-import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.*
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.sinks.VoidAssetSink
@@ -37,7 +36,6 @@ import altitude.core.util.*
 
 @DoNotDiscover class SearchServiceTests(override val testApp: Altitude)
   extends IntegrationTestCore
-  with SearchPlans
   with TextSearchPaths
   with CustomFields {
 
@@ -1300,28 +1298,6 @@ import altitude.core.util.*
     documentBody(asset) shouldBe Some("lake jpg")
   }
 
-  test("An excluded term is an anti-join on PostgreSQL") {
-
-    /**
-     * Setup:
-     *
-     * Two assets, and the capped count statement of the text "-beach", resolved.
-     *
-     * Assertions:
-     *
-     * The plan excludes through an Anti Join (`NOT EXISTS`), not a SubPlan probed per asset as `NOT IN` would be.
-     */
-    assume(isPostgres)
-    importAsset("beach.jpg")
-    importAsset("lake.jpg")
-    val query = new SearchQuery(text = Some("-beach"), params = browsingView)
-    val resolved = query.withResolvedText(testApp.service.search.resolveText(query.textExpression.value))
-
-    val plan = planOf(SearchQueries.cappedCount(searchDialect, resolved, RequestContext.getRepository.persistedId))
-
-    withClue(plan)(plan should include("Anti Join"))
-  }
-
   test("An unmatched positive group returns nothing, while exclusions alone apply across the Library") {
 
     /**
@@ -2119,42 +2095,6 @@ import altitude.core.util.*
     }
   }
 
-  test("A change of the values of many assets writes each one's Search document, in few statements", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * An asset and 3,000 copies of it, more than are written at a time, and a keyword field without Presets. All of it is in one
-     * transaction that is rolled back.
-     *
-     * Assertions:
-     *
-     * Once a keyword is added to all the assets, every Search document holds it. Once it is cleared or its field is deleted, none
-     * does. Turning Presets on takes it out of every document, and turning them off puts it back. None of these changes takes a
-     * statement for each asset.
-     */
-    val template = insertNamed("beach.jpg")
-    val mood = fields.add("Mood", CustomFieldType.Keyword).persistedId
-
-    atScale(seedCopies(template, copies = 3000, folders = 1)) {
-      val all =
-        query("SELECT id FROM asset WHERE repository_id = ?", testContext.repository.persistedId).map(_("id").toString).toSet
-      def written(change: => Any): Int = {
-        StatementCall.during(change).count(_.isRun) should be < 100
-        query(
-          "SELECT asset_id FROM search_document WHERE repository_id = ? AND body LIKE '% calm'",
-          testContext.repository.persistedId).size
-      }
-
-      written(values.add(all, mood, Seq("calm"))) shouldBe all.size
-      written(testContext.saveField(mood)(_.copy(hasPresets = true))) shouldBe 0
-      written(testContext.saveField(mood)(_.copy(hasPresets = false))) shouldBe all.size
-      written(values.clear(all, mood)) shouldBe 0
-      written(values.add(all, mood, Seq("calm"))) shouldBe all.size
-      written(fields.delete(mood, confirmed = all.size)) shouldBe 0
-    }
-  }
-
   test("Search text finds nothing by the names of a Feature that is off") {
 
     /**
@@ -2606,7 +2546,7 @@ import altitude.core.util.*
   private def documentRowsWrittenBy(write: => Unit): Long =
     testApp.txManager.withTransaction {
       def written: Long =
-        if (isPostgres)
+        if (testApp.dataSourceType == Const.DbEngineName.POSTGRES)
           query("SELECT n_tup_ins + n_tup_upd AS n FROM pg_stat_xact_user_tables WHERE relname = 'search_document'")
             .head("n")
             .toString

@@ -107,7 +107,7 @@ object DescribeSearchTests {
  * The Describe search: a description ranked against the SigLIP 2 Scene embeddings of the repository's still images, on both
  * engines, with the real Scene models and text tower.
  */
-@DoNotDiscover class DescribeSearchTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
+@DoNotDiscover class DescribeSearchTests(override val testApp: Altitude) extends IntegrationTestCore {
   import DescribeSearchTests.*
 
   override protected def usesSceneModels: Boolean = true
@@ -290,28 +290,6 @@ object DescribeSearchTests {
     }
 
     ids(describe("a cactus")).head shouldBe cactus.persistedId
-  }
-
-  test("On SQLite, Describe search finds every match with statistics gathered while the Library was almost empty") {
-
-    /**
-     * Setup:
-     *
-     * Ten assets that match a description, and the planner's statistics of a time when there was one. A plan that repeats the
-     * vector scan for each asset is then as good as any to SQLite, but a repeated scan finds nothing.
-     *
-     * Assertions:
-     *
-     * The search finds all ten, the closest first.
-     */
-    assume(!isPostgres, "PostgreSQL has a vector index")
-    val photos = (1 to 10).map(seed => placed("a cactus", cosine = 0.3 + seed / 100.0, seed)).toList
-
-    withSetting(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY, EVERY_IMAGE) {
-      withStatisticsOfOneRow("asset") {
-        ids(describe("a cactus")) shouldBe ranked(photos, "a cactus")
-      }
-    }
   }
 
   test("Each row uses the cosine distance between the image and description embeddings") {

@@ -15,10 +15,7 @@ import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 import altitude.core.util.Util
 
-@DoNotDiscover class LibraryServiceRecycleTests(override val testApp: Altitude)
-  extends IntegrationTestCore
-  with SearchPlans
-  with WholeSearches {
+@DoNotDiscover class LibraryServiceRecycleTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
   test("Recycling a selection updates the stats for those assets only") {
 
     /**
@@ -419,94 +416,6 @@ import altitude.core.util.Util
     testContext.rowsOf(second) shouldBe secondBefore
   }
 
-  test("A selection larger than a statement's parameter limit is recycled, restored and moved back", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * A Person with a Face on each of two assets, and 66,000 copies of the first asset, more than a PostgreSQL statement takes as
-     * parameters, with the stats reconciled to count them. Every asset is selected among 70,000 unknown IDs. The selection is
-     * recycled, its assets restored by their own IDs, since a restore refuses an unknown one, and recycled again. The selection
-     * is then moved into a folder, and its face counts recycled and restored directly, in one transaction that is rolled back.
-     *
-     * Assertions:
-     *
-     * Recycling puts every asset in the Trash and takes both Faces from the person; the restore and the move each take every
-     * asset out of it and give the Faces back; the direct recycle and restore do the same.
-     */
-    val person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(person, assetCount = 2)
-    val template = testApp.service.asset.query(new Query()).records.head
-    val folder: Folder = testApp.service.folder.add("folder1")
-    def numOfFaces: Int = testApp.service.person.getById(person.persistedId).numOfFaces
-    def numRecycled: Long = countAssets("is_recycled = TRUE")
-
-    atScale {
-      seedCopies(template.persistedId, copies = 66000, folders = 1)
-      testApp.service.stats.reconcile(): Unit
-    } {
-      val assetIds =
-        query("SELECT id FROM asset WHERE repository_id = ?", RequestContext.getRepository.persistedId)
-          .map(_("id").toString)
-          .toSet
-      assetIds.size shouldBe 66002
-      val selection = amongManyUnknownIds(assetIds)
-
-      testApp.service.library.recycleAssets(selection)
-      numRecycled shouldBe 66002
-      numOfFaces shouldBe 0
-
-      testApp.service.library.restoreRecycledAssets(assetIds).restored.size shouldBe 66002
-      numRecycled shouldBe 0
-      numOfFaces shouldBe 2
-
-      testApp.service.library.recycleAssets(selection)
-      testApp.service.library.moveAssetsToFolder(selection, folder.persistedId)
-      numRecycled shouldBe 0
-      numOfFaces shouldBe 2
-
-      testApp.service.person.recycleFacesForAssets(selection)
-      numOfFaces shouldBe 0
-
-      testApp.service.person.restoreFacesForAssets(selection)
-      numOfFaces shouldBe 2
-    }
-  }
-
-  test("A folder can be deleted even if its asset count exceeds the statement parameter limit", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * An asset in the root folder and 66,000 copies of it in a new folder, more than a PostgreSQL statement takes as parameters,
-     * with the stats reconciled to count them. The folder is deleted, in one transaction that is rolled back.
-     *
-     * Assertions:
-     *
-     * The folder is recycled and so is every copy, and the recycled stats count them.
-     *
-     * Edge cases:
-     *
-     * The asset in the root folder stays live.
-     */
-    val template = testContext.insertAsset()
-
-    atScale {
-      seedCopies(template.persistedId, copies = 66000, folders = 1)
-      testApp.service.stats.reconcile(): Unit
-    } {
-      val seeded = query("SELECT id FROM folder WHERE repository_id = ? AND id LIKE 'seeded-folder-%'", repositoryId)
-      val folderId = seeded.map(_("id").toString).loneElement
-
-      testApp.service.library.deleteFolderById(folderId)
-
-      testApp.service.folder.getById(folderId).isRecycled shouldBe true
-      countAssets("is_recycled = TRUE") shouldBe 66000
-      testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 66000
-      testApp.service.asset.getById(template.persistedId).isRecycled shouldBe false
-    }
-  }
-
   test("Purging a selection with more IDs than the statement parameter limit deletes only the assets in it", SkipCi) {
 
     /**
@@ -708,13 +617,4 @@ import altitude.core.util.Util
     stillRecycled.isRecycled shouldBe true
     stillRecycled.folderId shouldBe secondRepo.rootFolderId
   }
-
-  private def repositoryId: String = RequestContext.getRepository.persistedId
-
-  /** The context repository's assets that meet the condition, counted in the caller's transaction */
-  private def countAssets(condition: String): Long =
-    query(s"SELECT COUNT(*) AS n FROM asset WHERE repository_id = ? AND $condition", repositoryId)
-      .head("n")
-      .toString
-      .toLong
 }

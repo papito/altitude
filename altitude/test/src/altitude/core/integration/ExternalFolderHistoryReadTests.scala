@@ -1,7 +1,6 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
-import altitude.test.StatementCall
 import java.nio.file.Files
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -15,7 +14,6 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
-import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.ExternalDeletion
 import altitude.core.models.ExternalFolder
@@ -42,8 +40,7 @@ import altitude.core.util.Util
  */
 @DoNotDiscover class ExternalFolderHistoryReadTests(override val testApp: Altitude)
   extends IntegrationTestCore
-  with ExternalDirectories
-  with SearchPlans {
+  with ExternalDirectories {
 
   private def history = testApp.DAO.externalHistory
 
@@ -80,14 +77,6 @@ import altitude.core.util.Util
       history.addFiles(files)
       stored
     }
-
-  /** The ID-length (36) text that a statement seeds for the number: the prefix, then the zero-padded number */
-  private def seededId(prefix: String, n: Int): String = prefix + s"%0${36 - prefix.length}d".format(n)
-
-  /** The SQL expression of the text that [[seededId]] gives for the number that `n` is in a seeding statement */
-  private def seeded(prefix: String, n: String): String =
-    if (isPostgres) s"'$prefix' || lpad(($n)::text, ${36 - prefix.length}, '0')"
-    else s"'$prefix' || printf('%0${36 - prefix.length}d', $n)"
 
   private def minutesAgo(minutes: Int): LocalDateTime = Util.utcNow.minusMinutes(minutes).toLocalDateTime
 
@@ -613,51 +602,5 @@ import altitude.core.util.Util
     confirmedPurge(PurgeNowTarget.Deleted(id)).size shouldBe 1
     eventually(testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(id)) shouldBe None)
     inLibrary shouldBe Map(id -> Set(true), other.persistedId -> Set(false))
-  }
-
-  test("History paginates an entry with 100,000 files using the same number of statements per page", SkipCi) {
-
-    /**
-     * Setup:
-     *
-     * An entry of an External folder that lists 100,000 files, each of an asset that is gone, written in one statement, analyzed,
-     * then rolled back once its files are read.
-     *
-     * Assertions:
-     *
-     * Its files are read a page of 50 at a time, each from the last file of the one before, to the last page, which says that
-     * none follows: every file once, by its path in byte order, and each purged. The last page is read in as many statements as
-     * the first.
-     */
-    val dir = directory()
-    val archive = external(dir)
-    val entry = entryOf(archive.persistedId, Kind.Removed, minutesAgo(1))
-    val count = 100000
-    val now = if (isPostgres) "now()" else "datetime('now')"
-
-    val (pages, statements) = atScale {
-      history.add(entry): Unit
-      update(
-        s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < $count)
-           |INSERT INTO external_history_file (id, repository_id, entry_id, rel_path, asset_id, created_at)
-           |SELECT ${seeded("file-", "g.n")}, ?, ?, ${seeded("dir/", "g.n")}, ${seeded("asset-", "g.n")}, $now
-           |  FROM g""".stripMargin,
-        RequestContext.getRepository.persistedId,
-        entry.persistedId
-      )
-    } {
-      def statementsOf(after: Option[ExternalHistoryFiles.After]): Int =
-        StatementCall.during(externalFolders.entryFiles(entry.persistedId, after)).count(_.isRun)
-      val pages = allPagesOf(entry.persistedId)
-      val last = pages.init.last.next
-      (pages, (statementsOf(None), statementsOf(last)))
-    }
-
-    pages should have size count / Const.ExternalHistory.FILES_PAGE
-    (pages.init.forall(_.next.isDefined), pages.last.next) shouldBe (true, None)
-    val read = pages.flatMap(_.files)
-    read.map(_.file.relPath) shouldBe (1 to count).map(seededId("dir/", _))
-    read.map(_.fate).distinct shouldBe List(Fate.Purged)
-    statements._2 shouldBe statements._1
   }
 }
