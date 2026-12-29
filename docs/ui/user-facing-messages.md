@@ -112,8 +112,8 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - With External assets alone: the **External assets alone** sentences.
 
 **An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created
-date, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album and Set location, also where some
-assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
+date, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album, Set location and Asset detail's
+Remove from stack, also where some assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
 added its folder), "No assets added to album "{name}"" (an add that only created its album), "No assets set to Location
 "{name}"" (a set that only created its Location, or took a Triaged one into Browse), and the snackbars of Delete album,
 Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped on
