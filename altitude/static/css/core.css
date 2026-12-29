@@ -191,7 +191,7 @@
     /* The Import history: an Import's node on the timeline and the height of its progress bar */
     --import-node-size: 0.625rem;
     --import-bar-height: 0.625rem;
-    --account-card-width: 17rem;
+    --account-card-width: 18rem;
     --account-avatar-size: 2.5rem;
     --account-username-max-width: 11rem;
     --account-info-width: 22rem;
@@ -251,13 +251,13 @@
     --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
     --font-nav: ui-monospace,"SF Mono","JetBrains Mono","Fira Code","DejaVu Sans Mono",monospace;
 
-    --font-size-xs: 0.625rem;
-    --font-size-small: 0.75rem;
-    --font-size-base: 0.875rem;
-    --font-size-medium: 1rem;
-    --font-size-large: 1.3rem;
-    --font-size-xl: 1.5rem;
-    --font-size-display: 1.75rem;
+    --font-size-xs: 0.6875rem;
+    --font-size-small: 0.8125rem;
+    --font-size-base: 1rem;
+    --font-size-medium: 1.125rem;
+    --font-size-large: 1.25rem;
+    --font-size-xl: 1.375rem;
+    --font-size-display: 1.5rem;
     /* Above the scale: the faint headline of an empty grid */
     --font-size-empty-state: 1.95rem;
     --font-weight-bold: 700;
@@ -371,6 +371,10 @@ body {
                         [content] 1fr
                         [footer]  var(--footer-height);
     min-height: 100vh;
+}
+
+button {
+    font-family: var(--font);
 }
 
 :focus-visible {
@@ -717,6 +721,7 @@ nav .search > form .clear {
     border: 0;
     background: none;
     color: hsl(from var(--theme-neutral-4) h s l / 0.6);
+    font-size: var(--font-size-base);
     cursor: pointer;
     line-height: 1;
 }
@@ -778,7 +783,7 @@ nav .search .context-menu small {
     font-size: var(--font-size-small);
 }
 
-@media (width < 119rem) {
+@media (width < 124rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -798,7 +803,7 @@ nav .search .context-menu small {
     }
 }
 
-@media (width < 105rem) {
+@media (width < 110rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;
@@ -812,7 +817,7 @@ nav .search .context-menu small {
     }
 }
 
-@media (width < 77rem) {
+@media (width < 82rem) {
     nav .search {
         --nav-search-width: 11.5rem;
         --nav-search-focus-width: 15.5rem;
@@ -1056,6 +1061,7 @@ footer {
     border-radius: calc(var(--radius-large) - var(--space-1));
     background: none;
     color: var(--theme-neutral-3);
+    font-size: var(--font-size-base);
     cursor: pointer;
 }
 
@@ -1181,7 +1187,7 @@ footer {
     border-radius: 50%;
     background: none;
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-base);
     line-height: 1;
     cursor: pointer;
 }
@@ -2107,7 +2113,7 @@ h1 .scope-pill {
     border: 0;
     color: var(--theme-neutral-4);
     font: inherit;
-    font-size: var(--font-size-xl);
+    font-size: var(--font-size-large);
     font-weight: var(--font-weight-bold);
     line-height: 1;
     text-box: trim-both ex alphabetic;
@@ -2120,10 +2126,6 @@ h1 .scope-pill {
     padding-right: calc(var(--modal-content-padding) - var(--space-2));
     background: none;
     border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
-}
-
-#modalContainer .close-modal {
-    font-size: var(--font-size-large);
 }
 
 .toolbar-toggle {
@@ -2313,7 +2315,6 @@ h1 .scope-pill {
 }
 
 :is(#popoverDialog, #backgroundTasksPanel) .close-modal {
-    font-size: var(--font-size-large);
     color: hsl(from currentColor h s l / 0.6);
 }
 
