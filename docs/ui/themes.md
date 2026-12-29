@@ -23,7 +23,8 @@ are under `altitude/static/`, and templates under `altitude/views/`.
   `rgb(from …)` for a literal.
 - **Put what moves in a `@media (prefers-reduced-motion: no-preference)` block.** Color and shadow changes stay outside.
 - **Name nothing of the Design tweaks panel outside `@if(Environment.isDev)`.**
-- **Run `make guide-figures` after restyling anything a guide figure shows** (**Guide figures**).
+- **Never run `make guide-figures` unless the user asks for a figure or a rebuild.** After restyling anything a guide
+  figure shows, tell the user which figures are stale (**Guide figures**).
 
 ## Themes
 
@@ -204,8 +205,9 @@ their containers (`scopedTokens`).
 
 ## Guide figures
 
-The user guide's figures, in `altitude/static/images/guide/`, are generated from the app. Never edit one: change its
-scene and run `make guide-figures` ([scripts/guide-figures/README.md](../../scripts/guide-figures/README.md)).
+The user guide's figures, in `altitude/static/images/guide/`, are generated from the app. Never edit one: it
+changes through its scene, and the user decides when to rebuild it
+([scripts/guide-figures/README.md](../../scripts/guide-figures/README.md)).
 
 - A change to the look of what a figure shows (results grid, explorer, a dialog, Curation, theme colors) makes it stale,
   and nothing rebuilds it.
