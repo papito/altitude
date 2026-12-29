@@ -485,6 +485,35 @@ test("A failed read is reported as a read failure without a save error", async (
     assert.equal(session.snapshot().busy, false)
 })
 
+test("A save waiting behind a read that fails is still sent, and can be undone", async () => {
+    const server = fakeServer()
+    const failures = []
+    let failLoad
+    const session = createEditSession({
+        assetId: "a",
+        api: {
+            ...server.api,
+            load: () => new Promise((_, reject) => (failLoad = reject)),
+        },
+        onFailure: (error, kind) => failures.push(kind),
+    })
+    session.load()
+    commitAndDone(session, exposure(0.5))
+    failLoad(new Error("offline"))
+    await new Promise((resolve) => setImmediate(resolve))
+
+    assert.deepEqual(failures, ["load"])
+    assert.equal(session.snapshot().unsaved, true)
+    assert.equal(session.snapshot().status, SaveStatus.saving)
+    await server.release()
+
+    assert.equal(server.recipe.exposure, 0.5)
+    assert.equal(session.snapshot().unsaved, false)
+    assert.equal(session.snapshot().status, SaveStatus.saved)
+    assert.equal(session.undo(), true)
+    assert.equal(session.snapshot().recipe.exposure, 0)
+})
+
 test("An Edit session starts with the state supplied by the page", () => {
     const session = createEditSession({
         assetId: "a",
