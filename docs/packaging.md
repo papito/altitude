@@ -13,6 +13,8 @@ Only what `build.mill`, the `Dockerfile`, the Compose files, the workflows and t
 - **Never have `NativeLibraries` rewrite a library that is in place**: another running instance may have it loaded.
 - **Where a start writes.** The image can write to `/data`, `/models` and `/tmp` alone, as Compose makes the rest
   read-only. A new place needs a volume there, and both smoke tests to allow it.
+- **Set `altitude.tmpdir.own=true` only for a temp folder reserved for the server**, never a shared one such as `/tmp`:
+  each start empties it.
 
 ## Facts that a search does not find
 

@@ -1,7 +1,7 @@
 # Progress: Background tasks and their feed
 
-Only what the code does not show. The import status feed (`docs/import.md`) and the migration feed
-(`docs/migrations.md`) are separate.
+Only what the code does not show. The import status feed (`docs/import.md`) and the migration feed are
+separate.
 
 ## Do
 

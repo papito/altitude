@@ -8,7 +8,8 @@ its code.
 - A deadlock (`40P01`) is a bug in the **Lock order**: fix it, never add a retry. `withTransactionRetryingDeadlocks` is
   only a safety net.
 - Test each pair of writers that can meet with two threads on PostgreSQL, and see it fail without the fix (**Lock-order
-  tests**, `docs/testing-patterns.md`).
+  tests**, `docs/testing-patterns.md`). To find them, search for the callers of every DAO method that locks or writes
+  the same rows, foreign key cascades included.
 
 ## Lock order
 

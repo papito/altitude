@@ -24,7 +24,7 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   documentation, configuration and frontend-facing code.
 - During a task, run only the focused tests that matter; run the full suite once, at the end.
 - **The schema is frozen, so every change to it needs a new schema version**: edit both `all.sql` files, and add steps
-  that make the same change to an existing database (`docs/migrations.md`).
+  that make the same change to an existing database (`.claude/skills/make-migration/SKILL.md`).
 - **Controllers call services, and services call DAOs.** Only services open transactions: wrap DAO access in
   `withTransaction` or `asReadOnly` in the public service method, with all work that must be atomic in one wrapper
   (**Transaction boundaries**, `docs/database.md`).
