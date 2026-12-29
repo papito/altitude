@@ -3,7 +3,7 @@
     anchor-name: --background-tasks;
     align-self: stretch;
     justify-self: start;
-    min-width: min(var(--background-tasks-line-width), var(--window-room));
+    min-width: min(26rem, var(--window-room));
     max-width: var(--window-room);
     margin-left: calc(var(--viewport-gap) - var(--space-3));
     font-variant-numeric: tabular-nums;
@@ -38,13 +38,13 @@
 }
 
 .background-tasks > button .name {
-    width: var(--background-tasks-name-width);
+    width: 12rem;
 }
 
 .background-tasks > button .bar {
     flex: none;
     /* Not a flex-basis, which browsers leave out of the line's intrinsic width */
-    width: var(--background-tasks-bar-width);
+    width: 5rem;
 }
 
 .background-tasks .name {

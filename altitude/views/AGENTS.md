@@ -57,12 +57,11 @@ The rules for every change to Twirl templates, `altitude/static/js/` and CSS, on
   Stylelint refuses most literals. An exception that `docs/ui/themes.md` allows says so in a `stylelint-disable-next-line`
   comment with its reason.
 - Add a `--theme-*` `light-dark()` pair only when no existing role fits, and a veil token when the color must be
-  translucent (**Color tokens**, `docs/ui/themes.md`).
+  translucent.
 - **Keyboard focus is one ring**, drawn on every control by `core.css`'s `:focus-visible` rule (**Keyboard focus**,
   `docs/ui/themes.md`). A new flow that gives the focus back, or a rebuild that keeps it, goes through
   `js/common/focus.js`.
-- Sizes are in rem; border widths, shadow offsets and server-set pixel sizes stay in px (**Spacing and sizes** and
-  **Type**, `docs/ui/themes.md`).
+- Sizes are in rem; border widths, shadow offsets and server-set pixel sizes stay in px.
 
 ### Menus and dialogs
 

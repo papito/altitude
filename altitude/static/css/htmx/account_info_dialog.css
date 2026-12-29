@@ -4,7 +4,7 @@
 }
 
 #accountInfo {
-  width: calc(var(--account-info-width) + 2 * var(--modal-content-padding));
+  width: calc(22rem + 2 * var(--modal-content-padding));
   max-width: 100%;
 }
 

@@ -307,3 +307,11 @@ Source: When checking CI on PR #168
 `.claude/hooks/check-pr-body.mjs` reads the path after `--body-file` up to the next space or quote. In `gh pr create --body-file /tmp/body.md; echo done`, it takes the `;` as part of the file name, doesn't find the file, and refuses the command. Leaving `;`, `&` and `|` out of an unquoted path would fix it.
 
 Source: When working on "Curate Selection should be in Browse"
+
+## Curation can bring back an old lone frame after a write with no answer
+
+`MINOR` · fix `LOW` · error handling · 2026-12-29 03:38 EST
+
+In the Curation queue, leaving a Sequence saves what its stage showed. Returning to the Sequence does not clear that saved view. If a later write there gets no answer, Try again shows the saved view, not the latest one. Example: leave frame X alone, go to the next Sequence, come back, show X beside Y, and trash Y. If that request times out, Try again shows X alone, and Enter then keeps X and trashes the others. Keep marks removed since the return can come back the same way. This was read from the code (`readQueueFrom` and `rememberedViews` in `curation.js`), not reproduced. Deleting the saved view once it is used should fix it.
+
+Source: When reviewing PR #176

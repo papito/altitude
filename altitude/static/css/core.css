@@ -121,18 +121,17 @@
 :root {
     color-scheme: dark;
 
-    --theme-primary: light-dark(#4159d4, #005bff);
-    --theme-primary-text: light-dark(#4057c2, #a4bbfe);
-    --theme-on-primary: light-dark(#f7f8fa, #12161f);
-    --theme-secondary: light-dark(#dfe1e6, #484b52);
-    /* Unknown people's TODO badge, and Triage's stripes under every badge: a change measures the badges' lightness steps
-       again (includes/search_results.css) */
-    --theme-accent: light-dark(#1e7777, #3bcfce);
-    --theme-on-accent: light-dark(#f5f9f8, #0a1919);
-    --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa);
-    --theme-neutral-2: light-dark(#f4f5f7, #353639);
-    --theme-neutral-3: light-dark(#565b66, #babdc5);
-    --theme-neutral-4: light-dark(#12161f, #f7f8fa);
+    --theme-primary: light-dark(#2a66d8, #6aa2ff);
+    --theme-primary-text: light-dark(#2456b8, #bcd5ff);
+    --theme-on-primary: light-dark(#f6f8ff, #06122b);
+    --theme-secondary: light-dark(#dde5f5, #343d54);
+    /* Unknown people's TODO badge: a change measures the badges' lightness steps again (includes/search_results.css) */
+    --theme-accent: light-dark(#0b6f9e, #7fd0ff);
+    --theme-on-accent: light-dark(#f4fbff, #04202f);
+    --theme-neutral-1: light-dark(#fdfdff, #f7f9ff);
+    --theme-neutral-2: light-dark(#f4f7fc, #222838);
+    --theme-neutral-3: light-dark(#525a70, #bcc4da);
+    --theme-neutral-4: light-dark(#131a2b, #f2f5fc);
     --theme-magenta: light-dark(#a3329a, #e07ad8);
     --shadow-color: light-dark(#000, #000);
 
@@ -148,14 +147,24 @@
     --border-hairline-dotted: 1px dotted;
     --panel-border-color: hsl(from var(--shadow-color) h s l / 0.18);
     --popover-border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
-    /* The hairline between two nav cells */
-    --nav-separator-color: hsl(from var(--theme-neutral-3) h s l / 0.35);
     --dashed-border-color: hsl(from var(--theme-neutral-3) h s l / 0.45);
 
-    --radius: 0.3125rem;
-    --radius-small: 0.1875rem;
-    --radius-large: 0.5rem;
-    --radius-xl: 0.75rem;
+    /* The page behind every pane: a look may lay a pattern over the page color */
+    --page-background: var(--theme-neutral-2);
+    --nav-background: linear-gradient(90deg, hsl(from var(--theme-primary) h s l / 0.22), hsl(from var(--theme-accent) h s l / 0.08));
+    /* A results cell's tile */
+    --cell-background: hsl(from var(--theme-neutral-4) h s l / 0.045);
+    --cell-edge-color: transparent;
+    /* The room around a results cell */
+    --cell-gap: var(--space-3);
+    /* A results cell's File Name */
+    --cell-title-color: var(--theme-neutral-4);
+    --tab-text-transform: capitalize;
+
+    --radius: 0.4375rem;
+    --radius-small: 0.25rem;
+    --radius-large: 0.75rem;
+    --radius-xl: 1rem;
 
     --drop-shadow: 0 1px 6px hsl(from var(--shadow-color) h s l / 0.6);
     --text-shadow: light-dark(hsl(from var(--shadow-color) h s l / 0), hsl(from var(--shadow-color) h s l / 0.75)) 0 1px;
@@ -166,7 +175,7 @@
     --float-shadow: 0 12px 32px hsl(from var(--shadow-color) h s l / 0.45);
     --crop-dim-shadow: 0 0 0 200vmax hsl(from var(--shadow-color) h s l / 0.6);
     --field-focus-shadow: 0 0 0 2px hsl(from var(--theme-accent) h s l / 0.15);
-    --asset-detail-backdrop-color: hsl(from var(--shadow-color) h s l / 0.9);
+    --asset-detail-backdrop-color: hsl(from var(--shadow-color) h s l / 0.97);
     --scrim-color: hsl(from var(--shadow-color) h s l / 0.45);
     --popover-background-color: hsl(from var(--theme-neutral-2) h s l / 0.84);
     --popover-backdrop-filter: blur(10px) saturate(200%);
@@ -200,9 +209,6 @@
     --list-indent: var(--space-7);
 
     --footer-height: 2.75rem;
-    --background-tasks-line-width: 26rem;
-    --background-tasks-name-width: 12rem;
-    --background-tasks-bar-width: 5rem;
     --footer-panel-width: 27rem;
     /* The explorer's share of the main page along its Dock side's axis, and the least the explorer and the results may
        be squeezed to; the script reads the minimums in px (registered lengths, below) to bound the divider */
@@ -222,108 +228,37 @@
     --edit-panel-share: 28%;
     --edit-panel-min-width: 18rem;
     --edit-panel-min-height: 12rem;
-    /* The Histogram's height, under a Curation pane and in the Edit panel */
-    --histogram-height: 4.25rem;
-    /* The Edit panel: the curve editor's widest, a section's column when docked top or bottom, and the gutter around
-       the frame while the Crop tool is open, where a drag turns the image */
-    --edit-curve-max-size: 16rem;
-    --edit-column-width: 15rem;
-    --edit-crop-gutter: var(--space-9);
     --edit-slider-field-width: 4.5rem;
     /* The band naming the view along the results' left edge, and the gutter the results leave for it */
     --view-band-width: var(--space-9);
     --nav-brand-width: 11rem;
-    /* The gap between two nav cells, which holds the hairline between them, and the hairline's share of the nav's height */
     --nav-cell-gap: var(--space-5);
-    --nav-separator-length: 30%;
     --nav-search-width: 17.5rem;
     --nav-search-focus-width: 20rem;
     /* The longest a Library's name runs in the nav's Library menu, its trigger and its entries, before an ellipsis */
     --library-name-max-width: 16rem;
-    /* The Browse entry's least width, wide enough for some of the Library's name on a laptop; capped by the viewport,
-       so the nav still fits a narrow window */
-    --nav-browse-min-width: min(18.5rem, 18vw);
+    /* The Library menu's least width in the nav, wide enough for some of the Library's name on a laptop; capped by the
+       viewport, so the nav still fits a narrow window */
+    --nav-library-min-width: min(12.5rem, 18vw);
 
     /* The widest a message gets in the footer. In a window under 67rem, 30% would hold too few words */
     --snackbar-max-width: max(30%, 20rem);
     /* How long a snackbar message fades in and out; the script reads it, in ms, to remove the message after the fade */
     --snackbar-exit-duration: 150ms;
-    --person-avatar-size: 5rem;
     --custom-field-dot-size: 0.7rem;
-    /* The Custom field dialog: a color to choose, its width, and the height at which its Presets scroll */
-    --custom-field-swatch-size: 1.4rem;
-    --custom-field-form-width: 34rem;
-    --custom-field-presets-height: 17rem;
-    --detail-cover-size: 2.5rem;
-    /* The Detail panel: a thumbnail of a Stack or a Curation set, and a section's column when docked top or bottom */
-    --detail-member-height: 2.75rem;
-    --detail-column-min-width: 17rem;
     /* The most height a combobox's listbox takes before it scrolls */
     --listbox-max-height: 16rem;
-    /* The advanced search panel: its width, and a Person's cover Face on a chip and in the options */
-    --search-panel-width: 26rem;
+    /* A Person's cover Face on a chip of the advanced search panel */
     --search-panel-chip-cover-size: 1.25rem;
-    --search-panel-option-cover-size: 1.75rem;
-    /* One month of a date range field's calendar, in the advanced search panel and the History dialog */
-    --calendar-month-width: 13.5625rem;
     /* The corners of a Face highlight's box over Asset detail's media */
     --face-highlight-radius: 0.875rem;
-    --merge-arrow-column: 5rem;
-    /* What the results title keeps before the Triage-only notice beside it wraps under it */
-    --results-title-width: 20rem;
-    --map-panel-width: min(60%, 43.75rem);
-    --location-editor-map-height: 15rem;
-    --marker-size-small: 1rem;
-    --marker-size: 1.25rem;
-    --play-badge-size: 2.75rem;
-    --curation-rail-width: 20rem;
-    --curation-sequence-rail-width: 11rem;
-    --curation-preview-size: 5rem;
-    --curation-crop-size: 4rem;
-    --curation-strip-max-height: 16rem;
-    --curation-key-min-width: 1.25rem;
-    /* What a caption's file name keeps before the buttons beside it wrap under it */
-    --curation-file-name-width: 10rem;
-    --curation-loupe-max-size: 20rem;
-    --users-page-max-width: 75rem;
-    /* The Settings page: its width, the labels' column, a number's field, a text or URL's, the lines under a field, the
-       Save button; and of Library statistics, a card, a tile and the chart's height */
+    /* The Settings page: its width, a text or URL's field, and the lines under a field */
     --settings-page-max-width: 75rem;
-    --settings-label-width: 18rem;
-    --settings-field-width: 10rem;
     --settings-wide-field-width: 44rem;
     --settings-help-max-width: 44rem;
-    --settings-save-width: 16rem;
-    --statistics-card-min-width: 30rem;
-    --statistics-tile-min-width: 10rem;
-    --statistics-chart-height: 13rem;
-    --sql-debug-text-max-height: 20rem;
-    --import-page-max-width: 75rem;
-    --import-uploads-min-width: 18.75rem;
-    --import-history-min-width: 26.25rem;
-    /* A Watch folder's card on the Import page, and the Watch folder dialog */
-    --watch-folder-card-width: 16rem;
+    /* The Watch folder's and External folder's dialogs */
     --watch-folder-form-width: 32rem;
-    /* The tallest a list of paths in an External folder's dialog gets before it scrolls */
-    --external-paths-height: 12rem;
-    /* The least height the History dialog's entries keep in a low window, under which its whole body scrolls */
-    --external-history-min-height: 6rem;
-    /* The Import history: an Import's node on the timeline and the height of its progress bar */
-    --import-node-size: 0.625rem;
-    --import-bar-height: 0.625rem;
-    --account-card-width: 17rem;
-    --account-avatar-size: 2.5rem;
     --account-username-max-width: 11rem;
-    --account-info-width: 22rem;
-    --login-form-width: 20rem;
-    /* The migration page's card. The wide one has the steps beside the status */
-    --migration-card-width: 36rem;
-    --migration-wide-card-width: 58rem;
-    --migration-field-min-width: 12rem;
-    --migration-marker-size: 1.5rem;
-    --account-form-width: 66rem;
-    --account-form-body-max-height: calc(100dvh - 16rem);
-    --permission-column-width: 4.4rem;
 
     --success-color: light-dark(#297612, #87d575);
     /* The warning, error and info colors are TODO badges' too (No Location, No Date Taken, No folder): a change measures
@@ -370,6 +305,8 @@
 
     --font: "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
     --font-nav: "JetBrains Mono","SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;
+    /* Small labels: a results cell's caption and markers, a tab, the results total */
+    --font-label: var(--font);
 
     --font-size-xs: 0.71875rem;
     --font-size-small: 0.8125rem;
@@ -483,7 +420,7 @@
 body {
     font-size: var(--font-size-base);
     margin: 0;
-    background-color: var(--theme-neutral-2);
+    background: var(--page-background);
     color: var(--theme-neutral-4);
     font-family: var(--font);
     display: grid;
@@ -532,7 +469,7 @@ kbd {
 nav {
     display: flex;
     column-gap: var(--nav-cell-gap);
-    background: hsl(from var(--theme-primary) h s l / 0.1);
+    background: var(--nav-background);
     color: var(--theme-neutral-4);
     align-items: center;
     border-bottom: var(--border-hairline) var(--panel-border-color);
@@ -584,15 +521,16 @@ nav .menu, nav .menu > a {
 }
 
 nav .menu > a, nav .nav-menu-trigger, nav .theme-switch {
-    transition: filter 0.25s ease;
+    transition: color 0.15s ease;
 }
 
 nav .menu:hover > a, nav .nav-menu-trigger:hover, nav .theme-switch:hover {
-    filter: drop-shadow(0 0 8px hsl(from currentColor h s l / 0.8));
+    color: var(--theme-neutral-4);
 }
 
 nav .menu {
-    flex: 1 1 0;
+    flex: 0 0 auto;
+    align-self: stretch;
     padding: var(--space-5) var(--space-3);
     font-family: var(--font-nav);
     font-size: var(--font-size-medium);
@@ -603,22 +541,6 @@ nav .menu {
     cursor: pointer;
 }
 
-nav > :is(.search, .menu:not(.repository, .theme-switch)) {
-    position: relative;
-    align-self: stretch;
-
-    &::before {
-        content: "";
-        position: absolute;
-        top: 50%;
-        left: calc(var(--nav-cell-gap) / -2);
-        height: var(--nav-separator-length);
-        translate: 0 -50%;
-        border-left: var(--border-hairline) var(--nav-separator-color);
-        pointer-events: none;
-    }
-}
-
 nav .menu .count {
     margin-left: var(--space-2);
     padding: var(--chip-padding);
@@ -626,14 +548,6 @@ nav .menu .count {
     background-color: var(--theme-secondary);
     color: var(--theme-neutral-4);
     font-size: var(--font-size-base);
-}
-
-nav .menu.triage {
-    color: var(--success-color);
-}
-
-nav .menu.trashbin {
-    color: var(--warning-color);
 }
 
 nav .menu.empty {
@@ -656,29 +570,17 @@ nav .theme-switch {
 }
 
 nav .menu[aria-current="page"] {
-    background-color: hsl(from var(--theme-accent) h s l / 0.16);
-    color: var(--theme-accent);
-    font-weight: var(--font-weight-bold);
+    box-shadow: inset 0 calc(-1 * var(--border-heavy-width)) 0 var(--theme-accent);
+    color: var(--theme-neutral-4);
 }
 
 nav .menu:has(> [data-choice-menu]) {
-    align-self: stretch;
     padding: 0;
     gap: 0;
 }
 
 nav .menu.repository {
-    min-width: var(--nav-browse-min-width);
-}
-
-nav .menu:has(> [data-choice-menu]) > a {
-    flex: 0 0 auto;
-    align-self: stretch;
-    padding: var(--space-5) 0 var(--space-5) var(--space-3);
-}
-
-nav .menu:has(> [data-choice-menu]):hover > a:not(:hover) {
-    filter: none;
+    min-width: var(--nav-library-min-width);
 }
 
 nav .menu > [data-choice-menu], nav .menu .choice-menu-ctrl {
@@ -709,12 +611,12 @@ nav .nav-menu-trigger .choice {
     text-overflow: ellipsis;
     white-space: nowrap;
     text-transform: none;
+}
 
-    &::before {
-        content: "·" / "";
-        margin-right: var(--space-3);
-        color: hsl(from currentColor h s l / 0.6);
-    }
+nav .nav-menu-trigger .label ~ .choice::before {
+    content: "·" / "";
+    margin-right: var(--space-3);
+    color: hsl(from currentColor h s l / 0.6);
 }
 
 nav .attention {
@@ -781,6 +683,7 @@ nav .context-menu .actions a > span {
 
 nav .search {
     flex: 1 1 0;
+    justify-content: flex-start;
     padding: 0 var(--space-3);
 }
 
@@ -903,7 +806,7 @@ nav .search .context-menu small {
     font-size: var(--font-size-small);
 }
 
-@media (width < 119rem) {
+@media (width < 116rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -923,7 +826,7 @@ nav .search .context-menu small {
     }
 }
 
-@media (width < 105rem) {
+@media (width < 102rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;
@@ -937,7 +840,7 @@ nav .search .context-menu small {
     }
 }
 
-@media (width < 77rem) {
+@media (width < 78rem) {
     nav .search {
         --nav-search-width: 11.5rem;
         --nav-search-focus-width: 15.5rem;
@@ -950,17 +853,21 @@ nav .search .context-menu small {
 
 #content:is(.triage, .trashbin) {
     padding-left: var(--view-band-width);
-    background: repeating-linear-gradient(135deg, var(--view-tint) 0 var(--space-8), var(--view-stripe) var(--space-8) calc(var(--space-8) * 2));
 }
 
 #content.triage {
-    --view-tint: hsl(from var(--theme-accent) h s l / 0.14);
-    --view-stripe: hsl(from var(--theme-accent) h s l / 0.11);
+    --view-tint: hsl(from var(--theme-accent) h s l / 0.07);
+    --view-line: hsl(from var(--theme-accent) h s l / 0.2) 0 1px, transparent 1px calc(var(--space-8) + var(--space-2));
+    background:
+        repeating-linear-gradient(0deg, var(--view-line)),
+        repeating-linear-gradient(90deg, var(--view-line)),
+        var(--view-tint);
 }
 
 #content.trashbin {
-    --view-tint: hsl(from var(--warning-color) h s l / 0.05);
-    --view-stripe: hsl(from var(--warning-color) h s l / 0.02);
+    --view-tint: hsl(from var(--warning-color) h s l / 0.07);
+    --view-stripe-width: calc(var(--space-8) / 2);
+    background: repeating-linear-gradient(45deg, hsl(from var(--warning-color) h s l / 0.13) 0 var(--view-stripe-width), hsl(from var(--warning-color) h s l / 0.03) var(--view-stripe-width) var(--space-9));
 }
 
 footer {
@@ -1627,10 +1534,6 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     cursor: default;
 }
 
-.context-menu .actions :is(button, a) + :is(button, a) {
-    border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
-}
-
 .choice-menu-ctrl .choice-name {
     color: hsl(from currentColor h s l / 0.75);
 }
@@ -2135,11 +2038,14 @@ h1 .scope-pill {
     display: none;
 }
 
-#modalContainer {
+:is(#modalContainer, #detailLeaveDialog) {
     --modal-content-width: 28rem;
     --modal-content-padding: var(--space-8);
     --modal-toolbar-height: 2.75rem;
     --scrim-color: hsl(from var(--shadow-color) h s l / 0.55);
+}
+
+#modalContainer {
     position: fixed;
     z-index: 4;
     display: grid;
@@ -2173,7 +2079,7 @@ h1 .scope-pill {
     border-bottom-right-radius: inherit;
 }
 
-:is(#modalContainer, #popoverDialog) {
+:is(#modalContainer, #popoverDialog, #detailLeaveDialog) {
     --action-color: var(--theme-accent);
 }
 
@@ -2185,7 +2091,7 @@ h1 .scope-pill {
     --action-color: var(--error-color);
 }
 
-:is(#modalContent, #popoverContent) > * > .actions {
+:is(#modalContent, #popoverContent, #detailLeaveDialog) > * > .actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-8);
@@ -2193,7 +2099,7 @@ h1 .scope-pill {
     background: hsl(from var(--action-color) h s l / 0.1);
 }
 
-:is(#modalContent, #popoverContent) > * > .actions > .action-button {
+:is(#modalContent, #popoverContent, #detailLeaveDialog) > * > .actions > .action-button {
     flex: 1 1 0;
     white-space: nowrap;
 }
@@ -2219,7 +2125,7 @@ h1 .scope-pill {
     box-shadow: var(--drop-shadow);
 }
 
-#modalContainer .modal-box {
+:is(#modalContainer .modal-box, #detailLeaveDialog) {
     background: var(--popover-background-color);
     backdrop-filter: var(--popover-backdrop-filter);
     border: var(--border-hairline) var(--popover-border-color);
@@ -2251,7 +2157,7 @@ h1 .scope-pill {
     cursor: pointer;
 }
 
-:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar) {
+:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar, #detailLeaveDialog .modal-toolbar) {
     padding-right: calc(var(--modal-content-padding) - var(--space-2));
     background: none;
     border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
@@ -2286,11 +2192,11 @@ h1 .scope-pill {
     font-weight: var(--font-weight-bold);
 }
 
-:is(#modalContainer, #popoverDialog) .modal-title {
+:is(#modalContainer, #popoverDialog, #detailLeaveDialog) .modal-title {
     font-size: var(--font-size-large);
 }
 
-#modalContainer .modal-title {
+:is(#modalContainer, #detailLeaveDialog) .modal-title {
     padding-left: var(--modal-content-padding);
 }
 
@@ -2340,7 +2246,7 @@ h1 .scope-pill {
     border-radius: 0;
 }
 
-#imageDetailModalContainer .modal-toolbar {
+#imageDetailModalContainer > .modal-box > .modal-toolbar {
     padding-right: var(--space-2);
 }
 
@@ -2353,7 +2259,7 @@ h1 .scope-pill {
     height: 100dvh;
 }
 
-#imageDetailModalContainer:fullscreen :is(.modal-toolbar, #detailKeys) {
+#imageDetailModalContainer:fullscreen :is(.modal-box > .modal-toolbar, #detailKeys) {
     display: none;
 }
 

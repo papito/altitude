@@ -5,7 +5,7 @@
 
 .form-group {
   display: grid;
-  grid-template-columns: var(--settings-label-width) 1fr;
+  grid-template-columns: 18rem 1fr;
   gap: var(--control-vertical-space) var(--control-horizontal-space);
   align-items: baseline;
 }
@@ -127,7 +127,7 @@
 }
 
 :is(#settingsForm, #backupForm) .number .control {
-  grid-template-columns: minmax(0, var(--settings-field-width)) max-content 1fr;
+  grid-template-columns: minmax(0, 10rem) max-content 1fr;
 }
 
 :is(#settingsForm, #backupForm) .control :is(input, select, button) {
@@ -176,7 +176,7 @@
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: minmax(0, var(--settings-save-width));
+  grid-template-columns: minmax(0, 16rem);
   justify-content: center;
   padding: var(--space-8) 0;
   background-color: var(--theme-neutral-2);

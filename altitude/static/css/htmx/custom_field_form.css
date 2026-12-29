@@ -1,5 +1,5 @@
 #modalContent:has(#customFieldForm) {
-  --modal-content-width: var(--custom-field-form-width);
+  --modal-content-width: 34rem;
 }
 
 #customFieldForm .dialog-body {
@@ -51,6 +51,7 @@
 }
 
 #customFieldForm .colors input {
+  --custom-field-swatch-size: 1.4rem;
   appearance: none;
   width: var(--custom-field-swatch-size);
   height: var(--custom-field-swatch-size);
@@ -87,7 +88,7 @@
 }
 
 #customFieldPresets ol {
-  max-height: var(--custom-field-presets-height);
+  max-height: 17rem;
   margin: 0;
   padding: 0;
   overflow-y: auto;

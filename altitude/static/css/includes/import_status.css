@@ -7,7 +7,7 @@
 #importHistory .bar {
   position: relative;
   display: flex;
-  height: var(--import-bar-height);
+  height: 0.625rem;
   overflow: hidden;
   border-radius: var(--chip-border-radius);
   background-color: var(--theme-secondary);

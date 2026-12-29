@@ -74,7 +74,7 @@
 }
 
 .external-folder .paths {
-  max-height: var(--external-paths-height);
+  max-height: 12rem;
   overflow-y: auto;
   padding: var(--space-3) var(--space-4);
   border: var(--border-hairline) var(--panel-border-color);

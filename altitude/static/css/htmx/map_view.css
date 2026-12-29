@@ -20,7 +20,7 @@
   right: 0;
   bottom: 0;
   z-index: 1;
-  width: var(--map-panel-width);
+  width: min(60%, 43.75rem);
   display: flex;
   flex-direction: column;
   border-left: var(--border-hairline) var(--panel-border-color);

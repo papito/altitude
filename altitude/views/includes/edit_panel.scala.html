@@ -32,11 +32,8 @@
 </template>
 }
 
-@sectionHead(id: String, label: String) = {
-<div class="edit-section-head">
-    <h3>@label</h3>
-    <button type="button" class="link-button edit-reset" x-show="sectionChanged('@id')" x-on:click="resetSection('@id')">Reset</button>
-</div>
+@sectionReset(id: String, label: String) = {
+<button type="button" class="link-button edit-reset edit-section-reset" x-show="sectionChanged('@id')" x-on:click="resetSection('@id')">Reset @label</button>
 }
 
 <aside id="editPanel" aria-label="Edit panel" x-data="editPanel">
@@ -68,7 +65,6 @@
             </div>
 
             <section id="editSection-cropRotate" role="tabpanel" aria-labelledby="editTab-cropRotate" x-show="isTab('cropRotate')">
-                @sectionHead("cropRotate", "Crop & rotate")
                 <div class="edit-tools">
                     <button type="button" class="action-button small" x-on:click="toggleCropTool()" x-bind:aria-pressed="cropToolOpen" title="Crop (@ShortcutHints.text(Shortcuts.Id.CROP_TOOL))"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
                     <button type="button" class="action-button small" x-on:click="toggleLevel()" x-bind:aria-pressed="levelOn" title="Draw a line along something level or plumb"><i class="fas fa-ruler-horizontal" aria-hidden="true"></i><span>Level (draw line)</span></button>
@@ -91,10 +87,10 @@
                 <p class="edit-crop-size" x-text="cropSizeText()"></p>
                 @sliders("straighten")
                 <label class="edit-check"><input type="checkbox" x-bind:checked="recipe.keepInside" x-on:change="setKeepInside($event.target.checked)"> Keep the crop inside the image</label>
+                @sectionReset("cropRotate", "Crop & rotate")
             </section>
 
             <section id="editSection-light" role="tabpanel" aria-labelledby="editTab-light" x-show="isTab('light')">
-                @sectionHead("light", "Light")
                 @sliders("exposure contrast highlights shadows whites blacks gamma")
                 <div class="edit-subhead">
                     <span>Tone curve</span>
@@ -115,16 +111,17 @@
                         x-on:pointercancel="curveUp()"
                         x-on:dblclick="curveDoubleClick($event)"></canvas>
                 <p class="edit-hint">Click to add a point and drag to move it; drag it off the box or double-click it to remove it. With the keys: the arrows move a point, [ and ] pick another, + adds one, Delete removes it</p>
+                @sectionReset("light", "Light")
             </section>
 
             <section id="editSection-color" role="tabpanel" aria-labelledby="editTab-color" x-show="isTab('color')">
-                @sectionHead("color", "Color")
                 @sliders("temperature tint vibrance saturation")
+                @sectionReset("color", "Color")
             </section>
 
             <section id="editSection-effects" role="tabpanel" aria-labelledby="editTab-effects" x-show="isTab('effects')">
-                @sectionHead("effects", "Effects")
                 @sliders("sharpen clarity vignette grain")
+                @sectionReset("effects", "Effects")
             </section>
         </div>
     </div>

@@ -36,7 +36,8 @@
   display: grid;
   align-content: start;
   row-gap: var(--space-6);
-  min-height: var(--external-history-min-height);
+  /* What the entries keep in a low window, under which the whole body scrolls */
+  min-height: 6rem;
   /* A scrolling box clips the focus rings at its edge */
   margin: calc(-1 * var(--space-2));
   padding: var(--space-2);

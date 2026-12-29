@@ -1,0 +1,4 @@
+:root { --theme-neutral-2:#1b1b1b; --theme-secondary:#2e2e2e; --theme-neutral-3:#a9a9a9; --theme-neutral-4:#f0f0f0; --theme-neutral-1:#fafafa;
+ --theme-accent:#ededed; --theme-on-accent:#141414; --theme-primary:#dcdcdc; --theme-primary-text:#f0f0f0; --theme-on-primary:#141414; --m-cell:#141414; }
+#assets .cell .drag-drop .triage-marker::before { background: #fff; }
+nav .brand a { background: none; -webkit-text-fill-color: currentColor; color: var(--theme-neutral-4); }

@@ -1,0 +1,13 @@
+:root { --theme-neutral-2:#0e0f0c; --theme-secondary:#23251d; --theme-neutral-3:#a9ad9c; --theme-neutral-4:#f3f5ea; --theme-neutral-1:#fbfdf2;
+ --theme-accent:#c8f31d; --theme-on-accent:#131a00; --theme-primary:#c8f31d; --theme-primary-text:#d9f76a; --theme-on-primary:#131a00;
+ --m-cell:#191b15; --radius:2px; --radius-large:4px; --radius-small:2px; }
+nav { border-bottom: 2px solid var(--theme-accent); }
+nav .menu[aria-current="page"] { background: var(--theme-accent); color: var(--theme-on-accent); box-shadow: none; font-weight: 700; }
+nav .menu .count { background: var(--theme-accent); color: var(--theme-on-accent); font-weight: 700; }
+nav .brand a { background: none; -webkit-text-fill-color: currentColor; color: var(--theme-accent); }
+[role="tab"] { text-transform: uppercase; font-family: var(--font-nav); font-size: var(--font-size-small); letter-spacing: 0.06em; border-radius: 0; }
+[role="tab"][aria-selected="true"] { background: var(--theme-accent); color: var(--theme-on-accent); }
+#searchControl .total { font-family: var(--font-nav); font-size: var(--font-size-display); font-weight: 700; color: var(--theme-accent); }
+#assets .cell .metadata { font-family: var(--font-nav); }
+#assets .cell .drag-drop .triage-marker { border-radius: 0; background: #0e0f0c; font-family: var(--font-nav); text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.08em; }
+#assets .cell .drag-drop .triage-marker::before { background: var(--theme-accent); border-radius: 0; }

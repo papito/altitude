@@ -24,7 +24,7 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   documentation, configuration and frontend-facing code.
 - During a task, run only the focused tests that matter; run the full suite once, at the end.
 - **The schema is frozen, so every change to it needs a new schema version**: edit both `all.sql` files, and add steps
-  that make the same change to an existing database (`docs/migrations.md`).
+  that make the same change to an existing database (`.claude/skills/make-migration/SKILL.md`).
 - **Controllers call services, and services call DAOs.** Only services open transactions: wrap DAO access in
   `withTransaction` or `asReadOnly` in the public service method, with all work that must be atomic in one wrapper
   (**Transaction boundaries**, `docs/database.md`).
@@ -126,7 +126,7 @@ make test-flaky           # tests tagged `Flaky`, which every other target but t
 make clear-db             # drops the dev database and the files stored on this machine, not those on an Object store
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
 make migration-demo       # the upgrade page and a slow Migration, on a scratch database (FAIL=1 fails a step once, PORT=<port>)
-make guide-figures        # the user guide's animated SVGs, made from the platform jar (SCENE=<name>, FRESH=1)
+make guide-figures        # only when the user asks: the user guide's animated SVGs, made from the platform jar (SCENE=<name>, FRESH=1)
 ```
 
 - **Run no Scala tests if only the frontend changed** (Twirl templates, CSS, JS, HTML): verify it in the browser. After

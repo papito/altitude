@@ -9,9 +9,10 @@
 }
 
 #upgrade {
+  --migration-marker-size: 1.5rem;
   display: grid;
   gap: var(--space-7) var(--space-9);
-  width: var(--migration-card-width);
+  width: 36rem;
   line-height: var(--line-height-text);
   font-variant-numeric: tabular-nums;
 }
@@ -59,7 +60,7 @@
 @media (width >= 48rem) {
   #upgrade:has(li) {
     grid-template: auto 1fr / 1fr 1fr;
-    width: var(--migration-wide-card-width);
+    width: 58rem;
     padding: var(--space-8);
   }
 
@@ -192,7 +193,7 @@
 
 #startForm .fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--migration-field-min-width), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: var(--space-6);
 }
 

@@ -206,7 +206,7 @@ the app. While the migration page is needed, `MigrationApp` answers (**Route Lay
 [requests-and-access.md](requests-and-access.md)) until `App.serve` puts the app in its place on the same HTTP server,
 so the port never closes.
 
-`--restore <path>` (**The command**, [backup.md](backup.md)) runs instead of the server. It shares only `App.prepare`
+`--restore <path>` ([backup.md](backup.md)) runs instead of the server. It shares only `App.prepare`
 (step 1), with no OpenCV, FFmpeg or model download, so a step that both need goes there.
 
 A new step goes by this order:

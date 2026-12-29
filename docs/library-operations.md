@@ -276,8 +276,7 @@ as the last step of the Undo: until then, what the change put into a folder or a
    assets that are back and whether anything else was undone.
 4. `withUndo` in each of its routes, around the JSON it answers or the success detail. On the page, the message of the
    operation gets the action that `undoAction` makes from that `undo` (`js/assets/undo.js`).
-5. A row in **What each writer takes** (`docs/concurrency.md`), and one in the table of operations of `UndoServiceTests`,
-   with what may become of an asset since.
+5. A row in the table of operations of `UndoServiceTests`, with what may become of an asset since.
 
 ## Spent folders
 
@@ -288,5 +287,5 @@ and once a day.
 
 - Keep it a sweep, not the last step of a purge. That would take a second transaction for each purged asset, and miss a
   folder that was empty when it was deleted, or that a Watch folder let go of later.
-- A closed Import keeps the folder's path, not the folder (**Import history and the status feed**, `docs/import.md`). An
-  Import in progress does hold it: with no destination its remaining files would go to Triage instead of failing.
+- A closed Import keeps the folder's path (`import.dest_path`), not the folder. An Import in progress does hold it:
+  with no destination its remaining files would go to Triage instead of failing.

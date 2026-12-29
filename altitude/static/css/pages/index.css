@@ -104,7 +104,7 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
 }
 
 :where(body.index) main:has(> #content.triage) > #explorer {
-  background-color: hsl(from var(--theme-accent) h s l / 0.17);
+  background-color: hsl(from var(--theme-accent) h s l / 0.06);
 }
 
 :where(body.index) main:has(> #content:is(.triage, .trashbin)) {
@@ -130,11 +130,12 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
   display: grid;
   place-items: center;
   writing-mode: vertical-rl;
-  border: var(--border-heavy) var(--band-color);
-  background-color: hsl(from var(--band-color) h s l / 0.28);
+  border-right: var(--border-band) var(--band-color);
+  background-color: hsl(from var(--band-color) h s l / 0.24);
+  /* 7 is the least step that keeps the name at 4.6:1 on the band's tint, in both views, both themes and every look */
+  color: light-dark(hsl(from var(--band-color) h s calc(l - 7)), hsl(from var(--band-color) h s calc(l + 7)));
   backdrop-filter: var(--popover-backdrop-filter);
-  opacity: 0.8;
-  font-size: var(--font-size-large);
+  font-size: var(--font-size-small);
   font-weight: var(--font-weight-bold);
   line-height: 1;
   letter-spacing: var(--letter-spacing-band);

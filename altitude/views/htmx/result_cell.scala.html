@@ -57,7 +57,7 @@
         @includes.html.todo_row(todos)
 
         <div class="fileName" title="@{ asset.fileName }">
-            <span>File:</span> @{ asset.fileName }
+            <span class="visually-hidden">File:</span> @{ asset.fileName }
         </div>
 
         @includes.html.folder_path_row(folderPath, isExternal = asset.isExternal, isUnavailable = unreadable.isFolderUnavailable(asset))
@@ -78,21 +78,21 @@
 
         @defining(s"${asset.width} x ${asset.height}") { dimensions =>
         <div class="dimensions" title="@{ dimensions }px">
-            <span>Dimensions:</span> @{ dimensions } px
+            <span class="visually-hidden">Dimensions:</span> @{ dimensions } px
         </div>
         }
 
         @if(asset.durationMs.isDefined) {
           @defining(Util.humanReadableDuration(asset.durationMs.get)) { duration =>
           <div class="duration" title="@{ duration }">
-              <span>Duration:</span> @{ duration }
+              <span class="visually-hidden">Duration:</span> @{ duration }
           </div>
           }
         }
 
         @defining(Util.humanReadableByteCount(asset.sizeBytes)) { fileSize =>
         <div class="fileSize" title="@{ fileSize }">
-            <span>Size:</span> @{ fileSize }
+            <span class="visually-hidden">Size:</span> @{ fileSize }
         </div>
         }
     </div>

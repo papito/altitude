@@ -106,7 +106,7 @@
 }
 
 #imageDetailView[data-app-crop-tool-open] #imageDetailStage {
-    --stage-gutter: var(--edit-crop-gutter);
+    --stage-gutter: var(--space-9);
     overflow: hidden;
 }
 
@@ -212,37 +212,24 @@
 
 #detailLeaveDialog {
     box-sizing: border-box;
-    width: calc(var(--popover-form-width) + 2 * var(--modal-content-padding));
+    width: calc(var(--modal-content-width) + 2 * var(--modal-content-padding));
     max-width: calc(100vw - 2 * var(--viewport-gap));
-    padding: var(--modal-content-padding);
+    padding: 0;
     color: var(--theme-neutral-4);
-    background: var(--popover-background-color);
-    backdrop-filter: var(--popover-backdrop-filter);
-    border: var(--border-hairline) var(--popover-border-color);
-    border-radius: var(--radius-large);
-    box-shadow: var(--sheen-shadow), var(--float-shadow);
 
     &::backdrop {
         background-color: var(--scrim-color);
     }
 }
 
-#detailLeaveDialog h2 {
+#detailLeaveDialog[open] {
+    display: grid;
+    grid-template-rows: var(--modal-toolbar-height) auto;
+}
+
+#detailLeaveMessage {
     margin: 0;
-    font-size: var(--font-size-medium);
-    font-weight: var(--font-weight-bold);
-}
-
-#detailLeaveDialog p {
-    margin: var(--space-4) 0 var(--space-5);
     line-height: var(--line-height-text);
-}
-
-#detailLeaveDialog .leave-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-3);
 }
 
 #detailPanel {

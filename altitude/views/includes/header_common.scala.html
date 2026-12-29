@@ -1,3 +1,4 @@
+@import altitude.core.App
 @import altitude.core.Environment
 
 @(themed: Boolean = true)
@@ -10,6 +11,11 @@
 <script src="/static/js/theme-boot.js" data-key="theme"></script>
 }
 <link rel="stylesheet" href="@altitude.core.Assets.appCss">
+@if(themed) {
+@for(stylesheet <- App.look.stylesheet) {
+<link rel="stylesheet" href="@stylesheet">
+}
+}
 <link rel="stylesheet" href="/static/css/font-awesome.min.css">
 @* By default htmx 4 aborts a request after 60 s, too soon for a large purge, and swaps error pages into the target. *@
 @* Its settle step copies an old element's attributes onto the new one of the same ID, undoing what Alpine set there. *@

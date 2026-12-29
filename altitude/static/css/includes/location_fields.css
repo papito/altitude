@@ -25,7 +25,7 @@
 }
 
 #locationEditorMap {
-  height: var(--location-editor-map-height);
+  height: 15rem;
 }
 
 #locationPinReadout {

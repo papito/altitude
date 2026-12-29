@@ -14,6 +14,12 @@
 <button type="button" data-app-detail-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
 }
 
+@leaveActions = {
+<button type="button" class="action-button" data-app-detail-leave="stay">Keep editing</button>
+<button type="button" class="action-button error" data-app-detail-leave="discard">Discard</button>
+<button type="button" class="action-button primary" data-app-detail-leave="save" autofocus>Save</button>
+}
+
 @defining(Urls.Content.shown(asset)) { imgUrl =>
 <div id="imageDetailView"
      data-app-fragment="image-detail"
@@ -78,12 +84,15 @@
     </aside>
     @if(RequestContext.holds(Permission.EditImages, Permission.EditMetadata)) {
     <dialog id="detailLeaveDialog" aria-labelledby="detailLeaveTitle" aria-describedby="detailLeaveMessage">
-        <h2 id="detailLeaveTitle">Unsaved changes</h2>
-        <p id="detailLeaveMessage" data-app-detail-leave-message></p>
-        <div class="leave-actions">
-            <button type="button" class="action-button" data-app-detail-leave="stay">Keep editing</button>
-            <button type="button" class="action-button error" data-app-detail-leave="discard">Discard</button>
-            <button type="button" class="action-button primary" data-app-detail-leave="save" autofocus>Save</button>
+        <div class="modal-toolbar">
+            <div class="modal-title" id="detailLeaveTitle">Unsaved changes</div>
+            <button type="button" class="close-modal" aria-label="Close" data-app-detail-leave="stay">&times;</button>
+        </div>
+        <div>
+            <div class="dialog-body">
+                <p id="detailLeaveMessage" data-app-detail-leave-message></p>
+            </div>
+            @includes.html.dialog_actions(leaveActions)()
         </div>
     </dialog>
     }

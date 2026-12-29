@@ -593,7 +593,7 @@ export function editPanelButton(page) {
 }
 
 export function closeDetailButton(page) {
-    return page.locator(`${DETAIL} .close-modal`)
+    return page.locator(`${DETAIL} > .modal-box > .modal-toolbar .close-modal`)
 }
 
 export function cropButton(page) {

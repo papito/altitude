@@ -101,8 +101,8 @@ Open it according to where the control is built:
 
 ### The dialog base
 
-The MODAL section of `core.css` gives every `modal` fragment one look. Its rules name the two hosts' IDs, never
-`.modal-box`, which Asset detail and Curation share.
+The MODAL section of `core.css` gives every `modal` fragment one look. Its rules name the two hosts' IDs and
+`#detailLeaveDialog` (**The warning**, `docs/ui/detail.md`), never `.modal-box`, which Asset detail and Curation share.
 
 - **Never space body and band by a margin or a padding of one side:** the body's padding alone keeps the room under the
   title and over the band equal. A dialog with no button has a `.dialog-body` and no band.

@@ -113,6 +113,7 @@
 }
 
 .date-range .dayContainer {
+    --calendar-month-width: 13.5625rem;
     width: calc(var(--calendar-month-width) + 2 * var(--space-4));
     min-width: calc(var(--calendar-month-width) + 2 * var(--space-4));
     max-width: calc(var(--calendar-month-width) + 2 * var(--space-4));

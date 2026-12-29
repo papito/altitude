@@ -184,6 +184,9 @@ export function buildChoiceMenuCtrl(hostEl) {
         const label = `${name}: ${checkedEl?.title || checkedEl?.textContent.trim() || ""}`
         btnEl.setAttribute("aria-label", label)
         btnEl.title = label
+        if (hostEl.dataset.choiceMenuIcon) {
+            btnEl.append(_buildIcon(hostEl))
+        }
         btnEl.append(_buildChoice(checkedEl), _buildCaret())
     } else if ("choiceMenuNavEntry" in hostEl.dataset) {
         btnEl.title = name

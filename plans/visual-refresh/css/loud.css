@@ -1,0 +1,1 @@
+#assets .cell:has(.drag-drop.selected) { outline: 2px solid var(--theme-primary); outline-offset: -2px; }

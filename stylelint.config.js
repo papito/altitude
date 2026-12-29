@@ -46,10 +46,32 @@ export default {
     },
     overrides: [
         {
-            files: ["altitude/static/css/core.css"],
+            files: [
+                "altitude/static/css/core.css",
+                "altitude/static/css/looks/*.css",
+            ],
             rules: {
                 "declaration-property-value-disallowed-list":
                     literals("/^(?!--)/"),
+            },
+        },
+        {
+            files: ["altitude/static/css/looks/*.css"],
+            rules: {
+                "property-allowed-list": [
+                    ["/^--/"],
+                    {
+                        message:
+                            "A look sets tokens only: make the rule that needs it read a token of core.css (docs/ui/themes.md)",
+                    },
+                ],
+                "selector-disallowed-list": [
+                    ['/^(?!:root:not\\(\\[data-theme="light"\\]\\)$)/'],
+                    {
+                        message:
+                            'A look is one :root:not([data-theme="light"]) block of tokens, as every look shares one light theme (docs/ui/themes.md)',
+                    },
+                ],
             },
         },
     ],

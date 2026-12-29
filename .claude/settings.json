@@ -1,6 +1,7 @@
 {
   "permissions": {
-    "deny": ["Read(/docs/READINESS.md)", "Read(/docs/guide.draft.md)"]
+    "deny": ["Read(/docs/READINESS.md)"],
+    "ask": ["Bash(make guide-figures:*)", "Bash(node scripts/guide-figures/build.mjs:*)"]
   },
   "hooks": {
     "PreToolUse": [

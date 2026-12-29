@@ -1,4 +1,5 @@
 #editPanel {
+    --edit-column-width: 15rem;
     grid-area: edit;
     min-width: 0;
     min-height: 0;
@@ -20,7 +21,7 @@
 
 #editPanel h2 {
     margin: 0 auto 0 0;
-    font-size: var(--font-size-medium);
+    font-size: var(--font-size-xl);
 }
 
 #editPanel .edit-tool {
@@ -83,6 +84,7 @@
     border-right: none;
     background: none;
     font: inherit;
+    font-size: var(--font-size-large);
     letter-spacing: normal;
     text-transform: none;
 }
@@ -101,7 +103,6 @@
     padding: 0;
 }
 
-#editPanel .edit-section-head,
 #editPanel .edit-subhead {
     display: flex;
     align-items: center;
@@ -109,23 +110,18 @@
     gap: var(--space-3);
 }
 
-#editPanel h3 {
-    margin: 0;
-    font-size: var(--font-size-medium);
-}
-
 #editPanel .edit-subhead {
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-base);
-    font-weight: var(--font-weight-semibold);
-    text-transform: uppercase;
-    letter-spacing: var(--letter-spacing-wide);
+    font-size: var(--font-size-medium);
+    font-weight: var(--font-weight-medium);
 }
 
 #editPanel .edit-reset {
     text-decoration: none;
-    text-transform: none;
-    letter-spacing: normal;
+}
+
+#editPanel .edit-section-reset {
+    justify-self: end;
 }
 
 #editPanel .edit-tools {
@@ -170,7 +166,7 @@
 #editPanel .edit-curve {
     justify-self: center;
     width: 100%;
-    max-width: var(--edit-curve-max-size);
+    max-width: 16rem;
     aspect-ratio: 1;
     border-radius: var(--radius-small);
     background-color: var(--field-background-color);
@@ -264,6 +260,6 @@
     grid-column: 1 / -1;
 }
 
-#imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel :is(.edit-subhead, .edit-section-head) {
+#imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-subhead {
     break-after: avoid;
 }

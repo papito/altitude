@@ -108,7 +108,7 @@ test("A change to all.sql comes with a new schema version", (t) => {
     const added = versions.length - versionsIn(shipped(commit, REGISTRY)).length
     assert.ok(
         changed.length === 0 || added > 0,
-        `The schema is frozen. Add a version to Migrations.VERSIONS that makes the same change to an existing database, as docs/migrations.md says: ${changed}`,
+        `The schema is frozen. Add a version to Migrations.VERSIONS that makes the same change to an existing database, as .claude/skills/make-migration/SKILL.md says: ${changed}`,
     )
 })
 
