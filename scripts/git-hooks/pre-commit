@@ -17,5 +17,5 @@ if echo "$staged" | grep -qE '^altitude/static/(js/.*\.js|css/.*\.css)$'; then
   npm run --silent lint || fail
 fi
 if echo "$staged" | grep -q '\.scala$'; then
-  ./mill mill.scalalib.scalafmt/checkFormatAll || fail
+  ./mill --no-daemon mill.scalalib.scalafmt/checkFormatAll || fail
 fi
