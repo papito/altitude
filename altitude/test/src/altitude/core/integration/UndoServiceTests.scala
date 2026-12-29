@@ -1064,7 +1064,7 @@ import altitude.core.util.SearchQuery
     val List(primary, second, third) = stackIn(folder, 3): @unchecked
     val change = stacks.remove(primary.persistedId).change
     val newcomer = datedAsset(Some(folder))
-    stacked(second, newcomer)
+    stacks.stack(List(change.primaryId, newcomer.persistedId))
     undoes(change, back = 1)
     (stackWith(primary).head, stackWith(primary).toSet) shouldBe (primary.persistedId, ids(primary, second, third, newcomer))
   }
