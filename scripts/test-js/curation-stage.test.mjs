@@ -1,7 +1,8 @@
 /**
  * The frames Curation's stage shows when a set is read again (`altitude/static/js/alpine/components/curation-stage.js`):
- * what the view held where it remains, else the opening frames, never one frame left alone by a fallback; and the view
- * a recycling's Undo reads the set again in. Then how the stage's buttons name its frames. Run by `make test-js`.
+ * what the view held where it remains, else the opening frames, never one frame left alone by a fallback; and the views
+ * that trashing a stage frame and a recycling's Undo read the set again in. Then how the stage's buttons name its
+ * frames. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -11,6 +12,7 @@ import {
     resolveLabelOf,
     stageOf,
     viewAfterUndo,
+    viewWithout,
 } from "../../altitude/static/js/alpine/components/curation-stage.js"
 
 /** A set re-read after recycling: the rail opens on C1 pinned beside C2, and `gone` are no longer in it */
@@ -83,6 +85,28 @@ test("Intentionally focusing a pinned frame or opening a one-frame set shows a s
         ),
         { pinnedId: "C2", focusedId: "C2" },
     )
+})
+
+test("Trashing a frame shown alone focuses the next frame beside a different one", () => {
+    // Enter keeps a frame left alone, and the user chose only the one that is gone
+    for (const [nextId, pinnedId] of [
+        ["B2", "C1"],
+        ["C1", "C2"],
+        ["C2", "C1"],
+    ]) {
+        const view = viewWithout({ pinnedId: "B1", focusedId: "B1" }, "B1", nextId)
+        assert.deepEqual(reread(view, { gone: ["B1"] }), { pinnedId, focusedId: nextId })
+    }
+})
+
+test("Trashing either frame of a pair pins the other one beside the next", () => {
+    for (const [trashedId, pinnedId] of [
+        ["B1", "B2"],
+        ["B2", "B1"],
+    ]) {
+        const view = viewWithout({ pinnedId: "B1", focusedId: "B2" }, trashedId, "C2")
+        assert.deepEqual(reread(view, { gone: [trashedId] }), { pinnedId, focusedId: "C2" })
+    }
 })
 
 test("Undoing a recycle restores the removed Picks and stage position while keeping newer Picks", () => {

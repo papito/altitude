@@ -35,6 +35,8 @@ Only what the code, its comments and Stylelint do not show. The CSS rules are in
 
 ## Type
 
+- The app ships Inter (`--font`) and JetBrains Mono (`--font-nav`) in `static/webfonts/`. Text in a script that they lack
+  falls back to the system fonts.
 - `--font-weight-semibold` is 400 on purpose.
 - `--font-nav` is for the nav, and for identifiers and measures: a username, a number field, a path that stands alone.
 - A new font size also joins `typeScale` in `js/design-tweaks.js`.
