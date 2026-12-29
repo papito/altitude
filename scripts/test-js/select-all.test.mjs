@@ -316,7 +316,7 @@ test("Strong matches only asks the server once and selects the matches it lists"
     assert.deepEqual(selection().toArray(), ["A", "B"])
     assert.equal(selection().mayIncludeUnseen, true)
     assert.equal(selection().isListing, false)
-    assert.deepEqual(announced, ["2 selected"])
+    assert.deepEqual(announced, ["Selected: 2"])
 })
 
 for (const [what, change, picked] of [

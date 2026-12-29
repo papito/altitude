@@ -10,12 +10,12 @@
     color: var(--theme-neutral-4);
 }
 
-.batch-ops > .selected-count {
+.selected-count {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
-:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl, .select-group) > .action-button {
+:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl, .select-group, .picked) > .action-button {
     padding: var(--space-4) var(--space-5);
     font-size: var(--font-size-small);
     font-weight: normal;

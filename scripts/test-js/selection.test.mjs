@@ -333,7 +333,7 @@ test("Listed matches stay marked as possibly unseen when assets are unpicked or 
         MATCHES.map(({ id }) => id),
     )
     assert.deepEqual(painted(), ["A selected", "B selected", "C", "D"])
-    assert.equal(selection().label, "4 +3 stacked")
+    assert.equal(selection().label, "Selected: 4 +3 stacked")
 
     selection().toggle("A")
     selection().forget(["B"])
@@ -343,7 +343,7 @@ test("Listed matches stay marked as possibly unseen when assets are unpicked or 
     assert.equal(selection().mayIncludeUnseen, true)
 
     selection().deselect(["unloaded stack"])
-    assert.equal(selection().label, "2 selected")
+    assert.equal(selection().label, "Selected: 2")
 })
 
 for (const [way, clear] of [
@@ -706,7 +706,7 @@ test("The full label describes the Selection, and the short label shows only its
 
     selection().select("A")
     selection().select("B")
-    assert.deepEqual(labels(), ["2 selected", "2"])
+    assert.deepEqual(labels(), ["Selected: 2", "2"])
 
     selection().selectAll()
     assert.deepEqual(labels(), ["All 1234 selected", "1234"])
@@ -727,14 +727,14 @@ test("The label counts what the picked Stacks hide, also after a pick's cell has
     show("A", stack)
 
     selection().select("A")
-    assert.equal(selection().label, "1 selected")
+    assert.equal(selection().label, "Selected: 1")
 
     selection().select("stack")
     show("A")
     assert.equal(selection().hiddenCount, 4)
     assert.deepEqual(
         [selection().label, selection().shortLabel],
-        ["2 +4 stacked", "2 +4"],
+        ["Selected: 2 +4 stacked", "2 +4"],
     )
 
     selection().deselect(["stack"])
@@ -747,7 +747,7 @@ test("The label counts what the picked Stacks hide, also after a pick's cell has
         [0, "All 1234 selected"],
     )
     selection().toggle("A")
-    assert.equal(selection().label, "1 +4 stacked")
+    assert.equal(selection().label, "Selected: 1 +4 stacked")
 })
 
 test("Stacking leaves the primary's cell with its size, and what is picked next is not stacked with it", async () => {
@@ -1034,11 +1034,11 @@ test("Selection indicators follow Select all and its Exclusions", async () => {
     await turn()
 
     assert.deepEqual(shown, [
-        "0 selected, unchecked",
+        "Selected: 0, unchecked",
         "All 1234 selected, checked",
         "All 1234 selected except 1, indeterminate",
         "All 1234 selected, checked",
-        "0 selected, unchecked",
+        "Selected: 0, unchecked",
     ])
 })
 
@@ -1552,7 +1552,7 @@ test("Removing all cells for an asset clears its pick or Exclusion", () => {
     // As when a correction of its Face takes it out of the Person's results
     removeAssetsFromGrid(["A"])
     assert.deepEqual(selection().toArray(), ["B"])
-    assert.equal(selection().label, "1 selected")
+    assert.equal(selection().label, "Selected: 1")
 
     selection().selectAll()
     selection().toggleExclusion("B")

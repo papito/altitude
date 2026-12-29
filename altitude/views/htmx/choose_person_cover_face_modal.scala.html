@@ -27,7 +27,7 @@
                      alt="Face option for @{person.name}"
                      data-face-id="@{face.persistedId}"
                      hx-swap="innerHTML"
-                     hx-target="#person"
+                     hx-target="#personTitle"
                      hx-put="@{Urls.withQuery(Urls.Person.cover(person.persistedId), Api.Field.FACE_ID -> face.persistedId)}"
                      hx-trigger="click"
                 >

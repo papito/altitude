@@ -1,8 +1,8 @@
 import { Const } from "../constants.js"
 
-const TRIAGE_STEPS = { controls: 128, "batch-ops": 102, lead: 85 }
-const STEPS = { controls: 103, "batch-ops": 79, lead: 57 }
-const STRONG_STEPS = { controls: 106, "batch-ops": 89, lead: 64 }
+const TRIAGE_STEPS = { controls: 134, "batch-ops": 112, lead: 98 }
+const STEPS = { controls: 108, "batch-ops": 84, lead: 69 }
+const STRONG_STEPS = { controls: 111, "batch-ops": 94, lead: 76 }
 
 export function writeToolbarSteps({ toolbarEl, view }) {
     const remPx = parseFloat(

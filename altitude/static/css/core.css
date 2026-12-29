@@ -148,6 +148,8 @@
     /* The corners of a Face highlight's box over Asset detail's media */
     --face-highlight-radius: 0.875rem;
     --merge-arrow-column: 5rem;
+    /* What the results title keeps before the Triage-only notice beside it wraps under it */
+    --results-title-width: 20rem;
     --map-panel-width: min(60%, 43.75rem);
     --location-editor-map-height: 15rem;
     --marker-size-small: 1rem;
@@ -1494,7 +1496,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 }
 
 .choice-menu-ctrl .choice-name {
-    color: hsl(from currentColor h s l / 0.6);
+    color: hsl(from currentColor h s l / 0.75);
 }
 
 .menu-caret {

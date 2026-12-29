@@ -3,43 +3,75 @@
   top: var(--results-title-height, 0);
   z-index: 2;
   anchor-name: --results-toolbar;
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-4) var(--space-8);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6) var(--space-9);
+  gap: var(--space-6);
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
+#searchControl :is(.lead, .selection, .action-groups) {
+  flex: auto;
+}
+
 #searchControl :is(.lead, .action-groups) {
-  flex: 1 1 0;
-  min-width: fit-content;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6) var(--space-9);
-}
-
-#searchControl .action-groups {
-  justify-content: center;
-}
-
-#searchControl .controls {
-  margin-left: auto;
-  display: flex;
   align-items: center;
   gap: var(--space-6);
 }
 
-#searchControl .triage-actions:not([hidden]) {
+#searchControl :is(.total, .select-group, .picked, .triage-actions:where(:not([hidden])), .batch-ops, .controls) {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-4);
 }
 
-#searchControl .triage-actions .action-button {
-  font-weight: normal;
+#searchControl :is(.total, .picked, .triage-actions, .batch-ops, .controls) {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-large);
+}
+
+#searchControl .total {
+  gap: var(--space-3);
+  padding-right: 0;
   white-space: nowrap;
+}
+
+#searchControl .select-group {
+  margin-left: calc(var(--space-9) - var(--space-3));
+}
+
+#selectVisible {
+  margin-left: var(--space-1);
+}
+
+#searchControl .triage-actions {
+  flex-wrap: wrap;
+  background: light-dark(hsl(from var(--theme-accent) h s l / 0.16), hsl(from var(--success-color) h s l / 0.06));
+}
+
+#searchControl :is(.picked, .batch-ops:has(.action-button)) {
+  background: light-dark(hsl(from var(--theme-primary) h s l / 0.11), hsl(from var(--theme-primary) h s l / 0.07));
+}
+
+#searchControl .controls {
+  margin-left: auto;
+}
+
+:where(#searchControl, #triageOnlyNotice) .action-button {
+  border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
+  border-radius: var(--radius);
+}
+
+:is(#searchControl, #triageOnlyNotice) .action-button {
+  --button-fill: transparent;
+  box-shadow: none;
+}
+
+:is(#searchControl, #triageOnlyNotice) .action-button:hover:not(:disabled) {
+  --button-fill: hsl(from var(--theme-neutral-4) h s l / 0.1);
 }
 
 #sortOutOfTriage > i {
@@ -48,6 +80,16 @@
 
 #curateSequences > i {
   color: var(--theme-accent);
+}
+
+#layoutToggle {
+  padding: 0;
+  background: none;
+}
+
+#searchControl .triage-actions .action-button {
+  font-weight: normal;
+  white-space: nowrap;
 }
 
 body[data-toolbar-shrunk~="controls"] #searchControl .controls :is(.choice-menu-ctrl, .dialog-trigger-ctrl) > .action-button > :not(:first-child),
@@ -67,8 +109,7 @@ body:not([data-toolbar-shrunk~="lead"]) #searchControl :is(.total, .triage-actio
   display: none;
 }
 
-body[data-toolbar-shrunk~="controls"] #searchControl .controls,
-body[data-toolbar-shrunk~="batch-ops"] :is(.batch-ops, .batch-ops > .actions) {
+body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .actions) {
   column-gap: var(--space-5);
 }
 
@@ -82,7 +123,40 @@ body[data-toolbar-shrunk~="batch-ops"] :is(.batch-ops, .batch-ops > .actions) {
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-.triage-only-notice a,
+#triageRow:has(#triageOnlyNotice) {
+  padding-block: var(--space-4);
+}
+
+#triageOnlyNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-6);
+  margin: 0 auto;
+}
+
+#triageOnlyNotice > strong {
+  font-size: var(--font-size-medium);
+  font-weight: normal;
+  text-transform: uppercase;
+}
+
+#triageOnlyNotice > strong > i {
+  margin-right: var(--space-4);
+  color: var(--theme-accent);
+}
+
+#triageOnlyNotice .action-button {
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--font-size-base);
+  font-weight: normal;
+}
+
+#triageOnlyNotice .action-button > i {
+  font-size: var(--font-size-small);
+}
+
 #emptyResults .more-results a {
   color: inherit;
   font-weight: var(--font-weight-semibold);
@@ -153,107 +227,42 @@ body[data-toolbar-shrunk~="batch-ops"] :is(.batch-ops, .batch-ops > .actions) {
   color: var(--theme-neutral-3);
 }
 
-#searchControl :is(.total, .select-group) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
-#searchControl :is(.total, .triage-actions) strong {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  letter-spacing: var(--letter-spacing-wide);
-  text-transform: uppercase;
+#searchControl :is(strong, .words, .stacked) {
+  font-size: var(--font-size-small);
   color: var(--theme-neutral-3);
 }
 
-#searchControl .results-total {
-  font-size: var(--font-size-large);
+#searchControl :is(strong, .words) {
   font-weight: var(--font-weight-medium);
+  text-transform: uppercase;
+}
+
+#searchControl .results-total {
+  font-size: var(--font-size-medium);
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
-#content:not(.trashbin) #searchControl {
-  padding-block: var(--space-4);
-  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
+#searchControl .selected-count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
 }
 
-#content:not(.trashbin) :is(#searchControl, #searchControl .lead, #searchControl .action-groups) {
-  column-gap: var(--space-6);
+#searchControl .selection {
+  display: grid;
+  justify-content: center;
+  padding-inline: calc(2 * var(--space-8) - var(--space-6));
 }
 
-#content:not(.trashbin) #searchControl :is(.total, .triage-actions, .batch-ops, .controls) {
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-large);
-}
-
-#content:not(.trashbin) #searchControl .triage-actions {
-  background: light-dark(hsl(from var(--theme-accent) h s l / 0.16), hsl(from var(--success-color) h s l / 0.06));
-}
-
-#content:not(.trashbin) #searchControl .batch-ops {
-  background: light-dark(hsl(from var(--theme-primary) h s l / 0.11), hsl(from var(--theme-primary) h s l / 0.07));
-}
-
-#content:not(.trashbin) #searchControl .select-group {
-  gap: var(--space-4);
-}
-
-#content:not(.trashbin) #searchControl :is(.total > :is(button, .select-group), .select-group > button) {
-  margin-left: 0;
-}
-
-#content:not(.trashbin) #searchControl :is(.total, .triage-actions) strong {
-  font-size: var(--font-size-small);
-  font-weight: normal;
-  letter-spacing: normal;
-  color: var(--theme-neutral-4);
-}
-
-#content:not(.trashbin) #searchControl .results-total {
-  font-size: var(--font-size-medium);
-  font-weight: var(--font-weight-semibold);
-}
-
-#content:not(.trashbin) #searchControl .selected-count {
-  padding-inline: var(--space-3);
-  font-weight: var(--font-weight-semibold);
-}
-
-#content:not(.trashbin) #searchControl .action-button {
-  --button-fill: transparent;
-  border-radius: var(--radius);
-  box-shadow: none;
-}
-
-#content:not(.trashbin) #searchControl .action-button:hover:not(:disabled) {
-  --button-fill: hsl(from var(--theme-neutral-4) h s l / 0.1);
-}
-
-:where(#content:not(.trashbin) #searchControl) .action-button {
-  border-color: hsl(from var(--theme-neutral-3) h s l / 0.3);
-}
-
-#content:not(.trashbin) #searchControl .choice-name {
-  color: hsl(from currentColor h s l / 0.75);
-}
-
-#content:not(.trashbin) #searchControl .toggle-group {
-  padding: 0;
-  background: none;
+#searchControl .selection.invisible {
+  visibility: hidden;
 }
 
 [data-app-fragment="search-results"].map-layout {
   display: flex;
   flex-direction: column;
   height: 100%;
-}
-
-#searchControl .total > :is(button, .select-group),
-#searchControl .select-group > button {
-  margin-left: var(--space-5);
 }
 
 #searchControl .select-group:not(:has(> button:is(:not(.invisible), :focus-visible))),
@@ -528,10 +537,6 @@ body[data-toolbar-shrunk~="batch-ops"] :is(.batch-ops, .batch-ops > .actions) {
 
 #assets .cell div.selected.masked {
   opacity: 30%;
-}
-
-#searchControl .total strong {
-  color: var(--theme-neutral-3);
 }
 
 #assets .cell .drag-drop .play-badge {

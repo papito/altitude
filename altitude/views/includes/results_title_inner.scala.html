@@ -66,7 +66,7 @@
                     hx-trigger="click"
                     hx-put="@{if (p.isHidden) Urls.Person.show(p.persistedId) else Urls.Person.hide(p.persistedId)}"
                     hx-swap="innerHTML"
-                    hx-target="#person"
+                    hx-target="#personTitle"
                     data-app-success-event="PEOPLE_CHANGED_EVENT"
                     data-app-success-detail='{"personId":"@{p.persistedId}"}'>@{if (p.isHidden) "Show" else "Hide"}</button>
         }

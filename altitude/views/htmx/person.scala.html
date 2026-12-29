@@ -1,6 +1,9 @@
 @import altitude.core.models.Person
-@(person: Person)
+@(person: Person, notice: Option[Html] = None)
 
 <div id="person" class="results-title dropzone" x-data data-person-id="@{person.persistedId}">
+    <div id="personTitle">
     @htmx.html.person_inner(person)
+    </div>
+    @notice
 </div>
