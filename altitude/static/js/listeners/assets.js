@@ -46,7 +46,7 @@ export function registerAssetListeners(app) {
         const assetIds = visibleAssetIds()
 
         if (assetIds.length > 0) {
-            selectedAssets().replaceWith(assetIds)
+            assetIds.forEach((id) => selectedAssets().select(id))
             announcePolitely(selectedAssets().label)
         }
     })

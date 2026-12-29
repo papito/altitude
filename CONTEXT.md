@@ -422,9 +422,9 @@ the Strong matches in place of the Selection, shown in the grid or not.
 _Avoid_: Select best, Select top.
 
 **Select visible**:
-The act, and the "Visible" button, that picks the assets on screen in place of
-the Selection. An asset is on screen when at least 80% of its preview
-is. It is not offered where every result is on screen.
+The act, and the "Visible" button, that adds the assets on screen to the
+Selection. An asset is on screen when at least 80% of its preview is. It is not
+offered where every result is on screen.
 _Avoid_: Select page, Select loaded, Select shown.
 
 **Exclusion**:
