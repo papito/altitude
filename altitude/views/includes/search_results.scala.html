@@ -37,7 +37,7 @@
 
 @bboxScope = {@if(bbox.isDefined) {<button id="bboxScope" type="button" class="filter-chip" title="Showing the map area only" data-app-search="click" data-app-search-bbox="">Map area &times;</button>}}
 
-@titleIcon = @{
+@scopeIcon = @{
   if (filters.isDefined) Some("fa-sliders-h")
   else if (person != null) Some("fa-user")
   else if (folderPath.nonEmpty) Some("fa-folder")
@@ -48,10 +48,8 @@
   else None
 }
 
-@scopeIcon = @{ titleIcon.getOrElse("fa-map") }
-
 @emptyIcon = @{
-  if (isNarrowed) scopeIcon
+  if (isNarrowed) scopeIcon.getOrElse("fa-map")
   else if (view == Const.Search.View.TRASHBIN) "fa-trash"
   else "fa-database"
 }
@@ -71,9 +69,7 @@
          target="_blank"
          rel="noopener"}
 
-@triageOnlyNotice = {<p id="triageOnlyNotice"><strong><i class="fas fa-exclamation-triangle" aria-hidden="true"></i>Triage results only</strong> <a class="action-button small" title="Show all matches in a new tab" @allResultsLinkAttributes>Show all matches <i class="fas fa-external-link-alt" aria-hidden="true"></i></a></p>}
-
-@titleNotice = @{ Option.when(view == Const.Search.View.TRIAGE && !isEmpty)(triageOnlyNotice) }
+@triageOnlyNotice = {@if(view == Const.Search.View.TRIAGE && isNarrowed && !isEmpty) {<p id="triageOnlyNotice"><strong><i class="fas fa-exclamation-triangle" aria-hidden="true"></i>Triage results only</strong> <a class="action-button small" title="Show all matches in a new tab" @allResultsLinkAttributes>Show all matches <i class="fas fa-external-link-alt" aria-hidden="true"></i></a></p>}}
 
 @showTriagedLink = {<a href="#" data-app-search="click" data-app-search-triaged="true">Show triaged items</a>}
 
@@ -93,116 +89,119 @@
      data-results-group-by="@{grouping.map(_.by.apiValue).getOrElse("")}"
      data-results-group-direction="@{grouping.filter(_.by.dateField.isDefined).map(_.direction.toString.toLowerCase).getOrElse("")}">
 
-@if(filters.isDefined) {
-@includes.html.results_title(scopeIcon, notice = titleNotice, filters = Some(includes.html.search_filter_chips(filters.get, foundNothing = total == 0, inTriage = view == Const.Search.View.TRIAGE, folderStatus = folderStatus))) {
-<span class="name">Search results</span>
+@for(icon <- scopeIcon) {
+<div @if(person != null) {id="person" class="results-title dropzone" x-data data-person-id="@{person.persistedId}"} else {class="results-title" x-data}>
+  <div class="scope" @if(person != null) {id="personTitle"}>
+  @if(filters.isDefined) {
+    @includes.html.results_title(icon, filters = Some(includes.html.search_filter_chips(filters.get, foundNothing = total == 0, inTriage = view == Const.Search.View.TRIAGE, folderStatus = folderStatus))) {
+    <span class="name">Search results</span>
+    }
+  } else if (person != null) {
+    @htmx.html.person(person)
+  } else if (folderPath.nonEmpty) {
+    @includes.html.results_title(icon, external = folderStatus) {
+    <span class="crumbs">@for(ancestor <- folderPath.init) {<a href="#" class="crumb" data-app-search="click" data-app-search-folder-id="@{ancestor.persistedId}">@{ancestor.name}</a><i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<span class="leaf">@{folderPath.last.name}</span></span>
+    }
+  } else if (album.isDefined) {
+    @includes.html.results_title(icon, subtitle = album.get.createdAt.map(created => Html(s"Created ${includes.html.local_time(Util.instantOf(created), withTime = false)}"))) {
+    <span class="name">@{album.get.name}</span>
+    }
+  } else if (location.isDefined) {
+    @includes.html.results_title(icon, subtitle = location.get.categoryName.map(HtmlFormat.escape)) {
+    <span class="name">@{location.get.name}</span>
+    }
+  } else if (subset.isDefined) {
+    @includes.html.results_title(icon) {
+    <span class="name">@{subset.get.label}</span>
+    }
+  } else {
+    @includes.html.results_title(icon, subtitle = Some(Html(if (view == Const.Search.View.TRIAGE) "in Triage" else "in this library"))) {
+    <span class="query">@text</span>
+    }
+  }
+  </div>
+  @triageOnlyNotice
+</div>
 }
-} else if (person != null) {
-@htmx.html.person(person, titleNotice)
+
 @* `hx-preserve` moves an element by its ID: a host in the map's crowded-pin panel would take the page's own *@
-@if(RequestContext.holds(Permission.Organize) && view != Const.Search.View.TRASHBIN && layout == Const.Search.Layout.GRID && bbox.isEmpty) {
+@if(person != null && RequestContext.holds(Permission.Organize) && view != Const.Search.View.TRASHBIN && layout == Const.Search.Layout.GRID && bbox.isEmpty) {
 <div id="mergeSuggestions-@{person.persistedId}"
      hx-preserve
      x-data="mergeSuggestions"
      data-app-suggestions-url="@Urls.Person.mergeSuggestions(person.persistedId)"></div>
 }
-} else if (folderPath.nonEmpty) {
-@includes.html.results_title(scopeIcon, notice = titleNotice, external = folderStatus) {
-<span class="crumbs">@for(ancestor <- folderPath.init) {<a href="#" class="crumb" data-app-search="click" data-app-search-folder-id="@{ancestor.persistedId}">@{ancestor.name}</a><i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<span class="leaf">@{folderPath.last.name}</span></span>
-}
-} else if (album.isDefined) {
-@includes.html.results_title(scopeIcon, notice = titleNotice, subtitle = album.get.createdAt.map(created => Html(s"Created ${includes.html.local_time(Util.instantOf(created), withTime = false)}"))) {
-<span class="name">@{album.get.name}</span>
-}
-} else if (location.isDefined) {
-@includes.html.results_title(scopeIcon, notice = titleNotice, subtitle = location.get.categoryName.map(HtmlFormat.escape)) {
-<span class="name">@{location.get.name}</span>
-}
-} else if (subset.isDefined) {
-@includes.html.results_title(scopeIcon, notice = titleNotice) {
-<span class="name">@{subset.get.label}</span>
-}
-} else if (text.isDefined) {
-@includes.html.results_title(scopeIcon, notice = titleNotice, subtitle = Some(Html(if (view == Const.Search.View.TRIAGE) "in Triage" else "in this library"))) {
-<span class="query">@{text.get}</span>
-}
-}
 
 @if(hasToolbar) {
 <div id="searchControl" x-data>
-  <div class="lead">
-    <div class="total">
-      <strong>Total:</strong> <span class="results-total" x-text="$store.resultsTotal.label"></span>
-      @bboxScope
-      @if(RequestContext.selectsAllIn(view)) {
-        <div class="select-group" role="group" aria-labelledby="selectLabel" @if(isDescribed) {:aria-busy="$store.selectedAssets.isListing"}>
-          <strong id="selectLabel">Select:</strong>
-          @if(isDescribed) {
-          <button id="selectStrong"
-                  type="button"
-                  class="action-button"
-                  title="Select strong matches only"
-                  aria-labelledby="selectLabel selectStrong"
-                  @@click="$dispatch(window.Const.events.selectStrongRequested)"><span class="label">Strong matches only</span><span class="short" aria-hidden="true">Strong</span></button>
-          } else {
-          <button id="selectAll"
-                  type="button"
-                  class="action-button"
-                  :class="{ invisible: !$store.selectedAssets.canSelectAll }"
-                  title="Select all results (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
-                  aria-labelledby="selectLabel selectAll"
-                  @@click="$dispatch(window.Const.events.selectAllRequested)">All</button>
-          }
-          @if(layout == Const.Search.Layout.GRID) {
-          <button id="selectVisible"
-                  type="button"
-                  class="action-button"
-                  :class="{ invisible: !$store.selectedAssets.canSelectVisible }"
-                  title="Select visible results"
-                  aria-labelledby="selectLabel selectVisible"
-                  @@click="$dispatch(window.Const.events.selectVisibleRequested)">Visible</button>
-          }
-          @if(isDescribed) {
-          <i class="fas fa-spinner fa-spin busy" aria-hidden="true"></i>
-          }
-        </div>
-      }
-    </div>
-    @if(offersSortOut || offersCurateAll) {
-    <div class="triage-actions" hidden x-data="@if(offersSortOut) {sortOutOfTriage}" :hidden="!(@showsTriageActions)">
-      <strong>Triage</strong>
-      @if(offersSortOut) {
-      <button id="sortOutOfTriage"
-              type="button"
-              class="action-button small"
-              style="display: none"
-              x-show="isOffered"
-              :title="label"
-              @@keydown="dropRepeat($event)"
-              @@click="request($event)"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span class="label" x-text="label"></span><span class="short" aria-hidden="true" x-text="countLabel"></span></button>
-      }
-      @if(offersCurateAll) {
-      <button id="curateSequences"
-              type="button"
-              class="action-button small"
-              style="display: none"
-              x-show="$store.sequencesToCurate.hasAny"
-              :title="$store.sequencesToCurate.label"
-              @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-images" aria-hidden="true"></i><span class="label" x-text="$store.sequencesToCurate.label"></span><span class="short" aria-hidden="true" x-text="$store.sequencesToCurate.count"></span></button>
-      }
-    </div>
-    }
-    <div class="selection" :class="{ invisible: $store.selectedAssets.isEmpty }">
-      <div class="picked">
-        <span class="selected-count"><template x-for="part in $store.selectedAssets.labelParts"><span :class="part.kind" x-text="part.text"></span></template></span>
-        <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
+  <div class="total">
+    <strong>Total:</strong> <span class="results-total" x-text="$store.resultsTotal.label"></span>
+    @bboxScope
+    @if(RequestContext.selectsAllIn(view)) {
+      <div class="select-group" role="group" aria-labelledby="selectLabel" @if(isDescribed) {:aria-busy="$store.selectedAssets.isListing"}>
+        <strong id="selectLabel">Select:</strong>
+        @if(isDescribed) {
+        <button id="selectStrong"
+                type="button"
+                class="action-button"
+                title="Select strong matches only"
+                aria-labelledby="selectLabel selectStrong"
+                @@click="$dispatch(window.Const.events.selectStrongRequested)"><span class="label">Strong matches only</span><span class="short" aria-hidden="true">Strong</span></button>
+        } else {
+        <button id="selectAll"
+                type="button"
+                class="action-button"
+                :class="{ invisible: !$store.selectedAssets.canSelectAll }"
+                title="Select all results (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
+                aria-labelledby="selectLabel selectAll"
+                @@click="$dispatch(window.Const.events.selectAllRequested)">All</button>
+        }
+        @if(layout == Const.Search.Layout.GRID) {
+        <button id="selectVisible"
+                type="button"
+                class="action-button"
+                :class="{ invisible: !$store.selectedAssets.canSelectVisible }"
+                title="Select visible results"
+                aria-labelledby="selectLabel selectVisible"
+                @@click="$dispatch(window.Const.events.selectVisibleRequested)">Visible</button>
+        }
+        @if(isDescribed) {
+        <i class="fas fa-spinner fa-spin busy" aria-hidden="true"></i>
+        }
       </div>
-    </div>
-    <div class="action-groups">
-      @includes.html.batch_ops(view = view, copy = "toolbar")
+    }
+  </div>
+  @if(offersSortOut || offersCurateAll) {
+  <div class="triage-actions" hidden x-data="@if(offersSortOut) {sortOutOfTriage}" :hidden="!(@showsTriageActions)">
+    <strong>Triage</strong>
+    @if(offersSortOut) {
+    <button id="sortOutOfTriage"
+            type="button"
+            class="action-button small"
+            style="display: none"
+            x-show="isOffered"
+            :title="label"
+            @@keydown="dropRepeat($event)"
+            @@click="request($event)"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span class="label" x-text="label"></span><span class="short" aria-hidden="true" x-text="countLabel"></span></button>
+    }
+    @if(offersCurateAll) {
+    <button id="curateSequences"
+            type="button"
+            class="action-button small"
+            style="display: none"
+            x-show="$store.sequencesToCurate.hasAny"
+            :title="$store.sequencesToCurate.label"
+            @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-images" aria-hidden="true"></i><span class="label" x-text="$store.sequencesToCurate.label"></span><span class="short" aria-hidden="true" x-text="$store.sequencesToCurate.count"></span></button>
+    }
+  </div>
+  }
+  <div class="selection" :class="{ invisible: $store.selectedAssets.isEmpty }">
+    <div class="picked">
+      <span class="selected-count"><template x-for="part in $store.selectedAssets.labelParts"><span :class="part.kind" x-text="part.text"></span></template></span>
+      <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
     </div>
   </div>
-
+  @includes.html.batch_ops(view = view, copy = "toolbar")
   <div class="controls">
     <div id="layoutToggle" class="toggle-group" role="group" aria-label="Layout">
       <button type="button" title="Grid" aria-pressed="@{layout == Const.Search.Layout.GRID}"
@@ -258,7 +257,7 @@
 </div>
 }
 
-@if(view == Const.Search.View.TRIAGE && !isEmpty && titleIcon.isEmpty) {
+@if(view == Const.Search.View.TRIAGE && !isEmpty && scopeIcon.isEmpty) {
 <div id="triageRow">
   @if(isNarrowed) {
   @triageOnlyNotice

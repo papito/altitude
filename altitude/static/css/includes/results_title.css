@@ -12,9 +12,13 @@
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-.results-title > :first-child {
+.results-title .scope {
   flex: 1 1 var(--results-title-width);
+  min-width: 0;
   max-width: max-content;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 .results-title .text {

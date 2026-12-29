@@ -879,9 +879,9 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * The button is rendered only over results that hold something: Triage narrowed to Empty has none, neither on the grid, where
-     * the empty state shows, nor on the map, whose title keeps the notice; and once the asset is sorted the whole
-     * of Triage keeps its row and the summary's host with no button and no toolbar. Browse showing the triaged asset holds none,
-     * and neither does the Trash.
+     * the empty state shows, nor on the map, whose title keeps the notice; and once the asset is sorted the whole of Triage keeps
+     * its row and the summary's host with no button and no toolbar. Browse showing the triaged asset holds none, and neither does
+     * the Trash.
      */
     val library = testContext.persistRepository()
 

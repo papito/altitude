@@ -76,18 +76,18 @@ a reload.
 
 ## Results title
 
-One block for every scope: `includes/results_title` around `includes/results_title_inner`. A new scope joins, in one
-change:
+One block for every scope, `.results-title` in `includes/search_results`, around `includes/results_title`. A new scope
+joins, in one change:
 
 1. the title's branches in `includes/search_results`;
-2. `titleIcon` there, which the empty state shows too and by which the Triage-only notice finds a title;
+2. `scopeIcon` there, without which the results have no title, and which the empty state shows too;
 3. `isNarrowed` in `SearchResultsController`, by which Triage's row and the empty state go, and the `scopes` of
    `isFiltered` if it can stand beside another scope;
 4. the store's `PLACES` and `CLEARS` (**A new parameter on the client**, `docs/ui/search-panel.md`).
 
 - The way back, the × (`.clear-scope`), is a search trigger with an empty `personId`, which clears every place. Give it
   no `folderId`: in the Trash a trigger with one, even empty, does nothing.
-- A route that answers `htmx/person_inner` swaps into `#personTitle`, never into `#person` around it, which also holds the
+- A route that answers `htmx/person` swaps into `#personTitle`, never into `#person` around it, which also holds the
   Triage-only notice.
 - Code elsewhere that changes a Person's name or Faces calls `reloadPersonTitle`, as the title's buttons follow the
   number of Faces. A rename also calls `searchAgainForPersonChip`, as a filtered search's chip has no `#person` to

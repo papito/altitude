@@ -4,13 +4,6 @@
         linear-gradient(to right, hsl(from var(--theme-secondary) h s l / 0.8), transparent 70%) var(--theme-neutral-2);
 }
 
-#personTitle {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    min-width: 0;
-}
-
 #person .cover {
     flex: none;
 }

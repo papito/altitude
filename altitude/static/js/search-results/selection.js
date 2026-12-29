@@ -85,29 +85,32 @@ export function createSelectedAssetsStore() {
             )
         },
 
-        get label() {
-            return this.labelParts.map(({ text }) => text).join(" ")
-        },
-
         get labelParts() {
-            const words = (text) => ({ kind: "words", text })
-            const count = (text) => ({ kind: "count", text })
-
-            if (this.isAll) {
-                const all = [words("All"), count(resultsTotal().label)]
-                return this.excludedCount > 0
-                    ? [
-                          ...all,
-                          words("selected except"),
-                          count(this.excludedCount),
-                      ]
-                    : [...all, words("selected")]
+            if (!this.isAll) {
+                return [
+                    { kind: "words", text: "Selected:" },
+                    { kind: "count", text: this.shortLabel },
+                    ...(this.hiddenCount > 0
+                        ? [{ kind: "stacked", text: "stacked" }]
+                        : []),
+                ]
             }
 
-            const picked = [words("Selected:"), count(this.shortLabel)]
-            return this.hiddenCount > 0
-                ? [...picked, { kind: "stacked", text: "stacked" }]
-                : picked
+            const all = [
+                { kind: "words", text: "All" },
+                { kind: "count", text: resultsTotal().label },
+            ]
+            return this.excludedCount > 0
+                ? [
+                      ...all,
+                      { kind: "words", text: "selected except" },
+                      { kind: "count", text: this.excludedCount },
+                  ]
+                : [...all, { kind: "words", text: "selected" }]
+        },
+
+        get label() {
+            return this.labelParts.map(({ text }) => text).join(" ")
         },
 
         get allLabel() {

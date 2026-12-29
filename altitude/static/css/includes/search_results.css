@@ -11,24 +11,15 @@
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-#searchControl :is(.lead, .selection, .action-groups) {
-  flex: auto;
-}
-
-#searchControl :is(.lead, .action-groups) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-
-#searchControl :is(.total, .select-group, .picked, .triage-actions:where(:not([hidden])), .batch-ops, .controls) {
+#searchControl > :not([hidden]),
+#searchControl :is(.select-group, .picked) {
   display: flex;
   align-items: center;
   gap: var(--space-4);
 }
 
-#searchControl :is(.total, .picked, .triage-actions, .batch-ops, .controls) {
+#searchControl > :not(.selection),
+#searchControl .picked {
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-large);
 }
@@ -56,8 +47,19 @@
   background: light-dark(hsl(from var(--theme-primary) h s l / 0.11), hsl(from var(--theme-primary) h s l / 0.07));
 }
 
+#searchControl .selection {
+  flex: auto;
+  justify-content: center;
+  padding-inline: calc(2 * var(--space-8) - var(--space-6));
+}
+
+#searchControl .selection.invisible {
+  visibility: hidden;
+}
+
 #searchControl .controls {
-  margin-left: auto;
+  flex: auto;
+  justify-content: end;
 }
 
 :where(#searchControl, #triageOnlyNotice) .action-button {
@@ -247,16 +249,6 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-}
-
-#searchControl .selection {
-  display: grid;
-  justify-content: center;
-  padding-inline: calc(2 * var(--space-8) - var(--space-6));
-}
-
-#searchControl .selection.invisible {
-  visibility: hidden;
 }
 
 [data-app-fragment="search-results"].map-layout {
