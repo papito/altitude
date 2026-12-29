@@ -280,7 +280,7 @@ import altitude.core.util.ImportParallelism
       "ALTITUDE_IMPORT_ENABLED" -> "false",
       "ALTITUDE_IMPORT_PARALLELISM_MAX" -> "3",
       "ALTITUDE_MODELS_DIR" -> "/models",
-      "ALTITUDE_UI_LOOK" -> "graphite",
+      "ALTITUDE_UI_LOOK" -> "darkroom",
       "ALTITUDE_ENV" -> "prod",
       "ALTITUDE_UNKNOWN" -> "ignored"
     )
@@ -301,7 +301,7 @@ import altitude.core.util.ImportParallelism
         config.getInt(Const.Conf.IMPORT_PARALLELISM_MAX) shouldBe 3
         ImportParallelism.configuredCap(config) shouldBe 3
         config.getString(Const.Conf.MODELS_DIR) shouldBe "/models"
-        config.getString(Const.Conf.UI_LOOK) shouldBe "graphite"
+        config.getString(Const.Conf.UI_LOOK) shouldBe "darkroom"
 
         // Nothing but the keys above differs from a start with no variable at all. The Models directory is left out of the
         // comparison: reference.conf reads its variable from the process itself, which may set it for the test run.
@@ -641,7 +641,7 @@ import altitude.core.util.ImportParallelism
         Altitude.lookOf(Altitude.loadConfig(PROD, noVariables, root.toString)) shouldBe Look.Default
         Look.values.foreach(look => Altitude.lookOf(configOf(look.name)) shouldBe look)
 
-        Seq("neon", "GRAPHITE", "").foreach {
+        Seq("neon", "DARKROOM", "").foreach {
           value =>
             withClue(s"[$value]: ") {
               val failure = the[IllegalStateException] thrownBy Altitude.lookOf(configOf(value))

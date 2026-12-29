@@ -121,18 +121,17 @@
 :root {
     color-scheme: dark;
 
-    --theme-primary: light-dark(#3d6ad8, #5d8ff0);
-    --theme-primary-text: light-dark(#2a52b5, #abc8ff);
-    --theme-on-primary: light-dark(#f6f8ff, #050d1f);
-    --theme-secondary: light-dark(#dde3f0, #262c3e);
-    /* Unknown people's TODO badge, and Triage's stripes under every badge: a change measures the badges' lightness steps
-       again (includes/search_results.css) */
-    --theme-accent: light-dark(#2a52b5, #93bbff);
-    --theme-on-accent: light-dark(#f6f8ff, #06122b);
+    --theme-primary: light-dark(#2a66d8, #6aa2ff);
+    --theme-primary-text: light-dark(#2456b8, #bcd5ff);
+    --theme-on-primary: light-dark(#f6f8ff, #06122b);
+    --theme-secondary: light-dark(#dde5f5, #343d54);
+    /* Unknown people's TODO badge: a change measures the badges' lightness steps again (includes/search_results.css) */
+    --theme-accent: light-dark(#0b6f9e, #7fd0ff);
+    --theme-on-accent: light-dark(#f4fbff, #04202f);
     --theme-neutral-1: light-dark(#fdfdff, #f7f9ff);
-    --theme-neutral-2: light-dark(#f2f5fb, #151925);
-    --theme-neutral-3: light-dark(#535b70, #a6aec6);
-    --theme-neutral-4: light-dark(#131a2b, #eef1f9);
+    --theme-neutral-2: light-dark(#f4f7fc, #222838);
+    --theme-neutral-3: light-dark(#525a70, #bcc4da);
+    --theme-neutral-4: light-dark(#131a2b, #f2f5fc);
     --theme-magenta: light-dark(#a3329a, #e07ad8);
     --shadow-color: light-dark(#000, #000);
 
@@ -152,7 +151,7 @@
 
     /* The page behind every pane: a look may lay a pattern over the page color */
     --page-background: var(--theme-neutral-2);
-    --nav-background: hsl(from var(--theme-primary) h s l / 0.1);
+    --nav-background: linear-gradient(90deg, hsl(from var(--theme-primary) h s l / 0.22), hsl(from var(--theme-accent) h s l / 0.08));
     /* A results cell's tile */
     --cell-background: hsl(from var(--theme-neutral-4) h s l / 0.045);
     --cell-edge-color: transparent;
@@ -162,9 +161,9 @@
     --cell-title-color: var(--theme-neutral-4);
     --tab-text-transform: capitalize;
 
-    --radius: 0.3125rem;
-    --radius-small: 0.1875rem;
-    --radius-large: 0.5rem;
+    --radius: 0.4375rem;
+    --radius-small: 0.25rem;
+    --radius-large: 0.75rem;
     --radius-xl: 0.75rem;
 
     --drop-shadow: 0 1px 6px hsl(from var(--shadow-color) h s l / 0.6);
@@ -864,17 +863,21 @@ nav .search .context-menu small {
 
 #content:is(.triage, .trashbin) {
     padding-left: var(--view-band-width);
-    background: repeating-linear-gradient(135deg, var(--view-tint) 0 var(--space-8), var(--view-stripe) var(--space-8) calc(var(--space-8) * 2));
 }
 
 #content.triage {
-    --view-tint: hsl(from var(--theme-accent) h s l / 0.05);
-    --view-stripe: hsl(from var(--theme-accent) h s l / 0.025);
+    --view-tint: hsl(from var(--theme-accent) h s l / 0.07);
+    --view-line: hsl(from var(--theme-accent) h s l / 0.2) 0 1px, transparent 1px var(--space-8);
+    background:
+        repeating-linear-gradient(0deg, var(--view-line)),
+        repeating-linear-gradient(90deg, var(--view-line)),
+        var(--view-tint);
 }
 
 #content.trashbin {
-    --view-tint: hsl(from var(--warning-color) h s l / 0.05);
-    --view-stripe: hsl(from var(--warning-color) h s l / 0.02);
+    --view-tint: hsl(from var(--warning-color) h s l / 0.07);
+    --view-stripe-width: calc(var(--space-8) / 2);
+    background: repeating-linear-gradient(45deg, hsl(from var(--warning-color) h s l / 0.13) 0 var(--view-stripe-width), hsl(from var(--warning-color) h s l / 0.03) var(--view-stripe-width) var(--space-9));
 }
 
 footer {

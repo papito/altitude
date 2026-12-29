@@ -264,6 +264,10 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   touch-action: none;
 }
 
+#content:is(.triage, .trashbin) #assets .cell {
+  background: linear-gradient(var(--cell-background), var(--cell-background)), var(--theme-neutral-2);
+}
+
 #assets .cell img {
   display: block;
   cursor: pointer;
@@ -415,28 +419,28 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 /* Each step is the least that keeps the name at 4.6:1, just over WCAG AA's 4.5:1, on the badge's tint over the cell's
-   tile and Triage's stripes, in every look. Measure again when any of those colors changes */
+   tile, in every look. Measure again when any of those colors changes */
 #assets .todo-badge[data-triage-todo="noFolder"] {
   --todo-color: var(--info-color);
-  --todo-step-light: 6;
-  --todo-step-dark: 0;
+  --todo-step-light: 4;
+  --todo-step-dark: 1;
 }
 
 #assets .todo-badge[data-triage-todo="noLocation"] {
   --todo-color: var(--warning-color);
-  --todo-step-light: 7;
-  --todo-step-dark: 3;
+  --todo-step-light: 6;
+  --todo-step-dark: 0;
 }
 
 #assets .todo-badge[data-triage-todo="unknownPeople"] {
   --todo-color: var(--theme-accent);
-  --todo-step-light: 3;
-  --todo-step-dark: 1;
+  --todo-step-light: 5;
+  --todo-step-dark: 0;
 }
 
 #assets .todo-badge[data-triage-todo="noDateTaken"] {
   --todo-color: var(--error-color);
-  --todo-step-light: 7;
+  --todo-step-light: 5;
   --todo-step-dark: 4;
 }
 

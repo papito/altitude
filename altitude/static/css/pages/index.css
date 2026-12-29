@@ -104,7 +104,7 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
 }
 
 :where(body.index) main:has(> #content.triage) > #explorer {
-  background-color: hsl(from var(--theme-accent) h s l / 0.04);
+  background-color: hsl(from var(--theme-accent) h s l / 0.06);
 }
 
 :where(body.index) main:has(> #content:is(.triage, .trashbin)) {
@@ -130,11 +130,11 @@ html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) v
   display: grid;
   place-items: center;
   writing-mode: vertical-rl;
-  border-right: var(--border-hairline) var(--band-color);
-  background-color: hsl(from var(--band-color) h s l / 0.12);
+  border-right: var(--border-band) var(--band-color);
+  background-color: hsl(from var(--band-color) h s l / 0.24);
   backdrop-filter: var(--popover-backdrop-filter);
   font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-bold);
   line-height: 1;
   letter-spacing: var(--letter-spacing-band);
   text-transform: uppercase;

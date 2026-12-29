@@ -902,12 +902,12 @@ import altitude.core.models.Storage
     /**
      * Setup:
      *
-     * A logged-in user's repository, on a server with the default look and then with Graphite, a look that has no light scheme.
+     * A logged-in user's repository, on a server with the default look and then with Darkroom, a look that has no light scheme.
      *
      * Assertions:
      *
      * With the default look the main page and the login page link no look stylesheet, run the script that shows the remembered
-     * theme, and the nav has the theme switch. With Graphite both pages link its stylesheet after the bundle, neither runs that
+     * theme, and the nav has the theme switch. With Darkroom both pages link its stylesheet after the bundle, neither runs that
      * script, and the nav has no theme switch.
      *
      * Edge cases:
@@ -931,9 +931,9 @@ import altitude.core.models.Storage
         }
         mainPage() should include(themeSwitch)
 
-        App.look = Look.Graphite
+        App.look = Look.Darkroom
         try {
-          val link = """<link rel="stylesheet" href="/static/css/looks/graphite.css">"""
+          val link = """<link rel="stylesheet" href="/static/css/looks/darkroom.css">"""
           Seq(mainPage(), loginPage()).foreach {
             page =>
               page.indexOf(link) should be > page.indexOf(Assets.appCss)

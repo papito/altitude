@@ -80,14 +80,14 @@ names another. Each start logs the zone it runs in.
 
 ## Look
 
-Altitude has four looks besides its own: `graphite`, `darkroom`, `contact-sheet` and `blueprint`. To use one, set it in
+Altitude has three looks besides its own: `darkroom`, `contact-sheet` and `blueprint`. To use one, set it in
 `.env` and run `docker compose up -d`:
 
 ```sh
-ALTITUDE_UI_LOOK=graphite
+ALTITUDE_UI_LOOK=darkroom
 ```
 
-Every account then sees that look. These four are dark only, so the switch between the light and the dark theme is not
+Every account then sees that look. These three are dark only, so the switch between the light and the dark theme is not
 shown. A name that is none of them stops the start.
 
 ## Memory
