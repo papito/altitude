@@ -4,12 +4,10 @@ import {
     closeOpenFaceCombobox,
 } from "./alpine/components/face-combobox.js"
 import {
-    closeLeaveDialog,
-    escapeEdit,
-    hasHeldEdit,
-    isCropToolOpen,
-    isLeaveDialogOpen,
-} from "./common/edit-keys.js"
+    closeChoiceDialog,
+    isChoiceDialogOpen,
+} from "./common/choice-dialog.js"
+import { escapeEdit, hasHeldEdit, isCropToolOpen } from "./common/edit-keys.js"
 import { markFailedImages } from "./common/failed-images.js"
 import {
     closeOpenBackgroundTasksPanel,
@@ -63,7 +61,7 @@ document.addEventListener("keydown", (event) => {
             closeOpenBackgroundTasksPanel() ||
             closeOpenSearchPanel() ||
             (getActiveModalHost() === ModalHost.assetDetail &&
-                (closeLeaveDialog() ||
+                (closeChoiceDialog() ||
                     escapeEdit() ||
                     clearSelectedFaceRow())) ||
             closeModal() ||
@@ -109,7 +107,7 @@ document.addEventListener("keydown", (event) => {
     if (
         getActiveModalHost() !== ModalHost.assetDetail ||
         isTextEditingTarget(event.target) ||
-        isLeaveDialogOpen() ||
+        isChoiceDialogOpen() ||
         event.defaultPrevented
     ) {
         return

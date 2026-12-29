@@ -1,6 +1,4 @@
 const hooks = {
-    isLeaveDialogOpen: () => false,
-    closeLeaveDialog: () => false,
     isCropToolOpen: () => false,
     hasHeldEdit: () => false,
     escapeEdit: () => false,
@@ -8,14 +6,6 @@ const hooks = {
 
 export function registerEditKeys(registered) {
     Object.assign(hooks, registered)
-}
-
-export function isLeaveDialogOpen() {
-    return hooks.isLeaveDialogOpen()
-}
-
-export function closeLeaveDialog() {
-    return hooks.closeLeaveDialog()
 }
 
 export function isCropToolOpen() {

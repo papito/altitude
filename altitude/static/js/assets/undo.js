@@ -44,7 +44,7 @@ async function sayingUndoing(request) {
 }
 
 export function createUndoAction({ context, afterChange }) {
-    async function undo(undoId) {
+    async function undo(undoId, afterUndo) {
         try {
             const { data } = await sayingUndoing(
                 http.post(`/api/undo/r/${context.getRepoId()}`, {
@@ -53,18 +53,27 @@ export function createUndoAction({ context, afterChange }) {
             )
 
             reportUndone(data)
-            afterChange({ came: true })
+            afterUndo()
         } catch (error) {
             const isGone = error.response?.status === GONE_STATUS
             showErrorSnackBar(
                 `Error undoing the change: ${getHttpErrorMessage(error)}`,
-                isGone ? null : undoAction(undoId),
+                isGone ? null : undoAction(undoId, afterUndo),
             )
         }
     }
 
-    const undoAction = (undoId) =>
-        undoId ? { label: "Undo", isUndo: true, run: () => undo(undoId) } : null
+    const undoAction = (
+        undoId,
+        afterUndo = () => afterChange({ came: true }),
+    ) =>
+        undoId
+            ? {
+                  label: "Undo",
+                  isUndo: true,
+                  run: () => undo(undoId, afterUndo),
+              }
+            : null
 
     return undoAction
 }

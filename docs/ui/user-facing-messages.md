@@ -1615,15 +1615,22 @@ video"
 
 **Stack** and **Curation set**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each
 member with its file name as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove
-from stack · Unstack, and of a Curation set Open in Curation. **A switch**, under a Stack: "Previous/Next steps through
-every asset in a stack".
+from stack · Unstack All, and of a Curation set Open in Curation. **A switch**, under a Stack: "Previous/Next steps
+through every asset in a stack".
+
+**Unstack All** asks first. **Title:** Unstack all
+
+> Unstack all assets in this stack? Each will be shown on its own in the results. This can’t be undone.
+
+**Buttons:** Cancel · Unstack All
 
 **Fields:** "Add" where the asset has no value.
 
 **Details:** "No date" where the asset has none. "All details" opens the other rows.
 
 **Snackbars:** "Could not load the asset's details". Of the Stack's actions: "Made the primary of the stack" · "Removed from
-the stack" · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack." comes too.
+the stack", with Undo · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack."
+comes too.
 
 ### Face corrections
 

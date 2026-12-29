@@ -193,7 +193,7 @@ export const Const = {
         editDone: "data-app-edit-done",
         editHeldCount: "data-app-edit-held-count",
         leaveSelection: "data-app-leave-selection",
-        detailLeave: "data-app-detail-leave",
+        dialogChoice: "data-app-dialog-choice",
         detailLeaveMessage: "data-app-detail-leave-message",
         faceRow: "data-app-face-row",
         faceChange: "data-app-face-change",

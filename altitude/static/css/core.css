@@ -2038,7 +2038,7 @@ h1 .scope-pill {
     display: none;
 }
 
-:is(#modalContainer, #detailLeaveDialog) {
+:is(#modalContainer, .choice-dialog) {
     --modal-content-width: 28rem;
     --modal-content-padding: var(--space-8);
     --modal-toolbar-height: 2.75rem;
@@ -2079,11 +2079,11 @@ h1 .scope-pill {
     border-bottom-right-radius: inherit;
 }
 
-:is(#modalContainer, #popoverDialog, #detailLeaveDialog) {
+:is(#modalContainer, #popoverDialog, .choice-dialog) {
     --action-color: var(--theme-accent);
 }
 
-:is(#modalContainer, #popoverDialog):has(:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child.warning) {
+:is(#modalContainer, #popoverDialog, .choice-dialog):has(:is(#modalContent > *, #popoverContent > *, .choice-dialog > *) > .actions > .action-button:last-child.warning) {
     --action-color: var(--warning-color);
 }
 
@@ -2091,7 +2091,7 @@ h1 .scope-pill {
     --action-color: var(--error-color);
 }
 
-:is(#modalContent, #popoverContent, #detailLeaveDialog) > * > .actions {
+:is(#modalContent, #popoverContent, .choice-dialog) > * > .actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-8);
@@ -2099,12 +2099,12 @@ h1 .scope-pill {
     background: hsl(from var(--action-color) h s l / 0.1);
 }
 
-:is(#modalContent, #popoverContent, #detailLeaveDialog) > * > .actions > .action-button {
+:is(#modalContent, #popoverContent, .choice-dialog) > * > .actions > .action-button {
     flex: 1 1 0;
     white-space: nowrap;
 }
 
-:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child:is(.warning, .error) {
+:is(#modalContent, #popoverContent, .choice-dialog) > * > .actions > .action-button:last-child:is(.warning, .error) {
     --button-fill: var(--action-color);
     color: var(--theme-on-accent);
 }
@@ -2125,7 +2125,7 @@ h1 .scope-pill {
     box-shadow: var(--drop-shadow);
 }
 
-:is(#modalContainer .modal-box, #detailLeaveDialog) {
+:is(#modalContainer .modal-box, .choice-dialog) {
     background: var(--popover-background-color);
     backdrop-filter: var(--popover-backdrop-filter);
     border: var(--border-hairline) var(--popover-border-color);
@@ -2157,7 +2157,7 @@ h1 .scope-pill {
     cursor: pointer;
 }
 
-:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar, #detailLeaveDialog .modal-toolbar) {
+:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar, .choice-dialog .modal-toolbar) {
     padding-right: calc(var(--modal-content-padding) - var(--space-2));
     background: none;
     border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
@@ -2192,11 +2192,11 @@ h1 .scope-pill {
     font-weight: var(--font-weight-bold);
 }
 
-:is(#modalContainer, #popoverDialog, #detailLeaveDialog) .modal-title {
+:is(#modalContainer, #popoverDialog, .choice-dialog) .modal-title {
     font-size: var(--font-size-large);
 }
 
-:is(#modalContainer, #detailLeaveDialog) .modal-title {
+:is(#modalContainer, .choice-dialog) .modal-title {
     padding-left: var(--modal-content-padding);
 }
 

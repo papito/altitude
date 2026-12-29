@@ -15,9 +15,14 @@
 }
 
 @leaveActions = {
-<button type="button" class="action-button" data-app-detail-leave="stay">Keep editing</button>
-<button type="button" class="action-button error" data-app-detail-leave="discard">Discard</button>
-<button type="button" class="action-button primary" data-app-detail-leave="save" autofocus>Save</button>
+<button type="button" class="action-button" data-app-dialog-choice="stay">Keep editing</button>
+<button type="button" class="action-button error" data-app-dialog-choice="discard">Discard</button>
+<button type="button" class="action-button primary" data-app-dialog-choice="save" autofocus>Save</button>
+}
+
+@unstackActions = {
+<button type="button" class="action-button" data-app-dialog-choice="stay">Cancel</button>
+<button type="button" class="action-button warning" data-app-dialog-choice="unstack">Unstack All</button>
 }
 
 @defining(Urls.Content.shown(asset)) { imgUrl =>
@@ -83,16 +88,30 @@
         <div id="detailPanelContent"></div>
     </aside>
     @if(RequestContext.holds(Permission.EditImages, Permission.EditMetadata)) {
-    <dialog id="detailLeaveDialog" aria-labelledby="detailLeaveTitle" aria-describedby="detailLeaveMessage">
+    <dialog id="detailLeaveDialog" class="choice-dialog" aria-labelledby="detailLeaveTitle" aria-describedby="detailLeaveMessage">
         <div class="modal-toolbar">
             <div class="modal-title" id="detailLeaveTitle">Unsaved changes</div>
-            <button type="button" class="close-modal" aria-label="Close" data-app-detail-leave="stay">&times;</button>
+            <button type="button" class="close-modal" aria-label="Close" data-app-dialog-choice="stay">&times;</button>
         </div>
         <div>
             <div class="dialog-body">
                 <p id="detailLeaveMessage" data-app-detail-leave-message></p>
             </div>
             @includes.html.dialog_actions(leaveActions)()
+        </div>
+    </dialog>
+    }
+    @if(RequestContext.holds(Permission.Organize, Permission.CurateOwn, Permission.CurateAll)) {
+    <dialog id="unstackDialog" class="choice-dialog" aria-labelledby="unstackTitle" aria-describedby="unstackMessage">
+        <div class="modal-toolbar">
+            <div class="modal-title" id="unstackTitle">Unstack all</div>
+            <button type="button" class="close-modal" aria-label="Close" data-app-dialog-choice="stay">&times;</button>
+        </div>
+        <div>
+            <div class="dialog-body">
+                <p id="unstackMessage">Unstack all assets in this stack? Each will be shown on its own in the results. This can’t be undone.</p>
+            </div>
+            @includes.html.dialog_actions(unstackActions)()
         </div>
     </dialog>
     }

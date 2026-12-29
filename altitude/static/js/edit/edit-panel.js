@@ -21,12 +21,7 @@ import { registerEditKeys } from "../common/edit-keys.js"
 import { Shortcut, shortcutText } from "../common/shortcuts.js"
 import { createCropTool, isCropToolOpen } from "./crop-tool.js"
 import { createEditSession, isNewerEditState } from "./edit-session.js"
-import {
-    askToLeave,
-    closeLeaveDialog,
-    isLeaveDialogOpen,
-    LeaveChoice,
-} from "../search-results/leave-dialog.js"
+import { askToLeave, LeaveChoice } from "../search-results/leave-dialog.js"
 import { isIdentity, normalize, sameRecipe } from "./recipe.js"
 import { refreshAfterRender, swapGridPreviews } from "./render-status.js"
 import { isRendererSupported } from "./renderer.js"
@@ -165,8 +160,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     function start() {
         controller = { connect }
         registerEditKeys({
-            isLeaveDialogOpen,
-            closeLeaveDialog,
             isCropToolOpen,
             hasHeldEdit: () => drawsAsset(subject?.assetId) && held(),
             escapeEdit,
