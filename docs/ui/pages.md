@@ -38,7 +38,7 @@
   dialog's anchor. Copy the Import page's nav poll or `js/import/watch-folders.js`.
 - **Pass `current`, a `Const.NavEntry` key, with every nav reload.** The server alone marks the current entry and
   Settings link.
-- **Measure the two width breakpoints of the nav in `core.css` again when an entry is added or widened.** Each is the
+- **Measure the three width breakpoints of the nav in `core.css` again when an entry is added or widened.** Each is the
   width that the widest nav needs before that step, rounded up to a rem: an Admin's on the longest-named Settings page
   (its entry names the page), with a four-digit Triage count and the Dev menu. Give an entry's text a `.label`, apart from
   its `.count`, and the entry a `title`: a narrow window hides the label.

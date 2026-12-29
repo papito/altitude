@@ -116,8 +116,8 @@
     /* The gap between two nav cells, which holds the hairline between them, and the hairline's share of the nav's height */
     --nav-cell-gap: var(--space-5);
     --nav-separator-length: 30%;
-    --nav-search-width: 11.5rem;
-    --nav-search-focus-width: 15.5rem;
+    --nav-search-width: 17.5rem;
+    --nav-search-focus-width: 20rem;
     /* The longest a Library's name runs in the nav's Library menu, its trigger and its entries, before an ellipsis */
     --library-name-max-width: 16rem;
     /* The Browse entry's least width, wide enough for some of the Library's name on a laptop; capped by the viewport,
@@ -662,18 +662,23 @@ nav .search > form {
     display: flex;
     align-items: center;
     width: var(--nav-search-width);
-    padding: var(--space-4);
+    padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1);
+    border-radius: var(--radius-large);
+    background: var(--field-background-color);
     color: var(--theme-neutral-4);
-    transition: width 0.2s ease, box-shadow 0.2s ease;
+    transition: width 0.2s ease, margin-right 0.2s ease, box-shadow 0.2s ease;
 }
 
-nav .search > form:focus-within:not(:has(.filters:focus)) {
+/* Grows over the next entry: in a narrow window the nav is as wide as the page, whose resize closes the form's menu */
+nav .search > form:focus-within {
+    z-index: 1;
     width: var(--nav-search-focus-width);
-    box-shadow: 0 0 0 1px var(--theme-accent), 0 0 14px hsl(from var(--theme-accent) h s l / 0.55);
+    margin-right: calc(var(--nav-search-width) - var(--nav-search-focus-width));
+    background: linear-gradient(var(--field-background-color), var(--field-background-color)), var(--theme-neutral-2);
 }
 
-nav .search > form i {
-    color: hsl(from var(--theme-neutral-4) h s l / 0.6);
+nav .search > form:has(input:focus) {
+    box-shadow: 0 0 0 1px var(--theme-accent), 0 0 14px hsl(from var(--theme-accent) h s l / 0.55);
 }
 
 nav .search > form input {
@@ -685,7 +690,10 @@ nav .search > form input {
     color: inherit;
     font-family: var(--font-nav);
     font-size: var(--font-size-base);
-    text-align: center;
+}
+
+nav .search > form input:read-only {
+    cursor: pointer;
 }
 
 nav .search > form input:focus-visible {
@@ -705,52 +713,69 @@ nav .search > form .clear {
     padding: 0;
     border: 0;
     background: none;
-    color: inherit;
+    color: hsl(from var(--theme-neutral-4) h s l / 0.6);
     cursor: pointer;
     line-height: 1;
 }
 
-nav .search > form:has(input:placeholder-shown) .clear {
+nav .search > form:has(input:placeholder-shown:not(:read-only)) .clear {
     display: none;
 }
 
-nav .search > form .filters {
-    position: relative;
-    margin-left: var(--space-3);
-    padding: var(--space-2);
+nav .search-mode, nav .search-mode .choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+nav .search-mode {
+    padding: var(--space-3) var(--space-4);
     border: 0;
-    border-radius: 50%;
-    background: hsl(from var(--theme-accent) h s l / 0.2);
-    color: var(--theme-accent);
-    font-size: var(--font-size-base);
-    line-height: 1;
+    border-radius: calc(var(--radius-large) - var(--space-1));
+    background: hsl(from var(--theme-accent) h s l / 0.16);
+    color: inherit;
+    font-size: var(--font-size-small);
+    white-space: nowrap;
     cursor: pointer;
 }
 
-nav .search > form .filters i {
-    color: inherit;
+nav .search-mode:hover {
+    background: hsl(from var(--theme-accent) h s l / 0.26);
 }
 
-nav .search > form .filters span {
-    position: absolute;
-    top: calc(-1 * var(--space-2));
-    right: calc(-1 * var(--space-3));
-    min-width: calc(var(--font-size-xs) * var(--line-height-text));
+nav .search-mode .glyph {
+    color: var(--theme-accent);
+}
+
+nav .search-mode .menu-caret {
+    margin-left: 0;
+}
+
+nav .search-mode .count {
     padding: 0 var(--space-2);
     border-radius: var(--chip-border-radius);
     background: var(--theme-accent);
     color: var(--theme-on-accent);
-    font-family: var(--font);
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-bold);
     line-height: var(--line-height-text);
 }
 
-nav .search > form .filters span:empty {
+nav .search-mode .count:empty {
     display: none;
 }
 
-@media (width < 113rem) {
+nav .search .context-menu .glyph {
+    color: var(--theme-neutral-3);
+}
+
+nav .search .context-menu small {
+    display: block;
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-small);
+}
+
+@media (width < 119rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -770,7 +795,7 @@ nav .search > form .filters span:empty {
     }
 }
 
-@media (width < 98rem) {
+@media (width < 105rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;
@@ -781,6 +806,17 @@ nav .search > form .filters span:empty {
 
     nav .menu .count {
         margin-left: 0;
+    }
+}
+
+@media (width < 77rem) {
+    nav .search {
+        --nav-search-width: 11.5rem;
+        --nav-search-focus-width: 15.5rem;
+    }
+
+    nav .search-mode .name {
+        display: none;
     }
 }
 

@@ -11,9 +11,15 @@ import {
     seedSearchParams,
     serializeSearchParams,
 } from "../stores/search-params.js"
+import {
+    searchModeBtnEl,
+    showCountInPanel,
+    showWordsInForce,
+    typedFilters,
+} from "./quick-search.js"
+import { runSearch } from "./search.js"
 
 const { repository, triage } = Const.views
-import { runSearch } from "./search.js"
 
 const PANEL_ID = "searchPanel"
 
@@ -40,6 +46,7 @@ export function bindSearchPanel() {
                 el: document.activeElement,
                 byPointer: isLastPressByPointer(),
             }
+            showCountInPanel(filterCountInForce())
             loadForm(panelEl)
         } else if (panelEl.contains(document.activeElement)) {
             // The browser would return the focus by itself, but with a focus
@@ -51,14 +58,9 @@ export function bindSearchPanel() {
     panelEl.addEventListener("toggle", () => {
         if (!panelEl.matches(":popover-open")) {
             emptyPanel(panelEl)
-            showFilterCount(filterCountInForce())
+            showCountInPanel(null)
         }
     })
-
-    const searchParams = Alpine.store(Const.state.searchParams)
-    if (searchParams) {
-        Alpine.effect(() => showFilterCount(searchParams.filterCount()))
-    }
 }
 
 function filterCountInForce() {
@@ -80,7 +82,7 @@ export function showFormFilterCount(formEl) {
             value.trim() === "" ? null : value,
         ]),
     )
-    showFilterCount(countSearchFilters(filled))
+    showCountInPanel(countSearchFilters(filled))
 }
 
 export function openSearchPanel(filters = {}) {
@@ -92,7 +94,7 @@ export function openSearchPanel(filters = {}) {
         return
     }
 
-    const buttonEl = filterButtonEl()
+    const buttonEl = searchModeBtnEl()
     // A closing popover gives the focus back to what had it on opening, and an
     // entry of another popover's menu is gone by then
     if (document.activeElement?.closest(":popover-open")) {
@@ -123,7 +125,7 @@ export function searchByFilters(filters) {
 
     if (params.view === pageView()) {
         searchParams.replaceFilters(filters)
-        quickSearchFormEl().elements.q.value = searchParams.q ?? ""
+        showWordsInForce()
         closeOpenSearchPanel()
         runSearch()
         return
@@ -161,16 +163,12 @@ function quickSearchFormEl() {
     return document.getElementById("searchForm")
 }
 
-function filterButtonEl() {
-    return document.querySelector(`[popovertarget="${PANEL_ID}"]`)
-}
-
 async function loadForm(panelEl) {
     const token = ++loadToken
     const searchParams = Alpine.store(Const.state.searchParams)
     const filters = {
         ...searchParams?.filters(),
-        q: quickSearchFormEl().elements.q.value.trim(),
+        ...typedFilters(),
         ...openingFilters,
     }
     Object.assign(filters, pickOfPanelSearch())
@@ -218,19 +216,5 @@ function withoutEmpty(filters) {
         Object.entries(filters).filter(
             ([, value]) => value !== null && value !== "",
         ),
-    )
-}
-
-function showFilterCount(count) {
-    const buttonEl = filterButtonEl()
-    const name = buttonEl.title
-
-    buttonEl.querySelector(`[${Const.attributes.filterCount}]`).textContent =
-        count > 0 ? count : ""
-    buttonEl.setAttribute(
-        "aria-label",
-        count > 0
-            ? `${name}: ${count} ${count === 1 ? "filter" : "filters"}`
-            : name,
     )
 }

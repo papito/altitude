@@ -482,18 +482,19 @@ none.
 _Avoid_: Recent folder, Last folder, Favorite.
 
 **Search text**:
-What the user types into the nav's quick search input, or the Advanced search's
-field for it: Search terms, optionally joined by `OR`, excluded with a leading
-`-`, or quoted into a phrase. The quick search searches the view it is typed in,
-never the trash, and an Advanced search what Search in picks. The Advanced
-search labels its field Keywords, and so does the Search text's chip in a
-Filtered search's Results title: a label of those two and no term.
+What the user types into the nav's quick search input while it searches by
+Keyword, or the Advanced search's field for it: Search terms, optionally joined
+by `OR`, excluded with a leading `-`, or quoted into a phrase. The quick search
+searches the view it is typed in, never the trash, and an Advanced search what
+Search in picks. The Advanced search labels its field Keywords, and so does the
+Search text's chip in a Filtered search's Results title: a label of those two
+and no term.
 _Avoid_: Query, Search string in user-facing text.
 
 **Advanced search**:
-The panel under the nav's quick search that combines Search filters into one
-search, and the search it runs. It searches the assets that Search in picks,
-never the trash, narrowed by every filter at once.
+The panel under the nav's quick search, opened by All options in its menu, that
+combines Search filters into one search, and the search it runs. It searches the
+assets that Search in picks, never the trash, narrowed by every filter at once.
 _Avoid_: Filter panel, Search builder, Query builder in user-facing text.
 
 **Search in**:
@@ -524,8 +525,9 @@ _Avoid_: Advanced search when referring to the results, Combined search, Multi-s
 
 **Description**:
 The words that say what a photo shows ("woman in a park"), written into the
-Advanced search's Describe field. It is not matched against names or words, as
-the Search text is, but against how the still images look.
+nav's quick search input while it searches by Describe, or the Advanced search's
+Describe field. It is not matched against names or words, as the Search text is,
+but against how the still images look.
 _Avoid_: Prompt, Caption, Query, Semantic query.
 
 **Describe search**:

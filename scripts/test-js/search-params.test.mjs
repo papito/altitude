@@ -241,6 +241,54 @@ test("Adding or changing a description selects Similarity sort, which is cleared
     )
 })
 
+test("A description on its own replaces the search it is made from, and opens most alike first", () => {
+    const from = [
+        "?q=beach&sort=relevance",
+        "?folderId=trips&sort=filename0",
+        "?albumId=best&fieldValues=colour:red",
+        "?view=trashbin",
+        "?personId=ann,bob&peopleMatch=any&takenFrom=2024-06-01",
+        "?describe=a+man+in+a+suit&sort=filename0",
+    ]
+
+    for (const search of from) {
+        const next = applySearchParamChanges(seedSearchParams(search), {
+            describe: "a cactus",
+        })
+
+        assert.equal(
+            serializeSearchParams(next),
+            "view=repository&describe=a+cactus&sort=similarity",
+            search,
+        )
+    }
+
+    // The same one again keeps the sort picked for it
+    assert.equal(
+        applySearchParamChanges(
+            seedSearchParams("?describe=a+cactus&sort=filename0"),
+            { describe: "a cactus" },
+        ).sort,
+        "filename0",
+    )
+    assert.equal(
+        applySearchParamChanges(seedSearchParams("?view=triage"), {
+            describe: "a cactus",
+        }).view,
+        "triage",
+    )
+    // Emptied, it leaves the whole of its view
+    assert.equal(
+        serializeSearchParams(
+            applySearchParamChanges(
+                seedSearchParams("?describe=a+cactus&folderId=trips&sort=similarity"),
+                { describe: "" },
+            ),
+        ),
+        "view=repository",
+    )
+})
+
 test("The panel sets the description alongside its filters and clears it when omitted", () => {
     const browsing = seedSearchParams("?albumId=best&sort=filename0")
     const described = applySearchFilters(browsing, {
@@ -276,7 +324,7 @@ test("The panel sets the description alongside its filters and clears it when om
     )
 })
 
-test("the filter button counts a description as one filter", () => {
+test("A description counts as one filter", () => {
     assert.equal(countSearchFilters(seedSearchParams("?describe=a+cactus")), 1)
     assert.equal(
         countSearchFilters(

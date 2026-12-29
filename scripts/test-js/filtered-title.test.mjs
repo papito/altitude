@@ -10,11 +10,12 @@ import { standInForBrowser } from "./stand-ins.mjs"
 /** The searches htmx was asked for */
 let searches = []
 
-const quickSearchForm = { elements: { q: { value: "" } } }
+const quickSearchField = { value: "" }
 
 standInForBrowser({
     page: {
-        getElementById: (id) => (id === "searchForm" ? quickSearchForm : null),
+        getElementById: (id) =>
+            id === "quickSearch" ? quickSearchField : null,
     },
 })
 globalThis.htmx = {
