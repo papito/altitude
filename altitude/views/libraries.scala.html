@@ -1,4 +1,5 @@
 @import altitude.core.Const
+@import altitude.core.Urls
 @import altitude.core.models.Repository
 @import altitude.core.models.Stats
 @import altitude.core.models.Tally
@@ -30,6 +31,7 @@
             <th scope="col">Name</th>
             <th scope="col" class="number">Assets</th>
             <th scope="col" class="number">Size</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -38,6 +40,17 @@
             <th scope="row"><bdi>@library.name</bdi></th>
             <td class="number">@Util.count(tally.assets)</td>
             <td class="number">@Util.humanReadableByteCount(tally.bytes)</td>
+            <td>
+              <div class="actions">
+                <button type="button"
+                        id="renameLibraryBtn-@library.persistedId"
+                        class="action-button small"
+                        aria-label="Rename @library.name"
+                        hx-get="@Urls.Library.renameDialog(library.persistedId)"
+                        hx-target="#modalContent"
+                        hx-swap="innerHTML">Rename…</button>
+              </div>
+            </td>
           </tr>
         }
         </tbody>

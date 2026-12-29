@@ -2,15 +2,18 @@ package altitude.core.controller
 
 import altitude.test.InterceptedHttp
 import altitude.test.Markup.chosenIn
+import altitude.test.Markup.divIn
 import altitude.test.Markup.errorsIn
 import altitude.test.Markup.offeredIn
+import altitude.test.Markup.textFieldIn
+import altitude.test.Markup.valuesOf
 import altitude.test.StandInObjectStore
 import altitude.test.TestContext
 import altitude.test.TestObjectStore
 import java.net.HttpCookie
 import org.scalatest.Assertions.fail
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, empty, have, include, not, should, shouldBe }
 import software.amazon.awssdk.http.HttpExecuteResponse
 import software.amazon.awssdk.http.SdkHttpMethod
 import software.amazon.awssdk.http.SdkHttpRequest
@@ -348,6 +351,52 @@ import altitude.core.util.Util
         assertRefused(create(host, repoId, "Client   Smith"), "A library named “Client Smith” already exists", "Client   Smith")
         assertRefused(create(host, repoId, "STUDIO JONES"), "A library named “STUDIO JONES” already exists", "STUDIO JONES")
         allLibraryNames shouldBe before
+    }
+  }
+
+  test("An Admin renames the Library that the request names, and stays in the one the page was in") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library, beside the Library "Client Smith". The Admin submits a taken name for the second, then a
+     * free one, which goes back to the page.
+     *
+     * Assertions:
+     *
+     * The dialog holds the second Library's name. The taken name answers the form with its error and the typed name. The free one
+     * renames the second Library alone, answers a redirect to the Libraries page in the first, and shows there and in the menu.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val first = testContext.repository
+    val other = addLibrary("Client Smith", testContext.user)
+
+    withServer(App) {
+      host =>
+        val url = s"$host/htmx/library/r/${other.persistedId}"
+        def rename(name: String): requests.Response =
+          requests.post(
+            s"$url/rename",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj(Api.Field.Library.NAME -> name)),
+            cookies = testContext.cookies,
+            check = false
+          )
+
+        valuesOf(textFieldIn(requests.get(s"$url/dialogs/rename", cookies = testContext.cookies).text()), "value") shouldBe List(
+          "Client Smith")
+
+        val refused = rename(first.name)
+        refused.headers("hx-retarget") shouldBe Seq("this")
+        errorsIn(refused.text()) should have size 1
+        valuesOf(textFieldIn(refused.text()), "value") shouldBe List(first.name)
+
+        val page = rename("Client Jones").headers("hx-redirect").head
+        page shouldBe s"/settings/libraries/r/$repoId"
+        allLibraryNames shouldBe List(first.name, "Client Jones").sorted
+        val shown = requests.get(s"$host$page", cookies = testContext.cookies).text()
+        (shown should not).include("Client Smith")
+        "Client Jones".r.findAllIn(divIn(shown, """<div id="libraryMenuHost"""")) should not be empty
     }
   }
 

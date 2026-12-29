@@ -507,6 +507,7 @@ object Const:
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     val TAKE_OVER_FILES_DIALOG_TITLE = "Use files on this server"
     val NEW_LIBRARY_OPTION = "New library…"
+    val RENAME_LIBRARY_DIALOG_TITLE = "Rename library"
     val MANAGE_LIBRARIES_OPTION = "Manage libraries"
     val THIS_SERVER = "This server"
     val ADD_USER_DIALOG_TITLE = "Add User"

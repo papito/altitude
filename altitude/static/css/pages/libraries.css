@@ -44,3 +44,8 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+#libraries .actions {
+  display: flex;
+  gap: var(--space-3);
+}
