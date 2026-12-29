@@ -436,3 +436,35 @@ Source: When investigating "Are all hot keys working?"
 The shortcut hint says "Recycle Bundle" (`curation_set.scala.html`), while the button for the same action says "Trash".
 
 Source: When building the playground for "Shortcut keys get cut off in curation view"
+
+## The server log doesn't say who moved, recycled or restored picked assets
+
+`MINOR` · fix `TRIVIAL` · logging · 2026-12-28 15:10 EST
+
+A move to an existing folder, a recycle and a restore of picked assets write no INFO line (`LibraryService.moveAssetsToFolder`, `recycled`, `restoreRecycledAssets`). Other changes, such as a date shift, write one with the number of assets. So the log can't show which account made these changes.
+
+Source: When investigating "Detailed audit log"
+
+## The External folder history leaves out moved, renamed and refreshed files
+
+`MINOR` · fix `MEDIUM` · observability · 2026-12-28 15:10 EST
+
+When a scan moves or renames an External asset with its file (`ExternalAssetService.placeExternalAssets`), or refreshes it from a rewritten file (`recordRefresh`), nothing is recorded for the user. A photo then changes with no trace of why.
+
+Source: When investigating "Detailed audit log"
+
+## Account events are stored but never shown or deleted
+
+`MINOR` · fix `MEDIUM` · observability, data retention · 2026-12-28 15:10 EST
+
+`AuditService` writes logins, password changes and account changes to `audit_event`, but no page shows them. Old rows are never deleted, so the table only grows, and the names and email addresses of deleted accounts stay in it.
+
+Source: When investigating "Detailed audit log"
+
+## Changing a Custom field value in Asset detail has no Undo
+
+`MINOR` · fix `LOW` · consistency · 2026-12-28 15:10 EST
+
+The same change made through a Batch op offers Undo. The Detail panel's changes (`CustomFieldValueService.addToOne`, `removeFromOne`, `clearOne`) don't.
+
+Source: When investigating "Detailed audit log"

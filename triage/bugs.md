@@ -291,3 +291,11 @@ Source: When building the playground for "Shortcut keys get cut off in curation 
 "Another Library's asset cannot be refreshed or queued for rendering and loses no Face" (`RepositoryIsolationTests.scala`) failed once on PostgreSQL in a full run on a busy machine, then passed in a second full run and six runs alone. The Edit's row had `last_rev` 2 instead of 1 at the end. The setup renders the Edit itself so that the render queued by the save has nothing to write. That queued render may have started before and finished later. This was read from the rows and the code, not seen in a log. Waiting for the render queue to empty in the setup should fix it.
 
 Source: When running the full test suite on PR #152
+
+## The swapped-volumes test fails when macOS won't eject its disk image
+
+`MINOR` · fix `LOW` · flaky test · 2026-12-28 15:48 EST
+
+"Swapping mounted volumes with the same file names preserves the original assets" (`ExternalFolderDoubtTests.scala`) failed once on macOS CI, in the PostgreSQL suite: `hdiutil: couldn't eject "disk9" - Resource busy`, exit code 16. The test's `run` cancels the test when a disk command hangs, but fails it when the command answers that the disk is busy. Trying the eject again, or cancelling the test for that answer too, would fix it.
+
+Source: When checking CI on PR #168
