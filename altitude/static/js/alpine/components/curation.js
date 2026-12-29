@@ -11,6 +11,7 @@ import {
     stackLabelOf,
     stageOf,
     viewAfterUndo,
+    viewWithout,
 } from "./curation-stage.js"
 import { hasChanged, isOutcomeUnknown } from "./curation-writes.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
@@ -967,25 +968,10 @@ export function curation() {
 
         viewWithout(frameId) {
             const view = this.currentView()
-            const { pinnedId, focusedId } = view
-            if (frameId !== pinnedId && frameId !== focusedId) {
-                return view
-            }
-
             const nextId =
-                this.neighbourOf(1, pinnedId) ?? this.neighbourOf(-1, pinnedId)
-            let leftId = null
-            if (this.showsPinnedPane) {
-                leftId = frameId === pinnedId ? focusedId : pinnedId
-            }
-            const newPinnedId =
-                leftId ?? (frameId === pinnedId ? nextId : pinnedId)
-
-            return {
-                ...view,
-                pinnedId: newPinnedId ?? undefined,
-                focusedId: nextId ?? leftId ?? undefined,
-            }
+                this.neighbourOf(1, view.pinnedId) ??
+                this.neighbourOf(-1, view.pinnedId)
+            return viewWithout(view, frameId, nextId)
         },
 
         showSet(html, { view = null, loads = [] } = {}) {

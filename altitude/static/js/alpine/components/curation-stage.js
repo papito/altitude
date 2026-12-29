@@ -43,6 +43,18 @@ export function stageOf({ view, openingPinnedId, openingFocusedId, isInSet }) {
     return { pinnedId, focusedId }
 }
 
+export function viewWithout(view, frameId, nextId) {
+    const { pinnedId, focusedId } = view
+    if (frameId !== pinnedId && frameId !== focusedId) {
+        return view
+    }
+
+    const stayingId = [pinnedId, focusedId].find(
+        (id) => id !== null && id !== frameId,
+    )
+    return { ...view, pinnedId: stayingId, focusedId: nextId ?? undefined }
+}
+
 export function viewAfterUndo({ current, undoneView, stage, restored }) {
     const restoredPicks = undoneView.pickIds.filter((id) =>
         restored.includes(id),
