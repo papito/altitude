@@ -619,7 +619,7 @@ import altitude.core.util.Sha256
             body = json(Api.Field.PERSON_ID -> fx.myPerson, Api.Field.Person.DEST_PERSON_ID -> fx.person))
         )
     }.needs(Permission.Organize),
-    probed(DELETE, "/htmx/asset/r/:repoId/face/:faceId")(fx => List(Probe(404, path = Map("faceId" -> fx.face))))
+    probed(DELETE, "/htmx/asset/r/:repoId/face/:faceId/person")(fx => List(Probe(404, path = Map("faceId" -> fx.face))))
       .needs(Permission.EditMetadata),
     // Folders
     none(GET, "/api/folder/r/:repoId/tree"),

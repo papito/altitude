@@ -19,10 +19,7 @@ import altitude.core.models.Face
 import altitude.core.models.Person
 import altitude.core.service.PersonService.FaceTarget
 
-/**
- * The Face corrections of Asset detail (`PersonService.removeFace`, `moveFace`, `nameFacePerson`, `mergeFacePerson`) and the
- * reads behind them
- */
+/** The Face corrections of Asset detail (`PersonService.moveFace`, `nameFacePerson`, `mergeFacePerson`) and the reads behind them */
 @DoNotDiscover class FaceCorrectionTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   private val VIDEO = AssetType("video", "mp4", "video/mp4")
@@ -56,66 +53,35 @@ import altitude.core.service.PersonService.FaceTarget
 
   private def personExists(personId: String): Boolean = Try(getPerson(personId)).isSuccess
 
-  test("Removing a Face decreases the Person's asset count only if it was their last Face on the asset") {
+  test("Removing a Face match gives the Face to a new unknown Person and settles the former one") {
 
     /**
      * Setup:
      *
-     * A Person with two Faces on one asset and a third on another, counting two assets.
+     * Alice with two Faces, the first her cover, each with its image.
      *
      * Assertions:
      *
-     * Removing one Face of the shared asset leaves the count at two, since the other Face is still on it; removing the other
-     * lowers it to one. The Person stays.
+     * Removing the match of her cover creates an unnamed Person who counts one asset, with the Face as their cover and its image
+     * kept. Alice stays, counts one asset and takes her other Face as cover.
      */
-    val p = person()
-    val a1 = testContext.persistAsset()
-    val a2 = testContext.persistAsset()
-    val f1 = face(p, a1)
-    val f2 = face(p, a1)
-    val f3 = face(p, a2)
-    getPerson(p.persistedId).numOfFaces shouldBe 2
+    val alice = person(Some("Alice"))
+    val wrong = face(alice, testContext.persistAsset(), withFiles = true)
+    val right = face(alice, testContext.persistAsset(), withFiles = true)
 
-    val first = testApp.service.person.removeFace(f1.persistedId)
-    first.face.persistedId shouldBe f1.persistedId
-    first.personDeleted shouldBe false
-    faceExists(f1.persistedId) shouldBe false
-    faceExists(f2.persistedId) shouldBe true
-    getPerson(p.persistedId).numOfFaces shouldBe 2
+    val move = testApp.service.person.moveFace(wrong.persistedId, FaceTarget.Unknown)
 
-    testApp.service.person.removeFace(f2.persistedId)
-    getPerson(p.persistedId).numOfFaces shouldBe 1
-    testApp.service.person.getAssetFaces(a1.persistedId) shouldBe empty
-    testApp.service.person.getAssetFaces(a2.persistedId).map(_.persistedId) shouldBe List(f3.persistedId)
+    move.sourceDeleted shouldBe false
+    testApp.service.person.getFaceById(wrong.persistedId).personId shouldBe move.target.id
+    testContext.hasFaceImage(wrong.persistedId) shouldBe true
+    val unknown = getPerson(move.target.persistedId)
+    unknown.persistedId should not be alice.persistedId
+    (unknown.isNamed, unknown.numOfFaces, unknown.coverFaceId) shouldBe (false, 1, wrong.id)
+    val left = getPerson(alice.persistedId)
+    (left.name, left.numOfFaces, left.coverFaceId) shouldBe (Some("Alice"), 1, right.id)
   }
 
-  test("Removing a cover Face deletes its image and selects the new cover by detection score") {
-
-    /**
-     * Setup:
-     *
-     * A Person with three Faces with their images, scored 0.9 (the cover), 0.5 and 0.7.
-     *
-     * Assertions:
-     *
-     * Removing the cover makes the 0.7 Face the cover and deletes only the removed Face's image.
-     */
-    val p = person()
-    val cover = face(p, testContext.persistAsset(), detectionScore = 0.9, withFiles = true)
-    val lower = face(p, testContext.persistAsset(), detectionScore = 0.5, withFiles = true)
-    val higher = face(p, testContext.persistAsset(), detectionScore = 0.7, withFiles = true)
-    getPerson(p.persistedId).coverFaceId shouldBe Some(cover.persistedId)
-
-    val removal = testApp.service.person.removeFace(cover.persistedId)
-
-    removal.person.coverFaceId shouldBe Some(higher.persistedId)
-    getPerson(p.persistedId).coverFaceId shouldBe Some(higher.persistedId)
-    testContext.hasFaceImage(cover.persistedId) shouldBe false
-    testContext.hasFaceImage(lower.persistedId) shouldBe true
-    testContext.hasFaceImage(higher.persistedId) shouldBe true
-  }
-
-  test("Removing a cover Face excludes assets in Trash from cover selection") {
+  test("Moving a cover Face excludes assets in Trash from cover selection") {
 
     /**
      * Setup:
@@ -124,7 +90,7 @@ import altitude.core.service.PersonService.FaceTarget
      *
      * Assertions:
      *
-     * Removing the cover makes the 0.3 Face the cover.
+     * Moving the cover to another Person makes the 0.3 Face the cover.
      */
     val p = person()
     val recycled = testContext.insertAsset()
@@ -133,73 +99,43 @@ import altitude.core.service.PersonService.FaceTarget
     val left = face(p, testContext.insertAsset(), detectionScore = 0.3)
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
-    testApp.service.person.removeFace(cover.persistedId)
+    testApp.service.person.moveFace(cover.persistedId, FaceTarget.Unknown)
 
     getPerson(p.persistedId).coverFaceId shouldBe Some(left.persistedId)
   }
 
-  test("Removing the last Face deletes the Person and their cover image, regardless of whether they are named") {
+  test("A Face in Trash keeps its Person alive after their last live Face is moved and becomes their cover when restored") {
 
     /**
      * Setup:
      *
-     * A Person named "Alice" and an unnamed Person, each with one Face with its image.
+     * A Person with the cover Face on one asset and another Face on a second asset, which is recycled. The live Face is moved to
+     * a new unknown Person, and then the second asset is restored.
      *
      * Assertions:
      *
-     * Removing either Face deletes it, its image and the Person, who is reported deleted with the name they had.
-     */
-    val named = person(Some("Alice"))
-    val unnamed = person()
-    val namedFace = face(named, testContext.persistAsset(), withFiles = true)
-    val unnamedFace = face(unnamed, testContext.persistAsset(), withFiles = true)
-
-    val namedRemoval = testApp.service.person.removeFace(namedFace.persistedId)
-    namedRemoval.personDeleted shouldBe true
-    namedRemoval.person.name shouldBe Some("Alice")
-    personExists(named.persistedId) shouldBe false
-    faceExists(namedFace.persistedId) shouldBe false
-    testContext.hasFaceImage(namedFace.persistedId) shouldBe false
-
-    val unnamedRemoval = testApp.service.person.removeFace(unnamedFace.persistedId)
-    unnamedRemoval.personDeleted shouldBe true
-    personExists(unnamed.persistedId) shouldBe false
-    testContext.hasFaceImage(unnamedFace.persistedId) shouldBe false
-  }
-
-  test("A Face in Trash keeps its Person alive after their last live Face is removed and becomes their cover when restored") {
-
-    /**
-     * Setup:
-     *
-     * A Person with the cover Face on one asset and another Face on a second asset, which is recycled. The live Face is removed,
-     * and then the second asset is restored.
-     *
-     * Assertions:
-     *
-     * Removing the live Face lowers the count to zero but keeps the Person, with no cover, as none rests on a Face in the Trash.
+     * Moving the live Face lowers the count to zero but keeps the Person, with no cover, as none rests on a Face in the Trash.
      * Once the second asset is restored, the Person counts it and their Face on it is their cover.
      */
     val p = person()
-    val live = face(p, testContext.persistAsset(), withFiles = true)
+    val live = face(p, testContext.persistAsset())
     val trashed = testContext.persistAsset()
     val inTrash = face(p, trashed)
     testApp.service.library.recycleAssets(Set(trashed.persistedId))
     getPerson(p.persistedId).numOfFaces shouldBe 1
 
-    val removal = testApp.service.person.removeFace(live.persistedId)
+    val move = testApp.service.person.moveFace(live.persistedId, FaceTarget.Unknown)
 
-    removal.personDeleted shouldBe false
+    move.sourceDeleted shouldBe false
     val kept = getPerson(p.persistedId)
     (kept.numOfFaces, kept.coverFaceId) shouldBe (0, None)
-    testContext.hasFaceImage(live.persistedId) shouldBe false
 
     testApp.service.library.restoreRecycledAssets(Set(trashed.persistedId))
     val restored = getPerson(p.persistedId)
     (restored.numOfFaces, restored.coverFaceId) shouldBe (1, inTrash.id)
   }
 
-  test("A Face on a recycled asset cannot be removed or moved") {
+  test("A Face on a recycled asset cannot be moved") {
 
     /**
      * Setup:
@@ -208,7 +144,8 @@ import altitude.core.service.PersonService.FaceTarget
      *
      * Assertions:
      *
-     * Removing or moving the Face is an illegal operation; the Face, its image and the counts are unchanged.
+     * Moving the Face to the other Person or to a new unknown one is an illegal operation; the Face, its image and the counts are
+     * unchanged.
      */
     val p = person()
     val other = person()
@@ -217,35 +154,13 @@ import altitude.core.service.PersonService.FaceTarget
     face(other, testContext.persistAsset())
     testApp.service.library.recycleAssets(Set(asset.persistedId))
 
-    intercept[IllegalOperationException](testApp.service.person.removeFace(f.persistedId))
-    intercept[IllegalOperationException](
-      testApp.service.person.moveFace(f.persistedId, FaceTarget.ExistingPerson(other.persistedId)))
+    for (target <- List(FaceTarget.ExistingPerson(other.persistedId), FaceTarget.Unknown))
+      intercept[IllegalOperationException](testApp.service.person.moveFace(f.persistedId, target))
 
     testApp.service.person.getFaceById(f.persistedId).personId shouldBe Some(p.persistedId)
     testContext.hasFaceImage(f.persistedId) shouldBe true
     getPerson(p.persistedId).numOfFaces shouldBe 0
     getPerson(other.persistedId).numOfFaces shouldBe 1
-  }
-
-  test("Both Face corrections return not found for a Face that was already removed") {
-
-    /**
-     * Setup:
-     *
-     * A Person with two Faces, one of them removed, and another Person.
-     *
-     * Assertions:
-     *
-     * Removing it again, or moving it, is not found.
-     */
-    val p = person()
-    val other = person()
-    val gone = face(p, testContext.persistAsset())
-    face(p, testContext.persistAsset())
-    testApp.service.person.removeFace(gone.persistedId)
-
-    intercept[NotFoundException](testApp.service.person.removeFace(gone.persistedId))
-    intercept[NotFoundException](testApp.service.person.moveFace(gone.persistedId, FaceTarget.ExistingPerson(other.persistedId)))
   }
 
   test("Moving a Face updates counts when either Person gains or loses the asset and reselects the source cover") {
@@ -461,21 +376,23 @@ import altitude.core.service.PersonService.FaceTarget
     /**
      * Setup:
      *
-     * A Person with two Faces and a target Person. A removal of one Face holds its transaction until a move of it waits.
+     * A Person with two Faces and a target Person. A delete of one asset's Faces holds its transaction until a move of its Face
+     * waits.
      *
      * Assertions:
      *
-     * The move fails as not found once the removal commits, and the target's count is unchanged.
+     * The move fails as not found once the delete commits, and the target's count is unchanged.
      */
     val source = person()
     val target = person()
-    val f = face(source, testContext.persistAsset())
+    val asset = testContext.persistAsset()
+    val f = face(source, asset)
     face(source, testContext.persistAsset())
     face(target, testContext.persistAsset())
 
     intercept[NotFoundException] {
       contend(
-        testApp.service.person.removeFace(f.persistedId): Unit,
+        testApp.service.person.deleteAssetFaces(asset.persistedId): Unit,
         testApp.service.person.moveFace(f.persistedId, FaceTarget.ExistingPerson(target.persistedId)): Unit
       )
     }
@@ -484,13 +401,13 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(source.persistedId).numOfFaces shouldBe 1
   }
 
-  test("Recycling an asset concurrently with removing one of its Faces adjusts the asset count once") {
+  test("Recycling an asset concurrently with moving one of its Faces adjusts the asset count once") {
 
     /**
      * Setup:
      *
-     * A Person with a Face on each of two images. A removal of the first image's Face holds the Person's row lock until a recycle
-     * of that image waits for it.
+     * A Person with a Face on each of two images. A move of the first image's Face holds the Person's row lock until a recycle of
+     * that image waits for it.
      *
      * Assertions:
      *
@@ -498,7 +415,7 @@ import altitude.core.service.PersonService.FaceTarget
      *
      * Edge cases:
      *
-     * Without the recycle locking the asset's people before it counts, it would see the removed Face in its snapshot and take the
+     * Without the recycle locking the asset's people before it counts, it would see the moved Face in its snapshot and take the
      * asset from the count twice.
      */
     val p = person()
@@ -508,12 +425,11 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(p.persistedId).numOfFaces shouldBe 2
 
     contend(
-      testApp.service.person.removeFace(f.persistedId): Unit,
+      testApp.service.person.moveFace(f.persistedId, FaceTarget.Unknown): Unit,
       testApp.service.library.recycleAssets(Set(first.persistedId))
     )
 
     getPerson(p.persistedId).numOfFaces shouldBe 1
-    faceExists(f.persistedId) shouldBe false
   }
 
   test("A Face cannot be moved to its own Person, a merged Person or a bad match") {
@@ -1300,7 +1216,7 @@ import altitude.core.service.PersonService.FaceTarget
     suggested.head.name shouldBe Some("Alice")
 
     testApp.service.person.suggestedPeople(farFace.persistedId) shouldBe empty
-    testApp.service.person.removeFace(f.persistedId)
+    testApp.service.person.deleteAssetFaces(f.assetId.get)
     intercept[NotFoundException](testApp.service.person.suggestedPeople(f.persistedId))
   }
 }

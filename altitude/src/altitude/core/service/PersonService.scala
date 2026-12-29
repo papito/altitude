@@ -58,10 +58,9 @@ object PersonService:
   enum FaceTarget:
     case ExistingPerson(personId: String)
     case Named(name: String)
+    case Unknown
 
   case class AssignablePeople(suggested: List[Person], others: List[Person])
-
-  case class FaceRemoval(face: Face, person: Person, personDeleted: Boolean)
 
   case class FaceMove(face: Face, source: Person, target: Person, sourceDeleted: Boolean)
 
@@ -484,26 +483,13 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     val isGone = txManager.withTransaction(dao.deleteDistinct(personId, otherId))
     if isGone then logger.info(s"People [$personId] and [$otherId] are no longer kept as different")
 
-  def removeFace(faceId: String): FaceRemoval =
-    txManager.withTransaction {
-      val personId = faceToCorrect(faceId).personId.get
-      dao.lockAndGetLive(Set(personId)): Unit
-      val (face, _) = lockedFace(faceId, personId)
-      val before = dao.getById(personId)
-
-      faceDao.deleteById(face.persistedId)
-      txManager.afterCommit(purgeLostFaceFiles(List(face)))
-      val (person, deleted) = settleAfterFaceLeft(face, before)
-      logger.debug(s"Removed face [$faceId] of person [$personId] from asset [${face.assetId.get}]; person deleted: $deleted")
-      FaceRemoval(face, person, deleted)
-    }
-
   def moveFace(faceId: String, target: FaceTarget): FaceMove =
     txManager.withTransaction {
       val sourceId = faceToCorrect(faceId).personId.get
       val targetId = target match
         case FaceTarget.ExistingPerson(personId) => personId
         case FaceTarget.Named(name) => personIdForName(name)
+        case FaceTarget.Unknown => addPerson(Person()).persistedId
       if targetId == sourceId then throw ValidationException(C.Msg.Err.FACE_ALREADY_THEIRS)
 
       val liveIds = dao.lockAndGetLive(Set(sourceId, targetId))

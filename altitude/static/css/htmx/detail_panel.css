@@ -324,10 +324,6 @@
     gap: var(--space-3);
 }
 
-.detail-panel .people .face-buttons .warning {
-    margin-inline-start: auto;
-}
-
 @container (width < 17.6rem) {
     .detail-panel .people .face-buttons > * {
         flex-basis: 100%;

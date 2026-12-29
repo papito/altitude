@@ -323,7 +323,8 @@ import altitude.core.service.PersonService
      */
     val viewed = person(vector)
     val deleted = testApp.service.person.addPerson(Person())
-    val onlyFace = testContext.addTestFace(deleted, testContext.insertAsset(), alike(5))
+    val onlyAsset = testContext.insertAsset()
+    testContext.addTestFace(deleted, onlyAsset, alike(5))
     val different = person(alike(4))
     val merged = person(alike(3))
     val fourth = person(alike(2))
@@ -331,7 +332,8 @@ import altitude.core.service.PersonService
     testApp.service.person.markAsDistinct(viewed.persistedId, different.persistedId)
     testApp.service.person.markAsDistinct(merged.persistedId, fourth.persistedId)
 
-    testApp.service.person.removeFace(onlyFace.persistedId)
+    testApp.service.person.deleteAssetFaces(onlyAsset.persistedId)
+    testApp.service.person.deleteUnnamedPeopleWithoutFaces(Set(deleted.persistedId))
     testApp.service.person.merge(dest = viewed, source = merged)
 
     distinctPairs should contain(Set(viewed, different).map(_.persistedId))

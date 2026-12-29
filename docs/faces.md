@@ -3,17 +3,17 @@
 ## Do
 
 - **Settle the Person in the transaction that adds, moves or removes a Face**: count, cover, and the row when no Face is
-  left (**People**). Use `PersonService`'s `addFace`, `removeFace`, `moveFace`, `merge`, `moveCoversOff` and
-  `deleteAssetFaces`; no job repairs a count later. After `deleteAssetFaces`, delete the emptied rows yourself
+  left (**People**). Use `PersonService`'s `addFace`, `moveFace`, `merge`, `moveCoversOff` and `deleteAssetFaces`;
+  no job repairs a count later. After `deleteAssetFaces`, delete the emptied rows yourself
   (`deleteUnnamedPeopleWithoutFaces`). Read the Person before you delete a Face: the delete sets their cover to NULL,
   and nothing then says they had one.
 - **Lock the people before their Faces**, with `PersonService.lockLive`, or `lockAssetPeople` after the assets are
   locked (**Lock order**, `docs/concurrency.md`). Read the Faces and people again under the locks (**Adding a lock**,
   `docs/concurrency.md`).
 - **Keep one Face per Person per Video** on every path that gives a Person a Face (**Videos**). An image may hold two.
-- **A match-only Face never starts a Person and is never a candidate** (**Faces**): a poor face's vector drifts, so it
-  would start an Unknown person who draws in other poor faces. Never derive a tier from `quality`, or tier stored Faces
-  again.
+- **In recognition, a match-only Face never starts a Person and is never a candidate** (**Faces**): a poor face's vector
+  drifts, so it would start an Unknown person who draws in other poor faces. Never derive a tier from `quality`, or tier
+  stored Faces again.
 - **Every search of near Faces takes the same people**, on both engines: enrolled Faces of the context's Library, of
   people neither a bad match nor merged away. Hidden people stay in, except in merge suggestions. Filter in the SQL by a
   `PeopleFilter` (`dao/jdbc/FaceDao`): a filter after the limit leaves too few candidates.
@@ -158,8 +158,8 @@ the Image quality again, since it reads the Face boxes.
 
 Each correction from the Detail panel is one `PersonService` transaction:
 
-- `removeFace` removes the Face.
-- `moveFace` gives this Face to a Person or a name. Its vector goes along, so later imports match the new Person.
+- `moveFace` gives this Face to a Person, a name, or a new Unknown person (Remove face match). Its vector goes along, so
+  later imports match the new Person.
 - `nameFacePerson` and `mergeFacePerson` act on the whole nameless Person. Both refuse a named one, and a merge a
   nameless destination. A merge needs Organize; the other corrections need Edit metadata.
 - Those two take `personId` from the client and check it. Never read it from the Face, which may have gone to somebody

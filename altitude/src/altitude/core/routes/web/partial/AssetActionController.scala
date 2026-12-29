@@ -121,15 +121,7 @@ class AssetActionController extends BaseController:
           FaceTarget.Named(personName)
         case _ => throw ValidationException(C.Msg.Err.FACE_TARGET_REQUIRED)
 
-      val move = App.altitude.service.person.moveFace(faceId, target)
-      logger.info(
-        s"Moved face [$faceId] of asset [${move.face.assetId.get}] from person [${move.source.persistedId}] " +
-          s"to [${move.target.persistedId}]${if move.sourceDeleted then ", deleting the source" else ""}")
-
-      peopleSection(
-        move.face.assetId.get,
-        C.Msg.FaceCorrection.MOVED.format(move.target.name.getOrElse("")),
-        Option.when(move.sourceDeleted)(move.source))
+      movedTo(faceId, target)
     }
 
   @requireLogin()
@@ -186,20 +178,23 @@ class AssetActionController extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
-  @cask.delete(f"/$prefix/r/:repoId/face/:faceId")
-  def removeFace(repoId: String, faceId: String)(using request: Request): Response[String] =
+  @cask.delete(f"/$prefix/r/:repoId/face/:faceId/person")
+  def removeFaceMatch(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
       requireFeatures(List(Feature.People))
-      val removal = App.altitude.service.person.removeFace(faceId)
-      logger.info(
-        s"Removed face [$faceId] of person [${removal.person.persistedId}] from asset [${removal.face.assetId.get}]" +
-          s"${if removal.personDeleted then ", deleting the person" else ""}")
-
-      peopleSection(
-        removal.face.assetId.get,
-        C.Msg.FaceCorrection.REMOVED.format(removal.person.name.getOrElse("")),
-        Option.when(removal.personDeleted)(removal.person))
+      movedTo(faceId, FaceTarget.Unknown)
     }
+
+  private def movedTo(faceId: String, target: FaceTarget): Response[String] =
+    val move = App.altitude.service.person.moveFace(faceId, target)
+    logger.info(
+      s"Moved face [$faceId] of asset [${move.face.assetId.get}] from person [${move.source.persistedId}] " +
+        s"to [${move.target.persistedId}]${if move.sourceDeleted then ", deleting the source" else ""}")
+
+    peopleSection(
+      move.face.assetId.get,
+      C.Msg.FaceCorrection.MOVED.format(move.target.name.getOrElse("")),
+      Option.when(move.sourceDeleted)(move.source))
 
   private def peopleSection(
       assetId: String,

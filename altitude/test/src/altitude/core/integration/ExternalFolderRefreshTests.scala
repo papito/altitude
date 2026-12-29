@@ -196,9 +196,9 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with the portrait of a person, which has no capture date, and a picture taken in the north-east. The
-     * portrait has work of every kind done on it; the person detected in it has a name, one Face was removed, and one was given
-     * to another person. Both files are then rewritten with the same picture: the portrait with a capture date, and the other
-     * with coordinates in the south-west.
+     * portrait has work of every kind done on it; the person detected in it has a name, one Face was unassigned, and one was
+     * given to another person. Both files are then rewritten with the same picture: the portrait with a capture date, and the
+     * other with coordinates in the south-west.
      *
      * Assertions:
      *
@@ -225,7 +225,7 @@ import altitude.core.util.Sha256
     val List(mistaken, moved) = List.fill(2)(
       testContext
         .addTestFace(people.addPerson(Person()), before, TestContext.unitVector(Random.nextInt()), withFiles = true)): @unchecked
-    people.removeFace(mistaken.persistedId)
+    people.moveFace(mistaken.persistedId, FaceTarget.Unknown)
     people.moveFace(moved.persistedId, FaceTarget.Named("Somebody else"))
     rendered(before)
     val (work, words) = (workOf(before.persistedId), searchWordsOf(before.persistedId))

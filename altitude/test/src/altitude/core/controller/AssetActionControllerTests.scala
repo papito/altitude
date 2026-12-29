@@ -53,8 +53,8 @@ import altitude.core.util.ImageMeasurement
   private def mergePerson(host: String, repoId: String, faceId: String, body: ujson.Obj): requests.Response =
     putJson(s"$host/htmx/asset/r/$repoId/face/$faceId/person/merge", body)
 
-  private def remove(host: String, repoId: String, faceId: String): requests.Response =
-    requests.delete(s"$host/htmx/asset/r/$repoId/face/$faceId", cookies = testContext.cookies, check = false)
+  private def removeMatch(host: String, repoId: String, faceId: String): requests.Response =
+    requests.delete(s"$host/htmx/asset/r/$repoId/face/$faceId/person", cookies = testContext.cookies, check = false)
 
   private def rowOf(faceId: String): String = s"""data-face-id="$faceId""""
 
@@ -133,7 +133,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Removing a Face refreshes the People section without it, and removing it again returns 404") {
+  test("Removing a Face match refreshes the People section with a new unknown Person and reports an emptied source") {
 
     /**
      * Setup:
@@ -142,8 +142,12 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * Removing Alice's Face answers Bob's row alone and the removed message; removing or moving it again answers 404 with the
-     * face-gone error. Removing Bob's Face reports him deleted and leaves no rows.
+     * Removing the match of Alice's Face answers its row under a new unnamed Person, with the moved message and no deleted
+     * person, and without the button, as that Person has no other Face. For Bob's Face the answer reports him deleted too.
+     *
+     * Edge cases:
+     *
+     * A Face that does not exist answers 404 with the face-gone error.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -158,27 +162,28 @@ import altitude.core.util.ImageMeasurement
         val bobs = face(bob, image)
         face(alice, testContext.persistAsset())
 
-        val response = remove(host, repoId, alices.persistedId)
+        def unknownOf(face: Face): Person =
+          testApp.service.person.getById(testApp.service.person.getFaceById(face.persistedId).personId.get)
+
+        val response = removeMatch(host, repoId, alices.persistedId)
         response.statusCode shouldBe 200
-        (response.text() should not).include(rowOf(alices.persistedId))
-        response.text() should include(rowOf(bobs.persistedId))
-        response.text() should include(s"""data-app-result-message="${Const.Msg.FaceCorrection.REMOVED.format("Alice")}"""")
+        val unknown = unknownOf(alices)
+        unknown.isNamed shouldBe false
+        response.text() should include(s"""data-person-id="${unknown.persistedId}"""")
+        response.text() should include(
+          s"""data-app-result-message="${Const.Msg.FaceCorrection.MOVED.format(unknown.name.get)}"""")
         (response.text() should not).include("data-app-deleted-person-id")
+        "data-app-face-unmatch".r.findAllIn(response.text()).size shouldBe 1
 
-        List(
-          remove(host, repoId, alices.persistedId),
-          changePerson(host, repoId, alices.persistedId, ujson.Obj(Api.Field.PERSON_ID -> bob.persistedId))
-        ).foreach {
-          gone =>
-            gone.statusCode shouldBe 404
-            gone.text() shouldBe Const.Msg.Err.FACE_GONE
-        }
-
-        val last = remove(host, repoId, bobs.persistedId)
+        val last = removeMatch(host, repoId, bobs.persistedId)
         last.statusCode shouldBe 200
-        (last.text() should not).include("data-face-id=")
+        last.text() should include(s"""data-person-id="${unknownOf(bobs).persistedId}"""")
         last.text() should include(s"""data-app-deleted-person-id="${bob.persistedId}"""")
         last.text() should include(Const.Msg.FaceCorrection.PERSON_REMOVED.format("Bob"))
+        (last.text() should not).include("data-app-face-unmatch")
+
+        val gone = removeMatch(host, repoId, java.util.UUID.randomUUID.toString)
+        (gone.statusCode, gone.text()) shouldBe (404, Const.Msg.Err.FACE_GONE)
     }
   }
 
@@ -191,7 +196,7 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * Moving and removing the Face both answer 409, and the Face keeps its person.
+     * Moving the Face and removing its match both answer 409, and the Face keeps its person.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -207,7 +212,7 @@ import altitude.core.util.ImageMeasurement
         testApp.service.library.recycleAssets(Set(asset.persistedId))
 
         changePerson(host, repoId, f.persistedId, ujson.Obj(Api.Field.PERSON_ID -> other.persistedId)).statusCode shouldBe 409
-        remove(host, repoId, f.persistedId).statusCode shouldBe 409
+        removeMatch(host, repoId, f.persistedId).statusCode shouldBe 409
         testApp.service.person.getFaceById(f.persistedId).personId shouldBe Some(owner.persistedId)
     }
   }
@@ -551,7 +556,7 @@ import altitude.core.util.ImageMeasurement
         rowTag(namelessFace.persistedId) should include("""data-person-asset-count="2"""")
         (html should not).include("data-app-read-only")
         html should include("data-app-face-change")
-        html should include("data-app-face-remove")
+        "data-app-face-unmatch".r.findAllIn(html).size shouldBe 3
         html should include("""role="combobox"""")
         html should include("""role="listbox"""")
 
@@ -582,7 +587,7 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * The panel's People section is read-only and says it has no Faces, and the root has no Folder row; an unknown asset ID
-     * answers 404. A recycled image with a Face renders its row without Change or Remove.
+     * answers 404. A recycled image with a Face renders its row without Change or Remove face match.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -610,7 +615,7 @@ import altitude.core.util.ImageMeasurement
         readOnly should include(rowOf(alices.persistedId))
         readOnly should include("""data-app-read-only="true"""")
         (readOnly should not).include("data-app-face-change")
-        (readOnly should not).include("data-app-face-remove")
+        (readOnly should not).include("data-app-face-unmatch")
     }
   }
 
@@ -1124,7 +1129,7 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * Change, name, merge and Remove each answer 401. The Face keeps its person, who stays nameless.
+     * Change, name, merge and Remove face match each answer 401. The Face keeps its person, who stays nameless.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -1156,7 +1161,7 @@ import altitude.core.util.ImageMeasurement
             }
         }
         requests
-          .delete(s"$host/htmx/asset/r/$repoId/face/${f.persistedId}", headers = headers, check = false)
+          .delete(s"$host/htmx/asset/r/$repoId/face/${f.persistedId}/person", headers = headers, check = false)
           .statusCode shouldBe 401
         testApp.service.person.getFaceById(f.persistedId).personId shouldBe Some(owner.persistedId)
         testApp.service.person.getById(owner.persistedId).isNamed shouldBe false

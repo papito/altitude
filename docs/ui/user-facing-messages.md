@@ -1634,11 +1634,10 @@ Changes made from a face's row in the Detail panel's People section.
 - A merge's first pick turns its option into a confirmation prompt, which screen readers are told too: "Select again to
   merge {name} into {other}."
 
-**Remove:** "Remove face", then "Confirm removal".
+**Remove face match**, which moves the face to a new unknown person. Not shown for a nameless person with no other face.
 
 **Snackbar, on success:**
 - "Moved to {name}"
-- "Removed face for {name}."
 - "{old name} is now {new name}"
 - "{name} merged into {other}"
 

@@ -582,7 +582,7 @@ import altitude.core.util.SortDirection
         Write("its Face moved to another Person", Refuses) {
           () => people.moveFace(named.persistedId, FaceTarget.ExistingPerson(other.persistedId))
         },
-        Write("its Face removed", Refuses)(() => people.removeFace(named.persistedId)),
+        Write("its Face match removed", Refuses)(() => people.moveFace(named.persistedId, FaceTarget.Unknown)),
         Write("its Face made a cover", Refuses)(() => people.setFaceAsCover(namedPerson.persistedId, named.persistedId)),
         Write("the Person of its unnamed Face named", Refuses) {
           () => people.nameFacePerson(unnamed.persistedId, unnamedPerson.persistedId, "Somebody")

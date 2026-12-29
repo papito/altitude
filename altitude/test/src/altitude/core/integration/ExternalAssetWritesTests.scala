@@ -311,9 +311,8 @@ import altitude.core.util.SearchQuery
     val alan = people.moveFace(first.persistedId, FaceTarget.Named("Alan")).target
     (faces(ada), faces(alan)) shouldBe (2, 1)
     people.setFaceAsCover(ada.persistedId, second.persistedId).coverFaceId shouldBe second.id
-    people.removeFace(second.persistedId): Unit
-    (faces(ada), faces(alan)) shouldBe (1, 1)
-    people.getAssetFaces(id).map(_.persistedId) shouldBe List(first.persistedId)
+    val unknown = people.moveFace(second.persistedId, FaceTarget.Unknown).target
+    (faces(ada), faces(alan), faces(unknown)) shouldBe (1, 1, 1)
     people.getById(ada.persistedId).coverFaceId shouldBe third.id
 
     contentsOf(dir) shouldBe onDisk

@@ -84,7 +84,7 @@ import altitude.core.util.TriageSubset
           "put" -> "person",
           "put" -> "person/name",
           "put" -> "person/merge",
-          "delete" -> "").map((method, below) => method -> s"/htmx/asset/r/:repoId/face/:faceId/$below".stripSuffix("/"))
+          "delete" -> "person").map((method, below) => method -> s"/htmx/asset/r/:repoId/face/:faceId/$below")
       )
     case Feature.Triage =>
       Traces(
