@@ -52,8 +52,9 @@ Recoverable assets, their return and purge, deletion, Restore and the history ar
 - `folder.external_folder_id` is set as a folder is added and never written later: `requireManaged` relies on it.
   Neither kind of folder lies below the other (`FolderService.ensurePath`).
 - `asset.external_folder_id` makes an asset External. A `CHECK` keeps it out of Triage, Sequences and the Trash (unless
-  marked for purging), so Curation, the sort and readers of the Trash do not test for it. Write several of these columns
-  in one statement (`IntakeService.sortInto`, `AssetDao.setRemoved`).
+  marked for purging), so Curation of a Sequence, the sort and readers of the Trash do not test for it. Curation of
+  picked assets does (`CurationService.selectionSet`). Write several of these columns in one statement
+  (`IntakeService.sortInto`, `AssetDao.setRemoved`).
 - An original's `external_file` row keeps the `checksum` and `volume` that its asset was made from until a refresh;
   `new_checksum` is what the file has now. The old content tells where a file went and which volume is the right one:
   never overwrite it for a file that merely changed.

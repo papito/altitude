@@ -5,7 +5,12 @@ import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { removeAssetsFromGrid } from "../search-results/cell-removal.js"
-import { assetIdOf, cellsOf, thumbnailOf } from "../search-results/cells.js"
+import {
+    assetIdOf,
+    cellsOf,
+    isExternalAsset,
+    thumbnailOf,
+} from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
 import { searchAgain } from "../search-results/search.js"
 import { hiddenBy } from "../search-results/stack-badges.js"
@@ -152,6 +157,14 @@ export function registerCurationListeners(app) {
             if (assetIds.length > maxSelection) {
                 showWarningSnackBar(
                     `Select up to ${maxSelection} images to compare.`,
+                )
+                return
+            }
+
+            const externalCount = assetIds.filter(isExternalAsset).length
+            if (externalCount > 0 && assetIds.length - externalCount < 2) {
+                showWarningSnackBar(
+                    "Select at least two images outside External folders to compare.",
                 )
                 return
             }

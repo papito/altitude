@@ -351,6 +351,36 @@ import altitude.core.util.SearchQuery
     }
   }
 
+  test("A Curation selection includes only frames that the account may recycle") {
+
+    /**
+     * Setup:
+     *
+     * Two triaged frames and two sorted ones of the context's account, and a sorted frame of another account.
+     *
+     * Assertions:
+     *
+     * Holding a Curate Permission alone, a selection of all of them holds the triaged two. With Recycle too, it holds the four of
+     * the account under Curate own and all five under Curate all. The first resolves with a sorted Pick, and its Undo brings the
+     * others back.
+     */
+    val (triaged, sorted) = (List.fill(2)(mine(isTriaged = true)), List.fill(2)(mine(isTriaged = false)))
+    val all = ids(triaged ++ sorted :+ theirs(isTriaged = false)*)
+    val curation = testApp.service.curation
+    def selected() = curation.selectionSet(all).toList.flatMap(_.frames).map(_.asset.persistedId).toSet
+
+    as(Permission.CurateOwn)(selected()) shouldBe ids(triaged*)
+    as(Permission.CurateAll)(selected()) shouldBe ids(triaged*)
+    as(Permission.CurateAll, Permission.Recycle)(selected()) shouldBe all
+    as(Permission.CurateOwn, Permission.Recycle) {
+      selected() shouldBe ids(triaged ++ sorted*)
+      val outcome = curation.resolve(ids(sorted.head), ids(triaged :+ sorted.last*), None)
+      recycledIds shouldBe ids(triaged :+ sorted.last*)
+      curation.reopen(outcome.undo): Unit
+      recycledIds shouldBe empty
+    }
+  }
+
   test("Under Curate own, a Sequence leaves the queue once the account has resolved its own frames") {
 
     /**

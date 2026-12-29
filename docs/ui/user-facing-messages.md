@@ -1718,6 +1718,9 @@ was read, the panel is read again, and the reason is one of these:
 
 **Opening it on a selection too large**, a warning snackbar: "Select up to {n} images to compare."
 
+**Opening it where External assets leave fewer than two**, a warning snackbar: "Select at least two images outside External
+folders to compare."
+
 **Header:** "No sequences left" · "1 sequence left" · "{n} sequences left"
 
 **A set:**

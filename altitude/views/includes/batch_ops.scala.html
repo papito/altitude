@@ -7,7 +7,7 @@
 @(view: String, copy: String)
 
 @organizes = @{ RequestContext.holds(Permission.Organize) }
-@curates = @{ view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) }
+@curates = @{ RequestContext.curatesIn(view) }
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 @places = @{ organizes && List(Feature.Folders, Feature.Locations, Feature.Albums).exists(has) }
 @editsFields = @{ RequestContext.holds(Permission.EditMetadata) && App.altitude.service.customField.getAll.nonEmpty }

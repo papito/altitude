@@ -22,6 +22,10 @@ object AssetRules:
 
   def requireRestore(assets: Iterable[Asset]): Unit = require(assets, "restore %s")(_.mayRecycle(_, _))
 
+  def mayCurateAndRecycle(asset: Asset): Boolean =
+    val permissions = RequestContext.permissions.value
+    permissions.mayCurate(asset, accountId) && permissions.mayRecycle(asset, accountId)
+
   def mayStack(asset: Asset): Boolean = RequestContext.permissions.value.mayStack(asset, accountId)
 
   def mayEditMetadata(asset: Asset): Boolean = !asset.isRecycled && RequestContext.holds(Permission.EditMetadata)
