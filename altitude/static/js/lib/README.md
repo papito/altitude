@@ -1,8 +1,8 @@
 # Vendored front-end libraries
 
 There is no bundler and no npm runtime dependency. Each file is copied verbatim from the upstream release listed here, so
-that it can be checked byte for byte against its source. `alpine-focus.esm.js` alone has local patches (**The focus
-plugin's patches**). Update the table whenever a file is replaced.
+that it can be checked byte for byte against its source. Only `alpine.esm.min.js` (**The Alpine patch**) and
+`alpine-focus.esm.js` (**The focus plugin's patches**) have local patches. Update the table whenever a file is replaced.
 
 | File | Library | Version | Source and license |
 |---|---|---|---|
@@ -31,6 +31,12 @@ packed as it stands, so run `npm run build` there first. Update the two rows abo
 forms links the first, one with a WebSocket the second. htmx's `hx-alpine-compat.js` is left out on purpose: the app
 morphs only markup that has no Alpine in it (**HTMX 4 conventions**, `docs/ui/wiring.md`), and Alpine's own mutation
 observer initializes swapped-in markup.
+
+## The Alpine patch
+
+Releasing an element's effect also takes it off the job queue (`Ee(i)`, upstream's `dequeueJob`). Otherwise an effect
+queued just before its element is cleaned up still runs, and an `x-for` in replaced results throws. Alpine 3.14.3 has its
+own fix, so an upgrade to it or later drops this patch.
 
 ## The focus plugin's patches
 
