@@ -36,7 +36,8 @@ statement and in the `SELECT` that picks the rows of a write. Only account write
 may span Libraries.
 
 In handwritten SQL that lists or joins `repository`, leave out rows with `is_deleted`: a deleted Library's rows stay until
-`LibraryRemovalService` has removed its files.
+`LibraryRemovalService` has removed its files. Only `ScannedDirectoryDao.everywhere` marks them instead, for the Watch folders
+(**Beside an External folder**, `docs/watch-folders.md`).
 
 ### Transaction boundaries
 

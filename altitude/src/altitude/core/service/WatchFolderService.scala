@@ -374,7 +374,10 @@ class WatchFolderService(val app: Altitude):
 
   def directories(except: Option[String] = None): List[PathRules.InUse] =
     txManager.asReadOnly {
-      dao.everywhere().filterNot(placed => except.contains(placed.id)).map(PathRules.InUse.of(_, OVERLAP_WORDS))
+      dao
+        .everywhere()
+        .filterNot(placed => placed.isLibraryDeleted || except.contains(placed.id))
+        .map(PathRules.InUse.of(_, OVERLAP_WORDS))
     }
 
   private def pathProblem(

@@ -542,6 +542,48 @@ import altitude.core.util.Util
     }
   }
 
+  test("A Backup is whole if a Library is deleted while its database is copied") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries with an asset each. An Admin deletes the first once a backup has copied the database, and before it lists the
+     * files.
+     *
+     * Assertions:
+     *
+     * The Backup holds the files of both Libraries, and misses and lacks no original. Once the backup has ended, the deleted
+     * Library's files are removed from the store.
+     */
+    val library = testContext.repository
+    imported()
+    val other = testContext.persistRepository()
+    switchContextRepo(other)
+    testContext.persistAsset(repository = Some(other), user = Some(admin))
+    switchContextRepo(library)
+    // The store and the database can hold Libraries of other tests
+    def ofBoth(files: Map[String, String]): Map[String, String] =
+      files.filter((path, _) => Set(library.persistedId, other.persistedId)(path.takeWhile(_ != '/')))
+    def stored: Map[String, String] = ofBoth(filesOf(storeOf(testApp.config)))
+    val before = stored
+    before.keySet.map(_.takeWhile(_ != '/')) should have size 2
+
+    val steps = Iterator.from(1)
+    // The first step comes before the snapshot of the database, and the second after it
+    def onStep(): Unit =
+      if (steps.next() == 2) testApp.service.repository.delete(library.name, admin.persistedId)
+    val written = testApp.service.purgePipeline.holding {
+      val originals = Map(library.persistedId -> testApp.service.asset.getOriginals)
+      new BackupWriter(testApp, directory("backups"), () => onStep())
+        .write(BackupWriter.Options(BackupFormat.Archive), originals, (_, _) => ())
+    }
+
+    testApp.service.repository.getAll.map(_.persistedId) should not contain library.persistedId
+    (written.missingFiles, written.manifest.lackedOriginals) shouldBe (0, 0)
+    ofBoth(contentOf(written.backup)) shouldBe before
+    eventually(stored.keySet.map(_.takeWhile(_ != '/')) shouldBe Set(other.persistedId))
+  }
+
   test("A backup cut off by a stop or a crash is recorded as failed, and the schedule starts the one that is due") {
 
     /**

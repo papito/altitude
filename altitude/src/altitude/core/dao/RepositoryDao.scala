@@ -9,6 +9,8 @@ object RepositoryDao:
 trait RepositoryDao extends BaseDao[Repository]:
   def getAll: List[Repository]
 
+  def getStored(id: String): Repository
+
   def getDeleted: List[Repository]
 
   def setDeleted(id: String): Int

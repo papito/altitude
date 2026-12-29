@@ -36,7 +36,11 @@ import altitude.core.util.Query
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
-class RepositoryService(val app: Altitude) extends BaseService[Repository]:
+object RepositoryService:
+  val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(10)
+
+class RepositoryService(val app: Altitude, writeLimit: java.time.Duration = RepositoryService.WRITE_LIMIT)
+  extends BaseService[Repository]:
   protected val dao: RepositoryDao = app.DAO.repository
   private val grantDao: RepositoryGrantDao = app.DAO.repositoryGrant
 
@@ -173,7 +177,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
   def rename(name: String, actorId: String, clientIp: Option[String] = None): Unit =
     val valid = Repository.validName(name)
     val id = contextRepo.persistedId
-    txManager.withTransaction {
+    txManager.withTransactionWithin(writeLimit) {
       val actor = lockActingAdmin(actorId)
       val before = dao.getById(id).name
       if before != valid then
@@ -192,7 +196,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     val id = library.persistedId
     app.service.fileStores.refuseUnreachable(library)
 
-    txManager.withTransaction {
+    txManager.withTransactionWithin(writeLimit) {
       val actor = lockActingAdmin(actorId)
       val name = dao.getById(id).name
       if Repository.normalizedName(typedName) != name then

@@ -102,15 +102,15 @@ import altitude.core.util.Query
      * The first delete is refused, and the Library is still listed. After the second the bucket has nothing of the Library, its
      * marker included, and all that it had of the other.
      */
-    val admin = testContext.persistAdmin()
     val (library, other) = (addOnObjectStore(), addOnObjectStore())
     def listed: Boolean = testApp.service.repository.getAll.exists(_.persistedId == library.persistedId)
-    def delete(): Unit = testApp.service.repository.delete(library.name, admin.persistedId)
     for (kept <- List(other, library)) {
       switchContextRepo(kept)
       Await.result(startImport(photo()), 60.seconds).isLeft shouldBe true
     }
     val ofOther = allOf(other.persistedId)
+    val admin = testContext.persistAdmin()
+    def delete(): Unit = testApp.service.repository.delete(library.name, admin.persistedId)
 
     fileStores.whileOut {
       intercept[ObjectStoreException](testApp.service.fileStore.namesOf(BaseDao.genId, "files"))

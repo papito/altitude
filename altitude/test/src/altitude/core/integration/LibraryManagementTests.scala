@@ -5,6 +5,9 @@ import altitude.test.TestContext
 import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -16,6 +19,7 @@ import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.ForbiddenException
+import altitude.core.LibraryBusyException
 import altitude.core.NotFoundException
 import altitude.core.StorageException
 import altitude.core.ValidationException
@@ -27,6 +31,7 @@ import altitude.core.models.Person
 import altitude.core.models.Repository
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.LibraryRemovalService
+import altitude.core.service.RepositoryService
 import altitude.core.util.Util
 
 /** An Admin's rename and delete of a Library, with all that the server keeps of it */
@@ -307,5 +312,46 @@ import altitude.core.util.Util
       delete(library)
       eventually(isStored(library) shouldBe false)
     } finally allowed()
+  }
+
+  test("A rename or a delete that waits too long for another write is refused, and changes nothing") {
+
+    /**
+     * Setup:
+     *
+     * A Library with a stored photo. Another thread's transaction has stored an asset in it, and stays open while an Admin
+     * renames the Library and deletes it, each with half a second to wait.
+     *
+     * Assertions:
+     *
+     * Both are refused as busy. The Library keeps its name, is listed, and its files can still be read. No audit event records a
+     * rename or a delete. Once the other transaction has ended, the delete succeeds.
+     */
+    val library = testContext.repository
+    val photo = testContext.persistAsset(user = Some(admin))
+    val impatient = new RepositoryService(testApp, Duration.ofMillis(500))
+    val (holding, release) = (new CountDownLatch(1), new CountDownLatch(1))
+    val (holder, failure) = onAnotherThread(testApp.txManager.withTransaction {
+      inserted()
+      holding.countDown()
+      holdUntil(release)
+    })
+    holding.await(10, TimeUnit.SECONDS) shouldBe true
+    try {
+      intercept[LibraryBusyException](impatient.rename("Too late", admin.persistedId))
+      intercept[LibraryBusyException](impatient.delete(library.name, admin.persistedId))
+    } finally release.countDown()
+    joined(holder)
+    failure.get shouldBe None
+
+    libraries.getById(library.persistedId).name shouldBe library.name
+    libraries.getAll.map(_.persistedId) should contain(library.persistedId)
+    testApp.service.fileStore.namesOf(photo.persistedId, Const.DataStore.FILES) should not be empty
+    auditOf(library).map(_._1) should contain noneOf (AuditEventType.LibraryRenamed, AuditEventType.LibraryDeleted)
+
+    testContext.persistRepository()
+    switchContextRepo(library)
+    impatient.delete(library.name, admin.persistedId)
+    eventually(isStored(library) shouldBe false)
   }
 }

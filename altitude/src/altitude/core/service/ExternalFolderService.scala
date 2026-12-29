@@ -491,15 +491,15 @@ class ExternalFolderService(val app: Altitude):
 
   private def inUse(isAmong: Placed => Boolean): List[PathRules.InUse] =
     val (window, now) = (RecoveryWindow.of(app.settings.server), Util.utcNow.toLocalDateTime)
-    everywhere().filter(isAmong).map {
+    everywhere().filterNot(_.isLibraryDeleted).filter(isAmong).map {
       placed =>
         val words = if placed.isRemoved then overlapWordsOfDeleted(placed.restorableUntil(window, now)) else OVERLAP_WORDS
         PathRules.InUse.of(placed, words)
     }
 
   def remembered(externalFolder: Placed): Iterable[ExternalFile] =
-    RequestContext.repository.withValue(Some(app.service.repository.getById(externalFolder.repositoryId))) {
-      txManager.asReadOnly {
+    txManager.asReadOnly {
+      RequestContext.repository.withValue(Some(app.DAO.repository.getStored(externalFolder.repositoryId))) {
         fileDao.memoryOf(externalFolder.id).values
       }
     }

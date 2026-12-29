@@ -67,6 +67,8 @@ abstract class RepositoryDao(override val config: Config) extends BaseDao[Reposi
   override def getById(id: String): Repository =
     getOneByQuery(new Query().add(FieldConst.ID -> id).add(FieldConst.Repository.IS_DELETED -> false))
 
+  def getStored(id: String): Repository = super.getById(id)
+
   def getAll: List[Repository] = getWhereDeleted(false)
 
   def getDeleted: List[Repository] = getWhereDeleted(true)
