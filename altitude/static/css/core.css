@@ -2045,11 +2045,14 @@ h1 .scope-pill {
     display: none;
 }
 
-#modalContainer {
+:is(#modalContainer, #detailLeaveDialog) {
     --modal-content-width: 28rem;
     --modal-content-padding: var(--space-8);
     --modal-toolbar-height: 2.75rem;
     --scrim-color: hsl(from var(--shadow-color) h s l / 0.55);
+}
+
+#modalContainer {
     position: fixed;
     z-index: 4;
     display: grid;
@@ -2083,7 +2086,7 @@ h1 .scope-pill {
     border-bottom-right-radius: inherit;
 }
 
-:is(#modalContainer, #popoverDialog) {
+:is(#modalContainer, #popoverDialog, #detailLeaveDialog) {
     --action-color: var(--theme-accent);
 }
 
@@ -2095,7 +2098,7 @@ h1 .scope-pill {
     --action-color: var(--error-color);
 }
 
-:is(#modalContent, #popoverContent) > * > .actions {
+:is(#modalContent, #popoverContent, #detailLeaveDialog) > * > .actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-8);
@@ -2103,7 +2106,7 @@ h1 .scope-pill {
     background: hsl(from var(--action-color) h s l / 0.1);
 }
 
-:is(#modalContent, #popoverContent) > * > .actions > .action-button {
+:is(#modalContent, #popoverContent, #detailLeaveDialog) > * > .actions > .action-button {
     flex: 1 1 0;
     white-space: nowrap;
 }
@@ -2129,7 +2132,7 @@ h1 .scope-pill {
     box-shadow: var(--drop-shadow);
 }
 
-#modalContainer .modal-box {
+:is(#modalContainer .modal-box, #detailLeaveDialog) {
     background: var(--popover-background-color);
     backdrop-filter: var(--popover-backdrop-filter);
     border: var(--border-hairline) var(--popover-border-color);
@@ -2161,7 +2164,7 @@ h1 .scope-pill {
     cursor: pointer;
 }
 
-:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar) {
+:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar, #detailLeaveDialog .modal-toolbar) {
     padding-right: calc(var(--modal-content-padding) - var(--space-2));
     background: none;
     border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
@@ -2196,11 +2199,11 @@ h1 .scope-pill {
     font-weight: var(--font-weight-bold);
 }
 
-:is(#modalContainer, #popoverDialog) .modal-title {
+:is(#modalContainer, #popoverDialog, #detailLeaveDialog) .modal-title {
     font-size: var(--font-size-large);
 }
 
-#modalContainer .modal-title {
+:is(#modalContainer, #detailLeaveDialog) .modal-title {
     padding-left: var(--modal-content-padding);
 }
 
@@ -2250,7 +2253,7 @@ h1 .scope-pill {
     border-radius: 0;
 }
 
-#imageDetailModalContainer .modal-toolbar {
+#imageDetailModalContainer > .modal-box > .modal-toolbar {
     padding-right: var(--space-2);
 }
 
@@ -2263,7 +2266,7 @@ h1 .scope-pill {
     height: 100dvh;
 }
 
-#imageDetailModalContainer:fullscreen :is(.modal-toolbar, #detailKeys) {
+#imageDetailModalContainer:fullscreen :is(.modal-box > .modal-toolbar, #detailKeys) {
     display: none;
 }
 
