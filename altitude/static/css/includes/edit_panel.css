@@ -102,17 +102,11 @@
     padding: 0;
 }
 
-#editPanel .edit-section-head,
 #editPanel .edit-subhead {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-}
-
-#editPanel h3 {
-    margin: 0;
-    font-size: var(--font-size-medium);
 }
 
 #editPanel .edit-subhead {
@@ -127,6 +121,10 @@
     text-decoration: none;
     text-transform: none;
     letter-spacing: normal;
+}
+
+#editPanel .edit-section-reset {
+    justify-self: end;
 }
 
 #editPanel .edit-tools {
@@ -265,6 +263,6 @@
     grid-column: 1 / -1;
 }
 
-#imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel :is(.edit-subhead, .edit-section-head) {
+#imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-subhead {
     break-after: avoid;
 }
