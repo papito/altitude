@@ -19,8 +19,8 @@ page behind Asset detail.
    - Number of prints (Number): 3
 3. The Detail panel is opened and docked on the left. The photo is then opened again, so that the panel shows those changes.
 4. The pointer rests for 0.8 seconds on the middle of the photo.
-5. It moves for 0.9 seconds into the Number of prints input, 30 pixels from its left edge, and clicks it. The figure shows that
-   for 0.6 seconds.
+5. It moves for 0.9 seconds to the value of Number of prints, 15 pixels from its left edge, and clicks it. The value turns into
+   its input, and the figure shows that for 0.6 seconds.
 6. Typing 4 replaces the 3, and the Field's Save button appears. The figure shows that for 1 second.
 7. The pointer moves for 0.6 seconds to the middle of the Save button, and clicks it.
 8. The figure shows the saved value for 3 seconds, with Asset detail still open.
@@ -30,5 +30,5 @@ page behind Asset detail.
 - As the figure starts, the Detail panel is open on the left of the photo, the People section shows Lydia, and the Fields
   section holds the three values above.
 - After the typing, the input holds 4 and the Save button shows.
-- After the click on Save, the input holds 4, the Save button is gone and Asset detail is still open.
+- After the click on Save, the row shows 4, the input and the Save button are gone and Asset detail is still open.
 - After the figure ends, the photo, opened again, still has 4 prints.

@@ -66,10 +66,6 @@ class AssetEditService(val app: Altitude):
         stateOf(current, Some(edit), upright = upright)
     }
 
-  def previewSize(asset: Asset): (Int, Int) =
-    val edit = if asset.editRev > 0 then txManager.asReadOnly(dao.get(asset.persistedId)) else None
-    edit.fold(asset.uprightSize)(edit => (edit.width, edit.height))
-
   def save(assetId: String, base: Int, recipe: EditRecipe, account: User): EditState =
     saveNormalized(assetId, base, EditRecipe.parse(recipe.toJson), account)
 

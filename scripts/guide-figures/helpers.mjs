@@ -343,6 +343,10 @@ export function detailField(page, name) {
     )
 }
 
+export function fieldValue(page, name) {
+    return detailField(page, name).locator("[data-app-custom-field-edit]")
+}
+
 export function fieldInput(page, name) {
     return detailField(page, name).locator("input")
 }
@@ -639,15 +643,7 @@ export async function dropLocation(page) {
 }
 
 export function noticesGone(page) {
-    return Promise.all(
-        ["[data-app-custom-field-saved]", "#snackbar .snackbar"].map((notice) =>
-            page.locator(notice).first().waitFor({ state: "hidden" }),
-        ),
-    )
-}
-
-export function savedNoticeShown(page, name) {
-    return detailField(page, name)
-        .locator("[data-app-custom-field-saved]")
-        .waitFor()
+    return page.locator("#snackbar .snackbar").first().waitFor({
+        state: "hidden",
+    })
 }

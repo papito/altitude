@@ -1612,13 +1612,16 @@ video"
 
 **People:** "No one in this image" or "No one in this video" where nobody was found.
 
-**Details:** "No date" under Date Taken where the asset has none. Under Stack "{n} of {total}", the place of the asset, and
-on a hidden asset the thumbnail "Stack primary" with the primary's file name, and the tooltip "Show the primary".
+**Stack** and **Curation set**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each
+member with its file name as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove
+from stack · Unstack, and of a Curation set Open in Curation. **A switch**, under a Stack: "Previous/Next steps through
+every asset in a stack".
 
-**The stacks button**, for an asset in a Stack: "Expand stacks", over "Previous/Next shows only the primary of each stack",
-or "Collapse stacks", over "Previous/Next steps through every asset in a stack".
+**Fields:** "Add" where the asset has no value.
 
-**Snackbars:** "Could not load the asset's details". Of the Stack row's actions: "Made the primary of the stack" · "Removed from
+**Details:** "No date" where the asset has none. "All details" opens the other rows.
+
+**Snackbars:** "Could not load the asset's details". Of the Stack's actions: "Made the primary of the stack" · "Removed from
 the stack" · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack." comes too.
 
 ### Face corrections
@@ -1678,8 +1681,6 @@ Where the face was its person's last, "{name} had no other faces and was removed
 are chosen or there are none.
 
 **Status**, for screen readers alone: "Saved “{field}”"
-
-**Under a Text field**, for 2 seconds after its text is saved: "Saved"
 
 **Snackbar:** "Could not save “{field}”: {error}", or "Could not save “{text}” in “{field}”: {error}" where another text has
 been typed by then or the asset is no longer on show. A long text is cut to 60 characters and "…". A refusal above comes this

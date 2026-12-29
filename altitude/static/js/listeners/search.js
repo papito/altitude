@@ -23,8 +23,8 @@ export function registerSearchListeners(app) {
         }
     })
 
-    document.body.addEventListener(Const.events.showStackPrimary, () => {
-        app.searchDetailCoordinator.showStackPrimary()
+    document.body.addEventListener(Const.events.showDetailMember, (event) => {
+        app.searchDetailCoordinator.showMember(event.detail.assetId)
     })
 
     document.body.addEventListener(Const.events.toggleFullscreen, () => {

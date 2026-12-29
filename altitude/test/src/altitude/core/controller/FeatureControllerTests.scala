@@ -39,7 +39,7 @@ import altitude.core.util.TriageSubset
         shown = Seq(
           """id="foldersTab"""",
           "batchMoveToFolderRequested",
-          "<dt>Folder</dt>",
+          """<dt title="Folder">""",
           "Trips",
           """name="folderId"""",
           "folderPathSwitch",
@@ -54,7 +54,7 @@ import altitude.core.util.TriageSubset
       Traces(
         searches = Seq(Api.Field.Search.ALBUM_ID -> randomId),
         batchOps = Seq(BatchOp.AddToAlbum, BatchOp.RemoveFromAlbum),
-        shown = Seq("""id="albumsTab"""", "batchAddToAlbumRequested", "batchAssetsRemovedFromAlbum", "<dt>Albums</dt>"),
+        shown = Seq("""id="albumsTab"""", "batchAddToAlbumRequested", "batchAssetsRemovedFromAlbum", """<dt title="Albums">"""),
         // Cask routes a path with an empty segment as one without
         otherRoutes = Seq("get" -> "/htmx//album/r/:repoId/tab")
       )
@@ -66,7 +66,7 @@ import altitude.core.util.TriageSubset
           """id="locationsTab"""",
           "batchSetLocationRequested",
           "batchAssetsRemovedFromLocation",
-          "<dt>Location</dt>",
+          """<dt title="Location">""",
           "Harbor",
           """data-app-search-group-by="location"""",
           """data-results-group-by="location"""",

@@ -496,7 +496,7 @@ import altitude.core.util.ImageMeasurement
      * The People section lists Alice, Mia (marked Hidden) and the nameless Person, not the bad match, each row with its
      * corrections, its Person's asset count and whether it is named. The Details show the file data, Date Taken and its source,
      * the folder, album and Location links (opening their search in a new tab) and the camera rows. A sorted, measured asset has
-     * no Curation row.
+     * no Curation set.
      *
      * Edge cases:
      *
@@ -572,7 +572,7 @@ import altitude.core.util.ImageMeasurement
         html should include("Canon EOS R5")
         html should include("f/2.8")
         html should include(s"<dd>${image.assetType.mime}</dd>")
-        html should include("<dd>PNG</dd>")
+        html should include(" · PNG</span>")
         (html should not).include("data-app-curate-sequence")
     }
   }
@@ -942,13 +942,13 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * A frame's panel has a Curation row under the File row, linking to Curation on that Sequence in the Triage view with the
-     * frame count. There is no Sequence row and, in triage, no Folder row.
+     * A frame's panel tells its place among the frames, shows each of them, and links to Curation on that Sequence in the Triage
+     * view. In triage it has no folder path.
      *
      * Edge cases:
      *
-     * A trashed frame is not counted and its own panel has no Curation row, since Curation would not show it. With one frame left
-     * there is nothing to curate and no row.
+     * A trashed frame is not counted and its own panel has no Curation set, since Curation would not show it. With one frame left
+     * there is nothing to curate and no set.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -961,26 +961,26 @@ import altitude.core.util.ImageMeasurement
         val third = testContext.persistAsset(isTriaged = true)
         val sequenceId = java.util.UUID.randomUUID.toString
         testContext.setAssetSequence(List(first, second, third), sequenceId)
-        val curationRow = "<dt>Curation</dt>"
+        val link = "data-app-curate-sequence"
+        def framesIn(html: String) = "data-app-detail-member=\"([^\"]+)\"".r.findAllMatchIn(html).map(_.group(1)).toSet
 
         val html = detailPanel(host, repoId, first.persistedId).text()
 
-        html should include(curationRow)
-        html should include(
-          s"""<a href="/r/$repoId?view=triage&amp;curate=$sequenceId" target="_blank" data-app-curate-sequence="$sequenceId">View set of 3</a>""")
-        (html.indexOf("<dt>File</dt>") < html.indexOf(curationRow)) shouldBe true
-        (html.indexOf(curationRow) < html.indexOf("<dt>Date Taken</dt>")) shouldBe true
-        (html should not).include("<dt>Sequence</dt>")
-        (html should not).include("<dt>Folder</dt>")
+        html should include(s"""href="/r/$repoId?view=triage&amp;curate=$sequenceId" target="_blank" $link="$sequenceId"""")
+        (html should include).regex("[1-3] of 3")
+        framesIn(html) shouldBe Set(first, second, third).map(_.persistedId)
+        (html should not).include("""class="crumbs"""")
 
         testApp.service.library.recycleAssets(Set(third.persistedId))
 
-        detailPanel(host, repoId, first.persistedId).text() should include(">View set of 2</a>")
-        (detailPanel(host, repoId, third.persistedId).text() should not).include(curationRow)
+        val left = detailPanel(host, repoId, first.persistedId).text()
+        (left should include).regex("[1-2] of 2")
+        framesIn(left) shouldBe Set(first, second).map(_.persistedId)
+        (detailPanel(host, repoId, third.persistedId).text() should not).include(link)
 
         testApp.service.library.recycleAssets(Set(second.persistedId))
 
-        (detailPanel(host, repoId, first.persistedId).text() should not).include(curationRow)
+        (detailPanel(host, repoId, first.persistedId).text() should not).include(link)
     }
   }
 

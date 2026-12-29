@@ -16,6 +16,8 @@ import altitude.core.models.CurationFrame
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.Feature
+import altitude.core.models.Members
+import altitude.core.models.Permission
 import altitude.core.models.QueuedSequence
 import altitude.core.models.RecycleResult
 import altitude.core.models.Restoration
@@ -40,14 +42,25 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       dao.countSequencesToCurate(AssetRules.curatedOwner)
     }
 
-  def setSizeOf(asset: Asset): Option[Int] =
+  def framesOf(asset: Asset): Option[Members] =
     txManager.asReadOnly {
       val owner = AssetRules.curatedOwner
       asset.sequenceId
+        .filter(_ => RequestContext.holds(Permission.CurateOwn, Permission.CurateAll))
         .filterNot(_ => asset.isRecycled || owner.exists(_ != asset.ownerUserId))
-        .map(dao.countSequenceFrames(_, owner))
-        .filter(_ >= C.Curation.MIN_FRAMES)
+        .map {
+          sequenceId =>
+            val (frames, heldBack) = sequenceWindow(sequenceId, owner)
+            Members(frames, frames.size + heldBack)
+        }
+        .filter(_.total >= C.Curation.MIN_FRAMES)
     }
+
+  private def sequenceWindow(sequenceId: String, owner: Option[String]): (List[Asset], Int) =
+    val window = dao.getSequenceFrames(sequenceId, C.Curation.MAX_SEQUENCE_FRAMES, owner)
+    val heldBack =
+      if window.size < C.Curation.MAX_SEQUENCE_FRAMES then 0 else dao.countSequenceFrames(sequenceId, owner) - window.size
+    (window, heldBack)
 
   def curatableFrameCounts(sequenceIds: Set[String]): Option[Map[String, Int]] =
     AssetRules.curatedOwner.map {
@@ -59,10 +72,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   def sequenceSet(sequenceId: String): Option[CurationSet] =
     txManager.asReadOnly {
-      val owner = AssetRules.curatedOwner
-      val window = dao.getSequenceFrames(sequenceId, C.Curation.MAX_SEQUENCE_FRAMES, owner)
-      val heldBack =
-        if window.size < C.Curation.MAX_SEQUENCE_FRAMES then 0 else dao.countSequenceFrames(sequenceId, owner) - window.size
+      val (window, heldBack) = sequenceWindow(sequenceId, AssetRules.curatedOwner)
       assess(window).map(_.copy(heldBack = heldBack))
     }
 

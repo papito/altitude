@@ -10,6 +10,7 @@ import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.Feature
+import altitude.core.models.Members
 import altitude.core.models.Stack
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.StackRule
@@ -109,6 +110,14 @@ class StackService(val app: Altitude):
   def stackOf(asset: Asset): Option[Stack] =
     txManager.asReadOnly {
       Option.unless(asset.isRecycled)(Stack(dao.getStack(asset.stackPrimaryId.getOrElse(asset.persistedId)))).filter(_.size > 1)
+    }
+
+  def membersOf(asset: Asset): Option[Members] =
+    txManager.asReadOnly {
+      Option
+        .unless(asset.isRecycled)(dao.getStackMembers(asset.stackPrimaryId.getOrElse(asset.persistedId)))
+        .filter(_.size > 1)
+        .map(members => Members(members, members.size))
     }
 
   def sizesOf(assetIds: Set[String]): Map[String, Int] =

@@ -10,6 +10,7 @@ import {
     expect,
     fieldInput,
     fieldSaveButton,
+    fieldValue,
     imagesLoaded,
     middleOf,
     namePerson,
@@ -20,7 +21,7 @@ import {
     toggleDetailPanel,
 } from "../helpers.mjs"
 
-export const proseHash = "cb567d4146eb"
+export const proseHash = "52d1c1081107"
 
 export const viewport = { width: 960, height: 720 }
 
@@ -83,9 +84,10 @@ export async function play(stage) {
     await stage.capture()
     stage.wait(800)
 
-    const input = await fieldInput(page, PRINTS).boundingBox()
-    await stage.moveTo({ x: input.x + 30, y: middleOf(input).y }, { ms: 900 })
+    const value = await fieldValue(page, PRINTS).boundingBox()
+    await stage.moveTo({ x: value.x + 15, y: middleOf(value).y }, { ms: 900 })
     await click(stage)
+    await fieldInput(page, PRINTS).waitFor()
     await stage.capture()
     stage.wait(600)
 
@@ -101,11 +103,11 @@ export async function play(stage) {
 
     await stage.moveTo(middleOf(await save.boundingBox()), { ms: 600 })
     await click(stage)
-    await save.waitFor({ state: "hidden" })
+    await fieldValue(page, PRINTS).waitFor()
     expect(
-        (await fieldInput(page, PRINTS).inputValue()) === "4" &&
+        (await fieldValue(page, PRINTS).innerText()) === "4" &&
             Boolean((await detailLayout(page)).panel),
-        "the input does not hold 4, or Asset detail has closed",
+        "the row does not show 4, or Asset detail has closed",
     )
     await stage.capture()
     stage.wait(3000)
