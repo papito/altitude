@@ -101,6 +101,29 @@ class LibraryActionController extends BaseController:
       }
     }
 
+  @requireLogin()
+  @requireAdmin()
+  @cask.get(Urls.Library.deleteDialog.path)
+  def showDeleteDialog(repoId: String)(using request: Request): Response[String] =
+    htmlResponse(htmx.html.delete_library_dialog(RequestContext.getRepository, App.altitude.service.stats.getStats))
+
+  @requireLogin()
+  @requireAdmin()
+  @cask.post(Urls.Library.delete.path)
+  def htmxDeleteLibrary(repoId: String)(using request: Request): Response[String] =
+    answering {
+      val typed = fieldText(unscrubbedJson.get, Api.Field.Library.NAME)
+      val service = App.altitude.service
+
+      submitting(
+        errors => htmx.html.delete_library_dialog(RequestContext.getRepository, service.stats.getStats, errors, typed),
+        fieldOf = Map(FieldConst.Repository.NAME -> Api.Field.Library.NAME)
+      ) {
+        service.repository.delete(typed, RequestContext.getAccount.persistedId, BaseController.clientIpOf(request))
+        librariesPage
+      }
+    }
+
   // Not the Library of the request, which is the one that the dialog changes
   private def librariesPage: Response[String] =
     val shown = App.altitude.service.repository.landingRepositoryOf(RequestContext.getAccount).get

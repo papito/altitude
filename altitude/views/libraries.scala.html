@@ -49,6 +49,14 @@
                         hx-get="@Urls.Library.renameDialog(library.persistedId)"
                         hx-target="#modalContent"
                         hx-swap="innerHTML">Rename…</button>
+                <button type="button"
+                        id="deleteLibraryBtn-@library.persistedId"
+                        class="action-button small error"
+                        aria-label="Delete @library.name"
+                        @if(rows.size == 1) {disabled title="@Const.Msg.Err.LAST_LIBRARY"}
+                        hx-get="@Urls.Library.deleteDialog(library.persistedId)"
+                        hx-target="#modalContent"
+                        hx-swap="innerHTML">Delete…</button>
               </div>
             </td>
           </tr>

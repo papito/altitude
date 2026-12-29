@@ -11,6 +11,7 @@ enum AuditEventType(val dbValue: String):
   case AccountReactivated extends AuditEventType("account_reactivated")
   case AccountDeleted extends AuditEventType("account_deleted")
   case LibraryRenamed extends AuditEventType("library_renamed")
+  case LibraryDeleted extends AuditEventType("library_deleted")
   case PasswordSet extends AuditEventType("password_set")
   case PasswordChangeFailed extends AuditEventType("password_change_failed")
   case LoginSucceeded extends AuditEventType("login_succeeded")

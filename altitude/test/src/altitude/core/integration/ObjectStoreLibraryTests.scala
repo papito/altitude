@@ -89,6 +89,43 @@ import altitude.core.util.Query
     refused.errors.keySet shouldBe Set(Api.Field.STORAGE)
   }
 
+  test("A deleted Library leaves nothing on its Object store, and one that is out keeps its Library") {
+
+    /**
+     * Setup:
+     *
+     * A photo with a Face imported into a Library on an Object store, beside another Library there with a photo. An Admin deletes
+     * the first while the Object store is out, and again once it is back.
+     *
+     * Assertions:
+     *
+     * The first delete is refused, and the Library is still listed. After the second the bucket has nothing of the Library, its
+     * marker included, and all that it had of the other.
+     */
+    val admin = testContext.persistAdmin()
+    val (library, other) = (addOnObjectStore(), addOnObjectStore())
+    def listed: Boolean = testApp.service.repository.getAll.exists(_.persistedId == library.persistedId)
+    def delete(): Unit = testApp.service.repository.delete(library.name, admin.persistedId)
+    for (kept <- List(other, library)) {
+      switchContextRepo(kept)
+      Await.result(startImport(photo()), 60.seconds).isLeft shouldBe true
+    }
+    val ofOther = allOf(other.persistedId)
+
+    fileStores.whileOut {
+      intercept[ObjectStoreException](testApp.service.fileStore.namesOf(BaseDao.genId, "files"))
+      soon(isUnreachable(library) shouldBe true)
+      intercept[ObjectStoreException](delete())
+    }
+    listed shouldBe true
+
+    fileStores.comeBack(library)
+    delete()
+    listed shouldBe false
+    soon(allOf(library.persistedId) shouldBe empty)
+    allOf(other.persistedId) shouldBe ofOther
+  }
+
   test("The files of an imported, edited and purged asset are on the Object store alone, and then gone") {
 
     /**

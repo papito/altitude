@@ -9,4 +9,8 @@ object RepositoryDao:
 trait RepositoryDao extends BaseDao[Repository]:
   def getAll: List[Repository]
 
+  def getDeleted: List[Repository]
+
+  def setDeleted(id: String): Int
+
   def getGrantedTo(accountId: String): List[Repository]

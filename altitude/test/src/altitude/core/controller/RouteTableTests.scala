@@ -1152,6 +1152,8 @@ import altitude.core.util.Sha256
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
     none(GET, "/htmx/library/r/:repoId/dialogs/rename").forAdmins,
     none(POST, "/htmx/library/r/:repoId/rename").forAdmins,
+    none(GET, "/htmx/library/r/:repoId/dialogs/delete").forAdmins,
+    none(POST, "/htmx/library/r/:repoId/delete").forAdmins,
     none(GET, "/htmx/library/r/:repoId/unreachable-reason").forAdmins,
     none(GET, "/htmx/library/r/:repoId/dialogs/take-over-files").forAdmins,
     none(POST, "/htmx/library/r/:repoId/take-over-files").forAdmins,

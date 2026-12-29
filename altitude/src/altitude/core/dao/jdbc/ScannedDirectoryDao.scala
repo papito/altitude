@@ -30,10 +30,11 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
              $removedAtSql AS $REMOVED_AT, $isPurgedSql AS $IS_PURGED
         FROM $tableName d
         JOIN repository r ON r.${FieldConst.ID} = d.${FieldConst.REPO_ID}
+       WHERE r.${FieldConst.Repository.IS_DELETED} = ?
        ORDER BY d.${C.PATH}, d.${FieldConst.ID}
     """
 
-    manyBySqlQuery(sql).map {
+    manyBySqlQuery(sql, List(nativeBool(false))).map {
       rec =>
         def text(field: String): String = rec(field).toString
         Placed(

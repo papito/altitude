@@ -9,6 +9,7 @@ import scala.util.Try
 import altitude.core.FieldConst
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.models.Repository
+import altitude.core.util.Query
 
 abstract class RepositoryDao(override val config: Config) extends BaseDao[Repository] with altitude.core.dao.RepositoryDao:
 
@@ -63,10 +64,24 @@ abstract class RepositoryDao(override val config: Config) extends BaseDao[Reposi
     addRecord(sql, sqlVals)
     repo.copy(id = Some(id))
 
-  def getAll: List[Repository] =
-    val sql = s"SELECT ${columnsForSelect.mkString(", ")} FROM repository"
-    val recs = manyBySqlQuery(sql)
-    recs.map(makeModel)
+  override def getById(id: String): Repository =
+    getOneByQuery(new Query().add(FieldConst.ID -> id).add(FieldConst.Repository.IS_DELETED -> false))
+
+  def getAll: List[Repository] = getWhereDeleted(false)
+
+  def getDeleted: List[Repository] = getWhereDeleted(true)
+
+  private def getWhereDeleted(isDeleted: Boolean): List[Repository] =
+    val sql = s"SELECT ${columnsForSelect.mkString(", ")} FROM repository WHERE ${FieldConst.Repository.IS_DELETED} = ?"
+    manyBySqlQuery(sql, List(nativeBool(isDeleted))).map(makeModel)
+
+  def setDeleted(id: String): Int =
+    val sql = s"""
+        UPDATE repository
+           SET ${FieldConst.Repository.IS_DELETED} = ?, ${FieldConst.Repository.NAME_KEY} = ${FieldConst.ID}
+         WHERE ${FieldConst.ID} = ?
+    """
+    updateByBySql(sql, List(nativeBool(true), id))
 
   def getGrantedTo(accountId: String): List[Repository] =
     val sql = s"""
@@ -75,5 +90,6 @@ abstract class RepositoryDao(override val config: Config) extends BaseDao[Reposi
          WHERE ${FieldConst.ID} IN (SELECT ${FieldConst.REPO_ID}
                                       FROM repository_grant
                                      WHERE ${FieldConst.RepositoryGrant.ACCOUNT_ID} = ?)
+           AND ${FieldConst.Repository.IS_DELETED} = ?
     """
-    manyBySqlQuery(sql, List(accountId)).map(makeModel)
+    manyBySqlQuery(sql, List(accountId, nativeBool(false))).map(makeModel)

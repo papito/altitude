@@ -30,6 +30,9 @@ has one writer, so the lock helpers do nothing there.
 9. `location` rows that enter Browse: the Locations, then the Categories. They can come last, as their `FOR NO KEY UPDATE`
    passes the share locks of step 6. A return to Triage locks `FOR UPDATE`, so take it before the memberships.
 
+A rename or a delete of a Library writes its `repository` row last. As that changes `name_key`, it waits for every
+transaction that has stored a row of the Library, so whoever holds that row must take no other lock.
+
 Folder rows have no place: whoever writes one holds `lockTree`. Folder names are taken only under `lockTree`, so in any
 order, also after assets.
 

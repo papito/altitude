@@ -179,7 +179,8 @@ CREATE TABLE repository (
   description TEXT,
   root_folder_id CHAR(36) COLLATE "C" NOT NULL,
   file_store_type VARCHAR NOT NULL,
-  file_store_config jsonb NOT NULL
+  file_store_config jsonb NOT NULL,
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE
 ) INHERITS (_core);
 
 CREATE TRIGGER repository_updated_at BEFORE UPDATE ON repository FOR EACH ROW EXECUTE FUNCTION set_updated_at();

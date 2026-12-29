@@ -732,7 +732,7 @@ From Reset all on User Preferences. **Title:** Reset all shortcuts? **Buttons:**
 
 ### New library
 
-From "New library…", the last entry of the nav's Library menu. **Buttons:** Cancel · Create.
+From "New library…" in the nav's Library menu. **Buttons:** Cancel · Create.
 
 **Fields:**
 
@@ -749,6 +749,28 @@ From "New library…", the last entry of the nav's Library menu. **Buttons:** Ca
 - Storage: **Storage errors**
 
 **Snackbar, where the dialog was closed before the Library was created:** "Library created", with Open.
+
+### Rename library
+
+An Admin, from a Library's Rename on System Libraries. **Buttons:** Cancel · Rename. Its one field and that field's errors
+are the Library name of **New library**.
+
+**Snackbar, where the dialog was closed before the Library was renamed:** "Library renamed", with Open.
+
+### Delete library
+
+An Admin, from a Library's Delete on System Libraries. **Buttons:** Cancel · Delete.
+
+> Permanently delete **{name}** with its **{assets}** ({size}), albums and settings?
+>
+> You can’t undo this. Altitude deletes the photos and videos that it stores for this Library.
+>
+> Files in its External folders and Watch folders, and existing Backups, are not changed.
+
+**Field:** Type the Library’s name to confirm. **Error:** Type the Library’s name exactly as shown
+
+**Snackbar:** "The last Library can’t be deleted", also the tooltip of the only Library's Delete, which is disabled. Where the
+dialog was closed before the Library was deleted: "Library deleted", with Open.
 
 ### Add Watch folder
 

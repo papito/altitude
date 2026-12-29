@@ -83,6 +83,10 @@ abstract class WatchFolderDao(override val config: Config)
 
   override def lockPaths(): Unit = advisoryLock(tableName)
 
+  override def freePaths(): Int =
+    val sql = s"UPDATE $tableName SET ${F.PATH} = ${FieldConst.ID} WHERE ${FieldConst.REPO_ID} = ?"
+    updateByBySql(sql, List(repositoryId))
+
   override def all(): List[WatchFolder] =
     val sql = s"SELECT * FROM $tableName WHERE ${FieldConst.REPO_ID} = ? ORDER BY ${F.NAME_SORT}, ${FieldConst.ID}"
     manyBySqlQuery(sql, List(repositoryId)).map(makeModel)

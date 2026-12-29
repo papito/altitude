@@ -133,6 +133,7 @@ object App extends ServerApp:
     instance.service.fileStores.start()
 
     instance.service.backup.startup()
+    instance.service.libraryRemoval.resume()
     instance.service.imports.startup()
     instance.service.purge.pruneDanglingAssets()
     instance.service.externalFolder.pruneHistory()

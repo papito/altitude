@@ -55,6 +55,7 @@ import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.service.IntakeService
 import altitude.core.service.LibraryCache
+import altitude.core.service.LibraryRemovalService
 import altitude.core.service.LibrarySearchService
 import altitude.core.service.LibraryService
 import altitude.core.service.LiveAssets
@@ -327,6 +328,8 @@ class Altitude(
       externalFolder,
       faceScan,
       triage)
+    val libraryRemoval: LibraryRemovalService =
+      LibraryRemovalService(txManager, DAO.repository, DAO.asset, DAO.watchFolder, fileStores, purgePipeline, actorSystem)
     val sqlDebug: SqlDebugService = SqlDebugService(txManager, DAO.sqlDebug, sqlExplainer)
     val preview: PreviewService =
       PreviewService(txManager, DAO.asset, asset, editRender, progress, repository, fileStores, renderPool)
@@ -394,6 +397,7 @@ class Altitude(
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
     service.fileStores.stopChecks()
     service.backup.stop()
+    service.libraryRemoval.shutdown()
     service.externalFolder.stop()
     service.watchFolder.stop()
     val others = List(() => service.refreshPipeline.shutdown(), () => service.faceScan.shutdown())

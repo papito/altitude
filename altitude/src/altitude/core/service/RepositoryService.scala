@@ -32,6 +32,7 @@ import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.NameKey
+import altitude.core.util.Query
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
@@ -184,6 +185,35 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
           detail = ujson.Obj("library" -> id, "from" -> before, "to" -> valid),
           clientIp = clientIp)
         txManager.afterCommit(app.repositoriesById.clear())
+    }
+
+  def delete(typedName: String, actorId: String, clientIp: Option[String] = None): Unit =
+    val library = contextRepo
+    val id = library.persistedId
+    app.service.fileStores.refuseUnreachable(library)
+
+    txManager.withTransaction {
+      val actor = lockActingAdmin(actorId)
+      val name = dao.getById(id).name
+      if Repository.normalizedName(typedName) != name then
+        throw Validators.refusal(FieldConst.Repository.NAME, C.Msg.Err.LIBRARY_NAME_MISMATCH)
+      if dao.getAll.size == 1 then throw IllegalOperationException(C.Msg.Err.LAST_LIBRARY)
+
+      dao.setDeleted(id): Unit
+      val granted = grantDao.query(new Query().add(FieldConst.REPO_ID -> id)).records.map(_.accountId)
+      app.service.audit.record(
+        AuditEventType.LibraryDeleted,
+        actor = Some(actor),
+        detail = ujson.Obj("library" -> id, "name" -> name),
+        clientIp = clientIp)
+
+      txManager.afterCommit {
+        app.repositoriesById.clear()
+        app.service.fileStores.refuse(library)
+        app.settings.forgetOverrides(id)
+        granted.foreach(app.service.accountChanges.tell(_, AccountChanges.Change.Changed))
+        app.service.libraryRemoval.begin(library)
+      }
     }
 
   private def lockActingAdmin(actorId: String): User =
