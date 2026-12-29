@@ -386,6 +386,7 @@ import altitude.core.util.Sha256
     none(GET, "/settings/defaults/r/:repoId").forAdmins,
     none(GET, "/settings/features/r/:repoId").forAdmins,
     none(GET, "/settings/library/r/:repoId").forAdmins,
+    none(GET, "/settings/libraries/r/:repoId").forAdmins,
     none(GET, "/settings/backup/r/:repoId").forAdmins,
     none(GET, "/settings/statistics/r/:repoId").forMembers,
     none(GET, "/settings/preferences/r/:repoId"),

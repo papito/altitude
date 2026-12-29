@@ -1,0 +1,53 @@
+@import altitude.core.Const
+@import altitude.core.models.Repository
+@import altitude.core.models.Stats
+@import altitude.core.models.Tally
+@import altitude.core.util.Util
+
+@(stats: Stats, rows: List[(Repository, Tally)])
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some("System Libraries"))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body class="libraries">
+    <nav>
+      @includes.html.nav(stats = stats, current = Const.NavEntry.LIBRARIES)
+    </nav>
+
+    <main>
+      <h1>@includes.html.scope_pill("System") Libraries</h1>
+
+      <table id="libraries">
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col" class="number">Assets</th>
+            <th scope="col" class="number">Size</th>
+          </tr>
+        </thead>
+        <tbody>
+        @for((library, tally) <- rows) {
+          <tr>
+            <th scope="row"><bdi>@library.name</bdi></th>
+            <td class="number">@Util.count(tally.assets)</td>
+            <td class="number">@Util.humanReadableByteCount(tally.bytes)</td>
+          </tr>
+        }
+        </tbody>
+      </table>
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/libraries-page.js"></script>
+  </body>
+</html>

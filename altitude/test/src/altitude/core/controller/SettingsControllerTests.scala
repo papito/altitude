@@ -1,7 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.{ TestContext, TestObjectStore }
-import altitude.test.Markup.{ divIn, errorsIn, hiddenFieldsOf, plain }
+import altitude.test.Markup.{ divIn, errorsIn, hiddenFieldsOf, plain, valuesOf }
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, contain, empty, include, not, should, shouldBe }
 
@@ -85,8 +85,8 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The page answers 200 with the form, a Setting's label and its name as a field. The nav's Settings menu links to every
-     * settings page, the server's Defaults first, then the Library's pages, the Backups and the account's own Preferences, and
-     * marks Defaults as the page shown.
+     * settings page, the account's own Preferences first, then the Library's pages, then the server's, and marks Defaults as the
+     * page shown.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -101,13 +101,14 @@ import altitude.core.models.Storage
         (response.text() should include).regex(menuLink(s"/settings/defaults/r/$repoId", checked = true))
         val menu = divIn(response.text(), """<div id="settingsMenuHost"""")
         """href="([^"]+)"""".r.findAllMatchIn(menu).map(_.group(1)).toList shouldBe List(
-          s"/settings/defaults/r/$repoId",
+          s"/settings/preferences/r/$repoId",
           s"/custom-fields/r/$repoId",
           s"/settings/features/r/$repoId",
           s"/settings/library/r/$repoId",
           s"/settings/statistics/r/$repoId",
-          s"/settings/backup/r/$repoId",
-          s"/settings/preferences/r/$repoId"
+          s"/settings/defaults/r/$repoId",
+          s"/settings/libraries/r/$repoId",
+          s"/settings/backup/r/$repoId"
         )
     }
   }
@@ -155,6 +156,45 @@ import altitude.core.models.Storage
           (mainPage.text() should not).include(s"""href="/settings/features/r/$repoId"""")
           (mainPage.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = false))
       }
+    }
+  }
+
+  test("An Admin sees every Library with its asset count and size, and only an Admin gets the Library menu's link there") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with 1,234 bytes of sorted PNG and a triaged asset of 100 bytes, and a second, empty
+     * Library. Then a User with every Permission in a Library of its own.
+     *
+     * Assertions:
+     *
+     * The page has a row for each Library, with both assets and their size in the first one's. The Admin's Library menu links to
+     * the page, the User's does not, and the page answers the User 403.
+     */
+    def linksOf(html: String): List[String] = valuesOf(divIn(html, """<div id="libraryMenuHost""""), "href")
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    testContext.insertAsset(testContext.makeAsset().copy(sizeBytes = 1234))
+    testContext.insertAsset(testContext.makeAsset(isTriaged = true).copy(sizeBytes = 100))
+    val names = testContext.repository.name :: addLibrary("Empty <one>", testContext.user).name :: Nil
+
+    withServer(App) {
+      host =>
+        val pagePath = s"/settings/libraries/r/$repoId"
+        val page = requests.get(s"$host$pagePath", cookies = testContext.cookies).text()
+        val rows = """(?s)<tr>.*?</tr>""".r.findAllIn(page.substring(page.indexOf("<tbody>"))).map(plain).toList
+        rows.map(row => names.find(row.startsWith).map(name => row.stripPrefix(name).trim)).toSet shouldBe
+          Set(Some("2 1.3 KB"), Some("0 0 B"))
+        linksOf(page) should contain(pagePath)
+    }
+
+    testContext = new TestContext(testApp)
+    val ownId = loginAs(AccountType.User, Permissions.all)
+    withServer(App) {
+      host =>
+        val pagePath = s"/settings/libraries/r/$ownId"
+        linksOf(requests.get(s"$host/r/$ownId", cookies = testContext.cookies).text()) should not contain pagePath
+        requests.get(s"$host$pagePath", cookies = testContext.cookies, check = false).statusCode shouldBe 403
     }
   }
 

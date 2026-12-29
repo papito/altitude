@@ -44,6 +44,7 @@ object Urls:
     val defaults: InLibrary = InLibrary("/settings/defaults/r/:repoId")
     val libraryFeatures: InLibrary = InLibrary("/settings/features/r/:repoId")
     val libraryOverrides: InLibrary = InLibrary("/settings/library/r/:repoId")
+    val libraries: InLibrary = InLibrary("/settings/libraries/r/:repoId")
     val backup: InLibrary = InLibrary("/settings/backup/r/:repoId")
     val statistics: InLibrary = InLibrary("/settings/statistics/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")

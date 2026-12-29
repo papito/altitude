@@ -110,6 +110,19 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
         )
     })
 
+  override def tallyByLibrary(): Map[String, Tally] =
+    val sql = s"""
+      SELECT ${FieldConst.REPO_ID},
+             SUM(CASE WHEN ${FieldConst.Stat.DIMENSION} IN (?, ?, ?) THEN ${FieldConst.Stat.DIM_VAL} ELSE 0 END) AS assets,
+             SUM(CASE WHEN ${FieldConst.Stat.DIMENSION} IN (?, ?, ?) THEN ${FieldConst.Stat.DIM_VAL} ELSE 0 END) AS bytes
+        FROM $tableName
+    GROUP BY ${FieldConst.REPO_ID}
+      """
+
+    manyBySqlQuery(sql, Stats.ASSETS ::: Stats.BYTES)
+      .map(rec => rec(FieldConst.REPO_ID).toString -> Tally(getLongField(rec("assets")).get, getLongField(rec("bytes")).get))
+      .toMap
+
   private def setStat(statName: String, value: Long): Unit =
     val sql = s"""
       UPDATE $tableName

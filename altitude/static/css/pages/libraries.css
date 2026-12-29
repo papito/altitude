@@ -1,0 +1,46 @@
+:where(body.libraries) main {
+  display: grid;
+  align-content: start;
+  row-gap: var(--space-7);
+  width: 100%;
+  max-width: var(--settings-page-max-width);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+}
+
+:where(body.libraries) main > h1 {
+  margin: 0;
+  font-size: var(--font-size-xl);
+}
+
+#libraries {
+  border-collapse: collapse;
+}
+
+#libraries :is(th, td) {
+  padding: var(--space-5) var(--space-6);
+  text-align: left;
+}
+
+#libraries thead th {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+#libraries tbody tr {
+  border-top: var(--border-hairline) var(--panel-border-color);
+}
+
+#libraries tbody th {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+#libraries .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

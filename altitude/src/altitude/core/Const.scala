@@ -225,6 +225,7 @@ object Const:
     val DEFAULTS = "defaults"
     val LIBRARY_FEATURES = "library-features"
     val LIBRARY_OVERRIDES = "library-overrides"
+    val LIBRARIES = "libraries"
     val BACKUP = "backup"
     val STATISTICS = "statistics"
     val PREFERENCES = "preferences"
@@ -234,7 +235,7 @@ object Const:
     val SQL_DEBUG = "sql-debug"
 
     val SETTINGS_PAGES: Set[String] =
-      Set(DEFAULTS, CUSTOM_FIELDS, LIBRARY_FEATURES, LIBRARY_OVERRIDES, STATISTICS, BACKUP, PREFERENCES)
+      Set(DEFAULTS, CUSTOM_FIELDS, LIBRARY_FEATURES, LIBRARY_OVERRIDES, STATISTICS, LIBRARIES, BACKUP, PREFERENCES)
 
     val DEV_PAGES: Set[String] = Set(STYLE_GUIDE, SQL_DEBUG)
 
@@ -506,6 +507,7 @@ object Const:
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     val TAKE_OVER_FILES_DIALOG_TITLE = "Use files on this server"
     val NEW_LIBRARY_OPTION = "New library…"
+    val MANAGE_LIBRARIES_OPTION = "Manage libraries"
     val THIS_SERVER = "This server"
     val ADD_USER_DIALOG_TITLE = "Add User"
     val EDIT_USER_DIALOG_TITLE = "Edit %s"
