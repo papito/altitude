@@ -98,6 +98,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let commitTimer = 0
     let commitWaiting = false
     let previewing = false
+    let straightenOpen = false
     let splitOn = false
     let splitAt = SPLIT_START
     let clippingBlink = false
@@ -106,6 +107,14 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let clippingTimer = 0
     let clippingToken = 0
     let drawScheduled = false
+    const barActions = [
+        [Const.attributes.editUndo, undo],
+        [Const.attributes.editRedo, redo],
+        [Const.attributes.editSplit, toggleSplit],
+        [Const.attributes.editCancel, cancel],
+        [Const.attributes.editResetAll, () => change("resetAll")],
+        [Const.attributes.editDone, done],
+    ]
     const latestEdit = new Map()
     const renderTokens = new Map()
     let renderFollows = 0
@@ -173,12 +182,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             }
             if (event.target.closest(`[${Const.attributes.editPanelToggle}]`)) {
                 toggle()
-            } else if (event.target.closest(`[${Const.attributes.editDone}]`)) {
-                done()
-            } else if (
-                event.target.closest(`[${Const.attributes.editCancel}]`)
-            ) {
-                cancel()
+                return
+            }
+            for (const [attribute, act] of barActions) {
+                if (event.target.closest(`[${attribute}]`)) {
+                    act()
+                }
             }
         })
 
@@ -791,6 +800,9 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     function change(kind, ...args) {
         if (working && upright) {
+            if (kind === "rotate" || kind === "flip") {
+                straightenOpen = false
+            }
             commit(changes[kind](...args))
         }
     }
@@ -809,12 +821,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    function revert() {
-        if (working) {
-            commit(normalize(null))
-        }
-    }
-
     function toggleCropTool() {
         if (!drawsAsset(subject?.assetId) || !upright) {
             return
@@ -823,6 +829,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             cropTool.close()
         } else if (changeable()) {
             closeSplit()
+            straightenOpen = false
+            cropTool.setLevel(false)
             cropTool.open()
         }
         present()
@@ -961,9 +969,20 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         const on = !cropTool.levelOn()
         if (on) {
             closeSplit()
+            straightenOpen = false
+            cropTool.close()
         }
         cropTool.setLevel(on)
         present()
+        push()
+    }
+
+    function toggleStraighten() {
+        straightenOpen = !straightenOpen
+        if (straightenOpen && toolOpen()) {
+            cropTool.close()
+            present()
+        }
         push()
     }
 
@@ -1075,16 +1094,11 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             ready,
             refusal: open ? refusalOf() : "",
             recipe: working,
-            upright,
             status: state?.status ?? "idle",
-            canUndo: ready && Boolean(state?.canUndo),
-            canRedo: ready && Boolean(state?.canRedo),
             held: ready && held(),
-            heldCount: ready ? heldCountNow() : 0,
-            edited: Boolean(working) && !isIdentity(working),
             cropToolOpen: cropTool.isOpen(),
             levelOn: cropTool.levelOn(),
-            splitOn,
+            straightenOpen,
             clippingBlink,
             histogram,
             fractions,
@@ -1097,23 +1111,41 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         syncBar(shown)
     }
 
-    function syncBar({ ready, held: holding, heldCount, cropToolOpen }) {
+    function syncBar({ ready, held: holding, cropToolOpen }) {
         const barEl = document.getElementById(BAR_ID)
         if (!barEl) {
             return
         }
-        barEl.hidden = !ready || (!holding && !cropToolOpen)
-        barEl.toggleAttribute("data-crop", cropToolOpen)
-        const doneEl = barEl.querySelector(`[${Const.attributes.editDone}]`)
-        if (doneEl) {
-            doneEl.disabled = !holding
+        const buttonEl = (attribute) => barEl.querySelector(`[${attribute}]`)
+        const {
+            editUndo,
+            editRedo,
+            editSplit,
+            editCancel,
+            editResetAll,
+            editDone,
+            editHeldCount,
+        } = Const.attributes
+        const usable = [
+            [editUndo, sessionSnapshot?.canUndo],
+            [editRedo, sessionSnapshot?.canRedo],
+            [editSplit, !toolOpen()],
+            [editCancel, holding || toolOpen()],
+            [editResetAll, !isIdentity(working)],
+            [editDone, holding],
+        ]
+        for (const [attribute, isUsable] of usable) {
+            buttonEl(attribute).disabled = !ready || !isUsable
         }
-        const countEl = barEl.querySelector(
-            `[${Const.attributes.editHeldCount}]`,
-        )
-        if (countEl) {
-            countEl.hidden = !holding
-            countEl.textContent = `${heldCount} ${heldCount === 1 ? "edit" : "edits"} pending`
+        buttonEl(editSplit).setAttribute("aria-pressed", String(splitOn))
+        barEl.toggleAttribute("data-crop", cropToolOpen)
+        const count = holding ? heldCountNow() : 0
+        const countText = count
+            ? `${count} ${count === 1 ? "edit" : "edits"} pending`
+            : ""
+        const countEl = barEl.querySelector(`[${editHeldCount}]`)
+        if (countEl.textContent !== countText) {
+            countEl.textContent = countText
         }
     }
 
@@ -1140,17 +1172,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             preview,
             commit,
             commitSoon,
-            done,
-            cancel,
             change,
             changeOf,
             dragOf,
-            undo,
-            redo,
-            revert,
             toggleCropTool,
             toggleLevel,
-            toggleSplit,
+            toggleStraighten,
             toggleClippingBlink,
             recipe: () => working,
         }

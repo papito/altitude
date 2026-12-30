@@ -705,8 +705,8 @@ change of the Edit, or Cancel drops them.
 **Edit**:
 A still image's adjustments, made in the Edit panel. The server keeps one Edit
 per asset, the one last saved. The original file is never written. An asset is
-edited when its Edit changes a pixel, and Revert to original is a change to an
-Edit that changes nothing. It is not the Edit button beside a Filtered search's
+edited when its Edit changes a pixel, and Reset All is a change to an Edit that
+changes nothing. It is not the Edit button beside a Filtered search's
 chips, which opens the Advanced search.
 _Avoid_: Recipe, Develop settings, Adjustment layer in user-facing text.
 
@@ -719,7 +719,7 @@ crop rectangle to move and resize; a drag outside the rectangle rotates the
 image.
 
 **Level tool**:
-The Edit panel's Level (draw line): a line drawn along something level or plumb
+The Edit panel's Level: a line drawn along something level or plumb
 sets Straighten so that the line becomes horizontal or vertical, whichever is
 nearer.
 

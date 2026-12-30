@@ -25,6 +25,7 @@
 @import "includes/upload_sections.css";
 @import "includes/import_status.css";
 @import "includes/edit_panel.css";
+@import "includes/edit_bar.css";
 @import "includes/histogram.css";
 @import "includes/external_history_reason.css";
 @import "includes/date_range_field.css";

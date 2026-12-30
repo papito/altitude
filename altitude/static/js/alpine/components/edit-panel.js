@@ -9,7 +9,6 @@ import {
     withCurve,
 } from "../../edit/adjust.js"
 import { connectEditPanelView } from "../../edit/edit-panel.js"
-import { editedSize } from "../../edit/geometry.js"
 import {
     defaults,
     formatSlider,
@@ -62,14 +61,11 @@ export function editPanel() {
         ready: false,
         refusal: "",
         recipe: defaults(),
-        upright: null,
         status: "idle",
-        canUndo: false,
-        canRedo: false,
         held: false,
         cropToolOpen: false,
         levelOn: false,
-        splitOn: false,
+        straightenOpen: false,
         clippingBlink: false,
         histogram: NO_PATHS,
         crushedLabel: "",
@@ -116,12 +112,10 @@ export function editPanel() {
                 "ready",
                 "refusal",
                 "status",
-                "canUndo",
-                "canRedo",
                 "held",
                 "cropToolOpen",
                 "levelOn",
-                "splitOn",
+                "straightenOpen",
                 "clippingBlink",
             ]) {
                 if (this[key] !== snapshot[key]) {
@@ -132,9 +126,6 @@ export function editPanel() {
             // field being typed in
             if (snapshot.recipe && !same(this.recipe, snapshot.recipe)) {
                 this.recipe = snapshot.recipe
-            }
-            if (!same(this.upright, snapshot.upright)) {
-                this.upright = snapshot.upright
             }
             if (snapshot.histogram !== lastHistogram) {
                 lastHistogram = snapshot.histogram
@@ -184,26 +175,8 @@ export function editPanel() {
             return sectionChanged(this.recipe, id)
         },
 
-        anyChanged() {
-            return this.sections.some((section) =>
-                this.sectionChanged(section.id),
-            )
-        },
-
-        edited() {
-            return this.anyChanged()
-        },
-
         resetSection(id) {
             panel?.change("resetSection", id)
-        },
-
-        resetAll() {
-            panel?.change("resetAll")
-        },
-
-        revert() {
-            panel?.revert()
         },
 
         slidersOf(keys) {
@@ -305,18 +278,6 @@ export function editPanel() {
             panel?.change("keepInside", on)
         },
 
-        cropSizeText() {
-            if (!this.upright) {
-                return ""
-            }
-            const { width, height } = editedSize(
-                this.upright.width,
-                this.upright.height,
-                this.recipe,
-            )
-            return `${width} × ${height} px`
-        },
-
         toggleCropTool() {
             panel?.toggleCropTool()
         },
@@ -325,20 +286,12 @@ export function editPanel() {
             panel?.toggleLevel()
         },
 
-        undo() {
-            panel?.undo()
-        },
-
-        redo() {
-            panel?.redo()
-        },
-
-        toggleSplit() {
-            panel?.toggleSplit()
+        toggleStraighten() {
+            panel?.toggleStraighten()
         },
 
         statusText() {
-            return STATUS_TEXT[this.status] ?? ""
+            return this.held ? "" : (STATUS_TEXT[this.status] ?? "")
         },
 
         toggleClippingBlink() {

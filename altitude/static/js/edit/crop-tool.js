@@ -354,7 +354,6 @@ export function createCropTool(host) {
         }
         layer.hidden = !session && !level
         layer.toggleAttribute("data-level", level)
-        layer.toggleAttribute("data-level-only", level && !session)
     }
 
     function open() {
