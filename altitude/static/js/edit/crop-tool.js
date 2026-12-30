@@ -7,13 +7,7 @@ import {
     withCrop,
     withSlider,
 } from "./adjust.js"
-import {
-    clamp,
-    editedSize,
-    frameSize,
-    limitTransition,
-    MIN_CROP,
-} from "./geometry.js"
+import { clamp, frameSize, limitTransition, MIN_CROP } from "./geometry.js"
 import {
     drawLevelLine,
     hideLevelLine,
@@ -30,12 +24,6 @@ export const GUIDES = Object.freeze([
 
 const NUDGE = 1
 const NUDGE_LARGE = 10
-
-let activeTool = null
-
-export function isCropToolOpen() {
-    return Boolean(activeTool?.isOpen())
-}
 
 function guideLines(id) {
     const vertical = (x) => `<line x1="${x}" y1="0" x2="${x}" y2="100"/>`
@@ -56,10 +44,9 @@ function guideLines(id) {
 }
 
 export function createCropTool(host) {
-    let session = null
     let guide = 0
-    let level = false
     let gesture = null
+    let returnFocus = null
     let bound = { rect: null, layer: null }
 
     function viewEl() {
@@ -78,28 +65,12 @@ export function createCropTool(host) {
         return document.getElementById("cropRect")
     }
 
-    function start() {
-        activeTool = api
-        document.addEventListener("click", (event) => {
-            const target = event.target
-            if (
-                target instanceof Element &&
-                session &&
-                target.closest(`[${Const.attributes.cropGuide}]`)
-            ) {
-                cycleGuide()
-            }
-        })
-    }
-
     function attach(fragmentEl) {
         for (const el of [bound.rect, bound.layer]) {
             if (el && window.interact) {
                 window.interact(el).unset()
             }
         }
-        session = null
-        level = false
         gesture = null
         const rect = fragmentEl.querySelector("#cropRect")
         const layer = fragmentEl.querySelector("#cropLayer")
@@ -177,7 +148,7 @@ export function createCropTool(host) {
     }
 
     function moveStart(event) {
-        if (!session || level) {
+        if (host.tool() !== "crop") {
             return
         }
         gesture = {
@@ -211,7 +182,7 @@ export function createCropTool(host) {
     }
 
     function resizeStart() {
-        if (!session || level) {
+        if (host.tool() !== "crop") {
             return
         }
         gesture = { kind: "resize", box: frameEl().getBoundingClientRect() }
@@ -242,15 +213,12 @@ export function createCropTool(host) {
     }
 
     function turnStart(event) {
-        if (level) {
+        if (host.tool() === "level") {
             gesture = {
                 kind: "level",
                 from: { x: event.clientX, y: event.clientY },
             }
             drawLevelLine(gesture.from, gesture.from)
-            return
-        }
-        if (!session) {
             return
         }
         const box = rectEl().getBoundingClientRect()
@@ -294,8 +262,7 @@ export function createCropTool(host) {
             hideLevelLine()
             gesture = null
             if (straighten !== null) {
-                level = false
-                showLayer()
+                host.closeTool()
                 host.commit(
                     withSlider(
                         host.recipe(),
@@ -304,8 +271,6 @@ export function createCropTool(host) {
                         host.upright(),
                     ),
                 )
-                sync()
-                host.changed()
             }
             return
         }
@@ -319,13 +284,7 @@ export function createCropTool(host) {
             ArrowUp: [0, -1],
             ArrowDown: [0, 1],
         }[event.key]
-        if (
-            !session ||
-            !steps ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.altKey
-        ) {
+        if (!steps || event.ctrlKey || event.metaKey || event.altKey) {
             return
         }
         event.preventDefault()
@@ -347,99 +306,62 @@ export function createCropTool(host) {
         )
     }
 
-    function showLayer() {
+    function toolChanged() {
         const layer = layerEl()
         if (!layer) {
             return
         }
-        layer.hidden = !session && !level
-        layer.toggleAttribute("data-level", level)
-    }
-
-    function open() {
-        if (!layerEl() || session) {
-            return
-        }
-        session = { returnFocus: document.activeElement }
-        showLayer()
-        viewEl()?.setAttribute(Const.attributes.cropToolOpen, "")
-        sync()
-        rectEl()?.focus({ preventScroll: true })
-    }
-
-    function close() {
-        const returnFocus = session?.returnFocus
-        const layer = layerEl()
-        const hadFocus = layer?.contains(document.activeElement)
-        const wasOpen = Boolean(session)
-        session = null
-        level = false
+        const tool = host.tool()
+        const hadFocus = layer.contains(document.activeElement)
         gesture = null
         hideLevelLine()
         markDragging(false)
-        showLayer()
-        viewEl()?.removeAttribute(Const.attributes.cropToolOpen)
-        if (wasOpen && hadFocus && returnFocus?.isConnected) {
+        layer.hidden = tool !== "crop" && tool !== "level"
+        layer.toggleAttribute("data-level", tool === "level")
+        viewEl()?.toggleAttribute(
+            Const.attributes.cropToolOpen,
+            tool === "crop",
+        )
+        if (tool === "crop") {
+            sync()
+            returnFocus = document.activeElement
+            rectEl()?.focus({ preventScroll: true })
+        } else if (hadFocus && returnFocus?.isConnected) {
             returnFocus.focus({ preventScroll: true })
         }
     }
 
     function sync() {
         const rect = rectEl()
-        if (!session || !rect || !host.recipe()) {
+        const recipe = host.recipe()
+        if (host.tool() !== "crop" || !rect || !recipe) {
             return
         }
-        const recipe = host.recipe()
         const crop = cropRect(recipe)
         rect.style.left = `${crop.x * 100}%`
         rect.style.top = `${crop.y * 100}%`
         rect.style.width = `${crop.w * 100}%`
         rect.style.height = `${crop.h * 100}%`
 
-        const { id, label } = GUIDES[guide]
+        const { id } = GUIDES[guide]
         const guideEl = rect.querySelector(".crop-guide")
         if (guideEl && guideEl.dataset.guide !== id) {
             guideEl.innerHTML = guideLines(id)
             guideEl.dataset.guide = id
         }
-        document
-            .querySelectorAll(`[${Const.attributes.cropGuideName}]`)
-            .forEach((el) => (el.textContent = label))
-        const { width, height } = host.upright()
-        const size = editedSize(width, height, recipe)
-        document
-            .querySelectorAll(`[${Const.attributes.cropSize}]`)
-            .forEach(
-                (el) => (el.textContent = `${size.width} × ${size.height} px`),
-            )
     }
 
     function cycleGuide() {
         guide = (guide + 1) % GUIDES.length
         sync()
-    }
-
-    function setLevel(on) {
-        level = Boolean(on) && Boolean(layerEl())
-        if (!level && gesture?.kind === "level") {
-            gesture = null
-            hideLevelLine()
-        }
-        showLayer()
-        sync()
         host.changed()
     }
 
-    const api = {
-        start,
+    return {
         attach,
-        open,
-        close,
+        toolChanged,
         sync,
         cycleGuide,
-        setLevel,
-        isOpen: () => session !== null,
-        levelOn: () => level,
+        guideLabel: () => GUIDES[guide].label,
     }
-    return api
 }

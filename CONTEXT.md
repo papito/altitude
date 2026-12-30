@@ -706,8 +706,8 @@ change of the Edit, or Cancel drops them.
 A still image's adjustments, made in the Edit panel. The server keeps one Edit
 per asset, the one last saved. The original file is never written. An asset is
 edited when its Edit changes a pixel, and Reset All is a change to an Edit that
-changes nothing. It is not the Edit button beside a Filtered search's
-chips, which opens the Advanced search.
+changes nothing. It is not the Edit button beside a Filtered search's chips,
+which opens the Advanced search.
 _Avoid_: Recipe, Develop settings, Adjustment layer in user-facing text.
 
 **Effects**:

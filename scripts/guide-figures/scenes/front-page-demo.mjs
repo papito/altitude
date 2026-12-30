@@ -235,7 +235,7 @@ export async function play(stage) {
     await rest()
 
     await tap(editDoneButton(page))
-    await page.locator("[data-app-edit-done]:disabled").waitFor()
+    await editDoneButton(page).and(page.locator(":disabled")).waitFor()
     const isCropped = (crop) =>
         crop &&
         [crop.x, crop.y].every((start) => Math.abs(start - 0.1) < 0.01) &&

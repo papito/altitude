@@ -2,22 +2,22 @@
 @import altitude.core.models.Shortcuts
 @()
 
-<div id="editBar" role="toolbar" aria-label="Edit changes">
+<div id="editBar" role="toolbar" aria-label="Edit changes" x-data="editBar">
     <div>
-        <button type="button" class="action-button small crop-only" data-app-crop-guide title="Cycle the guide (@ShortcutHints.text(Shortcuts.Id.CROP_GUIDE))">Guide: <span data-app-crop-guide-name>Thirds</span></button>
-        <span class="crop-size crop-only" data-app-crop-size></span>
-        <button type="button" class="action-button small" data-app-edit-undo title="Undo (@ShortcutHints.text(Shortcuts.Id.UNDO))"><i class="fas fa-undo" aria-hidden="true"></i><span>Undo</span></button>
-        <button type="button" class="action-button small" data-app-edit-redo title="Redo (@ShortcutHints.text(Shortcuts.Id.REDO))"><i class="fas fa-redo" aria-hidden="true"></i><span>Redo</span></button>
+        <button type="button" class="action-button small" x-show="tool === 'crop'" x-on:click="cycleCropGuide()" title="Cycle the guide (@ShortcutHints.text(Shortcuts.Id.CROP_GUIDE))">Guide: <span x-text="cropGuide"></span></button>
+        <span x-show="tool === 'crop'" x-text="cropSize"></span>
+        <button type="button" class="action-button small" x-on:click="undo()" x-bind:disabled="!canUndo" title="Undo (@ShortcutHints.text(Shortcuts.Id.UNDO))"><i class="fas fa-undo" aria-hidden="true"></i><span>Undo</span></button>
+        <button type="button" class="action-button small" x-on:click="redo()" x-bind:disabled="!canRedo" title="Redo (@ShortcutHints.text(Shortcuts.Id.REDO))"><i class="fas fa-redo" aria-hidden="true"></i><span>Redo</span></button>
     </div>
     <div>
-        <button type="button" class="action-button small" data-app-edit-split title="Before/after"><i class="fas fa-columns" aria-hidden="true"></i><span>Split View</span></button>
+        <button type="button" class="action-button small" x-on:click="toggleSplit()" x-bind:aria-pressed="splitOn" x-bind:disabled="!canSplit" title="Before/after"><i class="fas fa-columns" aria-hidden="true"></i><span>Split View</span></button>
     </div>
     <div>
-        <button type="button" class="action-button small" data-app-edit-cancel>Cancel <kbd>Esc</kbd></button>
-        <button type="button" class="action-button small" data-app-edit-reset-all><i class="fas fa-eraser" aria-hidden="true"></i><span>Reset All</span></button>
+        <button type="button" class="action-button small" x-on:click="cancel()" x-bind:disabled="!canCancel">Cancel <kbd>Esc</kbd></button>
+        <button type="button" class="action-button small" x-on:click="resetAll()" x-bind:disabled="!canReset"><i class="fas fa-eraser" aria-hidden="true"></i><span>Reset All</span></button>
     </div>
     <div>
-        <span class="edit-held-count" data-app-edit-held-count role="status"></span>
-        <button type="button" class="action-button small primary" data-app-edit-done>Done <kbd>Enter</kbd></button>
+        <span role="status" x-text="heldText()"></span>
+        <button type="button" class="action-button small primary" x-on:click="done()" x-bind:disabled="!heldCount">Done <kbd>Enter</kbd></button>
     </div>
 </div>

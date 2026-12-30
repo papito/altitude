@@ -61,18 +61,18 @@
             <section id="editSection-cropRotate" role="tabpanel" aria-labelledby="editTab-cropRotate" x-show="isTab('cropRotate')">
                 <div class="edit-tools">
                     <div>
-                        <button type="button" class="action-button small" x-on:click="toggleCropTool()" x-bind:aria-pressed="cropToolOpen" title="Crop (@ShortcutHints.text(Shortcuts.Id.CROP_TOOL))"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
-                        <button type="button" class="action-button small" x-on:click="toggleLevel()" x-bind:aria-pressed="levelOn" title="Draw a line along something level or plumb"><i class="fas fa-ruler-horizontal" aria-hidden="true"></i><span>Level</span></button>
-                        <button type="button" class="action-button small" x-on:click="toggleStraighten()" x-bind:aria-expanded="straightenOpen" aria-controls="editStraighten"><i class="fas fa-ruler-combined" aria-hidden="true"></i><span>Straighten</span><span class="edit-angle" x-show="!straightenOpen && isChanged('straighten')" x-text="fieldValue('straighten') + '°'"></span></button>
+                        <button type="button" class="action-button small" x-on:click="toggleTool('crop')" x-bind:aria-pressed="tool === 'crop'" title="Crop (@ShortcutHints.text(Shortcuts.Id.CROP_TOOL))"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
+                        <button type="button" class="action-button small" x-on:click="toggleTool('level')" x-bind:aria-pressed="tool === 'level'" title="Draw a line along something level or plumb"><i class="fas fa-ruler-horizontal" aria-hidden="true"></i><span>Level</span></button>
+                        <button type="button" class="action-button small" x-on:click="toggleTool('straighten')" x-bind:aria-pressed="tool === 'straighten'" aria-controls="editStraighten"><i class="fas fa-ruler-combined" aria-hidden="true"></i><span>Straighten</span><span class="edit-angle" x-show="tool !== 'straighten' && isChanged('straighten')" x-text="fieldValue('straighten') + '°'"></span></button>
                     </div>
                     <div>
-                        <button type="button" class="action-button small" x-on:click="rotate(-1)"><i class="fas fa-undo-alt" aria-hidden="true"></i><span>Rotate Left</span></button>
-                        <button type="button" class="action-button small" x-on:click="rotate(1)"><i class="fas fa-redo-alt" aria-hidden="true"></i><span>Rotate Right</span></button>
-                        <button type="button" class="action-button small" x-on:click="flip('h')"><i class="fas fa-arrows-alt-h" aria-hidden="true"></i><span>Flip Horizontal</span></button>
-                        <button type="button" class="action-button small" x-on:click="flip('v')"><i class="fas fa-arrows-alt-v" aria-hidden="true"></i><span>Flip Vertical</span></button>
+                        <button type="button" class="action-button small" x-on:click="turn('rotate', -1)"><i class="fas fa-undo-alt" aria-hidden="true"></i><span>Rotate Left</span></button>
+                        <button type="button" class="action-button small" x-on:click="turn('rotate', 1)"><i class="fas fa-redo-alt" aria-hidden="true"></i><span>Rotate Right</span></button>
+                        <button type="button" class="action-button small" x-on:click="turn('flip', 'h')"><i class="fas fa-arrows-alt-h" aria-hidden="true"></i><span>Flip Horizontal</span></button>
+                        <button type="button" class="action-button small" x-on:click="turn('flip', 'v')"><i class="fas fa-arrows-alt-v" aria-hidden="true"></i><span>Flip Vertical</span></button>
                     </div>
                 </div>
-                <div id="editStraighten" x-show="straightenOpen">
+                <div id="editStraighten" x-show="tool === 'straighten'">
                     @sliders("straighten")
                     <label class="edit-check"><input type="checkbox" x-bind:checked="recipe.keepInside" x-on:change="setKeepInside($event.target.checked)"> Keep the crop inside the image</label>
                 </div>

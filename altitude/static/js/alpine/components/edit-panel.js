@@ -8,7 +8,7 @@ import {
     removeCurvePoint,
     withCurve,
 } from "../../edit/adjust.js"
-import { connectEditPanelView } from "../../edit/edit-panel.js"
+import { connectEditView } from "../../edit/edit-panel.js"
 import {
     defaults,
     formatSlider,
@@ -62,10 +62,8 @@ export function editPanel() {
         refusal: "",
         recipe: defaults(),
         status: "idle",
-        held: false,
-        cropToolOpen: false,
-        levelOn: false,
-        straightenOpen: false,
+        heldCount: 0,
+        tool: null,
         clippingBlink: false,
         histogram: NO_PATHS,
         crushedLabel: "",
@@ -77,7 +75,7 @@ export function editPanel() {
         sections: SECTIONS.map(({ id, label }) => ({ id, label })),
 
         init() {
-            panel = connectEditPanelView(this)
+            panel = connectEditView(this)
             this.$nextTick(() => {
                 const canvas = this.$refs.curve
                 // `x-show` shows a tab a frame after the effects run, so they
@@ -112,10 +110,8 @@ export function editPanel() {
                 "ready",
                 "refusal",
                 "status",
-                "held",
-                "cropToolOpen",
-                "levelOn",
-                "straightenOpen",
+                "heldCount",
+                "tool",
                 "clippingBlink",
             ]) {
                 if (this[key] !== snapshot[key]) {
@@ -266,32 +262,20 @@ export function editPanel() {
             }
         },
 
-        rotate(direction) {
-            panel?.change("rotate", direction)
-        },
-
-        flip(axis) {
-            panel?.change("flip", axis)
+        turn(kind, way) {
+            panel?.turn(kind, way)
         },
 
         setKeepInside(on) {
             panel?.change("keepInside", on)
         },
 
-        toggleCropTool() {
-            panel?.toggleCropTool()
-        },
-
-        toggleLevel() {
-            panel?.toggleLevel()
-        },
-
-        toggleStraighten() {
-            panel?.toggleStraighten()
+        toggleTool(name) {
+            panel?.toggleTool(name)
         },
 
         statusText() {
-            return this.held ? "" : (STATUS_TEXT[this.status] ?? "")
+            return this.heldCount ? "" : (STATUS_TEXT[this.status] ?? "")
         },
 
         toggleClippingBlink() {

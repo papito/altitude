@@ -10,8 +10,7 @@
     white-space: nowrap;
 }
 
-#imageDetailView:not([data-app-edit-panel-open]) #editBar,
-#editBar:not([data-crop]) .crop-only {
+#imageDetailView:not([data-app-edit-panel-open]) #editBar {
     display: none;
 }
 
@@ -26,20 +25,11 @@
     border-left: var(--border-hairline) var(--popover-border-color);
 }
 
-#editBar :is(.crop-size, .edit-held-count) {
+#editBar > div > span:not(:empty) {
     padding: 0 var(--space-3);
     color: var(--theme-neutral-3);
     font-family: var(--font-nav);
     font-size: var(--font-size-xs);
-}
-
-#editBar .edit-held-count:empty {
-    padding: 0;
-}
-
-#editBar .action-button[aria-pressed="true"] {
-    --button-fill: hsl(from var(--theme-accent) h s l / 0.2);
-    border-color: var(--theme-accent);
 }
 
 #editBar .action-button.primary {
