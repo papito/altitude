@@ -6,6 +6,8 @@ import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.util.Random
+
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.RequestContext
@@ -15,6 +17,7 @@ import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
+import altitude.core.models.Face
 import altitude.core.models.FieldChange
 import altitude.core.models.Folder
 import altitude.core.models.HistoryAction
@@ -26,6 +29,8 @@ import altitude.core.models.HistoryValues
 import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Location
+import altitude.core.models.Person
+import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.SearchQuery
 import altitude.core.util.SortKey
 
@@ -45,6 +50,7 @@ import altitude.core.util.SortKey
   private def curation = testApp.service.curation
   private def purge = testApp.service.purge
   private def stacks = testApp.service.stack
+  private def people = testApp.service.person
 
   private def entries = testContext.historyEntries
 
@@ -811,6 +817,174 @@ import altitude.core.util.SortKey
     )
   )
 
+  private def addPerson(name: Option[String] = None): Person = people.addPerson(Person(name = name.map(named)))
+
+  /** A Face of the Person on the asset. A Person's first is their cover. */
+  private def face(person: Person, asset: Asset): Face =
+    testContext.addTestFace(people.getById(person.persistedId), asset, Array.fill(512)(Random.nextFloat()))
+
+  private def changed(property: HistoryProperty, from: String, to: String): HistoryChange =
+    HistoryChange(property, from = HistoryValues.of(from), to = HistoryValues.of(to))
+
+  private def ofPeople: List[Recorded] = {
+
+    /** A Person with a Face on each of two assets, one of them with two, and on one in the Trash */
+    class Pictured(name: Option[String] = None) {
+      val person: Person = addPerson(name)
+      val shown: String = person.name.get
+      val assets: List[Asset] = List.fill(2)(insert())
+      val faces: List[Face] = (assets.head :: assets).map(face(person, _))
+      private val trashed = insert()
+      face(person, trashed)
+      library.recycleAssets(ids(trashed))
+    }
+    class Pair {
+      val List(anna, ben) = List("Anna", "Ben").map(name => addPerson(Some(name))): @unchecked
+      val names: List[String] = List(anna, ben).flatMap(_.name)
+    }
+
+    List(
+      Recorded(
+        HistoryAction.FaceMoved,
+        "to a Person",
+        () => {
+          val (unknown, anna) = (new Pictured, addPerson(Some("Anna")))
+          Act(
+            () => people.moveFace(unknown.faces.last.persistedId, FaceTarget.ExistingPerson(anna.persistedId)),
+            List(unknown.shown, anna.name.get),
+            Some(unknown.assets.takeRight(1)),
+            List(changed(HistoryProperty.Person, unknown.shown, anna.name.get))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.FaceMoved,
+        "to a new name, from a Person who had no other",
+        () => {
+          val (unknown, asset, name) = (addPerson(), insert(), named("Anna"))
+          val only = face(unknown, asset)
+          Act(
+            () => people.moveFace(only.persistedId, FaceTarget.Named(name)),
+            List(unknown.name.get, name),
+            Some(Seq(asset)),
+            List(changed(HistoryProperty.Person, unknown.name.get, name))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.PersonNamed,
+        "on the People list, by who read a former name",
+        () => {
+          val (anna, name) = (addPerson(Some("Anna")), named("Hanna"))
+          val between = people.updateName(anna, named("Anne")).name.get
+          Act(() => people.updateName(anna, name), List(between, name))
+        }
+      ),
+      Recorded(
+        HistoryAction.PersonNamed,
+        "by a Face",
+        () => {
+          val (unknown, name) = (new Pictured, named("Anna"))
+          Act(
+            () => people.nameFacePerson(unknown.faces.head.persistedId, unknown.person.persistedId, name),
+            List(unknown.shown, name))
+        }
+      ),
+      Recorded(
+        HistoryAction.PeopleMerged,
+        "with the name of the destination",
+        () => {
+          val (unknown, anna) = (new Pictured, new Pictured(Some("Anna")))
+          Act(
+            () => people.merge(dest = anna.person, source = unknown.person),
+            List(unknown.shown, anna.shown),
+            Some(unknown.assets),
+            List(changed(HistoryProperty.Person, unknown.shown, anna.shown))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.PeopleMerged,
+        "with the name of the source",
+        () => {
+          val (anna, ben) = (new Pictured(Some("Anna")), new Pictured(Some("Ben")))
+          Act(
+            () => people.merge(dest = ben.person, source = anna.person, takeSourceName = true),
+            List(anna.shown, ben.shown),
+            Some(anna.assets),
+            List(changed(HistoryProperty.Person, anna.shown, ben.shown), changed(HistoryProperty.Name, ben.shown, anna.shown))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.PeopleMerged,
+        "by a Face",
+        () => {
+          val (unknown, anna) = (new Pictured, new Pictured(Some("Anna")))
+          Act(
+            () => people.mergeFacePerson(unknown.faces.head.persistedId, unknown.person.persistedId, anna.person.persistedId),
+            List(unknown.shown, anna.shown),
+            Some(unknown.assets),
+            List(changed(HistoryProperty.Person, unknown.shown, anna.shown))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.PersonHidden,
+        "alone",
+        () => {
+          val unknown = addPerson()
+          Act(() => people.setVisibility(unknown, isHidden = true), List(unknown.name.get))
+        }
+      ),
+      Recorded(
+        HistoryAction.PersonShown,
+        "by who read them before they were hidden",
+        () => {
+          val anna = addPerson(Some("Anna"))
+          people.setVisibility(anna, isHidden = true)
+          Act(() => people.setVisibility(anna, isHidden = false), List(anna.name.get))
+        }
+      ),
+      Recorded(
+        HistoryAction.CoverChosen,
+        "another Face",
+        () => {
+          val anna = new Pictured(Some("Anna"))
+          Act(
+            () => people.setFaceAsCover(anna.person.persistedId, anna.faces.last.persistedId),
+            List(anna.shown),
+            Some(anna.assets.takeRight(1)))
+        }
+      ),
+      Recorded(
+        HistoryAction.MarkedAsBadMatch,
+        "alone",
+        () => {
+          val unknown = addPerson()
+          Act(() => people.markAsBadMatch(unknown), List(unknown.name.get))
+        }
+      ),
+      Recorded(
+        HistoryAction.PeopleKeptApart,
+        "two people",
+        () => {
+          val pair = new Pair
+          Act(() => people.markAsDistinct(pair.anna.persistedId, pair.ben.persistedId), pair.names)
+        }
+      ),
+      Recorded(
+        HistoryAction.PeopleNoLongerKeptApart,
+        "two people, named in the other order",
+        () => {
+          val pair = new Pair
+          people.markAsDistinct(pair.anna.persistedId, pair.ben.persistedId)
+          Act(() => people.unmarkAsDistinct(pair.ben.persistedId, pair.anna.persistedId), pair.names.reverse)
+        }
+      )
+    )
+  }
+
   private def ofUndos: List[Recorded] = {
     def undoing(change: => LibraryChange): (() => Any, Option[String]) = {
       val (made, written) = recordedBy(change)
@@ -873,8 +1047,13 @@ import altitude.core.util.SortKey
      * that was already as asked is not counted, but one that a Stack hides is, and so is a frame that Curate keeps. A folder's
      * delete is one entry, though it also trashes the assets. An Undo's entry names the one it took back and has its names, and
      * counts what came back and what it left. Former texts that are too long to be kept for an Undo leave an entry without them.
+     * A Person without a name goes by the one that the app shows. A Face's move names both people, also if it adds the one or
+     * deletes the other, and a merge counts the assets outside the Trash of the Person who is gone. The former name and state of
+     * a Person are the stored ones, not those that the caller read.
+     *
+     * The removal of a Face's match is in a test of its own, as the name of the new Person is known only after it.
      */
-    for (Recorded(action, how, act) <- ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders ++ ofUndos)
+    for (Recorded(action, how, act) <- ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders ++ ofPeople ++ ofUndos)
       withClue(s"$action, $how: ") {
         val Act(call, names, assets, changes, numbers, undoes) = act()
         val (result, written) = recordedBy(call())
@@ -892,6 +1071,29 @@ import altitude.core.util.SortKey
       }
   }
 
+  test("The removal of a Face's match names the former Person and the new one that has the Face") {
+
+    /**
+     * Setup:
+     *
+     * A named Person with one Face, whose match is removed.
+     *
+     * Assertions:
+     *
+     * One entry is written, of the removal, with the Face's file. It names the former Person, who is deleted, and the new unnamed
+     * Person as the app shows them.
+     */
+    val (anna, asset) = (addPerson(Some("Anna")), insert())
+    val only = face(anna, asset)
+
+    val (moved, written) = recordedBy(people.moveFace(only.persistedId, FaceTarget.Unknown))
+
+    val target = moved.toTry.get.target.name.get
+    val change = changed(HistoryProperty.Person, anna.name.get, target)
+    written.map(entry => (entry.action, entry.assets, entry.detail)) shouldBe List(
+      (HistoryAction.FaceMatchRemoved, Some(1), HistoryDetail(List(anna.name.get), List(change), files = List(asset.fileName))))
+  }
+
   test("An action that finds nothing to change, or that no person asked for, writes no entry") {
 
     /**
@@ -899,7 +1101,8 @@ import altitude.core.util.SortKey
      *
      * An asset and a folder below another, which each action is asked to make as they are already, or for which it finds nothing
      * that it may take. An Edit is saved again as it is, and then with a setting of the Crop tool that changes no pixel. The
-     * Trash is emptied a second time. A folder is added as an Import adds one to sort into.
+     * Trash is emptied a second time. A folder is added as an Import adds one to sort into, and a Person with a Face as the
+     * recognition adds them. A Person who was merged away is named, hidden and discarded.
      *
      * Assertions:
      *
@@ -924,6 +1127,13 @@ import altitude.core.util.SortKey
     stacked(stack*)
     val List(edited, unedited) = List.fill(2)(testContext.persistAsset()): @unchecked
     edit(edited, brighter)
+    val List(anna, ben, hidden, discarded, merged) =
+      List("Anna", "Ben", "Hidden", "Discarded", "Merged").map(name => addPerson(Some(name))): @unchecked
+    val cover = face(anna, asset)
+    people.setVisibility(hidden, isHidden = true)
+    people.markAsBadMatch(discarded)
+    people.merge(dest = anna, source = merged)
+    people.markAsDistinct(anna.persistedId, ben.persistedId)
 
     val calls = List[(String, () => Any)](
       ("move", () => library.moveAssetsToFolder(picked, inbox.persistedId)),
@@ -961,7 +1171,18 @@ import altitude.core.util.SortKey
       ("rename of a folder", () => folders.rename(below.persistedId, below.name)),
       ("folder of an Import", () => folders.ensurePath(inbox.persistedId, Seq(named("Imported")))),
       ("move of a folder", () => folders.move(below.persistedId, inbox.persistedId)),
-      ("delete of a folder", () => library.deleteFolderById(deleted.persistedId))
+      ("delete of a folder", () => library.deleteFolderById(deleted.persistedId)),
+      ("Face that the recognition adds", () => face(addPerson(), asset)),
+      ("same name of a Person", () => people.updateName(anna, anna.name.get)),
+      ("name of a Person who was merged away", () => people.updateName(merged, named("Late"))),
+      ("hide of a Hidden person", () => people.setVisibility(hidden, isHidden = true)),
+      ("show of a Person who is not hidden", () => people.setVisibility(anna, isHidden = false)),
+      ("hide of a Person who was merged away", () => people.setVisibility(merged, isHidden = true)),
+      ("choice of the same cover", () => people.setFaceAsCover(anna.persistedId, cover.persistedId)),
+      ("discard of a bad match", () => people.markAsBadMatch(discarded)),
+      ("discard of a Person who was merged away", () => people.markAsBadMatch(merged)),
+      ("people kept apart again", () => people.markAsDistinct(ben.persistedId, anna.persistedId)),
+      ("people who were not kept apart", () => people.unmarkAsDistinct(anna.persistedId, hidden.persistedId))
     )
 
     for ((name, call) <- calls) withClue(s"$name: ") {

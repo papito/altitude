@@ -19,6 +19,11 @@ import altitude.core.dao.jdbc.BaseDao.newDuplicateExceptionOrRethrow
 import altitude.core.models.Asset
 import altitude.core.models.CountedAssets
 import altitude.core.models.Face
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
+import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValues
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.ListedPeople
 import altitude.core.models.ListedPerson
 import altitude.core.models.Person
@@ -66,6 +71,8 @@ object PersonService:
 
   case class FacePersonChange(face: Face, before: Person, after: Person)
 
+  private case class FormerPeople(source: Person, dest: Person, sourceAssetIds: Set[String])
+
 class PersonService(val app: Altitude) extends BaseService[Person]:
   import PersonService.*
 
@@ -73,6 +80,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   private val faceDao: FaceDao = app.DAO.face
 
   override protected val txManager: TransactionManager = app.txManager
+  private def history: LibraryHistoryService = app.service.libraryHistory
 
   override def add(objIn: Person): Person =
     throw NotImplementedError("Use the alternate addPerson() method")
@@ -142,11 +150,18 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def merge(dest: Person, source: Person, takeSourceName: Boolean = false): Person =
     if source == dest then throw IllegalArgumentException("Cannot merge a person with itself. That's perverse!")
 
-    txManager.withTransaction {
-      mergeLocked(dest, source, takeSourceName)
-    }
+    history.recordingWith[Person, FormerPeople](entryOfMerge)(mergeLocked(dest, source, takeSourceName))
 
-  private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean = false): Person =
+  private def entryOfMerge(merged: Person, former: FormerPeople): Option[LibraryHistoryEntry] =
+    val FormerPeople(source, dest, sourceAssetIds) = former
+    val changes = changeOf(HistoryProperty.Person, source, dest) ::
+      Option.when(merged.name != dest.name)(changeOf(HistoryProperty.Name, dest, merged)).toList
+    Some(history.entryFor(HistoryAction.PeopleMerged, sourceAssetIds, List(source, dest).flatMap(_.name), changes))
+
+  private def changeOf(property: HistoryProperty, from: Person, to: Person): HistoryChange =
+    HistoryChange(property, from = HistoryValues.of(from.name.get), to = HistoryValues.of(to.name.get))
+
+  private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean): (Person, FormerPeople) =
     val ids = Set(dest.persistedId, source.persistedId)
     val notLive = ids -- dao.lockAndGetLive(ids)
     if notLive.nonEmpty then
@@ -158,6 +173,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       s"Merging person [${persistedSource.persistedId}] ${persistedSource.name.get} " +
         s"into [${persistedDest.persistedId}] ${persistedDest.name.get}")
 
+    val sourceAssetIds = faceDao.getLiveAssetIds(persistedSource.persistedId)
     val sharedVideoFaces = faceDao.getFacesOnSharedVideos(persistedDest.persistedId, persistedSource.persistedId)
 
     val query = new Query().add(FieldConst.Face.PERSON_ID -> persistedSource.persistedId)
@@ -211,7 +227,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
     updateById(persistedDest.persistedId, Map(FieldConst.Person.NUM_OF_FACES -> mergedFaceCount) ++ nameFields ++ coverFields)
 
-    dao.getById(persistedDest.persistedId)
+    (dao.getById(persistedDest.persistedId), FormerPeople(persistedSource, persistedDest, sourceAssetIds))
 
   private def keepOneFacePerVideo(faces: List[Face], dest: Person, source: Person): Unit =
     faces.groupBy(_.assetId.get).foreach {
@@ -470,7 +486,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def markAsDistinct(personId: String, otherId: String): Unit =
     if personId == otherId then throw ValidationException(C.Msg.Err.DISTINCT_FROM_THEMSELVES)
 
-    val isNew = txManager.withTransaction {
+    val isNew = history.recording[Boolean](entryOfPair(HistoryAction.PeopleKeptApart, personId, otherId)) {
       val pair = Set(personId, otherId)
       (pair -- lockLive(pair)).foreach {
         gone => throw NotFoundException.ofRow(NotFoundException.Row.Person, s"Live person [$gone] not found")
@@ -480,11 +496,17 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     if isNew then logger.info(s"People [$personId] and [$otherId] are kept as different")
 
   def unmarkAsDistinct(personId: String, otherId: String): Unit =
-    val isGone = txManager.withTransaction(dao.deleteDistinct(personId, otherId))
+    val isGone = history.recording[Boolean](entryOfPair(HistoryAction.PeopleNoLongerKeptApart, personId, otherId)) {
+      dao.deleteDistinct(personId, otherId)
+    }
     if isGone then logger.info(s"People [$personId] and [$otherId] are no longer kept as different")
 
+  private def entryOfPair(action: HistoryAction, personId: String, otherId: String)(
+      isChanged: Boolean): Option[LibraryHistoryEntry] =
+    Option.when(isChanged)(history.entryNaming(action, List(personId, otherId).flatMap(dao.getById(_).name)*))
+
   def moveFace(faceId: String, target: FaceTarget): FaceMove =
-    txManager.withTransaction {
+    history.recording[FaceMove](entryOfMove(target)) {
       val sourceId = faceToCorrect(faceId).personId.get
       val targetId = target match
         case FaceTarget.ExistingPerson(personId) => personId
@@ -531,6 +553,13 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
           FaceMove(face, sourceAfter, dao.getById(targetId), sourceDeleted)
     }
 
+  private def entryOfMove(target: FaceTarget)(move: FaceMove): Option[LibraryHistoryEntry] =
+    val (action, named) = target match
+      case FaceTarget.Unknown => (HistoryAction.FaceMatchRemoved, List(move.source))
+      case _ => (HistoryAction.FaceMoved, List(move.source, move.target))
+    val change = changeOf(HistoryProperty.Person, move.source, move.target)
+    Some(history.entryFor(action, move.face.assetId.toSet, named.flatMap(_.name), List(change)))
+
   def nameFacePerson(faceId: String, personId: String, name: String): FacePersonChange =
     txManager.withTransaction {
       dao.lockName(nameKey(name))
@@ -549,7 +578,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       if !dest.isNamed then throw ValidationException(C.Msg.Err.MERGE_INTO_NAMELESS)
 
       logger.debug(s"Merging person [$personId] of face [$faceId] into [$destId]")
-      FacePersonChange(face, source, mergeLocked(dest, source))
+      FacePersonChange(face, source, merge(dest, source))
     }
 
   private def lockedNamelessFacePerson(faceId: String, personId: String, others: Set[String]): (Face, Person) =
@@ -612,9 +641,9 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     else dao.query(new Query(params = Map(FieldConst.ID -> Query.IN(personIds.toSet[Any]))).add(conditions*)).records
 
   def setFaceAsCover(personId: String, faceId: String): Person =
-    txManager.withTransaction {
+    history.recordingWith[Person, Option[LibraryHistoryEntry]]((_, entry) => entry) {
       dao.lockAndGetLive(Set(personId)): Unit
-      dao.getById(personId): Unit
+      val former = dao.getById(personId)
 
       val stored = faceDao.getById(faceId)
       if !stored.personId.contains(personId) then
@@ -627,7 +656,9 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
       logger.debug(s"Setting the cover of person [$personId] to face [$faceId]")
       updateById(personId, Map(FieldConst.Person.COVER_FACE_ID -> faceId))
-      dao.getById(personId)
+      val entry = Option.unless(former.coverFaceId.contains(faceId))(
+        history.entryFor(HistoryAction.CoverChosen, stored.assetId.toSet, former.name.toList))
+      (dao.getById(personId), entry)
     }
 
   private def isInTheTrash(face: Face): Boolean =
@@ -639,16 +670,24 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
     txManager.withTransaction {
       dao.lockName(nameKey(name))
-      logger.debug(s"Renaming person [${person.persistedId}] to [$name]")
-      updateById(
-        person.persistedId,
-        Map(
-          FieldConst.Person.NAME -> name,
-          FieldConst.Person.NAME_KEY -> PersonService.nameKey(name),
-          FieldConst.Person.IS_NAMED -> true
-        ))
+      recordingOf(person)(former => history.entryOfRename(HistoryAction.PersonNamed, former.name.get, name)) {
+        logger.debug(s"Renaming person [${person.persistedId}] to [$name]")
+        updateById(
+          person.persistedId,
+          Map(
+            FieldConst.Person.NAME -> name,
+            FieldConst.Person.NAME_KEY -> PersonService.nameKey(name),
+            FieldConst.Person.IS_NAMED -> true
+          ))
 
-      person.copy(name = Some(name), isNamed = true)
+        person.copy(name = Some(name), isNamed = true)
+      }
+    }
+
+  private def recordingOf(person: Person)(describe: Person => Option[LibraryHistoryEntry])(change: => Person): Person =
+    history.recordingWith[Person, Option[Person]]((_, former) => former.flatMap(describe)) {
+      val former = dao.lockAndGetLive(Set(person.persistedId)).headOption.map(dao.getById)
+      (change, former)
     }
 
   private def validName(name: String): String =
@@ -666,14 +705,15 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   def setVisibility(person: Person, isHidden: Boolean): Person =
-    txManager.withTransaction {
+    val action = if isHidden then HistoryAction.PersonHidden else HistoryAction.PersonShown
+    recordingOf(person)(former => Option.when(former.isHidden != isHidden)(history.entryNaming(action, former.name.get))) {
       logger.debug(s"Setting person [${person.persistedId}] hidden to [$isHidden]")
       updateById(person.persistedId, Map(FieldConst.Person.IS_HIDDEN -> isHidden))
       person.copy(isHidden = isHidden)
     }
 
   def markAsBadMatch(person: Person): Person =
-    txManager.withTransaction {
+    recordingOf(person)(former => Some(history.entryNaming(HistoryAction.MarkedAsBadMatch, former.name.get))) {
       logger.debug(s"Marking person [${person.persistedId}] as a bad match")
       updateById(person.persistedId, Map(FieldConst.Person.IS_BAD_MATCH -> true))
       person.copy(isBadMatch = true)
