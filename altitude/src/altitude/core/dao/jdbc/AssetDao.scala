@@ -647,6 +647,20 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       .map(_(FieldConst.ID).asInstanceOf[String])
       .toSet
 
+  override def countByFolder(assetIds: Set[String]): Map[Option[String], Int] =
+    if assetIds.isEmpty then return Map.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.Asset.FOLDER_ID}, COUNT(*) AS assets
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+    GROUP BY ${FieldConst.Asset.FOLDER_ID}
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+      .map(rec => Option(rec(FieldConst.Asset.FOLDER_ID)).map(_.toString) -> getIntField(rec("assets")))
+      .toMap
+
   override def getIdsOfExternalFolder(externalFolderId: String, liveOnly: Boolean): Set[String] =
     val live = if liveOnly then s"AND ${FieldConst.Asset.IS_RECYCLED} = FALSE" else ""
     val sql = s"""

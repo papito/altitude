@@ -155,7 +155,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     }
 
   def delete(id: String): LibraryChange =
-    txManager.withTransaction {
+    history.recordingChange {
       val locationIds = dao.moveChildrenToRoot(id)
       val (location, assetIds) = deleted(id)
       location.kind match
@@ -182,7 +182,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
   override protected def lockRemaining(assetIds: Set[String]): Unit = app.service.asset.lockInAnyState(assetIds)
 
   def setLocation(locationId: String, assetIds: Set[String]): LibraryChange.SetLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       requireLocation(locationId): Unit
       val (taken, locked) = lockedToSet(assetIds, alongside = Set(locationId))
       moveInto(locked.getOrElse(locationId, throw BaseDao.notFound(dao.tableName, locationId)), taken, locked)
@@ -195,7 +195,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       categoryId: Option[String],
       assetIds: Set[String],
       fromTriage: Boolean): LibraryChange.SetLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       // Locked after the others, the Triaged Location to adopt could deadlock with an Undo that locks a Category's Locations by ID
       val toAdopt = holderOf(NameKey.of(validName(name.trim))).filter(_.kind == LocationKind.Location)
       val (taken, locked) = lockedToSet(assetIds, alongside = toAdopt.map(_.persistedId).toSet)
@@ -275,7 +275,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       setNewLocation(name, latitude, longitude, categoryId, _, fromTriage = query.isTriageView))
 
   def removeAssets(locationId: String, assetIds: Set[String]): LibraryChange.RemoveFromLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       val location = requireLocation(locationId)
       LibraryChange.RemoveFromLocation(location, removed(location, assetIds))
     }

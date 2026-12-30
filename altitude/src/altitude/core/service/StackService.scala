@@ -52,7 +52,8 @@ class StackService(val app: Altitude):
     }
 
   def remove(assetId: String): StackRemoval =
-    txManager.withTransaction {
+    val history = app.service.libraryHistory
+    history.recording[StackRemoval](removal => history.entryOf(removal.change)) {
       val (asset, locked) = lockStackOf(assetId)
       val pointers =
         if asset.stackPrimaryId.isDefined then Map(assetId -> None)

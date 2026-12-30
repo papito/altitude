@@ -236,7 +236,6 @@ class Altitude(
     val shortcuts: ShortcutService = ShortcutService(app)
     val repository: RepositoryService = RepositoryService(app)
     val audit: AuditService = AuditService(app)
-    val libraryHistory: LibraryHistoryService = LibraryHistoryService(txManager, settings, DAO.libraryHistory, repository)
     val metadataExtractor: MetadataExtractionService = MetadataExtractionService()
     val staging: StagingService = StagingService(app)
     val search: SearchService = SearchService(app)
@@ -244,6 +243,8 @@ class Altitude(
     val assetEdit: AssetEditService = AssetEditService(app)
     val editRender: EditRenderService = EditRenderService(app)
     val folder: FolderService = FolderService(app)
+    val libraryHistory: LibraryHistoryService =
+      LibraryHistoryService(txManager, settings, DAO.libraryHistory, DAO.asset, DAO.customField, repository, folder)
     val album: AlbumService = AlbumService(app)
     val location: LocationService = LocationService(app)
     val stats: StatsService = StatsService(app)
@@ -285,10 +286,23 @@ class Altitude(
         DAO.customFieldValue,
         search,
         librarySearch,
-        fieldValueIndex)
-    val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
+        fieldValueIndex,
+        libraryHistory)
+    val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset, libraryHistory)
     val triage: TriageService =
-      TriageService(txManager, settings, DAO.asset, search, librarySearch, asset, sequence, folder, location, stats, repository)
+      TriageService(
+        txManager,
+        settings,
+        DAO.asset,
+        search,
+        librarySearch,
+        asset,
+        sequence,
+        folder,
+        location,
+        stats,
+        repository,
+        libraryHistory)
     val undo: UndoService = UndoService(library, folder, album, location, triage, customFieldValue, stack)
     val purge: PurgeService = PurgeService(
       txManager,

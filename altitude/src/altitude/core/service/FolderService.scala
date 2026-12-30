@@ -19,6 +19,7 @@ import altitude.core.models.ExternalFolder
 import altitude.core.models.Folder
 import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryChange.AddedFolder
+import altitude.core.models.NamedPath
 import altitude.core.util.NameKey
 import altitude.core.util.NumberedNames
 import altitude.core.util.Query
@@ -26,6 +27,8 @@ import altitude.core.util.SortKey
 import altitude.core.util.Util
 
 object FolderService:
+  val TOP_LEVEL = "Top level"
+
   private[service] def mirroredNames(directories: Seq[String]): List[String] =
     directories.map(Util.withControlCharactersReplaced).toList
 
@@ -408,6 +411,12 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       dao.getPaths(folderIds)
     }
 
+  def pathsOf(folderIds: Set[String], separator: String = NamedPath.SEPARATOR): Map[String, String] =
+    getPaths(folderIds).map {
+      (folderId, path) =>
+        folderId -> (if isRootFolder(folderId) then FolderService.TOP_LEVEL else path.map(_.name).mkString(separator))
+    }
+
   override def deleteById(id: String): Int =
     throw NotImplementedError("Deleting a folder is handled by the library service")
 
@@ -441,7 +450,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     if folderBeingMovedId == destFolderId then
       throw IllegalOperationException(s"Cannot move a folder into itself. ID: $folderBeingMovedId")
 
-    txManager.withTransaction {
+    app.service.libraryHistory.recordingChange {
       dao.lockTree()
 
       val destFolder: Folder =

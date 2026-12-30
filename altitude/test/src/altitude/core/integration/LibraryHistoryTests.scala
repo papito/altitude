@@ -1,25 +1,42 @@
 package altitude.core.integration
 
 import java.sql.SQLException
+import java.time.LocalDateTime
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Album
+import altitude.core.models.Asset
+import altitude.core.models.CustomFieldType
+import altitude.core.models.FieldChange
+import altitude.core.models.Folder
 import altitude.core.models.HistoryAction
 import altitude.core.models.HistoryChange
 import altitude.core.models.HistoryDetail
+import altitude.core.models.HistoryNumbers
 import altitude.core.models.HistoryProperty
 import altitude.core.models.HistoryValues
 import altitude.core.models.LibraryHistoryEntry
+import altitude.core.models.Location
 import altitude.core.util.Query
+import altitude.core.util.SearchQuery
+import altitude.core.util.SortKey
 
 /** The Library history: which changes write an entry, and what it says */
-@DoNotDiscover class LibraryHistoryTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class LibraryHistoryTests(override val testApp: Altitude) extends Stacks with CustomFields {
 
   private def history = testApp.service.libraryHistory
+  private def library = testApp.service.library
+  private def folders = testApp.service.folder
+  private def albums = testApp.service.album
+  private def locations = testApp.service.location
+  private def triage = testApp.service.triage
+  private def curation = testApp.service.curation
 
   /** The entries of the context repository, in no order */
   private def entries: List[LibraryHistoryEntry] =
@@ -37,6 +54,527 @@ import altitude.core.util.Query
     history.recording[Album] {
       album => Some(LibraryHistoryEntry(action = HistoryAction.AlbumAdded, detail = HistoryDetail(names = List(album.name))))
     }(testApp.service.album.add(name))
+
+  /** A name that no other row of a test uses */
+  private def named(name: String): String = s"$name ${UUID.randomUUID}"
+
+  private def folder(name: String, parent: Option[Folder] = None): Folder = folders.add(named(name), parent.flatMap(_.id))
+
+  private def dated(folder: Folder, date: String): Asset =
+    testContext.insertAsset(testContext.makeAsset(folder = Some(folder), originalCreatedAt = Some(LocalDateTime.parse(date))))
+
+  private def location(name: String): Location = locations.addLocation(named(name), 38.7, -9.1)
+
+  /** A whole search that matches these assets alone, in Browse and Triage unless the view says otherwise */
+  private def matching(assets: Seq[Asset], view: Map[String, Any] = SearchQuery.repositoryView(withTriaged = true)): SearchQuery =
+    new SearchQuery(params = view, exceptIds = testApp.service.search.matchingIds(new SearchQuery(params = view)) -- ids(assets*))
+
+  private def countedIn(values: (Option[String], Int)*): HistoryValues = HistoryValues.counted(values.toMap)
+
+  /**
+   * One person's action, by the call that a request makes, and what its entry says. `assets` are all that it changed, and none
+   * where the action is of no asset.
+   */
+  private case class Act(
+      call: () => Any,
+      names: List[String] = Nil,
+      assets: Option[Seq[Asset]] = None,
+      changes: List[HistoryChange] = Nil,
+      numbers: HistoryNumbers = HistoryNumbers())
+
+  /** A kind of action, with what sets up the rows for one */
+  private case class Recorded(action: HistoryAction, how: String, act: () => Act)
+
+  private def ofAssets: List[Recorded] = {
+    def movedTo(path: String, from: (Option[String], Int)*): List[HistoryChange] =
+      List(HistoryChange(HistoryProperty.Folder, from = countedIn(from*), to = HistoryValues.of(path)))
+    def trashedFrom(from: (Option[String], Int)*): List[HistoryChange] =
+      List(HistoryChange(HistoryProperty.Folder, from = countedIn(from*)))
+
+    /** Two assets in a folder, one in a folder below it and one in Triage without a folder */
+    class Places {
+      val inbox: Folder = folder("Inbox")
+      val old: Folder = folder("Old", Some(inbox))
+      val assets: List[Asset] =
+        insert(isTriaged = true) :: testContext.insertAssetIn(old) :: List.fill(2)(testContext.insertAssetIn(inbox))
+      val from: List[(Option[String], Int)] =
+        List(None -> 1, Some(s"${inbox.name} › ${old.name}") -> 1, Some(inbox.name) -> 2)
+    }
+
+    /** Three frames of one Sequence, and a fourth that is in the Trash already */
+    class Burst {
+      val sequenceId: String = UUID.randomUUID.toString
+      val frames: List[Asset] = List.fill(3)(insert(isTriaged = true))
+      val trashed: Asset = insert(isTriaged = true)
+      testContext.setAssetSequence(trashed :: frames, sequenceId)
+      library.recycleAssets(ids(trashed))
+    }
+    def curated(kept: Int, trashed: Int) = HistoryNumbers(kept = Some(kept), trashed = Some(trashed))
+
+    List(
+      Recorded(
+        HistoryAction.AssetsMoved,
+        "picked assets, one of them there already",
+        () => {
+          val (places, trips) = (new Places, folder("Trips"))
+          val paris = folder("Paris", Some(trips))
+          val path = s"${trips.name} › ${paris.name}"
+          val all = testContext.insertAssetIn(paris) :: places.assets
+          Act(
+            () => library.moveAssetsToFolder(ids(all*), paris.persistedId),
+            List(path),
+            Some(places.assets),
+            movedTo(path, places.from*))
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsMoved,
+        "to the top level, out of the Trash",
+        () => {
+          val places = new Places
+          library.recycleAssets(ids(places.assets*))
+          Act(
+            () => library.moveAssetsToFolder(ids(places.assets*), testContext.repository.rootFolderId),
+            List("Top level"),
+            Some(places.assets),
+            movedTo("Top level", places.from*)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsMoved,
+        "a whole search, to a new folder",
+        () => {
+          val (places, trips, name) = (new Places, folder("Trips"), named("Rome"))
+          val path = s"${trips.name} › $name"
+          Act(
+            () => library.moveMatchingToNewFolder(matching(places.assets), None, name, trips.persistedId),
+            List(path),
+            Some(places.assets),
+            movedTo(path, places.from*))
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsTrashed,
+        "picked assets",
+        () => {
+          val places = new Places
+          Act(() => library.recycleAssets(ids(places.assets*)), assets = Some(places.assets), changes = trashedFrom(places.from*))
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsTrashed,
+        "a whole search, whose Stack hides an asset",
+        () => {
+          val inbox = folder("Inbox")
+          val assets = List.fill(3)(testContext.insertAssetIn(inbox))
+          stacked(assets*)
+          Act(
+            () => library.recycleMatching(matching(assets.take(1)), None),
+            assets = Some(assets),
+            changes = trashedFrom(Some(inbox.name) -> 3))
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsSorted,
+        "picked assets",
+        () => {
+          val assets = List.fill(2)(insert(isTriaged = true))
+          Act(() => triage.sortAssets(ids(insert() :: assets*)), assets = Some(assets))
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsSorted,
+        "a whole search",
+        () => {
+          val assets = List.fill(2)(insert(isTriaged = true))
+          Act(() => triage.sortMatching(matching(assets, SearchQuery.TRIAGE_VIEW), None), assets = Some(assets))
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsCurated,
+        "a Sequence, with a frame that was in the Trash already",
+        () => {
+          val burst = new Burst
+          Act(
+            () => curation.resolve(ids(burst.frames.head), ids(burst.trashed :: burst.frames.tail*), Some(burst.sequenceId)),
+            assets = Some(burst.frames),
+            numbers = curated(kept = 1, trashed = 2)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsCurated,
+        "a Sequence, with every frame kept",
+        () => {
+          val burst = new Burst
+          Act(
+            () => curation.resolve(ids(burst.frames*), Set.empty, Some(burst.sequenceId)),
+            assets = Some(burst.frames),
+            numbers = curated(kept = 3, trashed = 0))
+        }
+      ),
+      Recorded(
+        HistoryAction.AssetsCurated,
+        "with no frame kept",
+        () => {
+          val burst = new Burst
+          Act(
+            () => curation.recycle(ids(burst.trashed :: burst.frames*)),
+            assets = Some(burst.frames),
+            numbers = curated(kept = 0, trashed = 3))
+        }
+      ),
+      Recorded(
+        HistoryAction.RemovedFromStack,
+        "a hidden asset",
+        () => {
+          val assets = List.fill(3)(insert())
+          stacked(assets*)
+          Act(() => testApp.service.stack.remove(assets.last.persistedId), assets = Some(assets.takeRight(1)))
+        }
+      )
+    )
+  }
+
+  private def ofDetails: List[Recorded] = {
+    import FieldChange.Action.{ Add, Clear, Remove }
+    def edited(field: String, from: HistoryValues, to: HistoryValues): HistoryChange =
+      HistoryChange(HistoryProperty.Field, Some(field), from, to)
+
+    /** Three assets, with a Client each but the last, and with one or two moods. Their fields are listed as they are named here. */
+    class Edited {
+      val List(client, mood) = List("Client", "Mood").map(named): @unchecked
+      private val clientId = fields.add(client, CustomFieldType.Keyword, isMultiple = Some(false)).persistedId
+      private val moodId = testContext.addFieldWithPresets(mood, CustomFieldType.Keyword, isMultiple = true, "Calm", "Wild")
+      val assets: List[Asset] = List.fill(3)(insert())
+      values.add(ids(assets.head), clientId, Seq("ACME"))
+      values.add(ids(assets(1)), clientId, Seq("Berg"))
+      values.add(ids(assets*), moodId, Seq("Wild"))
+      values.add(ids(assets.last), moodId, Seq("Calm"))
+
+      val fieldChanges: Seq[FieldChange] =
+        Seq(FieldChange(moodId, Remove, Seq("Wild")), FieldChange(clientId, Add, Seq("Berg")))
+      val changes: List[HistoryChange] = List(
+        edited(client, countedIn(Some("ACME") -> 1, None -> 1), countedIn(Some("Berg") -> 2)),
+        edited(mood, countedIn(Some("Wild") -> 3, Some("Calm") -> 1), countedIn(None -> 2, Some("Calm") -> 1))
+      )
+    }
+
+    /** Two assets whose notes are too long, with the first's, for a change of them to have an Undo */
+    class LongNotes {
+      val notes: String = named("Notes")
+      val id: String = fields.add(notes, CustomFieldType.Text, isMultiple = Some(false)).persistedId
+      val assets: List[Asset] = List.fill(2)(insert())
+      values.add(ids(assets*), id, Seq("Short"))
+      testApp.txManager.withTransaction(
+        update(
+          "UPDATE custom_field_value SET value_text = ? WHERE field_id = ? AND asset_id = ?",
+          "x" * (Const.Undo.MAX_FORMER_CHARACTERS.toInt + 1),
+          id,
+          assets.head.persistedId
+        ))
+    }
+
+    List(
+      Recorded(
+        HistoryAction.DatesShifted,
+        "picked assets, one of them without a date",
+        () => {
+          val inbox = folder("Inbox")
+          val assets = List("2024-03-01T10:00:00", "2024-02-28T23:30:15").map(dated(inbox, _))
+          Act(
+            () => library.shiftDates(ids(testContext.insertAssetIn(inbox) :: assets*), minutes = 60),
+            assets = Some(assets),
+            changes = List(
+              HistoryChange(
+                HistoryProperty.CreatedDate,
+                from = HistoryValues.of("2024-02-28T23:30:15"),
+                to = HistoryValues.of("2024-02-29T00:30:15"))),
+            numbers = HistoryNumbers(minutes = Some(60))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.FieldsEdited,
+        "picked assets, in two fields",
+        () => {
+          val edited = new Edited
+          Act(
+            () => values.change(ids(edited.assets*), edited.fieldChanges),
+            List(edited.client, edited.mood),
+            Some(edited.assets),
+            edited.changes)
+        }
+      ),
+      Recorded(
+        HistoryAction.FieldsEdited,
+        "a whole search, in two fields",
+        () => {
+          val edited = new Edited
+          Act(
+            () => values.changeMatching(matching(edited.assets), None, edited.fieldChanges),
+            List(edited.client, edited.mood),
+            Some(edited.assets),
+            edited.changes)
+        }
+      ),
+      Recorded(
+        HistoryAction.FieldsEdited,
+        "former texts too long to be kept, replaced",
+        () => {
+          val long = new LongNotes
+          Act(
+            () => values.change(ids(long.assets*), Seq(FieldChange(long.id, Add, Seq("New")))),
+            List(long.notes),
+            Some(long.assets),
+            List(edited(long.notes, HistoryValues(), HistoryValues.of("New")))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.FieldsEdited,
+        "former texts too long to be kept, cleared",
+        () => {
+          val long = new LongNotes
+          Act(
+            () => values.change(ids(long.assets*), Seq(FieldChange(long.id, Clear))),
+            List(long.notes),
+            Some(long.assets),
+            List(edited(long.notes, HistoryValues(), HistoryValues()))
+          )
+        }
+      )
+    )
+  }
+
+  private def ofAlbumsAndLocations: List[Recorded] = {
+    def setTo(name: String, from: (Option[String], Int)*): List[HistoryChange] =
+      List(HistoryChange(HistoryProperty.Location, from = countedIn(from*), to = HistoryValues.of(name)))
+
+    /** An album or a Location that holds two assets */
+    class Holding[T](add: String => T)(fill: (T, Set[String]) => Any) {
+      val name: String = named("Best")
+      val assets: List[Asset] = List.fill(2)(insert())
+      val holder: T = add(name)
+      fill(holder, ids(assets*))
+    }
+    def album() = new Holding(albums.add)((album, assetIds) => albums.addAssets(album.persistedId, assetIds))
+    def place() =
+      new Holding(locations.addLocation(_, 38.7, -9.1))((place, assetIds) => locations.setLocation(place.persistedId, assetIds))
+
+    List(
+      Recorded(
+        HistoryAction.AddedToAlbum,
+        "picked assets, two of them in it already",
+        () => {
+          val (best, added) = (album(), insert())
+          Act(() => albums.addAssets(best.holder.persistedId, ids(added :: best.assets*)), List(best.name), Some(Seq(added)))
+        }
+      ),
+      Recorded(
+        HistoryAction.AddedToAlbum,
+        "a whole search, to a new album",
+        () => {
+          val (assets, name) = (List.fill(2)(insert()), named("New"))
+          Act(() => albums.addMatchingToNewAlbum(name, matching(assets), None), List(name), Some(assets))
+        }
+      ),
+      Recorded(
+        HistoryAction.RemovedFromAlbum,
+        "picked assets, one of them not in it",
+        () => {
+          val best = album()
+          Act(
+            () => albums.removeAssets(best.holder.persistedId, ids(insert() :: best.assets*)),
+            List(best.name),
+            Some(best.assets))
+        }
+      ),
+      Recorded(
+        HistoryAction.AlbumDeleted,
+        "with its assets",
+        () => {
+          val best = album()
+          Act(() => albums.delete(best.holder.persistedId), List(best.name), Some(best.assets))
+        }
+      ),
+      Recorded(
+        HistoryAction.LocationSet,
+        "picked assets, two of another Location and one of none",
+        () => {
+          val (former, porto, asset) = (place(), location("Porto"), insert())
+          val assets = asset :: former.assets
+          Act(
+            () => locations.setLocation(porto.persistedId, ids(assets*)),
+            List(porto.name),
+            Some(assets),
+            setTo(porto.name, Some(former.name) -> 2, None -> 1))
+        }
+      ),
+      Recorded(
+        HistoryAction.LocationSet,
+        "a whole search, to a new Location",
+        () => {
+          val (former, name) = (place(), named("New"))
+          Act(
+            () => locations.setMatchingToNewLocation(name, 38.7, -9.1, None, matching(former.assets), None),
+            List(name),
+            Some(former.assets),
+            setTo(name, Some(former.name) -> 2)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.RemovedFromLocation,
+        "picked assets",
+        () => {
+          val porto = place()
+          Act(() => locations.removeAssets(porto.holder.persistedId, ids(porto.assets*)), List(porto.name), Some(porto.assets))
+        }
+      ),
+      Recorded(
+        HistoryAction.LocationDeleted,
+        "with its assets",
+        () => {
+          val porto = place()
+          Act(() => locations.delete(porto.holder.persistedId), List(porto.name), Some(porto.assets))
+        }
+      ),
+      Recorded(
+        HistoryAction.CategoryDeleted,
+        "with a Location",
+        () => {
+          val portugal = locations.addCategory(named("Portugal"))
+          locations.addLocation(named("Porto"), 38.7, -9.1, portugal.id)
+          Act(() => locations.delete(portugal.persistedId), List(portugal.name))
+        }
+      )
+    )
+  }
+
+  private def ofFolders: List[Recorded] = List(
+    Recorded(
+      HistoryAction.FolderMoved,
+      "with the asset in it",
+      () => {
+        val (inbox, trips) = (folder("Inbox"), folder("Trips"))
+        val paris = folder("Paris", Some(inbox))
+        testContext.insertAssetIn(paris)
+        val List(from, to) = List(inbox, trips).map(parent => s"${parent.name} › ${paris.name}"): @unchecked
+        Act(
+          () => folders.move(paris.persistedId, trips.persistedId),
+          List(from, trips.name),
+          changes = List(HistoryChange(HistoryProperty.Folder, from = HistoryValues.of(from), to = HistoryValues.of(to)))
+        )
+      }
+    ),
+    Recorded(
+      HistoryAction.FolderDeleted,
+      "with the assets in it and below it",
+      () => {
+        val trips = folder("Trips")
+        val paris = folder("Paris", Some(trips))
+        val louvre = folder("Louvre", Some(paris))
+        val assets = testContext.insertAssetIn(louvre) :: List.fill(2)(testContext.insertAssetIn(paris))
+        val path = s"${trips.name} › ${paris.name}"
+        Act(
+          () => library.deleteFolderById(paris.persistedId),
+          List(path),
+          Some(assets),
+          List(HistoryChange(HistoryProperty.Folder, from = countedIn(Some(path) -> 2, Some(s"$path › ${louvre.name}") -> 1)))
+        )
+      }
+    )
+  )
+
+  test("Each kind of action writes one entry, which says who did what to how many assets") {
+
+    /**
+     * Setup:
+     *
+     * A row for each kind of action, by the service call that a person's request makes. Where picked assets and a whole search
+     * are recorded apart, or an action has a step that is an action as well, there is a row for each.
+     *
+     * Assertions:
+     *
+     * Each writes one entry of its kind, with the account, the names in its sentence, the number of the assets that it changed
+     * with their file names, and the former and new values. Folders are named by their whole paths. Former values say how many
+     * assets had them, with no name for those that had none.
+     *
+     * Edge cases:
+     *
+     * An asset that was already as asked is not counted, but one that a Stack hides is, and so is a frame that Curate keeps. A
+     * folder's delete is one entry, though it also trashes the assets. Former texts that are too long to be kept for an Undo
+     * leave an entry without them.
+     */
+    for (Recorded(action, how, act) <- ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders) withClue(s"$action, $how: ") {
+      val Act(call, names, assets, changes, numbers) = act()
+      val (result, written) = recordedBy(call())
+
+      result.left.foreach(throw _)
+      val files = assets.toList.flatten.map(_.fileName).sortBy(SortKey.of)
+      written.map(_.copy(id = None, createdAt = None)) shouldBe List(
+        LibraryHistoryEntry(
+          action = action,
+          actor = Some(AccountSnapshot.of(testContext.user)),
+          assets = assets.map(_.size),
+          detail = HistoryDetail(names, changes, numbers, files)))
+    }
+  }
+
+  test("An action that finds nothing to change writes no entry") {
+
+    /**
+     * Setup:
+     *
+     * An asset and a folder below another, which each action is asked to make as they are already, or for which it finds nothing
+     * that it may take.
+     *
+     * Assertions:
+     *
+     * Every call succeeds and writes no entry.
+     */
+    val inbox = folder("Inbox")
+    val below = folder("Below", Some(inbox))
+    val deleted = folder("Deleted")
+    library.deleteFolderById(deleted.persistedId)
+    val asset = testContext.insertAssetIn(inbox)
+    val picked = ids(asset)
+    val (album, other) = (albums.add(named("Best")), albums.add(named("Other")))
+    albums.addAssets(album.persistedId, picked)
+    val (porto, rome) = (location("Porto"), location("Rome"))
+    locations.setLocation(porto.persistedId, picked)
+    val client = fields.add(named("Client"), CustomFieldType.Keyword, isMultiple = Some(false)).persistedId
+    values.add(picked, client, Seq("ACME"))
+    val trashed = testContext.insertAssetIn(inbox)
+    library.recycleAssets(ids(trashed))
+
+    val calls = List[(String, () => Any)](
+      ("move", () => library.moveAssetsToFolder(picked, inbox.persistedId)),
+      ("move of an empty search", () => library.moveMatching(matching(Nil), None, below.persistedId)),
+      ("recycle", () => library.recycleAssets(ids(trashed))),
+      ("Curation that keeps a frame of no Sequence", () => curation.resolve(picked, ids(trashed), None)),
+      ("Curation that keeps none", () => curation.recycle(ids(trashed))),
+      ("sort", () => triage.sortAssets(picked)),
+      ("sort of an empty search", () => triage.sortMatching(matching(Nil, SearchQuery.TRIAGE_VIEW), None)),
+      ("date shift", () => library.shiftDates(picked, minutes = 60)),
+      ("change of a field", () => values.change(picked, Seq(FieldChange(client, FieldChange.Action.Add, Seq("ACME"))))),
+      ("add to an album", () => albums.addAssets(album.persistedId, picked)),
+      ("removal from an album", () => albums.removeAssets(other.persistedId, picked)),
+      ("set of a Location", () => locations.setLocation(porto.persistedId, picked)),
+      ("removal from a Location", () => locations.removeAssets(rome.persistedId, picked)),
+      ("move of a folder", () => folders.move(below.persistedId, inbox.persistedId)),
+      ("delete of a folder", () => library.deleteFolderById(deleted.persistedId))
+    )
+
+    for ((name, call) <- calls) withClue(s"$name: ") {
+      val (result, written) = recordedBy(call())
+
+      result.left.foreach(throw _)
+      written shouldBe empty
+    }
+  }
 
   test("An action that fails, changes nothing or is a step of another writes no entry of its own") {
 

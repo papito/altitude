@@ -35,7 +35,6 @@ import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.LibrarySettings
-import altitude.core.models.NamedPath
 import altitude.core.models.Permission
 import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.DropCause.Kind
@@ -46,12 +45,11 @@ import altitude.core.util.Util
 
 object ImportService:
   private val TRIAGE = "Triage"
-  private val TOP_LEVEL = "Top level"
   private val BROWSE = "Browse"
 
   def placeOf(destination: Option[String], library: LibrarySettings): String =
     if destination.isEmpty && library.has(Feature.Triage) then TRIAGE
-    else if library.has(Feature.Folders) then destination.getOrElse(TOP_LEVEL)
+    else if library.has(Feature.Folders) then destination.getOrElse(FolderService.TOP_LEVEL)
     else BROWSE
 
   val INTERRUPTED = "Interrupted by a restart"
@@ -311,18 +309,12 @@ class ImportService(val app: Altitude):
     if asset.isTriaged then ImportService.TRIAGE
     else ImportService.placeOf(Some(pathOf(asset.folderId)), app.settings.library)
 
-  def pathOf(folderId: String, separator: String = RelPath.SEPARATOR): String = pathsOf(Set(folderId), separator)(folderId)
-
-  private def pathsOf(folderIds: Set[String], separator: String = NamedPath.SEPARATOR): Map[String, String] =
-    app.service.folder.getPaths(folderIds).map {
-      (folderId, path) =>
-        val isRoot = app.service.folder.isRootFolder(folderId)
-        folderId -> (if isRoot then ImportService.TOP_LEVEL else path.map(_.name).mkString(separator))
-    }
+  def pathOf(folderId: String, separator: String = RelPath.SEPARATOR): String =
+    app.service.folder.pathsOf(Set(folderId), separator)(folderId)
 
   def releaseDestinations(folderIds: Set[String]): Unit =
     txManager.withTransaction {
-      val released = importDao.releaseDestinations(pathsOf(folderIds))
+      val released = importDao.releaseDestinations(app.service.folder.pathsOf(folderIds))
       if released > 0 then logger.debug(s"$released closed Imports keep the path of a folder that is deleted")
     }
 
@@ -382,7 +374,7 @@ class ImportService(val app: Altitude):
       val listed = importDao.list(shown)
       val names =
         app.DAO.user.getByIds(listed.records.flatMap(_.accountId).toSet).map(account => account.persistedId -> account.name).toMap
-      val destinations = pathsOf(listed.records.flatMap(_.destFolderId).toSet)
+      val destinations = app.service.folder.pathsOf(listed.records.flatMap(_.destFolderId).toSet)
       val interrupted = fileDao.havingReason(
         listed.records.filter(anImport => !anImport.isInProgress && anImport.failed > 0).map(_.persistedId).toSet,
         ImportOutcome.Failed,

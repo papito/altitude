@@ -75,7 +75,7 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
   case MoveFolder(folder: Folder, destinationId: String, intoBrowse: Set[String])
     extends LibraryChange("moveFolder", Seq(Permission.Organize), Some(Feature.Folders), numOfAssets = 0)
 
-  case DeleteFolder(folderIds: Set[String], recycle: LibraryChange.Recycle)
+  case DeleteFolder(folder: Folder, folderIds: Set[String], recycle: LibraryChange.Recycle)
     extends LibraryChange("deleteFolder", Seq(Permission.Organize), Some(Feature.Folders), recycle.numOfAssets)
 
   def isNothing: Boolean = numOfAssets == 0 && !changesMore

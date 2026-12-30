@@ -360,9 +360,12 @@ import altitude.core.util.SearchQuery
     )
   }
 
-  /** Every row of the Library, but for when each was updated, and created, which only an album or a Location that comes back keeps */
+  /**
+   * Every row of the Library, but for its history, which keeps what was undone, and for when each was updated, and created, which
+   * only an album or a Location that comes back keeps
+   */
   private def rows: Map[String, List[String]] =
-    testContext.rowsOf(RequestContext.getRepository).map {
+    (testContext.rowsOf(RequestContext.getRepository) - "library_history").map {
       (table, rows) =>
         val dates = if (table == "album" || table == "location") "updated_at" else "(created|updated)_at"
         table -> rows.map(_.replaceAll(s"\\b$dates=[^,]*", "")).sorted

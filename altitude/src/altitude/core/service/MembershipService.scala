@@ -14,6 +14,8 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
 
   override protected val dao: MembershipDao[Model]
 
+  protected def history: LibraryHistoryService = app.service.libraryHistory
+
   protected def renumbered(row: Model): Iterator[Model]
 
   protected def lockLive(assetIds: Set[String]): Unit = app.service.asset.shareLockLive(assetIds)

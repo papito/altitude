@@ -2,17 +2,32 @@ package altitude.core.service
 
 import altitude.core.RequestContext
 import altitude.core.ThreadVariable
+import altitude.core.dao.AssetDao
+import altitude.core.dao.CustomFieldDao
 import altitude.core.dao.LibraryHistoryDao
 import altitude.core.models.AccountSnapshot
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
 import altitude.core.models.HistoryDetail
+import altitude.core.models.HistoryNumbers
+import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValues
+import altitude.core.models.LibraryChange
+import altitude.core.models.LibraryChange.FieldValuesChange
+import altitude.core.models.LibraryChange.HeldValue
 import altitude.core.models.LibraryHistoryEntry
+import altitude.core.models.NamedPath
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.SortKey
 
 class LibraryHistoryService(
     txManager: TransactionManager,
     settings: SettingsService,
     dao: LibraryHistoryDao,
-    repositoryService: RepositoryService):
+    assetDao: AssetDao,
+    customFieldDao: CustomFieldDao,
+    repositoryService: RepositoryService,
+    folderService: FolderService):
   private val isRecording = new ThreadVariable(false)
 
   def recording[A](describe: A => Option[LibraryHistoryEntry])(change: => A): A =
@@ -23,6 +38,106 @@ class LibraryHistoryService(
         describe(result).foreach(write)
         result
       }
+
+  def recordingChange[A <: LibraryChange](change: => A): A = recording[A](entryOf)(change)
+
+  def entryOf(change: LibraryChange): Option[LibraryHistoryEntry] = Option.unless(change.isNothing)(described(change))
+
+  def entryFor(
+      action: HistoryAction,
+      assetIds: Set[String],
+      names: List[String] = Nil,
+      changes: List[HistoryChange] = Nil,
+      numbers: HistoryNumbers = HistoryNumbers()): LibraryHistoryEntry =
+    val files = assetDao.getByIds(assetIds.take(HistoryDetail.MAX_FILES)).map(_.fileName).sortBy(SortKey.of)
+    LibraryHistoryEntry(action = action, assets = Some(assetIds.size), detail = HistoryDetail(names, changes, numbers, files))
+
+  private def described(change: LibraryChange): LibraryHistoryEntry = change match
+    case LibraryChange.Recycle(assetIds, _) =>
+      entryFor(HistoryAction.AssetsTrashed, assetIds, changes = formerFolders(assetIds))
+    case move: LibraryChange.Move =>
+      val pathOf = folderService.pathsOf(move.from.keySet.map(_.folderId) + move.destinationId)
+      val destination = pathOf(move.destinationId)
+      val from = counted(move.from.toList.map((origin, assetIds) => pathOf.get(origin.folderId) -> assetIds.size))
+      entryFor(
+        HistoryAction.AssetsMoved,
+        move.from.values.flatten.toSet,
+        List(destination),
+        List(HistoryChange(HistoryProperty.Folder, from = from, to = HistoryValues.of(destination)))
+      )
+    case sort: LibraryChange.Sort => entryFor(HistoryAction.AssetsSorted, sort.from.values.flatten.toSet)
+    case LibraryChange.ShiftDate(minutes, former) =>
+      val earliest = former.values.flatMap(_.values).min(using Ordering.fromLessThan(_.isBefore(_)))
+      val dates = HistoryChange(
+        HistoryProperty.CreatedDate,
+        from = HistoryValues.of(earliest.toString),
+        to = HistoryValues.of(earliest.plusMinutes(minutes).toString))
+      entryFor(
+        HistoryAction.DatesShifted,
+        former.values.flatMap(_.keys).toSet,
+        changes = List(dates),
+        numbers = HistoryNumbers(minutes = Some(minutes)))
+    case LibraryChange.EditFields(edited) =>
+      val byField = edited.groupBy(_.fieldId)
+      val changes =
+        for field <- customFieldDao.getAll; ofField <- byField.get(field.persistedId)
+        yield HistoryChange(HistoryProperty.Field, Some(field.name), valuesIn(ofField, _.before), valuesIn(ofField, _.after))
+      entryFor(HistoryAction.FieldsEdited, edited.flatMap(_.assetIds).toSet, changes.flatMap(_.name), changes)
+    case LibraryChange.AddToAlbum(album, assetIds, _) => entryFor(HistoryAction.AddedToAlbum, assetIds, List(album.name))
+    case LibraryChange.RemoveFromAlbum(album, assetIds) => entryFor(HistoryAction.RemovedFromAlbum, assetIds, List(album.name))
+    case LibraryChange.DeleteAlbum(album, assetIds) => entryFor(HistoryAction.AlbumDeleted, assetIds, List(album.name))
+    case LibraryChange.SetLocation(location, assetIds, former, _, _) =>
+      val ofNone = assetIds.size - former.values.map(_.size).sum
+      val from = former.map((location, assetIds) => Option(location.name) -> assetIds.size) ++
+        Option.when(ofNone > 0)(None -> ofNone)
+      entryFor(
+        HistoryAction.LocationSet,
+        assetIds,
+        List(location.name),
+        List(HistoryChange(HistoryProperty.Location, from = HistoryValues.counted(from), to = HistoryValues.of(location.name)))
+      )
+    case LibraryChange.RemoveFromLocation(location, assetIds) =>
+      entryFor(HistoryAction.RemovedFromLocation, assetIds, List(location.name))
+    case LibraryChange.DeleteLocation(location, assetIds) =>
+      entryFor(HistoryAction.LocationDeleted, assetIds, List(location.name))
+    case LibraryChange.DeleteCategory(category, _) =>
+      LibraryHistoryEntry(action = HistoryAction.CategoryDeleted, detail = HistoryDetail(names = List(category.name)))
+    case LibraryChange.RemoveFromStack(assetId, _, _) => entryFor(HistoryAction.RemovedFromStack, Set(assetId))
+    case LibraryChange.MoveFolder(folder, destinationId, _) =>
+      val pathOf = folderService.pathsOf(Set(folder.parentId, folder.persistedId, destinationId))
+      val from =
+        if folderService.isRootFolder(folder.parentId) then folder.name
+        else pathOf(folder.parentId) + NamedPath.SEPARATOR + folder.name
+      LibraryHistoryEntry(
+        action = HistoryAction.FolderMoved,
+        detail = HistoryDetail(
+          names = List(from, pathOf(destinationId)),
+          changes = List(
+            HistoryChange(
+              HistoryProperty.Folder,
+              from = HistoryValues.of(from),
+              to = HistoryValues.of(pathOf(folder.persistedId))))
+        )
+      )
+    case LibraryChange.DeleteFolder(folder, _, LibraryChange.Recycle(assetIds, _)) =>
+      val path = folderService.pathsOf(Set(folder.persistedId))(folder.persistedId)
+      entryFor(HistoryAction.FolderDeleted, assetIds, List(path), formerFolders(assetIds))
+
+  private def formerFolders(assetIds: Set[String]): List[HistoryChange] =
+    val byFolder = assetDao.countByFolder(assetIds)
+    val pathOf = folderService.pathsOf(byFolder.keySet.flatten)
+    val from = counted(byFolder.toList.map((folderId, assets) => folderId.flatMap(pathOf.get) -> assets))
+    Option.when(byFolder.nonEmpty)(HistoryChange(HistoryProperty.Folder, from = from)).toList
+
+  private def valuesIn(edited: List[FieldValuesChange], held: FieldValuesChange => Set[HeldValue]): HistoryValues =
+    counted(edited.flatMap {
+      one =>
+        val texts = held(one).map(value => Option(value.value.shown))
+        (if texts.isEmpty then Set(None) else texts).map(_ -> one.assetIds.size)
+    })
+
+  private def counted(assetsOf: List[(Option[String], Int)]): HistoryValues =
+    HistoryValues.counted(assetsOf.groupMapReduce(_._1)(_._2)(_ + _))
 
   def prune(): Unit =
     repositoryService.pruneHistoryOrLog("Library history", settings.server.libraryHistoryDays)(dao.prune)

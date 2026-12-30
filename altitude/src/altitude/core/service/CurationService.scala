@@ -16,6 +16,9 @@ import altitude.core.models.CurationFrame
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.Feature
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryNumbers
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Members
 import altitude.core.models.Permission
 import altitude.core.models.QueuedSequence
@@ -87,7 +90,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     requireOutcome(keepIds, recycleIds)
 
     val setIds = keepIds ++ recycleIds
-    val outcome = txManager.withTransactionWithin(writeLimit) {
+    val outcome = recording(keepIds) {
       dao.lockSequences()
       app.service.folder.lockTree()
       val readSequenceIds = requireKnown(setIds).filter(asset => keepIds.contains(asset.persistedId)).flatMap(_.sequenceId).toSet
@@ -129,7 +132,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   def recycle(assetIds: Set[String]): CurationOutcome =
     requireSetSize(assetIds)
-    val outcome = txManager.withTransactionWithin(writeLimit) {
+    val outcome = recording(keepIds = Set.empty) {
       app.service.folder.lockTree()
       outcomeOf(Map.empty, app.service.library.recycleFrames(assetIds))
     }
@@ -159,6 +162,19 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       s"Reopened a Curation set: ${result.restored.size} restored, ${result.duplicates.size} left in the trash as duplicates, " +
         s"$stamped of ${restoration.sequenceOf.size} back in Sequences ${restoration.sequenceOf.values.toSet}")
     result
+
+  private def recording(keepIds: Set[String])(change: => CurationOutcome): CurationOutcome =
+    txManager.withTransactionWithin(writeLimit) {
+      app.service.libraryHistory.recording[CurationOutcome](entryOf(keepIds, _))(change)
+    }
+
+  private def entryOf(keepIds: Set[String], outcome: CurationOutcome): Option[LibraryHistoryEntry] =
+    Option.unless(outcome.sequenceOf.isEmpty && outcome.recycled.isEmpty) {
+      app.service.libraryHistory.entryFor(
+        HistoryAction.AssetsCurated,
+        keepIds ++ outcome.recycled,
+        numbers = HistoryNumbers(kept = Some(keepIds.size), trashed = Some(outcome.recycled.size)))
+    }
 
   private def outcomeOf(sequenceOf: Map[String, String], recycled: RecycleResult): CurationOutcome =
     val restoration = Restoration(recycled.recycled, sequenceOf, recycled.recycledAt)

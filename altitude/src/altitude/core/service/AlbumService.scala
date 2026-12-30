@@ -47,13 +47,13 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     }
 
   def delete(albumId: String): LibraryChange.DeleteAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val (album, assetIds) = deleted(albumId)
       LibraryChange.DeleteAlbum(album, assetIds)
     }
 
   def addAssets(albumId: String, assetIds: Set[String]): LibraryChange.AddToAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val album: Album = getById(albumId)
       LibraryChange.AddToAlbum(album, added(album, assetIds).assetIds)
     }
@@ -62,7 +62,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     app.service.librarySearch.onMatching("Add to album", query, description)(addAssets(albumId, _))
 
   def addAssetsToNewAlbum(name: String, assetIds: Set[String]): LibraryChange.AddToAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val change = addAssets(add(name).persistedId, assetIds)
       logger.info(s"Created album [${change.album.name}] with ${change.assetIds.size} asset(s)")
       change.copy(isNew = true)
@@ -86,7 +86,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     }
 
   def removeAssets(albumId: String, assetIds: Set[String]): LibraryChange.RemoveFromAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val album: Album = getById(albumId)
       LibraryChange.RemoveFromAlbum(album, removed(album, assetIds))
     }
