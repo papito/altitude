@@ -64,6 +64,7 @@ The originals: today an Edit is saved adjustments over a file that never changes
 | Date Taken and coordinates | The asset keeps its own. A new file only fills in what is missing |
 | A file that is already another asset | The upload is refused, with a link to that asset |
 | Before | In the Edit panel: the latest version without the unsaved changes. Elsewhere, Show original shows version 1 |
+| Edit bar | Reset All goes, as Cancel then does the same. "Split View" becomes "Before/After", as the glossary has **Split view** for the People tab |
 | Import off | No new versions, no delete and no Edit panel. Viewing, comparing, downloading and comments stay |
 | Existing data | None to carry over. Saved Edits are dropped |
 
@@ -76,7 +77,9 @@ Smaller points, decided on the way:
 | Duplicates | A file equal to any version of a live asset is already in the Library | Else a delete back to version 1 could leave two assets with one content |
 | Library stats | Count the files of all versions | They take the space |
 | Date Updated | Changes with the latest version, not with a comment | The picture changed |
-| While a Done is saved | The Edit panel is locked. Stepping to another asset is allowed | A second Done would apply the first adjustments twice |
+| While a Done is saved | The Edit panel and the Edit bar are locked. Stepping to another asset is allowed | A second Done would apply the first adjustments twice |
+| Undo in the Edit bar | Its steps end at a Done. Today it goes back past one | The former adjustments belong to another picture |
+| The "Edited" badge | Becomes the version's number, such as "Version 3". None where there is only one, or for a Guest | An upload is no edit, and the number is what the list shows |
 | A failed Done | Keeps the changes. If a newer version exists, they are dropped with a message, as today | They were made on another picture |
 | Undo | None for versions | Deleting the latest version does the same |
 
@@ -94,6 +97,14 @@ Smaller points, decided on the way:
 **A file has its content in its name**: `<asset id>-c<start of the checksum>.<ext>`, as Previews of External assets have today. Version 1 keeps the plain name of an import. So browsers can keep every file for good, a version made latest again shares its file with the older one, and a file is deleted once no version uses it.
 
 **All changes take one path**, a sibling of the refresh of External assets. The request waits for its end, and if a step fails, nothing has changed.
+
+## What it builds on
+
+The branch `ui-update-details` changes the Edit panel: its actions move into an Edit bar over the photo, and Auto-level, the aspect choices and "Revert to original" are gone.
+
+- **Merge it before group 3 starts.** Groups 1 and 2 touch none of its frontend, so they can start now. Group 3 rewrites the edit session and the bar's controls, and would conflict with it.
+- **Keep Reset All until group 3.** With "Revert to original" gone, it is the only way back to the original while an Edit is saved adjustments.
+- **It can't read Edits saved before it**, as they hold the removed keys `aspect` and `portrait`, which `EditRecipe.parse` refuses. Group 3 drops those rows. Until then, a dev database with saved Edits needs `make clear-db`.
 
 ## Changes
 
@@ -127,15 +138,18 @@ Routes and services only. Nothing in the app calls them yet.
 The saved Edit goes, so the way back has to come in the same group.
 
 11. **Have Done make a version**: `EditRenderer` at full size within `ExportService.renderSlots`, the encoding that the export has today, then the path of task 8. The history entry keeps the controls that were used. Refuse External assets.
-12. **Change the edit session**: lock the panel while saving, keep the changes after a failure, and start at zero on the new version. The grid gets the new Preview.
+12. **Change the edit session and the Edit bar**: lock both while saving, keep the changes after a failure, and start at zero, with no Undo steps, on the new version. The grid gets the new Preview.
+   - The bar says "Saving…" in place of the number of pending edits. *Why:* the changes stay pending until the version is there, and the panel shows its own status only once nothing is.
+   - Remove Reset All, and rename Split View to Before/After.
+   - Replace the texts that no longer hold: "Saved · the original is untouched", and the "Edited" badge.
 13. **Add the Versions section to the Detail panel**, newest first: Preview, number, how it was made, by whom, when, size and comment. The latest one has Delete, with a dialog that says it can't be undone. Guests don't get the section.
-14. **Remove the saved Edit**: `asset_edit`, `asset.edit_rev`, `AssetEditService`, `AssetEditDao`, `EditRenderService`, the Display image, the render status, "Revert to original", and what the refresh, export, backup, restore and Object store do for them. `EditRecipe`, `EditRenderer` and the parity vectors stay. If group 1 is on trunk by then, the drops are schema version 9, else they join version 8.
+14. **Remove the saved Edit**: `asset_edit`, `asset.edit_rev`, `AssetEditService`, `AssetEditDao`, `EditRenderService`, the Display image, the render status, and what the refresh, export, backup, restore and Object store do for them. `EditRecipe`, `EditRenderer` and the parity vectors stay. If group 1 is on trunk by then, the drops are schema version 9, else they join version 8.
 15. **Export the latest file as it is**, with no render.
 
 ### Group 4: Explore versions
 
-16. **Show an older version on the stage** when it is picked, under a notice with its number. The Edit panel and Face highlights are off, as they belong to the latest.
-17. **Add Make latest, Download and Compare** to it. Compare is the split of Before/after, with the older version left and the latest right, each fitted to the stage.
+16. **Show an older version on the stage** when it is picked. The Edit panel and Face highlights are off, as they belong to the latest. The toolbar's Download takes the version on show.
+17. **Add a version bar**, with "Version 2 of 4", Compare and Make latest. It has the look and the place of the Edit bar, and shares its styles. *Why:* the Edit panel is off there, so the two never meet. Compare uses the divider of Before/After, with the older version left and the latest right, each fitted to the stage.
 18. **Add "Upload new version"**, a dialog with a file and a comment. A refused duplicate links to the asset that has the file.
 19. **Edit a comment in place** in the Versions section.
 20. **Show original** shows version 1, and is not offered where that is the latest, or to a Guest.
@@ -188,6 +202,6 @@ Approved, with one test per case. Written first, and run on both engines.
 | `ObjectStoreLibraryTests` | Add, share and delete a version's file |
 | `ImportOffTests` | No route changes a version, and comments still work |
 | `content-urls.test.mjs` | The URL of the latest and of an older version |
-| `edit-session.test.mjs` | A failed save keeps the changes, and the panel is locked while saving |
+| `edit-session.test.mjs` | A failed save keeps the changes, nothing can be changed while saving, and no Undo goes back past a Done |
 
 New routes get their rows in `RouteTableTests`. `AssetEditServiceTests`, `EditRenderServiceTests` and `render-status.test.mjs` go with their code, and `EditControllerTests` keeps what still applies. Groups 3 and 4 are also checked in the browser, in both themes, with a still image, a raw image and a Video.
