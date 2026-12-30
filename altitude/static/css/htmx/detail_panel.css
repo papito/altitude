@@ -326,7 +326,7 @@
 }
 
 .detail-panel .row:has([data-app-detail-picker-open]) > dt,
-.detail-panel [data-app-detail-picker-open] > [data-app-detail-pick],
+.detail-panel [data-app-detail-picker-open] [data-app-detail-pick],
 .detail-panel [data-app-detail-picker]:not([data-app-detail-picker-open]) > .editor {
     display: none;
 }
@@ -345,7 +345,7 @@
     flex: 1 0 100%;
 }
 
-.detail-panel .field[data-app-detail-picker] > .chips {
+.detail-panel .field[data-app-detail-picker] :is(.offer, .chips) {
     display: contents;
 }
 

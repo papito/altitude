@@ -31,7 +31,9 @@ export function createDetailLocation({
     async function pick({ id: locationId, name }, pickerEl) {
         const { assetId, stack } = detailStack.shown()
         const others = JSON.parse(
-            pickerEl.getAttribute(Const.attributes.stackOthers),
+            pickerEl
+                .querySelector(`[${Const.attributes.stackOthers}]`)
+                .getAttribute(Const.attributes.stackOthers),
         )
 
         const choice = await chooseAssets({ locationId, name, stack, others })

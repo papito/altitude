@@ -308,10 +308,14 @@ export function filterCombobox() {
 
         likeliest(options, query) {
             const typed = this.submitsPicks
-                ? options.find(
-                      (optionEl) =>
-                          fold(carriedBy(optionEl).label) === fold(query),
-                  )
+                ? options.find((optionEl) => {
+                      const { id, label } = carriedBy(optionEl)
+                      const name =
+                          optionEl.getAttribute(
+                              Const.attributes.optionOwnName,
+                          ) ?? label
+                      return id && fold(name) === fold(query)
+                  })
                 : null
             return typed ?? options[0]
         },

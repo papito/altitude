@@ -4,9 +4,24 @@ import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { Const } from "../constants.js"
 
 const OPEN_PICKER = `[${Const.attributes.detailPickerOpen}]`
+const OFFER = `[${Const.attributes.detailOffer}]`
 
 export function pickerSelector(kind) {
     return `[${Const.attributes.detailPicker}="${kind}"]`
+}
+
+export function closeOpenDetailPicker() {
+    const pickerEl = document.querySelector(OPEN_PICKER)
+    if (!pickerEl?.checkVisibility()) {
+        return false
+    }
+    const picker = Alpine.$data(pickerEl)
+    if (picker.expanded) {
+        picker.hideListbox()
+    } else {
+        pickerEl.reset()
+    }
+    return true
 }
 
 export function createDetailPicker({
@@ -19,6 +34,7 @@ export function createDetailPicker({
     focusTargets,
     follow,
 }) {
+    const LINE = `[${Const.attributes.detailLine}="${kind}"]`
     const PICKER = pickerSelector(kind)
     const OPEN_BUTTON = `${PICKER} [${Const.attributes.detailPick}]`
     const saving = new Set()
@@ -26,6 +42,8 @@ export function createDetailPicker({
     let hasUndone = false
 
     function start() {
+        detailPanel.onLinesRead(showLine)
+
         Alpine.effect(() => {
             if (!isOpen()) {
                 // Called directly, the stores it reads would rerun the effect
@@ -38,8 +56,6 @@ export function createDetailPicker({
                 openPicker(pickerOf(event))
             }
         })
-        // Captured, or the page's own Escape would close Asset detail
-        document.addEventListener("keydown", pressKey, true)
         document.addEventListener("reset", (event) => {
             const pickerEl = pickerOf(event)
             if (pickerEl) {
@@ -85,29 +101,6 @@ export function createDetailPicker({
             isLastPressByPointer(),
             { preventScroll: true },
         )
-    }
-
-    function pressKey(event) {
-        const pickerEl = pickerOf(event)
-        if (
-            event.key !== "Escape" ||
-            !pickerEl?.hasAttribute(Const.attributes.detailPickerOpen) ||
-            document.fullscreenElement
-        ) {
-            return
-        }
-        const inputEl = pickerEl.querySelector("input")
-        const isListOpen = inputEl.getAttribute("aria-expanded") === "true"
-        if (isListOpen && event.target === inputEl) {
-            return
-        }
-        event.preventDefault()
-        event.stopPropagation()
-        if (isListOpen) {
-            Alpine.$data(pickerEl).hideListbox()
-        } else {
-            pickerEl.reset()
-        }
     }
 
     function pickedOption(pickerEl) {
@@ -156,22 +149,34 @@ export function createDetailPicker({
         showChanged(change)
     }
 
-    async function showChanged({ assetIds }) {
+    function showChanged({ assetIds }) {
         afterChange({ assetIds: [], only })
 
         const { assetId, stack } = detailStack.shown()
-        if (!(stack?.ids ?? [assetId]).some((id) => assetIds.includes(id))) {
+        if ((stack?.ids ?? [assetId]).some((id) => assetIds.includes(id))) {
+            return detailPanel.reloadLines()
+        }
+    }
+
+    function showLine(newPanelEl) {
+        const lines = [document, newPanelEl].map((el) => el.querySelector(LINE))
+        if (!lines.every(Boolean)) {
             return
         }
-        const byPointer = isLastPressByPointer()
+        const offers = lines.map((lineEl) => lineEl.querySelector(OFFER))
+        const [shownEl, newEl] = offers.every(Boolean) ? offers : lines
+        if (shownEl.isEqualNode(newEl)) {
+            return
+        }
+
         const targets = focusTargets(document.activeElement)
-        await detailPanel.reload()
+        shownEl.replaceWith(newEl)
         if (targets && document.activeElement === document.body) {
             focusBack(
-                [...targets, OPEN_BUTTON]
+                [...targets, OPEN_BUTTON, `${PICKER} input`]
                     .map((selector) => document.querySelector(selector))
-                    .find(Boolean),
-                byPointer,
+                    .find((el) => el?.checkVisibility()),
+                isLastPressByPointer(),
                 { preventScroll: true },
             )
         }

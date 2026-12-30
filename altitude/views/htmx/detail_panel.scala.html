@@ -18,8 +18,8 @@
 <div class="row"><dt>@label</dt><dd>@value</dd></div>
 }
 
-@line(label: String, icon: String)(value: Html) = {
-<div class="row"><dt title="@label"><i class="fas @icon" aria-hidden="true"></i><span class="visually-hidden">@label</span></dt><dd>@value</dd></div>
+@line(label: String, icon: String, kind: Option[String] = None)(value: Html) = {
+<div class="row"@for(name <- kind) { data-app-detail-line="@name"}><dt title="@label"><i class="fas @icon" aria-hidden="true"></i><span class="visually-hidden">@label</span></dt><dd>@value</dd></div>
 }
 
 @locationOptionsUrl = @{
@@ -55,9 +55,8 @@
           x-on:reset="hideListbox()"
           data-submits-picks
           data-options-url="@optionsUrl"
-          data-app-detail-picker="@kind"
-          @attributes>
-        @offer
+          data-app-detail-picker="@kind">
+        <div class="offer" data-app-detail-offer @attributes>@offer</div>
         <div class="editor">
             @includes.html.pick_combobox(id, label, pickerInput(id, label), placeholder)() {<button type="reset" class="cancel" aria-label="Cancel" title="Cancel">&times;</button>}
         </div>
@@ -126,16 +125,16 @@
                 @line("Camera", "fa-camera") {@{metadata.deviceModel}@if(exposure.nonEmpty) {<span class="under">@{exposure.mkString(" · ")}</span>}}
             }
             @for(location <- detail.location if has(Feature.Locations)) {
-                @line("Location", "fa-map-marker-alt") {@for(category <- location.categoryName) {<span class="category">@category</span> › }<a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank" data-app-detail-location>@{location.name}</a>}
+                @line("Location", "fa-map-marker-alt", Some("location")) {@for(category <- location.categoryName) {<span class="category">@category</span> › }<a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank" data-app-detail-location>@{location.name}</a>}
             }
             @if(detail.location.isEmpty && has(Feature.Locations) && AssetRules.mayOrganize(asset)) {
-                @line("Location", "fa-map-marker-alt") {@picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}}
+                @line("Location", "fa-map-marker-alt", Some("location")) {@picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}}
             }
             @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
                 @line("Folder", "fa-folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
             }
             @if(has(Feature.Albums) && AssetRules.mayOrganize(asset)) {
-                @line("Albums", "fa-book") {@picker("album", "Album", "Search albums", Urls.Album.options()) {@if(detail.albums.isEmpty) {@pill("Add to album")} else {@albumChips}}}
+                @line("Albums", "fa-book", Some("album")) {@picker("album", "Album", "Search albums", Urls.Album.options()) {@if(detail.albums.isEmpty) {@pill("Add to album")} else {@albumChips}}}
             }
             @if(detail.albums.nonEmpty && has(Feature.Albums) && !AssetRules.mayOrganize(asset)) {
                 @line("Albums", "fa-book") {@for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }@albumLink(album)}}
