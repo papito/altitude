@@ -219,7 +219,8 @@ class LocationActionController extends TargetForms:
     ) {
       normalize(json)
       val ids = selectionIds(json, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
-      setTo(json)(service.setLocation(_, ids))(service.setNewLocation(_, _, _, _, ids, fromTriage))
+      if clears(json) then clearedResponse(service.clearLocation(ids))
+      else setTo(json)(service.setLocation(_, ids))(service.setNewLocation(_, _, _, _, ids, fromTriage))
     }
 
   private def setSearched(json: ujson.Obj, search: WholeSearch): Response[String] =
@@ -230,8 +231,15 @@ class LocationActionController extends TargetForms:
       Some(refusedField(json))
     ) {
       normalize(json)
-      setTo(json)(service.setMatching(_, query, description))(service.setMatchingToNewLocation(_, _, _, _, query, description))
+      if clears(json) then clearedResponse(service.clearMatching(query, description))
+      else
+        setTo(json)(service.setMatching(_, query, description))(service.setMatchingToNewLocation(_, _, _, _, query, description))
     }
+
+  private def clears(json: ujson.Obj): Boolean = requiredTarget(json) == fields.NONE
+
+  private def clearedResponse(change: LibraryChange.ClearLocation): Response[String] =
+    dialogSuccessResponse(withUndo(ujson.Obj("cleared" -> change.numOfAssets), change))
 
   private def refusedField(json: ujson.Obj): String =
     if requiredTarget(json).isEmpty then fields.CATEGORY_ID else Api.Field.TARGET_ID

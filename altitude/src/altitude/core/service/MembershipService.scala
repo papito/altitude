@@ -42,9 +42,8 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
 
   protected def removed(row: Model, assetIds: Set[String]): Set[String] =
     txManager.withTransaction {
-      val taken = app.service.asset.withStacks(assetIds)
-      lockLive(taken)
-      val removed = dao.removeAssets(row.persistedId, taken)
+      lockLive(assetIds)
+      val removed = dao.removeAssets(row.persistedId, assetIds)
       logger.debug(s"Removed ${removed.size} asset(s) from ${dao.tableName} [${row.persistedId}]")
       removed
     }

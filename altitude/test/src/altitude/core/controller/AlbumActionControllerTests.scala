@@ -4,6 +4,7 @@ import altitude.test.Markup.chosenIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.offeredIn
 import altitude.test.Markup.plain
+import altitude.test.Markup.valuesOf
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -305,6 +306,74 @@ import altitude.core.models.Folder
         listed should include(Const.UI.NEW_ALBUM_OPTION)
         listed should include("""data-app-dialog-autofocus-selector="#field-targetId"""")
         listed should include("""id="newAlbum" hidden""")
+    }
+  }
+
+  test("The album options match the typed text, and offer to create an album when none has that name") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the albums "Trip 10", "Trip 2", "Holiday" and "Rome -2024", and a second repository with
+     * the album "Elsewhere".
+     *
+     * Assertions:
+     *
+     * With nothing typed, the route offers every album by name, in natural order. Typed text keeps the albums that match it. When
+     * no album has the typed name, the last option has an empty ID and carries that name, trimmed.
+     *
+     * Edge cases:
+     *
+     * A name that differs only by case is taken, and one that reads as a search with an exclusion still finds its album. An album
+     * of the other repository takes no name. A name that an album cannot have is not offered. The option to create comes after
+     * the first 50 matches.
+     */
+    val repo = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        testApp.service.repository.switchContextToRepository(testContext.persistRepository())
+        testApp.service.album.add("Elsewhere")
+        testApp.service.repository.switchContextToRepository(repo)
+        val names = List("Trip 10", "Trip 2", "Holiday", "Rome -2024")
+        val idOf = names.map(name => name -> testApp.service.album.add(name).persistedId).toMap
+
+        def offered(typed: String): List[(String, String)] = {
+          val response = requests.get(
+            s"$host/htmx/album/r/${repo.persistedId}/options",
+            params = Map("q" -> typed),
+            headers = Map("Accept-Encoding" -> "identity"),
+            cookies = testContext.cookies,
+            check = false
+          )
+          response.statusCode shouldBe 200
+          valuesOf(response.text(), "data-option-own-name").zip(valuesOf(response.text(), "data-option-id"))
+        }
+        def albums(names: String*): List[(String, String)] = names.toList.map(name => name -> idOf(name))
+        def create(name: String): (String, String) = name -> ""
+
+        val tooLong = "a" * (Api.Constraints.MAX_ALBUM_NAME_LENGTH + 1)
+        for (
+          (typed, expected) <- List(
+            "" -> albums("Holiday", "Rome -2024", "Trip 2", "Trip 10"),
+            "  " -> albums("Holiday", "Rome -2024", "Trip 2", "Trip 10"),
+            " tri " -> (albums("Trip 2", "Trip 10") :+ create("tri")),
+            "hOLIDAY" -> albums("Holiday"),
+            "rome -2024" -> albums("Rome -2024"),
+            "elsewhere" -> List(create("elsewhere")),
+            "<b>\"Sea\" & sun</b>" -> List(create("<b>\"Sea\" & sun</b>")),
+            tooLong -> Nil,
+            "sea\u0007side" -> Nil
+          )
+        ) withClue(s"[$typed]: ") {
+          offered(typed) shouldBe expected
+        }
+
+        for (number <- 1 to Const.Search.MAX_FILTER_OPTIONS + 1) testApp.service.album.add(s"Walk $number")
+        val capped = offered("walk")
+        capped.size shouldBe Const.Search.MAX_FILTER_OPTIONS + 1
+        capped.last shouldBe create("walk")
     }
   }
 

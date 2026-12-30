@@ -8,6 +8,7 @@ case class DetailPanelData(
     location: Option[Location],
     fields: List[AssetField],
     curationSet: Option[Members],
-    stack: Option[Members])
+    stack: Option[Members],
+    stackOthersByLocation: Map[String, Int])
 
 case class Members(assets: List[Asset], total: Int)

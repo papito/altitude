@@ -103,6 +103,80 @@ import altitude.core.models.Asset
     }
   }
 
+  test("Adding assets by a new album's name creates the album with them in one change") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the album "Holiday" and one asset in no album.
+     *
+     * Assertions:
+     *
+     * Adding the asset by the name "Beach" creates that album, trimmed, with the asset in it. The answer carries the album's ID
+     * and name, the count added and that the album was created. One Undo removes both the membership and the album.
+     *
+     * Edge cases:
+     *
+     * Refused with no row of the repository changed: a name taken in another case (409), and as a 400 a blank name, one that is
+     * too long, has a control character or is not a string, a name together with an album ID, and neither of the two.
+     */
+    val repo = testContext.persistRepository()
+    val repoId = repo.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val albums = testApp.service.album
+        val holiday = albums.add("Holiday")
+        val asset = testContext.insertAsset(testContext.makeAsset(repository = Some(repo)))
+
+        def send(method: requests.Requester, path: String, body: ujson.Obj): (Int, ujson.Obj) = {
+          val response = method(
+            s"$host/api/$path",
+            headers = Map("Content-Type" -> "application/json"),
+            data = body.toString,
+            cookies = testContext.cookies,
+            check = false)
+          (response.statusCode, ujson.read(response.text()).asInstanceOf[ujson.Obj])
+        }
+        def add(target: ujson.Obj): (Int, ujson.Obj) = {
+          target(Api.Field.ASSET_IDS) = ujson.Arr(asset.persistedId)
+          send(requests.put, s"album/r/$repoId/assets", target)
+        }
+        val (id, name) = (Api.Field.Album.ALBUM_ID, Api.Field.Album.NAME)
+
+        val before = testContext.rowsOf(repo)
+        for (
+          (target, status) <- List(
+            ujson.Obj(name -> "hOLIDAY") -> 409,
+            ujson.Obj(name -> "  ") -> 400,
+            ujson.Obj(name -> "a" * (Api.Constraints.MAX_ALBUM_NAME_LENGTH + 1)) -> 400,
+            ujson.Obj(name -> "sea\u0007side") -> 400,
+            ujson.Obj(name -> 7) -> 400,
+            ujson.Obj(name -> "Beach", id -> holiday.persistedId) -> 400,
+            ujson.Obj() -> 400
+          )
+        ) withClue(s"$target: ") {
+          val (refusedWith, answer) = add(target)
+          refusedWith shouldBe status
+          answer.value.keySet shouldBe Set("error")
+          answer("error").str.isEmpty shouldBe false
+          testContext.rowsOf(repo) shouldBe before
+        }
+
+        val (status, answer) = add(ujson.Obj(name -> "  Beach "))
+        status shouldBe 200
+        val beach = albums.getAll.find(_.name == "Beach").get
+        val undo = answer.value.remove(Api.Field.Undo.UNDO).get
+        answer shouldBe ujson.Obj(id -> beach.persistedId, name -> "Beach", "added" -> 1, "created" -> true)
+        albums.getAssetIds(beach.persistedId) shouldBe Set(asset.persistedId)
+
+        send(requests.post, s"undo/r/$repoId", ujson.Obj(Api.Field.Undo.UNDO -> undo))._1 shouldBe 200
+        albums.getAll.map(_.persistedId) shouldBe List(holiday.persistedId)
+        albums.getAlbumsOfAsset(asset.persistedId) shouldBe Nil
+    }
+  }
+
   test("Search results are filtered by album and report the album as their scope") {
 
     /**

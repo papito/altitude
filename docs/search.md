@@ -80,8 +80,8 @@ more: an empty body would sort the whole of Triage. Never turn a refusal of `Bat
 
 ## Advanced search options
 
-Folders offered as a destination need `picksDestination=true`, as an empty folder is a good destination. A missing
-`view` cannot mean it: a Guest's panel sends none.
+Folders and Locations offered as a destination need `picksDestination=true`, as an empty one is a good destination. A
+missing `view` cannot mean it: a Guest's panel sends none.
 
 ## Indexes
 

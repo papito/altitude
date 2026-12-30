@@ -91,6 +91,7 @@ object Urls:
 
   object Album:
     val tab: InLibrary = InLibrary("/htmx/album/r/:repoId/tab")
+    val options: InLibrary = InLibrary("/htmx/album/r/:repoId/options")
     val add: InLibrary = InLibrary("/htmx/album/r/:repoId/add")
     val rename: InLibrary = InLibrary("/htmx/album/r/:repoId/rename")
     val delete: InLibrary = InLibrary("/htmx/album/r/:repoId")

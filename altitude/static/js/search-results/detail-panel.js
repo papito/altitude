@@ -39,12 +39,15 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     let shownEdit = null
     let highlightsShown = true
     let loadedAssetId = null
+    let isContentDue = true
+    let lastLoad = 0
     let selectedFaceId = null
     let leaving = null
     let mergedInto = null
     let hasStaleChip = false
     const layoutListeners = new Set()
     const loadedListeners = new Set()
+    const lineListeners = new Set()
 
     const highlights = createFaceHighlights()
     const corrections = createFaceCorrections({
@@ -184,6 +187,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         highlights.clear()
         if (loadedAssetId !== assetId) {
             loadedAssetId = null
+            isContentDue = true
             contentEl()?.replaceChildren()
         } else {
             paintRows()
@@ -306,30 +310,29 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
 
         const { assetId, isCurrent } = subject
+        const load = ++lastLoad
+        const isWanted = () =>
+            load === lastLoad && isCurrent() && subject.assetId === assetId
         loadedAssetId = assetId
 
         try {
             const response = await http.get(
                 `/htmx/asset/r/${context.getRepoId()}/detail-panel/${assetId}`,
+                { params: context.triagedVals() },
             )
 
-            if (!isCurrent() || subject?.assetId !== assetId) {
+            if (!isWanted()) {
                 return
             }
 
-            const putTypedBack = fields.keepTyped()
-            hostEl.innerHTML = response.data
-            putTypedBack()
-            htmx.process(hostEl)
-            hostEl.querySelector(ALL_DETAILS).open =
-                rememberedState().allDetails
-            centerShownMembers()
-            loadedListeners.forEach((listener) => listener())
-            writeDimensions()
-            paintRows()
-            drawHighlights()
+            if (isContentDue) {
+                showContent(hostEl, response.data)
+                isContentDue = false
+            } else {
+                showLines(response.data)
+            }
         } catch (error) {
-            if (!isCurrent() || subject?.assetId !== assetId) {
+            if (!isWanted()) {
                 return
             }
 
@@ -337,6 +340,24 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             console.error("Error loading the Detail panel", error)
             showErrorSnackBar("Could not load the asset's details")
         }
+    }
+
+    function showContent(hostEl, html) {
+        const putTypedBack = fields.keepTyped()
+        hostEl.innerHTML = html
+        putTypedBack()
+        htmx.process(hostEl)
+        hostEl.querySelector(ALL_DETAILS).open = rememberedState().allDetails
+        centerShownMembers()
+        loadedListeners.forEach((listener) => listener())
+        writeDimensions()
+        paintRows()
+        drawHighlights()
+    }
+
+    function showLines(html) {
+        const newPanelEl = new DOMParser().parseFromString(html, "text/html")
+        lineListeners.forEach((listener) => listener(newPanelEl))
     }
 
     function sectionEl() {
@@ -416,6 +437,11 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     }
 
     function reload() {
+        isContentDue = true
+        return reloadLines()
+    }
+
+    function reloadLines() {
         loadedAssetId = null
         return loadIfWanted()
     }
@@ -660,6 +686,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         attach,
         showAsset,
         reload,
+        reloadLines,
         setShownSize,
         toggle,
         toggleHighlights,
@@ -669,6 +696,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         isOpen: () => state.panelOpen,
         onLayoutChange: (listener) => layoutListeners.add(listener),
         onLoaded: (listener) => loadedListeners.add(listener),
+        onLinesRead: (listener) => lineListeners.add(listener),
         layOut: () => dock.layOut(),
     }
 }

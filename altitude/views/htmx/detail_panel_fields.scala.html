@@ -31,34 +31,14 @@
 
 @inputAttributes(id: String, isRefused: Boolean) = {id="@id" name="@{Api.Field.CustomField.VALUE}" autocomplete="off" aria-describedby="@{id}-error"@if(isRefused) { aria-invalid="true"}}
 
+@placeholder(shown: AssetField) = @{
+    if (shown.values.nonEmpty) { if (shown.field.isMultiple) "add…" else "" }
+    else if (shown.field.hasPresets) "Choose"
+    else "Type or choose"
+}
+
 @combobox(shown: AssetField, id: String, isRefused: Boolean) = {
-<div class="box" x-on:click="onBoxClick($event)">
-    @chips(shown)
-    <input type="text"
-           @inputAttributes(id, isRefused)
-           role="combobox"
-           spellcheck="false"
-           placeholder="@if(shown.values.isEmpty) {@if(shown.field.hasPresets) {Choose} else {Type or choose}} else {@if(shown.field.isMultiple) {add…}}"
-           aria-autocomplete="list"
-           aria-haspopup="listbox"
-           aria-controls="@{id}-options"
-           x-ref="input"
-           :aria-expanded="expanded"
-           :aria-activedescendant="activeOptionId"
-           x-on:input="onInput()"
-           x-on:keydown="onKeydown($event)">
-    @if(!shown.field.hasPresets) {@save}
-</div>
-<ul id="@{id}-options"
-    class="listbox"
-    role="listbox"
-    popover="manual"
-    aria-label="@{shown.field.name}"
-    x-ref="listbox"
-    x-on:mousedown.prevent
-    x-on:click="onOptionClick($event)"
-    x-on:mouseover="onOptionHover($event)"></ul>
-<span class="visually-hidden" role="status" x-text="status"></span>
+@includes.html.pick_combobox(id, shown.field.name, inputAttributes(id, isRefused), placeholder(shown)) {@chips(shown)} {@if(!shown.field.hasPresets) {@save}}
 }
 
 @save = {<button type="submit" class="link-button typed-only">Save</button>}

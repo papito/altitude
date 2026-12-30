@@ -493,6 +493,66 @@ import altitude.core.models.Repository
     }
   }
 
+  test("Location options for a destination include empty Locations, in the order of the Set location dialog") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in User's repository with the Category Italy holding Rome, with a sorted asset, and Pisa, with none; the Category
+     * Austria holding Vienna, with none; the Location Garda in no Category, with none; and the Category Japan, added in Triage,
+     * holding Kyoto, added in Triage, with none.
+     *
+     * Assertions:
+     *
+     * Asked for a destination (`picksDestination=true`), the route offers every Location but the Triaged one, by Category and
+     * then by name, with one in no Category placed by its own name. With `triaged=true`, and in the Triage view, it offers Kyoto
+     * too. Without `picksDestination`, or with `false`, it offers Rome alone.
+     *
+     * Edge cases:
+     *
+     * Text is matched against a Location's own name, so a Category's offers nothing, and text naming the Triaged Location offers
+     * it only where it is listed. A non-boolean value is a 400.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy")
+        testContext.insertAssetAt(locations.addLocation("Rome", 41.9, 12.5, Some(italy.persistedId)))
+        locations.addLocation("Pisa", 43.7, 10.4, Some(italy.persistedId))
+        locations.addLocation("Vienna", 48.2, 16.4, Some(locations.addCategory("Austria").persistedId))
+        locations.addLocation("Garda", 45.6, 10.7)
+        val japan = locations.addCategory("Japan", fromTriage = true)
+        locations.addLocation("Kyoto", 35.0, 135.8, Some(japan.persistedId), fromTriage = true)
+
+        def offered(params: (String, String)*): List[String] = {
+          val response = get(host, repoId, "options/locations", params.toMap)
+          response.statusCode shouldBe 200
+          carriedIn(response.text()).map(_.label)
+        }
+        val destination = fields.PICKS_DESTINATION -> "true"
+        val inBrowse = List("Austria › Vienna", "Garda", "Italy › Pisa", "Italy › Rome")
+
+        offered(destination) shouldBe inBrowse
+        offered(destination, fields.QUERY_TEXT -> "pis") shouldBe List("Italy › Pisa")
+        for (typed <- List("italy", "kyoto")) withClue(s"[$typed]: ") {
+          offered(destination, fields.QUERY_TEXT -> typed) shouldBe empty
+        }
+
+        for (listing <- List(fields.TRIAGED -> "true", fields.VIEW -> Const.Search.View.TRIAGE)) withClue(s"$listing: ") {
+          offered(destination, listing) shouldBe inBrowse :+ "Japan › Kyoto"
+          offered(destination, listing, fields.QUERY_TEXT -> "kyoto") shouldBe List("Japan › Kyoto")
+        }
+
+        offered() shouldBe List("Italy › Rome")
+        offered(fields.PICKS_DESTINATION -> "false") shouldBe List("Italy › Rome")
+        get(host, repoId, "options/locations", Map(fields.PICKS_DESTINATION -> "maybe")).statusCode shouldBe 400
+    }
+  }
+
   test("Options are limited to the first 50 by name or path") {
 
     /**

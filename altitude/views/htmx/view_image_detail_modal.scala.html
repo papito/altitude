@@ -14,15 +14,19 @@
 <button type="button" data-app-detail-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
 }
 
-@leaveActions = {
-<button type="button" class="action-button" data-app-dialog-choice="stay">Keep editing</button>
-<button type="button" class="action-button error" data-app-dialog-choice="discard">Discard</button>
-<button type="button" class="action-button primary" data-app-dialog-choice="save" autofocus>Save</button>
-}
-
-@unstackActions = {
-<button type="button" class="action-button" data-app-dialog-choice="stay">Cancel</button>
-<button type="button" class="action-button warning" data-app-dialog-choice="unstack">Unstack All</button>
+@choiceDialog(id: String, title: String, describedBy: String)(body: Html)(actions: Html) = {
+<dialog id="@id" class="choice-dialog" aria-labelledby="@{id}Title" aria-describedby="@describedBy">
+    <div class="modal-toolbar">
+        <div class="modal-title" id="@{id}Title">@title</div>
+        <button type="button" class="close-modal" aria-label="Close" data-app-dialog-choice="stay">&times;</button>
+    </div>
+    <div>
+        <div class="dialog-body">
+            @body
+        </div>
+        @includes.html.dialog_actions(actions)()
+    </div>
+</dialog>
 }
 
 @defining(Urls.Content.shown(asset)) { imgUrl =>
@@ -88,32 +92,31 @@
         <div id="detailPanelContent"></div>
     </aside>
     @if(RequestContext.holds(Permission.EditImages, Permission.EditMetadata)) {
-    <dialog id="detailLeaveDialog" class="choice-dialog" aria-labelledby="detailLeaveTitle" aria-describedby="detailLeaveMessage">
-        <div class="modal-toolbar">
-            <div class="modal-title" id="detailLeaveTitle">Unsaved changes</div>
-            <button type="button" class="close-modal" aria-label="Close" data-app-dialog-choice="stay">&times;</button>
-        </div>
-        <div>
-            <div class="dialog-body">
-                <p id="detailLeaveMessage" data-app-detail-leave-message></p>
-            </div>
-            @includes.html.dialog_actions(leaveActions)()
-        </div>
-    </dialog>
+    @choiceDialog("detailLeaveDialog", "Unsaved changes", "detailLeaveMessage") {
+    <p id="detailLeaveMessage" data-app-detail-leave-message></p>
+    } {
+    <button type="button" class="action-button" data-app-dialog-choice="stay">Keep editing</button>
+    <button type="button" class="action-button error" data-app-dialog-choice="discard">Discard</button>
+    <button type="button" class="action-button primary" data-app-dialog-choice="save" autofocus>Save</button>
+    }
     }
     @if(RequestContext.holds(Permission.Organize, Permission.CurateOwn, Permission.CurateAll)) {
-    <dialog id="unstackDialog" class="choice-dialog" aria-labelledby="unstackTitle" aria-describedby="unstackMessage">
-        <div class="modal-toolbar">
-            <div class="modal-title" id="unstackTitle">Unstack all</div>
-            <button type="button" class="close-modal" aria-label="Close" data-app-dialog-choice="stay">&times;</button>
-        </div>
-        <div>
-            <div class="dialog-body">
-                <p id="unstackMessage">Unstack all assets in this stack? Each will be shown on its own in the results. This can’t be undone.</p>
-            </div>
-            @includes.html.dialog_actions(unstackActions)()
-        </div>
-    </dialog>
+    @choiceDialog("unstackDialog", "Unstack all", "unstackMessage") {
+    <p id="unstackMessage">Unstack all assets in this stack? Each will be shown on its own in the results. This can’t be undone.</p>
+    } {
+    <button type="button" class="action-button" data-app-dialog-choice="stay">Cancel</button>
+    <button type="button" class="action-button warning" data-app-dialog-choice="unstack">Unstack All</button>
+    }
+    }
+    @if(RequestContext.holds(Permission.Organize) && App.altitude.settings.library.has(Feature.Locations)) {
+    @choiceDialog("detailLocationDialog", "Set location", "detailLocationMessage detailLocationWarning") {
+    <p id="detailLocationMessage" data-app-detail-location-message></p>
+    <p id="detailLocationWarning" hidden><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> <span data-app-detail-location-warning></span></p>
+    } {
+    <button type="button" class="action-button primary" data-app-dialog-choice="alone" autofocus>This asset only</button>
+    <button type="button" class="action-button" data-app-dialog-choice="stack">Whole stack</button>
+    <button type="button" class="action-button" data-app-dialog-choice="stay">Cancel</button>
+    }
     }
 </div>
 <footer id="detailKeys" class="panel-keys" aria-label="Keys">

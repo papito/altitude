@@ -317,7 +317,10 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         )
     }
 
-    function reportAddedToAlbum({ albumId, added, name, created, undo }) {
+    function reportAddedToAlbum(
+        { albumId, added, name, created, undo },
+        afterUndo,
+    ) {
         const label = name ?? albumName(albumId)
 
         if (added === 0 && !created) {
@@ -328,7 +331,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         reportDone(
             added,
             `${countedAssets(added)} added to album "${label}"`,
-            undoAction(undo),
+            undoAction(undo, afterUndo),
         )
     }
 
@@ -341,45 +344,56 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         })
     }
 
-    async function addAssetsToAlbum({ albumId, assetIds }) {
-        const payload = { albumId, assetIds }
-
+    async function putAssetsInAlbum(payload) {
         try {
             const response = await http.put(
                 `/api/album/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            const { added, undo } = response.data
-
-            assetsAddedToAlbum({ albumId, assetIds, added, undo })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to album: ${getHttpErrorMessage(error)}`,
             )
+            return null
         }
     }
 
-    async function removeAssetsFromAlbum({ albumId, assetIds }) {
-        const payload = { albumId, assetIds }
+    async function addAssetsToAlbum({ albumId, assetIds }) {
+        const answer = await putAssetsInAlbum({ albumId, assetIds })
+        if (answer) {
+            assetsAddedToAlbum({ albumId, assetIds, ...answer })
+        }
+    }
 
+    function reportRemovedFromAlbum({ name, removed, undo }, afterUndo) {
+        reportDone(
+            removed,
+            removedFromAlbum(countedAssets(removed), name),
+            undoAction(undo, afterUndo),
+        )
+    }
+
+    async function deleteAssetsFromAlbum(payload) {
         try {
             const response = await http.delete(
                 `/api/album/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed, undo } = response.data
-
-            reportDone(
-                removed,
-                removedFromAlbum(countedAssets(removed), albumName(albumId)),
-                undoAction(undo),
-            )
-
-            afterChange({ assetIds, left: true, only: ALBUMS })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from album: ${getHttpErrorMessage(error)}`,
             )
+            return null
+        }
+    }
+
+    async function removeAssetsFromAlbum({ albumId, assetIds }) {
+        const answer = await deleteAssetsFromAlbum({ albumId, assetIds })
+        if (answer) {
+            reportRemovedFromAlbum({ ...answer, name: albumName(albumId) })
+            afterChange({ assetIds, left: true, only: ALBUMS })
         }
     }
 
@@ -390,16 +404,10 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         )
     }
 
-    function reportSetLocation({
-        locationId,
-        set,
-        replaced,
-        name,
-        categoryId,
-        created,
-        adopted,
-        undo,
-    }) {
+    function reportSetLocation(
+        { locationId, set, replaced, name, categoryId, created, adopted, undo },
+        afterUndo,
+    ) {
         const label = name ?? locationName(locationId)
 
         if (set === 0 && !created && !adopted) {
@@ -420,6 +428,16 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         reportDone(
             set,
             more.length > 0 ? `${message}. ${more.join(" ")}` : message,
+            undoAction(undo, afterUndo),
+        )
+    }
+
+    function reportClearedLocation({ cleared, undo }) {
+        reportDone(
+            cleared,
+            cleared > 0
+                ? `Location cleared on ${numberOfAssets(cleared)}`
+                : "No assets changed. None of them has a Location.",
             undoAction(undo),
         )
     }
@@ -427,7 +445,11 @@ export function createAssetActions({ context, afterChange, undoAction }) {
     function assetsSetToLocation(detail) {
         const searchParams = Alpine.store(Const.state.searchParams)
 
-        reportSetLocation(detail)
+        if ("cleared" in detail) {
+            reportClearedLocation(detail)
+        } else {
+            reportSetLocation(detail)
+        }
         afterChange({
             assetIds: detail.assetIds,
             search: detail.search,
@@ -437,47 +459,59 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         })
     }
 
-    async function setAssetsLocation({ locationId, assetIds }) {
-        const payload = { locationId, assetIds }
-
+    async function putAssetsLocation({ locationId, assetIds, alone }) {
         try {
             const response = await http.put(
                 `/api/location/r/${context.getRepoId()}/assets`,
-                payload,
+                { locationId, assetIds, alone },
             )
-
-            assetsSetToLocation({ locationId, assetIds, ...response.data })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error setting the Location of assets: ${getHttpErrorMessage(error)}`,
             )
+            return null
         }
     }
 
-    async function removeAssetsFromLocation({ locationId, assetIds }) {
-        const payload = { locationId, assetIds }
+    async function setAssetsLocation({ locationId, assetIds }) {
+        const answer = await putAssetsLocation({ locationId, assetIds })
+        if (answer) {
+            assetsSetToLocation({ locationId, assetIds, ...answer })
+        }
+    }
 
+    function reportRemovedFromLocation({ name, removed, undo }, afterUndo) {
+        reportDone(
+            removed,
+            removedFromLocation(countedAssets(removed), name),
+            undoAction(undo, afterUndo),
+        )
+    }
+
+    async function deleteAssetsFromLocation(payload) {
         try {
             const response = await http.delete(
                 `/api/location/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed, undo } = response.data
-
-            reportDone(
-                removed,
-                removedFromLocation(
-                    countedAssets(removed),
-                    locationName(locationId),
-                ),
-                undoAction(undo),
-            )
-
-            afterChange({ assetIds, left: true, only: LOCATIONS })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from a Location: ${getHttpErrorMessage(error)}`,
             )
+            return null
+        }
+    }
+
+    async function removeAssetsFromLocation({ locationId, assetIds }) {
+        const answer = await deleteAssetsFromLocation({ locationId, assetIds })
+        if (answer) {
+            reportRemovedFromLocation({
+                ...answer,
+                name: locationName(locationId),
+            })
+            afterChange({ assetIds, left: true, only: LOCATIONS })
         }
     }
 
@@ -549,11 +583,19 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         moveAssets,
         recycleAssets,
         sortAssets,
+        putAssetsInAlbum,
         addAssetsToAlbum,
+        reportAddedToAlbum,
         assetsAddedToAlbum,
+        deleteAssetsFromAlbum,
+        reportRemovedFromAlbum,
         removeAssetsFromAlbum,
+        putAssetsLocation,
         setAssetsLocation,
+        reportSetLocation,
         assetsSetToLocation,
+        deleteAssetsFromLocation,
+        reportRemovedFromLocation,
         removeAssetsFromLocation,
         giveFieldValue,
         stackAssets,

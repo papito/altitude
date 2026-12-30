@@ -26,6 +26,7 @@ import { isTextEditingTarget } from "./common/text-editing.js"
 import { toggleTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
 import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
+import { closeOpenDetailPicker } from "./search-results/detail-picker.js"
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
 
 markFailedImages()
@@ -62,6 +63,7 @@ document.addEventListener("keydown", (event) => {
             closeOpenSearchPanel() ||
             (getActiveModalHost() === ModalHost.assetDetail &&
                 (closeChoiceDialog() ||
+                    closeOpenDetailPicker() ||
                     escapeEdit() ||
                     clearSelectedFaceRow())) ||
             closeModal() ||

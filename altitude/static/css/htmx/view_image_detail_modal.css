@@ -232,6 +232,25 @@
     line-height: var(--line-height-text);
 }
 
+#detailLocationDialog {
+    /* Through the translucent one, the dark stage takes the light theme's warning color under 4.5:1 */
+    --popover-background-color: var(--theme-neutral-2);
+}
+
+#detailLocationDialog .dialog-body {
+    display: grid;
+    gap: var(--space-6);
+}
+
+#detailLocationDialog .actions {
+    display: grid;
+    gap: var(--space-4);
+}
+
+#detailLocationWarning {
+    color: var(--warning-color);
+}
+
 #detailPanel {
     grid-area: panel;
     min-width: 0;

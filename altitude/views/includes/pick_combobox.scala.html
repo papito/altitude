@@ -1,0 +1,31 @@
+@import play.twirl.api.HtmlFormat
+
+@(id: String, label: String, inputAttributes: Html, placeholder: String)(before: Html = HtmlFormat.empty)(after: Html = HtmlFormat.empty)
+
+<div class="box" x-on:click="onBoxClick($event)">
+    @before
+    <input type="text"
+           @inputAttributes
+           role="combobox"
+           spellcheck="false"
+           placeholder="@placeholder"
+           aria-autocomplete="list"
+           aria-haspopup="listbox"
+           aria-controls="@{id}-options"
+           x-ref="input"
+           :aria-expanded="expanded"
+           :aria-activedescendant="activeOptionId"
+           x-on:input="onInput()"
+           x-on:keydown="onKeydown($event)">
+    @after
+</div>
+<ul id="@{id}-options"
+    class="listbox"
+    role="listbox"
+    popover="manual"
+    aria-label="@label"
+    x-ref="listbox"
+    x-on:mousedown.prevent
+    x-on:click="onOptionClick($event)"
+    x-on:mouseover="onOptionHover($event)"></ul>
+<span class="visually-hidden" role="status" x-text="status"></span>
