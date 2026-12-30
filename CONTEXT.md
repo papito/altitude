@@ -710,6 +710,17 @@ Edit that changes nothing. It is not the Edit button beside a Filtered search's
 chips, which opens the Advanced search.
 _Avoid_: Recipe, Develop settings, Adjustment layer in user-facing text.
 
+**Version**:
+One of the files that an asset has had, numbered from 1, its imported original.
+A new one comes from an edit, an upload or an older version made latest again,
+and can have one comment. An External asset has no Versions.
+_Avoid_: Revision, Copy, Stack (several assets), Edit; schema version.
+
+**Latest version**:
+The Version with the highest number, which is what the asset is everywhere in
+the app. It alone can be deleted, and never the original.
+_Avoid_: Current version, Top version, Active version, Primary (a Stack's).
+
 **Effects**:
 The Edit panel's section of Sharpen, Clarity, Vignette and Grain.
 
