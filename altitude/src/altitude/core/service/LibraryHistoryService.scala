@@ -139,11 +139,11 @@ class LibraryHistoryService(
         numbers = HistoryNumbers(duplicate = Option.when(result.duplicates.nonEmpty)(result.duplicates.size))
       ))
 
-  def isUndone(entryId: String): Boolean = dao.undosOf(Set(entryId)).nonEmpty
+  def isUndone(entryId: String): Boolean = txManager.asReadOnly(dao.undosOf(Set(entryId)).nonEmpty)
 
   def entryOfUndo(entryId: Option[String], undone: Undone): Option[LibraryHistoryEntry] =
     Option.when(undone.isUndone) {
-      val undoes = entryId.map(dao.getById)
+      val undoes = entryId.map(id => txManager.asReadOnly(dao.getById(id)))
       LibraryHistoryEntry(
         action = HistoryAction.ChangeUndone,
         assets = Option.unless(undoes.exists(_.assets.isEmpty))(undone.back),
@@ -178,7 +178,8 @@ class LibraryHistoryService(
       names: List[String] = Nil,
       changes: List[HistoryChange] = Nil,
       numbers: HistoryNumbers = HistoryNumbers()): LibraryHistoryEntry =
-    val files = assetDao.getByIds(assetIds.take(HistoryDetail.MAX_FILES)).map(_.fileName).sortBy(SortKey.of)
+    val listed = txManager.asReadOnly(assetDao.getByIds(assetIds.take(HistoryDetail.MAX_FILES)))
+    val files = listed.map(_.fileName).sortBy(SortKey.of)
     LibraryHistoryEntry(action = action, assets = Some(assetIds.size), detail = HistoryDetail(names, changes, numbers, files))
 
   private def described(change: LibraryChange): LibraryHistoryEntry = change match
@@ -276,7 +277,9 @@ class LibraryHistoryService(
     HistoryValues.counted(assetsOf.groupMapReduce(_._1)(_._2)(_ + _))
 
   def prune(): Unit =
-    repositoryService.pruneHistoryOrLog("Library history", settings.server.libraryHistoryDays)(dao.prune)
+    repositoryService.pruneHistoryOrLog("Library history", settings.server.libraryHistoryDays) {
+      before => txManager.withTransaction(dao.prune(before))
+    }
 
   private def write(entry: LibraryHistoryEntry): LibraryHistoryEntry =
     dao.add(entry.copy(detail = entry.detail.copy(files = entry.detail.files.take(HistoryDetail.MAX_FILES))))

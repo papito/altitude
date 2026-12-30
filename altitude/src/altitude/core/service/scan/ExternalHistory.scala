@@ -77,7 +77,9 @@ class ExternalHistory(app: Altitude):
     }
 
   def prune(): Unit =
-    app.service.repository.pruneHistoryOrLog("External folder history", app.settings.server.externalFolderHistoryDays)(dao.prune)
+    app.service.repository.pruneHistoryOrLog("External folder history", app.settings.server.externalFolderHistoryDays) {
+      before => txManager.withTransaction(dao.prune(before))
+    }
 
   def entries(
       filter: ExternalHistoryFilter,

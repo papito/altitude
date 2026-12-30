@@ -321,7 +321,7 @@ class RepositoryService(val app: Altitude, writeLimit: java.time.Duration = Repo
       val before = Util.utcNow.minusDays(days)
       forEachRepositoryOrLog(s"Pruning the $history") {
         repository =>
-          val pruned = txManager.withTransaction(prune(before))
+          val pruned = prune(before)
           val repo = s"Repo: ${repository.name}"
           if pruned > 0 then
             logger.info(s"Pruned ${Util.counted(pruned, "entry", "entries")} of the $history older than $days days. $repo")
