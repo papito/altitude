@@ -212,6 +212,15 @@ says, never while an asset of it can still come back.
 _Avoid_: Audit log (the accounts' log), Activity log; Event (for one of its
 entries, each the record of one change).
 
+**Library history**:
+The record of who changed what in a Library, and when, with one entry for each
+action. An Admin reads all of it on the settings page "Library History", and
+every account but a Guest its own entries on "User History". No entry is ever
+changed; one is deleted once older than a Setting says. Looking, searching and
+exporting are not part of it.
+_Avoid_: Audit log (the accounts' log), Activity, Recent changes; Event (for one
+of its entries).
+
 **Background task**:
 One piece of long-running work on the server whose progress the app counts, in
 files or in assets, such as an Import in progress, a Library's purge or a
@@ -449,8 +458,9 @@ _Avoid_: Bulk action, Mass action, Batch alone.
 **Undo**:
 The button on the message that reports a change to the Library, which takes the
 change back. It puts back only what is still as the change left it, and says how
-much it left. Only the account that made the change is offered it, for as long as
-the message lasts. The Edit panel and Curation each have an Undo of their own.
+much it left. The account that made the change is offered it for as long as the
+message lasts, and in the Library history for an hour, where an Admin is offered
+that of every account. The Edit panel and Curation each have an Undo of their own.
 _Avoid_: Revert (an Edit's), Restore (from the Trash), Rollback.
 
 **Move**:
