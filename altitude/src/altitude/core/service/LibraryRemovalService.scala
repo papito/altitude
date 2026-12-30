@@ -49,7 +49,9 @@ class LibraryRemovalService(
         try txManager.withTransactionWithin(RepositoryService.WRITE_LIMIT)(watchFolderDao.freePaths()): Unit
         catch
           case NonFatal(e) =>
-            logger.warn("Could not free the deleted Library’s Watch folder paths. They stay reserved until its removal finishes", e)
+            logger.warn(
+              "Could not free the deleted Library’s Watch folder paths. They stay reserved until its removal finishes",
+              e)
         purgePipeline.onceReleased(worker.execute(() => removeOrRetry(library)))
       }
 
