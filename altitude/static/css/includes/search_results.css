@@ -482,6 +482,8 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   display: grid;
   grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--cell-gap) * 2));
   justify-content: center;
+  /* Without it, the cells' visually hidden labels make the whole page scroll */
+  position: relative;
   isolation: isolate;
   /* The script corrects the scroll position as pages fold; the browser's scroll anchoring would correct it twice */
   overflow-anchor: none;
