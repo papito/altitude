@@ -1122,29 +1122,30 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("The Detail panel offers to set a Location only where there is none, to a holder of Organize") {
+  test("The Detail panel offers albums, and a Location only where there is none, to a holder of Organize") {
 
     /**
      * Setup:
      *
-     * An asset in Rome, one in no Location, and a Stack whose primary is in none and whose two hidden assets are in Rome. An
-     * account with Organize alone, one with every other Permission and a Guest, each logged in.
+     * An asset in Rome and in an album, one in neither, and a Stack whose primary is in no Location and whose two hidden assets
+     * are in Rome. An account with Organize alone, one with every other Permission and a Guest, each logged in.
      *
      * Assertions:
      *
      * The holder of Organize is offered a Location for the asset in none and for the primary, and not for the asset in Rome. The
-     * primary's offer counts the two assets in Rome, and the lone asset's counts none. The other two accounts are offered
-     * nothing.
+     * primary's offer counts the two assets in Rome, and the lone asset's counts none. The same account is offered albums for all
+     * three, and can remove the asset in Rome from its album. The other two accounts are offered nothing, and see the album.
      *
      * Edge cases:
      *
-     * Nothing is offered for an asset in the Trash, or with Locations turned off. The offer lists Triaged Locations only when the
+     * Nothing is offered for an asset in the Trash, or of a Feature turned off. The offer lists Triaged Locations only when the
      * page does, which a Guest may not ask for.
      */
     val library = testContext.persistRepository()
     val rome = testApp.service.location.addLocation("Rome", 41.9, 12.5, None)
     val List(alone, primary, recycled) = List.fill(3)(testContext.insertAsset())
     val List(inRome, hidden, alsoHidden) = List.fill(3)(testContext.insertAssetAt(rome))
+    val album = testApp.service.album.addAssetsToNewAlbum("Portfolio", Set(inRome.persistedId)).album
     testApp.service.stack.stack(List(primary, hidden, alsoHidden).map(_.persistedId))
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
@@ -1167,19 +1168,31 @@ import altitude.core.util.ImageMeasurement
         def othersByLocation(asset: Asset): List[ujson.Value] =
           valuesOf(request(asset, organizer).text(), "data-app-stack-others").map(ujson.read(_))
 
-        List(alone, primary, inRome, recycled).map(offered(_)) shouldBe List(List("location"), List("location"), Nil, Nil)
+        def removableAlbums(asset: Asset, cookies: Map[String, HttpCookie] = organizer): List[String] =
+          valuesOf(request(asset, cookies).text(), "data-option-id")
+
+        val both = List("location", "album")
+        List(alone, primary, inRome, recycled).map(offered(_)) shouldBe List(both, both, List("album"), Nil)
+        List(alone, inRome).map(removableAlbums(_)) shouldBe List(Nil, List(album.persistedId))
         othersByLocation(primary) shouldBe List(ujson.Obj(rome.persistedId -> 2))
         othersByLocation(alone) shouldBe List(ujson.Obj())
-        others.flatMap(offered(alone, _)) shouldBe Nil
+        for (cookies <- others) {
+          offered(alone, cookies) shouldBe Nil
+          offered(inRome, cookies) shouldBe Nil
+          removableAlbums(inRome, cookies) shouldBe Nil
+          request(inRome, cookies).text() should include(album.name)
+        }
 
         val showsTriaged = Api.Field.Search.TRIAGED -> "true"
-        def listsTriaged(params: (String, String)*): List[Boolean] =
-          valuesOf(request(alone, organizer, params*).text(), "data-options-url").map(_.contains("triaged=true"))
-        listsTriaged() shouldBe List(false)
-        listsTriaged(showsTriaged) shouldBe List(true)
+        def listsTriaged(params: (String, String)*): Boolean =
+          valuesOf(request(alone, organizer, params*).text(), "data-options-url").exists(_.contains("triaged=true"))
+        listsTriaged() shouldBe false
+        listsTriaged(showsTriaged) shouldBe true
         request(alone, guest, showsTriaged).statusCode shouldBe 403
 
         App.altitude.settings.saveOverrides(Map(Feature.Locations.setting -> Some("false")))
+        offered(alone) shouldBe List("album")
+        App.altitude.settings.saveOverrides(Map(Feature.Albums.setting -> Some("false")))
         offered(alone) shouldBe Nil
     }
   }

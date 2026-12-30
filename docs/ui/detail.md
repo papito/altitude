@@ -14,8 +14,8 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
   orientation. Take the shown element's natural size, or the Edit's `uprightWidth` and `uprightHeight`. The stored size
   is a last resort.
 - **Step by the grid's cells**, and keep no list of the results beside it.
-- **Leave the grid alone while Asset detail shows what a correction, a Stack change or a set Location touched**, since
-  stepping starts from its cells (**The grid after a correction**).
+- **Leave the grid alone while Asset detail shows what a correction, a Stack change, a set Location or an album change
+  touched**, since stepping starts from its cells (**The grid after a correction**).
 - **Take two presses for what cannot be undone** (a merge), and disarm the first on any change of what the second would
   act on.
 - **Add a field of the asset to both answers of the asset-detail route.** Opening reads the fragment's

@@ -3,6 +3,7 @@
 @import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.Urls
+@import altitude.core.models.Album
 @import altitude.core.models.Feature
 @import altitude.core.util.Util
 @import altitude.core.models.DetailPanelData
@@ -30,7 +31,20 @@
 
 @pickerInput(id: String, label: String) = {id="@id" autocomplete="off" aria-label="@label"}
 
-@picker(kind: String, label: String, offer: String, placeholder: String, optionsUrl: String, attributes: Html) = {
+@albumLink(album: Album) = {<a class="name" href="@{Urls.Page.results(Api.Field.Search.ALBUM_ID -> album.persistedId)}" target="_blank">@{album.name}</a>}
+
+@albumChips = {
+<ul class="chips" x-ref="chips">
+    @for(album <- detail.albums) {
+    <li data-option-id="@{album.persistedId}" data-option-label="@{album.name}"><span class="custom-field-value">@albumLink(album)<button type="button" aria-label="Remove from album @{album.name}" title="Remove from album" data-chip-remove><i class="fas fa-times" aria-hidden="true"></i></button></span></li>
+    }
+</ul>
+<button type="button" class="add-more" aria-label="Add to album" title="Add to album" data-app-detail-pick><i class="fas fa-plus" aria-hidden="true"></i></button>
+}
+
+@pill(offer: String) = {<button type="button" class="pill" data-app-detail-pick><i class="fas fa-plus" aria-hidden="true"></i> @offer</button>}
+
+@picker(kind: String, label: String, placeholder: String, optionsUrl: String, attributes: Html = Html(""))(offer: Html) = {
 @defining(s"detailPicker-$kind") { id =>
 <div class="search-panel">
     <form class="field"
@@ -43,7 +57,7 @@
           data-options-url="@optionsUrl"
           data-app-detail-picker="@kind"
           @attributes>
-        <button type="button" class="pill" data-app-detail-pick><i class="fas fa-plus" aria-hidden="true"></i> @offer</button>
+        @offer
         <div class="editor">
             @includes.html.pick_combobox(id, label, pickerInput(id, label), placeholder)() {<button type="reset" class="cancel" aria-label="Cancel" title="Cancel">&times;</button>}
         </div>
@@ -115,13 +129,16 @@
                 @line("Location", "fa-map-marker-alt") {@for(category <- location.categoryName) {<span class="category">@category</span> › }<a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank" data-app-detail-location>@{location.name}</a>}
             }
             @if(detail.location.isEmpty && has(Feature.Locations) && AssetRules.mayOrganize(asset)) {
-                @line("Location", "fa-map-marker-alt") {@picker("location", "Location", "Set location", "Search locations", locationOptionsUrl, stackOthers)}
+                @line("Location", "fa-map-marker-alt") {@picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}}
             }
             @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
                 @line("Folder", "fa-folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
             }
-            @if(detail.albums.nonEmpty && has(Feature.Albums)) {
-                @line("Albums", "fa-book") {@for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }<a href="@{Urls.Page.results(Api.Field.Search.ALBUM_ID -> album.persistedId)}" target="_blank">@{album.name}</a>}}
+            @if(has(Feature.Albums) && AssetRules.mayOrganize(asset)) {
+                @line("Albums", "fa-book") {@picker("album", "Album", "Search albums", Urls.Album.options()) {@if(detail.albums.isEmpty) {@pill("Add to album")} else {@albumChips}}}
+            }
+            @if(detail.albums.nonEmpty && has(Feature.Albums) && !AssetRules.mayOrganize(asset)) {
+                @line("Albums", "fa-book") {@for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }@albumLink(album)}}
             }
             @line("File", if(asset.assetType.mediaType == "video") "fa-film" else "fa-image") {@{asset.fileName}<span class="under"><span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>@for(duration <- asset.durationMs) { · @{Util.humanReadableDuration(duration)}} · @{Util.humanReadableByteCount(asset.sizeBytes)}@for(fileType <- asset.assetType.rawFormat.map(_.label).orElse(asset.extractedMetadata.getFieldValues("File Type").get("Detected File Type Name"))) { · @fileType}</span>}
         </dl>

@@ -39,6 +39,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     let shownEdit = null
     let highlightsShown = true
     let loadedAssetId = null
+    let lastLoad = 0
     let selectedFaceId = null
     let leaving = null
     let mergedInto = null
@@ -306,6 +307,9 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
 
         const { assetId, isCurrent } = subject
+        const load = ++lastLoad
+        const isWanted = () =>
+            load === lastLoad && isCurrent() && subject.assetId === assetId
         loadedAssetId = assetId
 
         try {
@@ -314,7 +318,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
                 { params: context.triagedVals() },
             )
 
-            if (!isCurrent() || subject?.assetId !== assetId) {
+            if (!isWanted()) {
                 return
             }
 
@@ -330,7 +334,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             paintRows()
             drawHighlights()
         } catch (error) {
-            if (!isCurrent() || subject?.assetId !== assetId) {
+            if (!isWanted()) {
                 return
             }
 

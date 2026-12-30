@@ -317,7 +317,10 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         )
     }
 
-    function reportAddedToAlbum({ albumId, added, name, created, undo }) {
+    function reportAddedToAlbum(
+        { albumId, added, name, created, undo },
+        afterUndo,
+    ) {
         const label = name ?? albumName(albumId)
 
         if (added === 0 && !created) {
@@ -328,7 +331,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         reportDone(
             added,
             `${countedAssets(added)} added to album "${label}"`,
-            undoAction(undo),
+            undoAction(undo, afterUndo),
         )
     }
 
@@ -341,45 +344,56 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         })
     }
 
-    async function addAssetsToAlbum({ albumId, assetIds }) {
-        const payload = { albumId, assetIds }
-
+    async function putAssetsInAlbum(payload) {
         try {
             const response = await http.put(
                 `/api/album/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            const { added, undo } = response.data
-
-            assetsAddedToAlbum({ albumId, assetIds, added, undo })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to album: ${getHttpErrorMessage(error)}`,
             )
+            return null
         }
     }
 
-    async function removeAssetsFromAlbum({ albumId, assetIds }) {
-        const payload = { albumId, assetIds }
+    async function addAssetsToAlbum({ albumId, assetIds }) {
+        const answer = await putAssetsInAlbum({ albumId, assetIds })
+        if (answer) {
+            assetsAddedToAlbum({ albumId, assetIds, ...answer })
+        }
+    }
 
+    function reportRemovedFromAlbum({ name, removed, undo }, afterUndo) {
+        reportDone(
+            removed,
+            removedFromAlbum(countedAssets(removed), name),
+            undoAction(undo, afterUndo),
+        )
+    }
+
+    async function deleteAssetsFromAlbum(payload) {
         try {
             const response = await http.delete(
                 `/api/album/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed, undo } = response.data
-
-            reportDone(
-                removed,
-                removedFromAlbum(countedAssets(removed), albumName(albumId)),
-                undoAction(undo),
-            )
-
-            afterChange({ assetIds, left: true, only: ALBUMS })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from album: ${getHttpErrorMessage(error)}`,
             )
+            return null
+        }
+    }
+
+    async function removeAssetsFromAlbum({ albumId, assetIds }) {
+        const answer = await deleteAssetsFromAlbum({ albumId, assetIds })
+        if (answer) {
+            reportRemovedFromAlbum({ ...answer, name: albumName(albumId) })
+            afterChange({ assetIds, left: true, only: ALBUMS })
         }
     }
 
@@ -548,8 +562,12 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         moveAssets,
         recycleAssets,
         sortAssets,
+        putAssetsInAlbum,
         addAssetsToAlbum,
+        reportAddedToAlbum,
         assetsAddedToAlbum,
+        deleteAssetsFromAlbum,
+        reportRemovedFromAlbum,
         removeAssetsFromAlbum,
         putAssetsLocation,
         setAssetsLocation,
