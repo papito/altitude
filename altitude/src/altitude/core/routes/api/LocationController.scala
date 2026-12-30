@@ -30,8 +30,12 @@ class LocationController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/assets")
   def setAssetsLocation(repoId: String)(using request: Request): Response[String] =
     answeringJson {
-      val (locationId, assetIds) = membershipRequest(unscrubbedJson.get)
-      val change = App.altitude.service.location.setLocation(locationId, assetIds)
+      val json = unscrubbedJson.get
+      val (locationId, assetIds) = membershipRequest(json)
+      val locations = App.altitude.service.location
+      val change =
+        if booleanOf(json, Api.Field.Location.ALONE) then locations.setLocationAlone(locationId, assetIds)
+        else locations.setLocation(locationId, assetIds)
       jsonResponse(setLocationAnswer(change))
     }
 

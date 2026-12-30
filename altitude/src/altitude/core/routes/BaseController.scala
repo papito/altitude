@@ -172,6 +172,9 @@ abstract class BaseController extends cask.Routes:
   def uuidOf(json: ujson.Obj, field: String): String =
     json.value.get(field).map(uuidIn(_, field)).getOrElse(throw invalid(field, s"Expected $field, a UUID"))
 
+  def booleanOf(json: ujson.Obj, field: String): Boolean =
+    json.value.get(field).exists(_.boolOpt.getOrElse(throw invalid(field, s"Expected $field, a boolean")))
+
   private def uuidIn(value: ujson.Value, field: String): String =
     value.strOpt.filter(Validators.isUuid).getOrElse(throw invalid(field, C.Msg.Err.VALUE_NOT_A_UUID))
 

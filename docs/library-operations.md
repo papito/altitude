@@ -105,7 +105,7 @@ every writer asks `StackRule`, and a suite that extends `Stacks` checks it after
 
 | What happens | The Stack |
 |---|---|
-| An operation on live assets names the primary | It takes every asset of the Stack: the locking reads (`getAssetsToMove`, `getAssetsToRecycle`, `getAssetsToSort`, `getAssetsToShift`) and `withStacks` add those it hides |
+| An operation on live assets names the primary | It takes every asset of the Stack: the locking reads (`getAssetsToMove`, `getAssetsToRecycle`, `getAssetsToSort`, `getAssetsToShift`) and `withStacks` add those it hides. `LocationService.setLocationAlone` takes the primary by itself |
 | It names a hidden asset, which a search can show by itself | That asset alone. A move elsewhere or a sort takes it out of the Stack |
 | A primary goes without the others: Curation's recycles, the files of an External folder | The next asset in the Stack's order is the primary (`StackRule.settle`) |
 | A recycle, a Recoverable asset | The asset keeps the primary it names. The Trash folds nothing, so a restore and a purge take the assets named alone |

@@ -183,9 +183,14 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
 
   def setLocation(locationId: String, assetIds: Set[String]): LibraryChange.SetLocation =
     txManager.withTransaction {
+      setLocationAlone(locationId, app.service.asset.withStacks(assetIds))
+    }
+
+  def setLocationAlone(locationId: String, assetIds: Set[String]): LibraryChange.SetLocation =
+    txManager.withTransaction {
       requireLocation(locationId): Unit
-      val (taken, locked) = lockedToSet(assetIds, alongside = Set(locationId))
-      moveInto(locked.getOrElse(locationId, throw BaseDao.notFound(dao.tableName, locationId)), taken, locked)
+      val locked = lockedToSet(assetIds, alongside = Set(locationId))
+      moveInto(locked.getOrElse(locationId, throw BaseDao.notFound(dao.tableName, locationId)), assetIds, locked)
     }
 
   def setNewLocation(
@@ -198,7 +203,8 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     txManager.withTransaction {
       // Locked after the others, the Triaged Location to adopt could deadlock with an Undo that locks a Category's Locations by ID
       val toAdopt = holderOf(NameKey.of(validName(name.trim))).filter(_.kind == LocationKind.Location)
-      val (taken, locked) = lockedToSet(assetIds, alongside = toAdopt.map(_.persistedId).toSet)
+      val taken = app.service.asset.withStacks(assetIds)
+      val locked = lockedToSet(taken, alongside = toAdopt.map(_.persistedId).toSet)
       val added = addOrAdoptLocation(name, latitude, longitude, categoryId, fromTriage)
       val change = moveInto(added.row, taken, locked)
       logger.info(
@@ -206,11 +212,10 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       change.copy(isNew = !added.adopted, intoBrowse = change.intoBrowse ++ added.intoBrowse)
     }
 
-  private def lockedToSet(assetIds: Set[String], alongside: Set[String]): (Set[String], Map[String, Location]) =
-    val taken = app.service.asset.withStacks(assetIds)
-    lockLive(taken)
-    val locked = dao.shareLockAll(dao.getMemberships(taken).keySet ++ alongside)
-    (taken, locked.map(row => row.persistedId -> row).toMap)
+  private def lockedToSet(assetIds: Set[String], alongside: Set[String]): Map[String, Location] =
+    lockLive(assetIds)
+    val locked = dao.shareLockAll(dao.getMemberships(assetIds).keySet ++ alongside)
+    locked.map(row => row.persistedId -> row).toMap
 
   private def moveInto(location: Location, assetIds: Set[String], locked: Map[String, Location]): LibraryChange.SetLocation =
     val from = dao.removeFromOthers(location.persistedId, assetIds).map((id, assetIds) => locked(id) -> assetIds)

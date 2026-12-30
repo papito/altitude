@@ -1229,6 +1229,49 @@ import altitude.core.util.SearchQuery
     }
   }
 
+  test("Setting a Location on one asset of a Stack alone leaves the others where they were, and so does its Undo") {
+
+    /**
+     * Setup:
+     *
+     * Two Locations and a Stack of three assets, all of them in the first Location. Its primary, and then one of the assets it
+     * hides, is set alone to the second Location, and each set is undone.
+     *
+     * Assertions:
+     *
+     * Each set takes the one asset named and says where it came from. The other two stay in the first Location, and the Stack
+     * stays as it is. The Undo puts the asset back beside them.
+     *
+     * Edge cases:
+     *
+     * An asset in the Trash and an unknown ID are left out, as in any other set.
+     */
+    val locations = testApp.service.location
+    val List(cabin, target) = List("cabin", "target").map(addLocation(_)): @unchecked
+    val stack @ List(primary, hidden, _) = List.fill(3)(testContext.insertAsset()): @unchecked
+    stacked(stack*)
+    locations.setLocation(cabin.persistedId, ids(primary))
+
+    for (asset <- List(primary, hidden)) {
+      val change = locations.setLocationAlone(target.persistedId, ids(asset))
+
+      change.assetIds shouldBe ids(asset)
+      change.from.map((location, assetIds) => location.persistedId -> assetIds) shouldBe Map(cabin.persistedId -> ids(asset))
+      locations.getAssetIds(target.persistedId) shouldBe ids(asset)
+      locations.getAssetIds(cabin.persistedId) shouldBe ids(stack*) - asset.persistedId
+      stack.tail.map(primaryOf) shouldBe List.fill(2)(Some(primary.persistedId))
+
+      locations.undoSet(change)
+      locations.getAssetIds(target.persistedId) shouldBe Set.empty
+      locations.getAssetIds(cabin.persistedId) shouldBe ids(stack*)
+    }
+
+    val inTrash = testContext.insertAsset()
+    testApp.service.library.recycleAssets(ids(inTrash))
+    val nothing = locations.setLocationAlone(target.persistedId, ids(inTrash) + java.util.UUID.randomUUID.toString)
+    (nothing.assetIds, nothing.from) shouldBe (Set.empty, Map.empty)
+  }
+
   test("Setting a new Location creates it with its assets, triaged or in Browse as the view it comes from") {
 
     /**
