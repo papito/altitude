@@ -1,0 +1,18 @@
+@import altitude.core.models.Album
+@import altitude.core.models.NamedPath
+
+@(albums: List[Album], newName: Option[String])
+
+@for(album <- albums) {
+@includes.html.search_path_option(NamedPath(album.persistedId, List(album.name)))
+}
+@for(name <- newName) {
+<li role="option"
+    class="create"
+    data-option-id=""
+    data-option-label="Create “@{name}”"
+    data-option-own-name="@{name}">
+    <i class="fas fa-plus" aria-hidden="true"></i>
+    <span class="name">Create “<span data-option-name>@{name}</span>”</span>
+</li>
+}

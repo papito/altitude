@@ -17,6 +17,7 @@ import altitude.core.models.Asset
 import altitude.core.models.CountedAssets
 import altitude.core.models.Feature
 import altitude.core.models.ListedPerson
+import altitude.core.models.LocationKind
 import altitude.core.models.MapBounds
 import altitude.core.models.MapCells
 import altitude.core.models.NamedPath
@@ -176,6 +177,14 @@ class SearchService(val app: Altitude):
       offered(names(SearchSource.Location), typed)(location => List(location.name))(holding).map(
         location => NamedPath(location.id, location.parentId.flatMap(categories.get).toList :+ location.name))
     }
+
+  def locationDestinationOptions(typed: String, counted: CountedAssets): List[NamedPath] =
+    val expression = SearchText.parse(typed)
+    app.service.location
+      .getListed(showTriaged = counted != CountedAssets.Sorted)
+      .filter(location => location.kind == LocationKind.Location && expression.forall(_.isIn(location.name)))
+      .take(Const.Search.MAX_FILTER_OPTIONS)
+      .map(_.namedPath)
 
   def peopleOptions(typed: String, counted: CountedAssets): List[ListedPerson] =
     txManager.asReadOnly {

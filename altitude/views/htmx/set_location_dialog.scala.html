@@ -48,6 +48,9 @@
       @for(location <- locations) {
         <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.namedPath.label}</option>
       }
+      @if(locations.nonEmpty) {
+      <option value="@{Api.Field.Location.NONE}" @if(chosenId.contains(Api.Field.Location.NONE)) {selected}>@{Const.UI.NO_LOCATION_OPTION}</option>
+      }
       <option value="" @if(creating) {selected}>@{Const.UI.NEW_LOCATION_OPTION}</option>
     </select>
     @if(fieldErrors.contains(Api.Field.TARGET_ID)) {<div class="error">@{fieldErrors(Api.Field.TARGET_ID)}</div>}

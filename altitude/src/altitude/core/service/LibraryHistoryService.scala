@@ -231,6 +231,12 @@ class LibraryHistoryService(
         List(location.name),
         List(HistoryChange(HistoryProperty.Location, from = HistoryValues.counted(from), to = HistoryValues.of(location.name)))
       )
+    case LibraryChange.ClearLocation(former) =>
+      val from = HistoryValues.counted(former.map((location, assetIds) => Option(location.name) -> assetIds.size))
+      entryFor(
+        HistoryAction.LocationCleared,
+        former.values.flatten.toSet,
+        changes = List(HistoryChange(HistoryProperty.Location, from = from)))
     case LibraryChange.RemoveFromLocation(location, assetIds) =>
       entryFor(HistoryAction.RemovedFromLocation, assetIds, List(location.name))
     case LibraryChange.DeleteLocation(location, assetIds) =>

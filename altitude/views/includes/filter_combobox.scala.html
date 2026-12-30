@@ -2,6 +2,8 @@
 
 @(id: String, label: String, param: String, optionsUrl: String, kind: String, placeholder: String, ids: List[String], fullMessage: Option[String] = None, afterLabel: Option[Html] = None, optionsParams: Seq[String] = Nil)(chips: Html)
 
+@inputAttributes = {id="@id" autocomplete="off" :placeholder="placeholder"}
+
 <div class="field"
      x-data="filterCombobox"
      x-on:focusout="onFocusOut($event)"
@@ -17,37 +19,12 @@
     }
     case None => {<label for="@id">@label</label>}
     }
-    <div class="box" x-on:click="onBoxClick($event)">
+    <template x-ref="chipTemplate">@includes.html.search_chip(kind, "")</template>
+    @includes.html.pick_combobox(id, label, inputAttributes, placeholder) {
         @if(kind != "person") {@includes.html.search_filter_icon(kind)}
         <input type="hidden" name="@param" value="@{ids.mkString(",")}" x-ref="ids">
         <ul class="chips" aria-label="@label chosen" x-ref="chips" x-on:click="onChipClick($event)">
             @chips
         </ul>
-        <input type="text"
-               id="@id"
-               role="combobox"
-               autocomplete="off"
-               spellcheck="false"
-               placeholder="@placeholder"
-               aria-autocomplete="list"
-               aria-haspopup="listbox"
-               aria-controls="@{id}Options"
-               x-ref="input"
-               :placeholder="placeholder"
-               :aria-expanded="expanded"
-               :aria-activedescendant="activeOptionId"
-               x-on:input="onInput()"
-               x-on:keydown="onKeydown($event)">
-    </div>
-    <template x-ref="chipTemplate">@includes.html.search_chip(kind, "")</template>
-    <ul id="@{id}Options"
-        class="listbox"
-        role="listbox"
-        popover="manual"
-        aria-label="@label"
-        x-ref="listbox"
-        x-on:mousedown.prevent
-        x-on:click="onOptionClick($event)"
-        x-on:mouseover="onOptionHover($event)"></ul>
-    <span class="visually-hidden" role="status" x-text="status"></span>
+    }()
 </div>

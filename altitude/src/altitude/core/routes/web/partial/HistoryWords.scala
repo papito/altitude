@@ -197,6 +197,7 @@ object HistoryWords:
       case HistoryAction.RemovedFromAlbum => html"Removed $assets from ${one("album", "an")}"
       case HistoryAction.LocationSet =>
         html"Set the Location of $assets${names.headOption.fold(html"")(to => html" to ${name(to)}")}"
+      case HistoryAction.LocationCleared => html"Cleared the Location of $assets"
       case HistoryAction.RemovedFromLocation => html"Removed $assets from ${one("Location")}"
       case HistoryAction.AlbumAdded => html"Added ${one("album", "an")}"
       case HistoryAction.AlbumRenamed => renamed("album", "an")

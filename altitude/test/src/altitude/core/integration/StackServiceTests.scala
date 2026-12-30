@@ -10,6 +10,7 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
@@ -80,6 +81,38 @@ import altitude.core.models.Stack
     (live.head, live.toSet) shouldBe (primary.persistedId, ids(primary, a, b))
     List(primary, a).map(shownWith) shouldBe List.fill(2)(Some(live))
     List(recycled, alone).flatMap(shownWith) shouldBe Nil
+  }
+
+  test("The detail of a stacked asset counts the rest of its Stack by Location") {
+
+    /**
+     * Setup:
+     *
+     * A Stack whose primary and one hidden asset are in no Location. Two of its hidden assets are in Rome and one is in Oslo.
+     * Another in Rome is in the Trash.
+     *
+     * Assertions:
+     *
+     * The details of the primary and of the hidden asset in no Location count two assets in Rome and one in Oslo. That of an
+     * asset in Rome counts the other one there, not itself.
+     *
+     * Edge cases:
+     *
+     * There is no count with Locations turned off.
+     */
+    val List(rome, oslo) = List("Rome", "Oslo").map(testApp.service.location.addLocation(_, 41.9, 12.5, None))
+    val List(primary, hidden) = insert(2)
+    val List(inRome, alsoInRome, gone) = List.fill(3)(testContext.insertAssetAt(rome))
+    val inOslo = testContext.insertAssetAt(oslo)
+    stacked(primary, hidden, inRome, alsoInRome, gone, inOslo)
+    testApp.service.library.recycleAssets(ids(gone))
+    def counted(asset: Asset): Map[String, Int] =
+      testApp.service.asset.detailOf(asset.persistedId).stackOthersByLocation
+
+    val others = Map(rome.persistedId -> 2, oslo.persistedId -> 1)
+    List(primary, hidden).map(counted) shouldBe List.fill(2)(others)
+    counted(inRome) shouldBe Map(rome.persistedId -> 1, oslo.persistedId -> 1)
+    withoutFeature(Feature.Locations)(counted(primary) shouldBe Map.empty)
   }
 
   test("Assets that cannot be stacked are refused, and nothing changes") {

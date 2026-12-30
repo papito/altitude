@@ -13,8 +13,9 @@ repeat them. How to word a dialog: [dialogs.md](dialogs.md).
 - **Bold** is bold in the app. A `>` quote is a dialog's body, one paragraph for each quoted paragraph. A list of bodies
   gives a dialog's cases. "·" separates alternative messages.
 - A dialog's title is its heading without the parenthesis, unless **Title** says otherwise.
-- **Buttons** are in the app's order: Cancel first (listed even where a popover hides it), the main action last. They are
-  listed again under a case only where they differ. A dialog with nothing to act on has none: the × and Escape close it.
+- **Buttons** are in the app's order: Cancel first (listed even where a popover hides it), the main action last. In a
+  column, the main action comes first and Cancel last. They are listed again under a case only where they differ. A dialog
+  with nothing to act on has none: the × and Escape close it.
 
 ## Shared errors
 
@@ -350,7 +351,8 @@ From Actions › Set location in the selection toolbar. **Buttons:** Cancel · S
 - Nothing to set: "There is nothing to set." No field.
 
 **Fields:** a drop-down of the Locations (screen readers: "Location"), each "{category} › {name}", or "{name}" for one in no
-category, its last option "New location…". With it chosen, or with no Location to offer: the fields of **Add location**.
+category, then "None (clear existing)", and last "New location…". With the last one chosen, or with no Location to offer
+(which leaves None out too): the fields of **Add location**.
 
 **Errors:** under the drop-down, why the Location chosen cannot take the assets or is no longer there. At the fields of a new
 Location, the errors of **Add location**. Over the form, with no assets submitted: "Select at least one asset."
@@ -359,6 +361,9 @@ Location, the errors of **Add location**. Over the form, with no assets submitte
 Location." for one asset · "Already in Location "{name}"" · "Error setting the Location of assets: {error}" · the "Place
 search failed" of **Add location**. Where the name of a new Location was a Triaged Location's, the first one ends with:
 "“{name}” keeps its own pin and Category.", or "“{name}” keeps its own pin." for one in no category.
+
+**Snackbar, for None:** "Location cleared on 1 asset" · "Location cleared on {n} assets" · "No assets changed. None of them has
+a Location.", a warning.
 
 ### Fields tab
 
@@ -1654,6 +1659,28 @@ through every asset in a stack".
 
 **Details:** "No date" where the asset has none. "All details" opens the other rows.
 
+**Set location**, on an asset with no Location, asks first where the asset is in a Stack, unless every other asset of the
+Stack is already in the Location picked. **Title:** Set location
+
+> Set the Location to “{name}” for this asset only, or for all {n} in the stack?
+
+Where others would leave their Location, a warning line follows:
+
+> Setting the whole stack takes {assets} out of another Location.
+
+**Buttons**, in a column: This asset only · Whole stack · Cancel
+
+Its snackbars are those of **Set location** (part 1), but for the ones of a new Location and of None.
+
+**The × on the Location** asks first where others of the Stack are in it too. **Title:** Remove from location
+
+> Remove this asset only from “{name}”, or all {n} in the stack that are there?
+
+**Buttons** as above. Its snackbars are those of **Remove from location** (part 1).
+
+**Albums** asks nothing. Where no album has the name typed, the list's last option is "Create “{name}”". Its snackbars are
+those of **Add to album** and **Remove from album** (part 1).
+
 **Snackbars:** "Could not load the asset's details". Of the Stack's actions: "Made the primary of the stack" · "Removed from
 the stack", with Undo · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack."
 comes too.
@@ -2175,7 +2202,7 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
   {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
   {name} on {file} · Cleared field {name} on {file} · Edited {file} · Reverted {file} to the original
 - Albums and Locations: Added {assets} to album {name} · Removed {assets} from album {name} · Set the Location of {assets} to
-  {name} · Removed {assets} from Location {name} · Moved Location {name} to Category {name} · Moved Location {name} out of its
+  {name} · Cleared the Location of {assets} · Removed {assets} from Location {name} · Moved Location {name} to Category {name} · Moved Location {name} out of its
   Category. For an album, a Location and a Category: Added album {name} · Renamed album {name} to {name} · Deleted album
   {name}, with ", which had {assets}" where it had any
 - Folders: Added folder {name} · Added folders {names} · Renamed folder {name} to {name} · Moved folder {name} to {name} ·

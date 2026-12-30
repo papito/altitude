@@ -55,7 +55,7 @@ those keeps the order too.
 
 **These look needless and are not:**
 
-- The Undo of a Location set takes `lockTree`: two of them could add deleted Locations again in different orders.
+- The Undo of a Location set or clear takes `lockTree`: two of them could add deleted Locations again in different orders.
 - The Undo of a Category's delete takes its Locations before it adds the Category: the reverse can deadlock with a rename
   of one to the Category's name.
 - An add of values that may make Presets takes the field `FOR NO KEY UPDATE` from the start: with only a share, the
@@ -77,8 +77,8 @@ take `lockTree` before you read:
 **These take no turn**, so never count on `lockTree` to hold them off:
 
 - For assets given by ID: a recycle (except Curation's), a purge, a date shift, a change of Custom field values, an album
-  add or removal, a Location set or removal. On a whole search each holds `lockTree`.
-- The Undo of any of these but a recycle or a Location set, and of an album's or Location's delete.
+  add or removal, a Location set, clear or removal. On a whole search each holds `lockTree`.
+- The Undo of any of these but a recycle or a Location set or clear, and of an album's or Location's delete.
 - The end of the Recovery windows.
 
 ### The one exception

@@ -100,6 +100,7 @@ class UndoService(
       case edit: LibraryChange.EditFields => customFieldValueService.undoChange(edit)
       case add: LibraryChange.AddToAlbum => albumService.undoAdd(add)
       case set: LibraryChange.SetLocation => locationService.undoSet(set)
+      case clear: LibraryChange.ClearLocation => (locationService.undoClear(clear), false)
       case LibraryChange.RemoveFromAlbum(album, assetIds) => (albumService.undoRemoval(album, assetIds), false)
       case LibraryChange.RemoveFromLocation(location, assetIds) => (locationService.undoRemoval(location, assetIds), false)
       case removal: LibraryChange.RemoveFromStack => (stackService.undoRemoval(removal), false)

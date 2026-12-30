@@ -144,16 +144,19 @@
     color: var(--theme-neutral-3);
 }
 
-#detailPanelFields .search-panel {
-    display: grid;
-    grid-template-columns: fit-content(40%) minmax(0, 1fr);
-    gap: var(--space-1) var(--space-4);
+.detail-panel .search-panel {
     width: auto;
     padding: 0;
     border: 0;
     background: none;
     backdrop-filter: none;
     box-shadow: none;
+}
+
+#detailPanelFields .search-panel {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-4);
 }
 
 #detailPanelFields .field-name {
@@ -232,7 +235,7 @@
     color: var(--theme-neutral-3);
 }
 
-#detailPanelFields .editor {
+.detail-panel .editor {
     min-width: 0;
 }
 
@@ -246,7 +249,7 @@
     max-height: 8lh;
 }
 
-#detailPanelFields .chips li {
+.detail-panel .chips li {
     display: flex;
     min-width: 0;
 }
@@ -255,7 +258,7 @@
     font-size: var(--font-size-small);
 }
 
-#detailPanelFields .box :is(a, .custom-field-value button) {
+.detail-panel .custom-field-value :is(a, button) {
     padding: 0;
     border: 0;
     background: none;
@@ -312,6 +315,7 @@
     margin: 0;
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
     gap: var(--space-4);
     font-size: var(--font-size-base);
 }
@@ -319,6 +323,52 @@
 .detail-panel .detail-summary dt {
     text-align: center;
     color: var(--theme-neutral-3);
+}
+
+.detail-panel .row:has([data-app-detail-picker-open]) > dt,
+.detail-panel [data-app-detail-picker-open] [data-app-detail-pick],
+.detail-panel [data-app-detail-picker]:not([data-app-detail-picker-open]) > .editor {
+    display: none;
+}
+
+.detail-panel .row:has([data-app-detail-picker-open]) > dd {
+    grid-column: 1 / -1;
+}
+
+.detail-panel .field[data-app-detail-picker] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.detail-panel .field[data-app-detail-picker] > .editor {
+    flex: 1 0 100%;
+}
+
+.detail-panel dd > .chips,
+.detail-panel .field[data-app-detail-picker] :is(.offer, .chips) {
+    display: contents;
+}
+
+@media (hover: hover) {
+    .detail-panel .detail-summary .chips li:not(:hover, :focus-within) button {
+        opacity: 0;
+    }
+}
+
+.detail-panel .pill {
+    padding: var(--chip-padding);
+    border: var(--border-hairline-dashed) var(--dashed-border-color);
+    border-radius: var(--chip-border-radius);
+    background: none;
+    color: var(--theme-neutral-3);
+    font: inherit;
+    cursor: pointer;
+}
+
+.detail-panel .pill:hover {
+    border-color: var(--theme-accent);
+    color: var(--theme-neutral-4);
 }
 
 .detail-panel .under {
@@ -466,7 +516,7 @@
     font-size: var(--font-size-small);
 }
 
-.detail-panel .people .face-combobox .cancel {
+.detail-panel :is(.cancel, .add-more) {
     flex: none;
     padding: 0 var(--space-3);
     border: 0;
@@ -477,7 +527,12 @@
     cursor: pointer;
 }
 
-.detail-panel .people .face-combobox .cancel:hover {
+.detail-panel .add-more {
+    align-self: stretch;
+    font-size: var(--font-size-small);
+}
+
+.detail-panel :is(.cancel, .add-more):hover {
     color: var(--theme-neutral-4);
 }
 
@@ -566,7 +621,8 @@
     color: var(--warning-color);
 }
 
-.face-listbox .create {
+.face-listbox .create,
+.detail-panel .listbox .create {
     color: var(--theme-primary-text);
 }
 

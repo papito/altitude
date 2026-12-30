@@ -1060,7 +1060,8 @@ import altitude.core.util.TriageSubset
 
     val offered = Map(
       BatchOp.AddToAlbum -> List(archive.persistedId, portfolio.persistedId, ""),
-      BatchOp.SetLocation -> List(faro.persistedId, lisbon.persistedId, ""))
+      BatchOp.SetLocation -> List(faro.persistedId, lisbon.persistedId, Api.Field.Location.NONE, "")
+    )
     val event =
       Map(BatchOp.AddToAlbum -> "ASSETS_ADDED_TO_ALBUM_EVENT", BatchOp.SetLocation -> "ASSETS_SET_TO_LOCATION_EVENT")
     val title =
@@ -1171,8 +1172,8 @@ import altitude.core.util.TriageSubset
         toAlbum(None) shouldBe Some(archive)
         toAlbum(Some(portfolio.persistedId)) shouldBe Some(portfolio.persistedId)
 
-        val inBrowse = List(faro, lisbon.persistedId, "")
-        val everywhere = List(faro, lisbon.persistedId, sintra, "")
+        val inBrowse = List(faro, lisbon.persistedId, Api.Field.Location.NONE, "")
+        val everywhere = List(faro, lisbon.persistedId, sintra, Api.Field.Location.NONE, "")
         val showing = ofBrowse + (fields.TRIAGED -> "true")
         for ((search, offered) <- List(ofBrowse -> inBrowse, showing -> everywhere, ofTriage -> everywhere))
           withClue(s"$search: ") {

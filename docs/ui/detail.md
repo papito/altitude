@@ -14,8 +14,8 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
   orientation. Take the shown element's natural size, or the Edit's `uprightWidth` and `uprightHeight`. The stored size
   is a last resort.
 - **Step by the grid's cells**, and keep no list of the results beside it.
-- **Leave the grid alone while the asset that a correction or a Stack change touched is on show**, since stepping starts
-  from its cell (**The grid after a correction**).
+- **Leave the grid alone while Asset detail shows what a correction, a Stack change, a set Location or an album change
+  touched**, since stepping starts from its cells (**The grid after a correction**).
 - **Take two presses for what cannot be undone** (a merge), and disarm the first on any change of what the second would
   act on.
 - **Add a field of the asset to both answers of the asset-detail route.** Opening reads the fragment's
@@ -166,9 +166,9 @@ or a save not answered within a second.
   the asset, or a Text field saves itself.
 - Another dialog that opens in Asset detail's place asks nothing: held changes are saved as Done would, and typed text
   as a submit would. The Curation link has the Detail panel ask first.
-- The warning, like the one before Unstack All, is a native modal `<dialog>` inside the fragment, since a dialog in another
-  host would replace Asset detail. Open it with `askInDialog` (`js/common/choice-dialog.js`), or Escape closes Asset
-  detail under it.
+- The warning, like the questions of Unstack All and Set location, is a native modal `<dialog>` inside the fragment, since
+  a dialog in another host would replace Asset detail. Open it with `askInDialog` (`js/common/choice-dialog.js`), or
+  Escape closes Asset detail under it.
 
 ### The Edit's stage
 

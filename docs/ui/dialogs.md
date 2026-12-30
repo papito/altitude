@@ -107,6 +107,8 @@ which Asset detail and Curation share.
 - **Never space body and band by a margin or a padding of one side:** the body's padding alone keeps the room under the
   title and over the band equal. A dialog with no button has a `.dialog-body` and no band.
 - **The main action** is the band's last button, solid. Its class, `.primary`, `.warning` or `.error`, colors the dialog.
+- **A band of long choices may be a column**, with the main action first and Cancel last. Write the buttons in the order
+  they show: an order reversed by CSS alone would send Tab from the bottom up.
 - **Cancel** appears only beside a main action, and CSS hides it in the popover. A dialog that confirms nothing passes
   its buttons as `others`.
 - **The band is the `.actions` that is a child of the root.** A row inside a section stays inline in the body.

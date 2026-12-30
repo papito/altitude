@@ -53,6 +53,8 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
       intoBrowse: Set[String],
       isNew: Boolean = false) extends LibraryChange(BatchOp.SetLocation, assetIds.size)
 
+  case ClearLocation(from: Map[Location, Set[String]]) extends LibraryChange(BatchOp.SetLocation, from.values.map(_.size).sum)
+
   case RemoveFromLocation(location: Location, assetIds: Set[String])
     extends LibraryChange(BatchOp.RemoveFromLocation, assetIds.size)
 

@@ -53,7 +53,7 @@ export function createUndoAction({ context, afterChange }) {
             )
 
             reportUndone(data)
-            afterUndo()
+            afterUndo(data)
         } catch (error) {
             const isGone = error.response?.status === GONE_STATUS
             showErrorSnackBar(

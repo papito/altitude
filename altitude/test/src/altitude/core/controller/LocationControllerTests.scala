@@ -175,6 +175,118 @@ import altitude.core.App
     }
   }
 
+  test("The membership API sets a primary with its Stack, or alone when asked to") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Locations "Beach" and "Lake", and a Stack of two assets, both in Lake.
+     *
+     * Assertions:
+     *
+     * Setting the primary alone (`alone: true`) to Beach sets that asset and leaves the other in Lake. Setting it with
+     * `alone: false`, or with no `alone`, sets the whole Stack. Each answer counts the assets that had another Location.
+     *
+     * Edge cases:
+     *
+     * An `alone` that is not a boolean is a JSON 400 that changes nothing.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val beach = locations.addLocation("Beach", 1, 2)
+        val lake = locations.addLocation("Lake", 3, 4)
+        val (primary, hidden) = (testContext.insertAsset(), testContext.insertAsset())
+        testApp.service.stack.stack(List(primary.persistedId, hidden.persistedId))
+        val both = Set(primary.persistedId, hidden.persistedId)
+        def set(alone: Option[ujson.Value]) = {
+          locations.setLocation(lake.persistedId, both)
+          val payload = ujson.Obj("locationId" -> beach.persistedId, "assetIds" -> ujson.Arr(primary.persistedId))
+          alone.foreach(payload("alone") = _)
+          requests.put(
+            s"$host/api/location/r/$repoId/assets",
+            headers = Map("Content-Type" -> "application/json"),
+            data = payload.toString,
+            cookies = testContext.cookies,
+            check = false
+          )
+        }
+
+        for ((alone, taken) <- List(Some(ujson.True) -> Set(primary.persistedId), Some(ujson.False) -> both, None -> both))
+          withClue(s"alone: $alone: ") {
+            val response = set(alone)
+            response.statusCode shouldBe 200
+            val answer = ujson.read(response.text())
+            (answer("set").num, answer("replaced").num) shouldBe (taken.size, taken.size)
+            locations.getAssetIds(beach.persistedId) shouldBe taken
+            locations.getAssetIds(lake.persistedId) shouldBe both -- taken
+          }
+
+        for (alone <- List[ujson.Value]("true", 1, ujson.Null)) withClue(s"alone: $alone: ") {
+          val response = set(Some(alone))
+          response.statusCode shouldBe 400
+          ujson.read(response.text())("error").str should not be empty
+          locations.getAssetIds(lake.persistedId) shouldBe both
+        }
+    }
+  }
+
+  test("The membership API removes a primary with its Stack, or alone when asked to") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Location "Beach", and a Stack of two assets in it.
+     *
+     * Assertions:
+     *
+     * Removing the primary alone (`alone: true`) leaves the other asset in Beach. With no `alone`, both leave.
+     *
+     * Edge cases:
+     *
+     * An `alone` that is not a boolean is a JSON 400 that changes nothing.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val beach = locations.addLocation("Beach", 1, 2)
+        val (primary, hidden) = (testContext.insertAsset(), testContext.insertAsset())
+        testApp.service.stack.stack(List(primary.persistedId, hidden.persistedId))
+        val both = Set(primary.persistedId, hidden.persistedId)
+        def remove(alone: Option[ujson.Value]) = {
+          locations.setLocation(beach.persistedId, both)
+          val payload = ujson.Obj("locationId" -> beach.persistedId, "assetIds" -> ujson.Arr(primary.persistedId))
+          alone.foreach(payload("alone") = _)
+          requests.delete(
+            s"$host/api/location/r/$repoId/assets",
+            headers = Map("Content-Type" -> "application/json"),
+            data = payload.toString,
+            cookies = testContext.cookies,
+            check = false
+          )
+        }
+
+        for ((alone, removed) <- List(Some(ujson.True) -> Set(primary.persistedId), None -> both))
+          withClue(s"alone: $alone: ") {
+            val response = remove(alone)
+            response.statusCode shouldBe 200
+            ujson.read(response.text())("removed").num shouldBe removed.size
+            locations.getAssetIds(beach.persistedId) shouldBe both -- removed
+          }
+
+        val refused = remove(Some("true"))
+        refused.statusCode shouldBe 400
+        ujson.read(refused.text())("error").str should not be empty
+        locations.getAssetIds(beach.persistedId) shouldBe both
+    }
+  }
+
   test("Invalid membership payloads and Category targets return JSON 400, and Locations in another Library return 404") {
 
     /**

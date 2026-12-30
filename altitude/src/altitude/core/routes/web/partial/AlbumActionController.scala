@@ -29,12 +29,19 @@ class AlbumActionController extends TargetForms:
     minLengths = Map(Api.Field.Album.NAME -> Api.Constraints.MIN_ALBUM_NAME_LENGTH)
   )
 
-  private val albumNameTaken = Some(Api.Field.Album.NAME -> "Album already exists")
+  private val albumNameTaken = Some(Api.Field.Album.NAME -> C.Msg.Err.ALBUM_NAME_EXISTS)
 
   @requireLogin()
   @cask.get(Urls.Album.tab.path)
   def showAlbumsTab(repoId: String)(using request: Request): Response[String] =
     htmlResponse(htmx.html.albums())
+
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.get(Urls.Album.options.path)
+  def options(repoId: String, q: String = "")(using request: Request): Response[String] =
+    val (albums, newName) = App.altitude.service.album.getOptions(q)
+    htmlResponse(htmx.html.album_options(albums, newName))
 
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -155,12 +162,7 @@ class AlbumActionController extends TargetForms:
     json(Api.Field.Album.NAME).str
 
   private def addedResponse(change: LibraryChange.AddToAlbum): Response[String] =
-    val detail = ujson.Obj(
-      Api.Field.Album.ALBUM_ID -> change.album.persistedId,
-      Api.Field.Album.NAME -> change.album.name,
-      "added" -> change.assetIds.size,
-      "created" -> change.isNew)
-    dialogSuccessResponse(withUndo(detail, change))
+    dialogSuccessResponse(addToAlbumAnswer(change))
 
   @requireLogin()
   @requirePermission(Permission.Organize)

@@ -596,6 +596,9 @@ import altitude.core.util.SortKey
     def setTo(name: String, from: (Option[String], Int)*): List[HistoryChange] =
       List(HistoryChange(HistoryProperty.Location, from = countedIn(from*), to = HistoryValues.of(name)))
 
+    def clearedFrom(from: (String, Int)*): List[HistoryChange] =
+      List(HistoryChange(HistoryProperty.Location, from = countedIn(from.map((name, assets) => Some(name) -> assets)*)))
+
     def inCategory(from: Option[Location], to: Option[Location]): HistoryChange =
       HistoryChange(
         HistoryProperty.Category,
@@ -673,6 +676,53 @@ import altitude.core.util.SortKey
             Some(former.assets),
             setTo(name, Some(former.name) -> 2)
           )
+        }
+      ),
+      Recorded(
+        HistoryAction.LocationSet,
+        "the primary of a Stack alone",
+        () => {
+          val (porto, stack) = (location("Porto"), List.fill(2)(insert()))
+          stacked(stack*)
+          Act(
+            () => locations.setLocationAlone(porto.persistedId, ids(stack.head)),
+            List(porto.name),
+            Some(stack.take(1)),
+            setTo(porto.name, None -> 1))
+        }
+      ),
+      Recorded(
+        HistoryAction.LocationCleared,
+        "picked assets of two Locations and one of none",
+        () => {
+          val (one, other) = (place(), place())
+          locations.removeAssets(other.holder.persistedId, ids(other.assets.head))
+          Act(
+            () => locations.clearLocation(ids(one.assets ++ other.assets*)),
+            Nil,
+            Some(one.assets ++ other.assets.drop(1)),
+            clearedFrom(one.name -> 2, other.name -> 1)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.LocationCleared,
+        "a whole search",
+        () => {
+          val porto = place()
+          Act(() => locations.clearMatching(matching(porto.assets), None), Nil, Some(porto.assets), clearedFrom(porto.name -> 2))
+        }
+      ),
+      Recorded(
+        HistoryAction.RemovedFromLocation,
+        "the primary of a Stack alone",
+        () => {
+          val porto = place()
+          stacked(porto.assets*)
+          Act(
+            () => locations.removeAssetsAlone(porto.holder.persistedId, ids(porto.assets.head)),
+            List(porto.name),
+            Some(porto.assets.take(1)))
         }
       ),
       Recorded(
@@ -1660,6 +1710,7 @@ import altitude.core.util.SortKey
       ("add to an album", () => albums.addAssets(album.persistedId, picked)),
       ("removal from an album", () => albums.removeAssets(other.persistedId, picked)),
       ("set of a Location", () => locations.setLocation(porto.persistedId, picked)),
+      ("clear of the Location of an asset in none", () => locations.clearLocation(ids(stack.head))),
       ("removal from a Location", () => locations.removeAssets(rome.persistedId, picked)),
       ("rename of an album", () => albums.rename(album.persistedId, album.name)),
       ("rename of a Location", () => locations.rename(rome.persistedId, rome.name)),

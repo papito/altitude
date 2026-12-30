@@ -30,6 +30,7 @@ enum HistoryAction(val dbValue: String):
   case AddedToAlbum extends HistoryAction("album_assets_added")
   case RemovedFromAlbum extends HistoryAction("album_assets_removed")
   case LocationSet extends HistoryAction("location_set")
+  case LocationCleared extends HistoryAction("location_cleared")
   case RemovedFromLocation extends HistoryAction("location_assets_removed")
   case AlbumAdded extends HistoryAction("album_added")
   case AlbumRenamed extends HistoryAction("album_renamed")
@@ -123,7 +124,7 @@ enum HistoryKind(
     extends HistoryKind(
       "location_assets",
       "Set or removed a Location",
-      List(HistoryAction.LocationSet, HistoryAction.RemovedFromLocation))
+      List(HistoryAction.LocationSet, HistoryAction.LocationCleared, HistoryAction.RemovedFromLocation))
   case Places
     extends HistoryKind(
       "places",

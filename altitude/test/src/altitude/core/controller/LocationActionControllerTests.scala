@@ -96,7 +96,8 @@ import altitude.core.models.Permissions
         membership should include(s"""data-app-modal-title="${Const.UI.SET_LOCATION_DIALOG_TITLE}"""")
         membership should include("Italy › Beach")
         membership should include("Park")
-        offeredIn(selectIn(membership, Api.Field.TARGET_ID)).toSet shouldBe Set(location.persistedId, root.persistedId, "")
+        offeredIn(selectIn(membership, Api.Field.TARGET_ID)).toSet shouldBe
+          Set(location.persistedId, root.persistedId, Api.Field.Location.NONE, "")
         offeredIn(selectIn(membership, Api.Field.Location.CATEGORY_ID)) shouldBe List("", category.persistedId)
     }
   }
@@ -530,9 +531,9 @@ import altitude.core.models.Permissions
             cookies = testContext.cookies,
             check = false)
 
-        /** The IDs a form's select offers, the empty "(none)" choice left out */
+        /** The IDs a form's select offers, its choices of none left out */
         def offered(html: String): Set[String] =
-          """<option value="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toSet
+          """<option value="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toSet - Api.Field.Location.NONE
 
         val moveRome = Map("id" -> rome.persistedId)
         val categories = Set(italy.persistedId, japan.persistedId)
@@ -772,6 +773,66 @@ import altitude.core.models.Permissions
     }
   }
 
+  test("None in the Set location dialog clears the Location of picked assets and of a whole search") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding two assets in Porto and one in Braga. Each submit has the
+     * dialog's None as its target, for a picked asset or a search of Trips with an Exclusion.
+     *
+     * Assertions:
+     *
+     * The assets named or matched are in no Location, and the Exclusion stays in its own. The success detail counts those that
+     * had one and has an Undo, which puts them back.
+     *
+     * Edge cases:
+     *
+     * Clearing an asset that has no Location counts none and has no Undo.
+     */
+    testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val List(first, second, third) = List.fill(3)(asset(trips))
+    val locations = testApp.service.location
+    val List(porto, braga) = List("Porto", "Braga").map(locations.addLocation(_, 41.15, -8.61).persistedId)
+    locations.setLocation(porto, Set(first.persistedId, second.persistedId))
+    locations.setLocation(braga, Set(third.persistedId))
+    def held = List(porto, braga).map(locations.getAssetIds)
+
+    withServer(App) {
+      host =>
+        def clear(subject: ujson.Obj): (Int, Option[String]) = {
+          subject(Api.Field.TARGET_ID) = Api.Field.Location.NONE
+          val response = putAssets(host, subject)
+          response.statusCode shouldBe 200
+          val detail = successDetail(response)
+          (detail("cleared").num.toInt, detail.obj.get("undo").map(_.str))
+        }
+
+        val picked = ujson.Obj(ofBrowse, Api.Field.ASSET_IDS -> first.persistedId)
+        val (cleared, _) = clear(picked)
+        cleared shouldBe 1
+        held shouldBe List(Set(second.persistedId), Set(third.persistedId))
+        clear(picked) shouldBe (0, None)
+
+        val search =
+          ujson.Obj(ofBrowse, Api.Field.Search.FOLDER_ID -> trips.persistedId, Api.Field.EXCEPT_IDS -> second.persistedId)
+        val (matched, undo) = clear(search)
+        matched shouldBe 1
+        held shouldBe List(Set(second.persistedId), Set.empty)
+
+        val undone = requests.post(
+          s"$host/api/undo/r/${testContext.repository.persistedId}",
+          headers = Map("Content-Type" -> "application/json"),
+          data = ujson.Obj("undo" -> undo.get).toString,
+          cookies = testContext.cookies
+        )
+        ujson.read(undone.text())("isUndone").bool shouldBe true
+        held shouldBe List(Set(second.persistedId), Set(third.persistedId))
+    }
+  }
+
   test("A rejected attempt to add search results to a Location preserves the search, Exclusions and count in the form") {
 
     /**
@@ -832,7 +893,7 @@ import altitude.core.models.Permissions
           plain(form) should startWith("Set the Location of all 2 assets?")
           hiddenFieldsOf(form) should have size fields.size
           hiddenFieldsOf(form).toMap shouldBe fields
-          offeredIn(selectIn(form, Api.Field.TARGET_ID)).toSet shouldBe offered + ""
+          offeredIn(selectIn(form, Api.Field.TARGET_ID)).toSet shouldBe offered ++ Set(Api.Field.Location.NONE, "")
           form should include("Portugal › Lisbon")
         }
 
@@ -923,7 +984,8 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * With no Location the select offers a new one alone, the fields of a new one show, the name takes the focus, and Set is
-     * enabled. With Rome the select offers it before a new one, shows it and takes the focus, and the fields are hidden.
+     * enabled. With Rome the select offers it, then None, before a new one, shows it and takes the focus, and the fields are
+     * hidden.
      */
     testContext.persistRepository()
     login()
@@ -947,7 +1009,7 @@ import altitude.core.models.Permissions
 
         opensWith(List(""), "#field-name", showsNew = true)
         val rome = testApp.service.location.addLocation("Rome", 41.9, 12.5).persistedId
-        opensWith(List(rome, ""), "#field-targetId", showsNew = false)
+        opensWith(List(rome, Api.Field.Location.NONE, ""), "#field-targetId", showsNew = false)
     }
   }
 

@@ -30,6 +30,8 @@ object AssetRules:
 
   def mayEditMetadata(asset: Asset): Boolean = !asset.isRecycled && RequestContext.holds(Permission.EditMetadata)
 
+  def mayOrganize(asset: Asset): Boolean = !asset.isRecycled && RequestContext.holds(Permission.Organize)
+
   def curatedOwner: Option[String] = Option.unless(RequestContext.permissions.value.has(Permission.CurateAll))(accountId)
 
   private def accountId: String = RequestContext.account.value.map(_.persistedId).getOrElse("")

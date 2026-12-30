@@ -1,15 +1,20 @@
 package altitude.core.service
 
+import scala.util.Try
+
 import altitude.core.Altitude
 import altitude.core.Api
+import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.Validators
 import altitude.core.dao.AlbumDao
 import altitude.core.models.Album
 import altitude.core.models.HistoryAction
 import altitude.core.models.LibraryChange
+import altitude.core.util.NameKey
 import altitude.core.util.NumberedNames
 import altitude.core.util.SearchQuery
+import altitude.core.util.SearchText
 import altitude.core.util.Util
 
 class AlbumService(val app: Altitude) extends MembershipService[Album]:
@@ -31,6 +36,17 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     txManager.asReadOnly {
       dao.getAll
     }
+
+  def getOptions(typed: String): (List[Album], Option[String]) =
+    val albums = getAll
+    val expression = SearchText.parse(typed)
+    val name = typed.trim
+    val key = NameKey.of(name)
+
+    val options = albums.filter(album => album.nameKey == key || expression.forall(_.isIn(album.name)))
+    val isFree = name.nonEmpty && !albums.exists(_.nameKey == key)
+    val newName = if isFree then Try(validName(name)).toOption else None
+    (options.take(Const.Search.MAX_FILTER_OPTIONS), newName)
 
   def getAlbumsByIds(ids: Set[String]): List[Album] =
     txManager.asReadOnly {
@@ -90,7 +106,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
   def removeAssets(albumId: String, assetIds: Set[String]): LibraryChange.RemoveFromAlbum =
     history.recordingChange {
       val album: Album = getById(albumId)
-      LibraryChange.RemoveFromAlbum(album, removed(album, assetIds))
+      LibraryChange.RemoveFromAlbum(album, removed(album, app.service.asset.withStacks(assetIds)))
     }
 
   def removeMatching(albumId: String, query: SearchQuery, description: Option[String]): LibraryChange.RemoveFromAlbum =
