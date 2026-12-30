@@ -90,7 +90,7 @@ import altitude.core.util.Util
 
     switchContextRepo(secondRepo)
     testApp.service.asset.getDanglingAssets.map(_.persistedId) shouldBe List(secondAsset.persistedId)
-    Files.exists(testContext.storedFile(secondAsset.persistedId)) shouldBe true
+    Files.exists(testContext.storedFile(secondAsset)) shouldBe true
   }
 
   test("Pruning an interrupted Import removes its rows and files and reverses its face counts") {
@@ -122,7 +122,7 @@ import altitude.core.util.Util
     cutOff.foreach {
       asset =>
         testApp.service.asset.queryAll(new Query(Map(FieldConst.ID -> asset.persistedId))).total shouldBe 0
-        Files.exists(testContext.storedFile(asset.persistedId)) shouldBe false
+        Files.exists(testContext.storedFile(asset)) shouldBe false
         testContext.storedImages(asset.persistedId) shouldBe empty
     }
     cutOffFaces.foreach {
@@ -199,7 +199,7 @@ import altitude.core.util.Util
     val faces =
       people.zipWithIndex.map((person, n) => testContext.addTestFace(person, cutOff, TestContext.unitVector(n), withFiles = true))
     val stuckImages = faces.map(face => testContext.storedFaceImage(face.persistedId))
-    val stuck = testContext.storedFile(assetId) :: stuckImages
+    val stuck = testContext.storedFile(cutOff) :: stuckImages
 
     val warnings = testContext.whileUndeletable(stuck*) {
       val lines = LoggedLine.during(testApp.service.purge.discardImport(cutOff)).filter(_.level.isGreaterOrEqual(Level.WARN))

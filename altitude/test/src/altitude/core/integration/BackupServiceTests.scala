@@ -368,7 +368,7 @@ import altitude.core.util.Util
     save(keepCount = 1)
 
     whileUnderWay = () => backups.status.attention shouldBe Some(Attention.Failed)
-    val original = testContext.storedFile(stored.head.persistedId)
+    val original = testContext.storedFile(stored.head)
     val bytes = Files.readAllBytes(original)
     Files.delete(original)
     val warnings = LoggedLine
@@ -450,7 +450,8 @@ import altitude.core.util.Util
     RequestContext.repository.value = context
     run().missingFiles shouldBe Some(0)
 
-    val originals = List.fill(4)(testContext.storedFile(imported().persistedId))
+    val assets = List.fill(4)(imported())
+    val originals = assets.map(testContext.storedFile)
     val List(lost, cut, unreadable, sound) = originals: @unchecked
     val bytes = originals.map(Files.readAllBytes)
     run().missingFiles shouldBe Some(0)
@@ -475,7 +476,7 @@ import altitude.core.util.Util
 
     if (unreadableFiles) {
       val foreign = List(store, library).map(dir => Files.createDirectory(dir.resolve("lost+found")))
-      val preview = library.resolve(relPathOf(sound).replaceFirst(".*/files/", "preview/") + ".webp")
+      val preview = testContext.storedImage(assets.last.persistedId, AssetImage.Preview(None))
       Files.isRegularFile(preview) shouldBe true
       withPermissions("---------", (unreadable :: preview :: foreign)*) {
         val warnings = LoggedLine.during(run().missingFiles shouldBe Some(3)).filter(_.level == Level.WARN).map(_.message)
@@ -515,7 +516,7 @@ import altitude.core.util.Util
      *
      * A server with no Library on This server has no directory for their files. It is backed up all the same, and restored.
      */
-    val asset = imported()
+    val original = testContext.storedOriginal(imported())
     val onDisk = testContext.repository.persistedId
     val remote = testContext.keepOnObjectStore(testContext.persistRepository(), isMarked = false)
     RequestContext.repository.withValue(Some(remote)) {
@@ -531,7 +532,7 @@ import altitude.core.util.Util
     Backup.read(backup.path)(_.manifest.lackedOriginals) shouldBe 0
     val held = contentOf(backup).keySet
     held.map(_.takeWhile(_ != '/')) shouldBe Set(onDisk)
-    held.filter(_.contains(s"/${Const.DataStore.FILES}/")).map(_.split('/').last) shouldBe Set(asset.persistedId)
+    held.filter(_.contains(s"/${Const.DataStore.FILES}/")) shouldBe Set(original)
 
     FileUtils.deleteDirectory(storeOf(testApp.config).toFile)
     val rowsAlone = backedUpWithNoOriginals(testApp, BackupWriter.Options(BackupFormat.Archive)).backup.path
@@ -540,6 +541,38 @@ import altitude.core.util.Util
         ServerRestore(server, rowsAlone).run()
         filesOf(storeOf(server)) shouldBe empty
     }
+  }
+
+  test("A file that has an asset's ID but not the name of its original does not count as the original") {
+
+    /**
+     * Setup:
+     *
+     * Two assets, one of whose originals was renamed on the disk to the bare asset ID. A backup runs with the option to leave out
+     * Previews.
+     *
+     * Assertions:
+     *
+     * The Backup lists the other original under its asset ID and extension, and counts the renamed one as missing and lacked.
+     *
+     * Edge cases:
+     *
+     * The renamed file is in the Backup too, as any unknown file is. The Preview of its asset is not left out, as the app could
+     * not make it again.
+     */
+    val (sound, renamed) = (imported(), imported())
+    val original = testContext.storedFile(renamed)
+    Files.move(original, original.resolveSibling(renamed.persistedId))
+    val stored = filesOf(storeOf(testApp.config))
+
+    val originals = Map(testContext.repository.persistedId -> testApp.service.asset.getOriginals)
+    val written = new BackupWriter(testApp, directory("backups"))
+      .write(BackupWriter.Options(BackupFormat.Archive, leavesOutPreviews = true), originals, (_, _) => ())
+
+    (written.missingFiles, written.manifest.lackedOriginals) shouldBe (1, 1)
+    val held = contentOf(written.backup)
+    held.keySet should contain(testContext.storedOriginal(sound))
+    held shouldBe stored - testContext.storedName(Const.DataStore.PREVIEW, sound.persistedId, ".webp")
   }
 
   test("A Backup is whole if a Library is deleted while its database is copied") {

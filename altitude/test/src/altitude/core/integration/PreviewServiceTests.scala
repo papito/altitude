@@ -64,9 +64,9 @@ import altitude.core.util.Sha256
     val raw = imported("photo.nef", TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
     val remade = List(photo, video, raw).map(_.persistedId)
     withImages(directory("photos"), Seq("dunes.png"))
-    val List(lost, cut, damaged, unreadable) = List.fill(4)(imported().persistedId): @unchecked
+    val List(lost, cut, damaged, unreadable) = List.fill(4)(imported()): @unchecked
     Files.delete(testContext.storedFile(lost))
-    markNeedingPreview(lost)
+    markNeedingPreview(lost.persistedId)
     Files.write(testContext.storedFile(cut), Files.readAllBytes(testContext.storedFile(cut)).dropRight(1))
     Files.write(testContext.storedFile(damaged), Files.readAllBytes(testContext.storedFile(damaged)).map(byte => (~byte).toByte))
 
@@ -85,7 +85,7 @@ import altitude.core.util.Sha256
       val backup = Backup.allIn(destination).head
       backup.format shouldBe format
       val held = contentOf(backup)
-      held shouldBe stored -- leftOut - testContext.storedName(Const.DataStore.FILES, unreadable)
+      held shouldBe stored -- leftOut - testContext.storedOriginal(unreadable)
       val manifest = Backup.read(backup.path)(_.manifest)
       (manifest.leftOutPreviews, manifest.files, manifest.lackedOriginals) shouldBe (leftOut.size, held.size, 3)
 
@@ -132,8 +132,8 @@ import altitude.core.util.Sha256
         Files.delete(previewOf(asset))
         markNeedingPreview(asset.persistedId)
     }
-    Files.writeString(testContext.storedFile(broken.persistedId), "no image")
-    val unreadable = List(photo, video).map(asset => testContext.storedFile(asset.persistedId))
+    Files.writeString(testContext.storedFile(broken), "no image")
+    val unreadable = List(photo, video).map(asset => testContext.storedFile(asset))
     val contents = unreadable.map(Files.readAllBytes)
     unreadable.foreach(testContext.makeUnreadable)
     val reports = reportsOf(TaskPhase.RestoringPreviews)

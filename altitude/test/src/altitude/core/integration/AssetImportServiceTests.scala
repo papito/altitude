@@ -95,7 +95,7 @@ import altitude.core.util.SearchQuery
     Files.exists(importAsset.path) should be(true)
     stagedFiles shouldBe empty
 
-    val stored = testContext.storedFile(imported.persistedId)
+    val stored = testContext.storedFile(imported)
     Files.size(stored) should equal(imported.sizeBytes)
     Files.readAllBytes(stored) should equal(importAsset.bytes)
   }
@@ -127,7 +127,7 @@ import altitude.core.util.SearchQuery
     asset.height shouldBe TestVideos.WIDTH
 
     testApp.service.asset.getPreview(asset.persistedId).data.length should be > 0
-    Files.size(testContext.storedFile(asset.persistedId)) shouldBe asset.sizeBytes
+    Files.size(testContext.storedFile(asset)) shouldBe asset.sizeBytes
     stagedFiles shouldBe empty
   }
 
@@ -411,7 +411,7 @@ import altitude.core.util.SearchQuery
     val photo = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
     val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
 
-    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo.persistedId)))
+    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo)))
     val measured: Histogram =
       try ImageMeasurement.measure(decoded, Nil).histogram
       finally decoded.release()
@@ -565,7 +565,7 @@ import altitude.core.util.SearchQuery
     faces should not be empty
     all(faces.map(_.sharpness)) should not be None
 
-    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo.persistedId)))
+    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo)))
     try
       stored.imageQuality.value.sharpness shouldBe ImageMeasurement.measure(decoded, Nil).quality.sharpness
       stored.imageQuality.value.score shouldBe ImageMeasurement.measure(decoded, faces).quality.score

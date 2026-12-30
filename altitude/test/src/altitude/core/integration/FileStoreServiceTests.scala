@@ -17,6 +17,7 @@ import altitude.core.StorageException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
+import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.Face
 import altitude.core.service.filestore.FileStoreService
@@ -54,7 +55,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val asset = testContext.makeAsset().copy(id = Some(BaseDao.genId))
     store.addAsset(AssetWithData(asset, testApp.service.staging.stage(bytes)))
 
-    Using.resource(store.openOriginal(asset.persistedId)) {
+    Using.resource(store.openOriginal(asset)) {
       original =>
         original.size shouldBe bytes.length
         for ((start, length) <- List((0, bytes.length), (0, 10), (12345, 54321), (bytes.length - 10, 10), (5, 0)))
@@ -62,7 +63,34 @@ trait FileStoreCases extends IntegrationTestCore {
             Using.resource(original.stream(start, length))(_.readAllBytes()) shouldBe bytes.slice(start, start + length)
           }
     }
-    intercept[NotFoundException](store.openOriginal(BaseDao.genId))
+    intercept[NotFoundException](store.openOriginal(asset.copy(id = Some(BaseDao.genId))))
+  }
+
+  test("An original is stored under its asset's ID with the extension of its media type, whatever its file is called") {
+
+    /**
+     * Setup:
+     *
+     * An asset whose media type is JPEG and whose file is called "photo.png", with an original in the store. The asset is then
+     * renamed, and at last purged.
+     *
+     * Assertions:
+     *
+     * The original's name is the asset's ID and ".jpg", before the rename and after it, and the renamed asset's original opens.
+     * The purge leaves no original.
+     */
+    val jpeg = testContext.makeAsset(filename = "photo.png").copy(assetType = AssetType("image", "jpeg", "image/jpeg"))
+    val asset = testContext.insertAsset(jpeg)
+    val id = asset.persistedId
+    store.addAsset(AssetWithData(asset, testApp.service.staging.stage(Array[Byte](1, 2, 3))))
+    store.namesOf(id, "files") shouldBe List(s"$id.jpg")
+
+    testApp.service.asset.rename(id, "beach.tiff"): Unit
+    storedBytes(testApp.service.asset.getById(id)) shouldBe Seq[Byte](1, 2, 3)
+    store.namesOf(id, "files") shouldBe List(s"$id.jpg")
+
+    store.purgeAssetById(id)
+    store.namesOf(id, "files") shouldBe empty
   }
 
   test("The file store accepts staged files and leaves files from other locations untouched") {
@@ -86,7 +114,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val staged = staging.stage(Array[Byte](1, 2, 3))
     val besideData = Path.of(testApp.dataPath).toAbsolutePath.getParent
     val outside = Files.write(Files.createTempDirectory(besideData, "altitude-outside").resolve("photo.png"), Array[Byte](4, 5))
-    val kept = testContext.storedFile(BaseDao.genId)
+    val kept = testContext.storedFile(testContext.makeAsset().copy(id = Some(BaseDao.genId)))
     Files.write(Files.createDirectories(kept.getParent).resolve(kept.getFileName), Array[Byte](7))
     val below = Files.write(Files.createDirectories(staging.dir.resolve("below")).resolve("photo.png"), Array[Byte](6))
     val throughStaging = staging.dir.resolve(staging.dir.toAbsolutePath.relativize(outside.toAbsolutePath))
@@ -98,7 +126,7 @@ trait FileStoreCases extends IntegrationTestCore {
         intercept[StorageException](store.addAsset(AssetWithData(asset, path)))
         staging.discard(path)
         Files.readAllBytes(path).toSeq shouldBe before
-        intercept[NotFoundException](store.openOriginal(asset.persistedId))
+        intercept[NotFoundException](store.openOriginal(asset))
       }
 
       store.addAsset(AssetWithData(asset, staged))
@@ -127,7 +155,7 @@ trait FileStoreCases extends IntegrationTestCore {
 
     withFailingStore(failing => intercept[StorageException](failing.addAsset(AssetWithData(asset, staged))): Unit)
     Files.readAllBytes(staged).toSeq shouldBe Seq[Byte](1, 2, 3)
-    intercept[NotFoundException](store.openOriginal(asset.persistedId))
+    intercept[NotFoundException](store.openOriginal(asset))
 
     store.addAsset(AssetWithData(asset, staged))
     storedBytes(asset) shouldBe Seq[Byte](1, 2, 3)
@@ -152,6 +180,7 @@ trait FileStoreCases extends IntegrationTestCore {
      * An asset that the store has nothing of has no names, and can be purged.
      */
     val List(id, other) = List.fill(2)(BaseDao.genId): @unchecked
+    val asset = testContext.makeAsset().copy(id = Some(id))
     val unedited = List(None, Some("0123456789abcdef")).flatMap(AssetImage.uneditedAt)
     val images = unedited ++ List(1, 12).flatMap(AssetImage.editedAt)
     def read(image: AssetImage): Seq[Byte] = store.getImage(id, image).data.toSeq
@@ -160,7 +189,7 @@ trait FileStoreCases extends IntegrationTestCore {
     store.purgeAssetById(id)
 
     val original = testApp.service.staging.stage(Array[Byte](1))
-    store.addAsset(AssetWithData(testContext.makeAsset().copy(id = Some(id)), original))
+    store.addAsset(AssetWithData(asset, original))
     store.addImage(other, images.head, Array[Byte](9))
     for ((image, n) <- images.zipWithIndex) store.addImage(id, image, Array[Byte](n.toByte, 2, 3))
     images.map(read) shouldBe images.indices.map(n => Seq[Byte](n.toByte, 2, 3))
@@ -177,7 +206,7 @@ trait FileStoreCases extends IntegrationTestCore {
 
     store.purgeAssetById(id)
     names shouldBe empty
-    intercept[NotFoundException](store.openOriginal(id))
+    intercept[NotFoundException](store.openOriginal(asset))
     store.getImage(other, images.head).data shouldBe Array[Byte](9)
   }
 
@@ -246,7 +275,7 @@ trait FileStoreCases extends IntegrationTestCore {
     store.addFaces(List((oldFace, image)))
     def has(asset: Asset, face: Face): List[Boolean] =
       List(
-        () => store.openOriginal(asset.persistedId).close(),
+        () => store.openOriginal(asset).close(),
         () => store.getImage(asset.persistedId, preview): Unit,
         () => store.getDisplayFaceById(face.persistedId): Unit
       ).map(read => Try(read()).isSuccess)
@@ -276,7 +305,7 @@ trait FileStoreCases extends IntegrationTestCore {
   }
 
   private def storedBytes(asset: Asset): Seq[Byte] =
-    Using.resource(store.openOriginal(asset.persistedId)) {
+    Using.resource(store.openOriginal(asset)) {
       original => Using.resource(original.stream(0, original.size))(_.readAllBytes()).toSeq
     }
 }
@@ -311,9 +340,10 @@ trait FileStoreCases extends IntegrationTestCore {
      * Where the directory of the originals cannot be listed, the purge fails too, and the Preview is deleted.
      */
     val id = BaseDao.genId
+    val asset = testContext.makeAsset().copy(id = Some(id))
     val (detected, image) = TestContext.detection(TestContext.unitVector(1))
     val face = detected.copy(id = Some(BaseDao.genId))
-    store.addAsset(AssetWithData(testContext.makeAsset().copy(id = Some(id)), testApp.service.staging.stage(Array[Byte](1))))
+    store.addAsset(AssetWithData(asset, testApp.service.staging.stage(Array[Byte](1))))
     for (image <- AssetImage.Preview(None) :: AssetImage.editedAt(1)) store.addImage(id, image, Array[Byte](2))
     store.addFaces(List((face, image)))
     val preview = testContext.storedImage(id, AssetImage.Preview(None))
@@ -323,11 +353,11 @@ trait FileStoreCases extends IntegrationTestCore {
       intercept[StorageException](store.purgeAssetById(id)).msg should include(preview.getFileName.toString)
       intercept[StorageException](store.purgeFaceById(face.persistedId)).msg should include(faceImage.getFileName.toString)
     }
-    intercept[NotFoundException](store.openOriginal(id))
+    intercept[NotFoundException](store.openOriginal(asset))
     testContext.storedImages(id) shouldBe Set("preview.webp")
     testContext.faceFiles shouldBe List(faceImage)
 
-    val originals = testContext.storedFile(id).getParent
+    val originals = testContext.storedFile(asset).getParent
     Files.delete(originals)
     Files.createFile(originals)
     intercept[StorageException](store.purgeAssetById(id))

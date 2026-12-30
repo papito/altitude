@@ -61,7 +61,7 @@ import altitude.core.service.filestore.StorageState
     def store = testApp.service.fileStore
     val uses = List[() => Any](
       () => store.getImage(id, PREVIEW),
-      () => store.openOriginal(id),
+      () => store.openOriginal(asset),
       () => store.namesOf(id, PREVIEW.kind),
       () => store.addAsset(AssetWithData(asset, staged)),
       () => store.addImage(id, AssetImage.Preview(Some("1")), Array[Byte](3)),

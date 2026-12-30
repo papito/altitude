@@ -21,7 +21,7 @@ object AssetDao:
 
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
-  case class Original(sizeBytes: Long, sha256: Array[Byte])
+  case class Original(assetType: AssetType, sizeBytes: Long, sha256: Array[Byte])
 
   case class Exportable(
       assetId: String,

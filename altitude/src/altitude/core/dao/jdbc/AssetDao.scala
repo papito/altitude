@@ -87,20 +87,21 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       createdAt = row.createdAt.map(toLocalDateTime)
     )
 
-  override protected def makeModel(rec: Map[String, AnyRef]): Asset =
-    val assetType = AssetType(
+  private def assetTypeOf(rec: Map[String, AnyRef]): AssetType =
+    AssetType(
       mediaType = rec(FieldConst.AssetType.MEDIA_TYPE).asInstanceOf[String],
       mediaSubtype = rec(FieldConst.AssetType.MEDIA_SUBTYPE).asInstanceOf[String],
       mime = rec(FieldConst.AssetType.MIME_TYPE).asInstanceOf[String]
     )
 
+  override protected def makeModel(rec: Map[String, AnyRef]): Asset =
     Asset(
       id = Option(rec(FieldConst.ID).asInstanceOf[String]),
       ownerUserId = rec(FieldConst.Asset.OWNER_USER_ID).asInstanceOf[String],
       originalOwner = JsonCodec.read[AccountSnapshot](rec(FieldConst.Asset.ORIGINAL_OWNER).toString),
       fileName = rec(FieldConst.Asset.FILENAME).asInstanceOf[String],
       checksum = rec(FieldConst.Asset.CHECKSUM).asInstanceOf[String],
-      assetType = assetType,
+      assetType = assetTypeOf(rec),
       width = rec(FieldConst.Asset.WIDTH).asInstanceOf[Int],
       height = rec(FieldConst.Asset.HEIGHT).asInstanceOf[Int],
       durationMs = getLongField(rec(FieldConst.Asset.DURATION_MS)),
@@ -807,10 +808,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
             fileName = rec(A.FILENAME).toString,
             folderId = Option(rec(A.FOLDER_ID)).map(_.toString),
             externalFolderId = Option(rec(A.EXTERNAL_FOLDER_ID)).map(_.toString),
-            assetType = AssetType(
-              mediaType = rec(T.MEDIA_TYPE).toString,
-              mediaSubtype = rec(T.MEDIA_SUBTYPE).toString,
-              mime = rec(T.MIME_TYPE).toString),
+            assetType = assetTypeOf(rec),
             sizeBytes = getLongField(rec(A.SIZE_BYTES)).get,
             isEdited = getIntField(rec(A.EDIT_REV)) > 0
           ))
@@ -853,7 +851,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def getOriginals: mutable.Map[String, Original] =
     val sql = s"""
-      SELECT ${FieldConst.ID}, ${FieldConst.Asset.SIZE_BYTES}, ${FieldConst.Asset.CHECKSUM}
+      SELECT ${FieldConst.ID}, ${FieldConst.AssetType.MEDIA_TYPE}, ${FieldConst.AssetType.MEDIA_SUBTYPE},
+             ${FieldConst.AssetType.MIME_TYPE}, ${FieldConst.Asset.SIZE_BYTES}, ${FieldConst.Asset.CHECKSUM}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
@@ -864,6 +863,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     foreachBySqlQuery(sql, List(RequestContext.getRepository.persistedId)) {
       row =>
         originals(row(FieldConst.ID).toString) = Original(
+          assetTypeOf(row),
           getLongField(row(FieldConst.Asset.SIZE_BYTES)).get,
           HexFormat.of().parseHex(row(FieldConst.Asset.CHECKSUM).toString))
     }: Unit

@@ -20,6 +20,7 @@ import altitude.core.{ Const => C }
 import altitude.core.Altitude
 import altitude.core.NotFoundException
 import altitude.core.StorageException
+import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.service.filestore.FileStoreService.deleteOrLog
 
@@ -50,17 +51,17 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
       catch case ex: IOException => throw StorageException(s"Could not delete all of $directory: $ex")
     }
 
-  def pathOfOriginal(assetId: String): Path = pathOf(originalOf(assetId))
+  def pathOfOriginal(asset: Asset): Path = pathOf(originalOf(asset))
 
-  override def openOriginal(assetId: String): OpenOriginal =
-    val file = pathOfOriginal(assetId)
+  override def openOriginal(asset: Asset): OpenOriginal =
+    val file = pathOfOriginal(asset)
     try LocalOriginal(FileChannel.open(file, StandardOpenOption.READ))
     catch
       case _: NoSuchFileException => throw NotFoundException(s"Cannot find file $file")
       case ex: IOException => throw StorageException(s"Error opening $file: $ex")
 
-  override def isOriginal(assetId: String, file: Path): Boolean =
-    val original = pathOfOriginal(assetId)
+  override def isOriginal(asset: Asset, file: Path): Boolean =
+    val original = pathOfOriginal(asset)
     try !Files.notExists(original) && Files.isSameFile(file, original)
     catch case ex: IOException => throw StorageException(s"Cannot tell $file from $original: $ex")
 

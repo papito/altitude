@@ -82,7 +82,7 @@ import altitude.core.util.Query
       testContext.storedAsset(asset.persistedId) shouldBe None
       testContext.storedImages(asset.persistedId) shouldBe empty
       intercept[NotFoundException] {
-        testApp.service.fileStore.openOriginal(asset.persistedId)
+        testApp.service.fileStore.openOriginal(asset)
       }
     }
   }
@@ -170,11 +170,11 @@ import altitude.core.util.Query
     for (asset <- assets) {
       testContext.storedAsset(asset.persistedId) shouldBe None
       intercept[NotFoundException] {
-        testApp.service.fileStore.openOriginal(asset.persistedId)
+        testApp.service.fileStore.openOriginal(asset)
       }
     }
     testApp.service.asset.getById(survivor.persistedId)
-    testApp.service.fileStore.openOriginal(survivor.persistedId).close()
+    testApp.service.fileStore.openOriginal(survivor).close()
   }
 
   /**
@@ -490,7 +490,7 @@ import altitude.core.util.Query
     for (asset <- nonRecycledAssets) {
       testApp.service.asset.getById(asset.persistedId)
       testContext.storedImages(asset.persistedId) shouldBe Set("preview.webp")
-      testApp.service.fileStore.openOriginal(asset.persistedId).close()
+      testApp.service.fileStore.openOriginal(asset).close()
 
       val faces = testApp.service.person.getAssetFaces(asset.persistedId)
       faces should not be empty
@@ -553,7 +553,7 @@ import altitude.core.util.Query
         // Nothing signals that a purge does not happen; an unheld one is over well within this
         Thread.sleep(500)
         testContext.storedAsset(held.persistedId) should not be None
-        Files.exists(testContext.storedFile(held.persistedId)) shouldBe true
+        Files.exists(testContext.storedFile(held)) shouldBe true
         testContext.hasFaceImage(face.persistedId) shouldBe true
         intercept[NotFoundException](testApp.service.person.getFaceById(lost.persistedId))
         testContext.hasFaceImage(lost.persistedId) shouldBe true
@@ -567,7 +567,7 @@ import altitude.core.util.Query
       testContext.storedAsset(held.persistedId) shouldBe None
       latest.map(_.state).distinct shouldBe List(TaskState.Finished)
     }
-    Files.exists(testContext.storedFile(held.persistedId)) shouldBe false
+    Files.exists(testContext.storedFile(held)) shouldBe false
     testContext.hasFaceImage(face.persistedId) shouldBe false
     testContext.hasFaceImage(lost.persistedId) shouldBe false
     latest.flatMap(_.total).sum shouldBe 2
@@ -708,14 +708,14 @@ import altitude.core.util.Query
     try {
       testApp.service.purge.purgeSelectedAssets(Set(refused.persistedId))
       eventually {
-        intercept[NotFoundException](testApp.service.fileStore.openOriginal(refused.persistedId))
+        intercept[NotFoundException](testApp.service.fileStore.openOriginal(refused))
       }
 
       testApp.service.purge.purgeSelectedAssets(Set(next.persistedId))
       eventually(testContext.storedAsset(next.persistedId) shouldBe None)
     } finally allowDeleting()
 
-    intercept[NotFoundException](testApp.service.fileStore.openOriginal(next.persistedId))
+    intercept[NotFoundException](testApp.service.fileStore.openOriginal(next))
     val left = testApp.service.asset.queryRecycled(new Query().add(FieldConst.Asset.IS_PURGED -> true)).records
     left.map(_.persistedId) shouldBe List(refused.persistedId)
   }
@@ -752,7 +752,7 @@ import altitude.core.util.Query
 
     val pending = new Query().add(FieldConst.ID -> purged.persistedId).add(FieldConst.Asset.IS_PURGED -> true)
     testApp.service.asset.queryAll(pending).records.map(_.persistedId) shouldBe List(purged.persistedId)
-    testApp.service.fileStore.openOriginal(purged.persistedId).close()
+    testApp.service.fileStore.openOriginal(purged).close()
     testApp.service.person.getAllAssetFaces(purged.persistedId).map(_.persistedId) shouldBe List(cover.persistedId)
     testContext.hasFaceImage(cover.persistedId) shouldBe true
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(cover.persistedId)
@@ -760,7 +760,7 @@ import altitude.core.util.Query
     testApp.service.purge.requeuePurgePending()
 
     eventually(testContext.storedAsset(purged.persistedId) shouldBe None)
-    intercept[NotFoundException](testApp.service.fileStore.openOriginal(purged.persistedId))
+    intercept[NotFoundException](testApp.service.fileStore.openOriginal(purged))
     testApp.service.person.getAllAssetFaces(purged.persistedId) shouldBe empty
     testContext.hasFaceImage(cover.persistedId) shouldBe false
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(next.persistedId)
@@ -789,7 +789,7 @@ import altitude.core.util.Query
     testApp.service.purge.requeuePurgePending()
 
     eventually(testContext.storedAsset(asset.persistedId) shouldBe None)
-    intercept[NotFoundException](testApp.service.fileStore.openOriginal(asset.persistedId))
+    intercept[NotFoundException](testApp.service.fileStore.openOriginal(asset))
     testContext.storedImages(asset.persistedId) shouldBe empty
   }
 
@@ -893,7 +893,7 @@ import altitude.core.util.Query
         testContext.addTestFace(person, asset, TestContext.unitVector(n), withFiles = true)
     }
     val faceImage = testContext.storedFaceImage(faces.head.persistedId)
-    val original = testContext.storedFile(second.persistedId)
+    val original = testContext.storedFile(second)
     val ids = Set(first, second, third).map(_.persistedId)
     val left = Set(first, second).map(_.persistedId)
     testApp.service.library.recycleAssets(ids)
@@ -921,9 +921,9 @@ import altitude.core.util.Query
     testApp.runDailyTasks()
 
     eventually(testApp.service.asset.queryAll(new Query()).records shouldBe empty)
-    for (id <- left) {
-      intercept[NotFoundException](testApp.service.fileStore.openOriginal(id))
-      testContext.storedImages(id) shouldBe empty
+    for (asset <- List(first, second)) {
+      intercept[NotFoundException](testApp.service.fileStore.openOriginal(asset))
+      testContext.storedImages(asset.persistedId) shouldBe empty
     }
     testContext.faceFiles shouldBe empty
   }

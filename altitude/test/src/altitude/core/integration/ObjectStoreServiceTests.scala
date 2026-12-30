@@ -82,7 +82,7 @@ import altitude.core.service.filestore.StorageGate
 
   private def staged(bytes: Array[Byte]): Path = testApp.service.staging.stage(bytes)
 
-  private def nameOf(asset: Asset): String = testContext.storedName("files", asset.persistedId)
+  private def nameOf(asset: Asset): String = testContext.storedOriginal(asset)
 
   /** The number of the part that the request uploads, if it uploads one */
   private def partOf(request: SdkHttpRequest): Option[String] =
@@ -125,7 +125,7 @@ import altitude.core.service.filestore.StorageGate
           uploads should have size math.max(parts, 1)
           all(uploads.map(_.firstMatchingHeader("Content-MD5").isPresent)) shouldBe true
 
-          Using.resource(store.openOriginal(asset.persistedId)) {
+          Using.resource(store.openOriginal(asset)) {
             original =>
               original.size shouldBe bytes.length
               val border = math.max(0, math.min(PART_BYTES, bytes.length) - 10)
@@ -226,7 +226,7 @@ import altitude.core.service.filestore.StorageGate
           http.requests.map(_.method) should not contain SdkHttpMethod.DELETE
       }
       Files.exists(file) shouldBe false
-      Using.resource(store.openOriginal(asset.persistedId)) {
+      Using.resource(store.openOriginal(asset)) {
         original => Using.resource(original.stream(0, original.size))(_.readAllBytes()).sameElements(bytes) shouldBe true
       }
     }
@@ -270,7 +270,7 @@ import altitude.core.service.filestore.StorageGate
     store.addAsset(AssetWithData(asset, staged(Array[Byte](1, 2))))
     store.addImage(id, preview, Array[Byte](3))
     val calls = List[(String, FileStoreService => Any)](
-      "openOriginal" -> (_.openOriginal(id)),
+      "openOriginal" -> (_.openOriginal(asset)),
       "getImage" -> (_.getImage(id, preview)),
       "namesOf" -> (_.namesOf(id, preview.kind)),
       "addImage" -> (_.addImage(id, preview, Array[Byte](4))),
@@ -304,7 +304,7 @@ import altitude.core.service.filestore.StorageGate
     asked.get shouldBe 2
 
     val unsized = HttpExecuteResponse.builder().response(SdkHttpResponse.builder().statusCode(200).build()).build()
-    withStore(answer = _ => Some(unsized))((store, _) => intercept[ObjectStoreException](store.openOriginal(id)))
+    withStore(answer = _ => Some(unsized))((store, _) => intercept[ObjectStoreException](store.openOriginal(asset)))
   }
 
   test("Settings meant for other software that uses Amazon's client do not redirect requests") {
@@ -373,7 +373,7 @@ import altitude.core.service.filestore.StorageGate
     withStore(connections = 1) {
       (store, http) =>
         store.addAsset(AssetWithData(asset, staged(bytes)))
-        Using.resource(store.openOriginal(asset.persistedId)) {
+        Using.resource(store.openOriginal(asset)) {
           original =>
             for (_ <- 1 to 2)
               Using.resource(original.stream(5, bytes.length - 5))(_.readNBytes(10)) shouldBe bytes.slice(5, 15)
@@ -391,7 +391,7 @@ import altitude.core.service.filestore.StorageGate
     for ((name, answer) <- answers) withClue(s"$name: ") {
       withStore(answer = request => Option.when(request.method == SdkHttpMethod.GET)(answer)) {
         (store, _) =>
-          val original = store.openOriginal(asset.persistedId)
+          val original = store.openOriginal(asset)
           intercept[StorageException](Using.resource(original.stream(0, 10))(_.readAllBytes()))
       }
     }

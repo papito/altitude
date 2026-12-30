@@ -26,6 +26,7 @@ import altitude.core.models.ImageQuality
 import altitude.core.models.Import
 import altitude.core.models.ImportSource
 import altitude.core.models.PerceptualHash
+import altitude.core.models.RawFormat
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.Stat
@@ -414,5 +415,52 @@ import altitude.core.service.scan.ExternalReturns
         assert(after.progress > before.progress, step)
         after
     }
+  }
+
+  test("Each media type has the file extension its originals are stored under") {
+
+    /**
+     * Setup:
+     *
+     * The media types of images and videos that can be imported, and of every Raw format.
+     *
+     * Assertions:
+     *
+     * Each gives its usual extension, and a Raw format its own.
+     *
+     * Edge cases:
+     *
+     * A type with no usual extension on record gives its subtype without the leading "x-", in letters and digits only.
+     */
+    val extensions = List(
+      "image/jpeg" -> "jpg",
+      "image/png" -> "png",
+      "image/gif" -> "gif",
+      "image/bmp" -> "bmp",
+      "image/tiff" -> "tiff",
+      "image/webp" -> "webp",
+      "image/vnd.zbrush.pcx" -> "pcx",
+      "video/mp4" -> "mp4",
+      "video/quicktime" -> "mov",
+      "video/x-msvideo" -> "avi",
+      "video/x-matroska" -> "mkv",
+      "video/x-ms-wmv" -> "wmv",
+      "video/x-ms-asf" -> "asf",
+      "video/mpeg" -> "mpg",
+      "video/3gpp" -> "3gp",
+      "video/3gpp2" -> "3g2",
+      "video/x-m4v" -> "m4v",
+      "video/x-flv" -> "flv",
+      "video/mj2" -> "mj2",
+      "video/x-sgi-movie" -> "mv",
+      "video/x-dirac" -> "ogv",
+      "image/x-new.kind+v2" -> "newkindv2"
+    )
+    for ((mime, extension) <- extensions) {
+      val Array(mediaType, mediaSubtype) = mime.split('/'): @unchecked
+      assert(AssetType(mediaType, mediaSubtype, mime).fileExtension == extension, mime)
+    }
+
+    RawFormat.values.map(_.assetType.fileExtension).toList should be(List("cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "dng"))
   }
 }

@@ -609,7 +609,7 @@ import altitude.core.util.RawFile
 
     passed.flatMap(_._1.left.toOption).map(_.asset.persistedId) shouldBe photos.map(_.asset.persistedId)
     for (photo <- photos) {
-      Files.exists(testContext.storedFile(photo.asset.persistedId)) shouldBe true
+      Files.exists(testContext.storedFile(photo.asset)) shouldBe true
       Files.exists(photo.path) shouldBe false
     }
   }
@@ -782,7 +782,7 @@ import altitude.core.util.RawFile
 
     // The clip was persisted before its preview failed; its discard takes the row
     testApp.service.asset.queryAll(new Query(Map(FieldConst.ID -> droppedClip.persistedId))).total shouldBe 0
-    Files.exists(testContext.storedFile(droppedClip.persistedId)) shouldBe false
+    Files.exists(testContext.storedFile(droppedClip)) shouldBe false
     testContext.storedImages(droppedClip.persistedId) shouldBe empty
 
     pipelineRes(1) match {
@@ -961,7 +961,7 @@ import altitude.core.util.RawFile
     dropped(runPipeline(staged("people/woman-in-park.jpg"))).cause.failure shouldBe a[DuplicateException]
 
     testApp.service.asset.getById(original.persistedId).isPipelineProcessed shouldBe true
-    Files.exists(testContext.storedFile(original.persistedId)) shouldBe true
+    Files.exists(testContext.storedFile(original)) shouldBe true
     testApp.service.asset.getPreview(original.persistedId).data should not be empty
     testApp.service.person.getAssetFacesWithPeople(original.persistedId).map(_._1.persistedId) shouldBe List(face.persistedId)
     testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 1
@@ -1429,7 +1429,7 @@ import altitude.core.util.RawFile
 
     result.cause.failure shouldBe a[NotFoundException]
     rowCount("asset") shouldBe 0
-    Files.exists(testContext.storedFile(result.payload.persistedId)) shouldBe false
+    Files.exists(testContext.storedFile(result.payload)) shouldBe false
   }
 
   /** A staged random image as an upload stages it, a file of the Import at `relPath`, its origin carrying the path's folders */

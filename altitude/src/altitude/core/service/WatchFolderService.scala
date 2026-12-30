@@ -788,7 +788,6 @@ class WatchFolderService(val app: Altitude):
     catch case _: NotFoundException => false
 
   private def isStored(flown: InFlight, asset: Asset): Boolean =
-    val assetId = asset.persistedId
     def spared(what: String): Boolean =
       logger.warn(
         s"${flown.file.path} of Watch folder [${flown.watchFolderId}] $what. It is not deleted, and not read again " +
@@ -800,10 +799,10 @@ class WatchFolderService(val app: Altitude):
         spared("has the name and the directory of a file that Altitude stores: the Watch folder may read a store or a copy of it")
       else
         val store = app.service.fileStore
-        if store.isOriginal(assetId, flown.file.path) then
-          spared(s"is the stored file of asset [$assetId] itself, under another path")
+        if store.isOriginal(asset, flown.file.path) then
+          spared(s"is the stored file of asset [${asset.persistedId}] itself, under another path")
         else
-          val size = Using.resource(store.openOriginal(assetId))(_.size)
+          val size = Using.resource(store.openOriginal(asset))(_.size)
           if size != asset.sizeBytes then keepUnstored(flown, asset, s"it has $size bytes instead of ${asset.sizeBytes}")
           size == asset.sizeBytes
     catch

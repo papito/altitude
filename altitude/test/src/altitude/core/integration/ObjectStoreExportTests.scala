@@ -40,7 +40,7 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
     photo
 
   private def readsOriginalOf(asset: Asset)(request: SdkHttpRequest): Boolean =
-    request.method == SdkHttpMethod.GET && request.encodedPath.endsWith(testContext.storedName("files", asset.persistedId))
+    request.method == SdkHttpMethod.GET && request.encodedPath.endsWith(testContext.storedOriginal(asset))
 
   test(
     "Archives and single downloads contain the original bytes, and each original is read with one request when its turn comes") {

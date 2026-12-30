@@ -432,10 +432,10 @@ import altitude.core.util.Util
      * A save for the first is refused with an `IllegalOperationException` saying its original is missing, and it gets no Edit. A
      * save for the second is stored, its orientation taken as upright, so its edited size is the stored 150 × 150.
      */
-    val gone = testContext.persistAsset().persistedId
-    java.nio.file.Files.delete(testContext.storedFile(gone))
-    val unreadable = testContext.persistAsset().persistedId
-    java.nio.file.Files.write(testContext.storedFile(unreadable), "not an image".getBytes): Unit
+    val List(goneAsset, unreadableAsset) = List.fill(2)(testContext.persistAsset()): @unchecked
+    val (gone, unreadable) = (goneAsset.persistedId, unreadableAsset.persistedId)
+    java.nio.file.Files.delete(testContext.storedFile(goneAsset))
+    java.nio.file.Files.write(testContext.storedFile(unreadableAsset), "not an image".getBytes): Unit
 
     intercept[IllegalOperationException](edits.save(gone, 0, brighter, testContext.user)).getMessage shouldBe
       Const.Msg.Err.ORIGINAL_MISSING
@@ -456,8 +456,9 @@ import altitude.core.util.Util
      *
      * A save fails with a `StorageException` and stores no Edit. The Edit can still be read, without the upright size.
      */
-    val assetId = testContext.persistAsset().persistedId
-    testContext.makeUnreadable(testContext.storedFile(assetId))
+    val asset = testContext.persistAsset()
+    val assetId = asset.persistedId
+    testContext.makeUnreadable(testContext.storedFile(asset))
 
     intercept[StorageException](edits.save(assetId, 0, brighter, testContext.user))
     storedRow(assetId) shouldBe None

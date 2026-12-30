@@ -1040,7 +1040,7 @@ import altitude.core.util.RawFile
     val shown = java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("beach.jpg"))
     val external = testContext.importExternal(archive, "beach.jpg").head.left.toOption.get
     val kept = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
-    val files = List(shown, testContext.storedFile(kept.persistedId))
+    val files = List(shown, testContext.storedFile(kept))
     def permit(permissions: String): Unit = files.foreach(
       java.nio.file.Files.setPosixFilePermissions(_, java.nio.file.attribute.PosixFilePermissions.fromString(permissions)))
 
@@ -1466,7 +1466,7 @@ import altitude.core.util.RawFile
     val library = testContext.persistRepository()
     login()
     val asset = testContext.persistAsset()
-    val original = Files.readAllBytes(testContext.storedFile(asset.persistedId))
+    val original = Files.readAllBytes(testContext.storedFile(asset))
     keepOnObjectStore(library)
 
     withServer(App) {

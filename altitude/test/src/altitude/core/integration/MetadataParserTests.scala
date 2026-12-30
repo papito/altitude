@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.TestRawFiles
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.IOException
@@ -38,6 +39,47 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     assetType.mediaType should be("image")
     assetType.mediaSubtype should be("png")
     assetType.mime should be("image/png")
+  }
+
+  test("MP4 files are told apart from QuickTime files by their major brand") {
+
+    /**
+     * Setup:
+     *
+     * Small files that start with a file type box of one major brand each, and one that starts with its media data, as old
+     * QuickTime files do.
+     *
+     * Assertions:
+     *
+     * Every brand but QuickTime's own is an MP4, except those that have a type of their own. QuickTime's brand and the file with
+     * no file type box are QuickTime.
+     *
+     * Edge cases:
+     *
+     * A QuickTime file that names an MP4 brand as a compatible one stays QuickTime. A file cut off inside its major brand is
+     * QuickTime, and does not fail.
+     */
+    def ofBrands(brands: String) = TestRawFiles.box("ftyp", brands.getBytes) ++ TestRawFiles.box("mdat", new Array[Byte](8))
+    def ofBrand(major: String) = ofBrands(s"$major\u0000\u0000\u0002\u0000$major")
+
+    for (
+      (name, content, expected) <- List(
+        ("isom", ofBrand("isom"), "video/mp4"),
+        ("iso5", ofBrand("iso5"), "video/mp4"),
+        ("iso6", ofBrand("iso6"), "video/mp4"),
+        ("avc1", ofBrand("avc1"), "video/mp4"),
+        ("mp42", ofBrand("mp42"), "video/mp4"),
+        ("M4V", ofBrand("M4V "), "video/x-m4v"),
+        ("3gp4", ofBrand("3gp4"), "video/3gpp"),
+        ("qt", ofBrand("qt  "), "video/quicktime"),
+        ("qt, compatible with isom", ofBrands("qt  \u0000\u0000\u0002\u0000isom"), "video/quicktime"),
+        ("no file type box", TestRawFiles.box("mdat", new Array[Byte](8)), "video/quicktime"),
+        ("cut off", ofBrand("isom").take(10), "video/quicktime")
+      )
+    )
+      withClue(s"$name: ") {
+        TestRawFiles.fromFile(content)(testApp.service.metadataExtractor.detectAssetType).mime shouldBe expected
+      }
   }
 
   test("Extracted JPEG metadata includes JFIF and EXIF tag descriptions") {

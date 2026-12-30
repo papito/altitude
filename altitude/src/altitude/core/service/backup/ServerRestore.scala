@@ -460,7 +460,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       statement =>
         for
           file <- leftOut.filter(isOriginal)
-          assetId = file.path.split(RelPath.SEPARATOR).last
+          assetId = FileStoreService.idIn(file.path.split(RelPath.SEPARATOR).last)
           (library, filename) <- {
             statement.setString(1, assetId)
             Using.resource(statement.executeQuery())(row => Option.when(row.next())((row.getString(1), row.getString(2))))
@@ -583,11 +583,12 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
 
     execute(conn, "UPDATE asset SET needs_preview = FALSE WHERE needs_preview = TRUE")
     val withoutPreview = rowsOf(conn, COMPLETE_ASSETS) {
-      row => (row.getString(1), row.getString(2), AssetType(row.getString(3), row.getString(4), row.getString(5)).isRaw)
+      row => (row.getString(1), row.getString(2), AssetType(row.getString(3), row.getString(4), row.getString(5)))
     }.filter {
-      (libraryId, assetId, isRaw) =>
-        val original = FileStoreService.nameIn(libraryId, Const.DataStore.FILES, assetId)
-        val images = AssetImage.Preview(contentKey = None) :: Option.when(isRaw)(AssetImage.Camera(contentKey = None)).toList
+      (libraryId, assetId, assetType) =>
+        val original = FileStoreService.originalNameIn(libraryId, assetId, assetType)
+        val images =
+          AssetImage.Preview(contentKey = None) :: Option.when(assetType.isRaw)(AssetImage.Camera(contentKey = None)).toList
         (isRestored(original) || leftOutPaths(original)) &&
         !images.forall(image => isRestored(FileStoreService.nameIn(libraryId, image.kind, assetId, image.suffix)))
     }

@@ -511,8 +511,8 @@ import altitude.core.service.filestore.StorageState
      * WARN line of the original no decoder reads carries the decoder's failure, so its stack trace is in the log.
      */
     val purged = testContext.persistAsset().persistedId
-    val gone = testContext.persistAsset().persistedId
-    val corrupt = testContext.persistAsset().persistedId
+    val List(goneAsset, corruptAsset) = List.fill(2)(testContext.persistAsset()): @unchecked
+    val (gone, corrupt) = (goneAsset.persistedId, corruptAsset.persistedId)
     withDebounce {
       for (assetId <- List(purged, gone, corrupt)) edits.save(assetId, 0, brighter, testContext.user)
       renders.render(gone) shouldBe Outcome.Rendered(1, 1)
@@ -524,8 +524,8 @@ import altitude.core.service.filestore.StorageState
       editedImages(purged) shouldBe Set.empty
 
       edits.save(gone, 1, warmer, testContext.user)
-      Files.delete(testContext.storedFile(gone))
-      Files.write(testContext.storedFile(corrupt), "not an image".getBytes): Unit
+      Files.delete(testContext.storedFile(goneAsset))
+      Files.write(testContext.storedFile(corruptAsset), "not an image".getBytes): Unit
       renders.render(gone) shouldBe Outcome.Unrenderable(2)
       val corruptLines = LoggedLine.during(renders.render(corrupt) shouldBe Outcome.Unrenderable(1))
       corruptLines.filter(line => line.level == Level.WARN && line.message.contains(corrupt)).map(_.cause.isDefined) shouldBe
@@ -551,8 +551,9 @@ import altitude.core.service.filestore.StorageState
      * The second render fails with a `StorageException`. The asset still shows the images of the first, and the Edit is still to
      * be rendered. Once the original can be read, it renders as revision 2.
      */
-    val assetId = testContext.persistAsset().persistedId
-    val stored = testContext.storedFile(assetId)
+    val asset = testContext.persistAsset()
+    val assetId = asset.persistedId
+    val stored = testContext.storedFile(asset)
     withDebounce {
       edits.save(assetId, 0, brighter, testContext.user)
       renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
@@ -739,13 +740,14 @@ import altitude.core.service.filestore.StorageState
    * on and not checked yet, and what stands in for the Object store
    */
   private def editedOnObjectStore(): (String, Repository, OneOriginalStore) = {
-    val assetId = testContext.persistAsset().persistedId
+    val asset = testContext.persistAsset()
+    val assetId = asset.persistedId
     withDebounce {
       edits.save(assetId, 0, brighter, testContext.user)
       renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
       edits.save(assetId, 1, warmer, testContext.user)
     }
-    val original = Files.readAllBytes(testContext.storedFile(assetId))
+    val original = Files.readAllBytes(testContext.storedFile(asset))
     val library = testContext.keepOnObjectStore(testContext.repository, isMarked = false)
     switchContextRepo(library)
     (assetId, library, OneOriginalStore(library.persistedId, original))

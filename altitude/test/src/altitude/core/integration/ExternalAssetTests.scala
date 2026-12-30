@@ -165,7 +165,7 @@ import altitude.core.util.Util
       (asset.folderId, asset.externalFolderId, asset.isTriaged) shouldBe (stored.folderId, archive.id, false)
       folders.getPath(stored.folderId).map(_.externalFolderId).distinct shouldBe List(archive.id)
 
-      Files.exists(testContext.storedFile(asset.persistedId)) shouldBe false
+      Files.exists(testContext.storedFile(asset)) shouldBe false
       testContext.originalChecksum(stored) shouldBe Some(Sha256.hex(file))
       assets.getPreview(asset.persistedId).data should not be empty
     }
@@ -633,7 +633,7 @@ import altitude.core.util.Util
     val content = Some(Sha256.hex(tramFile))
 
     original shouldBe content
-    testContext.originalChecksum(kept) shouldBe Some(Sha256.hex(testContext.storedFile(kept.persistedId)))
+    testContext.originalChecksum(kept) shouldBe Some(Sha256.hex(testContext.storedFile(kept)))
 
     def without(path: Path)(instead: => Unit): Unit = {
       val aside = outside.resolve("aside")

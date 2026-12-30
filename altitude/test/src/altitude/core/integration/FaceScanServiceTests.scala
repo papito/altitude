@@ -152,10 +152,10 @@ import altitude.core.service.PersonService.FaceTarget
       List("keanu1.jpg", "smiling-man.jpg", "woman-in-park.jpg", "woman-at-desk.jpg").map(imported): @unchecked
     // An `Error`, which a `Future` would not end with
     scans.beforeStore = id => if (id == failing.persistedId) throw new OutOfMemoryError("Of the test")
-    val original = testContext.storedFile(unreadable.persistedId)
+    val original = testContext.storedFile(unreadable)
     val bytes = Files.readAllBytes(original)
     testContext.makeUnreadable(original)
-    Files.write(testContext.storedFile(broken.persistedId), Array.fill[Byte](100)(1)): Unit
+    Files.write(testContext.storedFile(broken), Array.fill[Byte](100)(1)): Unit
 
     turnPeopleOn()
     eventually(isScanned(sound) shouldBe true)
@@ -236,7 +236,7 @@ import altitude.core.service.PersonService.FaceTarget
       val former = facesOf(asset).head
       people.updateName(people.getById(former.personId.get), "Neo"): Unit
       testApp.txManager.withTransaction(update("UPDATE asset SET is_face_scanned = FALSE WHERE id = ?", asset.persistedId))
-      val found = scans.findFaces(asset, testContext.storedFile(asset.persistedId))
+      val found = scans.findFaces(asset, testContext.storedFile(asset))
       var isCorrected = false
 
       def correct(): Unit =

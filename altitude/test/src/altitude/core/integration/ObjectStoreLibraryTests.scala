@@ -418,7 +418,7 @@ import altitude.core.util.Query
     testApp.service.asset.getByChecksum(file.asset.checksum) shouldBe None
     objects shouldBe empty
 
-    val late = testContext.storedName("files", assetId)
+    val late = testContext.storedOriginal(dropped.payload)
     inBucket(_.putObject(_.bucket(objectStore.bucket).key(late): Unit, RequestBody.fromString("late")))
     objects shouldBe List(late)
 
@@ -525,7 +525,7 @@ import altitude.core.util.Query
     faces should have size 1
     Set(
       testContext.storedName("faces", faces.head.persistedId, "-display.png"),
-      testContext.storedName("files", asset.persistedId),
+      testContext.storedOriginal(asset),
       testContext.storedName("preview", asset.persistedId, ".webp")
     )
   }

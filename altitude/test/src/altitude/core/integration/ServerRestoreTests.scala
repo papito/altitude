@@ -433,7 +433,7 @@ import altitude.core.util.Sha256
      * The External folder is unavailable, and keeps its asset. A Library with no file is no reason to lack the store.
      */
     val (_, lost) = (workedOn(), imported())
-    Files.delete(testContext.storedFile(lost.persistedId))
+    Files.delete(testContext.storedFile(lost))
     val photos = directory("photos")
     val archive = withImages(photos, Seq("beach.png"))
     val external = assetAt(archive, "beach.png")
