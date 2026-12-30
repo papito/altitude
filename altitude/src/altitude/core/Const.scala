@@ -418,7 +418,7 @@ object Const:
       val STORAGE_GONE = "“%s” is no longer available. Choose another."
       val STORAGE_CHECK_FAILED = "Nothing was created: %s."
       val LIBRARY_NAME_MISMATCH = "Type the Library’s name exactly as shown"
-      val LAST_LIBRARY = "The last Library can’t be deleted"
+      val LAST_LIBRARY = "You can’t delete the only Library"
       val NO_LIBRARY = "No Libraries available to your account."
       val LIBRARY_NOT_FOUND = "Library not found"
       val FEATURE_OFF = "This Library has %s turned off."

@@ -738,9 +738,9 @@ From "New library…" in the nav's Library menu. **Buttons:** Cancel · Create.
 
 - Library name, with the same words as its placeholder
 - Storage, only on a server with an Object store: a drop-down that opens on "Choose…", then "This server" and each Object store by its name. Under it: "You can’t change this later."
-- Features: a checkbox for each of Triage, Folders, Albums, Locations and People, with what it is under it, from
-  [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later
-  under Settings → Library Features."
+- Features: a checkbox for each of Triage, Folders, Albums, Locations and People. Under Triage: "Holds new photos until you
+  sort them out. Keep the best and trash the rest." Under them all: "An Admin can change these later under Settings →
+  Library Features."
 
 **Errors:**
 
@@ -761,15 +761,15 @@ are the Library name of **New library**.
 
 An Admin, from a Library's Delete on System Libraries. **Buttons:** Cancel · Delete.
 
-> Permanently delete **{name}** with its **{assets}** ({size}), albums and settings?
+> Permanently delete **{name}**, including its **{assets}** ({size}), albums and settings?
 >
-> You can’t undo this. Altitude deletes the photos and videos that it stores for this Library.
+> You can’t undo this. All photos and videos that Altitude stores for this Library will be deleted.
 >
-> Files in its External folders and Watch folders, and existing Backups, are not changed.
+> Files in this Library’s External folders and Watch folders will not be deleted. Existing Backups will also be kept.
 
 **Field:** Type the Library’s name to confirm. **Error:** Type the Library’s name exactly as shown
 
-**Snackbar:** "The last Library can’t be deleted", also the tooltip of the only Library's Delete, which is disabled. Where the
+**Snackbar:** "You can’t delete the only Library", also the tooltip of the only Library's Delete, which is disabled. Where the
 dialog was closed before the Library was deleted: "Library deleted", with Open.
 
 ### Add Watch folder

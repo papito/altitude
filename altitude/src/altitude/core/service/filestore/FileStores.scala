@@ -60,7 +60,7 @@ class FileStores(app: Altitude) extends AutoCloseable:
 
   def of(library: Repository): FileStoreService =
     if refused.contains(library.persistedId) then
-      throw StorageException(s"Library [${library.persistedId}] is deleted: its files are not used any more")
+      throw StorageException(s"Library [${library.persistedId}] has been deleted, so its files are no longer available")
     if isOnDisk(library) then disk else onObjectStore(library).files
 
   def stateOf(library: Repository): StorageState =

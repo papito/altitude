@@ -23,12 +23,12 @@
       hx-json-enc>
     <div class="dialog-body">
         <p>
-            Permanently delete <strong><bdi>@library.name</bdi></strong> with its
+            Permanently delete <strong><bdi>@library.name</bdi></strong>, including its
             <strong>@Util.counted(stats.getTotalAssetCount, "asset")</strong>
             (@Util.humanReadableByteCount(stats.getTotalBytes)), albums and settings?
         </p>
-        <p class="notice warning">You can’t undo this. Altitude deletes the photos and videos that it stores for this Library.</p>
-        <p>Files in its External folders and Watch folders, and existing Backups, are not changed.</p>
+        <p class="notice warning">You can’t undo this. All photos and videos that Altitude stores for this Library will be deleted.</p>
+        <p>Files in this Library’s External folders and Watch folders will not be deleted. Existing Backups will also be kept.</p>
         <label for="field-libraryName">Type the Library’s name to confirm</label>
         <input type="text"
                id="field-libraryName"

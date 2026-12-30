@@ -47,7 +47,9 @@ class LibraryRemovalService(
       RequestContext.repository.withValue(Some(library)) {
         // Not in the transaction of the delete: an import can hold these rows and the Library's in either order, and deadlock
         try txManager.withTransactionWithin(RepositoryService.WRITE_LIMIT)(watchFolderDao.freePaths()): Unit
-        catch case NonFatal(e) => logger.warn("The Watch folders of the deleted Library keep their paths until it is removed", e)
+        catch
+          case NonFatal(e) =>
+            logger.warn("Could not free the deleted Library’s Watch folder paths. They stay reserved until its removal finishes", e)
         purgePipeline.onceReleased(worker.execute(() => removeOrRetry(library)))
       }
 
@@ -56,9 +58,9 @@ class LibraryRemovalService(
     try RequestContext.repository.withValue(Some(library))(remove(library))
     catch
       case _: Exception if worker.isShutdown =>
-        logger.info(s"The next start goes on with the removal of the deleted Library [$id]")
+        logger.info(s"Removal of the deleted Library [$id] was interrupted. It will resume at the next start")
       case e: Exception =>
-        logger.error(s"The deleted Library [$id] is not wholly removed. Trying again in $RETRY_AFTER, and at the next start", e)
+        logger.error(s"Could not finish removing the deleted Library [$id]. Will retry in $RETRY_AFTER, or at the next start", e)
         actorSystem.scheduler.scheduleOnce(RETRY_AFTER, () => begin(library))(actorSystem.executionContext): Unit
     finally removing.remove(id): Unit
 
@@ -84,4 +86,4 @@ class LibraryRemovalService(
   def shutdown(): Unit =
     worker.shutdownNow()
     if !worker.awaitTermination(STOP_SECONDS, TimeUnit.SECONDS) then
-      logger.info("A deleted Library is still being removed. The next start goes on with it")
+      logger.info("A deleted Library is still being removed. Removal will resume at the next start")

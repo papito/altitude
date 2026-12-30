@@ -41,7 +41,7 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
   def discard(libraryId: String): Unit =
     val directory = pathOf(libraryId)
     try Files.deleteIfExists(directory): Unit
-    catch case ex: IOException => logger.warn(s"Could not delete the directory $directory of a Library: $ex")
+    catch case ex: IOException => logger.warn(s"Could not delete the Library directory $directory: $ex")
 
   def deleteAll(libraryId: String): Unit =
     outsideTransaction {
