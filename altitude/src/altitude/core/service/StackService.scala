@@ -10,6 +10,7 @@ import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.Feature
+import altitude.core.models.HistoryAction
 import altitude.core.models.LibraryChange
 import altitude.core.models.Members
 import altitude.core.models.Stack
@@ -21,9 +22,11 @@ class StackService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val dao: AssetDao = app.DAO.asset
   protected val txManager: TransactionManager = app.txManager
+  private def history: LibraryHistoryService = app.service.libraryHistory
 
   def stack(assetIds: List[String]): Stack =
-    val stacked = txManager.withTransaction {
+    val stacked = history.recordingWith[Stack, Boolean](
+      (stack, isChanged) => Option.when(isChanged)(history.entryFor(HistoryAction.AssetsStacked, stack.assetIds.toSet))) {
       app.service.folder.lockTree()
       app.service.asset.requireAssets(assetIds.toSet)
 
@@ -37,22 +40,23 @@ class StackService(val app: Altitude):
       val primary = picked.find(asset => primaries.contains(asset.persistedId)).getOrElse(picked.head)
       val pickedIds = picked.map(_.persistedId).toSet
       name(primary, live ++ inTrash.filter(_.stackPrimaryId.exists(pickedIds.contains)))
-      Stack(dao.getStack(primary.persistedId))
+      val isChanged = live.exists(asset => asset.persistedId != primary.persistedId && asset.stackPrimaryId != primary.id)
+      (Stack(dao.getStack(primary.persistedId)), isChanged)
     }
     logger.info(s"Stacked ${stacked.size} assets under [${stacked.primaryId}]")
     stacked
 
   def makePrimary(assetId: String): Stack =
-    txManager.withTransaction {
+    history.recordingWith[Stack, Boolean](
+      (_, isChanged) => Option.when(isChanged)(history.entryFor(HistoryAction.PrimaryChosen, Set(assetId)))) {
       val (asset, locked) = lockStackOf(assetId)
       if asset.stackPrimaryId.isDefined then
         name(asset, locked)
         logger.info(s"Asset [$assetId] is the primary of the Stack of [${asset.stackPrimaryId.get}] now")
-      Stack(dao.getStack(assetId))
+      (Stack(dao.getStack(assetId)), asset.stackPrimaryId.isDefined)
     }
 
   def remove(assetId: String): StackRemoval =
-    val history = app.service.libraryHistory
     history.recording[StackRemoval](removal => history.entryOf(removal.change)) {
       val (asset, locked) = lockStackOf(assetId)
       val pointers =
@@ -90,16 +94,18 @@ class StackService(val app: Altitude):
     }
 
   def unstack(assetIds: Set[String]): Set[String] =
-    txManager.withTransaction {
+    history.recordingWith[Set[String], Set[String]](
+      (shown, primaryIds) => Option.when(shown.nonEmpty)(history.entryFor(HistoryAction.AssetsUnstacked, shown ++ primaryIds))) {
       app.service.folder.lockTree()
       val primaryIds = dao.getByIds(assetIds).map(asset => asset.stackPrimaryId.getOrElse(asset.persistedId)).toSet
       val locked = dao.lockStacks(primaryIds)
       AssetRules.requireStack(locked.filterNot(_.isRecycled))
       val hidden = locked.filter(_.stackPrimaryId.exists(primaryIds.contains))
       dao.setStackPrimaries(hidden.map(_.persistedId -> None).toMap): Unit
-      val shown = hidden.filterNot(_.isRecycled).map(_.persistedId).toSet
+      val live = hidden.filterNot(_.isRecycled)
+      val shown = live.map(_.persistedId).toSet
       logger.info(s"Unstacked ${shown.size} hidden assets of the Stacks of ${assetIds.size} assets")
-      shown
+      (shown, live.flatMap(_.stackPrimaryId).toSet)
     }
 
   def stackOf(asset: Asset): Option[Stack] =

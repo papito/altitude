@@ -61,7 +61,7 @@ class LibraryService(
   def restoreRecycledAssets(assetIds: Set[String]): RestoreResult =
     logger.debug(s"Restoring recycled assets: ${Util.inBrief(assetIds)}")
 
-    val result = txManager.withTransaction {
+    val result = history.recording[RestoreResult](history.entryOfRestore) {
       folderService.lockTree()
       val recycled = assetService.getAssetsToRestore(assetIds)
       assetService.requireAssets(assetIds -- recycled.map(_.persistedId))

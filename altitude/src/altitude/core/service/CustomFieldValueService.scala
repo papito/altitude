@@ -107,9 +107,7 @@ class CustomFieldValueService(
     }
 
   def addToOne(assetId: String, fieldId: String, text: String): Int =
-    txManager.withTransaction {
-      write(lockOne(assetId), FieldChange(fieldId, Action.Add, Seq(text)))
-    }
+    changeOne(HistoryAction.FieldValueSet, assetId, FieldChange(fieldId, Action.Add, Seq(text)))
 
   def remove(assetIds: Set[String], fieldId: String, text: String): Int =
     txManager.withTransaction {
@@ -117,9 +115,7 @@ class CustomFieldValueService(
     }
 
   def removeFromOne(assetId: String, fieldId: String, text: String): Int =
-    txManager.withTransaction {
-      write(lockOne(assetId), FieldChange(fieldId, Action.Remove, Seq(text)))
-    }
+    changeOne(HistoryAction.FieldValueRemoved, assetId, FieldChange(fieldId, Action.Remove, Seq(text)))
 
   def clear(assetIds: Set[String], fieldId: String): Int =
     txManager.withTransaction {
@@ -127,23 +123,33 @@ class CustomFieldValueService(
     }
 
   def clearOne(assetId: String, fieldId: String): Int =
-    txManager.withTransaction {
-      write(lockOne(assetId), FieldChange(fieldId, Action.Clear))
-    }
+    changeOne(HistoryAction.FieldCleared, assetId, FieldChange(fieldId, Action.Clear))
 
   def change(assetIds: Set[String], changes: Seq[FieldChange]): ValuesChanged =
-    val (changed, _) = history.recording[(ValuesChanged, Seq[Written])] {
+    history.recordingWith[ValuesChanged, Seq[Written]] {
       (changed, written) => changed.undoable.fold(entryWithoutFormer(written))(history.entryOf)
     } {
       val written = writeAll(lockStacks(assetIds), changes, refusedAt = _.fieldId, remembers = true)
       val changed = ValuesChanged(
         written.flatMap(_.changed).toSet.size,
         written.flatMap(_.replaced).toSet.size,
-        Option.when(written.forall(_.former.isDefined))(LibraryChange.EditFields(written.flatMap(changesIn).toList))
+        undoableOf(written)
       )
       (changed, written)
     }
-    changed
+
+  private def changeOne(action: HistoryAction, assetId: String, change: FieldChange): Int =
+    history
+      .recording[Seq[Written]](
+        written => undoableOf(written).fold(entryWithoutFormer(written))(history.entryOf).map(_.copy(action = action))) {
+        writeAll(lockOne(assetId), Seq(change), refusedAt = _ => Api.Field.CustomField.VALUE, remembers = true)
+      }
+      .head
+      .changed
+      .size
+
+  private def undoableOf(written: Seq[Written]): Option[LibraryChange.EditFields] =
+    Option.when(written.forall(_.former.isDefined))(LibraryChange.EditFields(written.flatMap(changesIn).toList))
 
   private def entryWithoutFormer(written: Seq[Written]): Option[LibraryHistoryEntry] =
     val changed = written.filter(_.changed.nonEmpty).toList

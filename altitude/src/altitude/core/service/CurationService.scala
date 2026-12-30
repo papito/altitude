@@ -151,9 +151,8 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       else
         requireKnown(restoration.assetIds ++ restoration.sequenceOf.keySet): Unit
         val change = LibraryChange.Curate(restoration, keptIds = Set.empty)
-        val (result, _) = history.recording[(RestoreResult, Set[String])](
-          (_, back) => history.entryOfUndo(entryId, Undone.of(change, back)))(undoOutcome(restoration))
-        result
+        history.recordingWith[RestoreResult, Set[String]]((_, back) => history.entryOfUndo(entryId, Undone.of(change, back)))(
+          undoOutcome(restoration))
     }
     entryId.foreach(app.service.undo.forget)
     result

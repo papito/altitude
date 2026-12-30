@@ -317,7 +317,8 @@ class Altitude(
       purgePipeline,
       fileStores,
       backup,
-      repository)
+      repository,
+      libraryHistory)
     val externalAsset: ExternalAssetService = ExternalAssetService(
       txManager,
       DAO.asset,

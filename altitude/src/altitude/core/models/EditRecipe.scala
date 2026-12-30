@@ -176,8 +176,12 @@ final case class EditRecipe(
     vignette: Int = 0,
     grain: Int = 0):
 
-  def isIdentity: Boolean =
-    copy(aspect = "original", portrait = None, keepInside = true, cropFitted = true) == EditRecipe.Identity
+  def isIdentity: Boolean = looksLike(EditRecipe.Identity)
+
+  def looksLike(other: EditRecipe): Boolean = withoutCropToolSettings == other.withoutCropToolSettings
+
+  private def withoutCropToolSettings: EditRecipe =
+    copy(aspect = "original", portrait = None, keepInside = true, cropFitted = true)
 
   def editedSize(uprightWidth: Int, uprightHeight: Int): (Int, Int) =
     val (frameWidth, frameHeight) =

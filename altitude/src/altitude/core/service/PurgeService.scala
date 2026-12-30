@@ -35,19 +35,20 @@ class PurgeService(
     purgePipeline: PurgePipelineService,
     fileStores: FileStores,
     backupService: BackupService,
-    repositoryService: RepositoryService):
+    repositoryService: RepositoryService,
+    history: LibraryHistoryService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   def purgeRecycleBin(): Unit =
     logger.debug("Purging the recycle bin")
-    purge(None): Unit
+    purge(HistoryAction.TrashEmptied, None): Unit
 
   def purgeSelectedAssets(assetIds: Set[String]): Int =
     logger.debug(s"Purging selected assets: ${Util.inBrief(assetIds)}")
-    purge(Some(assetIds))
+    purge(HistoryAction.AssetsPurged, Some(assetIds))
 
-  private def purge(assetIds: Option[Set[String]]): Int =
-    purgeMarked(txManager.withTransaction(markForPurging(assetService.getAssetsToPurge(assetIds))))
+  private def purge(action: HistoryAction, assetIds: Option[Set[String]]): Int =
+    purgeMarked(markForPurging(action)(assetService.getAssetsToPurge(assetIds)))
 
   private def purgeMarked(assets: List[Asset]): Int =
     txManager.afterCommit {
@@ -66,20 +67,26 @@ class PurgeService(
   def purgeMatching(query: SearchQuery, description: Option[String], confirmed: PurgeBound): Int =
     purgeMarked(librarySearch.onMatching("Purge", query, description) {
       assetIds =>
-        val assets = assetService.getAssetsToPurge(Some(assetIds), Some(confirmed.recycledUpTo))
-        if Sha256.ofSet(assets.map(_.persistedId)) != confirmed.digest then
-          logger.info(s"Purge refused: the ${assets.size} assets it would take are not those counted for it")
-          throw IllegalOperationException(Const.Msg.Err.PURGE_CHANGED)
-        markForPurging(assets)
+        markForPurging(HistoryAction.AssetsPurged) {
+          val assets = assetService.getAssetsToPurge(Some(assetIds), Some(confirmed.recycledUpTo))
+          if Sha256.ofSet(assets.map(_.persistedId)) != confirmed.digest then
+            logger.info(s"Purge refused: the ${assets.size} assets it would take are not those counted for it")
+            throw IllegalOperationException(Const.Msg.Err.PURGE_CHANGED)
+          assets
+        }
     })
 
-  private def markForPurging(assets: List[Asset]): List[Asset] =
-    if assets.nonEmpty then
-      val marked = Map(FieldConst.Asset.IS_PURGED -> true, FieldConst.Asset.STACK_PRIMARY_ID -> None)
-      assetService.updateByQuery(Query.withIds(assets.map(_.persistedId).toSet), marked)
+  private def markForPurging(action: HistoryAction)(toPurge: => List[Asset]): List[Asset] =
+    history.recording[List[Asset]](
+      marked => Option.when(marked.nonEmpty)(history.entryFor(action, marked.map(_.persistedId).toSet))) {
+      val assets = toPurge
+      if assets.nonEmpty then
+        val marked = Map(FieldConst.Asset.IS_PURGED -> true, FieldConst.Asset.STACK_PRIMARY_ID -> None)
+        assetService.updateByQuery(Query.withIds(assets.map(_.persistedId).toSet), marked)
 
-      statsService.transition(before = assets, after = Nil)
-    assets
+        statsService.transition(before = assets, after = Nil)
+      assets
+    }
 
   def purgeRecoverable(assets: List[Asset]): Int =
     txManager.withTransaction {

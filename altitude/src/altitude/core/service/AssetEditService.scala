@@ -22,6 +22,11 @@ import altitude.core.models.AssetEdit
 import altitude.core.models.AssetImage
 import altitude.core.models.EditRecipe
 import altitude.core.models.EditState
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
+import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValues
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
@@ -44,6 +49,7 @@ class AssetEditService(val app: Altitude):
   protected val dao: AssetEditDao = app.DAO.assetEdit
   private val assetDao: AssetDao = app.DAO.asset
   protected val txManager: TransactionManager = app.txManager
+  private def history: LibraryHistoryService = app.service.libraryHistory
 
   private[core] val autoStraightenSlots = Semaphore(app.renderParallelism)
 
@@ -72,33 +78,53 @@ class AssetEditService(val app: Altitude):
   @tailrec private def saveNormalized(assetId: String, base: Int, normalized: EditRecipe, account: User): EditState =
     val (read, upright) = uprightSizeOf(assetId)
 
-    val saved = txManager.withTransaction {
-      app.service.user.lockActor(account.persistedId): Unit
-      val (asset, edit) = lockAt(assetId, base, upright)
+    val saved =
+      history.recording[Option[(EditState, EditRecipe)]](_.flatMap((_, former) => entryOf(assetId, former, normalized))) {
+        app.service.user.lockActor(account.persistedId): Unit
+        val (asset, edit) = lockAt(assetId, base, upright)
+        val former = edit.fold(EditRecipe.Identity)(_.recipe)
 
-      if asset.checksum != read.checksum then None
-      else if normalized == edit.fold(EditRecipe.Identity)(_.recipe) then
-        logger.debug(s"Edit of asset [$assetId]: the save is the Edit at version [$base], nothing to save")
-        Some(stateOf(asset, edit, upright = Some(upright)))
-      else
-        val editVersion = base + 1
-        val (width, height) = normalized.editedSize(upright._1, upright._2)
-        val isEdited = !normalized.isIdentity
-        edit match
-          case Some(_) => dao.save(assetId, editVersion, normalized, isEdited, width, height, account.persistedId)
-          case None =>
-            dao.insert(
-              AssetEdit(assetId, normalized, editVersion, isEdited = isEdited, width = width, height = height),
-              account.persistedId)
-        txManager.afterCommit {
-          logger.info(s"Edit of asset [$assetId]: edit version [$editVersion] saved by account [${account.persistedId}]")
-          app.service.editRender.enqueue(assetId)
-        }
-        Some(stateOf(asset, dao.get(assetId), upright = Some(upright)))
-    }
+        if asset.checksum != read.checksum then None
+        else if normalized == former then
+          logger.debug(s"Edit of asset [$assetId]: the save is the Edit at version [$base], nothing to save")
+          Some(stateOf(asset, edit, upright = Some(upright)) -> former)
+        else
+          val editVersion = base + 1
+          val (width, height) = normalized.editedSize(upright._1, upright._2)
+          val isEdited = !normalized.isIdentity
+          edit match
+            case Some(_) => dao.save(assetId, editVersion, normalized, isEdited, width, height, account.persistedId)
+            case None =>
+              dao.insert(
+                AssetEdit(assetId, normalized, editVersion, isEdited = isEdited, width = width, height = height),
+                account.persistedId)
+          txManager.afterCommit {
+            logger.info(s"Edit of asset [$assetId]: edit version [$editVersion] saved by account [${account.persistedId}]")
+            app.service.editRender.enqueue(assetId)
+          }
+          Some(stateOf(asset, dao.get(assetId), upright = Some(upright)) -> former)
+      }
     saved match
-      case Some(state) => state
+      case Some((state, _)) => state
       case None => saveNormalized(assetId, base, normalized, account)
+
+  private def entryOf(assetId: String, former: EditRecipe, saved: EditRecipe): Option[LibraryHistoryEntry] =
+    Option.unless(saved.looksLike(former)) {
+      val action = if saved.isIdentity then HistoryAction.EditReverted else HistoryAction.EditSaved
+      history.entryFor(action, Set(assetId), changes = controlsChanged(former, saved))
+    }
+
+  private def controlsChanged(former: EditRecipe, saved: EditRecipe): List[HistoryChange] =
+    def valueOf(json: ujson.Value): HistoryValues = json match
+      case ujson.Null => HistoryValues()
+      case ujson.Str(text) => HistoryValues.of(text)
+      case value => HistoryValues.of(value.render())
+
+    val (before, after) = (former.toJson, saved.toJson)
+    for
+      (control, value) <- after.value.toList
+      if control != "cropFitted" && value != before(control)
+    yield HistoryChange(HistoryProperty.EditControl, Some(control), valueOf(before(control)), valueOf(value))
 
   private[service] def originalReplaced(assetId: String, upright: Option[(Int, Int)]): Unit =
     dao.getForUpdate(assetId).foreach {
