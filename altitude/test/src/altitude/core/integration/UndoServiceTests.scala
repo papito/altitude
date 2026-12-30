@@ -1384,6 +1384,57 @@ import altitude.core.util.SearchQuery
     undos.changeOf(kept) shouldBe failing
   }
 
+  test("An Undo that puts nothing back can be used once the later changes are undone") {
+
+    /**
+     * Setup:
+     *
+     * An asset is moved into a folder and then to the Trash. The Undo of the move is pressed before that of the recycle, and
+     * again after it. A Curation outcome is undone in Curation while a press of the same Undo in the history has taken it, which
+     * is made up by remembering the outcome again afterwards.
+     *
+     * Assertions:
+     *
+     * The first press puts nothing back and leaves the move undoable. The second returns the asset to its first folder, and a
+     * third is refused. The outcome's press puts nothing back, and is refused from then on.
+     *
+     * Edge cases:
+     *
+     * The press that put nothing back does not renew the hour of the move.
+     */
+    var passed = Duration.ZERO
+    val service = undosAfter(passed)
+    val List(home, trips) = List("Home", "Trips").map(folders.add(_)): @unchecked
+    def movedThenRecycled(): (Asset, String, String) = {
+      val asset = datedAsset(Some(home))
+      val move = remembered(moveTo(trips, asset), service).get
+      (asset, move, remembered(library.recycleAssets(ids(asset)).change, service).get)
+    }
+    val nothing = Undone("move", isUndone = false, back = 0, left = 1)
+
+    val (asset, move, recycle) = movedThenRecycled()
+    service.undo(move) shouldBe nothing
+    service.undo(recycle).back shouldBe 1
+    service.undo(move) shouldBe Undone("move", isUndone = true, back = 1, left = 0)
+    now(asset).folderId shouldBe home.persistedId
+    an[UndoGoneException] should be thrownBy service.undo(move)
+
+    val (_, expiring, _) = movedThenRecycled()
+    passed = Const.Undo.LIFETIME.minusMinutes(1)
+    service.undo(expiring) shouldBe nothing
+    passed = Const.Undo.LIFETIME
+    an[UndoGoneException] should be thrownBy service.undo(expiring)
+
+    val frames = List.fill(3)(triagedAsset())
+    testContext.setAssetSequence(frames, UUID.randomUUID.toString)
+    val outcome = curation.resolve(ids(frames.head), ids(frames.tail*), None)
+    val entryId = RequestContext.libraryHistoryEntryId.value
+    curation.reopen(outcome.undo)
+    undos.remember(outcome.change, entryId): Unit
+    undos.undo(entryId.get).isUndone shouldBe false
+    an[UndoGoneException] should be thrownBy undos.undo(entryId.get)
+  }
+
   test("Curation can be undone there or from the history, and either way takes the other with it") {
 
     /**

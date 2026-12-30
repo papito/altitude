@@ -243,6 +243,7 @@ A Curation outcome also has an Undo of its own (**The Undo of an outcome**, `doc
   Library, is over the limits on assets and former texts.
 - **An Undo that fails can be tried again** under the same ID, so it must have changed nothing. Only a 410 tells the page
   that the server no longer has it.
+- **An Undo that puts nothing back stays available** for the rest of its hour, as it works once the later changes are undone.
 - **Only what is still as the change left it goes back**, by the rows as the Undo has locked them. The rest is counted as
   `left`. So changes can be undone in any order, and an asset that is gone is never a 404.
 - **Anything put back counts as undone** (`isUndone`), also where it is no asset, such as the folder that a move added.

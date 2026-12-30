@@ -85,6 +85,7 @@ class UndoService(
           logger.debug(s"The Undo of a change (${one.change.kind}) failed and is kept")
           keep(one)
           throw ex
+    if !undone.isUndone && !history.isUndone(one.id) then keep(one)
     logger.info(
       s"${if undone.isUndone then "Undid" else "Undid nothing of"} a change (${undone.kind}): " +
         s"${undone.back} assets are back, ${undone.left} left as they are now")
