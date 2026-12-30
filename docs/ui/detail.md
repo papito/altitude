@@ -137,8 +137,10 @@ for every viewer, since the stage draws an edited asset whose render is pending.
 
 - The `editPanel` Alpine component holds the controls alone: the coordinator pushes a snapshot into it (`sync`), and it
   asks the coordinator for every change. Keep the Edit and the sessions out of Alpine's reactive object.
-- The Edit bar (`editBar`) is a second component fed by the same snapshot. It sits below `#imageDetailStage`, not in it,
-  as the media is sized by the stage's height.
+- The Edit bar (`editBar`) is a second component fed by the same snapshot. It floats over `#imageDetailStage`, in the
+  same grid cell of `#imageDetailStageArea`. While Crop is open or a video is shown it takes a row below the stage, so
+  that it never covers the crop's handles or the player's controls. The media, sized by the stage's height, then gets
+  smaller.
 - The coordinator's `tool` names the one open tool: Crop, Level or Straighten. `crop-tool.js` draws the first two and
   keeps no copy of it.
 - A new control's change is a pure function in `js/edit/adjust.js` (**The crop's rules**, `docs/image-edits.md`), named

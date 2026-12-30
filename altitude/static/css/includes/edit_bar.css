@@ -1,13 +1,26 @@
 #editBar {
+    grid-area: 1 / 1;
+    place-self: end center;
+    z-index: 3;
+    max-width: calc(100% - 2 * var(--space-3));
+    margin-block: var(--space-8);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: var(--space-2) var(--space-3);
-    padding: var(--space-2);
-    border-top: var(--border-hairline) var(--panel-border-color);
-    background-color: var(--theme-neutral-2);
+    padding: var(--space-4);
+    background: var(--edit-bar-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius);
+    box-shadow: var(--sheen-shadow);
     white-space: nowrap;
+}
+
+#imageDetailView[data-app-crop-tool-open] #editBar,
+#imageDetailStage:has(> media-controller:not([hidden])) ~ #editBar {
+    grid-row: 2;
 }
 
 #imageDetailView:not([data-app-edit-panel-open]) #editBar {
@@ -27,11 +40,22 @@
 
 #editBar > div > span:not(:empty) {
     padding: 0 var(--space-3);
-    color: var(--theme-neutral-3);
     font-family: var(--font-nav);
     font-size: var(--font-size-xs);
 }
 
 #editBar .action-button.primary {
     --button-fill: var(--theme-accent);
+}
+
+#editBar .action-button:not(.primary, [aria-pressed="true"], :hover:enabled) {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+@container (width < 63.5rem) {
+    #editBar i + span {
+        display: none;
+    }
 }

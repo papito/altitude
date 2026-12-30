@@ -1762,7 +1762,7 @@ was read, the panel is read again, and the reason is one of these:
 - This browser displays the photo at a different orientation. Editing is unavailable.
 
 **Status:**
-- While changes are held, in the Edit bar: "1 edit pending" or "{n} edits pending"
+- The held changes, in the Edit bar: "No edits pending" · "1 edit pending" · "{n} edits pending"
 - The save, in the panel once nothing is held: "Saving…" · "Saved · the original is untouched" · "Could not save" · "Another save came first. Showing the
   latest Edit."
 

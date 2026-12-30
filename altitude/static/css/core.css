@@ -179,6 +179,7 @@
     --scrim-color: hsl(from var(--shadow-color) h s l / 0.45);
     --popover-background-color: hsl(from var(--theme-neutral-2) h s l / 0.84);
     --popover-backdrop-filter: blur(10px) saturate(200%);
+    --edit-bar-background-color: hsl(from var(--theme-neutral-2) h s l / 0.6);
     --search-panel-background-color: hsl(from var(--theme-neutral-2) h s l / 0.81);
     --search-panel-backdrop-filter: blur(15px) saturate(200%);
     --field-background-color: hsl(from var(--shadow-color) h s l / 0.23);

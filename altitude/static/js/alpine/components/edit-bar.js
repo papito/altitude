@@ -35,7 +35,7 @@ export function editBar() {
 
         heldText() {
             if (!this.heldCount) {
-                return ""
+                return "No edits pending"
             }
             return `${this.heldCount} ${this.heldCount === 1 ? "edit" : "edits"} pending`
         },

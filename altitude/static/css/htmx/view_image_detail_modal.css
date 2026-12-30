@@ -97,6 +97,7 @@
 
 #imageDetailStageArea {
     grid-area: stage;
+    container-type: inline-size;
     min-width: 0;
     min-height: 0;
     display: grid;
@@ -105,6 +106,7 @@
 
 #imageDetailStage {
     --stage-gutter: 0rem;
+    grid-area: 1 / 1;
     container-type: size;
     min-width: 0;
     min-height: 0;
