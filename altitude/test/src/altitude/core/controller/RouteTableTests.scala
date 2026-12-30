@@ -702,6 +702,7 @@ import altitude.core.util.Sha256
         )
     }.needs(Permission.Organize),
     none(GET, "/htmx/album/r/:repoId/tab"),
+    none(GET, "/htmx/album/r/:repoId/options").needs(Permission.Organize),
     none(GET, "/htmx/album/r/:repoId/dialogs/add-album").needs(Permission.Organize),
     probed(GET, "/htmx/album/r/:repoId/dialogs/rename-album")(fx => List(Probe(404, query = Map("id" -> fx.album))))
       .needs(Permission.Organize),

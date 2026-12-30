@@ -454,6 +454,7 @@ object Const:
       val ORIGINAL_UNREADABLE = "The original file of this photo cannot be read"
       val PARENT_FOLDER_NOT_FOUND = "The parent folder does not exist"
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
+      val ALBUM_NAME_EXISTS = "Album already exists"
       val FOLDER_NAME_EXISTS = "A folder with this name already exists here"
       val FOLDER_NAME_TRIAGED = "A Triaged folder with this name already exists here"
       val FOLDER_NAME_EXTERNAL = "An External folder with this name already exists here"

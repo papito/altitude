@@ -1642,6 +1642,9 @@ Where others would leave their Location, a warning line follows:
 
 Its snackbars are those of **Set location** (part 1), but for the ones of a new Location.
 
+**Albums** asks nothing. Where no album has the name typed, the list's last option is "Create “{name}”". Its snackbars are
+those of **Add to album** and **Remove from album** (part 1).
+
 **Snackbars:** "Could not load the asset's details". Of the Stack's actions: "Made the primary of the stack" · "Removed from
 the stack", with Undo · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack."
 comes too.

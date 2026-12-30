@@ -123,6 +123,14 @@ abstract class BaseController extends cask.Routes:
   def setLocationAnswer(change: LibraryChange.SetLocation): ujson.Obj =
     withUndo(ujson.Obj("set" -> change.assetIds.size, "replaced" -> change.from.values.map(_.size).sum), change)
 
+  def addToAlbumAnswer(change: LibraryChange.AddToAlbum): ujson.Obj =
+    val answer = ujson.Obj(
+      Api.Field.Album.ALBUM_ID -> change.album.persistedId,
+      Api.Field.Album.NAME -> change.album.name,
+      "added" -> change.assetIds.size,
+      "created" -> change.isNew)
+    withUndo(answer, change)
+
   def restoreResponse(result: RestoreResult, more: ujson.Obj = ujson.Obj()): Response[String] =
     val answer = ujson.Obj(
       Api.Field.Asset.RESTORED -> result.restored.toSeq,
