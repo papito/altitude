@@ -174,7 +174,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
               (assetId, original) <- missing
             do
               carryOn()
-              val path = FileStoreService.nameIn(libraryId, Const.DataStore.FILES, assetId)
+              val path = FileStoreService.originalNameIn(libraryId, assetId, original.assetType)
               val earlier = target.earlier(path)
               val isHeld = earlier.exists(_.size == original.sizeBytes)
               if !isHeld then lacked += 1
@@ -203,14 +203,16 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
   private def takeOut(originals: Originals, file: Backup.StoredFile): Boolean =
     file.path.split(RelPath.SEPARATOR) match
-      case Array(libraryId, Const.DataStore.FILES, _, assetId) =>
-        val ofLibrary = originals.getOrElse(libraryId, mutable.Map.empty)
-        val original = ofLibrary.get(assetId)
-        val isWhole = original.forall(_.sizeBytes == file.size)
-        if isWhole then
-          ofLibrary.remove(assetId)
-          if original.exists(one => HexFormat.of().formatHex(one.sha256) == file.sha256) then storedAsImported += assetId
-        isWhole
+      case Array(libraryId, Const.DataStore.FILES, _, name) =>
+        val assetId = FileStoreService.idIn(name)
+        originals.get(libraryId).flatMap(_.get(assetId)) match
+          case Some(original) if FileStoreService.originalNameIn(libraryId, assetId, original.assetType) == file.path =>
+            val isWhole = original.sizeBytes == file.size
+            if isWhole then
+              originals(libraryId).remove(assetId)
+              if HexFormat.of().formatHex(original.sha256) == file.sha256 then storedAsImported += assetId
+            isWhole
+          case _ => true
       case _ => true
 
   private def canBeMadeAgain(found: Found): Boolean =

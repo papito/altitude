@@ -106,7 +106,7 @@ import altitude.core.util.Query
           allOf(library.persistedId).filter(_.contains(plain.persistedId)) shouldBe empty
 
           fileStores.whileOut {
-            intercept[ObjectStoreException](testApp.service.fileStore.openOriginal(edited.persistedId))
+            intercept[ObjectStoreException](testApp.service.fileStore.openOriginal(edited))
             soon(isUnreachable() shouldBe true)
           }
           soon {

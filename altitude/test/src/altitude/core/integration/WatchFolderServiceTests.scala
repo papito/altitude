@@ -539,7 +539,7 @@ import altitude.core.util.Sha256
     val photos = Files.createDirectory(volume.resolve("photos"))
 
     withStoreAt(store) {
-      val stored = testContext.storedFile(testContext.persistAsset(user = Some(admin)).persistedId).toRealPath()
+      val stored = testContext.storedFile(testContext.persistAsset(user = Some(admin))).toRealPath()
       stored.startsWith(store) shouldBe true
 
       List(store, volume, stored.getParent.getParent).foreach {
@@ -2684,7 +2684,7 @@ import altitude.core.util.Sha256
     val watchFolder = watch(volume, deletesImported = true)
 
     withStoreAt(store) {
-      val stored = testContext.storedFile(importedAsset().persistedId).toRealPath()
+      val stored = testContext.storedFile(importedAsset()).toRealPath()
       stored.startsWith(store) shouldBe true
       val before = tree(volume)
       before.count(_.endsWith(".webp")) shouldBe 1
@@ -2716,7 +2716,7 @@ import altitude.core.util.Sha256
      * After two scans both are duplicates. The copy is deleted and remembered as handled. The link and the stored file stay, and
      * the link is remembered as final, so no later scan reads it again.
      */
-    val stored = testContext.storedFile(importedAsset().persistedId).toRealPath()
+    val stored = testContext.storedFile(importedAsset()).toRealPath()
     // Beside the data directory's parent: on its file system, which a hard link cannot leave, yet outside it
     val dir = Files.createTempDirectory(Path.of(testApp.dataPath).toRealPath().getParent.getParent, "watched-links")
 

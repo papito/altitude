@@ -8,7 +8,9 @@ import altitude.core.{ Const => C }
 import altitude.core.RequestContext
 import altitude.core.StorageException
 import altitude.core.Validators
+import altitude.core.models.Asset
 import altitude.core.models.AssetImage
+import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.Face
 import altitude.core.models.MimedFaceData
@@ -39,17 +41,20 @@ object FileStoreService:
   def nameIn(libraryId: String, kind: String, id: String, suffix: String = ""): String =
     s"$libraryId/$kind/${id.take(2)}/$id$suffix"
 
+  def originalNameIn(libraryId: String, assetId: String, assetType: AssetType): String =
+    nameIn(libraryId, C.DataStore.FILES, assetId, s".${assetType.fileExtension}")
+
   def idIn(name: String): String = name.take(ID_LENGTH)
 
   private val ID_LENGTH = 36
 
 trait FileStoreService:
   final def addAsset(assetWithData: AssetWithData): Unit =
-    outsideTransaction(storeOriginal(originalOf(assetWithData.asset.persistedId), assetWithData))
+    outsideTransaction(storeOriginal(originalOf(assetWithData.asset), assetWithData))
 
-  def openOriginal(assetId: String): OpenOriginal
+  def openOriginal(asset: Asset): OpenOriginal
 
-  def isOriginal(assetId: String, file: Path): Boolean
+  def isOriginal(asset: Asset, file: Path): Boolean
 
   final def addImage(assetId: String, image: AssetImage, data: Array[Byte]): Unit =
     outsideTransaction(storeImage(nameOf(image.kind, assetId, image.suffix), data))
@@ -82,7 +87,8 @@ trait FileStoreService:
   protected def read(name: String): Array[Byte]
   protected def delete(name: String): Unit
 
-  final protected def originalOf(assetId: String): String = nameOf(C.DataStore.FILES, assetId)
+  final protected def originalOf(asset: Asset): String =
+    FileStoreService.originalNameIn(RequestContext.getRepository.persistedId, asset.persistedId, asset.assetType)
 
   final protected def nameOf(kind: String, id: String, suffix: String = ""): String =
     FileStoreService.nameIn(RequestContext.getRepository.persistedId, kind, id, suffix)

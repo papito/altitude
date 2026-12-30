@@ -1283,15 +1283,15 @@ import altitude.core.util.Sha256
     val known = image(library, "known.png", size = 40)
     scanTwice(watch(library, name = "Library")) shouldBe ScanResult.Scanned(1)
     val dir = directory("watched")
-    val own = copied(known, dir, testContext.storedName(Const.DataStore.FILES, assetOf(known).get.persistedId))
+    val own = copied(known, dir, testContext.storedOriginal(assetOf(known).get))
     val foreignLibrary = dir.resolve(BaseDao.genId)
     val foreign = List(
-      (Const.DataStore.FILES, "", 44),
+      (Const.DataStore.FILES, ".png", 44),
       (Const.DataStore.PREVIEW, ".webp", 48),
       (Const.DataStore.DISPLAY, "-r2.webp", 52),
       (Const.DataStore.FACES, "-display.png", 56)
     ).map { case (kind, suffix, size) => storedIn(foreignLibrary.resolve(kind), suffix, size) }
-    val inPart = storedIn(directory("files"), suffix = "", size = 60)
+    val inPart = storedIn(directory("files"), suffix = ".png", size = 60)
     val stored = own :: inPart :: foreign
     val others = List(image(dir, s"photos/${BaseDao.genId}", size = 64), image(dir, "be/beach.png", size = 68))
     val whole = watch(dir, deletesImported = true)
@@ -1359,7 +1359,7 @@ import altitude.core.util.Sha256
       val warnings = LoggedLine.capturing {
         lines =>
           val settlings = offeredBy(service, watchFolder)
-          val stored = files.map(file => testContext.storedFile(assetOf(file).get.persistedId))
+          val stored = files.map(file => testContext.storedFile(assetOf(file).get))
           val originals = stored.map(Files.readAllBytes)
           stored.foreach(break)
           settlings should have size 2
@@ -1432,7 +1432,7 @@ import altitude.core.util.Sha256
     }
     isKeepingNow shouldBe true
 
-    Files.delete(testContext.storedFile(assetOf(file).get.persistedId))
+    Files.delete(testContext.storedFile(assetOf(file).get))
     val announced = new ConcurrentLinkedQueue[Boolean]()
     // It is called on threads that know no Library
     service.onChange(_ => RequestContext.repository.withValue(Some(testContext.repository))(announced.add(isKeepingNow)): Unit)

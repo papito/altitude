@@ -67,7 +67,8 @@ class PreviewService(
 
   private[core] def make(assetId: String): Unit =
     try
-      val original = AssetWithData(assetService.getById(assetId), fileStores.disk.pathOfOriginal(assetId))
+      val asset = assetService.getById(assetId)
+      val original = AssetWithData(asset, fileStores.disk.pathOfOriginal(asset))
       try assetService.addPreview(original)
       catch
         case failure @ (_: UnreadableFileException | _: StorageException) => throw failure

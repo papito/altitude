@@ -561,7 +561,7 @@ import altitude.core.util.Sha256
      */
     val dir = directory()
     val kept = testContext.persistAsset(user = Some(admin))
-    val copy = Files.copy(testContext.storedFile(kept.persistedId), dir.resolve("copy.jpg"))
+    val copy = Files.copy(testContext.storedFile(kept), dir.resolve("copy.jpg"))
     val own = image(dir, "own/a.png")
     Files.copy(own, dir.resolve("own/b.png"))
     // A fixture's stored file does not match its checksum

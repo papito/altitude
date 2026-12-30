@@ -296,7 +296,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       app.service.externalFolder
         .openOriginal(assetId)
         .getOrElse(throw NotFoundException(s"External asset [$assetId] has no original to read"))
-    else app.service.fileStore.openOriginal(assetId)
+    else app.service.fileStore.openOriginal(asset)
 
   def isOriginalUnavailable(asset: Asset): Boolean =
     asset.isExternal && !app.service.externalFolder.hasOriginal(asset.persistedId)

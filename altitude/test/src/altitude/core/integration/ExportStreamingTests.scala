@@ -25,7 +25,7 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
 
 @DoNotDiscover class ExportStreamingTests(override val testApp: Altitude) extends IntegrationTestCore with ExportedArchives {
 
-  private def fileOf(asset: Asset): Path = testContext.storedFile(asset.persistedId)
+  private def fileOf(asset: Asset): Path = testContext.storedFile(asset)
 
   private def added(name: String, original: Array[Byte], in: Option[Folder] = None): Asset =
     val asset = testContext.insertAsset(testContext.makeAsset(filename = name, folder = in))

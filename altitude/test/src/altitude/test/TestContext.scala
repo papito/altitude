@@ -79,6 +79,15 @@ import altitude.core.util.Util
 object TestContext {
   val ASSET_SIZE = 652084
 
+  /** What the name of a stored original ends in, by media type. Written out, so that a wrong name in the app fails a test. */
+  private val ORIGINAL_SUFFIXES = Map(
+    "image/jpeg" -> ".jpg",
+    "image/png" -> ".png",
+    "image/x-raw-nikon" -> ".nef",
+    "video/mp4" -> ".mp4",
+    "video/quicktime" -> ".mov"
+  )
+
   /** A Date Taken, for an asset that has one: `makeAsset` gives an asset none */
   val DATE_TAKEN: Option[LocalDateTime] = Some(LocalDateTime.parse("2024-06-15T12:00:00"))
 
@@ -501,7 +510,7 @@ class TestContext(val testApp: Altitude) {
     testApp.service.asset.queryAll(new Query().add(FieldConst.ID -> assetId)).records.headOption
 
   /** Where the server's disk has the original that the context repository keeps of an asset; it need not exist */
-  def storedFile(assetId: String): Path = onDisk(storedName(C.DataStore.FILES, assetId))
+  def storedFile(asset: Asset): Path = onDisk(storedOriginal(asset))
 
   /** [[storedFile]] of a version of the asset's images */
   def storedImage(assetId: String, image: AssetImage): Path = onDisk(storedName(image.kind, assetId, image.suffix))
@@ -510,6 +519,10 @@ class TestContext(val testApp: Altitude) {
   def storedFaceImage(faceId: String): Path = onDisk(storedName(C.DataStore.FACES, faceId, "-display.png"))
 
   def hasFaceImage(faceId: String): Boolean = Files.exists(storedFaceImage(faceId))
+
+  /** [[storedName]] of the asset's original */
+  def storedOriginal(asset: Asset): String =
+    storedName(C.DataStore.FILES, asset.persistedId, TestContext.ORIGINAL_SUFFIXES(asset.assetType.mime))
 
   /** What a file of the context repository is called in every kind of store */
   def storedName(kind: String, id: String, suffix: String = ""): String =

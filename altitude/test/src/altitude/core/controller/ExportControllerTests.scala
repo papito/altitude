@@ -87,7 +87,7 @@ import altitude.core.util.ExportLayout
   private def fileOf(host: String, assetId: String, cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
     requests.get(s"$host/export/r/$repoId/file/$assetId", cookies = cookies, check = false)
 
-  private def originalOf(asset: Asset): Path = testContext.storedFile(asset.persistedId)
+  private def originalOf(asset: Asset): Path = testContext.storedFile(asset)
 
   /** The text that the dialog hands on to its form */
   private def scopeIn(dialog: requests.Response): String =
