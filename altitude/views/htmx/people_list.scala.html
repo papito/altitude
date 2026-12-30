@@ -36,8 +36,9 @@
                    class="unknown"
                    }
                    data-app-search="click"
-                   data-app-search-person-id="@{person.persistedId}">
-                    @{person.name.getOrElse("")}<span class="count"> (@{visibleCount})</span>@if(person.isHidden) {<span class="visually-hidden">, hidden</span>}
+                   data-app-search-person-id="@{person.persistedId}"
+                   title="@{person.name}">
+                    <span class="person-name">@{person.name}</span><span class="count"> (@{visibleCount})</span>@if(person.isHidden) {<span class="visually-hidden">, hidden</span>}
                 </a>
                 @if(RequestContext.holds(Permission.EditMetadata)) {
                 @defining(s"personRenameCtrl-$pane-${person.persistedId}") { renameCtrlId =>

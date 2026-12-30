@@ -725,7 +725,8 @@ import altitude.core.util.Util
         val params = Map("groupBy" -> "location", "rpp" -> "1", "sort" -> "filename0")
         val page = htmlSearch(host, repoId, params)
         page.statusCode shouldBe 200
-        page.text() should include("<span class=\"category\">Italy</span> › Beach")
+        page.text() should include(
+          """<span class="place" title="Italy › Beach"><span class="category">Italy › </span><span class="name">Beach</span></span>""")
         page.text() should include(header(location.persistedId))
         // The Group menu reflects the grouping, and the grid carries it for its continuations
         page.text() should include(
@@ -1909,13 +1910,13 @@ import altitude.core.util.Util
         cellIds(tripsPage).toSet shouldBe Set(inTrips.persistedId, inItaly.persistedId)
         for (other <- List(sorted, recycled, unfoldered)) (tripsPage should not).include(cell(other))
         tripsPage should include("""data-results-total="2"""")
-        tripsPage should include("""<span class="leaf">Trips</span>""")
+        tripsPage should include("""<span class="leaf" title="Trips">Trips</span>""")
         tripsPage should include(s"""data-results-folder-id="${trips.persistedId}"""")
 
         val italyPage = triage(italy).text()
         cellIds(italyPage) shouldBe List(inItaly.persistedId)
         italyPage should include(s"""data-app-search-folder-id="${trips.persistedId}"""")
-        italyPage should include("""<span class="leaf">Italy</span>""")
+        italyPage should include("""<span class="leaf" title="Italy">Italy</span>""")
     }
   }
 
@@ -2188,7 +2189,7 @@ import altitude.core.util.Util
         folderPage should include(titleBlock)
         folderPage should include("fa-folder")
         folderPage should include(s"""data-app-search-folder-id="${trips.persistedId}"""")
-        folderPage should include("""<span class="leaf">Iceland</span>""")
+        folderPage should include("""<span class="leaf" title="Iceland">Iceland</span>""")
         folderPage should include("""data-app-search-person-id=""""")
         folderPage should include(total)
 
@@ -2206,15 +2207,15 @@ import altitude.core.util.Util
         val locationPage = htmlSearch(host, repoId, Map(Api.Field.Search.LOCATION_ID -> reykjavik.persistedId)).text()
         locationPage should include("fa-map-marker-alt")
         locationPage should include("Reykjavik")
-        locationPage should include("""<div class="subtitle">Countries</div>""")
+        locationPage should include("""<div class="subtitle"><span title="Countries">Countries</span></div>""")
 
         val textPage = htmlSearch(host, repoId, Map(Api.Field.Search.QUERY_TEXT -> "beach")).text()
         textPage should include("fa-search")
-        textPage should include("""<span class="query">beach</span>""")
+        textPage should include("""<span class="query" title="beach">beach</span>""")
 
         val triageText = Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, Api.Field.Search.QUERY_TEXT -> "beach")
         val triageTextPage = htmlSearch(host, repoId, triageText).text()
-        triageTextPage should include("""<span class="query">beach</span>""")
+        triageTextPage should include("""<span class="query" title="beach">beach</span>""")
         val subtitle = """<div class="subtitle">([^<]*)</div>""".r
         val List(inLibrary, inTriage) =
           List(textPage, triageTextPage).map(subtitle.findFirstMatchIn(_).get.group(1)): @unchecked
@@ -3397,11 +3398,11 @@ import altitude.core.util.Util
         val personPage = unfiltered(Map(person))
         personPage should include(s"""id="person" class="results-title dropzone" x-data data-person-id="${alice.persistedId}"""")
         personPage should include(s"""hx-put="/htmx/people/r/$repoId/p/${alice.persistedId}/hide"""")
-        unfiltered(Map(folder)) should include("""<span class="leaf">Trips</span>""")
-        unfiltered(Map(location)) should include("""<span class="name">Lisbon</span>""")
-        unfiltered(Map(text)) should include("""<span class="query">beach</span>""")
+        unfiltered(Map(folder)) should include("""<span class="leaf" title="Trips">Trips</span>""")
+        unfiltered(Map(location)) should include("""<span class="name" title="Lisbon">Lisbon</span>""")
+        unfiltered(Map(text)) should include("""<span class="query" title="beach">beach</span>""")
         unfiltered(Map(text, fields.FOLDER_ID -> testContext.repository.rootFolderId)) should include(
-          """<span class="query">beach</span>""")
+          """<span class="query" title="beach">beach</span>""")
     }
   }
 
@@ -3548,12 +3549,16 @@ import altitude.core.util.Util
           filterChipsIn(page) shouldBe chips
         }
 
-        for ((scope, name) <- List(inBest -> "Best", noFolder -> TriageSubset.NoFolder.label)) withClue(s"$scope: ") {
-          val page = htmlSearch(host, repoId, Map(scope)).text()
-          page should include(s"""<span class="name">$name</span>""")
-          (page should not).include(editFilters)
-          filterChipsIn(page) shouldBe Nil
-        }
+        val titles = List(
+          inBest -> """<span class="name" title="Best">Best</span>""",
+          noFolder -> s"""<span class="name">${TriageSubset.NoFolder.label}</span>""")
+        for ((scope, title) <- titles)
+          withClue(s"$scope: ") {
+            val page = htmlSearch(host, repoId, Map(scope)).text()
+            page should include(title)
+            (page should not).include(editFilters)
+            filterChipsIn(page) shouldBe Nil
+          }
     }
   }
 

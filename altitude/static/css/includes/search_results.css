@@ -351,7 +351,6 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   display: grid;
 }
 
-#assets.show-fileName .metadata > .fileName,
 #assets.show-originalCreatedAt .metadata > .originalCreatedAt,
 #assets.show-importedAt .metadata > .importedAt,
 #assets.show-dimensions .metadata > .dimensions,
@@ -359,6 +358,24 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 #assets.show-fileSize .metadata > .fileSize,
 #assets.show-location .metadata > .location:not([hidden]) {
   display: block;
+}
+
+#assets.show-fileName .metadata > .fileName {
+  display: flex;
+  white-space: pre;
+}
+
+#assets .fileName > :is(.stem, .tail) {
+  user-select: none;
+}
+
+#assets .fileName > .stem {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#assets .fileName > .tail {
+  flex: none;
 }
 
 #assets.show-folderPath .metadata > .folderPath:not([hidden]) {
@@ -402,6 +419,10 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   flex: none;
   max-width: 100%;
   color: var(--theme-neutral-4);
+}
+
+#assets .cell .folderPath .ancestors:not(:empty) + .name {
+  max-width: 70%;
 }
 
 #assets.show-triageTodos .metadata > .triageTodos {
@@ -490,6 +511,26 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 
 #assets .weaker-matches + .result-group {
   margin-top: 0;
+}
+
+#assets .result-group > .place {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+#assets .result-group > .place > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#assets .result-group .category + .name {
+  flex: none;
+  max-width: 70%;
+}
+
+#assets .result-group > :is(.count, .action-button) {
+  flex: none;
 }
 
 #assets .result-group .category {

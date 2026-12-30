@@ -64,10 +64,16 @@
 
 .results-title .name,
 .results-title .query,
-.results-title #personName {
+.results-title #personName,
+.results-title .subtitle,
+.results-title :is(.crumb, .leaf) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.results-title :is(.crumb, .leaf) {
+  max-width: min(100%, 25ch);
 }
 
 .results-title .clear-scope {
@@ -127,9 +133,16 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  max-height: calc(2 * 1.75rem);
+  overflow-y: auto;
+  scroll-padding-block: var(--space-2);
   margin: 0;
-  padding: 0;
+  padding: var(--space-1) 0;
   list-style: none;
+}
+
+.results-title .chip {
+  max-width: min(100%, 36ch);
 }
 
 .results-title .chip > .fas {

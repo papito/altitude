@@ -2,6 +2,7 @@ package altitude.core.util
 
 import com.ibm.icu.lang.UCharacter
 import com.ibm.icu.lang.UProperty
+import com.ibm.icu.text.BreakIterator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -128,6 +129,12 @@ object Util:
 
     if text.codePoints.noneMatch(isVisible) then ""
     else text.substring(text.indexWhere(!isBlank(_)), text.lastIndexWhere(!isBlank(_)) + 1)
+
+  def splitBeforeTail(text: String, tailLength: Int): (String, String) =
+    val characters = BreakIterator.getCharacterInstance(Locale.ROOT)
+    characters.setText(text)
+    characters.last()
+    text.splitAt(characters.next(-tailLength).max(0))
 
   def withControlCharactersReplaced(text: String): String =
     text.codePoints

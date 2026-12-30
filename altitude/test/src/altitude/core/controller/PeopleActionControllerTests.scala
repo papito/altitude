@@ -236,7 +236,7 @@ import altitude.core.models.Person
         val discarded =
           requests.get(s"$host/htmx/people/r/$repoId/p/${carl.persistedId}/title", cookies = testContext.cookies, check = false)
         discarded.statusCode shouldBe 200
-        discarded.text() should include("""<span id="personName">Carl</span>""")
+        discarded.text() should include("""<span id="personName" title="Carl">Carl</span>""")
         (discarded.text() should not).include("dialogs/rename-person")
 
         requests
@@ -284,12 +284,12 @@ import altitude.core.models.Person
         val hidden = listPeople(host, repoId, buckets)
         hidden.statusCode shouldBe 200
         listedCount(hidden.text(), bob) shouldBe Some(1)
-        hidden.text() should include("""Mia<span class="count"> (1)</span><span class="visually-hidden">, hidden</span>""")
+        hidden.text() should include("""Mia</span><span class="count"> (1)</span><span class="visually-hidden">, hidden</span>""")
 
         val shown = listPeople(host, repoId, buckets, Map("triaged" -> "true"))
         shown.statusCode shouldBe 200
         listedCount(shown.text(), bob) shouldBe Some(3)
-        shown.text() should include("""Mia<span class="count"> (2)</span><span class="visually-hidden">, hidden</span>""")
+        shown.text() should include("""Mia</span><span class="count"> (2)</span><span class="visually-hidden">, hidden</span>""")
 
         val notShown = listPeople(host, repoId, buckets, Map("triaged" -> "false"))
         notShown.statusCode shouldBe 200

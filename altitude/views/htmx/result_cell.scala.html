@@ -56,9 +56,11 @@
     <div class="metadata">
         @includes.html.todo_row(todos)
 
+        @defining(Util.splitBeforeTail(asset.fileName, tailLength = 9)) { case (stem, tail) =>
         <div class="fileName" title="@{ asset.fileName }">
-            <span class="visually-hidden">File:</span> @{ asset.fileName }
+            <span class="visually-hidden">File: @{ asset.fileName }</span><span class="stem" aria-hidden="true">@stem</span><span class="tail" aria-hidden="true">@tail</span>
         </div>
+        }
 
         @includes.html.folder_path_row(folderPath, isExternal = asset.isExternal, isUnavailable = unreadable.isFolderUnavailable(asset))
 

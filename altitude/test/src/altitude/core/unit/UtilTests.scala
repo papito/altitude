@@ -127,4 +127,29 @@ import altitude.core.util.Util
     Util.counted(1, "named person is", "named people are") shouldEqual "1 named person is"
     Util.counted(3, "named person is", "named people are") shouldEqual "3 named people are"
   }
+
+  test("A name is split before its last characters without cutting one apart") {
+
+    /**
+     * Setup:
+     *
+     * A long file name, a name as short as its tail, a shorter and an empty one, and a name whose tail opens with an emoji of
+     * several code points.
+     *
+     * Assertions:
+     *
+     * The tail holds the number of characters asked for as a reader counts them, and the two parts make up the name.
+     *
+     * Edge cases:
+     *
+     * A name no longer than the tail is all tail.
+     */
+    Util.splitBeforeTail("Wedding-of-Charlotte_0412.jpg", 9) shouldEqual ("Wedding-of-Charlotte", "_0412.jpg")
+    Util.splitBeforeTail("_0412.jpg", 9) shouldEqual ("", "_0412.jpg")
+    Util.splitBeforeTail("a.jpg", 9) shouldEqual ("", "a.jpg")
+    Util.splitBeforeTail("", 9) shouldEqual ("", "")
+
+    val family = "\uD83D\uDC69\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+    Util.splitBeforeTail(s"Beach$family.jpg", 5) shouldEqual ("Beach", s"$family.jpg")
+  }
 }

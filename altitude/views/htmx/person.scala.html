@@ -11,6 +11,7 @@
             id="personName"
             style="anchor-name: --personName"
             aria-label="Rename @{person.name}"
+            title="@{person.name}"
             hx-get="@Urls.Person.renameDialog()"
             hx-target="#popoverContent"
             hx-swap="innerHTML"
@@ -18,6 +19,6 @@
             hx-vals='{"personId": "@{person.persistedId}"}'
             data-app-dialog-anchor="personName"><span class="name">@{person.name}</span><i class="fas fa-edit" aria-hidden="true"></i></button>
     } else {
-    <span id="personName">@{person.name}</span>
+    <span id="personName" title="@{person.name}">@{person.name}</span>
     }
 }

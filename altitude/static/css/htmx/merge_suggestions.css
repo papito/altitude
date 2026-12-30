@@ -71,6 +71,10 @@
     color: var(--theme-neutral-4);
 }
 
+#mergeSuggestions .side :is(strong, a) {
+    unicode-bidi: isolate;
+}
+
 #mergeSuggestions .faces {
     display: flex;
     gap: var(--space-2);

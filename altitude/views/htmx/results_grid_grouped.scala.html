@@ -28,7 +28,7 @@
   @group.key match {
     case SearchGroupKey.Day(Some(date)) => {<time datetime="@{date}">@{Util.humanReadableDate(date)}</time>}
     case SearchGroupKey.Day(None) => {<span>No date</span>}
-    case SearchGroupKey.Location(Some(_), _, name, categoryName) => {<span>@for(category <- categoryName) {<span class="category">@category</span> › }@name</span>}
+    case SearchGroupKey.Location(Some(_), _, name, categoryName) => {<span class="place" title="@{(categoryName ++ name).mkString(NamedPath.SEPARATOR)}">@for(category <- categoryName) {<span class="category">@{category + NamedPath.SEPARATOR}</span>}<span class="name">@name</span></span>}
     case SearchGroupKey.Location(None, _, _, _) => {<span>No location</span>}
     case SearchGroupKey.Sequence(Some(_), Some(firstCapture)) => {<time datetime="@{firstCapture}">@{Util.humanReadableDayAndTime(firstCapture)}</time>}
     case SearchGroupKey.Sequence(Some(_), None) => {<span>No date</span>}

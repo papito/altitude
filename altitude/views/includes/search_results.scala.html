@@ -1,4 +1,3 @@
-@import play.twirl.api.HtmlFormat
 @import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.RequestContext
@@ -71,6 +70,8 @@
 
 @triageOnlyNotice = {@if(view == Const.Search.View.TRIAGE && isNarrowed && !isEmpty) {<p id="triageOnlyNotice"><strong><i class="fas fa-exclamation-triangle" aria-hidden="true"></i>Triage results only</strong> <a class="action-button small" title="Show all matches in a new tab" @allResultsLinkAttributes>Show all matches <i class="fas fa-external-link-alt" aria-hidden="true"></i></a></p>}}
 
+@categoryLine(name: String) = {<span title="@name">@name</span>}
+
 @showTriagedLink = {<a href="#" data-app-search="click" data-app-search-triaged="true">Show triaged items</a>}
 
 <div data-app-fragment="search-results"
@@ -100,15 +101,15 @@
     @htmx.html.person(person)
   } else if (folderPath.nonEmpty) {
     @includes.html.results_title(icon, external = folderStatus) {
-    <span class="crumbs">@for(ancestor <- folderPath.init) {<a href="#" class="crumb" data-app-search="click" data-app-search-folder-id="@{ancestor.persistedId}">@{ancestor.name}</a><i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<span class="leaf">@{folderPath.last.name}</span></span>
+    <span class="crumbs">@for(ancestor <- folderPath.init) {<a href="#" class="crumb" title="@{ancestor.name}" data-app-search="click" data-app-search-folder-id="@{ancestor.persistedId}">@{ancestor.name}</a><i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<span class="leaf" title="@{folderPath.last.name}">@{folderPath.last.name}</span></span>
     }
   } else if (album.isDefined) {
     @includes.html.results_title(icon, subtitle = album.get.createdAt.map(created => Html(s"Created ${includes.html.local_time(Util.instantOf(created), withTime = false)}"))) {
-    <span class="name">@{album.get.name}</span>
+    <span class="name" title="@{album.get.name}">@{album.get.name}</span>
     }
   } else if (location.isDefined) {
-    @includes.html.results_title(icon, subtitle = location.get.categoryName.map(HtmlFormat.escape)) {
-    <span class="name">@{location.get.name}</span>
+    @includes.html.results_title(icon, subtitle = location.get.categoryName.map(categoryLine(_))) {
+    <span class="name" title="@{location.get.name}">@{location.get.name}</span>
     }
   } else if (subset.isDefined) {
     @includes.html.results_title(icon) {
@@ -116,7 +117,7 @@
     }
   } else {
     @includes.html.results_title(icon, subtitle = Some(Html(if (view == Const.Search.View.TRIAGE) "in Triage" else "in this library"))) {
-    <span class="query">@text</span>
+    <span class="query" title="@text">@text</span>
     }
   }
   </div>

@@ -13,7 +13,7 @@
     kind,
     label,
     lead = lead.orElse(Some(includes.html.search_filter_icon(kind))),
-    attributes = ("data-app-filter" -> "") +: (for ((param, value) <- params; set <- value) yield literal(param) -> set),
+    attributes = Seq("title" -> label, "data-app-filter" -> "") ++ (for ((param, value) <- params; set <- value) yield literal(param) -> set),
     removes = removes)
 }
 
