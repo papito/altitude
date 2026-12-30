@@ -23,8 +23,8 @@
   grid columns.
 - **The Select buttons show only where the bar has an op for everything they select** (outside the Trash, every account's
   Export). Change `RequestContext.selectsAllIn` with any change to who gets a button of the Trash's bar.
-- **Inside Curation offer every control but Stack**: a set holds only the frames the account may curate and recycle
-  (`AssetRules.curatedOwner`, `mayCurateAndRecycle`). Stack shows only where it may stack them all.
+- **Inside Curation offer every control**: a set holds only the frames the account may curate and recycle
+  (`AssetRules.curatedOwner`, `mayCurateAndRecycle`).
 - **Offer Show original and the "Edited" badge to every viewer**, not only to a holder of Edit images.
 
 ### The nav, the counts and the other pages

@@ -8,7 +8,6 @@
 @import altitude.core.models.CurationReason
 @import altitude.core.models.CurationSet
 @import altitude.core.models.ExposureMeasure
-@import altitude.core.service.AssetRules
 @import altitude.core.util.ImageMeasurement
 @import altitude.core.util.ReadingFormat
 @import altitude.core.util.Util
@@ -16,8 +15,6 @@
 @import altitude.core.models.Shortcuts.Id
 
 @(set: Option[CurationSet])
-
-@canStack(set: CurationSet) = @{ set.frames.forall(frame => AssetRules.mayStack(frame.asset)) }
 
 @bundleName(kind: BundleKind) = @{
   kind match {
@@ -179,8 +176,7 @@
              data-cover-src="@{Urls.Content.item(Const.DataStore.PREVIEW, curationSet.frames.head.asset.persistedId)}"
              data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"
              data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
-             data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}"
-             @if(canStack(curationSet)) {data-can-stack}>
+             data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}">
       <aside id="curationRail" aria-label="Frames">
         @if(curationSet.heldBack > 0) {
           <p class="notice">Comparing the first @{curationSet.frames.size} of @{Util.count(curationSet.frames.size + curationSet.heldBack)} frames. This Sequence stays queued.</p>

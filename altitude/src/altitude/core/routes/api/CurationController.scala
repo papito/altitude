@@ -34,16 +34,6 @@ class CurationController extends BaseController:
 
   @requireLogin()
   @requirePermission(Permission.CurateOwn, Permission.CurateAll)
-  @cask.post(f"/$prefix/r/:repoId/stack")
-  def stackSet(repoId: String)(using request: Request): Response[String] =
-    answeringJson {
-      val jsonIn = unscrubbedJson.get
-      val (primaryId, assetIds) = (uuidOf(jsonIn, Api.Field.Stack.PRIMARY_ID), uuidsOf(jsonIn, Api.Field.ASSET_IDS))
-      outcomeResponse(App.altitude.service.curation.stack(primaryId, assetIds, sequenceIn(jsonIn)))
-    }
-
-  @requireLogin()
-  @requirePermission(Permission.CurateOwn, Permission.CurateAll)
   @cask.post(f"/$prefix/r/:repoId/recycle")
   def recycle(repoId: String)(using request: Request): Response[String] =
     answeringJson {

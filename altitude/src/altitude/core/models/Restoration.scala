@@ -8,10 +8,4 @@ case class RecycleResult(recycled: Set[String], recycledAt: Option[LocalDateTime
 
   def change: LibraryChange.Recycle = LibraryChange.Recycle(recycled, recycledAt)
 
-case class Restoration(
-    assetIds: Set[String],
-    sequenceOf: Map[String, String],
-    recycledAt: Option[LocalDateTime] = None,
-    stacking: Option[Stacking] = None)
-
-case class Stacking(primaryId: String, before: Map[String, Option[String]])
+case class Restoration(assetIds: Set[String], sequenceOf: Map[String, String], recycledAt: Option[LocalDateTime] = None)

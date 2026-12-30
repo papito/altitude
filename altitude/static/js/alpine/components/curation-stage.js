@@ -15,10 +15,6 @@ export function resolveLabelOf(keepIds, frameCount, stage) {
         : `Keep ${keepIds.length}, trash ${frameCount - keepIds.length}`
 }
 
-export function stackLabelOf(primaryId, stage) {
-    return `Stack under ${placeOf(primaryId, stage)}`
-}
-
 export function keepMarkOf(pickCount) {
     return pickCount > 1 ? `Keep and ${pickCount - 1} more` : "Keep"
 }

@@ -200,7 +200,7 @@ trait AssetDao extends BaseDao[Asset]:
 
   def lockStacks(assetIds: Set[String]): List[Asset]
 
-  def setStackPrimaries(primaryOf: Map[String, Option[String]], sequenceOf: Map[String, Option[String]] = Map.empty): Int
+  def setStackPrimaries(primaryOf: Map[String, Option[String]], leavingSequence: Set[String] = Set.empty): Int
 
   def getStack(primaryId: String): List[String]
 

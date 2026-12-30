@@ -61,8 +61,8 @@ it.
   and never shows one frame under another's name.
 - A Face's box is in upright pixels, while `asset.width` and `height` are the file header's. Measure a box against the
   shown image's `naturalWidth` and `naturalHeight`.
-- A queue row is done once its set is resolved, kept or stacked, even if nothing changed or the server still queues it
-  (a Sequence bigger than the window).
+- A queue row is done once its set is resolved or kept, even if nothing changed or the server still queues it (a
+  Sequence bigger than the window).
 - A finished set leaves no screen of its own. The next open set shows. With none left, or off the queue, Curation closes
   (`finish`), and the last outcome's Undo moves to a snackbar over the results. Exit shows no such snackbar.
 - A `move` that finds no open row stays on the set on show, without wrapping. With no set on show, it wraps as `readSet`
@@ -70,13 +70,12 @@ it.
 
 ## Writes
 
-A new write follows `endSet`: `exclusively`, `postWrite`, a return if `isClosed`, then `recycledIds` and
+A new write follows `settle`: `exclusively`, `postWrite`, a return if `isClosed`, then `recycledIds` and
 `clearedSequenceIds` (what the session leaves changed, net of its Undos), the one undo entry (of the last write that
 changed something), `readAhead.forget` for the Sequence, `announceChanged()` (a move announces nothing), and the set
 read again, the next one, or the close.
 
-Recycling a Bundle spares its Picks, while recycling a stage frame takes a Pick too. Stack's primary is the focused
-frame, whatever the Picks.
+Recycling a Bundle spares its Picks, while recycling a stage frame takes a Pick too.
 
 **Two limits in order.** `Const.http.requestTimeoutMs` must stay longer than `Const.Curation.WRITE_LIMIT`, or a write
 could commit after the client gave it up (**Write timeouts**, `docs/concurrency.md`). `curation-writes.test.mjs`

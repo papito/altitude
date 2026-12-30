@@ -1760,14 +1760,14 @@ folders to compare."
 **Footer:** "1 frame marked for Trash belongs to an album or Location." · "{n} frames marked for Trash belong to an album or Location."
 
 **When Curation closes with no set left**, a success snackbar for the last outcome, with Undo: "Kept {1 frame / n frames},
-trashed {1 frame / n frames}" · "Stacked {n} frames under {file name}" · "Trashed {1 frame / n frames}". If the queue
-had no set to show, an information snackbar: "No sequences left"
+trashed {1 frame / n frames}" · "Trashed {1 frame / n frames}". If the queue had no set to show, an information snackbar:
+"No sequences left"
 
 **Where a set cannot be read:** "Couldn’t load frames.", with Try again.
 
 **Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue: {error}" Among the
 `{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "Undo is no longer available." · "A frame
-marked Keep is no longer available.", and those of a refused Stack (part 1)
+marked Keep is no longer available."
 
 ## 8. Import
 
@@ -2270,5 +2270,5 @@ sentence as the label; Change shortcut shows all of it.
   closes the Crop tool, one step per press."
 - Crop tool: "Switches crop orientation"
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps
-  selected frames and recycles the rest" · "Stacks all frames under the focused one" · "Recycles the focused Bundle and
-  preserves marked frames" · "Zooms the Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"
+  selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" · "Zooms the
+  Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"

@@ -63,7 +63,7 @@ class LiveAssets(
         val assetIds = assets.map(_.persistedId).toSet
         val written = writtenOut(assets, how)
         val pointers = StackRule.settle(assets, staying, _ => None).pointers
-        assetDao.setStackPrimaries(pointers, pointers.keySet.intersect(leavingSequence).map(_ -> None).toMap): Unit
+        assetDao.setStackPrimaries(pointers, pointers.keySet.intersect(leavingSequence)): Unit
         statsService.transition(before = assets, after = written)
         personService.recycleFacesForAssets(assetIds)
         val kept = assetDao.keepMemberships(assetIds)

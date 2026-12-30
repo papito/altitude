@@ -8,13 +8,10 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.App
 import altitude.core.Const
-import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
-import altitude.core.models.Permission
-import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Shortcuts
 import altitude.core.service.FaceDetectionService
@@ -43,16 +40,12 @@ import altitude.core.service.FaceDetectionService
       headers = identity,
       check = false)
 
-  private def postSelection(
-      host: String,
-      repoId: String,
-      assetIds: Iterable[String],
-      cookies: Map[String, java.net.HttpCookie] = testContext.cookies) =
+  private def postSelection(host: String, repoId: String, assetIds: Iterable[String]) =
     requests.post(
       s"$host/htmx/curation/r/$repoId/selection",
       headers = Map("Content-Type" -> "application/json"),
       data = ujson.Obj("assetIds" -> assetIds.mkString(",")).toString,
-      cookies = cookies,
+      cookies = testContext.cookies,
       check = false
     )
 
@@ -725,46 +718,6 @@ import altitude.core.service.FaceDetectionService
         response.text() should startWith("<!doctype html>")
         frameIds(response.text()).toSet shouldBe Set(first.persistedId, second.persistedId)
         response.text() should include("Too close to call")
-    }
-  }
-
-  test("Curation marks a set as stackable only when the account may stack every frame") {
-
-    /**
-     * Setup:
-     *
-     * Two triaged frames and a sorted one. Two Users hold Curate all and Recycle, and one of them Organize too.
-     *
-     * Assertions:
-     *
-     * The set of triaged frames is marked for both. The set with the sorted one is marked only for the holder of Organize, though
-     * the other still compares it.
-     */
-    val library = testContext.persistRepository()
-    val repoId = library.persistedId
-    val triaged = List(frame(), frame()).map(_.persistedId)
-    val withSorted = triaged :+ testContext.insertAsset().persistedId
-    def holding(permissions: Permission*) = {
-      val user = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.User)))
-      testContext.grant(user, library, Permissions.of(permissions*))
-      user
-    }
-    val curator = holding(Permission.CurateAll, Permission.Recycle)
-    val organizer = holding(Permission.CurateAll, Permission.Recycle, Permission.Organize)
-
-    withServer(App) {
-      host =>
-        for {
-          (account, ids, stackable) <- List(
-            (curator, triaged, true),
-            (curator, withSorted, false),
-            (organizer, triaged, true),
-            (organizer, withSorted, true))
-        } {
-          val html = postSelection(host, repoId, ids, cookiesOf(host, account)).text()
-          frameIds(html).toSet shouldBe ids.toSet
-          html.contains("data-can-stack") shouldBe stackable
-        }
     }
   }
 
