@@ -1628,6 +1628,8 @@ reads "Asset not found".
 **Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
 video"
 
+**Download**, a toolbar button that is not shown in the Trash, asks nothing and is refused as **Export** is.
+
 **The key legend**, each after its keys: "Previous/Next" · "Fullscreen" · "Detail panel" · "Face highlights" ·
 "Play/Pause", and on an edited asset "Original (hold)".
 
