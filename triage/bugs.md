@@ -315,3 +315,59 @@ Source: When working on "Curate Selection should be in Browse"
 In the Curation queue, leaving a Sequence saves what its stage showed. Returning to the Sequence does not clear that saved view. If a later write there gets no answer, Try again shows the saved view, not the latest one. Example: leave frame X alone, go to the next Sequence, come back, show X beside Y, and trash Y. If that request times out, Try again shows X alone, and Enter then keeps X and trashes the others. Keep marks removed since the return can come back the same way. This was read from the code (`readQueueFrom` and `rememberedViews` in `curation.js`), not reproduced. Deleting the saved view once it is used should fix it.
 
 Source: When reviewing PR #176
+
+## The removal of a deleted Library can fail forever if its Object store refuses
+
+`MINOR` · fix `LOW` · error handling · 2026-12-29 15:59 EST
+
+The background removal needs the Library's marker on the Object store to name this server. Two cases never pass: a Backup taken during a removal and restored on a new server, and a store taken out of the config, or a bucket deleted, before the removal ends. The hidden rows then stay, and an error is logged every 10 minutes (`LibraryRemovalService`, `ObjectStoreService.deleteAll`). Read from the code, not reproduced.
+
+Source: When working on "Repository management" (PR #181)
+
+## An upload under way can leave a file behind when its Library is deleted
+
+`MINOR` · fix `MEDIUM` · data handling · 2026-12-29 15:59 EST
+
+The removal stops new uploads but does not wait for one that has started. If a large file is still uploading to an Object store as a small Library is removed, the file can arrive after the last cleanup and stay in the bucket with no record of it. Unfinished multipart uploads stay too. Read from the code, not reproduced.
+
+Source: When working on "Repository management" (PR #181)
+
+## Creating a Library and renaming another to the same name at once can deadlock on PostgreSQL
+
+`MINOR` · fix `LOW` · concurrency · 2026-12-29 15:59 EST
+
+`addRepositoryInContext` writes the name and then locks the Admins. `rename` locks the Admins and then writes the name. If both use one name at the same moment, one can end with a server error instead of "name taken". Locking the Admins first in both would fix it. Read from the code, not reproduced.
+
+Source: When working on "Repository management" (PR #181)
+
+## Freeing a deleted Library's Watch folder paths locks the rows in no set order
+
+`MINOR` · fix `LOW` · concurrency · 2026-12-29 15:59 EST
+
+`WatchFolderDao.freePaths` updates several rows without locking them in ID order first, which `docs/concurrency.md` asks for (**Adding a lock**). It could deadlock with an account write on the same Watch folders. No PostgreSQL test runs a Library's delete against an import, an account's delete or another Library's delete at the same moment. The deadlock is suspected, not reproduced.
+
+Source: When working on "Repository management" (PR #181)
+
+## An Admin's open page isn't told that its Library was deleted
+
+`MINOR` · fix `TRIVIAL` · user feedback · 2026-12-29 15:59 EST
+
+`RepositoryService.delete` tells only the accounts with a grant, and Admins have none. Their feeds stay open on a Library that is gone until they go to another page. No data leaks.
+
+Source: When working on "Repository management" (PR #181)
+
+## An account form open while a Library is removed can be refused as changed
+
+`MINOR` · fix `LOW` · error handling · 2026-12-29 15:59 EST
+
+Grants in a deleted Library count in the form's state until the removal ends (`UserService.editState`). A form opened before that and saved after it is refused with "account changed", though nobody changed the account.
+
+Source: When working on "Repository management" (PR #181)
+
+## Download in Asset detail gives no message when a stack's main asset can't be read
+
+`MINOR` · fix `LOW` · error handling · 2026-12-29 23:10 EST
+
+The Download button of PR #182 asks `ExportController.check` first, which answers for the whole Stack. If the file of the primary is gone but another member's can be read, the check passes, and the download then fails with a 404 that only the browser shows. This needs a Stack of External assets whose primary's file is away. Found by reading the code, not seen happening.
+
+Source: When working on "Add download icon and single file download to detail"

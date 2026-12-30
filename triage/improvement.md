@@ -476,3 +476,43 @@ Source: When investigating "Detailed audit log"
 When Curation opens on selected assets, its header shows "No sequences left", though the user never asked for Sequences. Triage already did this, and Browse will too once PR #173 is merged.
 
 Source: When working on "Curate Selection should be in Browse"
+
+## No test runs the Undo of Remove from stack against another change at the same moment
+
+`MINOR` · fix `LOW` · test coverage · 2026-12-29 14:03 EST
+
+PR #180 adds an Undo to "Remove from stack" in asset details. No two-thread test on PostgreSQL checks that it waits for a move, a recycle or another Stack change of the same assets. It takes the same locks in the same order as the other Stack operations, so no fault is known. `StackOperationsTests` has such tests for stacking and could hold this one.
+
+Source: When working on "Stack unstack undo"
+
+## A Library whose Object store is gone for good can't be deleted
+
+`MEDIUM` · fix `MEDIUM` · product decision · 2026-12-29 15:59 EST
+
+A delete is refused while the Library's Object store can't be reached, which is right for an outage. If the bucket or the store is gone for good, the Library can never be deleted in the app. One way out is a second choice that deletes the records and says the files, if any, are left.
+
+Source: When working on "Repository management" (PR #181)
+
+## Delete a Library's Object store files in batches
+
+`MINOR` · fix `LOW` · performance · 2026-12-29 15:59 EST
+
+The removal sends one request per file, eight at a time, so a very large Library can take hours. The S3 API deletes up to 1,000 objects in one request, if the supported stores offer it.
+
+Source: When working on "Repository management" (PR #181)
+
+## Deleting a Library during an import logs two errors for each file left
+
+`MINOR` · fix `LOW` · logging · 2026-12-29 15:59 EST
+
+The import's remaining files fail, as they should, but each writes two errors to the log.
+
+Source: When working on "Repository management" (PR #181)
+
+## No page shows who changed a Setting, an Override or a Feature
+
+`MINOR` · fix `MEDIUM` · observability · 2026-12-29 23:10 EST
+
+`SettingsService.save` and `saveOverrides` write each change to the server's log alone, where only the account's ID says who made it. An Admin without access to the log can't find out who turned a Feature off.
+
+Source: When investigating "Audit, recent changes, delayed undo"

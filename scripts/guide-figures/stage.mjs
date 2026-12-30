@@ -43,13 +43,16 @@ const FORM_FONT_STYLES =
 
 // domotion leaves out the children of `display: contents`, takes two
 // screenshots for each element that could have a scrollbar, draws an open
-// popover under what follows it, and paints the shadow of a box with no
-// background under the box too
+// popover under what follows it, paints the shadow of a box with no
+// background under the box too, and skips an inset shadow with no blur and the
+// ring of a shadow around a translucent box
 const CAPTURE_STYLES = `
-    #searchControl .batch-ops > .actions { display: flex; }
+    #searchControl .batch-ops > .actions { display: flex; gap: inherit; }
     * { scrollbar-width: none !important; }
     :popover-open { z-index: 2147483647; }
     #content, #explorer { box-shadow: none; }
+    #assets .cell { box-shadow: none; outline: 1px solid var(--cell-edge-color); }
+    nav .menu[aria-current="page"] { box-shadow: inset 0 calc(-1 * var(--border-heavy-width)) 0.01px var(--theme-accent); }
 `
 // domotion draws no ::before or ::after that has a mask or a clip path, or
 // whose element has no height, so these get real elements in their place
@@ -73,7 +76,7 @@ const ACCOUNT_KEY_STYLES = ".account-keys { display: none !important; }"
 // box with a backdrop blur, and an ellipsis as a white block
 const UNDRAWN_STYLES = `
     .divider::before { display: none; }
-    #modalContainer .modal-box, .listbox { box-shadow: var(--sheen-shadow) !important; }
+    #modalContainer .modal-box, .listbox, .face-listbox { box-shadow: var(--sheen-shadow) !important; }
     #assets .metadata * { text-overflow: clip !important; }
 `
 
@@ -423,14 +426,7 @@ export class Stage {
 
     async #drawableOnce(clip, root) {
         const { page } = this
-        const screenshot = await still(page, clip)
-        const restore = await this.#makeDrawable()
-        const altered = await page.screenshot({ clip })
-        if (!screenshot.equals(altered)) {
-            throw new Error(
-                "What the stage changes for a capture shows on the page: the app's styles have moved on, so review CAPTURE_STYLES and DRAWN_BY_PSEUDO_ELEMENTS",
-            )
-        }
+        const { screenshot, restore } = await this.#matchingChanges(clip)
 
         const releaseFocus = await this.#muteFocusEvents()
         const tree = await domotion.captureElementTree(page, root, clip)
@@ -438,6 +434,25 @@ export class Stage {
         await restore()
 
         return { tree, screenshot }
+    }
+
+    // Chrome can leave stale text in a box with a backdrop blur until the box is
+    // repainted, which the first attempt does
+    async #matchingChanges(clip) {
+        for (let attempt = 1; ; attempt++) {
+            const screenshot = await still(this.page, clip)
+            const restore = await this.#makeDrawable()
+            const altered = await this.page.screenshot({ clip })
+            if (screenshot.equals(altered)) {
+                return { screenshot, restore }
+            }
+            if (attempt === 2) {
+                throw new Error(
+                    "What the stage changes for a capture shows on the page: the app's styles have moved on, so review CAPTURE_STYLES and DRAWN_BY_PSEUDO_ELEMENTS",
+                )
+            }
+            await restore()
+        }
     }
 
     // domotion moves the focus away and back as it captures, and an open list

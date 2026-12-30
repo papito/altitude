@@ -62,7 +62,12 @@ export async function seededLibrary(jar) {
     return { dataDir, libraryId }
 }
 
-export async function withLibrary(jar, { dataDir, libraryId }, folder, work) {
+export async function withLibrary(
+    jar,
+    { dataDir, libraryId },
+    { folder, look },
+    work,
+) {
     const copy = path.join(folder, "data")
     await rm(folder, { recursive: true, force: true })
     await mkdir(folder, { recursive: true })
@@ -75,6 +80,7 @@ export async function withLibrary(jar, { dataDir, libraryId }, folder, work) {
         jar,
         dataDir: copy,
         logFile: path.join(folder, "server.log"),
+        look,
     })
     try {
         const token = await signIn(server.url)

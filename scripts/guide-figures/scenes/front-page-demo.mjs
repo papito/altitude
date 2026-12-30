@@ -57,7 +57,7 @@ import {
     waitForPreviews,
 } from "../helpers.mjs"
 
-export const proseHash = "058bf298b630"
+export const proseHash = "219afb5f467f"
 
 export const maxBytes = 3_000_000
 
@@ -83,9 +83,9 @@ const FIELDS = [
     { name: "Notes", fieldType: "text" },
 ]
 
-const REST_MS = 1500
-const MOVE_MS = 900
-const DRAG_MS = 1200
+const REST_MS = 1000
+const MOVE_MS = 700
+const DRAG_MS = 700
 const CROPPED_SHARE = 0.1
 const PICKED = 6
 

@@ -24,7 +24,7 @@ The View options show File Name, Folder Path and Location, and nothing else. The
 and the Library is opened with no folder picked. The Albums Feature is turned off: the explorer is never narrower than its row
 of tabs, so one tab fewer makes it about a fifth narrower, and it still fits the longest folder name.
 
-Every rest lasts 1.5 seconds, every move of the pointer 0.9 seconds, and a drag 1.2 seconds. Each click lands in the
+Every rest lasts 1 seconds, every move of the pointer 0.7 seconds, and a drag 0.7 seconds. Each click lands in the
 middle of what the step names.
 
 1. The figure starts on the whole Library, with the pointer in the middle of the results, and rests.

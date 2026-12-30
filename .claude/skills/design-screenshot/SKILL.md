@@ -25,7 +25,7 @@ Write `screenshots/<name>.md`: the title as a heading, the description as a para
 
 ## 3. Write the script
 
-Write `screenshots/<name>.mjs`. It exports `proseHash`, `play(stage)` and, if needed, `view` and `viewport`. `play` brings
+Write `screenshots/<name>.mjs`. It exports `proseHash`, `play(stage)` and, if needed, `view`, `viewport` and `look`. `play` brings
 the page into its state and, for a part of the window, sets `stage.clip`, as helpers such as `showGrid` do. Check what the
 picture claims with `expect`. Step 3 of the `design-guide-scene` skill has the rules for `helpers.mjs`.
 
