@@ -277,10 +277,8 @@ abstract class SearchDao(override val config: Config)
     if matchesNothing(query) then return Nil
     val statement = SearchQueries.mapCells(searchDialect, query, RequestContext.getRepository.persistedId, bbox, cellDegrees)
     val cells = Db
-      .read(dialect)(_.runSql[(Int, Double, Double, String, Int, Option[String])](statement))
-      .map(
-        (count, latitude, longitude, assetId, editRev, checksum) =>
-          MapCell(count, latitude, longitude, assetId, editRev, checksum.map(Asset.contentKeyOf)))
+      .read(dialect)(_.runSql[(Int, Double, Double, String, Int, String)](statement))
+      .map(MapCell(_, _, _, _, _, _))
       .toList
     logger.trace(s"Map cells of $cellDegrees degrees in $bbox: ${cells.length} cells over ${cells.map(_.count).sum} points")
     cells

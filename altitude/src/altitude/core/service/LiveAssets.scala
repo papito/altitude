@@ -10,6 +10,7 @@ import scala.util.control.NonFatal
 
 import altitude.core.ContentImportedMeanwhileException
 import altitude.core.dao.AssetDao
+import altitude.core.dao.AssetVersionDao
 import altitude.core.dao.ExternalFileDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
@@ -41,6 +42,7 @@ object LiveAssets:
 class LiveAssets(
     txManager: TransactionManager,
     assetDao: AssetDao,
+    assetVersionDao: AssetVersionDao,
     externalFileDao: ExternalFileDao,
     assetService: AssetService,
     statsService: StatsService,
@@ -163,12 +165,15 @@ class LiveAssets(
     StackRule.unstacked(back, leaving)
 
   private def withFreeContent(assets: List[Asset]): (List[Asset], Map[String, String]) =
-    val live = assetService.liveWithContent(assets.map(_.checksum).toSet).map(one => one.checksum -> one.assetId).toMap
+    val versions = assetVersionDao.getChecksums(assets.map(_.persistedId).toSet)
+    def contentsOf(asset: Asset) = versions.getOrElse(asset.persistedId, Set.empty) + asset.checksum
+    val live = assetService.liveWithContent(assets.flatMap(contentsOf).toSet).map(one => one.checksum -> one.assetId).toMap
     val (free, stayed, _) = assets.foldLeft((List.empty[Asset], Map.empty[String, String], live)) {
       case ((free, stayed, holders), asset) =>
-        holders.get(asset.checksum) match
+        val contents = contentsOf(asset)
+        contents.flatMap(holders.get).headOption match
           case Some(holder) => (free, stayed + (asset.persistedId -> holder), holders)
-          case None => (asset :: free, stayed, holders + (asset.checksum -> asset.persistedId))
+          case None => (asset :: free, stayed, holders ++ contents.map(_ -> asset.persistedId))
     }
     (free.reverse, stayed)
 

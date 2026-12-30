@@ -150,7 +150,6 @@ object Api:
       val RECYCLED = "recycled"
       val SORTED = "sorted"
       val EXTERNAL = "external"
-      val CONTENT_KEY = "contentKey"
       val ORIGINAL_UNAVAILABLE = "originalUnavailable"
       val SHOWN_URL = "shownUrl"
 

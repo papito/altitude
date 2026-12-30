@@ -627,7 +627,7 @@ import altitude.core.util.Util
       image(dir, "new.png", size = 80)
       val (opened, elements) = testContext.offeredExternal(archive, "new.png")
       val element = elements.head._1
-      val persisted = testApp.service.intake.persistAndIndex(element.asset)
+      val persisted = testApp.service.intake.persistAndIndex(element.asset, element.origin)
       var removed = 0
       def remove(): Unit = removed = externalFolders.remove(archive.persistedId)
       def complete(): Unit = testApp.service.intake.completeImport(persisted, element.origin): Unit

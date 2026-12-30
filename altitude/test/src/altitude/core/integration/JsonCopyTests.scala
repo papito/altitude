@@ -518,6 +518,7 @@ import altitude.core.util.Util
       extreme.persistedId
     )
     update("UPDATE search_document SET body = body || ? WHERE asset_id = ?", TEXT, extreme.persistedId)
+    update("UPDATE asset_version SET comment = ? WHERE asset_id = ?", TEXT, extreme.persistedId)
     update(
       """UPDATE account SET name = ?, last_login_at = TIMESTAMPTZ '2026-12-24 05:00:00.1234+02', last_active_repo_id = 'short'
           WHERE id = ?""",

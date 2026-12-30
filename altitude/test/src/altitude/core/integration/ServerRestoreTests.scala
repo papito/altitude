@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import altitude.test.TestAltitudeApp
 import altitude.test.TestContext
@@ -17,6 +18,8 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.*
@@ -31,18 +34,23 @@ import altitude.core.BackupException
 import altitude.core.Const
 import altitude.core.NotFoundException
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.models.BackupSchedule
 import altitude.core.models.BackupScheduleKind
 import altitude.core.models.Person
-import altitude.core.models.RawFormat
 import altitude.core.models.WatchFolderSpec
 import altitude.core.models.WatchFolderStatus
 import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupService
 import altitude.core.service.backup.BackupWriter
+import altitude.core.service.backup.DatabaseCopy
 import altitude.core.service.backup.ServerRestore
+import altitude.core.service.migration.Migrations
+import altitude.core.service.migration.MigrationVersion
+import altitude.core.service.migration.ScriptStep
 import altitude.core.service.scan.ScanResult
+import altitude.core.transactions.TransactionManager
 import altitude.core.util.JsonCodec
 import altitude.core.util.Sha256
 
@@ -384,16 +392,20 @@ import altitude.core.util.Sha256
      *
      * The new server has every file except that Camera picture. Only the asset of that picture is marked as waiting for a
      * Preview, although it has one. The start makes the Camera picture again, with the bytes that it had.
+     *
+     * Edge cases:
+     *
+     * The damaged Camera picture is that of a later version, and the one of the imported file is there.
      */
-    def raw(name: String, width: Int): Asset =
-      imported(name, TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, 900)))
-    val (damaged, whole, photo) = (raw("dunes.nef", 1400), raw("cliffs.nef", 1500), imported())
+    val first = imported("dunes.nef", TestRawFiles.nef(1400))
+    val (whole, photo) = (imported("cliffs.nef", TestRawFiles.nef(1500)), imported())
+    val damaged = testContext.showFile(first, "dunes.nef", TestRawFiles.nef(1600))
     val destination = directory("backups")
     val files = backedUp(destination, BackupFormat.Incremental, List(damaged, whole, photo))
     files shouldBe filesOf(storeOf(testApp.config))
 
     val backup = Backup.allIn(destination).head.path
-    val picture = testContext.storedName(Const.DataStore.CAMERA, damaged.persistedId, ".jpg")
+    val picture = testContext.storedName(Const.DataStore.CAMERA, damaged.persistedId, s"${testContext.keyed(damaged)}.jpg")
     damage(backup.resolve(Backup.read(backup)(_.files(_.find(_.path == picture))).get.storedAt).normalize)
 
     withNewServer {
@@ -410,6 +422,108 @@ import altitude.core.util.Sha256
             restored.txManager.asReadOnly(needingPreview()) shouldBe empty
           }
         } finally TestAltitudeApp.shutDown(restored)
+    }
+  }
+
+  test("All versions and their Previews are there after a restore") {
+
+    /**
+     * Setup:
+     *
+     * A raw file with two later versions, a finished JPEG and then a PNG, and a photo with one version. An Incremental backup
+     * leaves out Previews. The original of the raw file is damaged there. The Backup is restored into a new server with the
+     * option to skip damaged files, and the server is started. Later the damaged original is copied back, and the Previews are
+     * queued again, as at the next start.
+     *
+     * Assertions:
+     *
+     * The new server has the rows of all versions, and all their originals but the damaged one. The list of the files left out
+     * says which version of the asset that is. Both assets wait for their Previews. The first start makes the images of every
+     * version whose original is there, with the bytes that they had, and only the raw file's asset goes on waiting. The second
+     * start makes the images of its first version too, and no asset waits.
+     */
+    val first = imported("dunes.nef", TestRawFiles.nef(1400))
+    val finished = testContext.showFile(first, "dunes.jpg", TestRawFiles.jpeg(700, 500))
+    val latest = testContext.showFile(finished, "dunes.png", IntegrationTestUtil.generateRandomImagBytesBgr(120))
+    val photo = imported()
+    val destination = directory("backups")
+    val held = backedUp(destination, BackupFormat.Incremental, List(latest, photo), leavesOutPreviews = true)
+    val files = filesOf(storeOf(testApp.config))
+    held shouldBe files.filter(_._1.contains(s"/${Const.DataStore.FILES}/"))
+    held should have size 4
+
+    val backup = Backup.allIn(destination).head.path
+    val lost = testContext.storedOriginal(first)
+    damage(backup.resolve(Backup.read(backup)(_.files(_.find(_.path == lost))).get.storedAt).normalize)
+
+    withNewServer {
+      server =>
+        restoring(server, backup, skipDamaged = true)().run()
+        filesOf(storeOf(server)) shouldBe held - lost
+        rowsIn(server)("asset_version") shouldBe rowsIn(testApp.config)("asset_version")
+        Files
+          .readString(Path.of(Altitude.dataPathOf(server), ServerRestore.LEFT_OUT))
+          .linesIterator
+          .filter(_.contains(lost))
+          .toList
+          .loneElement should include("version 1")
+        onDatabaseOf(server)(needingPreview()) shouldBe Set(latest, photo).map(_.persistedId)
+
+        val restored = TestAltitudeApp.build(server)
+        try {
+          restored.service.preview.queueMissing()
+          val imagesOfFirst =
+            AssetImage.uneditedAt("").map(image => testContext.storedName(image.kind, first.persistedId, image.suffix))
+          eventually {
+            filesOf(storeOf(server)) shouldBe files - lost -- imagesOfFirst
+            restored.txManager.asReadOnly(needingPreview()) shouldBe Set(latest.persistedId)
+          }
+
+          Files.copy(testContext.storedFile(first), storeOf(server).resolve(lost))
+          restored.service.preview.queueMissing()
+          eventually {
+            filesOf(storeOf(server)) shouldBe files
+            restored.txManager.asReadOnly(needingPreview()) shouldBe empty
+          }
+        } finally TestAltitudeApp.shutDown(restored)
+    }
+  }
+
+  test("A Backup of an older schema version is restored") {
+
+    /**
+     * Setup:
+     *
+     * An Incremental backup of two assets. The original of one is damaged there, and the Preview of the other. Its database is
+     * exchanged for one with the same assets and an older schema: that of version 1, and that of the version before this build's.
+     * Each is restored into a new server with the option to skip damaged files.
+     *
+     * Assertions:
+     *
+     * The new server is at the older version, for its first start to upgrade, and has every other file. The list of the files
+     * left out names the damaged original, and only the asset without its Preview waits for one.
+     */
+    val List(damaged, unseen) = List("beach.png", "dunes.png").map(imported(_)): @unchecked
+    val destination = directory("backups")
+    val files = backedUp(destination, BackupFormat.Incremental, List(damaged, unseen))
+    val backup = Backup.allIn(destination).head.path
+    val original = testContext.storedOriginal(damaged)
+    val preview = testContext.storedName(Const.DataStore.PREVIEW, unseen.persistedId, ".webp")
+    for (file <- Backup.read(backup)(_.files(_.toList)) if Set(original, preview)(file.path))
+      damage(backup.resolve(file.storedAt).normalize)
+
+    for (version <- List(1, testApp.schemaVersion - 1)) withClue(s"Schema version $version: ") {
+      val older = changed(backup)(putOlderDatabase(_, version, List(damaged, unseen)))
+      withNewServer {
+        server =>
+          restoring(server, older, skipDamaged = true)().run()
+          filesOf(storeOf(server)) shouldBe files - original - preview
+          onDatabaseOf(server) {
+            query("SELECT version FROM system").map(_("version")) shouldBe List(version)
+            needingPreview() shouldBe Set(unseen.persistedId)
+          }
+          Files.readString(Path.of(Altitude.dataPathOf(server), ServerRestore.LEFT_OUT)) should include(damaged.fileName)
+      }
     }
   }
 
@@ -540,6 +654,88 @@ import altitude.core.util.Sha256
     new ServerRestore(server, backup, skipDamaged) {
       override protected def awaitDrive(): Unit = meanwhile
     }
+
+  /** Exchanges the database of an Incremental backup for one of an older schema version that has these assets and little else */
+  private def putOlderDatabase(backup: Path, version: Int, assets: List[Asset]): Unit = {
+    val engine = testApp.dataSourceType
+    def script(path: String): String = new String(getClass.getResourceAsStream(path).readAllBytes(), UTF_8)
+    val steps =
+      for {
+        MigrationVersion(number, steps) <- Migrations.VERSIONS.filter(_.number <= version)
+        case ScriptStep(key, _) <- steps
+      } yield script(s"/migrations/$engine/$number/$key.sql")
+    val schema = (script(s"/schema-scripts/version-1/$engine/all.sql") :: steps).mkString("\n")
+
+    val library = testContext.repository
+    val rows = List[(String, List[(String, Any)])](
+      "system" -> List("version" -> version),
+      "account" -> List(
+        "id" -> admin.persistedId,
+        "email" -> "ann@example.com",
+        "email_key" -> "ann@example.com",
+        "username" -> "ann",
+        "username_key" -> "ann",
+        "name" -> "Ann",
+        "account_type" -> "Admin",
+        "password_hash" -> "none"
+      ),
+      "repository" -> List(
+        "id" -> library.persistedId,
+        "name" -> library.name,
+        "name_key" -> library.name,
+        "root_folder_id" -> library.persistedId,
+        "file_store_type" -> "FS",
+        "file_store_config" -> "{}"
+      )
+    ) ++ assets.map(
+      asset =>
+        "asset" -> List(
+          "id" -> asset.persistedId,
+          "repository_id" -> library.persistedId,
+          "owner_user_id" -> admin.persistedId,
+          "checksum" -> asset.checksum,
+          "media_type" -> asset.assetType.mediaType,
+          "media_subtype" -> asset.assetType.mediaSubtype,
+          "mime_type" -> asset.assetType.mime,
+          "area_size" -> 1,
+          "filename" -> asset.fileName,
+          "filename_sort" -> "1",
+          "size_bytes" -> asset.sizeBytes,
+          "is_pipeline_processed" -> 1,
+          "original_owner" -> "{}"
+        ))
+    def columnsOf(row: List[(String, Any)]): String = row.map(_._1).mkString("(", ", ", ")")
+
+    val entries: List[(String, Array[Byte])] =
+      if (isSqlite) {
+        val file = directory("older").resolve(DatabaseCopy.SQLITE_FILE)
+        val inserts =
+          for ((table, row) <- rows)
+            yield s"INSERT INTO $table ${columnsOf(row)} VALUES ${row.map((_, value) => s"'$value'").mkString("(", ", ", ")")};"
+        new TransactionManager(Altitude.withSqliteFile(testApp.config, file), None, () => None).withLoading {
+          conn =>
+            Using.resource(conn.createStatement()) {
+              _.executeUpdate((schema :: "DELETE FROM system;" :: inserts).mkString("\n"))
+            }
+        }
+        List(DatabaseCopy.SQLITE_FILE -> Files.readAllBytes(file))
+      } else
+        (DatabaseCopy.SCHEMA -> schema.getBytes(UTF_8)) :: rows.groupMap(_._1)(_._2).toList.map {
+          (table, ofTable) =>
+            val lines = s"$table ${columnsOf(ofTable.head)}" :: ofTable.map(_.map(_._2).mkString("\t"))
+            (table + DatabaseCopy.TABLE_SUFFIX) -> lines.mkString("", "\n", "\n").getBytes(UTF_8)
+        }
+
+    val database = backup.resolve(Backup.DATABASE)
+    Using.resource(new ZipOutputStream(Files.newOutputStream(database))) {
+      zip =>
+        for ((name, bytes) <- entries) {
+          zip.putNextEntry(new ZipEntry(name))
+          zip.write(bytes)
+        }
+    }
+    withManifest(_.copy(schemaVersion = version, databaseSha256 = Sha256.hex(database)))(backup)
+  }
 
   private def damage(file: Path): Unit = {
     val bytes = Files.readAllBytes(file)

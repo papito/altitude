@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestContext
 import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
@@ -403,6 +404,77 @@ import altitude.core.util.Query
       Stats.TRIAGE_BYTES -> 20L,
       Stats.RECYCLED_ASSETS -> 2L,
       Stats.RECYCLED_BYTES -> 7L)
+  }
+
+  test("Repaired stats count all versions") {
+
+    /**
+     * Setup:
+     *
+     * A sorted, a triaged and a recycled asset, each of 100, 20 and 3 bytes at its import. Each has shown another file since.
+     * Every stored stat is then set to 999 directly.
+     *
+     * Assertions:
+     *
+     * Reconciling counts each asset once in its state, with the bytes of both its files.
+     */
+    val versions = List(100L -> false, 20L -> true, 3L -> false).map {
+      (sizeBytes, isTriaged) =>
+        val content = IntegrationTestUtil.generateRandomImagBytesBgr(40)
+        (testContext.showFile(importedAsset(sizeBytes, isTriaged), "photo.png", content), sizeBytes + content.length)
+    }
+    testApp.service.library.recycleAssets(Set(versions.last._1.persistedId))
+    setEveryStat(999)
+
+    testApp.service.stats.reconcile().keySet shouldBe sixStats.toSet
+
+    val List(sorted, triaged, recycled) = versions.map(_._2): @unchecked
+    storedStats shouldBe Map(
+      Stats.SORTED_ASSETS -> 1L,
+      Stats.SORTED_BYTES -> sorted,
+      Stats.TRIAGE_ASSETS -> 1L,
+      Stats.TRIAGE_BYTES -> triaged,
+      Stats.RECYCLED_ASSETS -> 1L,
+      Stats.RECYCLED_BYTES -> recycled
+    )
+  }
+
+  test("The files of all versions count wherever their asset goes") {
+
+    /**
+     * Setup:
+     *
+     * An asset in Triage, imported with 20 bytes, that has shown another file since. It is sorted, the sort is undone, and it is
+     * sorted again; then it is recycled, restored, recycled again and purged.
+     *
+     * Assertions:
+     *
+     * After each step the asset is counted once in its state alone, with the bytes of both its files, and nowhere once purged.
+     */
+    val content = IntegrationTestUtil.generateRandomImagBytesBgr(40)
+    val asset = testContext.showFile(importedAsset(20, isTriaged = true), "photo.png", content)
+    val ids = Set(asset.persistedId)
+    val library = testApp.service.library
+    val triage = testApp.service.triage
+    def countedIn(assets: String, bytes: String) =
+      sixStats.map(_ -> 0L).toMap ++ Map(assets -> 1L, bytes -> (20L + content.length))
+    val inTriage = countedIn(Stats.TRIAGE_ASSETS, Stats.TRIAGE_BYTES)
+    val sorted = countedIn(Stats.SORTED_ASSETS, Stats.SORTED_BYTES)
+    val inTrash = countedIn(Stats.RECYCLED_ASSETS, Stats.RECYCLED_BYTES)
+    storedStats shouldBe inTriage
+
+    val sort = triage.sortAssets(ids)
+    storedStats shouldBe sorted
+    triage.undoSort(sort)
+    storedStats shouldBe inTriage
+    triage.sortAssets(ids)
+    library.recycleAssets(ids)
+    storedStats shouldBe inTrash
+    library.restoreRecycledAssets(ids)
+    storedStats shouldBe sorted
+    library.recycleAssets(ids)
+    testApp.service.purge.purgeSelectedAssets(ids)
+    storedStats shouldBe sixStats.map(_ -> 0L).toMap
   }
 
   test("Reconciliation leaves correct stats untouched and reports nothing") {

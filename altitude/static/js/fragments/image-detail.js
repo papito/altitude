@@ -46,7 +46,8 @@ export function hydrateImageDetailFragment({
         edit: parseEdit(fragmentEl.dataset.appImageDetailEdit),
         editable: fragmentEl.dataset.appImageDetailEditable === "true",
         editRefusal: fragmentEl.dataset.appImageDetailEditRefusal ?? null,
-        contentKey: fragmentEl.dataset.appImageDetailContentKey ?? null,
+        fileKey: fragmentEl.dataset.appImageDetailFileKey,
+        isExternal: fragmentEl.dataset.appImageDetailExternal === "true",
         isOriginalAway:
             fragmentEl.dataset.appImageDetailOriginalUnavailable === "true",
         stack: JSON.parse(fragmentEl.dataset.appImageDetailStack ?? "null"),

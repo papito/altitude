@@ -70,4 +70,4 @@ read says nothing about the Edit: leave the photo out, never export it without i
 ## Edited images and caching
 
 **Never let a cache keep the bytes of one revision under another.** Build a Preview's URL with `Urls.Content.preview` or
-`content-urls.js`; a new place that shows one must carry `editRev` and the content key.
+`content-urls.js`; a new place that shows one must carry `editRev` and the file key.

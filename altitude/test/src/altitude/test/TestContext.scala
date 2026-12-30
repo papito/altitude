@@ -35,6 +35,7 @@ import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
+import altitude.core.models.AssetVersion
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomField
@@ -60,6 +61,7 @@ import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.Storage
 import altitude.core.models.User
+import altitude.core.models.VersionSource
 import altitude.core.models.WatchFolderFile
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
@@ -203,6 +205,7 @@ object TestContext {
     "external_history_file",
     "library_history",
     "asset_edit",
+    "asset_version",
     "setting_override",
     "custom_field",
     "custom_field_preset",
@@ -508,6 +511,13 @@ class TestContext(val testApp: Altitude) {
   def storedAsset(assetId: String): Option[Asset] =
     testApp.service.asset.queryAll(new Query().add(FieldConst.ID -> assetId)).records.headOption
 
+  /** The asset's rows in `asset_version`, by number */
+  def storedVersions(assetId: String): List[AssetVersion] =
+    testApp.txManager
+      .asReadOnly(testApp.DAO.assetVersion.query(new Query().add(FieldConst.AssetVersion.ASSET_ID -> assetId)))
+      .records
+      .sortBy(_.version)
+
   /** Where the server's disk has the original that the context repository keeps of an asset; it need not exist */
   def storedFile(asset: Asset): Path = onDisk(storedOriginal(asset))
 
@@ -521,7 +531,10 @@ class TestContext(val testApp: Altitude) {
 
   /** [[storedName]] of the asset's original */
   def storedOriginal(asset: Asset): String =
-    storedName(C.DataStore.FILES, asset.persistedId, TestContext.ORIGINAL_SUFFIXES(asset.assetType.mime))
+    storedName(C.DataStore.FILES, asset.persistedId, keyed(asset) + TestContext.ORIGINAL_SUFFIXES(asset.assetType.mime))
+
+  /** What the names of the files that the asset shows have after its ID: nothing for the imported file's */
+  def keyed(asset: Asset): String = if (asset.fileKey.isEmpty) "" else s"-c${asset.fileKey}"
 
   /** What a file of the context repository is called in every kind of store */
   def storedName(kind: String, id: String, suffix: String = ""): String =
@@ -642,6 +655,39 @@ class TestContext(val testApp: Altitude) {
   /** Imports a file with this name and content, as [[addAsset]] does */
   def addFile(fileName: String, content: Array[Byte]): Asset =
     addAsset(testApp.service.intake.fileToAsset(fileName, testApp.service.staging.stage(content)))
+
+  /**
+   * Gives the asset a new latest version of this name and content, as an upload does, with its files, rows and stats. The files
+   * of the versions before stay, and so do its Date Taken and coordinates.
+   */
+  def showFile(asset: Asset, fileName: String, content: Array[Byte]): Asset = {
+    val described = testApp.service.intake.fileToAsset(fileName, testApp.service.staging.stage(content))
+    val (width, height, durationMs) = testApp.service.asset.getDimensionsAndDuration(described)
+    val shown = described.copy(asset =
+      described.asset.keyedByContent.copy(id = asset.id, width = width, height = height, durationMs = durationMs))
+    testApp.service.asset.addPreview(shown)
+    testApp.service.fileStore.addAsset(shown)
+    testApp.txManager.withTransaction {
+      val before = testApp.service.asset.getById(asset.persistedId)
+      val latest = shown.asset.copy(version = before.version + 1)
+      testApp.DAO.assetVersion.add(AssetVersion.of(latest, VersionSource.Upload, RequestContext.getAccount.id)): Unit
+      testApp.service.asset
+        .updateById(
+          asset.persistedId,
+          Map(FieldConst.Asset.VERSION -> latest.version, FieldConst.Asset.FILENAME -> fileName)): Unit
+      testApp.service.asset.setOfFile(
+        latest.copy(
+          storedBytes = storedVersions(asset.persistedId).distinctBy(_.fileKey).map(_.sizeBytes).sum,
+          originalCreatedAt = before.originalCreatedAt,
+          originalCreatedAtSource = before.originalCreatedAtSource,
+          latitude = before.latitude,
+          longitude = before.longitude
+        )): Unit
+      val after = testApp.service.asset.getById(asset.persistedId)
+      testApp.service.stats.transition(before = List(before), after = List(after))
+      after
+    }
+  }
 
   /** Stages a copy of the file to import and describes it */
   def convImportAsset2dataAsset(importAsset: ImportAsset): AssetWithData =

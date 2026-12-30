@@ -70,16 +70,18 @@ object Urls:
 
     def preview(asset: Asset): String =
       if asset.editRev > 0 then withQuery(item(Const.DataStore.PREVIEW, asset.persistedId), "v" -> asset.editRev.toString)
-      else keyed(Const.DataStore.PREVIEW, asset)
+      else uneditedPreview(asset.persistedId, asset.fileKey)
 
-    def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset)
+    def uneditedPreview(assetId: String, fileKey: String): String = keyed(Const.DataStore.PREVIEW, assetId, fileKey)
 
-    def camera(asset: Asset): String = keyed(Const.DataStore.CAMERA, asset)
+    def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset.persistedId, asset.fileKey)
+
+    def camera(asset: Asset): String = keyed(Const.DataStore.CAMERA, asset.persistedId, asset.fileKey)
 
     def shown(asset: Asset): String = if asset.isRaw then camera(asset) else original(asset)
 
-    private def keyed(dataType: String, asset: Asset): String =
-      withQuery(item(dataType, asset.persistedId), asset.contentKey.map("c" -> _).toList*)
+    private def keyed(dataType: String, assetId: String, fileKey: String): String =
+      withQuery(item(dataType, assetId), Option.when(fileKey.nonEmpty)("c" -> fileKey).toList*)
 
   object Account:
     val infoDialog: InLibrary = InLibrary("/htmx/account/r/:repoId/dialogs/info")

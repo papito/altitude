@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import altitude.test.StatementCall
 import altitude.test.TestContext
@@ -11,6 +12,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.ContentImportedMeanwhileException
+import altitude.core.DuplicateException
 import altitude.core.models.Asset
 import altitude.core.models.Face
 import altitude.core.models.Person
@@ -63,6 +65,13 @@ import altitude.core.util.Util
   private def stored(isTriaged: Boolean = false, checksum: Option[String] = None): Asset = {
     val made = testContext.makeAsset(user = Some(admin), isTriaged = isTriaged)
     testContext.insertAsset(checksum.fold(made)(content => made.copy(checksum = content)))
+  }
+
+  /** An asset as it was imported, which has shown another file since */
+  private def withOlderVersion(): Asset = {
+    val imported = testContext.addFile("photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(40))
+    testContext.showFile(imported, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    imported
   }
 
   /**
@@ -302,6 +311,76 @@ import altitude.core.util.Util
       (again.back.map(_.persistedId), again.stayed) shouldBe (List(taken.persistedId), Map(copy.persistedId -> first.persistedId))
       inAlbumsAndLocation shouldBe Set(Set(first.persistedId, taken.persistedId))
     }
+  }
+
+  test("An asset stays in the Trash if one of its versions was imported again meanwhile") {
+
+    /**
+     * Setup:
+     *
+     * For each way out of the Trash: two assets in the Trash, each with a version before its latest one. The older content of the
+     * first is imported again. The module is asked to bring both back.
+     *
+     * Assertions:
+     *
+     * The second comes back. The first is answered as having stayed, with the imported asset as the live one that has its
+     * content.
+     *
+     * Edge cases:
+     *
+     * Asked to bring the first back together with the imported asset, now in the Trash as well, the module brings back one of the
+     * two, and names it as the one that has the content of the other.
+     */
+    for (way <- List("OutOfTrash", "OutOfTrashInto")) withClue(s"$way: ") {
+      val List(first, second) = List.fill(2)(withOlderVersion()): @unchecked
+      testApp.service.library.recycleAssets(Set(first, second).map(_.persistedId))
+      val holder = stored(checksum = Some(first.checksum))
+
+      val (rejoined, _) = rejoin(way, List(first, second))
+
+      (rejoined.back.map(_.id), rejoined.stayed) shouldBe
+        (List(second.id), Map(first.persistedId -> holder.persistedId))
+      assets.getById(first.persistedId).isRecycled shouldBe true
+
+      testApp.service.library.recycleAssets(Set(holder.persistedId))
+      val (Rejoined(List(back), stayed), _) = rejoin(way, List(first, holder)): @unchecked
+      val other = if (back.id == first.id) holder else first
+      stayed shouldBe Map(other.persistedId -> back.persistedId)
+    }
+  }
+
+  test("An import and the way back of an asset whose older version has its content wait for each other") {
+
+    /**
+     * Setup:
+     *
+     * An asset in the Trash with a version before its latest one, and a file with the content of the older one. In turn, the
+     * import of the file holds its new row uncommitted while the asset is to come back, and the asset is back but uncommitted
+     * while the file is imported.
+     *
+     * Assertions:
+     *
+     * Whichever commits first has the content: the asset stays in the Trash and names the imported one, or the import is refused
+     * as a duplicate. `asset_01` has only the content of the latest version, so it refuses neither.
+     */
+    def copyOf(asset: Asset): Asset = testContext.makeAsset(user = Some(admin)).copy(checksum = asset.checksum)
+    val List(staying, returning) = List.fill(2)(withOlderVersion()): @unchecked
+    testApp.service.library.recycleAssets(Set(staying, returning).map(_.persistedId))
+
+    var (holder, rejoined) = (Option.empty[String], Rejoined(Nil, Map.empty))
+    contend(
+      first = holder = testApp.service.intake.persistAndIndex(copyOf(staying)).id,
+      second = rejoined = rejoin("OutOfTrash", List(staying))._1
+    )
+    rejoined shouldBe Rejoined(Nil, Map(staying.persistedId -> holder.get))
+
+    intercept[DuplicateException] {
+      contend(
+        first = rejoin("OutOfTrash", List(returning)): Unit,
+        second = testApp.service.intake.persistAndIndex(copyOf(returning)): Unit
+      )
+    }
+    assets.getByChecksum(returning.checksum).map(_.id) shouldBe Some(returning.id)
   }
 
   test("Each way refuses rows that are not in the state it takes and changes nothing") {

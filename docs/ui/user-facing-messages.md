@@ -2370,8 +2370,10 @@ and is left out where it says nothing.
 - {n} originals were missing or damaged on the source server. Their Library entries were restored without the files.
   For one, use "1 original was missing …".
 - In `server-restore-left-out.txt`: "Before starting Altitude, copy any unchanged originals to their listed paths under the
-  Data directory to retain their albums, edits and people." · "After it starts, Altitude makes missing Previews and edited images
-  again from their originals. Missing face images and Previews of External assets stay missing."
+  Data directory to retain their albums, edits and people." · "Their assets are in the Libraries, but cannot be opened. Where a
+  version is named, only that version cannot be opened." · "After it starts, Altitude makes missing Previews and edited images
+  again from their originals. Missing face images and Previews of External assets stay missing." An older version is listed as
+  "{file name} (version {n}, not the latest)".
 
 ### User Preferences
 

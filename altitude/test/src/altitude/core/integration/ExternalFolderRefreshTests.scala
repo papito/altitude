@@ -173,11 +173,11 @@ import altitude.core.util.Sha256
   private def preview(asset: Asset): String = Sha256.hex(assets.getPreview(asset.persistedId).data)
 
   /** The Preview of the content with this checksum, as `TestContext.storedImages` names it */
-  private def previewOf(checksum: String): String = s"preview-c${Asset.contentKeyOf(checksum)}.webp"
+  private def previewOf(checksum: String): String = s"preview-c${Asset.fileKeyOf(checksum)}.webp"
 
   /** The Preview and the Camera picture of the content with this checksum, named the same way */
   private def imagesOf(checksum: String): Set[String] =
-    Set(previewOf(checksum), s"camera-c${Asset.contentKeyOf(checksum)}.jpg")
+    Set(previewOf(checksum), s"camera-c${Asset.fileKeyOf(checksum)}.jpg")
 
   private def now(asset: Asset): Asset = assets.getById(asset.persistedId)
 
@@ -245,13 +245,17 @@ import altitude.core.util.Sha256
 
     val after = now(before)
     (after.checksum, after.sizeBytes) shouldBe (Sha256.hex(dir.resolve("Trips/portrait.png")), dated.length.toLong)
+    for (asset <- List(before, after))
+      (asset.fileKey, asset.storedBytes) shouldBe (Asset.fileKeyOf(asset.checksum), asset.sizeBytes)
     after.originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 4, 8, 9, 10))
     after.originalCreatedAtSource.isDefined shouldBe true
     after.extractedMetadata.toJson.toString should include("2024")
     val changedColumns = ofFile(after).filter((column, value) => value != ofFileBefore(column)).keySet
     changedColumns shouldBe Set(
       "checksum",
+      "file_key",
       "size_bytes",
+      "stored_bytes",
       "original_created_at",
       "original_created_at_source",
       "extracted_metadata")
@@ -343,7 +347,9 @@ import altitude.core.util.Sha256
         (ofFile(copy), preview(copy))
       }
       val after = now(asset)
-      for ((column, value) <- anew._1 if column != "is_triaged") withClue(s"$column: ")(ofFile(after)(column) shouldBe value)
+      // An asset of the Library's own names its images without a key
+      for ((column, value) <- anew._1 if !Set("is_triaged", "file_key").contains(column))
+        withClue(s"$column: ")(ofFile(after)(column) shouldBe value)
       preview(after) shouldBe anew._2
       ofFile(after).filter((column, _) => column.endsWith("_embedding")).values.foreach(_ should not be None)
 
@@ -729,8 +735,9 @@ import altitude.core.util.Sha256
     val described = testApp.service.intake.fileToAsset(asset.fileName, path)
     val (width, height, durationMs) = assets.getDimensionsAndDuration(described)
     val element = described.copy(
-      asset = described.asset.copy(id = asset.id, width = width, height = height, durationMs = durationMs),
-      refresh = Some(AssetRefresh(source, keptFaces = None)))
+      asset = described.asset.keyedByContent.copy(id = asset.id, width = width, height = height, durationMs = durationMs),
+      refresh = Some(AssetRefresh(source, keptFaces = None))
+    )
     val measured = assets.measureImage(element.copy(detectedFaces = Some(testApp.service.faceRecognition.detect(element))))
     assets.addPreview(measured)
     measured
@@ -878,7 +885,7 @@ import altitude.core.util.Sha256
      */
     val (_, archive) = archiveOf("picture.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(60))
     val asset = assetAt(archive, "picture.png")
-    val unedited = List(asset.contentKey, Some("0123456789abcdef")).flatMap(AssetImage.uneditedAt)
+    val unedited = List(asset.fileKey, "0123456789abcdef").flatMap(AssetImage.uneditedAt)
     val images = unedited ++ List(1, 2).flatMap(AssetImage.editedAt)
     def addImages(id: String): Unit = images.foreach(testApp.service.fileStore.addImage(id, _, Array[Byte](1)))
     def show(rev: Int): Unit = assets.updateById(asset.persistedId, Map(FieldConst.Asset.EDIT_REV -> rev)): Unit

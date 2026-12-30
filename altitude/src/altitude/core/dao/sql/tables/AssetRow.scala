@@ -51,6 +51,9 @@ case class AssetRow[T[_]](
     sequenceId: T[Option[String]],
     stackPrimaryId: T[Option[String]],
     editRev: T[Int],
+    version: T[Int],
+    fileKey: T[String],
+    storedBytes: T[Long],
     needsPreview: T[Boolean],
     createdAt: T[Option[OffsetDateTime]])
 

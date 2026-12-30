@@ -523,7 +523,7 @@ import altitude.core.util.Sha256
      */
     val (dir, archive, ids) = removedFrom(Map("clip.mp4" -> clip(Some("before"))), gone = Set("clip.mp4"))
     val id = ids("clip.mp4")
-    val preview = testContext.storedImage(id, AssetImage.Preview(testContext.storedAsset(id).get.contentKey))
+    val preview = testContext.storedImage(id, AssetImage.Preview(testContext.storedAsset(id).get.fileKey))
     val bytes = Files.readAllBytes(preview)
     written(dir, "clip.mp4", clip(Some("after")))
     val added = image(dir, "new.png", size = 90)

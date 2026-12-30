@@ -21,7 +21,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.models.EditRecipe
-import altitude.core.models.RawFormat
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
@@ -61,7 +60,7 @@ import altitude.core.util.Sha256
     testApp.service.assetEdit.save(photo.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), admin)
     eventually(testApp.service.assetEdit.status(photo.persistedId).renderedVersion should not be empty)
     val video = imported("clip.mp4", Files.readAllBytes(TestVideos.oneFace))
-    val raw = imported("photo.nef", TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
+    val raw = imported("photo.nef", TestRawFiles.nef(1400))
     val remade = List(photo, video, raw).map(_.persistedId)
     withImages(directory("photos"), Seq("dunes.png"))
     val List(lost, cut, damaged, unreadable) = List.fill(4)(imported()): @unchecked
@@ -238,13 +237,13 @@ import altitude.core.util.Sha256
     testApp.service.assetEdit.save(assetId, 0, EditRecipe.Identity.copy(exposure = 1), admin)
     eventually(testApp.service.assetEdit.status(assetId).renderedVersion should not be empty)
     testApp.service.fileStore.namesOf(assetId, Const.DataStore.PREVIEW) should have size 2
-    FileUtils.deleteDirectory(testContext.storedImage(assetId, AssetImage.Preview(None)).getParent.toFile)
+    FileUtils.deleteDirectory(testContext.storedImage(assetId, AssetImage.Preview("")).getParent.toFile)
     testApp.txManager.withTransaction(update("UPDATE asset_edit SET rendered_version = NULL WHERE asset_id = ?", assetId))
     markNeedingPreview(assetId)
 
     breakFileStore(testContext.repository, Const.DataStore.DISPLAY)
     testApp.service.preview.make(assetId)
-    Files.exists(testContext.storedImage(assetId, AssetImage.Preview(None))) shouldBe true
+    Files.exists(testContext.storedImage(assetId, AssetImage.Preview(""))) shouldBe true
     marked() shouldBe Set(assetId)
 
     restoreFileStore(testContext.repository, Const.DataStore.DISPLAY)
@@ -266,14 +265,14 @@ import altitude.core.util.Sha256
      * Without the Camera picture, a save is refused as it is when the original is missing. A render waits, and the Edit still
      * counts as not rendered. Making the Preview makes the Camera picture too and renders the Edit.
      */
-    val assetId = imported("photo.nef", TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900))).persistedId
+    val assetId = imported("photo.nef", TestRawFiles.nef(1400)).persistedId
     val edits = testApp.service.assetEdit
     val renders = testApp.service.editRender
     val brighter = EditRecipe.Identity.copy(exposure = 1)
     renders.debounce = 1.hour
     try {
       edits.save(assetId, 0, brighter, admin)
-      AssetImage.uneditedAt(None).foreach(testApp.service.fileStore.deleteImage(assetId, _))
+      AssetImage.uneditedAt("").foreach(testApp.service.fileStore.deleteImage(assetId, _))
       markNeedingPreview(assetId)
 
       intercept[IllegalOperationException](edits.save(assetId, 1, brighter.copy(contrast = 10), admin)).msg shouldBe
@@ -293,7 +292,7 @@ import altitude.core.util.Sha256
 
   private def marked(): Set[String] = testApp.txManager.asReadOnly(needingPreview())
 
-  private def previewOf(asset: Asset): Path = testContext.storedImage(asset.persistedId, AssetImage.Preview(None))
+  private def previewOf(asset: Asset): Path = testContext.storedImage(asset.persistedId, AssetImage.Preview(""))
 
   /** The Previews, edited ones too, and the Camera pictures among the files by path that a store has */
   private def remakableAmong(files: Map[String, String]): Map[String, String] =

@@ -103,6 +103,9 @@ object TestRawFiles {
       )
   }
 
+  /** An NEF with a black Camera picture, 900 pixels high */
+  def nef(width: Int): Array[Byte] = raw(RawFormat.Nef, jpeg(width, 900))
+
   /** An RW2 shot in portrait: its own tag says so, while the JPEGs inside carry no orientation */
   def portrait(jpegs: Array[Byte]*): Array[Byte] = tiff(Directory(TAG_ORIENTATION -> 6), jpegs, RW2_HEADER)
 

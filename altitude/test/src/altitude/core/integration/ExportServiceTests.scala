@@ -329,7 +329,7 @@ import altitude.core.util.SearchQuery
     ImageUtil.exifOrientation(data) shouldBe 1
     takenOf(data) shouldBe (Some("NIKON Df"), Some("2017:05:07 14:31:00"), Some(new GeoLocation(-34.5, -58.5)))
 
-    testApp.service.fileStore.deleteImage(edited.persistedId, AssetImage.Camera(contentKey = None))
+    testApp.service.fileStore.deleteImage(edited.persistedId, AssetImage.Camera(""))
     exports.editedFile(edited.persistedId) shouldBe EditedFile.Unrenderable
     exported.head == ("root/photo.rw2", first.toSeq) shouldBe true
   }

@@ -238,7 +238,8 @@ export function createSearchDetailCoordinator({
             edit = null,
             editable = false,
             editRefusal = null,
-            contentKey = null,
+            fileKey = "",
+            isExternal = false,
             isOriginalAway = false,
             stack = null,
             cellEl = null,
@@ -250,7 +251,7 @@ export function createSearchDetailCoordinator({
 
         const isVideo = mediaType === "video" && !isOriginalAway
         const mediaEl = isVideo ? videoEl : imgEl
-        const unedited = previewUrl(context.getRepoId(), assetId, 0, contentKey)
+        const unedited = previewUrl(context.getRepoId(), assetId, 0, fileKey)
         const playerEl = videoEl.closest("media-controller")
         const shownEl = isVideo ? playerEl : imgEl
         const isCurrent = () => isCurrentImageRequest({ token, openId })
@@ -304,7 +305,7 @@ export function createSearchDetailCoordinator({
                     width,
                     height,
                     url,
-                    previewUrl: contentKey && unedited,
+                    previewUrl: isExternal ? unedited : null,
                     isOriginalAway,
                     isCurrent,
                 }))
@@ -379,7 +380,7 @@ export function createSearchDetailCoordinator({
     }
 
     async function showWithoutOriginal(media, isCurrent) {
-        if (!media.contentKey || !(await isOriginalGone(media.url))) {
+        if (!media.isExternal || !(await isOriginalGone(media.url))) {
             return false
         }
         if (isCurrent()) {
@@ -458,7 +459,8 @@ export function createSearchDetailCoordinator({
             edit: assetData.edit ?? null,
             editable: assetData.editable === true,
             editRefusal: assetData.editRefusal ?? null,
-            contentKey: assetData.contentKey ?? null,
+            fileKey: assetData.file_key,
+            isExternal: Boolean(assetData.external_folder_id),
             isOriginalAway: assetData.originalUnavailable === true,
             stack,
             cellEl,

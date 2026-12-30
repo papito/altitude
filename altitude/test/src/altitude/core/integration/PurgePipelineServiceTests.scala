@@ -28,7 +28,6 @@ import altitude.core.models.AssetType
 import altitude.core.models.DetectedFaces
 import altitude.core.models.Face
 import altitude.core.models.Person
-import altitude.core.models.RawFormat
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
@@ -38,6 +37,7 @@ import altitude.core.service.PersonService.FaceTarget
 import altitude.core.service.PurgePipelineService
 import altitude.core.service.filestore.StorageState
 import altitude.core.util.Query
+import altitude.core.util.RawFile
 
 @DoNotDiscover class PurgePipelineServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
@@ -67,7 +67,7 @@ import altitude.core.util.Query
     val assets = List.fill(totalAssets)(testContext.persistAsset())
 
     val recycleCount = 3
-    val rawAsset = testContext.addFile("photo.nef", TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
+    val rawAsset = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
     testContext.storedImages(rawAsset.persistedId) shouldBe Set("preview.webp", "camera.jpg")
     val recycledAssets = rawAsset :: assets.take(recycleCount)
     markForPurging(recycledAssets*)
@@ -85,6 +85,41 @@ import altitude.core.util.Query
         testApp.service.fileStore.openOriginal(asset)
       }
     }
+  }
+
+  test("A purge leaves no file of any version") {
+
+    /**
+     * Setup:
+     *
+     * An imported raw file that then shows a JPEG, and later another raw file. It is recycled and purged.
+     *
+     * Assertions:
+     *
+     * Before the purge the server's disk has the original, the Preview and, for the raw ones, the Camera picture of all three,
+     * and the asset reads those of the last. After it, none is left.
+     */
+    val imported = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
+    val finished = testContext.showFile(imported, "photo.jpg", TestRawFiles.jpeg(1400, 900))
+    val lastFile = TestRawFiles.nef(1500)
+    val latest = testContext.showFile(finished, "photo.nef", lastFile)
+    val versions = List(imported, finished, latest)
+    val id = imported.persistedId
+
+    versions.map(_.fileKey).distinct should have size 3
+    testContext.storedImages(id) shouldBe
+      versions.map(version => s"preview${testContext.keyed(version)}.webp").toSet ++
+      List(imported, latest).map(version => s"camera${testContext.keyed(version)}.jpg")
+    versions.map(version => Files.exists(testContext.storedFile(version))) shouldBe List(true, true, true)
+    testApp.service.asset.readOriginal(latest)(_.readAllBytes()) shouldBe lastFile
+    testApp.service.asset.readShown(latest)(_.readAllBytes()) shouldBe RawFile.cameraPicture(lastFile)
+
+    markForPurging(latest)
+    val source = Source.single((latest, PipelineContext(testContext.repository, Some(testContext.user))))
+    Await.result(testApp.service.purgePipeline.run(source, VoidAssetSink()), Duration.Inf)
+    testContext.storedAsset(id) shouldBe None
+    testContext.storedImages(id) shouldBe empty
+    testApp.service.fileStore.namesOf(id, "files") shouldBe empty
   }
 
   test("Purging assets deletes their face records and images") {

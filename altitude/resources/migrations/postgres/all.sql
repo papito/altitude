@@ -309,6 +309,9 @@ CREATE TABLE asset (
   sequence_id CHAR(36) COLLATE "C",
   stack_primary_id CHAR(36) COLLATE "C",
   edit_rev INT NOT NULL DEFAULT 0,
+  version INT NOT NULL DEFAULT 1,
+  file_key VARCHAR(16) COLLATE "C" NOT NULL DEFAULT '',
+  stored_bytes BIGINT NOT NULL,
   needs_preview BOOLEAN NOT NULL DEFAULT FALSE,
   CHECK (
     external_folder_id IS NULL
@@ -325,7 +328,7 @@ CREATE TABLE asset (
 ) INHERITS (_core) WITH (toast_tuple_target = 128);
 
 CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
-  filename, folder_id, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, edit_rev, version, is_pipeline_processed
   ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE UNIQUE INDEX asset_01 ON asset (repository_id, checksum) WHERE NOT is_recycled;
@@ -352,6 +355,32 @@ CREATE INDEX asset_owner ON asset (owner_user_id);
 CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview;
 CREATE INDEX asset_importer ON asset (((original_owner->>'id') COLLATE "C"));
 CREATE INDEX asset_describe ON asset USING hnsw ((siglip2_embedding::halfvec(768)) halfvec_cosine_ops);
+
+CREATE TABLE asset_version (
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  asset_id CHAR(36) COLLATE "C" NOT NULL,
+  version INT NOT NULL,
+  file_key VARCHAR(16) COLLATE "C" NOT NULL,
+  checksum CHAR(64) COLLATE "C" NOT NULL,
+  media_type VARCHAR(64) NOT NULL,
+  media_subtype VARCHAR(64) NOT NULL,
+  mime_type VARCHAR(64) NOT NULL,
+  size_bytes BIGINT NOT NULL,
+  width INT NOT NULL,
+  height INT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('import', 'edit', 'upload', 'restored')),
+  restored_from INT,
+  comment TEXT,
+  created_by_account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
+  CHECK ((source = 'restored') = (restored_from IS NOT NULL)),
+  PRIMARY KEY (repository_id, asset_id, version),
+  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
+) INHERITS (_core);
+
+CREATE TRIGGER asset_version_updated_at BEFORE UPDATE ON asset_version FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX asset_version_01 ON asset_version (repository_id, checksum);
+CREATE INDEX asset_version_02 ON asset_version (created_by_account_id) WHERE created_by_account_id IS NOT NULL;
 
 CREATE TABLE asset_edit (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,

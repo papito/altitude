@@ -87,7 +87,7 @@ class StatsService(val app: Altitude):
         val (assetsDimension, bytesDimension) = dimensionsOf(asset)
         deltas
           .updated(assetsDimension, deltas(assetsDimension) + sign)
-          .updated(bytesDimension, deltas(bytesDimension) + sign * asset.sizeBytes)
+          .updated(bytesDimension, deltas(bytesDimension) + sign * asset.storedBytes)
     }
 
     adjust(deltas)

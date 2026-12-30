@@ -41,7 +41,7 @@ import altitude.core.util.Sha256
 object BackupWriter:
   final case class Options(format: BackupFormat, leavesOutPreviews: Boolean = false, includesJsonCopy: Boolean = false)
 
-  type Originals = collection.Map[String, mutable.Map[String, AssetDao.Original]]
+  type Originals = collection.Map[String, mutable.Map[String, List[AssetDao.Original]]]
 
   final case class Written(backup: Backup, manifest: Backup.Manifest, missingFiles: Int)
 
@@ -70,7 +70,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
   private val leftOut = mutable.Set[Path]()
 
-  private val storedAsImported = mutable.Set[String]()
+  private val storedIntact = mutable.Set[(String, String)]()
 
   def stop(): Unit =
     isStopped = true
@@ -171,10 +171,11 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
             for
               (libraryId, missing) <- originals
-              (assetId, original) <- missing
+              (assetId, files) <- missing
+              original <- files
             do
               carryOn()
-              val path = FileStoreService.originalNameIn(libraryId, assetId, original.assetType)
+              val path = FileStoreService.originalNameIn(libraryId, assetId, original.fileKey, original.assetType)
               val earlier = target.earlier(path)
               val isHeld = earlier.exists(_.size == original.sizeBytes)
               if !isHeld then lacked += 1
@@ -199,25 +200,31 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
   private def writeManifest(target: Target, manifest: Backup.Manifest): Unit =
     target.put(Backup.MANIFEST)(_.write(JsonCodec.write(manifest, indent = 2).getBytes(UTF_8))): Unit
 
-  private def countOf(originals: Originals): Int = originals.values.map(_.size).sum
+  private def countOf(originals: Originals): Int = originals.values.flatMap(_.values).map(_.size).sum
 
   private def takeOut(originals: Originals, file: Backup.StoredFile): Boolean =
     file.path.split(RelPath.SEPARATOR) match
       case Array(libraryId, Const.DataStore.FILES, _, name) =>
         val assetId = FileStoreService.idIn(name)
-        originals.get(libraryId).flatMap(_.get(assetId)) match
-          case Some(original) if FileStoreService.originalNameIn(libraryId, assetId, original.assetType) == file.path =>
+        val (ofFile, others) = originals
+          .get(libraryId)
+          .flatMap(_.get(assetId))
+          .getOrElse(Nil)
+          .partition(it => FileStoreService.originalNameIn(libraryId, assetId, it.fileKey, it.assetType) == file.path)
+        ofFile.forall {
+          original =>
             val isWhole = original.sizeBytes == file.size
             if isWhole then
-              originals(libraryId).remove(assetId)
-              if HexFormat.of().formatHex(original.sha256) == file.sha256 then storedAsImported += assetId
+              originals(libraryId).updateWith(assetId)(_ => Option.when(others.nonEmpty)(others))
+              if HexFormat.of().formatHex(original.sha256) == file.sha256 then storedIntact += ((assetId, original.fileKey))
             isWhole
-          case _ => true
+        }
       case _ => true
 
   private def canBeMadeAgain(found: Found): Boolean =
     found.relPath.split(RelPath.SEPARATOR) match
-      case Array(_, Const.DataStore.PREVIEW | Const.DataStore.CAMERA, _, name) => storedAsImported(FileStoreService.idIn(name))
+      case Array(_, Const.DataStore.PREVIEW | Const.DataStore.CAMERA, _, name) =>
+        storedIntact((FileStoreService.idIn(name), FileStoreService.fileKeyIn(name)))
       case _ => false
 
   private def checkSpace(target: Target, libraryIds: collection.Set[String]): Int =

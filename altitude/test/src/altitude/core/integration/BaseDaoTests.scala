@@ -329,8 +329,7 @@ import altitude.core.util.Util
      * driver's own, its cause. It is not a violation of another index, nor of `asset_01` with its columns in another order or
      * with only one of them.
      */
-    val first = testContext.makeAsset()
-    testApp.txManager.withTransaction(testApp.DAO.asset.add(first))
+    val first = testContext.insertAsset()
     val failed = intercept[SQLException] {
       testApp.txManager.withTransaction(testApp.DAO.asset.add(testContext.makeAsset().copy(checksum = first.checksum)))
     }

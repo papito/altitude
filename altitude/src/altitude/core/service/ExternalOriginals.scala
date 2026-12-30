@@ -33,7 +33,9 @@ object ExternalOriginals:
   private val MOST_HANGING = 8
 
   def toImport(externalFolder: ExternalFolder, file: Found, described: AssetWithData, importFileId: String): AssetWithData =
-    described.copy(origin = Some(ImportOrigin(importFileId, file.folders, sourceOf(externalFolder, file, described.path))))
+    described.copy(
+      asset = described.asset.keyedByContent,
+      origin = Some(ImportOrigin(importFileId, file.folders, sourceOf(externalFolder, file, described.path))))
 
   def sourceOf(externalFolder: ExternalFolder, file: Found, path: Path): ImportOrigin.Source.External =
     new ImportOrigin.Source.External(

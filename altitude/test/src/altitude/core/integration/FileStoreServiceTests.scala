@@ -167,8 +167,8 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original, an unedited Preview and Camera picture, another pair named by a content key, the edited images
-     * of two revisions, and another asset with a Preview.
+     * An asset with an original, an unedited Preview and Camera picture, another pair named by a file key, the edited images of
+     * two revisions, and another asset with a Preview.
      *
      * Assertions:
      *
@@ -181,7 +181,7 @@ trait FileStoreCases extends IntegrationTestCore {
      */
     val List(id, other) = List.fill(2)(BaseDao.genId): @unchecked
     val asset = testContext.makeAsset().copy(id = Some(id))
-    val unedited = List(None, Some("0123456789abcdef")).flatMap(AssetImage.uneditedAt)
+    val unedited = List("", "0123456789abcdef").flatMap(AssetImage.uneditedAt)
     val images = unedited ++ List(1, 12).flatMap(AssetImage.editedAt)
     def read(image: AssetImage): Seq[Byte] = store.getImage(id, image).data.toSeq
     def names: Set[String] = Set("preview", "camera", "display").flatMap(store.namesOf(id, _))
@@ -227,7 +227,7 @@ trait FileStoreCases extends IntegrationTestCore {
      * Each delete succeeds a second time, when there is nothing left to delete.
      */
     val id = BaseDao.genId
-    val preview = AssetImage.Preview(None)
+    val preview = AssetImage.Preview("")
     val (detected, image) = TestContext.detection(TestContext.unitVector(1))
     val face = detected.copy(id = Some(BaseDao.genId))
     store.addImage(id, preview, Array[Byte](1))
@@ -268,7 +268,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val List(old, added) = List.fill(2)(testContext.makeAsset().copy(id = Some(BaseDao.genId))): @unchecked
     val (face, image) = TestContext.detection(TestContext.unitVector(1))
     val List(oldFace, addedFace) = List.fill(2)(face.copy(id = Some(BaseDao.genId))): @unchecked
-    val preview = AssetImage.Preview(None)
+    val preview = AssetImage.Preview("")
     val staged = testApp.service.staging.stage(Array[Byte](4))
     store.addAsset(AssetWithData(old, testApp.service.staging.stage(Array[Byte](1))))
     store.addImage(old.persistedId, preview, Array[Byte](2))
@@ -320,7 +320,7 @@ trait FileStoreCases extends IntegrationTestCore {
   }
 
   override protected def withFailingDeletes(assetId: String, faceId: String)(test: FileStoreService => Unit): Unit =
-    testContext.whileUndeletable(testContext.storedImage(assetId, AssetImage.Preview(None)), testContext.storedFaceImage(faceId))(
+    testContext.whileUndeletable(testContext.storedImage(assetId, AssetImage.Preview("")), testContext.storedFaceImage(faceId))(
       test(store))
 
   test("A purge deletes all that it can and names what it leaves") {
@@ -344,9 +344,9 @@ trait FileStoreCases extends IntegrationTestCore {
     val (detected, image) = TestContext.detection(TestContext.unitVector(1))
     val face = detected.copy(id = Some(BaseDao.genId))
     store.addAsset(AssetWithData(asset, testApp.service.staging.stage(Array[Byte](1))))
-    for (image <- AssetImage.Preview(None) :: AssetImage.editedAt(1)) store.addImage(id, image, Array[Byte](2))
+    for (image <- AssetImage.Preview("") :: AssetImage.editedAt(1)) store.addImage(id, image, Array[Byte](2))
     store.addFaces(List((face, image)))
-    val preview = testContext.storedImage(id, AssetImage.Preview(None))
+    val preview = testContext.storedImage(id, AssetImage.Preview(""))
     val faceImage = testContext.storedFaceImage(face.persistedId)
 
     testContext.whileUndeletable(preview, faceImage) {

@@ -43,8 +43,8 @@
 - The theme and explorer dock boot scripts run before the first paint and cannot import. Keep their storage keys, sides
   and default shares equal to those of the modules that change these settings.
 - Only `js/common/content-urls.js` builds the URL of an asset's Preview or Display image. The server gives other content
-  URLs (`Urls.Content`). Whoever keeps an External asset keeps its content key too (`data-content-key` on a cell's
-  image, `contentKey` elsewhere): the URL of its unedited Preview needs it.
+  URLs (`Urls.Content`). Whoever keeps an asset keeps its file key too (`data-file-key` on a cell's image,
+  `fileKey` elsewhere): the URL of its unedited Preview needs it.
 - A new drag source swallows the click of its release (`js/search-results/click-suppression.js`). One with inertia calls
   `suppressClickAfterRelease()` as the drag starts, since its `end` can come after the click.
 

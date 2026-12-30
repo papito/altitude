@@ -41,7 +41,8 @@
      @for(json <- edit) {data-app-image-detail-edit="@json"}
      data-app-image-detail-editable="@editable"
      @for(why <- editRefusal) {data-app-image-detail-edit-refusal="@why"}
-     @for(key <- asset.contentKey) {data-app-image-detail-content-key="@key"}
+     data-app-image-detail-file-key="@{asset.fileKey}"
+     @if(asset.isExternal) {data-app-image-detail-external="true"}
      @if(isOriginalUnavailable) {data-app-image-detail-original-unavailable="true"}
      @for(of <- stack) {data-app-image-detail-stack="@{ujson.write(of.toJson)}"}
      data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"

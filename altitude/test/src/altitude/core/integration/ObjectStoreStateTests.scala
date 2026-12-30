@@ -24,7 +24,7 @@ import altitude.core.service.filestore.StorageState
 
 /** Libraries on an Object store that cannot be used, beside others that can. What they do is seen in the bucket itself. */
 @DoNotDiscover class ObjectStoreStateTests(override val testApp: Altitude) extends OnObjectStore {
-  private val PREVIEW = AssetImage.Preview(None)
+  private val PREVIEW = AssetImage.Preview("")
 
   private def in[A](library: Repository)(f: => A): A = RequestContext.repository.withValue(Some(library))(f)
 
@@ -64,7 +64,7 @@ import altitude.core.service.filestore.StorageState
       () => store.openOriginal(asset),
       () => store.namesOf(id, PREVIEW.kind),
       () => store.addAsset(AssetWithData(asset, staged)),
-      () => store.addImage(id, AssetImage.Preview(Some("1")), Array[Byte](3)),
+      () => store.addImage(id, AssetImage.Preview("1"), Array[Byte](3)),
       () => store.addFaces(List((face.copy(id = Some(BaseDao.genId)), image))),
       () => store.deleteImage(id, PREVIEW)
     )

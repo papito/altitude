@@ -37,6 +37,7 @@ import altitude.core.dao.sql.tables._
       AlbumAssetRow -> DbApi.renderSql(AlbumAssetRow.select, Db.config, dialect),
       AssetRow -> DbApi.renderSql(AssetRow.select, Db.config, dialect),
       AssetEditRow -> DbApi.renderSql(AssetEditRow.select, Db.config, dialect),
+      AssetVersionRow -> DbApi.renderSql(AssetVersionRow.select, Db.config, dialect),
       AuditEventRow -> DbApi.renderSql(AuditEventRow.select, Db.config, dialect),
       BackupRow -> DbApi.renderSql(BackupRow.select, Db.config, dialect),
       CustomFieldRow -> DbApi.renderSql(CustomFieldRow.select, Db.config, dialect),
@@ -80,7 +81,7 @@ import altitude.core.dao.sql.tables._
     /**
      * Setup:
      *
-     * The rendered `SELECT` of each of the 39 row classes on both engines, and the `CREATE TABLE` columns parsed from each
+     * The rendered `SELECT` of each of the 40 row classes on both engines, and the `CREATE TABLE` columns parsed from each
      * engine's `all.sql`, with PostgreSQL's inherited `_core` columns folded in.
      *
      * Assertions:
@@ -205,6 +206,9 @@ import altitude.core.dao.sql.tables._
       "sequence_id",
       "stack_primary_id",
       "edit_rev",
+      "version",
+      "file_key",
+      "stored_bytes",
       "needs_preview",
       "created_at"
     )

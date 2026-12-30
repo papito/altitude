@@ -53,7 +53,6 @@ class AssetActionController extends BaseController:
           Api.Field.Asset.SHOWN_URL -> Urls.Content.shown(asset))
         detail.edit.foreach(edit => json(Api.Field.Edit.EDIT) = edit)
         detail.refusal.foreach(why => json(Api.Field.Edit.REFUSAL) = why)
-        asset.contentKey.foreach(key => json(Api.Field.Asset.CONTENT_KEY) = key)
         if detail.isOriginalUnavailable then json(Api.Field.Asset.ORIGINAL_UNAVAILABLE) = true
         detail.stack.foreach(stack => json(Api.Field.Stack.STACK) = stack.toJson)
         jsonResponse(json)

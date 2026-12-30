@@ -40,22 +40,24 @@ test("A Display image URL carries its revision", () => {
     )
 })
 
-test("Unedited Previews use the content key, and edited ones use only the revision", () => {
-    const key = "0f3a5c7e9b1d2f46"
-    assert.equal(
-        previewUrl(repo, asset, 0, key),
-        `/content/r/${repo}/preview/${asset}?c=${key}`,
-    )
-    assert.equal(
-        previewUrl(repo, asset, 3, key),
-        `/content/r/${repo}/preview/${asset}?v=3`,
-    )
-    for (const none of [null, undefined]) {
+test("The Preview of the latest or an older version uses its key, that of the imported file none, and an edited one only its revision", () => {
+    const [latest, older] = ["0f3a5c7e9b1d2f46", "7d2b4c6e8f0a1b3c"]
+    for (const key of [latest, older]) {
+        assert.equal(
+            previewUrl(repo, asset, 0, key),
+            `/content/r/${repo}/preview/${asset}?c=${key}`,
+        )
+    }
+    for (const none of ["", undefined]) {
         assert.equal(
             previewUrl(repo, asset, 0, none),
             `/content/r/${repo}/preview/${asset}`,
         )
     }
+    assert.equal(
+        previewUrl(repo, asset, 3, latest),
+        `/content/r/${repo}/preview/${asset}?v=3`,
+    )
 })
 
 /** A stand-in for a cell's `<img>`: its `src` attribute, its `data-src` and the `src` property's writes */

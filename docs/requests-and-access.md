@@ -7,9 +7,9 @@ Only what the code does not show: rules that a new route or write can break unno
 - **What an account cannot reach is a 404 that reads as if it did not exist, never a 403**: a Library without access,
   another Library's ID, an asset hidden from a Guest. So read every ID scoped to the Library first, and check
   Permissions only over the rows found. Raise the 404 with `NotFoundException.ofRow`. A missing Permission is a 403.
-- **A Guest sees Browse alone.** Pass each asset read by ID through `visibleOnly`, and ask `refusedView` before using a
-  view or `triaged` (`searchNamedIn` does). A Face's crop is served whatever its asset: it may be the cover of a Person
-  the Guest sees.
+- **A Guest sees Browse alone, and only the latest version of an asset** (`maySeeOlderVersions`). Pass each asset read
+  by ID through `visibleOnly`, and ask `refusedView` before using a view or `triaged` (`searchNamedIn` does). A Face's
+  crop is served whatever its asset: it may be the cover of a Person the Guest sees.
 - **A route scoped to a Library has `/r/:repoId/` in its path**: without it, `requireLogin` checks no access to the
   Library.
 - **Put `@rememberRepository()` on full pages only**: it moves where the next login lands.

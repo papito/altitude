@@ -223,10 +223,15 @@ trait ServerBackups extends ExternalDirectories {
     contentsOf(dir).collect { case (path, (_, Some((_, sha256)))) => path -> sha256 }
 
   /** Makes a Backup that finds every original of `assets`, and answers what it holds of the Libraries' files */
-  protected def backedUp(destination: Path, format: BackupFormat, assets: List[Asset]): Map[String, String] = {
+  protected def backedUp(
+      destination: Path,
+      format: BackupFormat,
+      assets: List[Asset],
+      leavesOutPreviews: Boolean = false): Map[String, String] = {
     val ids = assets.map(_.persistedId).toSet
     val originals = Map(testContext.repository.persistedId -> testApp.service.asset.getOriginals.filter((id, _) => ids(id)))
-    val written = new BackupWriter(testApp, destination).write(BackupWriter.Options(format), originals, (_, _) => ())
+    val written =
+      new BackupWriter(testApp, destination).write(BackupWriter.Options(format, leavesOutPreviews), originals, (_, _) => ())
     (written.missingFiles, written.manifest.lackedOriginals) shouldBe (0, 0)
     contentOf(written.backup)
   }

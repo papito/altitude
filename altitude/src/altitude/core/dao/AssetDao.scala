@@ -21,7 +21,7 @@ object AssetDao:
 
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
-  case class Original(assetType: AssetType, sizeBytes: Long, sha256: Array[Byte])
+  case class Original(fileKey: String, assetType: AssetType, sizeBytes: Long, sha256: Array[Byte])
 
   case class Exportable(
       assetId: String,
@@ -106,7 +106,8 @@ trait AssetDao extends BaseDao[Asset]:
 
   def getPurgePending(among: Option[Set[String]] = None): List[Asset]
 
-  def getOriginals: mutable.Map[String, AssetDao.Original]
+  /** The files of all versions, by asset ID, each once if versions share it */
+  def getOriginals: mutable.Map[String, List[AssetDao.Original]]
 
   def lockUnpurged(assetId: String): Boolean
 

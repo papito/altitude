@@ -133,7 +133,7 @@ import altitude.core.util.Util
      * Each becomes an asset of the Admin who added Archive, with the content, size and name of the file and its Preview. It is
      * sorted on arrival, out of Triage and in no Sequence, in the Archive folder that mirrors its directory: Archive itself for
      * the one at the top. Asset and folder both name their External folder. The Library's store holds no original of it: the
-     * asset's original is the file.
+     * asset's original is the file. It has no version.
      *
      * The External folder remembers each file as an asset's original, with its asset and its checksum. The Import has the
      * External folder's name and owner, goes into it, and counts four files imported, each with its asset. The stats count four
@@ -167,6 +167,7 @@ import altitude.core.util.Util
 
       Files.exists(testContext.storedFile(asset)) shouldBe false
       testContext.originalChecksum(stored) shouldBe Some(Sha256.hex(file))
+      testContext.storedVersions(asset.persistedId) shouldBe empty
       assets.getPreview(asset.persistedId).data should not be empty
     }
     results.map(placeOf) shouldBe
@@ -284,7 +285,7 @@ import altitude.core.util.Util
     val before = aged(dir)
     val archive = external(dir)
     val photo = imported(archive, "me.jpg")
-    val images = Set(s"preview-c${photo.contentKey.get}.webp", "preview-r1.webp", "display-r1.webp")
+    val images = Set(s"preview-c${photo.fileKey}.webp", "preview-r1.webp", "display-r1.webp")
 
     edits.save(photo.persistedId, 0, brighter, admin).width should not be empty
     testApp.service.editRender.render(photo.persistedId) shouldBe Outcome.Rendered(1, 1)
@@ -523,7 +524,7 @@ import altitude.core.util.Util
 
     def unfinished(externalFolder: ExternalFolder, relPath: String): () => Asset = {
       val (_, List((element, _))) = testContext.offeredExternal(externalFolder, relPath): @unchecked
-      val persisted = testApp.service.intake.persistAndIndex(element.asset)
+      val persisted = testApp.service.intake.persistAndIndex(element.asset, element.origin)
       () => testApp.service.intake.completeImport(persisted, element.origin)
     }
 

@@ -67,7 +67,7 @@ export function swapGridPreviews({ repoId, assetId, rev }) {
                 imgEl &&
                 repointImage(
                     imgEl,
-                    previewUrl(repoId, assetId, rev, imgEl.dataset.contentKey),
+                    previewUrl(repoId, assetId, rev, imgEl.dataset.fileKey),
                 ),
         ).length
 }

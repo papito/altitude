@@ -3,25 +3,24 @@ package altitude.core.models
 import altitude.core.{ Const => C }
 
 enum AssetImage(val kind: String, val suffix: String, val mimeType: String = MimedPreviewData.MIME_TYPE):
-  case Preview(contentKey: Option[String])
-    extends AssetImage(C.DataStore.PREVIEW, AssetImage.keyed(contentKey) + AssetImage.EXTENSION)
+  case Preview(fileKey: String) extends AssetImage(C.DataStore.PREVIEW, Asset.keySuffix(fileKey) + AssetImage.EXTENSION)
 
-  case Camera(contentKey: Option[String])
-    extends AssetImage(C.DataStore.CAMERA, AssetImage.keyed(contentKey) + ".jpg", "image/jpeg")
+  case Camera(fileKey: String) extends AssetImage(C.DataStore.CAMERA, Asset.keySuffix(fileKey) + ".jpg", "image/jpeg")
 
   case Edited(directory: String, rev: Int) extends AssetImage(directory, s"-r$rev${AssetImage.EXTENSION}")
 
 object AssetImage:
   private val EXTENSION = s".${MimedPreviewData.FILE_EXTENSION}"
 
-  private def keyed(contentKey: Option[String]): String = contentKey.fold("")(key => s"-c$key")
+  def uneditedAt(fileKey: String): List[AssetImage] = List(Preview(fileKey), Camera(fileKey))
 
-  def uneditedAt(contentKey: Option[String]): List[AssetImage] = List(Preview(contentKey), Camera(contentKey))
+  def madeOf(fileKey: String, assetType: AssetType): List[AssetImage] =
+    Preview(fileKey) :: Option.when(assetType.isRaw)(Camera(fileKey)).toList
 
   def editedAt(rev: Int): List[AssetImage] = List(C.DataStore.PREVIEW, C.DataStore.DISPLAY).map(Edited(_, rev))
 
-case class CurrentImages(contentKey: Option[String], editRev: Int):
+case class CurrentImages(fileKey: String, editRev: Int):
   def has(image: AssetImage): Boolean = image match
-    case AssetImage.Preview(key) => key == contentKey
-    case AssetImage.Camera(key) => key == contentKey
+    case AssetImage.Preview(key) => key == fileKey
+    case AssetImage.Camera(key) => key == fileKey
     case AssetImage.Edited(_, rev) => rev == editRev

@@ -16,6 +16,7 @@ class SqliteDaos(config: Config) extends dao.Daos:
   val auditEvent: dao.AuditEventDao = new dao.jdbc.AuditEventDao(config) with SqliteOverrides
   val asset: dao.AssetDao = new dao.jdbc.AssetDao(config) with SqliteOverrides
   val assetEdit: dao.AssetEditDao = new AssetEditDao(config)
+  val assetVersion: dao.AssetVersionDao = new dao.jdbc.AssetVersionDao(config) with SqliteOverrides
   val folder: dao.FolderDao = new dao.jdbc.FolderDao(config) with SqliteOverrides
   val album: dao.AlbumDao = new dao.jdbc.AlbumDao(config) with SqliteOverrides
   val location: dao.LocationDao = new dao.jdbc.LocationDao(config) with SqliteOverrides

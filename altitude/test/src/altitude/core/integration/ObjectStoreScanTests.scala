@@ -82,7 +82,7 @@ import altitude.core.service.scan.ScanRounds
 
   /** Has the Library use its Object store, which is out, so that it is found to be */
   private def findOut(): Unit = {
-    Try(testApp.service.fileStore.getImage(BaseDao.genId, AssetImage.Preview(None))): Unit
+    Try(testApp.service.fileStore.getImage(BaseDao.genId, AssetImage.Preview(""))): Unit
     eventually(isUnreachable() shouldBe true)
   }
 

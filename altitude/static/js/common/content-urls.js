@@ -1,12 +1,12 @@
-function contentUrl(repoId, dataType, assetId, contentKey = null) {
+function contentUrl(repoId, dataType, assetId, fileKey = "") {
     const url = `/content/r/${repoId}/${dataType}/${assetId}`
-    return contentKey ? `${url}?c=${contentKey}` : url
+    return fileKey ? `${url}?c=${fileKey}` : url
 }
 
-export function previewUrl(repoId, assetId, rev = 0, contentKey = null) {
+export function previewUrl(repoId, assetId, rev = 0, fileKey = "") {
     return rev > 0
         ? `${contentUrl(repoId, "preview", assetId)}?v=${rev}`
-        : contentUrl(repoId, "preview", assetId, contentKey)
+        : contentUrl(repoId, "preview", assetId, fileKey)
 }
 
 export function displayUrl(repoId, assetId, rev) {

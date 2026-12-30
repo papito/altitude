@@ -656,8 +656,8 @@ _Avoid_: Library setting (a Setting of that scope), Custom value.
 
 **Library statistics**:
 The settings page, "Library Statistics" in the app, that shows every account
-but a Guest how many assets the current Library holds, how large their originals
-are, and what they are by state, type and year.
+but a Guest how many assets the current Library holds, how large their files
+are, of all Versions, and what they are by state, type and year.
 _Avoid_: Repo stats, Dashboard, Analytics.
 
 **User Preferences**:

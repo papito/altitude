@@ -168,6 +168,9 @@ object FieldConst:
     val SEQUENCE_ID = "sequence_id"
     val STACK_PRIMARY_ID = "stack_primary_id"
     val EDIT_REV = "edit_rev"
+    val VERSION = "version"
+    val FILE_KEY = "file_key"
+    val STORED_BYTES = "stored_bytes"
     val NEEDS_PREVIEW = "needs_preview"
 
   object AssetEdit:
@@ -180,6 +183,19 @@ object FieldConst:
     val WIDTH = "width"
     val HEIGHT = "height"
     val UPDATED_BY_ACCOUNT_ID = "updated_by_account_id"
+
+  object AssetVersion:
+    val ASSET_ID = "asset_id"
+    val VERSION = "version"
+    val FILE_KEY = "file_key"
+    val CHECKSUM = "checksum"
+    val SIZE_BYTES = "size_bytes"
+    val WIDTH = "width"
+    val HEIGHT = "height"
+    val SOURCE = "source"
+    val RESTORED_FROM = "restored_from"
+    val COMMENT = "comment"
+    val CREATED_BY_ACCOUNT_ID = "created_by_account_id"
 
   object PublicMetadata:
     val DEVICE_MODEL = "device_model"

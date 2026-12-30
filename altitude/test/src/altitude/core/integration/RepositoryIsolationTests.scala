@@ -60,8 +60,9 @@ import altitude.core.util.Util
    * holding the asset, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
    * an entry of its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), an
-   * imported image with a saved Edit, a stat of its own, an override of a Setting, and a Custom field with a Preset
-   * ([[customField]]) and values on the asset ([[customFieldValues]]). The context is the first repository again when it returns.
+   * imported image with a saved Edit, a version of the asset, a stat of its own, an override of a Setting, and a Custom field
+   * with a Preset ([[customField]]) and values on the asset ([[customFieldValues]]). The context is the first repository again
+   * when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -171,6 +172,11 @@ import altitude.core.util.Util
         testApp.DAO.assetEdit,
         FieldConst.AssetEdit.ASSET_ID -> edited.persistedId,
         FieldConst.AssetEdit.LAST_REV -> 5),
+      ScopedRow(
+        "asset_version",
+        testApp.DAO.assetVersion,
+        FieldConst.AssetVersion.ASSET_ID -> asset.persistedId,
+        FieldConst.AssetVersion.COMMENT -> "changed"),
       ScopedRow(
         "setting_override",
         testApp.DAO.settingOverride,
@@ -1092,8 +1098,8 @@ import altitude.core.util.Util
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch folder and
    * an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]), an entry of
-   * its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a saved Edit of the
-   * asset, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on the asset
+   * its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a saved Edit and a
+   * version of the asset, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on the asset
    * ([[customFieldValues]]). Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
@@ -1155,7 +1161,7 @@ import altitude.core.util.Util
      * Location membership's Location and asset, a Search document's asset, a Location's category, a folder's parent and External
      * folder, an asset's folder, External folder and Stack's primary, an Import file's Import, an Import's destination folder, a
      * remembered file's Watch folder, or its External folder and asset, a Watch folder's destination folder, an External folder's
-     * top folder (at the commit, as that key is deferred), an Edit's and its step's asset, and what a Recoverable asset keeps:
+     * top folder (at the commit, as that key is deferred), an Edit's and a version's asset, and what a Recoverable asset keeps:
      * where its file was by its asset and its External folder, a membership's asset, album and Location, and a moved cover's
      * Person, the Face it was on and the Face given in its place, a Preset's Custom field, and the asset, the Custom field and
      * the Preset of an asset's value. A `person_distinct` pair across repositories is refused on insert, as is a file of the
@@ -1212,7 +1218,8 @@ import altitude.core.util.Util
     foreignKey("UPDATE external_file SET asset_id = ? WHERE id = ?", theirAsset, mine("external_file"))
     for (table <- List("external_closed_directory", "external_removal"))
       foreignKey(s"UPDATE $table SET external_folder_id = ? WHERE repository_id = ?", idOf(repos, "external_folder"), first)
-    foreignKey("UPDATE asset_edit SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
+    for (table <- List("asset_edit", "asset_version"))
+      foreignKey(s"UPDATE $table SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
     foreignKey(
       "UPDATE custom_field_preset SET field_id = ? WHERE field_id = ?",
       idOf(repos, "custom_field"),

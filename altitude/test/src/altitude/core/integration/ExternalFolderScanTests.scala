@@ -582,6 +582,35 @@ import altitude.core.util.Sha256
     assets.getById(kept.persistedId).isRecycled shouldBe true
   }
 
+  test("A copy of an older version stays a duplicate while its asset is live") {
+
+    /**
+     * Setup:
+     *
+     * An asset of the Library that shows another file than the one it was imported from, and an External folder on a directory
+     * with a copy of the imported one.
+     *
+     * Assertions:
+     *
+     * The first scan that reads the copy finds a duplicate, and the next one leaves it alone. Once the asset is in the Trash, a
+     * scan imports the copy.
+     */
+    val dir = directory()
+    val copy = image(dir, "copy.png")
+    val kept = testContext.addFile("photo.png", Files.readAllBytes(copy))
+    testContext.showFile(kept, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    val archive = external(dir)
+
+    scanTwice(archive) shouldBe ScanResult.Scanned(1)
+    memory(archive) shouldBe Map("copy.png" -> (State.Duplicate, 0))
+    scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+    memory(archive) shouldBe Map("copy.png" -> (State.Duplicate, 0))
+
+    testApp.service.library.recycleAssets(Set(kept.persistedId)): Unit
+    scanAndSettle(archive) shouldBe ScanResult.Scanned(1)
+    memory(archive) shouldBe Map("copy.png" -> (State.Indexed, 0))
+  }
+
   test("The next scan does not queue a file already in the pipeline") {
 
     /**

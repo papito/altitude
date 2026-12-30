@@ -460,7 +460,7 @@ import altitude.core.util.Util
      *
      * The count and the delete both give 2, the recycled asset included. Both assets are the Admin's, their importer records
      * still naming the User; the second User's asset stays its own. The account and its grants are gone, the account it created
-     * has no creator, and the delete is told of and recorded with the number of assets moved.
+     * has no creator, nor have the versions it imported, and the delete is told of and recorded with the number of assets moved.
      */
     val admin = testContext.persistAdmin()
     val (first, second) = (addLibrary(), addLibrary())
@@ -487,6 +487,10 @@ import altitude.core.util.Util
     testApp.txManager.asReadOnly(
       query("SELECT repository_id FROM repository_grant WHERE account_id = ?", user.persistedId)) shouldBe empty
     users.getById(created.persistedId).createdByAccountId shouldBe None
+    for (asset <- mine)
+      testApp.txManager.asReadOnly(
+        query("SELECT created_by_account_id FROM asset_version WHERE asset_id = ?", asset.persistedId)) shouldBe
+        List(Map("created_by_account_id" -> null))
     detailsOn(user, AuditEventType.AccountDeleted) shouldBe List(ujson.Obj("assetsMoved" -> 2))
   }
 

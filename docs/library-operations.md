@@ -40,7 +40,9 @@ How an operation writes:
 
 Six counters per Library, in `stats`: the number and the bytes of the assets that are sorted, in Triage and in the Trash.
 An asset counts from the completion of its import until it is marked for purging, in one bucket: the Trash if it is
-recycled, else Triage if it is triaged, else sorted. Bytes are those of the originals alone, External ones too.
+recycled, else Triage if it is triaged, else sorted. Bytes are those of the originals alone, External ones too: the
+files of all versions (`asset.stored_bytes`), a file that two versions share once. `size_bytes` is the size of the
+latest version alone, for a page that shows the asset, a sort by size and an export.
 
 - The buckets are spelled twice, in `StatsService.dimensionsOf` and in `StatDao.reconcile`, which repairs the stats at
   startup. Change both, and `StatDao.breakdown` where it changes which assets count. A repair, logged at WARN, means that

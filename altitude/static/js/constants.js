@@ -132,7 +132,7 @@ export const Const = {
         assetId: "data-asset-id",
         isExternal: "data-is-external",
         isOriginalGone: "data-is-original-gone",
-        contentKey: "data-content-key",
+        fileKey: "data-file-key",
         dataSrc: "data-src",
         personId: "data-person-id",
         faceId: "data-face-id",

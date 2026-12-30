@@ -20,7 +20,7 @@ import java.nio.file.{ Files, Path }
 import java.nio.file.attribute.FileTime
 import java.time.Instant
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.must.Matchers.{ endWith, include, not, startWith }
+import org.scalatest.matchers.must.Matchers.{ endWith, include, startWith }
 import org.scalatest.matchers.should.Matchers.{ should, shouldBe }
 import org.slf4j.LoggerFactory
 import software.amazon.awssdk.http.SdkHttpMethod
@@ -31,7 +31,7 @@ import scala.jdk.CollectionConverters.*
 
 import altitude.core.{ App, Const, FieldConst, RequestContext, Urls }
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, Person, RawFormat }
+import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, Person }
 import altitude.core.routes.decorators
 import altitude.core.util.RawFile
 
@@ -896,7 +896,7 @@ import altitude.core.util.RawFile
     } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
-  test("Only a Preview requested under its current content key is cached indefinitely") {
+  test("Only a Preview requested under its current file key is cached indefinitely") {
 
     /**
      * Setup:
@@ -906,8 +906,8 @@ import altitude.core.util.RawFile
      *
      * Assertions:
      *
-     * Requested by its content key, the Preview is cached indefinitely. Rewriting the file changes the key. A URL that a page
-     * built before gets the new Preview, which is not cached. Neither is the Preview requested by an unknown key.
+     * Requested by its file key, the Preview is cached indefinitely. Rewriting the file changes the key. A URL that a page built
+     * before gets the new Preview, which is not cached. Neither is the Preview requested by an unknown key.
      *
      * Edge cases:
      *
@@ -931,7 +931,7 @@ import altitude.core.util.RawFile
             (response.bytes.toSeq, response.headers("cache-control"))
           }
           def stored = testApp.service.asset.getPreview(photo.persistedId).data.toSeq
-          def keyNow = testApp.service.asset.getById(photo.persistedId).contentKey.get
+          def keyNow = testApp.service.asset.getById(photo.persistedId).fileKey
           val (forGood, notKept) = (Seq("private, max-age=31536000, immutable"), Seq("no-store"))
 
           val (firstKey, firstPreview) = (keyNow, stored)
@@ -944,7 +944,7 @@ import altitude.core.util.RawFile
           get(photo.persistedId, Some(newKey)) shouldBe (stored, forGood)
           get(photo.persistedId, Some(firstKey)) shouldBe (stored, notKept)
 
-          own.contentKey shouldBe None
+          own.fileKey shouldBe ""
           get(own.persistedId, None)._2 shouldBe forGood
       }
     } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
@@ -960,8 +960,8 @@ import altitude.core.util.RawFile
      *
      * Assertions:
      *
-     * The photo's cell names its Preview by content key and carries the key. So do its map cell and its Asset detail, as a page
-     * and as JSON, which also names the original by the key. The Library's own asset has its images by its ID alone and no key
+     * The photo's cell names its Preview by file key and carries the key. So do its map cell and its Asset detail, as a page and
+     * as JSON, which also names the original by the key. The Library's own asset has its images by its ID alone and no key
      * anywhere.
      *
      * Edge cases:
@@ -978,7 +978,7 @@ import altitude.core.util.RawFile
 
     try {
       val photo = testContext.importExternal(archive, "photo.jpg").head.left.toOption.get
-      val key = photo.contentKey.get
+      val key = photo.fileKey
       key shouldBe photo.checksum.take(16)
 
       withServer(App) {
@@ -996,21 +996,21 @@ import altitude.core.util.RawFile
           def original(asset: Asset) = s"/content/r/$repoId/file/${asset.persistedId}"
 
           imageOf(photo) should include(s"data-src=\"${preview(photo)}?c=$key\"")
-          imageOf(photo) should include(s"data-content-key=\"$key\"")
+          imageOf(photo) should include(s"data-file-key=\"$key\"")
           imageOf(own) should include(s"data-src=\"${preview(own)}\"")
-          (imageOf(own) should not).include("data-content-key")
+          imageOf(own) should include("data-file-key=\"\"")
 
           get(detail(photo)) should include(s"data-app-image-detail-url=\"${original(photo)}?c=$key\"")
-          get(detail(photo)) should include(s"data-app-image-detail-content-key=\"$key\"")
+          get(detail(photo)) should include(s"data-app-image-detail-file-key=\"$key\"")
           get(detail(own)) should include(s"data-app-image-detail-url=\"${original(own)}\"")
-          (get(detail(own)) should not).include("data-app-image-detail-content-key")
+          get(detail(own)) should include("data-app-image-detail-file-key=\"\"")
           jsonOf(photo)("shownUrl").str shouldBe s"${original(photo)}?c=$key"
-          jsonOf(photo)("contentKey").str shouldBe key
-          jsonOf(own).contains("contentKey") shouldBe false
+          jsonOf(photo)("file_key").str shouldBe key
+          jsonOf(own).contains("file_key") shouldBe false
 
           val cells = ujson.read(get(s"/api/map/r/$repoId/cells?viewport=-90,-180,90,180&zoom=8"))("cells").arr
-          cells.map(cell => cell("assetId").str -> cell("contentKey").strOpt).toMap shouldBe
-            Map(photo.persistedId -> Some(key), own.persistedId -> None)
+          cells.map(cell => cell("assetId").str -> cell("fileKey").str).toMap shouldBe
+            Map(photo.persistedId -> key, own.persistedId -> "")
 
           testApp.service.assetEdit.save(photo.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), RequestContext.getAccount)
           testApp.service.editRender.render(photo.persistedId)
@@ -1233,7 +1233,7 @@ import altitude.core.util.RawFile
           }
 
           val before = testApp.service.asset.getPreview(photo.persistedId).data
-          val url = previewUrl(host, repoId, photo.persistedId) + s"?c=${photo.contentKey.get}"
+          val url = previewUrl(host, repoId, photo.persistedId) + s"?c=${photo.fileKey}"
           val replaced = replacingFirst(rewrite(archive, "photo.png", png(90)))(requests.get(url, cookies = user, check = false))
           (replaced.statusCode, replaced.headers("cache-control")) shouldBe (200, Seq("no-store"))
           replaced.bytes shouldBe testApp.service.asset.getPreview(photo.persistedId).data
@@ -1387,7 +1387,7 @@ import altitude.core.util.RawFile
     login()
     val sorted = editedAsset(saves = 1)
     val triaged = editedAsset(saves = 1, isTriaged = true)
-    val raw = testContext.addFile("photo.nef", rawFile(width = 1400))
+    val raw = testContext.addFile("photo.nef", TestRawFiles.nef(width = 1400))
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, sorted, TestContext.unitVector(1), withFiles = true)
     val external = addExternalAsset(addExternalFolder("Archive"))
@@ -1545,8 +1545,6 @@ import altitude.core.util.RawFile
     }
   }
 
-  private def rawFile(width: Int): Array[Byte] = TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, 900))
-
   test("The Camera picture is served as a JPEG to those who may see the original") {
 
     /**
@@ -1564,15 +1562,15 @@ import altitude.core.util.RawFile
      * Edge cases:
      *
      * The JPEG has no Camera picture, which is an uncached 404. The Camera picture of the External asset is cached only under its
-     * current content key. Once the file is gone from the External folder, the picture is still served, and Asset detail shows it
+     * current file key. Once the file is gone from the External folder, the picture is still served, and Asset detail shows it
      * and allows an Edit.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
     login()
-    val sortedFile = rawFile(width = 1410)
+    val sortedFile = TestRawFiles.nef(width = 1410)
     val List(triaged, sorted, recycled, purged) =
-      List(rawFile(width = 1400), sortedFile, rawFile(width = 1420), rawFile(width = 1430))
+      List(TestRawFiles.nef(width = 1400), sortedFile, TestRawFiles.nef(width = 1420), TestRawFiles.nef(width = 1430))
         .map(testContext.addFile("photo.nef", _)): @unchecked
     testApp.service.triage.sortAssets(Set(sorted, recycled, purged).map(_.persistedId))
     testApp.service.library.recycleAssets(Set(recycled, purged).map(_.persistedId))
@@ -1582,7 +1580,7 @@ import altitude.core.util.RawFile
     testContext.grant(guest, library, Permissions.none)
     val stranger = testContext.persistUser()
     val archive = addExternalFolder("Archive")
-    val externalFile = rawFile(width = 1440)
+    val externalFile = TestRawFiles.nef(width = 1440)
     val shown = Files.write(Path.of(archive.path, "photo.nef"), externalFile)
 
     try {

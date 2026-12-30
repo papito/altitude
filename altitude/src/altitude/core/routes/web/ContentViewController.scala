@@ -17,8 +17,10 @@ import altitude.core.Validators
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.Feature
+import altitude.core.models.OriginalFile
 import altitude.core.routes.RangeStreaming
 import altitude.core.routes.decorators.featuresOff
+import altitude.core.routes.decorators.maySeeOlderVersions
 import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.visibleOnly
 import altitude.core.service.AssetEditService
@@ -56,33 +58,28 @@ class ContentViewController extends cask.Routes:
         logger.debug(s"Content [$dataType] [$itemId] cannot be reached: ${ex.getMessage}")
         plainText(C.Msg.Err.FILES_UNREACHABLE, 503)
 
-  private def content(dataType: String, itemId: String, revision: Option[Int], contentKey: Option[String])(using
+  private def content(dataType: String, itemId: String, revision: Option[Int], fileKey: Option[String])(using
       request: Request): Response.Raw =
     dataType match {
       case C.DataStore.PREVIEW =>
-        if RequestContext.isGuest then visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
         revision match
-          case None =>
-            App.altitude.service.asset.requireNotMarkedForPurging(itemId)
-            keyedImage(itemId, contentKey, AssetImage.Preview(_))
+          case None => keyedImage(itemId, fileKey, AssetImage.Preview(_))
           case Some(rev) => editedImage(C.DataStore.PREVIEW, itemId, rev)
 
       case C.DataStore.DISPLAY =>
         revision match
           case None => plainText(C.Msg.Err.REVISION_REQUIRED, 400)
-          case Some(rev) =>
-            if RequestContext.isGuest then visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
-            editedImage(C.DataStore.DISPLAY, itemId, rev)
+          case Some(rev) => editedImage(C.DataStore.DISPLAY, itemId, rev)
 
-      case C.DataStore.CAMERA =>
-        visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
-        keyedImage(itemId, contentKey, AssetImage.Camera(_))
+      case C.DataStore.CAMERA => keyedImage(itemId, fileKey, AssetImage.Camera(_))
 
       case C.DataStore.FILE =>
         val asset = visibleOnly(App.altitude.service.asset.getById(itemId))
-        val original = App.altitude.service.asset.openOriginal(asset)
-        if asset.isExternal then externalOriginal(asset, original)
-        else withContentHeaders(RangeStreaming.respond(original, asset.assetType.mime, asset.fileName, header("Range")))
+        if asset.isExternal then externalOriginal(asset, App.altitude.service.asset.openOriginal(asset))
+        else
+          val file = storedFile(asset, fileKey)
+          val original = App.altitude.service.fileStore.openOriginal(file)
+          withContentHeaders(RangeStreaming.respond(original, file.assetType.mime, asset.fileNameOf(file), header("Range")))
 
       case C.DataStore.FACE if featuresOff(List(Feature.People)).isDefined =>
         plainText(C.Msg.Err.FEATURE_OFF.format(Feature.People.label), 409)
@@ -121,13 +118,27 @@ class ContentViewController extends cask.Routes:
   private def isAmong(tag: String, asked: String): Boolean =
     asked.split(",").map(_.trim.stripPrefix("W/")).exists(one => one == tag || one == "*")
 
-  private def keyedImage(itemId: String, askedKey: Option[String], imageOf: Option[String] => AssetImage): Response.Raw =
-    val (stored, key) = App.altitude.service.asset.getKeyedImage(itemId, imageOf)
-    if askedKey.forall(key.contains) then image(stored.data, stored.mimeType)
+  private def storedFile(asset: Asset, askedKey: Option[String]): OriginalFile =
+    val fileKey = askedKey.getOrElse("")
+    if fileKey != asset.fileKey && !maySeeOlderVersions then
+      throw NotFoundException(s"Asset [${asset.persistedId}] is shown in its latest version alone")
+    App.altitude.service.asset.fileOf(asset, fileKey)
+
+  private def keyedImage(itemId: String, askedKey: Option[String], imageOf: String => AssetImage): Response.Raw =
+    val asset = visibleOnly(App.altitude.service.asset.getById(itemId))
+    if asset.isExternal then
+      val (current, key) = App.altitude.service.asset.getKeyedImage(itemId, imageOf)
+      if askedKey.forall(_ == key) then image(current.data, current.mimeType)
+      else
+        withContentHeaders(
+          cask.Response(current.data, headers = Seq("Content-Type" -> current.mimeType)),
+          cacheControl = "no-store")
     else
-      withContentHeaders(cask.Response(stored.data, headers = Seq("Content-Type" -> stored.mimeType)), cacheControl = "no-store")
+      val stored = App.altitude.service.fileStore.getImage(itemId, imageOf(storedFile(asset, askedKey).fileKey))
+      image(stored.data, stored.mimeType)
 
   private def editedImage(kind: String, itemId: String, rev: Int)(using request: Request): Response.Raw =
+    if RequestContext.isGuest then visibleOnly(App.altitude.service.asset.getById(itemId)): Unit
     App.altitude.service.assetEdit.editedImage(itemId, rev, kind) match
       case AssetEditService.EditedImage.Current(edited) => image(edited.data, edited.mimeType)
       case AssetEditService.EditedImage.Moved(current) =>

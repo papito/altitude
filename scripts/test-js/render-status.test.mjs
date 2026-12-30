@@ -18,12 +18,9 @@ const preview = `/content/r/${repoId}/preview/${assetId}`
 
 /** Puts cells in the grid, each showing the image of its `src` */
 function showing(...images) {
-    const cells = images.map(({ src, contentKey }) => {
+    const cells = images.map(({ src, fileKey = "" }) => {
         const img = {
-            dataset: {
-                src,
-                ...(contentKey === undefined ? {} : { contentKey }),
-            },
+            dataset: { src, fileKey },
             src,
             getAttribute: () => img.src,
         }
@@ -50,12 +47,12 @@ test("A completed render points every cell for the asset at its revised Preview"
     assert.equal(swapGridPreviews({ repoId, assetId, rev: 2 }), 0)
 })
 
-test("Reverting an Edit restores the original Preview, using the cell's content key for an External asset", () => {
-    const [own, external] = showing(
+test("Reverting an Edit restores the original Preview, using the cell's file key if it has one", () => {
+    const [imported, keyed] = showing(
         { src: `${preview}?v=2` },
-        { src: `${preview}?v=2`, contentKey: "0f3a5c7e9b1d2f46" },
+        { src: `${preview}?v=2`, fileKey: "0f3a5c7e9b1d2f46" },
     )
     assert.equal(swapGridPreviews({ repoId, assetId, rev: 0 }), 2)
-    assert.equal(own.src, preview)
-    assert.equal(external.src, `${preview}?c=0f3a5c7e9b1d2f46`)
+    assert.equal(imported.src, preview)
+    assert.equal(keyed.src, `${preview}?c=0f3a5c7e9b1d2f46`)
 })

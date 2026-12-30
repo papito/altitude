@@ -4,6 +4,7 @@ import altitude.test.IntegrationTestUtil
 import altitude.test.InterceptedHttp
 import altitude.test.TestContext
 import altitude.test.TestObjectStore
+import altitude.test.TestRawFiles
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
@@ -45,6 +46,7 @@ import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
 import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.Query
+import altitude.core.util.RawFile
 
 /** A Library on an Object store, beside one on the server's disk */
 @DoNotDiscover class ObjectStoreLibraryTests(override val testApp: Altitude) extends OnObjectStore {
@@ -160,6 +162,38 @@ import altitude.core.util.Query
     objects shouldBe empty
   }
 
+  test("The files of an asset's versions are on the Object store under their keys, and then gone") {
+
+    /**
+     * Setup:
+     *
+     * A photo with a Face, imported into a Library on an Object store, which then shows a raw file. It is moved to the Trash and
+     * purged.
+     *
+     * Assertions:
+     *
+     * The Object store has the files of the import under their plain names, and the original, the Preview and the Camera picture
+     * of the raw file under its key. The asset reads those of the raw file. After the purge nothing of the Library is left.
+     */
+    val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
+    val id = imported.persistedId
+    val raw = TestRawFiles.nef(1400)
+    val latest = testContext.showFile(imported, "photo.nef", raw)
+
+    objects.toSet shouldBe filesOf(imported) ++ Set(
+      testContext.storedOriginal(latest),
+      testContext.storedName("preview", id, s"${testContext.keyed(latest)}.webp"),
+      testContext.storedName("camera", id, s"${testContext.keyed(latest)}.jpg")
+    )
+    testContext.originalChecksum(latest) shouldBe Some(latest.checksum)
+    testApp.service.asset.readShown(latest)(_.readAllBytes()) shouldBe RawFile.cameraPicture(raw)
+
+    testApp.service.library.recycleAssets(Set(id))
+    testApp.service.purge.purgeSelectedAssets(Set(id)) shouldBe 1
+    soon(testContext.storedAsset(id) shouldBe None)
+    objects shouldBe empty
+  }
+
   test("A backup does not hold up the deletes of a Library on an Object store, whose files no Backup has") {
 
     /**
@@ -214,7 +248,7 @@ import altitude.core.util.Query
      */
     val library = testContext.repository
     val other = testContext.persistRepository()
-    val (id, preview) = (BaseDao.genId, AssetImage.Preview(None))
+    val (id, preview) = (BaseDao.genId, AssetImage.Preview(""))
     val good = s"""{"store": "${TestObjectStore.NAME}"}"""
     def add(byte: Byte): Unit = testApp.service.fileStore.addImage(id, preview, Array(byte))
     def stored: Seq[Byte] = testApp.service.fileStore.getImage(id, preview).data.toSeq

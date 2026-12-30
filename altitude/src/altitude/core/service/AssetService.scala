@@ -32,12 +32,14 @@ import altitude.core.dao.AssetDao.Standing
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
+import altitude.core.models.AssetVersion
 import altitude.core.models.AssetWithData
 import altitude.core.models.CurrentImages
 import altitude.core.models.DetailPanelData
 import altitude.core.models.DetectedFaces
 import altitude.core.models.Feature
 import altitude.core.models.MimedPreviewData
+import altitude.core.models.OriginalFile
 import altitude.core.models.PerceptualHash
 import altitude.core.models.Picture
 import altitude.core.models.SceneModel
@@ -59,9 +61,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def getByChecksum(checksum: String): Option[Asset] =
     txManager.asReadOnly {
-      val q = new Query(params = Map(FieldConst.Asset.CHECKSUM -> checksum))
-      val existing = query(q)
-      if existing.nonEmpty then Some(existing.records.head) else None
+      liveWithContent(Set(checksum)).headOption.flatMap(holder => query(Query.withIds(Set(holder.assetId))).records.headOption)
     }
 
   def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String]): Int =
@@ -79,6 +79,10 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def liveWithContent(checksums: Set[String]): List[AssetDao.ContentHolder] =
     if checksums.isEmpty then Nil else txManager.asReadOnly(dao.getContentHolders(checksums))
+
+  /** Call it after the write that gives the asset its content: `asset_01` keeps only the contents of latest versions unique */
+  private[service] def requireOwnContent(asset: Asset): Unit =
+    if liveWithContent(Set(asset.checksum)).exists(_.assetId != asset.persistedId) then throw DuplicateException()
 
   def rename(assetId: String, newFilename: String): Asset =
     txManager.withTransaction {
@@ -145,6 +149,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         try dao.setOfFile(asset)
         catch case ex: SQLException if BaseDao.violates(ex, AssetDao.LIVE_CHECKSUM_INDEX) => throw DuplicateException()
       BaseService.requireFound(dao.tableName, asset.persistedId, updated): Unit
+      requireOwnContent(asset)
       getById(asset.persistedId)
     }
 
@@ -271,9 +276,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
     if previewData.nonEmpty then
       logger.trace(s"Preview of asset [${asset.persistedId}]: ${previewData.length} bytes")
-      val contentKey = dataAsset.external.map(_ => Asset.contentKeyOf(asset.checksum))
-      if asset.isRaw then app.service.fileStore.addImage(asset.persistedId, AssetImage.Camera(contentKey), dataAsset.bytes)
-      app.service.fileStore.addImage(asset.persistedId, AssetImage.Preview(contentKey), previewData)
+      if asset.isRaw then app.service.fileStore.addImage(asset.persistedId, AssetImage.Camera(asset.fileKey), dataAsset.bytes)
+      app.service.fileStore.addImage(asset.persistedId, AssetImage.Preview(asset.fileKey), previewData)
     else logger.trace(s"No preview for asset [${asset.persistedId}] of media type [${asset.assetType.mediaType}]")
 
   def uprightSize(asset: Asset): (Int, Int) = readShown(asset)(uprightSize(asset, _))
@@ -298,6 +302,20 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         .getOrElse(throw NotFoundException(s"External asset [$assetId] has no original to read"))
     else app.service.fileStore.openOriginal(asset)
 
+  def fileOf(asset: Asset, fileKey: String): OriginalFile =
+    if fileKey == asset.fileKey then asset
+    else
+      versionsOf(asset)
+        .find(_.fileKey == fileKey)
+        .getOrElse(throw NotFoundException(s"No version of asset [${asset.persistedId}] has the file key asked for"))
+
+  def fileWithContent(asset: Asset, checksum: String): Option[OriginalFile] =
+    if checksum == asset.checksum then Some(asset) else versionsOf(asset).find(_.checksum == checksum)
+
+  private[service] def versionsOf(asset: Asset): List[AssetVersion] =
+    val ofAsset = new Query(Map(FieldConst.AssetVersion.ASSET_ID -> asset.persistedId))
+    txManager.asReadOnly(app.DAO.assetVersion.query(ofAsset)).records
+
   def isOriginalUnavailable(asset: Asset): Boolean =
     asset.isExternal && !app.service.externalFolder.hasOriginal(asset.persistedId)
 
@@ -308,7 +326,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   private def withoutOriginal(asset: Asset): IllegalOperationException =
     IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
 
-  private def cameraPictureOf(asset: Asset): (MimedPreviewData, Option[String]) =
+  private def cameraPictureOf(asset: Asset): (MimedPreviewData, String) =
     try getKeyedImage(asset.persistedId, AssetImage.Camera(_))
     catch case _: NotFoundException => throw withoutOriginal(asset)
 
@@ -325,8 +343,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def bytesToEdit(asset: Asset): Option[Array[Byte]] =
     if asset.isRaw then
-      val (picture, contentKey) = cameraPictureOf(asset)
-      Option.when(contentKey == asset.contentKey)(picture.data)
+      val (picture, fileKey) = cameraPictureOf(asset)
+      Option.when(fileKey == asset.fileKey)(picture.data)
     else
       val original = readOriginal(asset)(_.readAllBytes())
       // Checked after the read, as another program can rewrite an External asset's file during it
@@ -334,10 +352,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def getPreview(assetId: String): MimedPreviewData = getKeyedImage(assetId, AssetImage.Preview(_))._1
 
-  def getKeyedImage(assetId: String, imageOf: Option[String] => AssetImage): (MimedPreviewData, Option[String]) =
-    ofCurrentImages(assetId) {
-      current => (app.service.fileStore.getImage(assetId, imageOf(current.contentKey)), current.contentKey)
-    }
+  def getKeyedImage(assetId: String, imageOf: String => AssetImage): (MimedPreviewData, String) =
+    ofCurrentImages(assetId)(current => (app.service.fileStore.getImage(assetId, imageOf(current.fileKey)), current.fileKey))
 
   private[service] def ofCurrentImages[A](assetId: String)(read: CurrentImages => A): A =
     def current: CurrentImages =
@@ -524,7 +540,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getIdsInFolders(folderIds)
     }
 
-  def getOriginals: mutable.Map[String, AssetDao.Original] =
+  def getOriginals: mutable.Map[String, List[AssetDao.Original]] =
     txManager.asReadOnly {
       dao.getOriginals
     }

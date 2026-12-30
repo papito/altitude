@@ -340,7 +340,7 @@ import altitude.core.service.backup.BackupWriter
           val library = context.persistRepository()
           val staged = original.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(150))
           val photo = context.addAsset(original.service.intake.fileToAsset("beach.png", staged))
-          val preview = context.storedImage(photo.persistedId, AssetImage.Preview(None))
+          val preview = context.storedImage(photo.persistedId, AssetImage.Preview(""))
           val backup = new BackupWriter(original, destination)
             .write(
               BackupWriter.Options(BackupFormat.Incremental, leavesOutPreviews = true),

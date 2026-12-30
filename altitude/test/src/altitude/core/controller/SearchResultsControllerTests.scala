@@ -94,11 +94,10 @@ import altitude.core.util.Util
     withServer(App) {
       host =>
         val image = testContext.persistAsset()
-        val clip = testApp.service.asset.add(
+        val clip = testContext.insertAsset(
           testContext
             .makeAsset(filename = "clip.mp4")
             .copy(assetType = AssetType("video", "mp4", "video/mp4"), durationMs = Some(65_000L)))
-        testApp.service.asset.markAsCompleted(clip)
 
         val page = htmlSearch(host, repoId, Map("sort" -> "filename0")).text()
         // Each cell's markup runs from its id to the next cell's
@@ -1230,8 +1229,8 @@ import altitude.core.util.Util
   private def cellIds(html: String): List[String] = "id=\"asset-([^\"]+)\"".r.findAllMatchIn(html).map(_.group(1)).toList
 
   /**
-   * Writes `copies` copies of the asset straight to the table, with "seeded-" IDs and checksums: more assets than a test could
-   * import. Returns their removal, since every test shares the bundle's database.
+   * Writes `copies` copies of the asset, each with its version 1, straight to the tables, with "seeded-" IDs and checksums: more
+   * assets than a test could import. Returns their removal, since every test shares the bundle's database.
    */
   private def seedCopies(repositoryId: String, template: Asset, copies: Int): () => Unit = {
     val (id, checksum) =
@@ -1244,14 +1243,23 @@ import altitude.core.util.Util
     run(
       s"""WITH RECURSIVE g (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < $copies)
          |INSERT INTO asset (id, repository_id, owner_user_id, original_owner, checksum, media_type, media_subtype, mime_type,
-         |                   width, height, area_size, folder_id, filename, filename_sort, size_bytes, is_triaged, is_recycled,
+         |                   width, height, area_size, folder_id, filename, filename_sort, size_bytes, stored_bytes, is_triaged, is_recycled,
          |                   is_purged, is_pipeline_processed, original_created_at, created_at)
          |SELECT $id, repository_id, owner_user_id, original_owner, $checksum, media_type, media_subtype, mime_type,
-         |       width, height, area_size, folder_id, filename, filename_sort, size_bytes, is_triaged, is_recycled,
+         |       width, height, area_size, folder_id, filename, filename_sort, size_bytes, stored_bytes, is_triaged, is_recycled,
          |       is_purged, is_pipeline_processed, original_created_at, created_at
          |  FROM asset CROSS JOIN g
          | WHERE asset.id = ?""".stripMargin,
       template.persistedId
+    )
+    run(
+      """INSERT INTO asset_version (repository_id, asset_id, version, file_key, checksum, media_type, media_subtype, mime_type,
+        |                           size_bytes, width, height, source, created_by_account_id, created_at)
+        |SELECT repository_id, id, version, file_key, checksum, media_type, media_subtype, mime_type,
+        |       size_bytes, width, height, 'import', owner_user_id, created_at
+        |  FROM asset
+        | WHERE repository_id = ? AND id LIKE 'seeded-%'""".stripMargin,
+      repositoryId
     )
     () => run("DELETE FROM asset WHERE repository_id = ? AND id LIKE 'seeded-%'", repositoryId)
   }

@@ -48,6 +48,7 @@ import altitude.core.controller.StaticControllerTests
 import altitude.core.controller.TriageControllerTests
 import altitude.core.controller.UndoControllerTests
 import altitude.core.controller.UsersControllerTests
+import altitude.core.controller.VersionControllerTests
 import altitude.core.controller.WatchFolderControllerTests
 
 abstract class AllControllerTestSuites
@@ -93,6 +94,7 @@ abstract class AllControllerTestSuites
     new ExportControllerTests(),
     new PermissionControllerTests(),
     new UsersControllerTests(),
+    new VersionControllerTests(),
     new CustomFieldsControllerTests(),
     new WatchFolderControllerTests(),
     new ExternalFolderControllerTests(),

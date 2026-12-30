@@ -23,9 +23,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
         originalCreatedAt = dateTimeOriginal.map(raw => LocalDateTime.parse(raw.replace(':', '-').take(10) + "T" + raw.drop(11))),
         originalCreatedAtSource = dateTimeOriginal.map(_ => CaptureDateSource.ExifOriginal)
       )
-    val persisted = testApp.txManager.withTransaction {
-      testApp.DAO.asset.add(asset)
-    }
+    val persisted = testApp.service.intake.persistAndIndex(asset)
     testApp.service.asset.getById(persisted.persistedId)
   }
 
@@ -34,7 +32,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     /**
      * Setup:
      *
-     * An asset written straight through the DAO with an EXIF-style capture time of 2024:03:10 23:59:59.
+     * An asset stored without the pipeline, with an EXIF-style capture time of 2024:03:10 23:59:59.
      *
      * Assertions:
      *
@@ -101,7 +99,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
      * Setup:
      *
      * An asset with no capture time, and two more whose public metadata carry a display date, one well-formed ("2024:07:04
-     * 08:09:10") and one not a date at all; all three are written straight through the DAO.
+     * 08:09:10") and one not a date at all; all three are stored without the pipeline.
      *
      * Assertions:
      *
@@ -116,7 +114,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     missing.originalCreatedAtSource shouldBe None
     for (displayDate <- List("2024:07:04 08:09:10", "not a date")) {
       val untrusted = testContext.makeAsset().copy(publicMetadata = PublicMetadata(dateTimeOriginal = Some(displayDate)))
-      val inserted = testApp.txManager.withTransaction(testApp.DAO.asset.add(untrusted))
+      val inserted = testApp.service.intake.persistAndIndex(untrusted)
       val reread = testApp.service.asset.getById(inserted.persistedId)
       reread.originalCreatedAt shouldBe None
       reread.originalCreatedAtSource shouldBe None
@@ -128,7 +126,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     /**
      * Setup:
      *
-     * Two assets written through the DAO and marked complete: one at -33.857, 151.2152 and one with no coordinates.
+     * Two complete assets: one at -33.857, 151.2152 and one with no coordinates.
      *
      * Assertions:
      *
@@ -137,10 +135,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
      */
     val located = testContext.makeAsset().copy(latitude = Some(-33.857), longitude = Some(151.2152))
     val unlocated = testContext.makeAsset()
-    // Completed as an import completes them, since the locking read skips an unfinished import
-    val ids = testApp.txManager.withTransaction {
-      List(located, unlocated).map(asset => testApp.service.asset.markAsCompleted(testApp.DAO.asset.add(asset)).persistedId)
-    }
+    val ids = List(located, unlocated).map(testContext.insertAsset(_).persistedId)
     val reread = ids.map(testApp.service.asset.getById)
     reread.head.latitude shouldBe Some(-33.857)
     reread.head.longitude shouldBe Some(151.2152)

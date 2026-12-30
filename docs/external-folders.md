@@ -38,6 +38,8 @@ folders share: **Shared by every scanned directory** (`docs/watch-folders.md`).
 - Never write `folder.external_folder_id` after the insert: `requireManaged` relies on it.
 - Never overwrite an original's `checksum` or `volume` for a file that merely changed: the old content tells where the
   file went and which volume is the right one.
+- An External asset has no `asset_version` row. Its own row still says what to name its images by (`file_key`) and count
+  (`stored_bytes`), so whatever writes its checksum or size writes these too.
 - A recycled folder that holds the top folder's name moves aside. Restoring it instead would bring the Library's own
   assets into the External folder.
 

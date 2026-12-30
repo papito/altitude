@@ -15,9 +15,11 @@ object Asset:
 
   private val QUARTER_TURN = "(?i)rotate (90|270) CW".r.unanchored
 
-  private val CONTENT_KEY_LENGTH = 16
+  private val FILE_KEY_LENGTH = 16
 
-  def contentKeyOf(checksum: String): String = checksum.take(CONTENT_KEY_LENGTH)
+  def fileKeyOf(checksum: String): String = checksum.take(FILE_KEY_LENGTH)
+
+  def keySuffix(fileKey: String): String = if fileKey.isEmpty then "" else s"-c$fileKey"
 
   def isStill(mediaType: String, durationMs: Option[Long]): Boolean = mediaType == "image" && durationMs.isEmpty
 
@@ -65,17 +67,31 @@ case class Asset(
     sequenceId: Option[String] = None,
     stackPrimaryId: Option[String] = None,
     editRev: Int = 0,
+    version: Int = 1,
+    fileKey: String = "",
+    storedBytes: Long = 0,
     needsPreview: Boolean = false,
     createdAt: Option[LocalDateTime] = None)
-  extends BaseModel:
+  extends BaseModel
+  with OriginalFile:
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]
 
-  lazy val toBrowserJson: ujson.Obj = toJson -- (FieldConst.Asset.ORIGINAL_OWNER, FieldConst.Asset.OWNER_USER_ID)
+  lazy val toBrowserJson: ujson.Obj = toJson -- (
+    FieldConst.Asset.ORIGINAL_OWNER,
+    FieldConst.Asset.OWNER_USER_ID,
+    FieldConst.Asset.VERSION,
+    FieldConst.Asset.STORED_BYTES)
+
+  def assetId: String = persistedId
+
+  def fileNameOf(file: OriginalFile): String =
+    if file.assetType == assetType then fileName
+    else fileName.replaceFirst("(?s)(?<=.)\\.[^.]*\\z", "") + s".${file.assetType.fileExtension}"
 
   def isExternal: Boolean = externalFolderId.isDefined
 
-  def contentKey: Option[String] = Option.when(isExternal)(Asset.contentKeyOf(checksum))
+  def keyedByContent: Asset = copy(fileKey = Asset.fileKeyOf(checksum))
 
   def uprightSize: (Int, Int) = upright((width, height))
 

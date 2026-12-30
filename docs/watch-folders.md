@@ -20,7 +20,8 @@ simplified. Terms are in `CONTEXT.md`.
 
 ## Deletion
 
-- A row is no proof of a file: ask the store for the original before each delete, outside any transaction.
+- A row is no proof of a file: ask the store before each delete, outside any transaction, for the file of the version that
+  has the content, which need not be the latest. Right before the delete, ask whether that version is still there.
 - Commit what became of a file, then delete it, so a stop never leaves a file gone and unrecorded.
 - Make only a completed import, or a duplicate of a completed asset, `InLibrary`: that is what gets deleted. A duplicate
   of an External asset never is, as the Library does not store its content.

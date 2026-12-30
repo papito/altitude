@@ -144,7 +144,7 @@ class ExternalAssetService(
 
   private[core] def recordRefresh(dataAsset: AssetWithData, upright: Option[(Int, Int)], faces: Option[List[Face]]): Asset =
     val file = refreshOf(dataAsset)
-    val fresh = dataAsset.asset
+    val fresh = dataAsset.asset.copy(storedBytes = dataAsset.asset.sizeBytes)
     val assetId = fresh.persistedId
     txManager.withTransactionRetryingDeadlocks(s"The refresh of asset [$assetId]", IntakeService.COMPLETION_ATTEMPTS) {
       externalFolderService.requireOpenFor(file)
@@ -154,12 +154,12 @@ class ExternalAssetService(
         if isShifted then
           fresh.copy(originalCreatedAt = stored.originalCreatedAt, originalCreatedAtSource = stored.originalCreatedAtSource)
         else fresh)
-      statsService.transition(before = List(stored), after = List(stored.copy(sizeBytes = fresh.sizeBytes)))
+      statsService.transition(before = List(stored), after = List(refreshed))
       faces.foreach(faceRecognitionService.replaceFaces(refreshed, _))
       assetEditService.originalReplaced(assetId, upright)
       externalFolderService.setRefreshed(file, fresh)
       txManager.afterCommit(faceScanService.startFor(fresh))
-      if stored.contentKey != refreshed.contentKey then
-        txManager.afterCommit(assetService.deleteImages(assetId, AssetImage.uneditedAt(stored.contentKey)))
+      if stored.fileKey != refreshed.fileKey then
+        txManager.afterCommit(assetService.deleteImages(assetId, AssetImage.uneditedAt(stored.fileKey)))
       refreshed
     }
