@@ -1,10 +1,5 @@
 package altitude.core.service.scan
 
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
-
-import scala.util.control.NonFatal
-
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.IllegalOperationException
@@ -43,7 +38,6 @@ object ExternalHistory:
 class ExternalHistory(app: Altitude):
   import ExternalHistory.*
 
-  private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
   private val dao: ExternalHistoryDao = app.DAO.externalHistory
   private val Kind = ExternalHistoryKind
@@ -81,23 +75,7 @@ class ExternalHistory(app: Altitude):
     }
 
   def prune(): Unit =
-    try
-      val days = app.settings.server.externalFolderHistoryDays
-      if days == 0 then logger.debug("The External folder history is kept forever: nothing to prune")
-      else
-        val before = Util.utcNow.minusDays(days)
-        app.service.repository.forEachRepository {
-          repository =>
-            try
-              val pruned = txManager.withTransaction(dao.prune(before))
-              val repo = s"Repo: ${repository.name}"
-              if pruned > 0 then
-                val entries = Util.counted(pruned, "entry", "entries")
-                logger.info(s"Pruned $entries of the External folder history older than $days days. $repo")
-              else logger.debug(s"No entry of the External folder history older than $days days to prune. $repo")
-            catch case NonFatal(e) => logger.error(s"Pruning the External folder history failed. Repo: ${repository.name}", e)
-        }
-    catch case NonFatal(e) => logger.error("Pruning the External folder history of every repository failed", e)
+    app.service.repository.pruneHistoryOrLog("External folder history", app.settings.server.externalFolderHistoryDays)(dao.prune)
 
   def entries(
       filter: ExternalHistoryFilter,

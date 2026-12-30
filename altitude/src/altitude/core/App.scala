@@ -137,6 +137,7 @@ object App extends ServerApp:
     instance.service.imports.startup()
     instance.service.purge.pruneDanglingAssets()
     instance.service.externalFolder.pruneHistory()
+    instance.service.libraryHistory.prune()
     instance.service.folder.deleteSpentFolders()
     instance.service.purge.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()

@@ -32,5 +32,6 @@ class PostgresDaos(config: Config) extends dao.Daos:
   val externalFolder: dao.ExternalFolderDao = new dao.jdbc.ExternalFolderDao(config) with PostgresOverrides
   val externalFile: dao.ExternalFileDao = new dao.jdbc.ExternalFileDao(config) with PostgresOverrides
   val externalHistory: dao.ExternalHistoryDao = new dao.jdbc.ExternalHistoryDao(config) with PostgresOverrides
+  val libraryHistory: dao.LibraryHistoryDao = new dao.jdbc.LibraryHistoryDao(config) with PostgresOverrides
   val setting: dao.SettingDao = new dao.jdbc.SettingDao(config) with PostgresOverrides
   val settingOverride: dao.SettingOverrideDao = new dao.jdbc.SettingOverrideDao(config) with PostgresOverrides

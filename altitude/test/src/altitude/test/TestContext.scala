@@ -192,6 +192,7 @@ object TestContext {
     "recoverable_cover",
     "external_history",
     "external_history_file",
+    "library_history",
     "asset_edit",
     "setting_override",
     "custom_field",

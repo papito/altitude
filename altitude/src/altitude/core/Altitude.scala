@@ -55,6 +55,7 @@ import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.service.IntakeService
 import altitude.core.service.LibraryCache
+import altitude.core.service.LibraryHistoryService
 import altitude.core.service.LibraryRemovalService
 import altitude.core.service.LibrarySearchService
 import altitude.core.service.LibraryService
@@ -235,6 +236,7 @@ class Altitude(
     val shortcuts: ShortcutService = ShortcutService(app)
     val repository: RepositoryService = RepositoryService(app)
     val audit: AuditService = AuditService(app)
+    val libraryHistory: LibraryHistoryService = LibraryHistoryService(txManager, settings, DAO.libraryHistory, repository)
     val metadataExtractor: MetadataExtractionService = MetadataExtractionService()
     val staging: StagingService = StagingService(app)
     val search: SearchService = SearchService(app)
@@ -387,6 +389,7 @@ class Altitude(
   def runDailyTasks(): Unit =
     service.imports.pruneOrLog()
     service.externalFolder.pruneHistory()
+    service.libraryHistory.prune()
     service.folder.deleteSpentFolders()
     service.externalFolder.endRecoveryWindows()
     service.purge.requeuePurgePending()

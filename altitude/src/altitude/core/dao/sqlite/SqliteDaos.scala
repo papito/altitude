@@ -32,5 +32,6 @@ class SqliteDaos(config: Config) extends dao.Daos:
   val externalFolder: dao.ExternalFolderDao = new dao.jdbc.ExternalFolderDao(config) with SqliteOverrides
   val externalFile: dao.ExternalFileDao = new dao.jdbc.ExternalFileDao(config) with SqliteOverrides
   val externalHistory: dao.ExternalHistoryDao = new dao.jdbc.ExternalHistoryDao(config) with SqliteOverrides
+  val libraryHistory: dao.LibraryHistoryDao = new dao.jdbc.LibraryHistoryDao(config) with SqliteOverrides
   val setting: dao.SettingDao = new dao.jdbc.SettingDao(config) with SqliteOverrides
   val settingOverride: dao.SettingOverrideDao = new dao.jdbc.SettingOverrideDao(config) with SqliteOverrides

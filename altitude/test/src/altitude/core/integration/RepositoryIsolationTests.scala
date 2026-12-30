@@ -59,9 +59,9 @@ import altitude.core.util.Util
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, a stat of its own, an override
-   * of a Setting, and a Custom field with a Preset ([[customField]]) and values on the asset ([[customFieldValues]]). The context
-   * is the first repository again when it returns.
+   * an entry of its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), an
+   * imported image with a saved Edit, a stat of its own, an override of a Setting, and a Custom field with a Preset
+   * ([[customField]]) and values on the asset ([[customFieldValues]]). The context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -83,6 +83,7 @@ import altitude.core.util.Util
     val (externalFolder, externalFile) = unscannedExternalFolder("their archive")
     recoverableAsset(second, externalFolder, album, location, person, face)
     val entry = historyEntry(externalFolder)
+    val libraryEntry = libraryHistoryEntry()
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
     testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(isolationSetting -> "0.5")))
     // Imported, as an Edit reads the original's orientation
@@ -159,6 +160,11 @@ import altitude.core.util.Util
         testApp.DAO.externalHistory,
         FieldConst.ID -> entry.persistedId,
         FieldConst.ExternalHistory.NAME -> "changed"),
+      ScopedRow(
+        "library_history",
+        testApp.DAO.libraryHistory,
+        FieldConst.ID -> libraryEntry.persistedId,
+        FieldConst.LibraryHistory.ACTION -> "changed"),
       ScopedRow("stats", testApp.DAO.stats, FieldConst.Stat.DIMENSION -> isolationDimension, FieldConst.Stat.DIM_VAL -> 7L),
       ScopedRow(
         "asset_edit",
@@ -297,6 +303,10 @@ import altitude.core.util.Util
         Seq(ExternalHistoryFile(entryId = entry.persistedId, relPath = "gone.jpg", assetId = Some(BaseDao.genId))))
       entry
     }
+
+  /** An entry of the Library history of the context repository */
+  private def libraryHistoryEntry(): LibraryHistoryEntry =
+    testApp.txManager.withTransaction(testApp.DAO.libraryHistory.add(LibraryHistoryEntry(action = HistoryAction.AssetsMoved)))
 
   /** A keyword field of the context repository with a Preset, both named `name` */
   private def customField(name: String): CustomField = {
@@ -1082,8 +1092,9 @@ import altitude.core.util.Util
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch folder and
    * an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]), an entry of
-   * its history with a file ([[historyEntry]]), a saved Edit of the asset, an override of a Setting, and a Custom field with a
-   * Preset ([[customField]]) and values on the asset ([[customFieldValues]]). Its IDs by table.
+   * its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a saved Edit of the
+   * asset, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on the asset
+   * ([[customFieldValues]]). Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -1102,6 +1113,7 @@ import altitude.core.util.Util
     val (externalFolder, externalFile) = unscannedExternalFolder("my archive")
     recoverableAsset(repos.first, externalFolder, album, location, person, face)
     val entry = historyEntry(externalFolder)
+    val libraryEntry = libraryHistoryEntry()
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
     testApp.service.editRender.render(asset.persistedId)
@@ -1123,6 +1135,7 @@ import altitude.core.util.Util
       "external_folder" -> externalFolder.persistedId,
       "external_file" -> externalFile.persistedId,
       "external_history" -> entry.persistedId,
+      "library_history" -> libraryEntry.persistedId,
       "custom_field" -> field.persistedId
     )
   }
@@ -1146,8 +1159,8 @@ import altitude.core.util.Util
      * where its file was by its asset and its External folder, a membership's asset, album and Location, and a moved cover's
      * Person, the Face it was on and the Face given in its place, a Preset's Custom field, and the asset, the Custom field and
      * the Preset of an asset's value. A `person_distinct` pair across repositories is refused on insert, as is a file of the
-     * External folder history, whose rows are written once, into the second repository's entry. Every row of both repositories is
-     * as it was.
+     * External folder history into the second repository's entry, and an entry of the Library history that takes back the second
+     * repository's, as the rows of both are written once. Every row of both repositories is as it was.
      *
      * Edge cases:
      *
@@ -1244,6 +1257,13 @@ import altitude.core.util.Util
       idOf(repos, "external_history"),
       "mine.jpg"
     )
+    foreignKey(
+      """INSERT INTO library_history (id, repository_id, action, names, detail, undoes_id)
+           VALUES (?, ?, 'asset_moved', '', '{}', ?)""",
+      BaseDao.genId,
+      first,
+      idOf(repos, "library_history")
+    )
 
     testContext.rowsOf(repos.first) shouldEqual firstBefore
     testContext.rowsOf(repos.second) shouldEqual secondBefore
@@ -1263,8 +1283,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The tables of the External folder history refuse every update, so a row of each with no repository is refused as it is
-     * written instead.
+     * The tables of the External folder history and of the Library history refuse every update, so a row of each with no
+     * repository is refused as it is written instead.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -1279,6 +1299,10 @@ import altitude.core.util.Util
       "external_history_file" -> (
         "INSERT INTO external_history_file (id, repository_id, entry_id, rel_path) VALUES (?, NULL, ?, ?)",
         List(BaseDao.genId, mine("external_history"), "mine.jpg")
+      ),
+      "library_history" -> (
+        "INSERT INTO library_history (id, repository_id, action, names, detail) VALUES (?, NULL, 'asset_moved', '', '{}')",
+        List(BaseDao.genId)
       )
     )
 

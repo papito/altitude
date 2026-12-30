@@ -38,5 +38,6 @@ trait Daos:
   val externalFolder: ExternalFolderDao
   val externalFile: ExternalFileDao
   val externalHistory: ExternalHistoryDao
+  val libraryHistory: LibraryHistoryDao
   val setting: SettingDao
   val settingOverride: SettingOverrideDao

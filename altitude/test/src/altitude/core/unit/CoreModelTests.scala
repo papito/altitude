@@ -19,6 +19,8 @@ import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
 import altitude.core.models.Folder
 import altitude.core.models.Histogram
+import altitude.core.models.HistoryValue
+import altitude.core.models.HistoryValues
 import altitude.core.models.HoldReason
 import altitude.core.models.ImageQuality
 import altitude.core.models.Import
@@ -68,6 +70,30 @@ import altitude.core.service.scan.ExternalReturns
         stored.copy(extractedMetadata = metadata).uprightSize
     }
     sizes should be(List.fill(4)((640, 480)) ++ List.fill(4)((480, 640)))
+  }
+
+  test("A Library history entry keeps 20 values, counts the rest, and shortens long texts to 500 characters") {
+
+    /**
+     * Setup:
+     *
+     * Folders of 1 to 25 assets, and texts of 500 and 501 characters.
+     *
+     * Assertions:
+     *
+     * The 20 folders with the most assets are kept, and the other 5 counted. The text of 500 characters is kept whole. The one of
+     * 501 keeps 500, followed by an ellipsis.
+     *
+     * Edge cases:
+     *
+     * Each character of the texts takes two UTF-16 units, and none is cut in half.
+     */
+    val counted = HistoryValues.counted((1 to 25).map(n => Some(s"Folder $n") -> n).toMap)
+    counted.values should be((25 to 6 by -1).map(n => HistoryValue(Some(s"Folder $n"), Some(n))).toList)
+    counted.omitted should be(5)
+
+    val clef = "\uD834\uDD1E"
+    HistoryValues.of(clef * 500, clef * 501).values.flatMap(_.text) should be(List(clef * 500, clef * 500 + "…"))
   }
 
   test("JSON preserves Image quality, perceptual hash, and Sequence and omits them when unset") {

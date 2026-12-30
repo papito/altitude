@@ -365,6 +365,15 @@ object FieldConst:
     val REASON = "reason"
     val PARAMS = "params"
 
+  object LibraryHistory:
+    val ACTION = "action"
+    val ACTOR_ID = "actor_id"
+    val ACTOR = "actor"
+    val ASSETS = "assets"
+    val NAMES = "names"
+    val DETAIL = "detail"
+    val UNDOES_ID = "undoes_id"
+
   object Location:
     val CATEGORY_ID = "category_id"
     val KIND = "kind"

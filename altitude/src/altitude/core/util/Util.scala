@@ -147,4 +147,8 @@ object Util:
 
   def printable(failure: Throwable): String = printable(failure.toString, Const.ScannedDirectory.MAX_PATH_BYTES)
 
+  def shortened(text: String, maxCharacters: Int): String =
+    if text.codePointCount(0, text.length) <= maxCharacters then text
+    else text.substring(0, text.offsetByCodePoints(0, maxCharacters)) + "…"
+
   def randomStr(size: Int = 10): String = scala.util.Random.alphanumeric.take(size).mkString

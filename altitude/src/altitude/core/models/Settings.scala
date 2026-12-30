@@ -171,6 +171,8 @@ final class ServerSettings(values: Map[String, String]) extends ScopedSettings(S
 
   val externalFolderHistoryDays: Int = number(EXTERNAL_FOLDER_HISTORY_DAYS).toInt
 
+  val libraryHistoryDays: Int = number(LIBRARY_HISTORY_DAYS).toInt
+
 final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(SettingScope.Library, values):
   import Settings.*
 
@@ -257,6 +259,7 @@ object Settings:
   val EXTERNAL_FOLDER_REMOVAL_LIMIT = "external_folder.removal_limit"
   val EXTERNAL_FOLDER_RECOVERY_DAYS = "external_folder.recovery_days"
   val EXTERNAL_FOLDER_HISTORY_DAYS = "external_folder.history_days"
+  val LIBRARY_HISTORY_DAYS = "library.history_days"
 
   import Relation.*
   import SettingGroup.*
@@ -603,6 +606,14 @@ object Settings:
       Operations,
       "External folder history (days)",
       "Days to keep External folder history entries. Must be at least the recovery window, or 0 to keep them forever.",
+      Integer(0, MAX_HISTORY_DAYS),
+      scope = Server
+    ),
+    SettingDef(
+      LIBRARY_HISTORY_DAYS,
+      Operations,
+      "Library history (days)",
+      "Days to keep Library history entries. Use 0 to keep them forever.",
       Integer(0, MAX_HISTORY_DAYS),
       scope = Server
     )

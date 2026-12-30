@@ -34,6 +34,7 @@ object RequestContext:
   val grants: RequestVariable[Map[String, Permissions]] = new RequestVariable(Map.empty)
   val sessionExpiresAt: RequestVariable[Option[Instant]] = new RequestVariable(None)
   val shortcutKeys: RequestVariable[Option[ShortcutKeys]] = new RequestVariable(None)
+  val libraryHistoryEntryId: RequestVariable[Option[String]] = new RequestVariable(None)
   val readQueryCount: RequestVariable[Int] = new RequestVariable(0)
   val isForSqlDebug: RequestVariable[Boolean] = new RequestVariable(false)
 
@@ -69,6 +70,7 @@ object RequestContext:
     permissions.value = Permissions.none
     grants.value = Map.empty
     sessionExpiresAt.value = None
+    libraryHistoryEntryId.value = None
     readQueryCount.value = 0
     shortcutKeys.value = None
     isForSqlDebug.value = false

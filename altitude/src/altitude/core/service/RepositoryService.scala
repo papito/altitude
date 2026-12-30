@@ -1,6 +1,7 @@
 package altitude.core.service
 
 import java.sql.SQLException
+import java.time.OffsetDateTime
 
 import scala.util.control.NonFatal
 
@@ -310,6 +311,19 @@ class RepositoryService(val app: Altitude, writeLimit: java.time.Duration = Repo
           catch case NonFatal(e) => logger.error(s"$what failed. Repo: ${repository.name}", e)
       }
     catch case NonFatal(e) => logger.error(s"$what failed for every repository", e)
+
+  private[service] def pruneHistoryOrLog(history: String, days: Int)(prune: OffsetDateTime => Int): Unit =
+    if days == 0 then logger.debug(s"The $history is kept forever: nothing to prune")
+    else
+      val before = Util.utcNow.minusDays(days)
+      forEachRepositoryOrLog(s"Pruning the $history") {
+        repository =>
+          val pruned = txManager.withTransaction(prune(before))
+          val repo = s"Repo: ${repository.name}"
+          if pruned > 0 then
+            logger.info(s"Pruned ${Util.counted(pruned, "entry", "entries")} of the $history older than $days days. $repo")
+          else logger.debug(s"No entry of the $history older than $days days to prune. $repo")
+      }
 
   def forEachRepository(operation: Repository => Unit): Unit =
     getAll.foreach(repository => RequestContext.repository.withValue(Some(repository))(operation(repository)))
