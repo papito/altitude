@@ -19,7 +19,10 @@ object AssetType:
     "x-ms-asf" -> "asf",
     "mpeg" -> "mpg",
     "3gpp" -> "3gp",
-    "3gpp2" -> "3g2"
+    "3gpp2" -> "3g2",
+    "vnd.zbrush.pcx" -> "pcx",
+    "x-sgi-movie" -> "mv",
+    "x-dirac" -> "ogv"
   )
 
 case class AssetType(mediaType: String, mediaSubtype: String, mime: String) extends BaseModel with NoId with NoDates:

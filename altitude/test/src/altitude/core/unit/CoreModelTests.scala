@@ -422,7 +422,7 @@ import altitude.core.service.scan.ExternalReturns
     /**
      * Setup:
      *
-     * The media types of common images and videos, and of every Raw format.
+     * The media types of images and videos that can be imported, and of every Raw format.
      *
      * Assertions:
      *
@@ -435,7 +435,11 @@ import altitude.core.service.scan.ExternalReturns
     val extensions = List(
       "image/jpeg" -> "jpg",
       "image/png" -> "png",
-      "image/heic" -> "heic",
+      "image/gif" -> "gif",
+      "image/bmp" -> "bmp",
+      "image/tiff" -> "tiff",
+      "image/webp" -> "webp",
+      "image/vnd.zbrush.pcx" -> "pcx",
       "video/mp4" -> "mp4",
       "video/quicktime" -> "mov",
       "video/x-msvideo" -> "avi",
@@ -446,6 +450,10 @@ import altitude.core.service.scan.ExternalReturns
       "video/3gpp" -> "3gp",
       "video/3gpp2" -> "3g2",
       "video/x-m4v" -> "m4v",
+      "video/x-flv" -> "flv",
+      "video/mj2" -> "mj2",
+      "video/x-sgi-movie" -> "mv",
+      "video/x-dirac" -> "ogv",
       "image/x-new.kind+v2" -> "newkindv2"
     )
     for ((mime, extension) <- extensions) {

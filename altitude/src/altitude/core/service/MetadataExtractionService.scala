@@ -10,6 +10,7 @@ import java.io.FileInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.IOException
+import java.nio.charset.StandardCharsets.ISO_8859_1
 import java.nio.file.Files
 import java.nio.file.Path
 import org.apache.tika.detect.DefaultDetector
@@ -31,6 +32,9 @@ import altitude.core.util.RawFile.Detected
 import altitude.core.util.RawSize
 
 object MetadataExtractionService:
+  private val QUICKTIME = TikaMediaType.video("quicktime")
+  private val MP4 = TikaMediaType.video("mp4")
+
   private class Reading(file: InputStream, val size: Long) extends FilterInputStream(file):
     var failure: Option[IOException] = None
 
@@ -47,7 +51,7 @@ object MetadataExtractionService:
     override def available(): Int = noting(super.available())
 
 class MetadataExtractionService:
-  import MetadataExtractionService.Reading
+  import MetadataExtractionService.*
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
@@ -117,9 +121,18 @@ class MetadataExtractionService:
       case Detected.Covered(format) => format.assetType
       case Detected.NotCovered => assetTypeOf(TikaMediaType.OCTET_STREAM)
       case Detected.NotRaw =>
-        Using.resource(TikaInputStream.get(path))(file => assetTypeOf(DefaultDetector().detect(file, TikaMetadata())))
+        Using.resource(TikaInputStream.get(path))(file => assetTypeOf(detectWithTika(file)))
     logger.trace(s"Detected $path as ${assetType.mime}")
     assetType
+
+  private def detectWithTika(file: TikaInputStream): TikaMediaType =
+    val detected = DefaultDetector().detect(file, TikaMetadata())
+    // Tika knows an MP4 only by the brands mp41 and mp42, and takes isom, avc1 and others for QuickTime
+    if detected == QUICKTIME && isMp4(file.readNBytes(12)) then MP4 else detected
+
+  private def isMp4(header: Array[Byte]): Boolean =
+    val (box, brand) = String(header, ISO_8859_1).drop(4).splitAt(4)
+    box == "ftyp" && brand.length == 4 && brand != "qt  "
 
   private def assetTypeOf(mediaType: TikaMediaType): AssetType =
     AssetType(mediaType = mediaType.getType, mediaSubtype = mediaType.getSubtype, mime = mediaType.getBaseType.toString)

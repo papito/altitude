@@ -84,8 +84,7 @@ object TestContext {
     "image/jpeg" -> ".jpg",
     "image/png" -> ".png",
     "image/x-raw-nikon" -> ".nef",
-    "video/mp4" -> ".mp4",
-    "video/quicktime" -> ".mov"
+    "video/mp4" -> ".mp4"
   )
 
   /** A Date Taken, for an asset that has one: `makeAsset` gives an asset none */
