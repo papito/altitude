@@ -1,11 +1,7 @@
 import {
-    aspectRatio,
     clamp,
-    fitMaxCentered,
     frameSize,
-    isPortrait,
     outline,
-    rectWithRatioAround,
     shrinkToValid,
     validRect,
     WHOLE_FRAME,
@@ -65,11 +61,11 @@ export function cropRect(recipe) {
 
 export function refit(recipe, upright) {
     const edit = normalize(recipe)
-    const { width, height } = frameOf(edit, upright)
     const quad = outlineIfKept(edit, upright)
-    const rect = edit.cropFitted
-        ? fitMaxCentered(aspectRatio(edit, width, height), width, height, quad)
-        : shrinkToValid(cropRect(edit), quad)
+    const rect = shrinkToValid(
+        edit.cropFitted ? WHOLE_FRAME : cropRect(edit),
+        quad,
+    )
     return normalize({ ...edit, crop: storedCrop(rect, quad) })
 }
 
@@ -85,50 +81,6 @@ export function sliderDrag(start, key, upright) {
 
 export function withCurve(recipe, points) {
     return normalize({ ...normalize(recipe), curve: points })
-}
-
-export function withAspect(recipe, aspect, upright) {
-    const edit = normalize({ ...normalize(recipe), aspect })
-    return reshapedToAspect(edit, upright)
-}
-
-function reshapedToAspect(edit, upright) {
-    if (edit.cropFitted) {
-        return refit(edit, upright)
-    }
-    const { width, height } = frameOf(edit, upright)
-    const ratio = aspectRatio(edit, width, height)
-    if (ratio === null) {
-        return edit
-    }
-    const quad = outlineIfKept(edit, upright)
-    const rect = rectWithRatioAround(cropRect(edit), ratio, width, height, quad)
-    return normalize({ ...edit, crop: storedCrop(rect, quad) })
-}
-
-export function swappedOrientation(recipe, upright) {
-    const base = normalize(recipe)
-    const { width, height } = frameOf(base, upright)
-    const edit = normalize({
-        ...base,
-        portrait: !isPortrait(base, width, height),
-    })
-    if (edit.aspect !== "free" || edit.cropFitted) {
-        return reshapedToAspect(edit, upright)
-    }
-
-    const crop = cropRect(edit)
-    const widthPx = crop.h * height
-    const heightPx = crop.w * width
-    const quad = outlineIfKept(edit, upright)
-    const rect = rectWithRatioAround(
-        { ...crop, w: widthPx / width, h: heightPx / height },
-        widthPx / heightPx,
-        width,
-        height,
-        quad,
-    )
-    return normalize({ ...edit, crop: storedCrop(rect, quad) })
 }
 
 export function rotated(recipe, direction, upright) {
@@ -147,7 +99,6 @@ export function rotated(recipe, direction, upright) {
             ...edit,
             rotate: (edit.rotate + step) % 360,
             crop,
-            portrait: edit.portrait === null ? null : !edit.portrait,
         },
         upright,
     )
@@ -280,15 +231,4 @@ export function isOffCurveBox(x, y) {
         y < -CURVE_REMOVE_MARGIN ||
         y > 1 + CURVE_REMOVE_MARGIN
     )
-}
-
-export function aspectLabel(aspect, portrait) {
-    if (aspect === "original") {
-        return "Original"
-    }
-    if (aspect === "free") {
-        return "Free"
-    }
-    const [long, short] = aspect.split(":")
-    return portrait ? `${short}:${long}` : `${long}:${short}`
 }

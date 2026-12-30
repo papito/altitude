@@ -48,7 +48,7 @@ import altitude.core.service.filestore.StorageState
   private val brighter = EditRecipe.Identity.copy(exposure = 0.4)
   private val warmer = brighter.copy(temperature = 15)
   private val contrasty = warmer.copy(contrast = 20)
-  private val halfCrop = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), aspect = "free", cropFitted = false)
+  private val halfCrop = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), cropFitted = false)
 
   private def eventually[T](f: => T): T =
     Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(100, Millis)))(f)
@@ -479,8 +479,7 @@ import altitude.core.service.filestore.StorageState
      *
      * Assertions:
      *
-     * The upright size is 900 × 1400, and the edited size and the Display image are 450 × 1400. Auto-straighten reads the photo
-     * too, and finds no lines in it.
+     * The upright size is 900 × 1400, and the edited size and the Display image are 450 × 1400.
      */
     val content = TestRawFiles.portrait(TestRawFiles.jpeg(160, 120), TestRawFiles.jpeg(1400, 900))
     withDebounce {
@@ -492,7 +491,6 @@ import altitude.core.service.filestore.StorageState
       renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
       val display = decoded(assetId, Const.DataStore.DISPLAY)
       (display.width, display.height) shouldBe (450, 1400)
-      edits.autoStraighten(assetId, EditRecipe.Identity) shouldBe None
     }
   }
 

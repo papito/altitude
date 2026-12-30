@@ -3,6 +3,7 @@ import { addFolderDialog } from "./add-folder-dialog.js"
 import { contextMenu } from "./context-menu.js"
 import { curation } from "./curation.js"
 import { dateRange } from "./date-range.js"
+import { editBar } from "./edit-bar.js"
 import { editPanel } from "./edit-panel.js"
 import { externalFolderForm } from "./external-folder-form.js"
 import { externalHistory } from "./external-history.js"
@@ -33,6 +34,8 @@ Alpine.data("curation", curation)
 Alpine.data("faceCombobox", faceCombobox)
 
 Alpine.data("editPanel", editPanel)
+
+Alpine.data("editBar", editBar)
 
 Alpine.data("sortOutOfTriage", sortOutOfTriage)
 

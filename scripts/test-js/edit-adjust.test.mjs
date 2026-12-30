@@ -101,45 +101,6 @@ test("With crop constraints off, Straighten preserves a manual crop and keeps a 
     assert.ok(validRect(back.crop, quadOf(back)))
 })
 
-test("Locking an aspect ratio refits a fitted crop and resizes a manual crop around its center", () => {
-    const square = adjust.withAspect(defaults(), "1:1", UPRIGHT)
-    const size = editedSize(UPRIGHT.width, UPRIGHT.height, square)
-    assert.equal(size.width, size.height)
-    assert.equal(size.height, 3000)
-
-    const set = adjust.withCrop(
-        defaults(),
-        { x: 0.2, y: 0.2, w: 0.4, h: 0.4 },
-        UPRIGHT,
-    )
-    const wide = adjust.withAspect(set, "16:9", UPRIGHT)
-    const wideSize = editedSize(UPRIGHT.width, UPRIGHT.height, wide)
-    assert.ok(Math.abs(wideSize.width / wideSize.height - 16 / 9) < 0.01)
-    assert.ok(Math.abs(wide.crop.x + wide.crop.w / 2 - 0.4) < 0.001)
-    assert.ok(Math.abs(wide.crop.y + wide.crop.h / 2 - 0.4) < 0.001)
-})
-
-test("Swapping orientation makes a locked ratio portrait and swaps a free crop's sides", () => {
-    const landscape = adjust.withAspect(defaults(), "3:2", UPRIGHT)
-    const portrait = adjust.swappedOrientation(landscape, UPRIGHT)
-    assert.equal(portrait.portrait, true)
-    const size = editedSize(UPRIGHT.width, UPRIGHT.height, portrait)
-    assert.ok(Math.abs(size.width / size.height - 2 / 3) < 0.01)
-
-    const free = adjust.withCrop(
-        adjust.withAspect(defaults(), "free", UPRIGHT),
-        { x: 0.25, y: 0.25, w: 0.5, h: 0.25 },
-        UPRIGHT,
-    )
-    const swapped = adjust.swappedOrientation(free, UPRIGHT)
-    const before = editedSize(UPRIGHT.width, UPRIGHT.height, free)
-    const after = editedSize(UPRIGHT.width, UPRIGHT.height, swapped)
-    assert.ok(
-        Math.abs(after.width / after.height - before.height / before.width) <
-            0.01,
-    )
-})
-
 test("A quarter turn rotates the crop with the image, and four turns restore it", () => {
     let edit = adjust.withCrop(
         {
@@ -316,9 +277,4 @@ test("Only inner curve points can be removed, including by dragging them far out
     assert.equal(adjust.isRemovableCurvePoint(curve, 2), false)
     assert.equal(adjust.isOffCurveBox(0.5, 1.2), true)
     assert.equal(adjust.isOffCurveBox(0.5, 1.05), false)
-})
-
-test("An aspect ratio chip shows the ratio in the selected orientation", () => {
-    assert.equal(adjust.aspectLabel("3:2", false), "3:2")
-    assert.equal(adjust.aspectLabel("3:2", true), "2:3")
 })

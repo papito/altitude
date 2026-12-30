@@ -12,16 +12,15 @@ import {
     resetSection,
     rotated,
     sliderDrag,
-    swappedOrientation,
-    withAspect,
     withKeepInside,
     withSlider,
 } from "./adjust.js"
 import { registerEditKeys } from "../common/edit-keys.js"
 import { Shortcut, shortcutText } from "../common/shortcuts.js"
-import { createCropTool, isCropToolOpen } from "./crop-tool.js"
+import { createCropTool } from "./crop-tool.js"
 import { createEditSession, isNewerEditState } from "./edit-session.js"
 import { askToLeave, LeaveChoice } from "../search-results/leave-dialog.js"
+import { editedSize } from "./geometry.js"
 import { isIdentity, normalize, sameRecipe } from "./recipe.js"
 import { refreshAfterRender, swapGridPreviews } from "./render-status.js"
 import { isRendererSupported } from "./renderer.js"
@@ -57,10 +56,7 @@ const UNRENDERABLE_MESSAGE =
     "Could not render the Edit of this photo, so it shows its original"
 const HELD_MESSAGE = "Save your changes to this photo?"
 const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
-const BAR_ID = "editBar"
 const SAVE_SETTLE_MS = 1000
-const NOTHING_TO_LEVEL_MESSAGE = "Auto-straighten found no usable lines."
-const AUTO_FAILED_MESSAGE = "Could not level the image"
 
 const KEY_COMMIT_DELAY_MS = 400
 const CLICK_COMMIT_DELAY_MS = 300
@@ -69,7 +65,7 @@ const UNDECODABLE_REFUSAL = "The browser could not decode this image"
 
 let controller = null
 
-export function connectEditPanelView(view) {
+export function connectEditView(view) {
     return controller?.connect(view) ?? null
 }
 
@@ -102,6 +98,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let commitTimer = 0
     let commitWaiting = false
     let previewing = false
+    let tool = null
     let splitOn = false
     let splitAt = SPLIT_START
     let clippingBlink = false
@@ -110,14 +107,15 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let clippingTimer = 0
     let clippingToken = 0
     let drawScheduled = false
-    let autoBusy = false
     const latestEdit = new Map()
     const renderTokens = new Map()
     let renderFollows = 0
-    let view = null
+    const views = new Set()
     let leaving = null
 
     const cropTool = createCropTool({
+        tool: () => tool,
+        closeTool: closeStageTool,
         recipe: () => working,
         upright: () => upright,
         preview,
@@ -160,12 +158,11 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     function start() {
         controller = { connect }
         registerEditKeys({
-            isCropToolOpen,
+            isCropToolOpen: () => tool === "crop",
             hasHeldEdit: () => drawsAsset(subject?.assetId) && held(),
             escapeEdit,
         })
         dock.start()
-        cropTool.start()
         detailPanel.onLayoutChange(() => {
             if (panelEl()) {
                 dock.layOut()
@@ -173,17 +170,11 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         })
 
         document.addEventListener("click", (event) => {
-            if (!(event.target instanceof Element)) {
-                return
-            }
-            if (event.target.closest(`[${Const.attributes.editPanelToggle}]`)) {
-                toggle()
-            } else if (event.target.closest(`[${Const.attributes.editDone}]`)) {
-                done()
-            } else if (
-                event.target.closest(`[${Const.attributes.editCancel}]`)
+            if (
+                event.target instanceof Element &&
+                event.target.closest(`[${Const.attributes.editPanelToggle}]`)
             ) {
-                cancel()
+                toggle()
             }
         })
 
@@ -210,6 +201,9 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     function attach(fragmentEl) {
         cropTool.attach(fragmentEl)
+        if (isToolOnStage()) {
+            tool = null
+        }
         splitOn = false
         clippingBlink = false
         if (!panelEl()) {
@@ -296,7 +290,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     function leaveAsset() {
         done()
-        cropTool.close()
+        closeStageTool()
         session?.clearUndo()
         splitOn = false
         syncSplit()
@@ -593,14 +587,37 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     function liveOptions() {
         return {
-            wholeFrame: cropTool.isOpen(),
-            split: splitOn && !toolOpen() ? splitAt : null,
+            wholeFrame: tool === "crop",
+            split: splitOn && !isToolOnStage() ? splitAt : null,
             changing: previewing,
         }
     }
 
-    function toolOpen() {
-        return cropTool.isOpen() || cropTool.levelOn()
+    function isToolOnStage() {
+        return tool === "crop" || tool === "level"
+    }
+
+    function setTool(next) {
+        tool = next
+        if (isToolOnStage()) {
+            closeSplit()
+        }
+        cropTool.toolChanged()
+    }
+
+    function closeStageTool() {
+        if (isToolOnStage()) {
+            setTool(null)
+        }
+    }
+
+    function toggleTool(name) {
+        if (!drawsAsset(subject?.assetId) || !upright || !changeable()) {
+            return
+        }
+        setTool(tool === name ? null : name)
+        present()
+        push()
     }
 
     function held() {
@@ -661,7 +678,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             !canvas ||
             canvas.hidden ||
             splitOn ||
-            cropTool.isOpen() ||
+            tool === "crop" ||
             !drawsAsset(subject?.assetId)
         ) {
             return
@@ -779,8 +796,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     const changes = {
         slider: (key, value) => withSlider(working, key, value, upright),
-        aspect: (aspect) => withAspect(working, aspect, upright),
-        swap: () => swappedOrientation(working, upright),
         rotate: (direction) => rotated(working, direction, upright),
         flip: (axis) => flipped(working, axis, upright),
         keepInside: (on) => withKeepInside(working, on, upright),
@@ -802,6 +817,13 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
+    function turn(kind, way) {
+        if (tool === "straighten") {
+            setTool(null)
+        }
+        change(kind, way)
+    }
+
     function undo() {
         if (session) {
             flushCommit()
@@ -816,26 +838,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    function revert() {
-        if (working) {
-            commit(normalize(null))
-        }
-    }
-
-    function toggleCropTool() {
-        if (!drawsAsset(subject?.assetId) || !upright) {
-            return
-        }
-        if (cropTool.isOpen()) {
-            cropTool.close()
-        } else if (changeable()) {
-            closeSplit()
-            cropTool.open()
-        }
-        present()
-        push()
-    }
-
     function closeSplit() {
         splitOn = false
         syncSplit()
@@ -847,11 +849,11 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             return
         }
         flushCommit()
-        const toolWasOpen = toolOpen()
-        cropTool.close()
+        const toolWasOnStage = isToolOnStage()
+        closeStageTool()
         previewing = false
         session.done()
-        if (toolWasOpen) {
+        if (toolWasOnStage) {
             present()
         }
         push()
@@ -859,7 +861,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     function cancel() {
         cancelWaitingCommit()
-        cropTool.close()
+        closeStageTool()
         previewing = false
         session?.cancel()
         const shown = session?.snapshot().recipe
@@ -875,9 +877,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         if (!drawsAsset(subject?.assetId)) {
             return false
         }
-        if (cropTool.levelOn()) {
-            cropTool.setLevel(false)
-            push()
+        if (tool === "level") {
+            toggleTool("level")
             return true
         }
         if (held()) {
@@ -895,8 +896,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             }
             return true
         }
-        if (cropTool.isOpen()) {
-            toggleCropTool()
+        if (tool === "crop") {
+            toggleTool("crop")
             return true
         }
         return false
@@ -961,78 +962,14 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    function toggleLevel() {
-        if (!drawsAsset(subject?.assetId) || !upright || !changeable()) {
-            return
-        }
-        const on = !cropTool.levelOn()
-        if (on) {
-            closeSplit()
-        }
-        cropTool.setLevel(on)
-        present()
-        push()
-    }
-
     function cycleCropGuide() {
-        if (cropTool.isOpen()) {
+        if (tool === "crop") {
             cropTool.cycleGuide()
         }
     }
 
-    function swapCropAspect() {
-        if (cropTool.isOpen() && working && upright) {
-            commit(swappedOrientation(working, upright))
-        }
-    }
-
-    async function autoStraighten() {
-        if (!drawsAsset(subject?.assetId) || autoBusy || !changeable()) {
-            return
-        }
-        flushCommit()
-        const { assetId } = subject
-        autoBusy = true
-        push()
-        try {
-            const response = await http.get(
-                `/api/edit/r/${context.getRepoId()}/asset/${assetId}/auto-straighten`,
-                { params: { recipe: JSON.stringify(working) } },
-            )
-            if (subject?.assetId !== assetId || !working) {
-                return
-            }
-            if (response.data.angle === null) {
-                showWarningSnackBar(NOTHING_TO_LEVEL_MESSAGE)
-            } else {
-                commit(
-                    withSlider(
-                        working,
-                        "straighten",
-                        response.data.angle,
-                        upright,
-                    ),
-                )
-            }
-        } catch (error) {
-            console.error(`Could not level ${assetId}`, error)
-            const status = error?.response?.status
-            const reason = error?.response?.data?.error
-            if (status === 503 && reason) {
-                showWarningSnackBar(reason)
-            } else {
-                showErrorSnackBar(
-                    status === 400 && reason ? reason : AUTO_FAILED_MESSAGE,
-                )
-            }
-        } finally {
-            autoBusy = false
-            push()
-        }
-    }
-
     function toggleSplit() {
-        if (!drawsAsset(subject?.assetId) || toolOpen()) {
+        if (!drawsAsset(subject?.assetId) || isToolOnStage()) {
             return
         }
         splitOn = !splitOn
@@ -1128,52 +1065,34 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         const ready = Boolean(
             open && canEdit() && working && upright && session,
         )
+        const heldCount = ready ? heldCountNow() : 0
+        const size = ready
+            ? editedSize(upright.width, upright.height, working)
+            : null
         return {
-            open,
             ready,
             refusal: open ? refusalOf() : "",
             recipe: working,
-            upright,
             status: state?.status ?? "idle",
+            heldCount,
             canUndo: ready && Boolean(state?.canUndo),
             canRedo: ready && Boolean(state?.canRedo),
-            held: ready && held(),
-            heldCount: ready ? heldCountNow() : 0,
-            edited: Boolean(working) && !isIdentity(working),
-            cropToolOpen: cropTool.isOpen(),
-            levelOn: cropTool.levelOn(),
+            canSplit: ready && !isToolOnStage(),
+            canCancel: ready && (heldCount > 0 || isToolOnStage()),
+            canReset: ready && !isIdentity(working),
+            tool,
+            cropGuide: cropTool.guideLabel(),
+            cropSize: size ? `${size.width} × ${size.height} px` : "",
             splitOn,
             clippingBlink,
             histogram,
             fractions,
-            autoBusy,
         }
     }
 
     function push() {
         const shown = snapshot()
-        view?.sync(shown)
-        syncBar(shown)
-    }
-
-    function syncBar({ ready, held: holding, heldCount, cropToolOpen }) {
-        const barEl = document.getElementById(BAR_ID)
-        if (!barEl) {
-            return
-        }
-        barEl.hidden = !ready || (!holding && !cropToolOpen)
-        barEl.toggleAttribute("data-crop", cropToolOpen)
-        const doneEl = barEl.querySelector(`[${Const.attributes.editDone}]`)
-        if (doneEl) {
-            doneEl.disabled = !holding
-        }
-        const countEl = barEl.querySelector(
-            `[${Const.attributes.editHeldCount}]`,
-        )
-        if (countEl) {
-            countEl.hidden = !holding
-            countEl.textContent = `${heldCount} ${heldCount === 1 ? "edit" : "edits"} pending`
-        }
+        views.forEach((view) => view.sync(shown))
     }
 
     function heldCountNow() {
@@ -1188,30 +1107,25 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function connect(connected) {
-        view = connected
-        push()
+        views.add(connected)
+        connected.sync(snapshot())
         return {
-            disconnect: () => {
-                if (view === connected) {
-                    view = null
-                }
-            },
+            disconnect: () => views.delete(connected),
             preview,
             commit,
             commitSoon,
             done,
             cancel,
             change,
+            turn,
             changeOf,
             dragOf,
             undo,
             redo,
-            revert,
-            toggleCropTool,
-            toggleLevel,
+            toggleTool,
+            cycleCropGuide,
             toggleSplit,
             toggleClippingBlink,
-            autoStraighten,
             recipe: () => working,
         }
     }
@@ -1222,9 +1136,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         showAsset,
         afterShown,
         toggle,
-        toggleCropTool,
+        toggleCropTool: () => toggleTool("crop"),
         cycleCropGuide,
-        swapCropAspect,
         done,
         undo,
         redo,

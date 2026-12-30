@@ -4,49 +4,21 @@
     min-width: 0;
     min-height: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "header" "body" "commit" "keys";
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "header" "body" "status";
     background-color: var(--theme-neutral-2);
     color: var(--theme-neutral-4);
 }
 
 #editPanel .edit-header {
     grid-area: header;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
     padding: var(--space-3) var(--panel-padding);
     border-bottom: var(--border-hairline) var(--panel-border-color);
 }
 
 #editPanel h2 {
-    margin: 0 auto 0 0;
-    font-size: var(--font-size-xl);
-}
-
-#editPanel .edit-tool {
-    padding: var(--space-3) var(--space-4);
-    border: none;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--theme-neutral-3);
+    margin: 0;
     font-size: var(--font-size-base);
-    line-height: 1;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-        color: var(--theme-neutral-4);
-        background-color: hsl(from currentColor h s l / 0.08);
-    }
-
-    &:disabled {
-        color: hsl(from var(--theme-neutral-3) h s l / 0.4);
-        cursor: default;
-    }
-
-    &[aria-pressed="true"] {
-        color: var(--theme-accent);
-    }
 }
 
 #editPanel .edit-body {
@@ -55,7 +27,7 @@
     overflow-y: auto;
     display: grid;
     align-content: start;
-    gap: var(--space-5);
+    gap: var(--space-4);
     padding: var(--panel-padding);
 }
 
@@ -65,13 +37,13 @@
     font-size: var(--font-size-base);
 }
 
-#editPanel .histogram :is(.crushed, .blown) {
-    font-size: var(--font-size-base);
+#editPanel .histogram {
+    height: 5.5rem;
 }
 
 #editPanel .edit-sections {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-7);
 }
 
 #editPanel [role="tablist"] {
@@ -80,12 +52,16 @@
 }
 
 #editPanel [role="tab"] {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-2);
     border-top: none;
     border-left: none;
     border-right: none;
     background: none;
     font: inherit;
-    font-size: var(--font-size-large);
+    font-size: var(--font-size-base);
     letter-spacing: normal;
     text-transform: none;
 }
@@ -100,7 +76,7 @@
 #editPanel [role="tabpanel"] {
     display: grid;
     align-content: start;
-    gap: var(--space-5);
+    gap: var(--space-6);
     padding: 0;
 }
 
@@ -113,12 +89,17 @@
 
 #editPanel .edit-subhead {
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-medium);
+    font-size: var(--font-size-small);
     font-weight: var(--font-weight-medium);
 }
 
 #editPanel .edit-reset {
+    font-size: var(--font-size-small);
     text-decoration: none;
+}
+
+#editPanel :is(.edit-slider-head, .edit-slider input[type="number"]) {
+    font-size: var(--font-size-small);
 }
 
 #editPanel .edit-section-reset {
@@ -126,41 +107,40 @@
 }
 
 #editPanel .edit-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    display: grid;
     gap: var(--space-2);
 }
 
-#editPanel .edit-tools .action-button[aria-pressed="true"] {
+#editPanel .edit-tools > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+:is(#editPanel .edit-tools, #editBar) .action-button[aria-pressed="true"] {
     --button-fill: hsl(from var(--theme-accent) h s l / 0.2);
     border-color: var(--theme-accent);
 }
 
-#editPanel .edit-spacer {
-    flex: 1;
-}
-
-#editPanel .edit-aspects {
-    flex-wrap: wrap;
-}
-
-#editPanel .edit-aspects button {
-    font-size: var(--font-size-small);
-}
-
-#editPanel .edit-crop-size {
-    margin: 0;
-    color: var(--theme-neutral-3);
+#editPanel .edit-angle {
+    color: var(--theme-accent);
     font-family: var(--font-nav);
-    font-size: var(--font-size-base);
+}
+
+#editStraighten {
+    display: grid;
+    gap: var(--space-6);
+    padding: var(--space-4) var(--space-5);
+    border: var(--border-hairline) var(--panel-border-color);
+    border-radius: var(--radius);
+    background-color: hsl(from var(--theme-neutral-3) h s l / 0.08);
 }
 
 #editPanel .edit-check {
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
     cursor: pointer;
 }
 
@@ -181,53 +161,37 @@
 #editPanel .edit-hint {
     margin: 0;
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
     text-align: center;
 }
 
-#editPanel .edit-commit {
-    grid-area: commit;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
+#editPanel .edit-status {
+    grid-area: status;
+    margin: 0;
     padding: var(--space-3) var(--panel-padding);
     border-top: var(--border-hairline) var(--panel-border-color);
-}
-
-#editPanel :is(.edit-status, .edit-held) {
-    margin-right: auto;
-}
-
-#editPanel .edit-status {
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
 
     &[data-status="failed"] {
         color: var(--error-color);
     }
-}
 
-#editPanel .edit-held {
-    font-size: var(--font-size-small);
-}
-
-#editPanel .panel-keys {
-    grid-area: keys;
+    &:empty {
+        padding: 0;
+        border: none;
+    }
 }
 
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "header commit" "body body";
+    grid-template-areas: "header status" "body body";
 }
 
-#imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-commit {
+#imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-status:not(:empty) {
     border-top: none;
     border-bottom: var(--border-hairline) var(--panel-border-color);
-}
-
-#imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .panel-keys {
-    display: none;
 }
 
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-body {
@@ -254,7 +218,7 @@
 
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel [role="tabpanel"] > * {
     break-inside: avoid;
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-6);
 }
 
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-refusal {

@@ -14,8 +14,6 @@ object EditRecipe:
 
   val Identity: EditRecipe = EditRecipe()
 
-  val ASPECTS: List[String] = List("original", "free", "1:1", "5:4", "7:5", "3:2", "16:9")
-
   val MIN_CURVE_POINTS = 2
   val MAX_CURVE_POINTS = 16
   val MIN_CROP = 0.01
@@ -76,21 +74,12 @@ object EditRecipe:
     val rotate = number(obj, "rotate")
     if !ROTATIONS.exists(_.toDouble == rotate) then invalid("rotate must be 0, 90, 180 or 270")
 
-    val aspect =
-      obj("aspect").strOpt.filter(ASPECTS.contains).getOrElse(invalid(s"aspect must be one of ${ASPECTS.mkString(", ")}"))
-    val portrait = obj("portrait") match
-      case ujson.Null => None
-      case ujson.Bool(value) => Some(value)
-      case _ => invalid("portrait must be true, false or null")
-
     EditRecipe(
       rotate = rotate.toInt,
       flipH = bool(obj, "flipH"),
       flipV = bool(obj, "flipV"),
       straighten = slider("straighten"),
       crop = cropOf(obj("crop")),
-      aspect = aspect,
-      portrait = portrait,
       keepInside = bool(obj, "keepInside"),
       cropFitted = bool(obj, "cropFitted"),
       exposure = slider("exposure"),
@@ -155,8 +144,6 @@ final case class EditRecipe(
     flipV: Boolean = false,
     straighten: Double = 0,
     crop: Option[EditCrop] = None,
-    aspect: String = "original",
-    portrait: Option[Boolean] = None,
     keepInside: Boolean = true,
     cropFitted: Boolean = true,
     exposure: Double = 0,
@@ -181,7 +168,7 @@ final case class EditRecipe(
   def looksLike(other: EditRecipe): Boolean = withoutCropToolSettings == other.withoutCropToolSettings
 
   private def withoutCropToolSettings: EditRecipe =
-    copy(aspect = "original", portrait = None, keepInside = true, cropFitted = true)
+    copy(keepInside = true, cropFitted = true)
 
   def editedSize(uprightWidth: Int, uprightHeight: Int): (Int, Int) =
     val (frameWidth, frameHeight) =
@@ -197,8 +184,6 @@ final case class EditRecipe(
     "flipV" -> flipV,
     "straighten" -> straighten,
     "crop" -> crop.fold(ujson.Null: ujson.Value)(c => ujson.Obj("x" -> c.x, "y" -> c.y, "w" -> c.w, "h" -> c.h)),
-    "aspect" -> aspect,
-    "portrait" -> portrait.fold(ujson.Null: ujson.Value)(ujson.Bool(_)),
     "keepInside" -> keepInside,
     "cropFitted" -> cropFitted,
     "exposure" -> exposure,

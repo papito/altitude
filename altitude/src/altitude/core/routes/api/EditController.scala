@@ -6,7 +6,6 @@ import cask.Response
 import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.BusyException
 import altitude.core.EditConflictException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
@@ -71,21 +70,6 @@ class EditController extends BaseController:
   @cask.get(f"/$prefix/r/:repoId/asset/:assetId/status")
   def status(repoId: String, assetId: String)(using request: Request): Response[String] =
     answeringJson(jsonResponse(EditController.statusJson(App.altitude.service.assetEdit.status(assetId))))
-
-  @requireLogin()
-  @requirePermission(Permission.EditImages)
-  @cask.get(f"/$prefix/r/:repoId/asset/:assetId/auto-straighten")
-  def autoStraighten(repoId: String, assetId: String, recipe: Option[String] = None)(using request: Request): Response[String] =
-    answeringJson {
-      val edit = EditRecipe.parse(recipe.getOrElse(throw ValidationException(C.Msg.Err.EDIT_RECIPE_REQUIRED)))
-      try
-        jsonResponse(
-          ujson.Obj(
-            fields.ANGLE -> App.altitude.service.assetEdit
-              .autoStraighten(assetId, edit)
-              .fold(ujson.Null: ujson.Value)(ujson.Num(_))))
-      catch case ex: BusyException => jsonError(ex.getMessage, 503)
-    }
 
   private def wholeNumber(body: ujson.Obj, field: String): Int =
     body.obj

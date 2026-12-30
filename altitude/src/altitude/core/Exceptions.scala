@@ -149,8 +149,6 @@ case object MigrationStopped extends ControlThrowable("The server's stop ended t
 
 case class LibraryBusyException(msg: String) extends Exception(msg)
 
-case class BusyException(msg: String) extends Exception(msg)
-
 case class QueueRefusedException(msg: String) extends Exception(msg)
 
 case class EditConflictException(state: EditState)

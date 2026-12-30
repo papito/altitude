@@ -471,8 +471,6 @@ object Const:
       val REVISION_REQUIRED = "A Display image is asked for by its revision"
       val EDIT_WHOLE_NUMBER = "%s must be a whole number, 0 or more"
       val EDIT_RECIPE_REQUIRED = "recipe must be the Edit"
-      val AUTO_STRAIGHTEN_BUSY = "Auto-straighten is busy with other photos; try again in a moment"
-      val ORIGINAL_UNREADABLE = "The original file of this photo cannot be read"
       val PARENT_FOLDER_NOT_FOUND = "The parent folder does not exist"
       val PARENT_FOLDER_IN_TRASH = "The parent folder is in the Trash"
       val ALBUM_NAME_EXISTS = "Album already exists"

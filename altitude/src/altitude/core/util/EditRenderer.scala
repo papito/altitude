@@ -20,15 +20,6 @@ object EditRenderer:
 
   val REFERENCE_LONG_EDGE = 3840.0
 
-  private val STRAIGHTEN_LONG_EDGE = 1280
-  private val STRAIGHTEN_MIN_LINE = 0.08
-  private val STRAIGHTEN_BAND = 10.0
-  private val STRAIGHTEN_VERTICAL_WEIGHT = 0.5
-  private val STRAIGHTEN_BIN = 0.2
-  private val STRAIGHTEN_PEAK_WINDOW = 1.0
-  private val STRAIGHTEN_CONSENSUS = 0.35
-  private val STRAIGHTEN_MIN_TOTAL = 0.5
-
   def frameSize(uprightWidth: Int, uprightHeight: Int, recipe: EditRecipe): (Int, Int) =
     if recipe.rotate == 90 || recipe.rotate == 270 then (uprightHeight, uprightWidth) else (uprightWidth, uprightHeight)
 
@@ -484,65 +475,3 @@ object EditRenderer:
         }
       finally sharpenBlur.foreach(_.release())
     finally clarityBlur.foreach(_.release())
-
-  private def levelOf(leans: Seq[(Double, Double)]): Option[Double] =
-    val total = leans.map(_._2).sum
-    if total < STRAIGHTEN_MIN_TOTAL * STRAIGHTEN_LONG_EDGE then None
-    else
-      val bins = Math.round(2 * STRAIGHTEN_BAND / STRAIGHTEN_BIN).toInt + 1
-      val histogram = new Array[Double](bins)
-      leans.foreach((lean, weight) => histogram(Math.round((lean + STRAIGHTEN_BAND) / STRAIGHTEN_BIN).toInt) += weight)
-      val smoothed =
-        histogram.indices.map(i => (histogram(Math.max(0, i - 1)) + 2 * histogram(i) + histogram(Math.min(bins - 1, i + 1))) / 4)
-      val peak = smoothed.indices.maxBy(smoothed) * STRAIGHTEN_BIN - STRAIGHTEN_BAND
-      val near = leans.filter((lean, _) => Math.abs(lean - peak) <= STRAIGHTEN_PEAK_WINDOW)
-      val nearWeight = near.map(_._2).sum
-      if nearWeight < STRAIGHTEN_CONSENSUS * total then None
-      else
-        val lean = near.map((l, w) => l * w).sum / nearWeight
-        Some(Math.round(-lean * 10) / 10.0 + 0.0)
-
-  def autoStraightenAngle(original: Array[Byte], recipe: EditRecipe): Option[Double] =
-    val orientation = orientationOf(original)
-    val reduction = ImageUtil.jpegSize(original).fold(1) {
-      (width, height) => List(8, 4, 2).find(k => Math.max(width, height) / k >= STRAIGHTEN_LONG_EDGE).getOrElse(1)
-    }
-    val stored = if reduction > 1 then ImageUtil.decodeReduced(original, reduction) else ImageUtil.decodeUnchanged(original)
-    val frame = Owned(stored, ours = true)
-      .map(turned(_, frameOrientation(orientation, recipe)))
-      .map {
-        image =>
-          val scale = STRAIGHTEN_LONG_EDGE.toDouble / Math.max(image.width, image.height)
-          val small = new Mat()
-          filled(small) {
-            Imgproc.resize(image, small, new Size(), scale, scale, if scale < 1 then Imgproc.INTER_AREA else Imgproc.INTER_LINEAR)
-          }
-      }
-    val gray = new Mat()
-    val edges = new Mat()
-    val lines = new Mat()
-    try
-      frame.mat.channels() match
-        case 4 => Imgproc.cvtColor(frame.mat, gray, Imgproc.COLOR_BGRA2GRAY)
-        case 3 => Imgproc.cvtColor(frame.mat, gray, Imgproc.COLOR_BGR2GRAY)
-        case _ => frame.mat.copyTo(gray)
-      if gray.depth() == CvType.CV_16U then gray.convertTo(gray, CvType.CV_8U, 1.0 / 257)
-      Imgproc.GaussianBlur(gray, gray, new Size(3, 3), 0)
-      Imgproc.Canny(gray, edges, 50, 150)
-      val minLength = STRAIGHTEN_MIN_LINE * STRAIGHTEN_LONG_EDGE
-      Imgproc.HoughLinesP(edges, lines, 1, Math.PI / 720, 60, minLength, 6)
-
-      val leans = (0 until lines.rows).flatMap {
-        k =>
-          val Array(x1, y1, x2, y2) = lines.get(k, 0)
-          val length = Math.hypot(x2 - x1, y2 - y1)
-          val angle = Math.toDegrees(Math.atan2(y2 - y1, x2 - x1))
-          val lean = ((angle + 45) % 90 + 90) % 90 - 45
-          val plumb = Math.abs(Math.abs(((angle % 180) + 180) % 180) - 90) < 45
-          val weight = if plumb then length * STRAIGHTEN_VERTICAL_WEIGHT else length
-          Option.when(length > minLength && Math.abs(lean) <= STRAIGHTEN_BAND)((lean, weight))
-      }
-      levelOf(leans)
-    finally
-      frame.release()
-      List(gray, edges, lines).foreach(_.release())

@@ -1,0 +1,23 @@
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
+@()
+
+<div id="editBar" role="toolbar" aria-label="Edit changes" x-data="editBar">
+    <div>
+        <button type="button" class="action-button small" x-show="tool === 'crop'" x-on:click="cycleCropGuide()" title="Cycle the guide (@ShortcutHints.text(Shortcuts.Id.CROP_GUIDE))">Guide: <span x-text="cropGuide"></span></button>
+        <span x-show="tool === 'crop'" x-text="cropSize"></span>
+        <button type="button" class="action-button small" x-on:click="undo()" x-bind:disabled="!canUndo" title="Undo (@ShortcutHints.text(Shortcuts.Id.UNDO))" aria-label="Undo"><i class="fas fa-undo" aria-hidden="true"></i><span>Undo</span></button>
+        <button type="button" class="action-button small" x-on:click="redo()" x-bind:disabled="!canRedo" title="Redo (@ShortcutHints.text(Shortcuts.Id.REDO))" aria-label="Redo"><i class="fas fa-redo" aria-hidden="true"></i><span>Redo</span></button>
+    </div>
+    <div>
+        <button type="button" class="action-button small" x-on:click="toggleSplit()" x-bind:aria-pressed="splitOn" x-bind:disabled="!canSplit" title="Split View: before/after" aria-label="Split View"><i class="fas fa-columns" aria-hidden="true"></i><span>Split View</span></button>
+    </div>
+    <div>
+        <button type="button" class="action-button small" x-on:click="cancel()" x-bind:disabled="!canCancel">Cancel <kbd>Esc</kbd></button>
+        <button type="button" class="action-button small" x-on:click="resetAll()" x-bind:disabled="!canReset" title="Reset All" aria-label="Reset All"><i class="fas fa-eraser" aria-hidden="true"></i><span>Reset All</span></button>
+    </div>
+    <div>
+        <span role="status" x-text="heldText()"></span>
+        <button type="button" class="action-button small primary" x-on:click="done()" x-bind:disabled="!heldCount">Done <kbd>Enter</kbd></button>
+    </div>
+</div>

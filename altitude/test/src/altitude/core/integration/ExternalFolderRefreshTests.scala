@@ -77,7 +77,7 @@ import altitude.core.util.Sha256
   private def edits = testApp.service.assetEdit
   private def library = testApp.service.library
   private val darker = EditRecipe.Identity.copy(exposure = -1)
-  private val leftHalf = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), aspect = "free", cropFitted = false)
+  private val leftHalf = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), cropFitted = false)
 
   private def fixture(relPath: String): Array[Byte] = Files.readAllBytes(TestResources.importFile(relPath))
 
@@ -1205,8 +1205,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * While the drive is away, the Edit is saved with the upright size and rendered, and auto-straighten works. The render that
-     * finds the new Camera picture waits and stores nothing. The next one is made from the new content and has its shape.
+     * While the drive is away, the Edit is saved with the upright size and rendered. The render that finds the new Camera picture
+     * waits and stores nothing. The next one is made from the new content and has its shape.
      */
     val renders = testApp.service.editRender
     val List(first, second) = List(1400, 1500).map(width => TestRawFiles.portrait(TestRawFiles.jpeg(width, 900))): @unchecked
@@ -1227,7 +1227,6 @@ import altitude.core.util.Sha256
       val away = Files.move(dir, dir.resolveSibling(s"away-${UUID.randomUUID}"))
       try {
         edits.save(asset.persistedId, 0, leftHalf, admin).upright shouldBe Some((900, 1400))
-        edits.autoStraighten(asset.persistedId, EditRecipe.Identity) shouldBe None
         renders.render(asset.persistedId) shouldBe Outcome.Rendered(1, 1)
         height shouldBe 1400
       } finally Files.move(away, dir)

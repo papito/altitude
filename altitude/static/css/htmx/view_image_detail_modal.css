@@ -95,9 +95,18 @@
     display: none;
 }
 
+#imageDetailStageArea {
+    grid-area: stage;
+    container-type: inline-size;
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+}
+
 #imageDetailStage {
     --stage-gutter: 0rem;
-    grid-area: stage;
+    grid-area: 1 / 1;
     container-type: size;
     min-width: 0;
     min-height: 0;
@@ -396,7 +405,7 @@
     cursor: crosshair;
 }
 
-#cropLayer[data-level-only] #cropFrame {
+#cropLayer[data-level] #cropFrame {
     display: none;
 }
 
@@ -410,10 +419,6 @@
     box-shadow: var(--crop-dim-shadow);
     touch-action: none;
     cursor: move;
-}
-
-#cropLayer[data-level] #cropRect {
-    pointer-events: none;
 }
 
 #cropRect .crop-guide {
@@ -469,38 +474,4 @@
     stroke-width: 2px;
     stroke-dasharray: 6 4;
     vector-effect: non-scaling-stroke;
-}
-
-#editBar {
-    grid-area: 1 / 1;
-    place-self: end center;
-    z-index: 3;
-    margin-bottom: var(--space-3);
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2);
-    background: var(--popover-background-color);
-    backdrop-filter: var(--popover-backdrop-filter);
-    border: var(--border-hairline) var(--popover-border-color);
-    border-radius: var(--radius-large);
-    box-shadow: var(--sheen-shadow), var(--float-shadow);
-    white-space: nowrap;
-    cursor: default;
-}
-
-#editBar[hidden],
-#editBar:not([data-crop]) .crop-only {
-    display: none;
-}
-
-#editBar :is(.crop-size, .edit-held-count) {
-    padding: 0 var(--space-3);
-    color: var(--theme-neutral-3);
-    font-family: var(--font-nav);
-    font-size: var(--font-size-xs);
-}
-
-#editBar .action-button.primary {
-    --button-fill: var(--theme-accent);
 }

@@ -20,7 +20,7 @@ const DETAIL_FIELDS = "#detailPanelFields form"
 const DETAIL_PEOPLE = `${DETAIL_PANEL} [data-person-id]`
 const EDIT_PANEL = "#editPanel"
 const EDIT_PANEL_TOGGLE = "[data-app-edit-panel-toggle]"
-const EDIT_DONE = "[data-app-edit-done]"
+const EDIT_BAR = "#editBar"
 const CROP = "#cropRect"
 const KEY_LEGENDS = ".panel-keys"
 const LOCATION_ROWS = "#locationList .controls"
@@ -611,7 +611,7 @@ export function cropTopLeft(page) {
 }
 
 export function editDoneButton(page) {
-    return page.locator(EDIT_DONE)
+    return page.locator(EDIT_BAR).getByRole("button", { name: /^Done/ })
 }
 
 export function savedCrop(page, assetId) {

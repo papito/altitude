@@ -28,7 +28,7 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
   as `raiseSnackbar` does.
 - **Add a key** to `altitude/src/altitude/core/models/Shortcuts.scala` and `js/common/shortcuts.js`. Handle it in
   `js/global.js` as an event that `js/listeners/search.js` or `edit.js` hands on, and add it to the key legend of Asset
-  detail or the Edit panel. Both legends omit Escape on purpose.
+  detail, which omits Escape on purpose, or to the title of its Edit control.
 - **Escape does one thing per press**, in the order of its branch in `js/global.js`. An Edit control outside the areas
   in `isInEditTools` that takes the arrows or Space itself joins them.
 
@@ -137,6 +137,12 @@ for every viewer, since the stage draws an edited asset whose render is pending.
 
 - The `editPanel` Alpine component holds the controls alone: the coordinator pushes a snapshot into it (`sync`), and it
   asks the coordinator for every change. Keep the Edit and the sessions out of Alpine's reactive object.
+- The Edit bar (`editBar`) is a second component fed by the same snapshot. It floats over `#imageDetailStage`, in the
+  same grid cell of `#imageDetailStageArea`. While Crop is open or a video is shown it takes a row below the stage, so
+  that it never covers the crop's handles or the player's controls. The media, sized by the stage's height, then gets
+  smaller.
+- The coordinator's `tool` names the one open tool: Crop, Level or Straighten. `crop-tool.js` draws the first two and
+  keeps no copy of it.
 - A new control's change is a pure function in `js/edit/adjust.js` (**The crop's rules**, `docs/image-edits.md`), named
   in the coordinator's `changes`. A new slider follows **A new key** (`docs/image-edits.md`) and joins its section's
   `@sliders` in `includes/edit_panel`.
@@ -148,7 +154,7 @@ for every viewer, since the stage draws an edited asset whose render is pending.
 
 ### The Edit session
 
-- Every change, Undo, Redo and Revert to original too, is shown at once and held. Done saves the Edit on show as one
+- Every change, Undo, Redo and Reset All too, is shown at once and held. Done saves the Edit on show as one
   change and one step of Undo. Cancel shows the saved Edit again.
 - Saves run one at a time, and waiting ones collapse into one. A 409 or a failed save drops the waiting save, the held
   changes and Undo/Redo, and adopts the server's state. A failed read changes nothing shown, and a waiting

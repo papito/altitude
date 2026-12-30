@@ -860,7 +860,6 @@ import altitude.core.util.Util
 
       after("worked on", scans = 1)(()) {
         workOn(portrait)
-        testApp.service.assetEdit.autoStraighten(portrait.persistedId, EditRecipe.Identity): Unit
         eventually {
           val state = testApp.service.assetEdit.status(portrait.persistedId)
           state.renderedVersion shouldBe Some(state.editVersion)

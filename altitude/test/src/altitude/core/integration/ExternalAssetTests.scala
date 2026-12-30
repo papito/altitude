@@ -274,9 +274,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Its Edit is saved, its edited images are rendered from the file and stored in the Library's store, and auto-straighten
-     * reads the file. The asset is then removed, as when its file is gone, and kept as a Recoverable asset: its Preview and its
-     * edited images stay in the store. The directory never changes and still has the photo.
+     * Its Edit is saved, its edited images are rendered from the file and stored in the Library's store. The asset is then
+     * removed, as when its file is gone, and kept as a Recoverable asset: its Preview and its edited images stay in the store.
+     * The directory never changes and still has the photo.
      */
     val dir = directory()
     Files.copy(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg").path, dir.resolve("me.jpg"))
@@ -289,7 +289,6 @@ import altitude.core.util.Util
     edits.save(photo.persistedId, 0, brighter, admin).width should not be empty
     testApp.service.editRender.render(photo.persistedId) shouldBe Outcome.Rendered(1, 1)
     testContext.storedImages(photo.persistedId) shouldBe images
-    edits.autoStraighten(photo.persistedId, EditRecipe.Identity): Unit
     contentsOf(dir) shouldBe before
 
     // The only way an External asset leaves the Library: a user's recycle skips it
@@ -824,9 +823,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A save and auto-straighten are refused, as the original is unavailable, and the Edit is returned without a size. Its render
-     * waits, and the Edit still counts as not rendered. With the directory back, a save is accepted, with the original's size,
-     * and rendered.
+     * A save is refused, as the original is unavailable, and the Edit is returned without a size. Its render waits, and the Edit
+     * still counts as not rendered. With the directory back, a save is accepted, with the original's size, and rendered.
      */
     val dir = directory()
     image(dir, "tram.png", size = 60)
@@ -840,8 +838,6 @@ import altitude.core.util.Util
     Files.move(dir, unmounted)
 
     intercept[IllegalOperationException](edits.save(tram.persistedId, 1, brighter.copy(exposure = 2), admin)).msg shouldBe
-      E.ORIGINAL_UNAVAILABLE
-    intercept[IllegalOperationException](edits.autoStraighten(tram.persistedId, EditRecipe.Identity)).msg shouldBe
       E.ORIGINAL_UNAVAILABLE
     edits.get(tram.persistedId).upright shouldBe None
     testApp.service.editRender.render(tram.persistedId) shouldBe Outcome.Waiting

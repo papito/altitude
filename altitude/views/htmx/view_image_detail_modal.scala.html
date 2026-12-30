@@ -52,29 +52,34 @@
     @includes.html.edit_panel()
     <div id="editPanelDivider" class="divider vertical" role="separator" aria-controls="editPanel" aria-label="Edit panel size" tabindex="0"></div>
     }
-    <div id="imageDetailStage">
-        <img src="" alt="@{ asset.fileName }" hidden>
-        <canvas id="editCanvas" role="img" aria-label="@{ asset.fileName }" hidden></canvas>
+    <div id="imageDetailStageArea">
+        <div id="imageDetailStage">
+            <img src="" alt="@{ asset.fileName }" hidden>
+            <canvas id="editCanvas" role="img" aria-label="@{ asset.fileName }" hidden></canvas>
+            @if(RequestContext.holds(Permission.EditImages)) {
+            <canvas id="editClipping" aria-hidden="true" hidden></canvas>
+            }
+            @* media-chrome binds these keys by default, and Asset detail has uses of its own for them *@
+            <media-controller hidden hotkeys="noarrowleft noarrowright nof nom">
+                <video slot="media" preload="metadata" playsinline></video>
+                <media-control-bar>
+                    <media-play-button></media-play-button>
+                    <media-mute-button></media-mute-button>
+                    <media-volume-range></media-volume-range>
+                    <media-time-range></media-time-range>
+                    <media-time-display showduration></media-time-display>
+                    <media-pip-button></media-pip-button>
+                    <media-fullscreen-button></media-fullscreen-button>
+                </media-control-bar>
+            </media-controller>
+            <div id="faceHighlights"></div>
+            <p id="originalUnavailable" class="notice warning" role="status" hidden>Original unavailable. Showing the Library’s copy, which may be smaller.</p>
+            @if(RequestContext.holds(Permission.EditImages)) {
+            @includes.html.edit_stage_tools()
+            }
+        </div>
         @if(RequestContext.holds(Permission.EditImages)) {
-        <canvas id="editClipping" aria-hidden="true" hidden></canvas>
-        }
-        @* media-chrome binds these keys by default, and Asset detail has uses of its own for them *@
-        <media-controller hidden hotkeys="noarrowleft noarrowright nof nom">
-            <video slot="media" preload="metadata" playsinline></video>
-            <media-control-bar>
-                <media-play-button></media-play-button>
-                <media-mute-button></media-mute-button>
-                <media-volume-range></media-volume-range>
-                <media-time-range></media-time-range>
-                <media-time-display showduration></media-time-display>
-                <media-pip-button></media-pip-button>
-                <media-fullscreen-button></media-fullscreen-button>
-            </media-control-bar>
-        </media-controller>
-        <div id="faceHighlights"></div>
-        <p id="originalUnavailable" class="notice warning" role="status" hidden>Original unavailable. Showing the Library’s copy, which may be smaller.</p>
-        @if(RequestContext.holds(Permission.EditImages)) {
-        @includes.html.edit_stage_tools()
+        @includes.html.edit_bar()
         }
     </div>
 
