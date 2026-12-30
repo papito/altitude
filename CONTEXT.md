@@ -474,13 +474,14 @@ date. It changes only the Library, never an original file.
 _Avoid_: Date change, Time adjustment.
 
 **Export**:
-A copy of assets downloaded to the user's computer: the Selection, or a folder
-with every folder below it, the root folder's being the whole Library. It is of
-Export files, all together, or an Export tree, which mirrors the Library's
-folders, with the assets of the root folder in one named "root". An edited asset
-is exported with its Edit, any other as its original. It changes nothing in the
-Library, needs no Permission, and takes nothing from the Trash.
-_Avoid_: Backup, Save, Download alone (the dialog's button).
+A copy of assets downloaded to the user's computer: the Selection, the one asset
+on show in Asset detail, or a folder with every folder below it, the root
+folder's being the whole Library. It is of Export files, all together, or an
+Export tree, which mirrors the Library's folders, with the assets of the root
+folder in one named "root". An edited asset is exported with its Edit, any other
+as its original. It changes nothing in the Library, needs no Permission, and
+takes nothing from the Trash.
+_Avoid_: Backup, Save, Download alone (the button of the dialog and of Asset detail).
 
 **Recent destination**:
 A folder assets were last moved into from this browser, listed in the dialog

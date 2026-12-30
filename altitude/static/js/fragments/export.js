@@ -1,3 +1,4 @@
+import { downloadFile } from "../common/download.js"
 import { isRequestSuccessful } from "../common/htmx-events.js"
 import { isModalOpenActive } from "../common/modal.js"
 import { FAILED_MESSAGE } from "../common/request-failure.js"
@@ -51,10 +52,7 @@ export function hydrateExportFragment({ fragmentEl, openId }) {
 
 async function downloadFiles(urls) {
     for (const url of urls) {
-        const linkEl = document.createElement("a")
-        linkEl.href = url
-        linkEl.download = ""
-        linkEl.click()
+        downloadFile(url)
         await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
     }
 }
