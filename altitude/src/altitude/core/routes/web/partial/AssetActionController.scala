@@ -19,6 +19,7 @@ import altitude.core.models.Person
 import altitude.core.models.Stack
 import altitude.core.routes.BaseController
 import altitude.core.routes.api.EditController
+import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
@@ -95,11 +96,14 @@ class AssetActionController extends BaseController:
 
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/detail-panel/:assetId")
-  def showDetailPanel(repoId: String, assetId: String)(using request: Request): Response[String] =
-    answering {
-      val detail = App.altitude.service.asset.detailOf(assetId)
-      visibleOnly(detail.asset): Unit
-      htmlResponse(htmx.html.detail_panel(detail))
+  def showDetailPanel(repoId: String, assetId: String, triaged: Option[Boolean] = None)(using
+      request: Request): Response[String] =
+    refusedView(C.Search.View.DEFAULT, triaged).getOrElse {
+      answering {
+        val detail = App.altitude.service.asset.detailOf(assetId)
+        visibleOnly(detail.asset): Unit
+        htmlResponse(htmx.html.detail_panel(detail, offersTriaged = triaged.contains(true)))
+      }
     }
 
   @requireLogin()

@@ -13,8 +13,9 @@ repeat them. How to word a dialog: [dialogs.md](dialogs.md).
 - **Bold** is bold in the app. A `>` quote is a dialog's body, one paragraph for each quoted paragraph. A list of bodies
   gives a dialog's cases. "·" separates alternative messages.
 - A dialog's title is its heading without the parenthesis, unless **Title** says otherwise.
-- **Buttons** are in the app's order: Cancel first (listed even where a popover hides it), the main action last. They are
-  listed again under a case only where they differ. A dialog with nothing to act on has none: the × and Escape close it.
+- **Buttons** are in the app's order: Cancel first (listed even where a popover hides it), the main action last. In a
+  column, the main action comes first and Cancel last. They are listed again under a case only where they differ. A dialog
+  with nothing to act on has none: the × and Escape close it.
 
 ## Shared errors
 
@@ -1627,6 +1628,19 @@ through every asset in a stack".
 **Fields:** "Add" where the asset has no value.
 
 **Details:** "No date" where the asset has none. "All details" opens the other rows.
+
+**Set location**, on an asset with no Location, asks first where the asset is in a Stack, unless every other asset of the
+Stack is already in the Location picked. **Title:** Set location
+
+> Set the Location to “{name}” for this asset only, or for all {n} in the stack?
+
+Where others would leave their Location, a warning line follows:
+
+> Setting the whole stack takes {assets} out of another Location.
+
+**Buttons**, in a column: This asset only · Whole stack · Cancel
+
+Its snackbars are those of **Set location** (part 1), but for the ones of a new Location.
 
 **Snackbars:** "Could not load the asset's details". Of the Stack's actions: "Made the primary of the stack" · "Removed from
 the stack", with Undo · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack."

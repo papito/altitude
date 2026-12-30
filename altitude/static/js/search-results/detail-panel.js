@@ -311,6 +311,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         try {
             const response = await http.get(
                 `/htmx/asset/r/${context.getRepoId()}/detail-panel/${assetId}`,
+                { params: context.triagedVals() },
             )
 
             if (!isCurrent() || subject?.assetId !== assetId) {

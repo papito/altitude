@@ -9,7 +9,7 @@
 @import altitude.core.models.Members
 @import altitude.core.service.AssetRules
 
-@(detail: DetailPanelData)
+@(detail: DetailPanelData, offersTriaged: Boolean)
 
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
@@ -19,6 +19,37 @@
 
 @line(label: String, icon: String)(value: Html) = {
 <div class="row"><dt title="@label"><i class="fas @icon" aria-hidden="true"></i><span class="visually-hidden">@label</span></dt><dd>@value</dd></div>
+}
+
+@locationOptionsUrl = @{
+    val triaged = Option.when(offersTriaged)(Api.Field.Search.TRIAGED -> "true")
+    Urls.withQuery(Urls.Search.locationOptions(), Seq(Api.Field.Search.PICKS_DESTINATION -> "true") ++ triaged*)
+}
+
+@stackOthers = {data-app-stack-others="@{ujson.write(ujson.Obj.from(detail.stackOthersByLocation.view.mapValues(ujson.Num(_))))}"}
+
+@pickerInput(id: String, label: String) = {id="@id" autocomplete="off" aria-label="@label"}
+
+@picker(kind: String, label: String, offer: String, placeholder: String, optionsUrl: String, attributes: Html) = {
+@defining(s"detailPicker-$kind") { id =>
+<div class="search-panel">
+    <form class="field"
+          x-data="filterCombobox"
+          x-on:detail-picker-open="onBoxClick($event)"
+          x-on:focusout="onFocusOut($event)"
+          x-on:submit.prevent="hideListbox()"
+          x-on:reset="hideListbox()"
+          data-submits-picks
+          data-options-url="@optionsUrl"
+          data-app-detail-picker="@kind"
+          @attributes>
+        <button type="button" class="pill" data-app-detail-pick><i class="fas fa-plus" aria-hidden="true"></i> @offer</button>
+        <div class="editor">
+            @includes.html.pick_combobox(id, label, pickerInput(id, label), placeholder)() {<button type="reset" class="cancel" aria-label="Cancel" title="Cancel">&times;</button>}
+        </div>
+    </form>
+</div>
+}
 }
 
 @members(heading: String, shown: Members, hasPrimary: Boolean)(actions: Html) = {
@@ -81,7 +112,10 @@
                 @line("Camera", "fa-camera") {@{metadata.deviceModel}@if(exposure.nonEmpty) {<span class="under">@{exposure.mkString(" · ")}</span>}}
             }
             @for(location <- detail.location if has(Feature.Locations)) {
-                @line("Location", "fa-map-marker-alt") {@for(category <- location.categoryName) {<span class="category">@category</span> › }<a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank">@{location.name}</a>}
+                @line("Location", "fa-map-marker-alt") {@for(category <- location.categoryName) {<span class="category">@category</span> › }<a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank" data-app-detail-location>@{location.name}</a>}
+            }
+            @if(detail.location.isEmpty && has(Feature.Locations) && AssetRules.mayOrganize(asset)) {
+                @line("Location", "fa-map-marker-alt") {@picker("location", "Location", "Set location", "Search locations", locationOptionsUrl, stackOthers)}
             }
             @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
                 @line("Folder", "fa-folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}

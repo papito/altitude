@@ -15,6 +15,7 @@ import { reloadTriageSummary } from "./listeners/triage.js"
 import { registerAppEventListeners } from "./listeners/index.js"
 import { removeAssetsFromGrid } from "./search-results/cell-removal.js"
 import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
+import { createDetailLocation } from "./search-results/detail-location.js"
 import { createDetailPanel } from "./search-results/detail-panel.js"
 import { createDetailLeave } from "./search-results/detail-leave.js"
 import { createSearchDetailCoordinator } from "./search-results/detail-navigator.js"
@@ -72,6 +73,12 @@ export class FrontendApp {
             afterChange,
             undoAction: this.undoAction,
         })
+        this.detailLocation = createDetailLocation({
+            detailPanel: this.detailPanel,
+            detailStack: this.detailStack,
+            assetActions: this.assetActions,
+            afterChange,
+        })
         this.editStage = createEditStage({
             context,
             detailPanel: this.detailPanel,
@@ -106,6 +113,7 @@ export class FrontendApp {
         this.detailUrl.start()
         this.detailPanel.start()
         this.detailStack.start()
+        this.detailLocation.start()
         this.detailFullscreen.start()
         this.editStage.start()
         this.editPanel.start()

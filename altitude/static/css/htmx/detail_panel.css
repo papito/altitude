@@ -144,16 +144,19 @@
     color: var(--theme-neutral-3);
 }
 
-#detailPanelFields .search-panel {
-    display: grid;
-    grid-template-columns: fit-content(40%) minmax(0, 1fr);
-    gap: var(--space-1) var(--space-4);
+.detail-panel .search-panel {
     width: auto;
     padding: 0;
     border: 0;
     background: none;
     backdrop-filter: none;
     box-shadow: none;
+}
+
+#detailPanelFields .search-panel {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-4);
 }
 
 #detailPanelFields .field-name {
@@ -232,7 +235,7 @@
     color: var(--theme-neutral-3);
 }
 
-#detailPanelFields .editor {
+.detail-panel .editor {
     min-width: 0;
 }
 
@@ -312,6 +315,7 @@
     margin: 0;
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
     gap: var(--space-4);
     font-size: var(--font-size-base);
 }
@@ -319,6 +323,32 @@
 .detail-panel .detail-summary dt {
     text-align: center;
     color: var(--theme-neutral-3);
+}
+
+.detail-panel .row:has([data-app-detail-picker-open]) > dt,
+.detail-panel [data-app-detail-picker-open] > .pill,
+.detail-panel [data-app-detail-picker]:not([data-app-detail-picker-open]) > .editor {
+    display: none;
+}
+
+.detail-panel .row:has([data-app-detail-picker-open]) > dd {
+    grid-column: 1 / -1;
+}
+
+.detail-panel .pill {
+    justify-self: start;
+    padding: var(--chip-padding);
+    border: var(--border-hairline-dashed) var(--dashed-border-color);
+    border-radius: var(--chip-border-radius);
+    background: none;
+    color: var(--theme-neutral-3);
+    font: inherit;
+    cursor: pointer;
+}
+
+.detail-panel .pill:hover {
+    border-color: var(--theme-accent);
+    color: var(--theme-neutral-4);
 }
 
 .detail-panel .under {
@@ -466,7 +496,7 @@
     font-size: var(--font-size-small);
 }
 
-.detail-panel .people .face-combobox .cancel {
+.detail-panel .cancel {
     flex: none;
     padding: 0 var(--space-3);
     border: 0;
@@ -477,7 +507,7 @@
     cursor: pointer;
 }
 
-.detail-panel .people .face-combobox .cancel:hover {
+.detail-panel .cancel:hover {
     color: var(--theme-neutral-4);
 }
 

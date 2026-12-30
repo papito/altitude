@@ -390,16 +390,10 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         )
     }
 
-    function reportSetLocation({
-        locationId,
-        set,
-        replaced,
-        name,
-        categoryId,
-        created,
-        adopted,
-        undo,
-    }) {
+    function reportSetLocation(
+        { locationId, set, replaced, name, categoryId, created, adopted, undo },
+        afterUndo,
+    ) {
         const label = name ?? locationName(locationId)
 
         if (set === 0 && !created && !adopted) {
@@ -420,7 +414,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         reportDone(
             set,
             more.length > 0 ? `${message}. ${more.join(" ")}` : message,
-            undoAction(undo),
+            undoAction(undo, afterUndo),
         )
     }
 
@@ -437,20 +431,25 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         })
     }
 
-    async function setAssetsLocation({ locationId, assetIds }) {
-        const payload = { locationId, assetIds }
-
+    async function putAssetsLocation({ locationId, assetIds, alone }) {
         try {
             const response = await http.put(
                 `/api/location/r/${context.getRepoId()}/assets`,
-                payload,
+                { locationId, assetIds, alone },
             )
-
-            assetsSetToLocation({ locationId, assetIds, ...response.data })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error setting the Location of assets: ${getHttpErrorMessage(error)}`,
             )
+            return null
+        }
+    }
+
+    async function setAssetsLocation({ locationId, assetIds }) {
+        const answer = await putAssetsLocation({ locationId, assetIds })
+        if (answer) {
+            assetsSetToLocation({ locationId, assetIds, ...answer })
         }
     }
 
@@ -552,7 +551,9 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         addAssetsToAlbum,
         assetsAddedToAlbum,
         removeAssetsFromAlbum,
+        putAssetsLocation,
         setAssetsLocation,
+        reportSetLocation,
         assetsSetToLocation,
         removeAssetsFromLocation,
         giveFieldValue,

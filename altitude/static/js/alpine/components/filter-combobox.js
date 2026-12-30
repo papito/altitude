@@ -182,7 +182,7 @@ export function filterCombobox() {
         },
 
         chipEls() {
-            return [...this.$refs.chips.querySelectorAll(CHIP)]
+            return [...(this.$refs.chips?.querySelectorAll(CHIP) ?? [])]
         },
 
         optionEls() {

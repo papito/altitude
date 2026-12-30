@@ -4,6 +4,7 @@
 
 <li role="option"
     data-option-id="@{option.id}"
-    data-option-label="@{option.label}">
+    data-option-label="@{option.label}"
+    data-option-own-name="@{option.name}">
     <span class="name" data-option-name>@if(option.ancestors.nonEmpty) {<span class="ancestors">@{option.ancestors.mkString(NamedPath.SEPARATOR)}@{NamedPath.SEPARATOR}</span>}@{option.name}</span>
 </li>

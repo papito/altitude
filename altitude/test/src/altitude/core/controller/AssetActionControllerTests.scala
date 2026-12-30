@@ -1,5 +1,6 @@
 package altitude.core.controller
 
+import altitude.test.Markup.valuesOf
 import java.net.HttpCookie
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,6 +24,7 @@ import altitude.core.models.CustomFieldType
 import altitude.core.models.EditRecipe
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
+import altitude.core.models.Feature
 import altitude.core.models.ImageQuality
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
@@ -1117,6 +1119,68 @@ import altitude.core.util.ImageMeasurement
 
         testApp.service.library.recycleAssets(Set(asset.persistedId))
         (panel(editor) should not).include("<form")
+    }
+  }
+
+  test("The Detail panel offers to set a Location only where there is none, to a holder of Organize") {
+
+    /**
+     * Setup:
+     *
+     * An asset in Rome, one in no Location, and a Stack whose primary is in none and whose two hidden assets are in Rome. An
+     * account with Organize alone, one with every other Permission and a Guest, each logged in.
+     *
+     * Assertions:
+     *
+     * The holder of Organize is offered a Location for the asset in none and for the primary, and not for the asset in Rome. The
+     * primary's offer counts the two assets in Rome, and the lone asset's counts none. The other two accounts are offered
+     * nothing.
+     *
+     * Edge cases:
+     *
+     * Nothing is offered for an asset in the Trash, or with Locations turned off. The offer lists Triaged Locations only when the
+     * page does, which a Guest may not ask for.
+     */
+    val library = testContext.persistRepository()
+    val rome = testApp.service.location.addLocation("Rome", 41.9, 12.5, None)
+    val List(alone, primary, recycled) = List.fill(3)(testContext.insertAsset())
+    val List(inRome, hidden, alsoHidden) = List.fill(3)(testContext.insertAssetAt(rome))
+    testApp.service.stack.stack(List(primary, hidden, alsoHidden).map(_.persistedId))
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
+
+    withServer(App) {
+      host =>
+        val organizer = sessionOf(host, library, AccountType.User, Permissions.of(Permission.Organize))
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+        val others = List(
+          sessionOf(host, library, AccountType.User, Permissions.of(Permission.values.filterNot(_ == Permission.Organize)*)),
+          guest)
+
+        def request(asset: Asset, cookies: Map[String, HttpCookie], params: (String, String)*): requests.Response =
+          requests.get(
+            s"$host/htmx/asset/r/${library.persistedId}/detail-panel/${asset.persistedId}",
+            params = params,
+            cookies = cookies,
+            check = false)
+        def offered(asset: Asset, cookies: Map[String, HttpCookie] = organizer): List[String] =
+          valuesOf(request(asset, cookies).text(), "data-app-detail-picker")
+        def othersByLocation(asset: Asset): List[ujson.Value] =
+          valuesOf(request(asset, organizer).text(), "data-app-stack-others").map(ujson.read(_))
+
+        List(alone, primary, inRome, recycled).map(offered(_)) shouldBe List(List("location"), List("location"), Nil, Nil)
+        othersByLocation(primary) shouldBe List(ujson.Obj(rome.persistedId -> 2))
+        othersByLocation(alone) shouldBe List(ujson.Obj())
+        others.flatMap(offered(alone, _)) shouldBe Nil
+
+        val showsTriaged = Api.Field.Search.TRIAGED -> "true"
+        def listsTriaged(params: (String, String)*): List[Boolean] =
+          valuesOf(request(alone, organizer, params*).text(), "data-options-url").map(_.contains("triaged=true"))
+        listsTriaged() shouldBe List(false)
+        listsTriaged(showsTriaged) shouldBe List(true)
+        request(alone, guest, showsTriaged).statusCode shouldBe 403
+
+        App.altitude.settings.saveOverrides(Map(Feature.Locations.setting -> Some("false")))
+        offered(alone) shouldBe Nil
     }
   }
 
