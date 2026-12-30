@@ -276,7 +276,8 @@ import altitude.core.models.Storage
      *
      * The results and the footer hold a copy of the Batch ops each, with an Actions menu whose trigger names the panel beside it,
      * by an ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to an album, an add to a
-     * Location, a Stack and an Unstack, in that order. No ID appears twice in the main page, in the results or across both.
+     * Location, a Stack and an Unstack, in that order, and in Browse alone for Curation last. No ID appears twice in the main
+     * page, in the results or across both.
      *
      * Edge cases:
      *
@@ -309,7 +310,7 @@ import altitude.core.models.Storage
                 "batchAddToAlbumRequested",
                 "batchSetLocationRequested",
                 "batchStackRequested",
-                "batchUnstackRequested")
+                "batchUnstackRequested") ++ Option.when(view == "repository")("batchCurateRequested")
 
             val opening = menu.substring(menu.indexOf("<button"), menu.indexOf("</button>"))
             opening should include(s"""id="$trigger"""")

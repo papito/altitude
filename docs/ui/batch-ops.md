@@ -54,7 +54,7 @@ follow Permissions**, `docs/ui/pages.md`).
 | Drop of a Custom field's value, either way round (**Fields tab**, `docs/ui/explorer.md`) | Runs at once | **Edit fields dialog**, field and value filled in |
 | Drop on a field whose values are typed | **Edit fields dialog** with that field alone | The same dialog over the search |
 | Sort (Triage's button, not in the bar) | Runs at once | **Batch op confirmation**, also with nothing selected |
-| Curate Selected (Triage or Browse, two or more) | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered |
+| Curate Selected (Triage's button or Browse's Actions menu, two or more) | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered |
 | Stack (two or more) | Runs at once | Disabled |
 | Unstack (a Stack picked) | Runs at once | Not offered |
 
