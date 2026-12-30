@@ -35,7 +35,11 @@ case class CurationBundle(kind: BundleKind, frames: List[BundledFrame])
 
 case class CurationNotice(kind: BundleKind, readings: List[CurationReason.Exposure], anyOf: Boolean = false, people: Int = 0)
 
-case class CurationOutcome(sequenceOf: Map[String, String], recycled: Set[String], undo: String)
+case class CurationOutcome(change: LibraryChange.Curate, undo: String):
+
+  def sequenceOf: Map[String, String] = change.restoration.sequenceOf
+
+  def recycled: Set[String] = change.restoration.assetIds
 
 case class CurationFaceRow(personId: String, faces: Map[String, Face])
 

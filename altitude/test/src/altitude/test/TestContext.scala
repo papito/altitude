@@ -51,6 +51,7 @@ import altitude.core.models.ImportAsset
 import altitude.core.models.ImportFile
 import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Location
 import altitude.core.models.Permissions
 import altitude.core.models.Person
@@ -886,6 +887,10 @@ class TestContext(val testApp: Altitude) {
   def addTestFacesAndAssets(person: Person, assetCount: Int = 1, isTriaged: Boolean = false): Unit = {
     addFacesOnNewAssets(List(person), assetCount, isTriaged)
   }
+
+  /** The entries of the context repository's Library history, in no order */
+  def historyEntries: List[LibraryHistoryEntry] =
+    testApp.txManager.asReadOnly(testApp.DAO.libraryHistory.query(new Query()).records)
 
   /**
    * Every row of every scoped table in the repository as text, read by hand-written SQL that no scoping touches: two equal reads

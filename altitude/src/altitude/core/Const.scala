@@ -54,7 +54,8 @@ object Const:
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Undo:
-    val MAX_CHANGES = 3
+    val ALWAYS_KEPT = 3
+    val MAX_ASSETS = 100_000
     val LIFETIME: java.time.Duration = java.time.Duration.ofHours(1)
     val MAX_FORMER_CHARACTERS = 20_000_000L
 

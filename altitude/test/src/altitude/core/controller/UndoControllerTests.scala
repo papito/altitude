@@ -1,5 +1,6 @@
 package altitude.core.controller
 
+import java.net.HttpCookie
 import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
@@ -8,11 +9,13 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.CustomFieldType
 import altitude.core.models.Feature
+import altitude.core.models.LibraryChange
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.util.BatchOp
@@ -21,17 +24,20 @@ import altitude.core.util.BatchOp
 @DoNotDiscover class UndoControllerTests extends ControllerTestCore {
   private val Name = Api.Field.Undo
 
-  private def send(method: String, url: String, body: String): requests.Response =
-    requests.send(method)(
-      url,
-      headers = Map("Content-Type" -> "application/json"),
-      data = body,
-      cookies = testContext.cookies,
-      check = false)
+  private def send(
+      method: String,
+      url: String,
+      body: String,
+      cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
+    requests.send(method)(url, headers = Map("Content-Type" -> "application/json"), data = body, cookies = cookies, check = false)
 
   /** The status and the JSON that a request for an Undo answers */
-  private def post(host: String, repoId: String, body: String): (Int, ujson.Value) = {
-    val answer = send("POST", s"$host/api/undo/r/$repoId", body)
+  private def post(
+      host: String,
+      repoId: String,
+      body: String,
+      cookies: Map[String, HttpCookie] = testContext.cookies): (Int, ujson.Value) = {
+    val answer = send("POST", s"$host/api/undo/r/$repoId", body, cookies)
     (answer.statusCode, ujson.read(answer.text()))
   }
 
@@ -39,6 +45,13 @@ import altitude.core.util.BatchOp
 
   private def undone(kind: String, isUndone: Boolean, back: Int, left: Int): (Int, ujson.Value) =
     (200, ujson.Obj(Name.KIND -> kind, Name.IS_UNDONE -> isUndone, Name.BACK -> back, Name.LEFT -> left))
+
+  private def entryIds: Set[String] =
+    testContext.historyEntries.map(_.persistedId).toSet
+
+  /** The ID of the Undo of a change, which the server has to remember in its own instance */
+  private def remembered(change: LibraryChange): String =
+    App.altitude.service.undo.remember(change, RequestContext.libraryHistoryEntryId.value).get
 
   private def isRecycled(asset: Asset): Boolean = testApp.service.asset.getById(asset.persistedId).isRecycled
 
@@ -57,9 +70,9 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Each changes where the assets are, their dates or values, or where Trip is, and names an Undo: the API and the move of Trip
-     * in their JSON, and a submit in its success detail. The Undo of that ID answers the kind of change and that both assets are
-     * back, or none for the move of Trip. Everything is where it was, with its old date, and the two triaged assets are in Triage
-     * again.
+     * in their JSON, and a submit in its success detail. Its ID is that of the one entry that the change wrote in the Library
+     * history. The Undo of that ID answers the kind of change and that both assets are back, or none for the move of Trip.
+     * Everything is where it was, with its old date, and the two triaged assets are in Triage again.
      *
      * Edge cases:
      *
@@ -137,11 +150,13 @@ import altitude.core.util.BatchOp
             ("editFields", "POST", BatchOp.EditFields.submitUrl(repoId), all(rated), inDetail)
           )
         ) withClue(s"$method $url $body: ") {
+          val formerEntryIds = entryIds
           val answer = send(method, host + url, ujson.write(body))
           answer.statusCode shouldBe 200
           state should not be before
 
           val undo = detailOf(answer)(Name.UNDO)
+          entryIds -- formerEntryIds shouldBe Set(undo.str)
           post(host, repoId, naming(undo)) shouldBe
             undone(kind, isUndone = true, back = if (kind == "moveFolder") 0 else 2, left = 0)
           state shouldBe before
@@ -153,27 +168,30 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("An Undo refused for a Permission lost since the change works once the account holds it again") {
+  test("An Undo takes the Permissions of the account that presses it, as held now") {
 
     /**
      * Setup:
      *
-     * A User holding Recycle recycled two sorted assets, one of which has been restored since, and has then lost Recycle.
+     * A User holding Recycle recycled two sorted assets, one of which has been restored since, and has then lost Recycle. It
+     * recycled a third asset too, whose Undo an Admin presses meanwhile.
      *
      * Assertions:
      *
-     * The Undo is a JSON 403 that says why, and the asset stays in the Trash. With Recycle back, the same Undo restores the asset
-     * and answers the kind of change, that one asset is back and that one was left.
+     * The Undo is a JSON 403 that says why, and the asset stays in the Trash. That of the Admin restores the third asset. With
+     * Recycle back, the first Undo restores the asset and answers the kind of change, that one asset is back and that one was
+     * left.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Recycle))
-    val List(asset, restored) = List.fill(2)(testContext.insertAsset())
+    val accountId = testContext.user.persistedId
+    val List(asset, restored, third) = List.fill(3)(testContext.insertAsset())
     val library = testApp.service.library
     val change = library.recycleAssets(Set(asset, restored).map(_.persistedId)).change
-    // The server keeps the changes in its own instance
-    val undo = App.altitude.service.undo.remember(change).get
+    val undo = remembered(change)
+    val ofThird = remembered(library.recycleAssets(Set(third.persistedId)).change)
     library.restoreRecycledAssets(Set(restored.persistedId))
     def hold(permission: Permission): Unit =
-      testApp.service.repository.setGrant(testContext.user.persistedId, repoId, Permissions.of(permission))
+      testApp.service.repository.setGrant(accountId, repoId, Permissions.of(permission))
 
     withServer(App) {
       host =>
@@ -182,6 +200,10 @@ import altitude.core.util.BatchOp
         refused shouldBe 403
         reason("error").str should include(Permission.Recycle.label)
         isRecycled(asset) shouldBe true
+
+        val ofAdmin = cookiesOf(host, testContext.persistAdmin())
+        post(host, repoId, naming(ofThird), ofAdmin) shouldBe undone("recycle", isUndone = true, back = 1, left = 0)
+        isRecycled(third) shouldBe false
 
         hold(Permission.Recycle)
         post(host, repoId, naming(undo)) shouldBe undone("recycle", isUndone = true, back = 1, left = 1)
@@ -211,7 +233,7 @@ import altitude.core.util.BatchOp
         def turnFolders(isOn: Boolean): Unit =
           App.altitude.settings.saveOverrides(Map(Feature.Folders.setting -> Some(isOn.toString)))
         val move = testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder)
-        val undo = App.altitude.service.undo.remember(move.change).get
+        val undo = remembered(move.change)
 
         turnFolders(isOn = false)
         post(host, repoId, naming(undo)) shouldBe

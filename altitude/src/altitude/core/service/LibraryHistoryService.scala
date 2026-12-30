@@ -1,5 +1,6 @@
 package altitude.core.service
 
+import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.ThreadVariable
 import altitude.core.dao.AssetDao
@@ -17,7 +18,9 @@ import altitude.core.models.LibraryChange.FieldValuesChange
 import altitude.core.models.LibraryChange.HeldValue
 import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.NamedPath
+import altitude.core.models.Undone
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.Query
 import altitude.core.util.SortKey
 
 class LibraryHistoryService(
@@ -42,6 +45,22 @@ class LibraryHistoryService(
   def recordingChange[A <: LibraryChange](change: => A): A = recording[A](entryOf)(change)
 
   def entryOf(change: LibraryChange): Option[LibraryHistoryEntry] = Option.unless(change.isNothing)(described(change))
+
+  def isUndone(entryId: String): Boolean =
+    dao.query(new Query().add(FieldConst.LibraryHistory.UNDOES_ID -> entryId)).nonEmpty
+
+  def entryOfUndo(entryId: Option[String], undone: Undone): Option[LibraryHistoryEntry] =
+    Option.when(undone.isUndone) {
+      val undoes = entryId.map(dao.getById)
+      LibraryHistoryEntry(
+        action = HistoryAction.ChangeUndone,
+        assets = Option.unless(undoes.exists(_.assets.isEmpty))(undone.back),
+        detail = HistoryDetail(
+          names = undoes.fold(Nil)(_.detail.names),
+          numbers = HistoryNumbers(left = Option.when(undone.left > 0)(undone.left))),
+        undoesId = entryId
+      )
+    }
 
   def entryFor(
       action: HistoryAction,
@@ -122,6 +141,12 @@ class LibraryHistoryService(
     case LibraryChange.DeleteFolder(folder, _, LibraryChange.Recycle(assetIds, _)) =>
       val path = folderService.pathsOf(Set(folder.persistedId))(folder.persistedId)
       entryFor(HistoryAction.FolderDeleted, assetIds, List(path), formerFolders(assetIds))
+    case LibraryChange.Curate(restoration, keptIds) =>
+      val trashed = restoration.assetIds
+      entryFor(
+        HistoryAction.AssetsCurated,
+        keptIds ++ trashed,
+        numbers = HistoryNumbers(kept = Some(keptIds.size), trashed = Some(trashed.size)))
 
   private def formerFolders(assetIds: Set[String]): List[HistoryChange] =
     val byFolder = assetDao.countByFolder(assetIds)

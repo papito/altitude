@@ -232,8 +232,9 @@ form again with the reason at its row. Only typed text (`typed`), never a picked
 ## Undo
 
 An operation answers its change, a case of `LibraryChange`. Once it has committed, its route calls
-`BaseController.withUndo`, which has `UndoService` remember the change. `UndoController` checks the change's Permissions
-and Feature. Curation has an Undo of its own (**The Undo of an outcome**, `docs/sequences.md`).
+`BaseController.withUndo`, which has `UndoService` remember the change under the ID of its entry in the Library history,
+so that the message and the history offer the same Undo. `UndoController` checks the change's Permissions and Feature.
+A Curation outcome also has an Undo of its own (**The Undo of an outcome**, `docs/sequences.md`).
 
 - **Changes are kept in memory alone, on purpose** (`Const.Undo`): a table would get a row for every asset of a large
   move.
@@ -244,8 +245,9 @@ and Feature. Curation has an Undo of its own (**The Undo of an outcome**, `docs/
 - **Anything put back counts as undone** (`isUndone`), also where it is no asset, such as the folder that a move added.
   `back` and `left` count assets alone. The page words its message from the three (`js/assets/undo.js`).
 - **An Undo is an operation too.** It keeps to every rule of this guide, with `AssetRules`, `LiveAssets` and `StackRule`.
-- **A refusal always has the same words**, whether the Undo is used, pushed out, expired, unknown, or of another account
-  or Library. It takes nothing from the account that has the Undo.
+- **An Admin can undo any account's change in the Library.** The Undo takes the Permissions of whoever presses it.
+- **A refusal always has the same words**, whether the Undo is used, pushed out, expired, unknown, of another Library or,
+  for a User, of another account. It takes nothing from the account that made the change.
 - **The Undo of a move gives an asset that goes back to the Trash the stamp it had there**, never a new one. By that stamp
   the Undo of its recycle still finds it, and a purge confirmed meanwhile is refused.
 - **An album or a Location that was deleted since comes back with the ID it had**, so that the Undos of several changes to
@@ -272,9 +274,12 @@ as the last step of the Undo: until then, what the change put into a folder or a
    as a change can be of every asset of a Library. Its Permissions and its Feature are those of the operation's
    `BatchOp`, where it is one. `isNothing` says when there is no Undo.
 2. The change in the operation's answer, gathered in the operation's own transaction from the rows that it locked. It
-   includes what the operation took into Browse.
+   includes what the operation took into Browse. `LibraryHistoryService.recordingChange` writes its entry in that
+   transaction, one for each request: without an entry, `withUndo` throws.
 3. The way back, beside the operation in its service, as one transaction, called by `UndoService.takeBack`. It answers the
-   assets that are back and whether anything else was undone.
+   assets that are back and whether anything else was undone. `UndoService.undo` opens the transaction, to write the Undo's
+   own entry in it, so a time limit or a deadlock retry of the way back has no effect: put it around that transaction, as
+   for `Curate`.
 4. `withUndo` in each of its routes, around the JSON it answers or the success detail. On the page, the message of the
    operation gets the action that `undoAction` makes from that `undo` (`js/assets/undo.js`).
 5. A row in the table of operations of `UndoServiceTests`, with what may become of an asset since.

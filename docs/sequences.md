@@ -63,3 +63,9 @@ The browser's side is in [Curation modal](ui/curation.md). A new test in `Curati
 **The Undo of an outcome.** A reopen acts on the sealed `Restoration` alone, never on an ID in the body. It restores
 only frames that still carry the outcome's `asset.recycled_at`, so a replayed Undo leaves a later recycle alone.
 Whatever puts an asset in the trash or takes it out must write `recycled_at` and `is_recycled` in one statement.
+
+The browser holds this Undo, and `UndoService` remembers the same outcome under its entry in the Library history. The
+seal names that entry, so using either Undo ends the other: a reopen has `UndoService` forget the outcome, and itself
+does nothing once the history has an Undo of the entry. It answers that no frame came back rather than refuse, so that
+Curation can repeat a reopen whose answer was lost. The stamp alone does not protect the Picks: curated again, they
+would go back into their Sequence.

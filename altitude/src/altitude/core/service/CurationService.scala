@@ -16,15 +16,14 @@ import altitude.core.models.CurationFrame
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.Feature
-import altitude.core.models.HistoryAction
-import altitude.core.models.HistoryNumbers
-import altitude.core.models.LibraryHistoryEntry
+import altitude.core.models.LibraryChange
 import altitude.core.models.Members
 import altitude.core.models.Permission
 import altitude.core.models.QueuedSequence
 import altitude.core.models.RecycleResult
 import altitude.core.models.Restoration
 import altitude.core.models.RestoreResult
+import altitude.core.models.Undone
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.CurationRule
 import altitude.core.util.Query
@@ -90,7 +89,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     requireOutcome(keepIds, recycleIds)
 
     val setIds = keepIds ++ recycleIds
-    val outcome = recording(keepIds) {
+    val outcome = curating(keepIds) {
       dao.lockSequences()
       app.service.folder.lockTree()
       val readSequenceIds = requireKnown(setIds).filter(asset => keepIds.contains(asset.persistedId)).flatMap(_.sequenceId).toSet
@@ -123,7 +122,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       // PostgreSQL checks every foreign key of a row that a transaction writes twice, and the locks of those checks can deadlock
       val written = locked.filter(_.stackPrimaryId.exists(toRecycle.contains)).map(_.persistedId)
       dao.clearSequence(cleared.keySet -- written): Unit
-      outcomeOf(cleared, recycled)
+      restorationOf(cleared, recycled)
     }
     logger.info(
       s"Resolved a Curation set${sequenceId.fold("")(id => s" of Sequence [$id]")}: ${keepIds.size} kept, " +
@@ -132,58 +131,69 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   def recycle(assetIds: Set[String]): CurationOutcome =
     requireSetSize(assetIds)
-    val outcome = recording(keepIds = Set.empty) {
+    val outcome = curating(keepIds = Set.empty) {
       app.service.folder.lockTree()
-      outcomeOf(Map.empty, app.service.library.recycleFrames(assetIds))
+      restorationOf(Map.empty, app.service.library.recycleFrames(assetIds))
     }
     logger.info(s"Recycled ${outcome.recycled.size} of ${assetIds.size} frames of a Curation set")
     outcome
 
   def reopen(undo: String): RestoreResult =
-    val restoration = app.service.undoSigner
+    val (restoration, entryId) = app.service.undoSigner
       .open(undo, RequestContext.getRepository.persistedId, accountId, Instant.now)
       .getOrElse(throw IllegalOperationException(C.Msg.Err.UNDO_GONE))
-    val pickIds = restoration.sequenceOf.keySet
-    val setIds = pickIds ++ restoration.assetIds
+    val history = app.service.libraryHistory
 
-    val (result, stamped) = txManager.withTransactionWithin(writeLimit) {
+    val result = withinWriteLimit {
+      if entryId.exists(history.isUndone) then
+        logger.debug("Reopened nothing: the Curation outcome is already undone")
+        RestoreResult(restored = Set.empty, duplicates = Set.empty)
+      else
+        requireKnown(restoration.assetIds ++ restoration.sequenceOf.keySet): Unit
+        val change = LibraryChange.Curate(restoration, keptIds = Set.empty)
+        val (result, _) = history.recording[(RestoreResult, Set[String])](
+          (_, back) => history.entryOfUndo(entryId, Undone.of(change, back)))(undoOutcome(restoration))
+        result
+    }
+    entryId.foreach(app.service.undo.forget)
+    result
+
+  private[service] def undoOutcome(restoration: Restoration): (RestoreResult, Set[String]) =
+    val pickIds = restoration.sequenceOf.keySet
+    val (result, stamped) = txManager.withTransaction {
       dao.lockSequences()
       app.service.folder.lockTree()
-      dao.lockWithPrimaries(setIds): Unit
-      val picks = requireKnown(setIds).filter(asset => pickIds.contains(asset.persistedId))
+      dao.lockWithPrimaries(pickIds ++ restoration.assetIds): Unit
+      val picks = dao.getByIds(pickIds)
       AssetRules.requireCurate(picks.filter(_.isTriaged))
       val result = app.service.library.undoRecycle(restoration.assetIds, restoration.recycledAt)
       val stamps = app.service.sequence.stampsOf(restoration.sequenceOf, picks)
       stamps.groupMap(_._2)(_._1).foreach((sequenceId, assetIds) => dao.setSequence(assetIds.toSet, sequenceId): Unit)
-      (result, stamps.size)
+      (result, stamps.keySet)
     }
 
     logger.info(
       s"Reopened a Curation set: ${result.restored.size} restored, ${result.duplicates.size} left in the trash as duplicates, " +
-        s"$stamped of ${restoration.sequenceOf.size} back in Sequences ${restoration.sequenceOf.values.toSet}")
-    result
+        s"${stamped.size} of ${pickIds.size} back in Sequences ${restoration.sequenceOf.values.toSet}")
+    (result, result.restored ++ stamped)
 
-  private def recording(keepIds: Set[String])(change: => CurationOutcome): CurationOutcome =
-    txManager.withTransactionWithin(writeLimit) {
-      app.service.libraryHistory.recording[CurationOutcome](entryOf(keepIds, _))(change)
+  private[service] def withinWriteLimit[A](write: => A): A = txManager.withTransactionWithin(writeLimit)(write)
+
+  private def curating(keepIds: Set[String])(change: => Restoration): CurationOutcome =
+    val curate: LibraryChange.Curate = withinWriteLimit {
+      app.service.libraryHistory.recordingChange(LibraryChange.Curate(change, keepIds))
     }
-
-  private def entryOf(keepIds: Set[String], outcome: CurationOutcome): Option[LibraryHistoryEntry] =
-    Option.unless(outcome.sequenceOf.isEmpty && outcome.recycled.isEmpty) {
-      app.service.libraryHistory.entryFor(
-        HistoryAction.AssetsCurated,
-        keepIds ++ outcome.recycled,
-        numbers = HistoryNumbers(kept = Some(keepIds.size), trashed = Some(outcome.recycled.size)))
-    }
-
-  private def outcomeOf(sequenceOf: Map[String, String], recycled: RecycleResult): CurationOutcome =
-    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.recycledAt)
     val undo = app.service.undoSigner.seal(
-      restoration,
+      curate.restoration,
       RequestContext.getRepository.persistedId,
       accountId,
-      Instant.now.plus(C.Curation.UNDO_LIFETIME))
-    CurationOutcome(sequenceOf, recycled.recycled, undo)
+      Instant.now.plus(C.Curation.UNDO_LIFETIME),
+      entryId = RequestContext.libraryHistoryEntryId.value
+    )
+    CurationOutcome(curate, undo)
+
+  private def restorationOf(sequenceOf: Map[String, String], recycled: RecycleResult): Restoration =
+    Restoration(recycled.recycled, sequenceOf, recycled.recycledAt)
 
   private def accountId: String = RequestContext.account.value.map(_.persistedId).getOrElse("")
 

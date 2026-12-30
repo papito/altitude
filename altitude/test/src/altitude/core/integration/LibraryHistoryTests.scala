@@ -21,9 +21,9 @@ import altitude.core.models.HistoryDetail
 import altitude.core.models.HistoryNumbers
 import altitude.core.models.HistoryProperty
 import altitude.core.models.HistoryValues
+import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Location
-import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 import altitude.core.util.SortKey
 
@@ -38,9 +38,7 @@ import altitude.core.util.SortKey
   private def triage = testApp.service.triage
   private def curation = testApp.service.curation
 
-  /** The entries of the context repository, in no order */
-  private def entries: List[LibraryHistoryEntry] =
-    testApp.txManager.asReadOnly(testApp.DAO.libraryHistory.query(new Query()).records)
+  private def entries = testContext.historyEntries
 
   /** What `f` returned, or threw, and the entries that it added to the context repository's history */
   private def recordedBy[T](f: => T): (Either[Throwable, T], List[LibraryHistoryEntry]) = {
@@ -73,14 +71,15 @@ import altitude.core.util.SortKey
 
   /**
    * One person's action, by the call that a request makes, and what its entry says. `assets` are all that it changed, and none
-   * where the action is of no asset.
+   * where the action is of no asset. An Undo names the entry that it `undoes`, which has the file names.
    */
   private case class Act(
       call: () => Any,
       names: List[String] = Nil,
       assets: Option[Seq[Asset]] = None,
       changes: List[HistoryChange] = Nil,
-      numbers: HistoryNumbers = HistoryNumbers())
+      numbers: HistoryNumbers = HistoryNumbers(),
+      undoes: Option[String] = None)
 
   /** A kind of action, with what sets up the rows for one */
   private case class Recorded(action: HistoryAction, how: String, act: () => Act)
@@ -488,6 +487,38 @@ import altitude.core.util.SortKey
     )
   )
 
+  private def ofUndos: List[Recorded] = {
+    def undoing(change: => LibraryChange): (() => Any, Option[String]) = {
+      val (made, written) = recordedBy(change)
+      val undo = testApp.service.undo.remember(made.toTry.get, written.head.id)
+      (() => testApp.service.undo.undo(undo.get), undo)
+    }
+
+    List(
+      Recorded(
+        HistoryAction.ChangeUndone,
+        "of a move, with an asset that was trashed since",
+        () => {
+          val trips = folder("Trips")
+          val assets = List.fill(3)(testContext.insertAssetIn(folder("Inbox")))
+          val (undo, entryId) = undoing(library.moveAssetsToFolder(ids(assets*), trips.persistedId).change)
+          library.recycleAssets(ids(assets.head))
+          Act(undo, List(trips.name), Some(assets.tail), numbers = HistoryNumbers(left = Some(1)), undoes = entryId)
+        }
+      ),
+      Recorded(
+        HistoryAction.ChangeUndone,
+        "of a folder's move",
+        () => {
+          val (inbox, trips) = (folder("Inbox"), folder("Trips"))
+          val paris = folder("Paris", Some(inbox))
+          val (undo, entryId) = undoing(folders.move(paris.persistedId, trips.persistedId))
+          Act(undo, List(s"${inbox.name} › ${paris.name}", trips.name), undoes = entryId)
+        }
+      )
+    )
+  }
+
   test("Each kind of action writes one entry, which says who did what to how many assets") {
 
     /**
@@ -505,22 +536,26 @@ import altitude.core.util.SortKey
      * Edge cases:
      *
      * An asset that was already as asked is not counted, but one that a Stack hides is, and so is a frame that Curate keeps. A
-     * folder's delete is one entry, though it also trashes the assets. Former texts that are too long to be kept for an Undo
-     * leave an entry without them.
+     * folder's delete is one entry, though it also trashes the assets. An Undo's entry names the one it took back and has its
+     * names, and counts what came back and what it left. Former texts that are too long to be kept for an Undo leave an entry
+     * without them.
      */
-    for (Recorded(action, how, act) <- ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders) withClue(s"$action, $how: ") {
-      val Act(call, names, assets, changes, numbers) = act()
-      val (result, written) = recordedBy(call())
+    for (Recorded(action, how, act) <- ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders ++ ofUndos)
+      withClue(s"$action, $how: ") {
+        val Act(call, names, assets, changes, numbers, undoes) = act()
+        val (result, written) = recordedBy(call())
 
-      result.left.foreach(throw _)
-      val files = assets.toList.flatten.map(_.fileName).sortBy(SortKey.of)
-      written.map(_.copy(id = None, createdAt = None)) shouldBe List(
-        LibraryHistoryEntry(
-          action = action,
-          actor = Some(AccountSnapshot.of(testContext.user)),
-          assets = assets.map(_.size),
-          detail = HistoryDetail(names, changes, numbers, files)))
-    }
+        result.left.foreach(throw _)
+        val files = if (undoes.isDefined) Nil else assets.toList.flatten.map(_.fileName).sortBy(SortKey.of)
+        written.map(_.copy(id = None, createdAt = None)) shouldBe List(
+          LibraryHistoryEntry(
+            action = action,
+            actor = Some(AccountSnapshot.of(testContext.user)),
+            assets = assets.map(_.size),
+            detail = HistoryDetail(names, changes, numbers, files),
+            undoesId = undoes
+          ))
+      }
   }
 
   test("An action that finds nothing to change writes no entry") {

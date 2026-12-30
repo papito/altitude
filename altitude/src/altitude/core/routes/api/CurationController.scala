@@ -5,6 +5,7 @@ import cask.Response
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.models.CurationOutcome
 import altitude.core.models.Permission
@@ -56,6 +57,7 @@ class CurationController extends BaseController:
     Option.unless(jsonIn.value.get(fields.SEQUENCE_ID).forall(_.isNull))(uuidOf(jsonIn, fields.SEQUENCE_ID))
 
   private def outcomeResponse(outcome: CurationOutcome): Response[String] =
+    App.altitude.service.undo.remember(outcome.change, RequestContext.libraryHistoryEntryId.value): Unit
     jsonResponse(
       ujson.Obj(
         fields.SEQUENCE_OF -> ujson.Obj.from(outcome.sequenceOf.view.mapValues(ujson.Str(_))),

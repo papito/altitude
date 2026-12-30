@@ -303,7 +303,8 @@ class Altitude(
         stats,
         repository,
         libraryHistory)
-    val undo: UndoService = UndoService(library, folder, album, location, triage, customFieldValue, stack)
+    val undo: UndoService =
+      UndoService(library, folder, album, location, triage, customFieldValue, stack, curation, libraryHistory)
     val purge: PurgeService = PurgeService(
       txManager,
       DAO.asset,
