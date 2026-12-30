@@ -431,12 +431,7 @@ import altitude.core.util.SortKey
 
     def control(name: String, from: Option[String], to: Option[String]): HistoryChange =
       HistoryChange(HistoryProperty.EditControl, Some(name), HistoryValues.of(from.toSeq*), HistoryValues.of(to.toSeq*))
-    val cropped = brighter.copy(
-      crop = Some(EditCrop(0.25, 0, 0.5, 1)),
-      aspect = "5:4",
-      portrait = Some(true),
-      cropFitted = false,
-      contrast = 20)
+    val cropped = brighter.copy(crop = Some(EditCrop(0.25, 0, 0.5, 1)), cropFitted = false, contrast = 20)
 
     List(
       Recorded(
@@ -502,8 +497,6 @@ import altitude.core.util.SortKey
             assets = Some(Seq(photo)),
             changes = List(
               control("crop", None, Some("""{"x":0.25,"y":0,"w":0.5,"h":1}""")),
-              control("aspect", Some("original"), Some("5:4")),
-              control("portrait", None, Some("true")),
               control("contrast", Some("0"), Some("20"))
             )
           )

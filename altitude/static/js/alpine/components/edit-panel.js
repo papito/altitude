@@ -2,7 +2,6 @@ import { channelPaths, NO_PATHS, percentLabel } from "../../common/histogram.js"
 import { Const } from "../../constants.js"
 import {
     addCurvePoint,
-    aspectLabel,
     isOffCurveBox,
     isRemovableCurvePoint,
     moveCurvePoint,
@@ -10,9 +9,8 @@ import {
     withCurve,
 } from "../../edit/adjust.js"
 import { connectEditPanelView } from "../../edit/edit-panel.js"
-import { editedSize, frameSize, isPortrait } from "../../edit/geometry.js"
+import { editedSize } from "../../edit/geometry.js"
 import {
-    ASPECTS,
     defaults,
     formatSlider,
     isIdentityCurve,
@@ -73,7 +71,6 @@ export function editPanel() {
         levelOn: false,
         splitOn: false,
         clippingBlink: false,
-        autoBusy: false,
         histogram: NO_PATHS,
         crushedLabel: "",
         blownLabel: "",
@@ -82,7 +79,6 @@ export function editPanel() {
         curveFocused: false,
         tab: shownTab,
         sections: SECTIONS.map(({ id, label }) => ({ id, label })),
-        aspects: ASPECTS,
 
         init() {
             panel = connectEditPanelView(this)
@@ -127,7 +123,6 @@ export function editPanel() {
                 "levelOn",
                 "splitOn",
                 "clippingBlink",
-                "autoBusy",
             ]) {
                 if (this[key] !== snapshot[key]) {
                     this[key] = snapshot[key]
@@ -296,34 +291,6 @@ export function editPanel() {
             if (event.type === "keydown") {
                 event.target.blur()
             }
-        },
-
-        autoStraighten() {
-            panel?.autoStraighten()
-        },
-
-        isAspect(aspect) {
-            return this.recipe.aspect === aspect
-        },
-
-        aspectLabelOf(aspect) {
-            if (!this.upright) {
-                return aspectLabel(aspect, false)
-            }
-            const { width, height } = frameSize(
-                this.upright.width,
-                this.upright.height,
-                this.recipe,
-            )
-            return aspectLabel(aspect, isPortrait(this.recipe, width, height))
-        },
-
-        setAspect(aspect) {
-            panel?.change("aspect", aspect)
-        },
-
-        swapOrientation() {
-            panel?.change("swap")
         },
 
         rotate(direction) {

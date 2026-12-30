@@ -64,7 +64,7 @@ import altitude.core.util.Util
     original.edited shouldBe false
     (original.width, original.height) shouldBe (None, None)
 
-    val halfCrop = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), aspect = "free", cropFitted = false)
+    val halfCrop = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), cropFitted = false)
     val state = edits.save(assetId, base = 0, recipe = halfCrop, account = testContext.user)
 
     state.editVersion shouldBe 1

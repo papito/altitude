@@ -335,7 +335,7 @@ import altitude.core.util.ImageUtil
       pixel(output, x, y).zip(Seq(b, g, r, 255)).foreach((got, want) => Math.abs(got - want) should be <= 1)
     }
 
-    val cropped = identity.copy(crop = Some(EditCrop(0.1, 0.2, 0.55, 0.61)), aspect = "free", cropFitted = false)
+    val cropped = identity.copy(crop = Some(EditCrop(0.1, 0.2, 0.55, 0.61)), cropFitted = false)
     val croppedOutput = rendered(source, cropped)
     (croppedOutput.width, croppedOutput.height) shouldBe cropped.editedSize(7, 5)
     List(source, output, croppedOutput).foreach(_.release())
@@ -359,7 +359,7 @@ import altitude.core.util.ImageUtil
     val source = image(width, height)(color)
     val crop = EditCrop(0.05, 0.1, 0.8, 0.85)
     val recipe =
-      identity.copy(straighten = 17.3, crop = Some(crop), aspect = "free", cropFitted = false)
+      identity.copy(straighten = 17.3, crop = Some(crop), cropFitted = false)
     val output = rendered(source, recipe, Some(18))
     (output.width, output.height) shouldBe (18, 13)
 
@@ -425,7 +425,7 @@ import altitude.core.util.ImageUtil
     Core.flip(turned, turnedMirrored, 1)
     same(rendered(source, identity.copy(rotate = 90, flipH = true)), turnedMirrored)
 
-    val quarter = rendered(source, identity.copy(crop = Some(EditCrop(0.5, 0, 0.5, 0.5)), aspect = "free", cropFitted = false))
+    val quarter = rendered(source, identity.copy(crop = Some(EditCrop(0.5, 0, 0.5, 0.5)), cropFitted = false))
     same(quarter, source.submat(0, 2, 3, 6))
   }
 
@@ -577,45 +577,5 @@ import altitude.core.util.ImageUtil
     val l = pixel(rendered(large, identity), 7, 3).head / 255.0
     val expected = (l + (EditRenderer.hash(7, 3) - 0.5) * 0.22 * (1.75 * 1024 / 3840) * (1 - 0.5 * Math.abs(2 * l - 1))) * 255
     pixel(grained, 7, 3).head.toDouble shouldBe expected +- 1.0
-  }
-
-  test("Auto-level corrects lines at 2.7° and returns no correction when lines disagree") {
-
-    /**
-     * Setup:
-     *
-     * A 1600 × 1200 JPEG of dark lines on white rising 2.7° to the right, plus a mark that is no line; a blank image; and two
-     * busy portrait fixtures with no horizon.
-     *
-     * Assertions:
-     *
-     * The answer for the lines is 2.7 ± 0.2, the clockwise Straighten that levels them.
-     *
-     * Edge cases:
-     *
-     * The blank image and the portraits, with no agreeing level or plumb lines, answer nothing.
-     */
-    val drawing = new Mat(1200, 1600, CvType.CV_8UC3, new Scalar(255, 255, 255))
-    val rise = Math.tan(Math.toRadians(2.7))
-    for (i <- 0 until 8) {
-      val y = 200.0 + i * 110
-      Imgproc.line(drawing, new Point(150, y), new Point(1450, y - 1300 * rise), new Scalar(30, 30, 30), 4, Imgproc.LINE_AA)
-    }
-    Imgproc.circle(drawing, new Point(800, 1100), 20, new Scalar(0, 0, 0), 3)
-    val file = Files.createTempFile("lines", ".jpg")
-    val blank = Files.createTempFile("blank", ".jpg")
-    try {
-      Imgcodecs.imwrite(file.toString, drawing) shouldBe true
-      Imgcodecs.imwrite(blank.toString, new Mat(600, 800, CvType.CV_8UC3, new Scalar(255, 255, 255))) shouldBe true
-      EditRenderer.autoStraightenAngle(Files.readAllBytes(file), identity).get should near(2.7, 0.2)
-      EditRenderer.autoStraightenAngle(Files.readAllBytes(blank), identity) shouldBe None
-      for (portrait <- List("people/woman-in-park.jpg", "people/woman-on-grass.jpg")) withClue(portrait) {
-        val path = java.nio.file.Paths.get(getClass.getResource(s"/import/$portrait").toURI)
-        EditRenderer.autoStraightenAngle(Files.readAllBytes(path), identity) shouldBe None
-      }
-    } finally {
-      Files.deleteIfExists(file)
-      Files.deleteIfExists(blank): Unit
-    }
   }
 }

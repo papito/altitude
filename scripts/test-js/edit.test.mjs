@@ -233,7 +233,6 @@ test("Vignette weights match the shared test vectors", () => {
 test("Effects use the output size for a rendered crop and the crop region for a full-frame render", () => {
     const cropped = recipes.normalize({
         ...recipes.defaults(),
-        aspect: "free",
         cropFitted: false,
         crop: { x: 0.25, y: 0.1, w: 0.5, h: 0.8 },
     })
@@ -326,8 +325,6 @@ test("An Edit that changes only Crop tool settings leaves the image unchanged", 
     assert.ok(
         recipes.isIdentity({
             ...recipes.defaults(),
-            aspect: "3:2",
-            portrait: true,
             keepInside: false,
             cropFitted: false,
         }),
@@ -382,12 +379,7 @@ test("the Crop tool keeps a crop inside the straightened image", () => {
     const quad = geometry.outline(4000, 3000, recipe)
     assert.ok(!geometry.validRect({ x: 0, y: 0, w: 1, h: 1 }, quad))
 
-    const fitted = geometry.fitMaxCentered(
-        geometry.aspectRatio(recipe, 4000, 3000),
-        4000,
-        3000,
-        quad,
-    )
+    const fitted = geometry.shrinkToValid(geometry.WHOLE_FRAME, quad)
     assert.ok(geometry.validRect(fitted, quad))
     // Centered, at the frame's ratio
     near(
@@ -405,10 +397,6 @@ test("the Crop tool keeps a crop inside the straightened image", () => {
     )
     assert.ok(geometry.validRect(limited, quad))
     assert.ok(limited.x < fitted.x + 0.2)
-
-    const square = geometry.rectWithRatioAround(fitted, 1, 4000, 3000, quad)
-    assert.ok(geometry.validRect(square, quad))
-    near((square.w * 4000) / (square.h * 3000), 1, 1e-9, "square")
 })
 
 test("The Gaussian kernel matches OpenCV's kernel for a floating-point image", () => {

@@ -194,7 +194,6 @@ object Api:
       val UPRIGHT_WIDTH = "uprightWidth"
       val UPRIGHT_HEIGHT = "uprightHeight"
       val STATE = "state"
-      val ANGLE = "angle"
       val EDIT = "edit"
       val EDITABLE = "editable"
       val REFUSAL = "editRefusal"

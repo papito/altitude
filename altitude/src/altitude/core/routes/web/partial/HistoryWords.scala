@@ -50,8 +50,6 @@ object HistoryWords:
     "flipV" -> "Flip vertically",
     "straighten" -> "Straighten",
     "crop" -> "Crop",
-    "aspect" -> "Aspect",
-    "portrait" -> "Crop orientation",
     "keepInside" -> "Keep the crop inside the image",
     "exposure" -> "Exposure",
     "contrast" -> "Contrast",
@@ -417,7 +415,7 @@ object HistoryWords:
       case (HistoryProperty.Category, None) => "no Category"
       case (HistoryProperty.Color, None) => "no color"
       case (HistoryProperty.Presets, None) => "no Presets"
-      case (HistoryProperty.EditControl, None) => if change.name.contains("portrait") then "automatic" else "none"
+      case (HistoryProperty.EditControl, None) => "none"
       case (_, None) => "not set"
       case (HistoryProperty.CreatedDate, Some(text)) =>
         Try(Util.humanReadableDateTime(Some(LocalDateTime.parse(text)))).getOrElse(text)
@@ -435,8 +433,6 @@ object HistoryWords:
   private def editValue(control: Option[String], text: String): String = control match
     case Some("rotate") => s"$text°"
     case Some("flipH" | "flipV" | "keepInside") => if text == "true" then "On" else "Off"
-    case Some("portrait") => if text == "true" then "portrait" else "landscape"
-    case Some("aspect") => text.capitalize
     case Some("curve") => if text == "[[0,0],[1,1]]" then "straight" else "adjusted"
     case Some("crop") =>
       def percent(side: ujson.Value): String = s"${SettingType.plain(BigDecimal(side.num) * 100)}%"

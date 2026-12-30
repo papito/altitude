@@ -5,28 +5,18 @@ import altitude.test.LoggedLine
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
 import java.net.HttpCookie
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.UUID
-import org.opencv.core.CvType
-import org.opencv.core.Mat
-import org.opencv.core.MatOfByte
-import org.opencv.core.Point
-import org.opencv.core.Scalar
-import org.opencv.imgcodecs.Imgcodecs
-import org.opencv.imgproc.Imgproc
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.AccountType
-import altitude.core.models.AssetWithData
 import altitude.core.models.EditRecipe
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 
-/** The Edit's JSON API: an asset's Edit, a save, the render status and auto-straighten */
+/** The Edit's JSON API: an asset's Edit, a save and the render status */
 @DoNotDiscover class EditControllerTests extends ControllerTestCore {
 
   private val brighter = EditRecipe.Identity.copy(exposure = 0.4)
@@ -58,9 +48,6 @@ import altitude.core.models.Permissions
 
   private def save(host: String, repoId: String, assetId: String, base: Int, recipe: ujson.Value): requests.Response =
     send("PUT", editUrl(host, repoId, assetId), ujson.Obj("base" -> base, "recipe" -> recipe))
-
-  private def autoStraightenUrl(host: String, repoId: String, assetId: String, recipe: ujson.Value): String =
-    editUrl(host, repoId, assetId, "/auto-straighten?recipe=") + URLEncoder.encode(ujson.write(recipe), StandardCharsets.UTF_8)
 
   private def json(response: requests.Response): ujson.Value = {
     response.headers("content-type").head should include("application/json")
@@ -239,105 +226,6 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("Auto-straighten returns the angle that levels the image and rejects assets that cannot be edited") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in User holding every Permission, an imported 1600 × 1200 image of dark lines on white, each rising 2.7° to the
-     * right, and an imported Video.
-     *
-     * Assertions:
-     *
-     * Auto-straighten answers an `angle` of 2.7 ± 0.2, the clockwise Straighten that levels the lines, and the same with the
-     * image turned a half turn, where the lines rise the same way. No `recipe`, a `recipe` that is not an Edit, and the Video are
-     * 400s with an error.
-     *
-     * Edge cases:
-     *
-     * An imported blank image has no lines to level by: the answer is `{angle: null}`, so the client keeps its Straighten.
-     */
-    val repoId = testContext.persistRepository().persistedId
-    login()
-    val drawing = new Mat(1200, 1600, CvType.CV_8UC3, new Scalar(255, 255, 255))
-    val rise = Math.tan(Math.toRadians(2.7))
-    for (i <- 0 until 8) {
-      val y = 200.0 + i * 110
-      Imgproc.line(drawing, new Point(150, y), new Point(1450, y - 1300 * rise), new Scalar(30, 30, 30), 4, Imgproc.LINE_AA)
-    }
-    val bytes = new MatOfByte()
-    Imgcodecs.imencode(".jpg", drawing, bytes)
-    val lines = testContext
-      .addAsset(AssetWithData(testContext.makeAsset(), testApp.service.staging.stage(bytes.toArray)))
-      .persistedId
-    val blankBytes = new MatOfByte()
-    Imgcodecs.imencode(".jpg", new Mat(600, 800, CvType.CV_8UC3, new Scalar(255, 255, 255)), blankBytes)
-    val blank = testContext
-      .addAsset(AssetWithData(testContext.makeAsset(), testApp.service.staging.stage(blankBytes.toArray)))
-      .persistedId
-    val video = testContext.addAsset(
-      testContext.convImportAsset2dataAsset(
-        IntegrationTestUtil.fileToImportAsset(TestVideos.clip(Seq(TestVideos.black(1))).toFile)))
-
-    withServer(App) {
-      host =>
-        for (recipe <- List(EditRecipe.Identity, EditRecipe.Identity.copy(rotate = 180, straighten = -10))) {
-          val response = get(autoStraightenUrl(host, repoId, lines, recipe.toJson))
-          response.statusCode shouldBe 200
-          json(response)("angle").num shouldBe 2.7 +- 0.2
-        }
-        val none = get(autoStraightenUrl(host, repoId, blank, EditRecipe.Identity.toJson))
-        none.statusCode shouldBe 200
-        json(none)("angle") shouldBe ujson.Null
-
-        val refusals = List(
-          get(editUrl(host, repoId, lines, "/auto-straighten")),
-          get(autoStraightenUrl(host, repoId, lines, brighterWith("dehaze" -> 5))),
-          get(editUrl(host, repoId, lines, "/auto-straighten?recipe=%7Bbase")),
-          get(autoStraightenUrl(host, repoId, video.persistedId, brighter.toJson))
-        )
-        for (response <- refusals) withClue(response.text()) {
-          response.statusCode shouldBe 400
-          json(response)("error").str should not be empty
-        }
-    }
-  }
-
-  test("Auto-straighten returns 503 when all slots are busy and 400 when the original cannot be decoded") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in User holding every Permission and two imported images, the second's stored original overwritten with bytes no
-     * reader decodes. Every auto-straighten slot is taken for the first request and given back before the second.
-     *
-     * Assertions:
-     *
-     * With every slot taken, the first image answers a busy 503 at once instead of waiting. With the slots back, the undecodable
-     * original is a 400 saying so, not a 500.
-     */
-    val repoId = testContext.persistRepository().persistedId
-    login()
-    val busy = testContext.persistAsset().persistedId
-    val unreadable = testContext.persistAsset().persistedId
-    java.nio.file.Files.write(testContext.storedFile(unreadable), "not an image".getBytes): Unit
-
-    withServer(App) {
-      host =>
-        val slots = App.altitude.service.assetEdit.autoStraightenSlots
-        val taken = slots.drainPermits()
-        val refused =
-          try get(autoStraightenUrl(host, repoId, busy, brighter.toJson))
-          finally slots.release(taken)
-        refused.statusCode shouldBe 503
-        json(refused)("error").str shouldBe Const.Msg.Err.AUTO_STRAIGHTEN_BUSY
-
-        val undecodable = get(autoStraightenUrl(host, repoId, unreadable, brighter.toJson))
-        undecodable.statusCode shouldBe 400
-        json(undecodable)("error").str shouldBe Const.Msg.Err.ORIGINAL_UNREADABLE
-    }
-  }
-
   test("While the Library's files cannot be reached, what needs the original returns 503 and the Edit is still read") {
 
     /**
@@ -348,12 +236,12 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * A save and an auto-straighten are each a 503 with the message for people, and the save stores nothing. The Edit is answered
-     * without the original's size. The requests log nothing above DEBUG.
+     * A save is a 503 with the message for people and stores nothing. The Edit is answered without the original's size. The
+     * requests log nothing above DEBUG.
      *
      * Edge cases:
      *
-     * An asset that is not in the Library is a 404 to all three.
+     * An asset that is not in the Library is a 404 to both.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -365,24 +253,19 @@ import altitude.core.models.Permissions
     withServer(App) {
       host =>
         def answers(id: String, base: Int): List[requests.Response] =
-          List(
-            save(host, repoId, id, base, EditRecipe.Identity.toJson),
-            get(autoStraightenUrl(host, repoId, id, brighter.toJson)),
-            get(editUrl(host, repoId, id)))
+          List(save(host, repoId, id, base, EditRecipe.Identity.toJson), get(editUrl(host, repoId, id)))
 
         val logged = LoggedLine.during {
-          val List(saved, straightened, read) = answers(assetId, base = 1): @unchecked
-          for (refused <- List(saved, straightened)) {
-            refused.statusCode shouldBe 503
-            json(refused)("error").str shouldBe Const.Msg.Err.FILES_UNREACHABLE
-          }
+          val List(refused, read) = answers(assetId, base = 1): @unchecked
+          refused.statusCode shouldBe 503
+          json(refused)("error").str shouldBe Const.Msg.Err.FILES_UNREACHABLE
           read.statusCode shouldBe 200
           json(read)("editVersion").num shouldBe 1
           json(read)("uprightWidth") shouldBe ujson.Null
         }
         logged.filter(line => line.onRequestThread && line.level.isGreaterOrEqual(Level.INFO)) shouldBe empty
 
-        answers(UUID.randomUUID.toString, base = 0).map(_.statusCode) shouldBe List(404, 404, 404)
+        answers(UUID.randomUUID.toString, base = 0).map(_.statusCode) shouldBe List(404, 404)
     }
   }
 
@@ -420,15 +303,14 @@ import altitude.core.models.Permissions
         def requestsFor(assetId: String, cookies: Map[String, HttpCookie]): List[requests.Response] = List(
           get(editUrl(host, repoId, assetId), cookies),
           get(editUrl(host, repoId, assetId, "/status"), cookies),
-          send("PUT", editUrl(host, repoId, assetId), ujson.Obj("base" -> 1, "recipe" -> brighter.toJson), cookies),
-          get(autoStraightenUrl(host, repoId, assetId, brighter.toJson), cookies)
+          send("PUT", editUrl(host, repoId, assetId), ujson.Obj("base" -> 1, "recipe" -> brighter.toJson), cookies)
         )
 
-        requestsFor(assetId, withoutEditImages).map(_.statusCode) shouldBe List(403, 403, 403, 403)
+        requestsFor(assetId, withoutEditImages).map(_.statusCode) shouldBe List(403, 403, 403)
 
         val ownerCookies = cookiesOf(host, owner)
-        requestsFor(theirAsset, ownerCookies).map(_.statusCode) shouldBe List(404, 404, 404, 404)
-        requestsFor(UUID.randomUUID.toString, ownerCookies).map(_.statusCode) shouldBe List(404, 404, 404, 404)
+        requestsFor(theirAsset, ownerCookies).map(_.statusCode) shouldBe List(404, 404, 404)
+        requestsFor(UUID.randomUUID.toString, ownerCookies).map(_.statusCode) shouldBe List(404, 404, 404)
     }
 
     testApp.service.assetEdit.get(theirAsset) shouldBe before

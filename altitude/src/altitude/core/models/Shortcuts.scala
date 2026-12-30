@@ -56,7 +56,6 @@ object Shortcuts:
     val UNDO = "undo"
     val REDO = "redo"
     val CROP_GUIDE = "crop-guide"
-    val CROP_ORIENTATION = "crop-orientation"
     val KEEP_LEFT = "keep-left"
     val KEEP_RIGHT = "keep-right"
     val RECYCLE_LEFT = "recycle-left"
@@ -118,7 +117,6 @@ object Shortcuts:
       "`Esc`",
       "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."),
     Shortcut(Id.CROP_GUIDE, CropTool, "Next crop guide", "o"),
-    Shortcut(Id.CROP_ORIENTATION, CropTool, "Switches crop orientation", "x"),
     FixedShortcut(CropTool, "`←` `→` `↑` `↓`", "Moves the crop by 1 pixel, or 10 with `Shift`"),
     FixedShortcut(
       Curation,

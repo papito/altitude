@@ -68,21 +68,11 @@
                 <div class="edit-tools">
                     <button type="button" class="action-button small" x-on:click="toggleCropTool()" x-bind:aria-pressed="cropToolOpen" title="Crop (@ShortcutHints.text(Shortcuts.Id.CROP_TOOL))"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
                     <button type="button" class="action-button small" x-on:click="toggleLevel()" x-bind:aria-pressed="levelOn" title="Draw a line along something level or plumb"><i class="fas fa-ruler-horizontal" aria-hidden="true"></i><span>Level (draw line)</span></button>
-                    <button type="button" class="action-button small" x-on:click="autoStraighten()" x-bind:disabled="autoBusy" title="Level the image by its straight lines"><i class="fas fa-magic" aria-hidden="true"></i><span>Auto-level</span></button>
                     <span class="edit-spacer"></span>
                     <button type="button" class="edit-tool" x-on:click="rotate(-1)" aria-label="Rotate left" title="Rotate left"><i class="fas fa-undo-alt" aria-hidden="true"></i></button>
                     <button type="button" class="edit-tool" x-on:click="rotate(1)" aria-label="Rotate right" title="Rotate right"><i class="fas fa-redo-alt" aria-hidden="true"></i></button>
                     <button type="button" class="edit-tool" x-on:click="flip('h')" aria-label="Flip horizontally" title="Flip horizontally"><i class="fas fa-arrows-alt-h" aria-hidden="true"></i></button>
                     <button type="button" class="edit-tool" x-on:click="flip('v')" aria-label="Flip vertically" title="Flip vertically"><i class="fas fa-arrows-alt-v" aria-hidden="true"></i></button>
-                </div>
-                <div class="edit-subhead">
-                    <span>Aspect</span>
-                    <button type="button" class="edit-tool" x-on:click="swapOrientation()" aria-label="Swap the orientation" title="Swap the orientation (@ShortcutHints.text(Shortcuts.Id.CROP_ORIENTATION))"><i class="fas fa-exchange-alt" aria-hidden="true"></i></button>
-                </div>
-                <div class="toggle-group edit-aspects" role="group" aria-label="Aspect">
-                    <template x-for="aspect in aspects" x-bind:key="aspect">
-                        <button type="button" x-bind:aria-pressed="isAspect(aspect)" x-on:click="setAspect(aspect)" x-text="aspectLabelOf(aspect)"></button>
-                    </template>
                 </div>
                 <p class="edit-crop-size" x-text="cropSizeText()"></p>
                 @sliders("straighten")

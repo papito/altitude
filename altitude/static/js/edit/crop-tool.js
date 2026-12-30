@@ -8,7 +8,6 @@ import {
     withSlider,
 } from "./adjust.js"
 import {
-    aspectRatio,
     clamp,
     editedSize,
     frameSize,
@@ -62,7 +61,6 @@ export function createCropTool(host) {
     let level = false
     let gesture = null
     let bound = { rect: null, layer: null }
-    let boundRatio
 
     function viewEl() {
         return document.getElementById("imageDetailView")
@@ -103,7 +101,6 @@ export function createCropTool(host) {
         session = null
         level = false
         gesture = null
-        boundRatio = undefined
         const rect = fragmentEl.querySelector("#cropRect")
         const layer = fragmentEl.querySelector("#cropLayer")
         if (!rect || !layer || !window.interact) {
@@ -118,7 +115,24 @@ export function createCropTool(host) {
             .draggable({
                 listeners: { start: moveStart, move: moveOn, end: gestureEnd },
             })
-        configureResize()
+            .resizable({
+                edges: {
+                    left: ".crop-handle.w",
+                    right: ".crop-handle.e",
+                    top: ".crop-handle.n",
+                    bottom: ".crop-handle.s",
+                },
+                modifiers: [
+                    window.interact.modifiers.restrictSize({
+                        min: minimumSize,
+                    }),
+                ],
+                listeners: {
+                    start: resizeStart,
+                    move: resizeOn,
+                    end: gestureEnd,
+                },
+            })
         window
             .interact(layer)
             .styleCursor(false)
@@ -127,37 +141,6 @@ export function createCropTool(host) {
                 listeners: { start: turnStart, move: turnOn, end: turnEnd },
             })
         rect.addEventListener("keydown", nudge)
-    }
-
-    function lockRatio() {
-        const recipe = host.recipe()
-        const { width, height } = frame(recipe)
-        return aspectRatio(recipe, width, height)
-    }
-
-    function configureResize() {
-        if (!bound.rect || gesture) {
-            return
-        }
-        const ratio = session ? lockRatio() : null
-        if (ratio === boundRatio) {
-            return
-        }
-        boundRatio = ratio
-        const { modifiers } = window.interact
-        window.interact(bound.rect).resizable({
-            edges: {
-                left: ".crop-handle.w",
-                right: ".crop-handle.e",
-                top: ".crop-handle.n",
-                bottom: ".crop-handle.s",
-            },
-            modifiers: [
-                ...(ratio ? [modifiers.aspectRatio({ ratio })] : []),
-                modifiers.restrictSize({ min: minimumSize }),
-            ],
-            listeners: { start: resizeStart, move: resizeOn, end: gestureEnd },
-        })
     }
 
     function minimumSize() {
@@ -253,7 +236,6 @@ export function createCropTool(host) {
         const ended = gesture
         gesture = null
         markDragging(false)
-        configureResize()
         if (ended && ended.kind !== "level") {
             host.commit(host.recipe())
         }
@@ -431,7 +413,6 @@ export function createCropTool(host) {
             .forEach(
                 (el) => (el.textContent = `${size.width} × ${size.height} px`),
             )
-        configureResize()
     }
 
     function cycleGuide() {

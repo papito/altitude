@@ -144,7 +144,6 @@ const DETAIL_SHORTCUTS = [
     Shortcut.undo,
     Shortcut.redo,
     Shortcut.cropGuide,
-    Shortcut.cropOrientation,
 ]
 
 const DETAIL_EVENTS = {
@@ -156,7 +155,6 @@ const DETAIL_EVENTS = {
     [Shortcut.undo]: Const.events.undoEdit,
     [Shortcut.redo]: Const.events.redoEdit,
     [Shortcut.cropGuide]: Const.events.cycleCropGuide,
-    [Shortcut.cropOrientation]: Const.events.swapCropAspect,
 }
 
 const CONTROL = "button, a, summary, [role='button']"
@@ -193,10 +191,7 @@ function isTakenByFocus(event) {
 let showOriginalCode = null
 
 function runDetailShortcut(id, event) {
-    if (
-        (id === Shortcut.cropGuide || id === Shortcut.cropOrientation) &&
-        !isCropToolOpen()
-    ) {
+    if (id === Shortcut.cropGuide && !isCropToolOpen()) {
         return
     }
 

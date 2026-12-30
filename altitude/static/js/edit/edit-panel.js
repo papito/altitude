@@ -12,8 +12,6 @@ import {
     resetSection,
     rotated,
     sliderDrag,
-    swappedOrientation,
-    withAspect,
     withKeepInside,
     withSlider,
 } from "./adjust.js"
@@ -59,8 +57,6 @@ const HELD_MESSAGE = "Save your changes to this photo?"
 const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
 const BAR_ID = "editBar"
 const SAVE_SETTLE_MS = 1000
-const NOTHING_TO_LEVEL_MESSAGE = "Auto-straighten found no usable lines."
-const AUTO_FAILED_MESSAGE = "Could not level the image"
 
 const KEY_COMMIT_DELAY_MS = 400
 const CLICK_COMMIT_DELAY_MS = 300
@@ -110,7 +106,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let clippingTimer = 0
     let clippingToken = 0
     let drawScheduled = false
-    let autoBusy = false
     const latestEdit = new Map()
     const renderTokens = new Map()
     let renderFollows = 0
@@ -779,8 +774,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     const changes = {
         slider: (key, value) => withSlider(working, key, value, upright),
-        aspect: (aspect) => withAspect(working, aspect, upright),
-        swap: () => swappedOrientation(working, upright),
         rotate: (direction) => rotated(working, direction, upright),
         flip: (axis) => flipped(working, axis, upright),
         keepInside: (on) => withKeepInside(working, on, upright),
@@ -980,57 +973,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
     }
 
-    function swapCropAspect() {
-        if (cropTool.isOpen() && working && upright) {
-            commit(swappedOrientation(working, upright))
-        }
-    }
-
-    async function autoStraighten() {
-        if (!drawsAsset(subject?.assetId) || autoBusy || !changeable()) {
-            return
-        }
-        flushCommit()
-        const { assetId } = subject
-        autoBusy = true
-        push()
-        try {
-            const response = await http.get(
-                `/api/edit/r/${context.getRepoId()}/asset/${assetId}/auto-straighten`,
-                { params: { recipe: JSON.stringify(working) } },
-            )
-            if (subject?.assetId !== assetId || !working) {
-                return
-            }
-            if (response.data.angle === null) {
-                showWarningSnackBar(NOTHING_TO_LEVEL_MESSAGE)
-            } else {
-                commit(
-                    withSlider(
-                        working,
-                        "straighten",
-                        response.data.angle,
-                        upright,
-                    ),
-                )
-            }
-        } catch (error) {
-            console.error(`Could not level ${assetId}`, error)
-            const status = error?.response?.status
-            const reason = error?.response?.data?.error
-            if (status === 503 && reason) {
-                showWarningSnackBar(reason)
-            } else {
-                showErrorSnackBar(
-                    status === 400 && reason ? reason : AUTO_FAILED_MESSAGE,
-                )
-            }
-        } finally {
-            autoBusy = false
-            push()
-        }
-    }
-
     function toggleSplit() {
         if (!drawsAsset(subject?.assetId) || toolOpen()) {
             return
@@ -1146,7 +1088,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             clippingBlink,
             histogram,
             fractions,
-            autoBusy,
         }
     }
 
@@ -1211,7 +1152,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             toggleLevel,
             toggleSplit,
             toggleClippingBlink,
-            autoStraighten,
             recipe: () => working,
         }
     }
@@ -1224,7 +1164,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         toggle,
         toggleCropTool,
         cycleCropGuide,
-        swapCropAspect,
         done,
         undo,
         redo,

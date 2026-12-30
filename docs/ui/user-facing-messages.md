@@ -1769,12 +1769,8 @@ was read, the panel is read again, and the reason is one of these:
 
 **Snackbars:**
 - "This photo was changed elsewhere; showing its latest Edit", a warning, where another save came first.
-- "Auto-straighten found no usable lines.", a warning.
-- "Auto-straighten is busy with other photos; try again in a moment", a warning. So is "This Library’s files can’t be
-  reached right now."
-- Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
-  asset is missing" · "The original file of this photo cannot be read" · "Could not render the Edit of this photo, so it
-  shows its original", once a saved Edit's render stored no edited images
+- Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not render the Edit of this photo, so it shows its
+  original", once a saved Edit's render stored no edited images
 
 ## 7. Curation
 
@@ -2405,7 +2401,6 @@ sentence as the label; Change shortcut shows all of it.
   selected face, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
   closes the Crop tool, one step per press."
-- Crop tool: "Switches crop orientation"
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps
   selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" · "Zooms the
   Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"

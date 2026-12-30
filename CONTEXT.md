@@ -723,10 +723,6 @@ The Edit panel's Level (draw line): a line drawn along something level or plumb
 sets Straighten so that the line becomes horizontal or vertical, whichever is
 nearer.
 
-**Auto-level**:
-The Edit panel's button that sets Straighten from the image's own straight
-lines, or leaves it as it is when no lines agree.
-
 **Display image**:
 The image Asset detail shows of an edited asset in place of its original: its
 Edit rendered by the server, at a limited size. Anyone who may see the asset

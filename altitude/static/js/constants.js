@@ -89,7 +89,6 @@ export const Const = {
         toggleEditPanel: "TOGGLE_EDIT_PANEL_EVENT",
         toggleCropTool: "TOGGLE_CROP_TOOL_EVENT",
         cycleCropGuide: "CYCLE_CROP_GUIDE_EVENT",
-        swapCropAspect: "SWAP_CROP_ASPECT_EVENT",
         editDone: "EDIT_DONE_EVENT",
         undoEdit: "UNDO_EDIT_EVENT",
         redoEdit: "REDO_EDIT_EVENT",

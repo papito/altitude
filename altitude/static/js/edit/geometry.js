@@ -249,64 +249,6 @@ export function shrinkToValid(rect, quad = null) {
     return scaleAbout(base, cx, cy, lo)
 }
 
-export function isPortrait(recipe, width, height) {
-    return recipe.portrait ?? height > width
-}
-
-export function aspectRatio(recipe, width, height) {
-    if (recipe.aspect === "free") {
-        return null
-    }
-    const portrait = isPortrait(recipe, width, height)
-    if (recipe.aspect === "original") {
-        const ratio = width / height
-        return portrait !== height > width ? 1 / ratio : ratio
-    }
-    const [long, short] = recipe.aspect.split(":").map(Number)
-    return portrait ? short / long : long / short
-}
-
-function fractionRatio(ratio, width, height) {
-    return (ratio * height) / width
-}
-
-export function fitMaxCentered(ratio, width, height, quad = null) {
-    const k = fractionRatio(ratio ?? width / height, width, height)
-    let w = 1
-    let h = 1 / k
-    if (h > 1) {
-        h = 1
-        w = k
-    }
-    return shrinkToValid({ x: 0.5 - w / 2, y: 0.5 - h / 2, w, h }, quad)
-}
-
-export function rectWithRatioAround(rect, ratio, width, height, quad = null) {
-    const cx = rect.x + rect.w / 2
-    const cy = rect.y + rect.h / 2
-    const area = rect.w * rect.h
-    const k = fractionRatio(ratio, width, height)
-    let w = Math.sqrt(area * k)
-    let h = Math.sqrt(area / k)
-    if (w > 1) {
-        w = 1
-        h = w / k
-    }
-    if (h > 1) {
-        h = 1
-        w = h * k
-    }
-    return shrinkToValid(
-        {
-            x: clamp(cx - w / 2, 0, 1 - w),
-            y: clamp(cy - h / 2, 0, 1 - h),
-            w,
-            h,
-        },
-        quad,
-    )
-}
-
 export function editedSize(uprightWidth, uprightHeight, recipe) {
     const frame = frameSize(uprightWidth, uprightHeight, recipe)
     if (!recipe.crop) {

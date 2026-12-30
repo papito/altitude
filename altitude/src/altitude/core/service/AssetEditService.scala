@@ -1,6 +1,5 @@
 package altitude.core.service
 
-import java.util.concurrent.Semaphore
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -8,10 +7,8 @@ import scala.annotation.tailrec
 
 import altitude.core.{ Const => C }
 import altitude.core.Altitude
-import altitude.core.BusyException
 import altitude.core.EditConflictException
 import altitude.core.IllegalOperationException
-import altitude.core.ImageException
 import altitude.core.NotFoundException
 import altitude.core.ObjectStoreException
 import altitude.core.StorageException
@@ -30,7 +27,6 @@ import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
-import altitude.core.util.EditRenderer
 
 object AssetEditService:
 
@@ -50,8 +46,6 @@ class AssetEditService(val app: Altitude):
   private val assetDao: AssetDao = app.DAO.asset
   protected val txManager: TransactionManager = app.txManager
   private def history: LibraryHistoryService = app.service.libraryHistory
-
-  private[core] val autoStraightenSlots = Semaphore(app.renderParallelism)
 
   def get(assetId: String): EditState =
     val upright = uprightSizeIfKnown(app.service.asset.getById(assetId))
@@ -148,22 +142,6 @@ class AssetEditService(val app: Altitude):
           AssetEditService.EditedImage.Moved(current)
         else AssetEditService.EditedImage.Current(app.service.fileStore.getImage(assetId, AssetImage.Edited(kind, rev)))
     }
-
-  def autoStraighten(assetId: String, recipe: EditRecipe): Option[Double] =
-    val asset = app.service.asset.getById(assetId)
-    AssetEditService.whyNotEditable(asset).foreach(why => throw IllegalOperationException(why))
-    if !autoStraightenSlots.tryAcquire() then
-      logger.info(s"Auto-straighten of asset [$assetId] refused: every slot is taken")
-      throw BusyException(C.Msg.Err.AUTO_STRAIGHTEN_BUSY)
-    try
-      val angle = EditRenderer.autoStraightenAngle(app.service.asset.readShown(asset)(_.readAllBytes()), recipe)
-      logger.debug(s"Edit of asset [$assetId]: auto-straighten answers [$angle]")
-      angle
-    catch
-      case ex: ImageException =>
-        logger.warn(s"Auto-straighten of asset [$assetId]: its original cannot be decoded: ${ex.getMessage}")
-        throw IllegalOperationException(C.Msg.Err.ORIGINAL_UNREADABLE)
-    finally autoStraightenSlots.release()
 
   private def uprightSizeOf(assetId: String): (Asset, (Int, Int)) =
     val asset = app.service.asset.getById(assetId)

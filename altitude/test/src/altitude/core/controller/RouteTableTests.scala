@@ -582,14 +582,6 @@ import altitude.core.util.Sha256
     }.needs(Permission.EditImages),
     probed(GET, "/api/edit/r/:repoId/asset/:assetId/status")(fx => List(Probe(404, path = Map("assetId" -> fx.asset))))
       .needs(Permission.EditImages),
-    probed(GET, "/api/edit/r/:repoId/asset/:assetId/auto-straighten") {
-      fx =>
-        List(
-          Probe(
-            404,
-            path = Map("assetId" -> fx.asset),
-            query = Map(Api.Field.Edit.RECIPE -> ujson.write(EditRecipe.Identity.toJson))))
-    }.needs(Permission.EditImages),
     probed(PUT, "/htmx/asset/r/:repoId/face/:faceId/person") {
       fx =>
         List(

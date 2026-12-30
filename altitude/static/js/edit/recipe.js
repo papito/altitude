@@ -2,8 +2,6 @@ import { clamp, MIN_CROP } from "./geometry.js"
 
 export const VERSION = 1
 
-export const ASPECTS = ["original", "free", "1:1", "5:4", "7:5", "3:2", "16:9"]
-
 export const IDENTITY_CURVE = Object.freeze([
     Object.freeze([0, 0]),
     Object.freeze([1, 1]),
@@ -85,8 +83,6 @@ export const SECTIONS = Object.freeze([
             "flipV",
             "straighten",
             "crop",
-            "aspect",
-            "portrait",
             "keepInside",
             "cropFitted",
         ]),
@@ -122,7 +118,7 @@ export function formatSlider(key, value) {
     return /^-0(\.0+)?$/.test(text) ? text.slice(1) : text
 }
 
-const CROP_TOOL_SETTINGS = ["aspect", "portrait", "keepInside", "cropFitted"]
+const CROP_TOOL_SETTINGS = ["keepInside", "cropFitted"]
 
 export function defaults() {
     return {
@@ -132,8 +128,6 @@ export function defaults() {
         flipV: false,
         straighten: 0,
         crop: null,
-        aspect: "original",
-        portrait: null,
         keepInside: true,
         cropFitted: true,
         exposure: 0,
@@ -182,11 +176,6 @@ export function normalize(recipe) {
     for (const key of ["flipH", "flipV", "keepInside", "cropFitted"]) {
         result[key] = typeof source[key] === "boolean" ? source[key] : base[key]
     }
-    result.aspect = ASPECTS.includes(source.aspect)
-        ? source.aspect
-        : base.aspect
-    result.portrait =
-        typeof source.portrait === "boolean" ? source.portrait : null
     result.crop = normalizeCrop(source.crop)
     result.curve = normalizeCurve(source.curve)
 

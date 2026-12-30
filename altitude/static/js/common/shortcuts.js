@@ -15,7 +15,6 @@ export const Shortcut = Object.freeze({
     undo: "undo",
     redo: "redo",
     cropGuide: "crop-guide",
-    cropOrientation: "crop-orientation",
     keepLeft: "keep-left",
     keepRight: "keep-right",
     recycleLeft: "recycle-left",

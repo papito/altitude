@@ -21,7 +21,7 @@
 
 #editPanel h2 {
     margin: 0 auto 0 0;
-    font-size: var(--font-size-xl);
+    font-size: var(--font-size-base);
 }
 
 #editPanel .edit-tool {
@@ -55,7 +55,7 @@
     overflow-y: auto;
     display: grid;
     align-content: start;
-    gap: var(--space-5);
+    gap: var(--space-3);
     padding: var(--panel-padding);
 }
 
@@ -65,13 +65,13 @@
     font-size: var(--font-size-base);
 }
 
-#editPanel .histogram :is(.crushed, .blown) {
-    font-size: var(--font-size-base);
+#editPanel .histogram {
+    height: 5.5rem;
 }
 
 #editPanel .edit-sections {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-3);
 }
 
 #editPanel [role="tablist"] {
@@ -80,12 +80,16 @@
 }
 
 #editPanel [role="tab"] {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
     border-top: none;
     border-left: none;
     border-right: none;
     background: none;
     font: inherit;
-    font-size: var(--font-size-large);
+    font-size: var(--font-size-base);
     letter-spacing: normal;
     text-transform: none;
 }
@@ -100,7 +104,7 @@
 #editPanel [role="tabpanel"] {
     display: grid;
     align-content: start;
-    gap: var(--space-5);
+    gap: var(--space-3);
     padding: 0;
 }
 
@@ -113,12 +117,17 @@
 
 #editPanel .edit-subhead {
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-medium);
+    font-size: var(--font-size-small);
     font-weight: var(--font-weight-medium);
 }
 
 #editPanel .edit-reset {
+    font-size: var(--font-size-small);
     text-decoration: none;
+}
+
+#editPanel :is(.edit-slider-head, .edit-slider input[type="number"]) {
+    font-size: var(--font-size-small);
 }
 
 #editPanel .edit-section-reset {
@@ -141,26 +150,18 @@
     flex: 1;
 }
 
-#editPanel .edit-aspects {
-    flex-wrap: wrap;
-}
-
-#editPanel .edit-aspects button {
-    font-size: var(--font-size-small);
-}
-
 #editPanel .edit-crop-size {
     margin: 0;
     color: var(--theme-neutral-3);
     font-family: var(--font-nav);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
 }
 
 #editPanel .edit-check {
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
     cursor: pointer;
 }
 
@@ -181,7 +182,7 @@
 #editPanel .edit-hint {
     margin: 0;
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
     text-align: center;
 }
 
@@ -200,7 +201,7 @@
 
 #editPanel .edit-status {
     color: var(--theme-neutral-3);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-small);
 
     &[data-status="failed"] {
         color: var(--error-color);
@@ -213,6 +214,11 @@
 
 #editPanel .panel-keys {
     grid-area: keys;
+    font-size: var(--font-size-small);
+}
+
+#editPanel .panel-keys kbd {
+    font-size: var(--font-size-xs);
 }
 
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel {
@@ -254,7 +260,7 @@
 
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel [role="tabpanel"] > * {
     break-inside: avoid;
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-3);
 }
 
 #imageDetailView:is([data-edit-dock-side="top"], [data-edit-dock-side="bottom"]) #editPanel .edit-refusal {
