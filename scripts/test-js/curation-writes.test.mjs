@@ -28,14 +28,12 @@ test("A timeout or gateway error leaves a write's outcome uncertain, while a ser
     }
 })
 
-test("An outcome that recycled frames, cleared a Sequence or stacked the set can be undone, and an empty Keep all cannot", () => {
+test("An outcome that recycled frames or cleared a Sequence can be undone, and an empty Keep all cannot", () => {
     const nothing = { recycled: [], sequenceOf: {} }
-    const kept = { isStacked: false }
 
-    assert.equal(hasChanged(nothing, kept), false)
-    assert.equal(hasChanged({ ...nothing, recycled: ["A"] }, kept), true)
-    assert.equal(hasChanged({ ...nothing, sequenceOf: { A: "S" } }, kept), true)
-    assert.equal(hasChanged(nothing, { isStacked: true }), true)
+    assert.equal(hasChanged(nothing), false)
+    assert.equal(hasChanged({ ...nothing, recycled: ["A"] }), true)
+    assert.equal(hasChanged({ ...nothing, sequenceOf: { A: "S" } }), true)
 })
 
 test("The client waits longer than the server's 45-second write limit", () => {

@@ -42,39 +42,6 @@ class StackService(val app: Altitude):
     logger.info(s"Stacked ${stacked.size} assets under [${stacked.primaryId}]")
     stacked
 
-  private[service] def stackUnder(
-      primaryId: String,
-      assetIds: Set[String],
-      leavingSequence: Set[String]): Map[String, Option[String]] =
-    txManager.withTransaction {
-      val live = dao.lockLiveStacks(assetIds)
-      requireStackable(live)
-      val primary = live.find(_.persistedId == primaryId).getOrElse(throw NotFoundException.selectedAssets(Set(primaryId)))
-      name(primary, live, leavingSequence)
-      logger.info(s"Stacked ${live.size} assets under [$primaryId]")
-      live.filter(changes(primary)).map(asset => asset.persistedId -> asset.stackPrimaryId).toMap
-    }
-
-  private[service] def putBack(
-      primaryId: String,
-      before: Map[String, Option[String]],
-      sequenceOf: Map[String, String]): Set[String] =
-    txManager.withTransaction {
-      val stack = dao.getByIds(dao.getStack(primaryId).toSet).filterNot(_.isRecycled)
-      val isGrown = stack.exists(asset => asset.persistedId != primaryId && !before.contains(asset.persistedId))
-      val back = stack
-        .filter(asset => before.contains(asset.persistedId) && !(isGrown && asset.persistedId == primaryId))
-        .map(asset => asset.copy(stackPrimaryId = before(asset.persistedId)))
-      AssetRules.requireStack(back)
-      val primaries = dao.getByIds(back.flatMap(_.stackPrimaryId).toSet -- back.map(_.persistedId)).filterNot(_.isRecycled)
-      val onTheirOwn = StackRule.returning(back, primaries, StackRule.Place.of)
-      val primaryOf = back
-        .map(asset => asset.persistedId -> asset.stackPrimaryId.filterNot(_ => onTheirOwn.contains(asset.persistedId)))
-        .toMap
-      dao.setStackPrimaries(primaryOf, sequenceOf.filter((id, _) => primaryOf.contains(id)).view.mapValues(Some(_)).toMap): Unit
-      primaryOf.keySet
-    }
-
   def makePrimary(assetId: String): Stack =
     txManager.withTransaction {
       val (asset, locked) = lockStackOf(assetId)
@@ -174,13 +141,6 @@ class StackService(val app: Altitude):
         if showsFolders then Const.Msg.Err.STACK_OF_FOLDERS else Const.Msg.Err.STACK_OF_HIDDEN_FOLDERS)
     AssetRules.requireStack(live)
 
-  private def named(primary: Asset)(asset: Asset): Option[String] =
-    Option.when(asset.persistedId != primary.persistedId)(primary.persistedId)
-
-  private def changes(primary: Asset)(asset: Asset): Boolean = asset.stackPrimaryId != named(primary)(asset)
-
-  private def name(primary: Asset, assets: List[Asset], leavingSequence: Set[String] = Set.empty): Unit =
-    val written = assets.filter(asset => changes(primary)(asset) || leavingSequence.contains(asset.persistedId))
-    dao.setStackPrimaries(
-      written.map(asset => asset.persistedId -> named(primary)(asset)).toMap,
-      leavingSequence.map(_ -> None).toMap): Unit
+  private def name(primary: Asset, assets: List[Asset]): Unit =
+    val named = assets.map(asset => asset -> Option.when(asset.persistedId != primary.persistedId)(primary.persistedId))
+    dao.setStackPrimaries(named.collect { case (asset, to) if asset.stackPrimaryId != to => asset.persistedId -> to }.toMap): Unit

@@ -1293,18 +1293,17 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   // Without the cast PostgreSQL compares the ID as text, which the primary key's index cannot serve
   private def jsonRowId(alias: String, column: String): String = s"CAST(${jsonRowColumn(alias, column)} AS CHAR(36))"
 
-  override def setStackPrimaries(primaryOf: Map[String, Option[String]], sequenceOf: Map[String, Option[String]]): Int =
-    require(sequenceOf.keySet.subsetOf(primaryOf.keySet), "A Sequence is written with the primary alone")
+  override def setStackPrimaries(primaryOf: Map[String, Option[String]], leavingSequence: Set[String]): Int =
+    require(leavingSequence.subsetOf(primaryOf.keySet), "A Sequence is written with the primary alone")
     if primaryOf.isEmpty then return 0
 
     val sequence = FieldConst.Asset.SEQUENCE_ID
-    val columns = List(FieldConst.ID, FieldConst.Asset.STACK_PRIMARY_ID, sequence)
-    val (sequences, inSequences) =
-      if sequenceOf.isEmpty then ("", Nil)
+    val columns = List(FieldConst.ID, FieldConst.Asset.STACK_PRIMARY_ID)
+    val (sequences, leaving) =
+      if leavingSequence.isEmpty then ("", Nil)
       else
-        val named = jsonRowId("named", sequence)
-        val set = s", $sequence = CASE WHEN asset.${FieldConst.ID} $inIdSet THEN $named ELSE asset.$sequence END"
-        (set, List(idSet(sequenceOf.keySet)))
+        val set = s", $sequence = CASE WHEN asset.${FieldConst.ID} $inIdSet THEN NULL ELSE asset.$sequence END"
+        (set, List(idSet(leavingSequence)))
     val sql = s"""
       UPDATE asset
          SET ${FieldConst.Asset.STACK_PRIMARY_ID} = ${jsonRowId("named", FieldConst.Asset.STACK_PRIMARY_ID)}$sequences
@@ -1315,10 +1314,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       (assetId, primaryId) =>
         val row = ujson.Obj(FieldConst.ID -> assetId)
         primaryId.foreach(row(FieldConst.Asset.STACK_PRIMARY_ID) = _)
-        sequenceOf.get(assetId).flatten.foreach(row(sequence) = _)
         row
     }
-    updateByBySql(sql, inSequences ::: List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
+    updateByBySql(sql, leaving ::: List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
 
   override def getStack(primaryId: String): List[String] =
     liveOfStack(primaryId, FieldConst.ID).map(_(FieldConst.ID).toString)

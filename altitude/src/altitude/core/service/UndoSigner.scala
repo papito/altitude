@@ -11,7 +11,6 @@ import javax.crypto.spec.SecretKeySpec
 import scala.util.Try
 
 import altitude.core.models.Restoration
-import altitude.core.models.Stacking
 
 object UndoSigner:
   private val ALGORITHM = "HmacSHA256"
@@ -24,8 +23,6 @@ object UndoSigner:
   private val ASSET_IDS = "assetIds"
   private val SEQUENCE_OF = "sequenceOf"
   private val RECYCLED_AT = "recycledAt"
-  private val STACKED_UNDER = "stackedUnder"
-  private val STACKED_BEFORE = "stackedBefore"
 
 class UndoSigner(signingKey: Array[Byte]):
   import UndoSigner.*
@@ -45,14 +42,6 @@ class UndoSigner(signingKey: Array[Byte]):
         restoration.sequenceOf.toList.sorted.map((pick, sequenceId) => pick -> ujson.Str(sequenceId))),
       RECYCLED_AT -> restoration.recycledAt.fold[ujson.Value](ujson.Null)(at => ujson.Str(at.toString))
     )
-    restoration.stacking.foreach {
-      stacking =>
-        payload(STACKED_UNDER) = stacking.primaryId
-        payload(STACKED_BEFORE) = ujson.Obj.from(
-          stacking.before.toList
-            .sortBy(_._1)
-            .map((assetId, primary) => assetId -> primary.fold[ujson.Value](ujson.Null)(ujson.Str(_))))
-    }
     val encoded = Base64.getUrlEncoder.withoutPadding.encodeToString(ujson.write(payload).getBytes(StandardCharsets.UTF_8))
     s"$encoded.${signature(encoded)}"
 
@@ -68,10 +57,7 @@ class UndoSigner(signingKey: Array[Byte]):
             Restoration(
               assetIds = payload(ASSET_IDS).arr.map(_.str).toSet,
               sequenceOf = payload(SEQUENCE_OF).obj.toMap.map((pick, sequenceId) => pick -> sequenceId.str),
-              recycledAt = payload(RECYCLED_AT).strOpt.map(LocalDateTime.parse),
-              stacking = payload
-                .get(STACKED_UNDER)
-                .map(under => Stacking(under.str, payload(STACKED_BEFORE).obj.toMap.view.mapValues(_.strOpt).toMap))
+              recycledAt = payload(RECYCLED_AT).strOpt.map(LocalDateTime.parse)
             )
           }
         }.toOption.flatten

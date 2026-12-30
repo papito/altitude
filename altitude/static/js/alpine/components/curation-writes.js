@@ -3,8 +3,6 @@ export function isOutcomeUnknown(error) {
     return status === undefined || status === 502 || status === 504
 }
 
-export function hasChanged({ recycled, sequenceOf }, { isStacked }) {
-    return (
-        isStacked || recycled.length > 0 || Object.keys(sequenceOf).length > 0
-    )
+export function hasChanged({ recycled, sequenceOf }) {
+    return recycled.length > 0 || Object.keys(sequenceOf).length > 0
 }

@@ -22,7 +22,6 @@ import altitude.core.models.QueuedSequence
 import altitude.core.models.RecycleResult
 import altitude.core.models.Restoration
 import altitude.core.models.RestoreResult
-import altitude.core.models.Stacking
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.CurationRule
 import altitude.core.util.Query
@@ -85,64 +84,48 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     }
 
   def resolve(keepIds: Set[String], recycleIds: Set[String], sequenceId: Option[String]): CurationOutcome =
+    requireOutcome(keepIds, recycleIds)
+
+    val setIds = keepIds ++ recycleIds
     val outcome = txManager.withTransactionWithin(writeLimit) {
-      val (cleared, recycled, unwritten) = resolved(keepIds, recycleIds, sequenceId)
-      dao.clearSequence(unwritten): Unit
+      dao.lockSequences()
+      app.service.folder.lockTree()
+      val readSequenceIds = requireKnown(setIds).filter(asset => keepIds.contains(asset.persistedId)).flatMap(_.sequenceId).toSet
+
+      val locked = dao.lockLiveFrames(readSequenceIds, setIds)
+      val picks = locked.filter(asset => keepIds.contains(asset.persistedId))
+      if picks.size < keepIds.size then throw IllegalOperationException("A frame marked Keep is no longer available.")
+      AssetRules.requireCurate(picks.filter(_.isTriaged))
+
+      val owner = AssetRules.curatedOwner
+      val sequenceIds = picks.flatMap(_.sequenceId).toSet
+      val members = locked.filter(m => m.sequenceId.exists(sequenceIds.contains) && owner.forall(_ == m.ownerUserId))
+      val cleared = members
+        .groupBy(_.sequenceId.get)
+        .toList
+        .flatMap {
+          (sequenceId, frames) =>
+            val frameIds = frames.map(_.persistedId).toSet
+            if frameIds.subsetOf(setIds) then frameIds.intersect(keepIds).toList.map(_ -> sequenceId) else Nil
+        }
+        .toMap
+
+      val ofTheSet = sequenceId.map(sequenceIds + _)
+      val toRecycle = locked
+        .filter(asset => recycleIds.contains(asset.persistedId))
+        .filter(asset => ofTheSet.forall(ids => asset.sequenceId.exists(ids.contains)))
+        .map(_.persistedId)
+        .toSet
+      val recycled = app.service.library.recycleFrames(toRecycle, leavingSequence = cleared.keySet)
+      // PostgreSQL checks every foreign key of a row that a transaction writes twice, and the locks of those checks can deadlock
+      val written = locked.filter(_.stackPrimaryId.exists(toRecycle.contains)).map(_.persistedId)
+      dao.clearSequence(cleared.keySet -- written): Unit
       outcomeOf(cleared, recycled)
     }
     logger.info(
       s"Resolved a Curation set${sequenceId.fold("")(id => s" of Sequence [$id]")}: ${keepIds.size} kept, " +
         s"${outcome.recycled.size} recycled, ${outcome.sequenceOf.size} out of Sequences ${outcome.sequenceOf.values.toSet}")
     outcome
-
-  def stack(primaryId: String, assetIds: Set[String], sequenceId: Option[String]): CurationOutcome =
-    if !assetIds.contains(primaryId) then throw IllegalOperationException("The primary is a frame of the set")
-    val outcome = txManager.withTransactionWithin(writeLimit) {
-      val (cleared, recycled, unwritten) = resolved(assetIds, Set.empty, sequenceId)
-      outcomeOf(cleared, recycled, Some(Stacking(primaryId, app.service.stack.stackUnder(primaryId, assetIds, unwritten))))
-    }
-    logger.info(s"Stacked a Curation set of ${assetIds.size} frames, ${outcome.sequenceOf.size} of them out of their Sequences")
-    outcome
-
-  private def resolved(
-      keepIds: Set[String],
-      recycleIds: Set[String],
-      sequenceId: Option[String]): (Map[String, String], RecycleResult, Set[String]) =
-    requireOutcome(keepIds, recycleIds)
-
-    val setIds = keepIds ++ recycleIds
-    dao.lockSequences()
-    app.service.folder.lockTree()
-    val readSequenceIds = requireKnown(setIds).filter(asset => keepIds.contains(asset.persistedId)).flatMap(_.sequenceId).toSet
-
-    val locked = dao.lockLiveFrames(readSequenceIds, setIds)
-    val picks = locked.filter(asset => keepIds.contains(asset.persistedId))
-    if picks.size < keepIds.size then throw IllegalOperationException("A frame marked Keep is no longer available.")
-    AssetRules.requireCurate(picks.filter(_.isTriaged))
-
-    val owner = AssetRules.curatedOwner
-    val sequenceIds = picks.flatMap(_.sequenceId).toSet
-    val members = locked.filter(m => m.sequenceId.exists(sequenceIds.contains) && owner.forall(_ == m.ownerUserId))
-    val cleared = members
-      .groupBy(_.sequenceId.get)
-      .toList
-      .flatMap {
-        (sequenceId, frames) =>
-          val frameIds = frames.map(_.persistedId).toSet
-          if frameIds.subsetOf(setIds) then frameIds.intersect(keepIds).toList.map(_ -> sequenceId) else Nil
-      }
-      .toMap
-
-    val ofTheSet = sequenceId.map(sequenceIds + _)
-    val toRecycle = locked
-      .filter(asset => recycleIds.contains(asset.persistedId))
-      .filter(asset => ofTheSet.forall(ids => asset.sequenceId.exists(ids.contains)))
-      .map(_.persistedId)
-      .toSet
-    val recycled = app.service.library.recycleFrames(toRecycle, leavingSequence = cleared.keySet)
-    // PostgreSQL checks every foreign key of a row that a transaction writes twice, and the locks of those checks can deadlock
-    val written = locked.filter(_.stackPrimaryId.exists(toRecycle.contains)).map(_.persistedId)
-    (cleared, recycled, cleared.keySet -- written)
 
   def recycle(assetIds: Set[String]): CurationOutcome =
     requireSetSize(assetIds)
@@ -163,21 +146,12 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     val (result, stamped) = txManager.withTransactionWithin(writeLimit) {
       dao.lockSequences()
       app.service.folder.lockTree()
-      val stacked = restoration.stacking.fold(Set.empty[String]) {
-        stacking => stacking.before.keySet ++ stacking.before.values.flatten + stacking.primaryId
-      }
-      dao.lockWithPrimaries(setIds ++ stacked): Unit
+      dao.lockWithPrimaries(setIds): Unit
       val picks = requireKnown(setIds).filter(asset => pickIds.contains(asset.persistedId))
       AssetRules.requireCurate(picks.filter(_.isTriaged))
       val result = app.service.library.undoRecycle(restoration.assetIds, restoration.recycledAt)
       val stamps = app.service.sequence.stampsOf(restoration.sequenceOf, picks)
-      val written = restoration.stacking.fold(Set.empty[String]) {
-        stacking => app.service.stack.putBack(stacking.primaryId, stacking.before, stamps)
-      }
-      // PostgreSQL checks every foreign key of a row that a transaction writes twice, and the locks of those checks can deadlock
-      stamps.removedAll(written).groupMap(_._2)(_._1).foreach {
-        (sequenceId, assetIds) => dao.setSequence(assetIds.toSet, sequenceId): Unit
-      }
+      stamps.groupMap(_._2)(_._1).foreach((sequenceId, assetIds) => dao.setSequence(assetIds.toSet, sequenceId): Unit)
       (result, stamps.size)
     }
 
@@ -186,11 +160,8 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
         s"$stamped of ${restoration.sequenceOf.size} back in Sequences ${restoration.sequenceOf.values.toSet}")
     result
 
-  private def outcomeOf(
-      sequenceOf: Map[String, String],
-      recycled: RecycleResult,
-      stacking: Option[Stacking] = None): CurationOutcome =
-    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.recycledAt, stacking)
+  private def outcomeOf(sequenceOf: Map[String, String], recycled: RecycleResult): CurationOutcome =
+    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.recycledAt)
     val undo = app.service.undoSigner.seal(
       restoration,
       RequestContext.getRepository.persistedId,

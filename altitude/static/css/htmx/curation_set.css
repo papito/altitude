@@ -442,9 +442,7 @@
 
 #curationCompare .actions {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-4);
 }
 
 @container curation-compare (width < 48rem) {
