@@ -1,10 +1,5 @@
 package altitude.core.service.scan
 
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
-
-import scala.util.control.NonFatal
-
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.IllegalOperationException
@@ -25,7 +20,9 @@ import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
+import altitude.core.models.ExternalHistorySearch
 import altitude.core.models.ExternalHistoryShown
+import altitude.core.models.HistoryPosition
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.User
@@ -43,7 +40,6 @@ object ExternalHistory:
 class ExternalHistory(app: Altitude):
   import ExternalHistory.*
 
-  private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
   private val dao: ExternalHistoryDao = app.DAO.externalHistory
   private val Kind = ExternalHistoryKind
@@ -81,42 +77,29 @@ class ExternalHistory(app: Altitude):
     }
 
   def prune(): Unit =
-    try
-      val days = app.settings.server.externalFolderHistoryDays
-      if days == 0 then logger.debug("The External folder history is kept forever: nothing to prune")
-      else
-        val before = Util.utcNow.minusDays(days)
-        app.service.repository.forEachRepository {
-          repository =>
-            try
-              val pruned = txManager.withTransaction(dao.prune(before))
-              val repo = s"Repo: ${repository.name}"
-              if pruned > 0 then
-                val entries = Util.counted(pruned, "entry", "entries")
-                logger.info(s"Pruned $entries of the External folder history older than $days days. $repo")
-              else logger.debug(s"No entry of the External folder history older than $days days to prune. $repo")
-            catch case NonFatal(e) => logger.error(s"Pruning the External folder history failed. Repo: ${repository.name}", e)
-        }
-    catch case NonFatal(e) => logger.error("Pruning the External folder history of every repository failed", e)
+    app.service.repository.pruneHistoryOrLog("External folder history", app.settings.server.externalFolderHistoryDays) {
+      before => txManager.withTransaction(dao.prune(before))
+    }
 
   def entries(
       filter: ExternalHistoryFilter,
-      before: Option[ExternalHistoryPage.Before],
+      before: Option[HistoryPosition],
       limit: Int = Const.ExternalHistory.ENTRIES_PAGE): ExternalHistoryPage =
     txManager.asReadOnly {
-      val read = dao.page(filter, before, limit + 1)
+      val read = dao.page(filter.search, before, limit + 1)
       val listed = read.take(limit)
-      shownOf(listed, next = Option.when(read.size > limit)(cursorAfter(listed.last)))
+      shownOf(listed, next = Option.when(read.size > limit)(listed.last.position))
     }
 
   def through(filter: ExternalHistoryFilter, entryId: String): ExternalHistoryPage =
     txManager.asReadOnly {
-      val listed = dao.through(filter, entryId)
-      val after = cursorAfter(listed.lastOption.getOrElse(dao.getById(entryId)))
-      shownOf(listed, next = Option.when(dao.page(filter, Some(after), 1).nonEmpty)(after))
+      val to = dao.getById(entryId).position
+      val listed = dao.through(filter.search, to)
+      val after = listed.lastOption.fold(to)(_.position)
+      shownOf(listed, next = Option.when(dao.page(filter.search, Some(after), 1).nonEmpty)(after))
     }
 
-  private def shownOf(listed: List[ExternalHistoryEntry], next: Option[ExternalHistoryPage.Before]): ExternalHistoryPage =
+  private def shownOf(listed: List[ExternalHistoryEntry], next: Option[HistoryPosition]): ExternalHistoryPage =
     val counts = dao.countsOf(listed.map(_.persistedId).toSet)
     val live = if listed.isEmpty then Set.empty else app.DAO.externalFolder.all().map(_.persistedId).toSet
     val deletions = deletionsOf(listed.filter(_.kind == Kind.Deleted))
@@ -126,9 +109,6 @@ class ExternalHistory(app: Altitude):
         ExternalHistoryShown(entry, files, deletions.get(entry.persistedId), !live.contains(entry.externalFolderId))
     }
     ExternalHistoryPage(entries, next)
-
-  private def cursorAfter(entry: ExternalHistoryEntry): ExternalHistoryPage.Before =
-    ExternalHistoryPage.Before(entry.createdAt.get, entry.persistedId)
 
   def files(entryId: String, after: Option[ExternalHistoryFiles.After], heldOpen: WhyHeldOpen): ExternalHistoryFiles =
     txManager.asReadOnly {
@@ -160,7 +140,8 @@ class ExternalHistory(app: Altitude):
 
   def noRowOf(externalFolderId: String): Exception =
     txManager.asReadOnly {
-      if dao.lastOf(externalFolderId, Kind.Deleted).isDefined then IllegalOperationException(Const.Msg.Err.EXTERNAL_FOLDER_PURGED)
+      val hasEntry = dao.page(ExternalHistorySearch(Some(externalFolderId)), before = None, limit = 1).nonEmpty
+      if hasEntry then IllegalOperationException(Const.Msg.Err.EXTERNAL_FOLDER_PURGED)
       else app.DAO.externalFolder.notFound(externalFolderId)
     }
 

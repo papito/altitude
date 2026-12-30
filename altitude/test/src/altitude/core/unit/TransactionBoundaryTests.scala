@@ -94,6 +94,12 @@ object TransactionBoundaryTests {
   )
   private val TransactionNames = Wrappers + "txManager"
 
+  /** The wrappers of the Library history, which open a transaction for a change and its entry */
+  private val HistoryWrappers = Set("recording", "recordingWith", "recordingChange")
+
+  /** A service's own private wrapper around those */
+  private val PrivateWrappers = Set("curating")
+
   private case class SourceFile(path: String, tree: Tree)
 
   /** Every source file under `altitude/core/<dir>`, parsed */
@@ -140,6 +146,8 @@ object TransactionBoundaryTests {
     case apply: Term.Apply => isWrapper(apply.fun)
     case Term.Select(Term.Name("txManager") | Term.Select(_, Term.Name("txManager")), Term.Name(name)) =>
       Wrappers.contains(name)
+    case Term.Select(Term.Name("history"), Term.Name(name)) => HistoryWrappers.contains(name)
+    case Term.Name(name) => PrivateWrappers.contains(name)
     case _ => false
   }
 

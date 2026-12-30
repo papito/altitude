@@ -311,7 +311,7 @@ import altitude.core.util.SearchQuery
     val folder = testApp.service.folder.add("Elsewhere").persistedId
     val further = testApp.service.folder.add("Further").persistedId
     val undos = testApp.service.undo
-    def move(assets: Asset*): String = undos.remember(library.moveAssetsToFolder(ids(assets*), folder).change).get
+    def move(assets: Asset*): String = remembered(library.moveAssetsToFolder(ids(assets*), folder).change).get
     def stackOf(n: Int): List[Asset] = { val assets = dated(insert(n)); stacked(assets*); assets }
     def recycle(asset: Asset): Unit = library.recycleAssets(ids(asset)): Unit
 
@@ -370,7 +370,7 @@ import altitude.core.util.SearchQuery
     stackWith(former.head) shouldBe former.map(_.persistedId)
     primaryOf(single) shouldBe None
 
-    def sort(asset: Asset): String = undos.remember(testApp.service.triage.sortAssets(ids(asset))).get
+    def sort(asset: Asset): String = remembered(testApp.service.triage.sortAssets(ids(asset))).get
     val drafts = dated(insert(3, isTriaged = true))
     stacked(drafts*)
     val sorted = dated(insert(2))
@@ -431,7 +431,7 @@ import altitude.core.util.SearchQuery
     def takenOut(): (Asset, Asset, String) = {
       val List(primary, hidden) = insert(2): @unchecked
       stacked(primary, hidden)
-      (primary, hidden, undos.remember(library.moveAssetsToFolder(ids(hidden), folder).change).get)
+      (primary, hidden, remembered(library.moveAssetsToFolder(ids(hidden), folder).change).get)
     }
     val (kept, back, undo) = takenOut()
     contend(first = undos.undo(undo).back shouldBe 1, second = library.recycleAssets(ids(kept)).recycled shouldBe ids(kept, back))

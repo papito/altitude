@@ -118,7 +118,8 @@ Remove from stack, also where some assets were left, but not where nothing chang
 added its folder), "No assets added to album "{name}"" (an add that only created its album), "No assets set to Location
 "{name}"" (a set that only created its Location, or took a Triaged one into Browse), and the snackbars of Delete album,
 Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped on
-another (if it moved). Screen readers are told ". Undo is available" after the message.
+another (if it moved). Screen readers are told ". Undo is available" after the message. Library History and User History
+have one on an opened entry too, while its change can still be undone.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 
@@ -1296,8 +1297,9 @@ With **no assets**, the first sentence is "**{name}** has been restored."; with 
 ### External folder history
 
 An Admin opens it from an External folder's ⋯ menu or with History in its dialog, on that External folder's side. "External
-folder history" in the root folder's ⋯ menu opens it for the whole Library, with no toggle. **Buttons:** Show more (under
-the list, when more entries follow).
+folder history" in the root folder's ⋯ menu opens it for the whole Library, with no toggle. "Show in External folder history"
+on an entry of Library History or User History opens it at that entry, on the side "All", or with no toggle once the External
+folder is purged. **Buttons:** Show more (under the list, when more entries follow).
 
 #### Its top
 
@@ -2163,6 +2165,83 @@ A member's page, "Library Statistics" in the nav's Settings menu.
   "No assets in Browse."
 - Under the chart of Years taken, for assets with no capture date: "No Date Taken: {count} assets, {size}". The tooltip of
   a year's column: "{year}: {count} assets, {size}"
+
+### Library History and User History
+
+"Library History" is an Admin's page, "User History" a member's own, both opened from the nav's Settings menu.
+
+**The filters:**
+
+- With nothing picked: "Anyone" *(Library History only)* · "Any change" · "Any time". With one thing, its chip's words. With
+  more: "{n} selected" · "{n} kinds of change"
+- Beside a person: "@{username}", or "Deleted" once the account is gone. An account in the address that no entry names:
+  "Unknown account"
+- The time, on its button and its chip, in the reader's zone and format, never as "Today", since the address keeps that day:
+  "Dec 30, 2026" · "Dec 24 – 30, 2026" · "Dec 30, 2026, 2:55 – 3:56 PM" · "From {time}" · "Until {time}"
+- Under the two times: "“From” must be before “To”."
+- The placeholder for names: "Folder, album, Location or Person"
+
+**At the top:** "Who changed what in {library}." · on User History "What you changed in {library}." Then how long entries are
+kept, `{time}` being "for 1 day", "for {n} days" or "forever":
+
+- "Entries are kept {time}."
+- Where the External folder history has another limit, and the reader can see an entry of it: "Entries are kept {time}, and
+  those about External folders {time}."
+
+**The day headings**, in the reader's zone and format: "Today · Wednesday, December 30, 2026" · "Yesterday · {day}" · "{day}"
+
+**An entry:** its sentence, then "{who} · {time}". `{who}` is the person's name as the account was then, "A scan", "The daily
+job", or "Deleted account" for an upload whose account and assets are gone. `{assets}` is "1 asset" or "{n} assets". Names are
+bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An older entry without a name says "a folder",
+"an album" and so on.
+
+- Assets: Moved {assets} to folder {name} · Moved {assets} to Trash · Restored {assets} from Trash · Purged {assets} · Emptied
+  the Trash: purged {assets} · Moved {assets} out of Triage · Curated {n} frames: kept {x}, trashed {y} · Stacked {assets} ·
+  Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack
+- Details: Shifted the created date of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
+  {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
+  {name} on {file} · Cleared field {name} on {file} · Edited {file} · Reverted {file} to the original
+- Albums and Locations: Added {assets} to album {name} · Removed {assets} from album {name} · Set the Location of {assets} to
+  {name} · Cleared the Location of {assets} · Removed {assets} from Location {name} · Moved Location {name} to Category {name} · Moved Location {name} out of its
+  Category. For an album, a Location and a Category: Added album {name} · Renamed album {name} to {name} · Deleted album
+  {name}, with ", which had {assets}" where it had any
+- Folders: Added folder {name} · Added folders {names} · Renamed folder {name} to {name} · Moved folder {name} to {name} ·
+  Deleted folder {name}, with " and moved its {assets} to Trash" where it had any
+- People: Moved a Face from {name} to {name} · Removed a Face from Person {name} · Renamed Person {name} to {name} · Merged
+  {name} into {name} · Hid Person {name} · Showed Person {name} again · Changed the cover image of Person {name} · Marked
+  Person {name} as a bad match · Marked {name} and {name} as different people · Removed the “different people” mark from {name}
+  and {name}
+- Library setup: Added Custom field {name} · Edited Custom field {name} · Renamed Custom field {name} to {name} · Edited Custom
+  field {name} and renamed it to {name} · Deleted Custom field {name}, with ", which had values on {assets}" · Turned on the
+  Feature {name} · Turned off the Feature {name} · Changed the Override {name} · Changed the Features {names} · Changed the
+  Overrides {names} · Renamed the Library from {name} to {name} · Took over the Library’s files · Added, Paused, Resumed or
+  Removed Watch folder {name}, and its edits and renames as those of a Custom field
+- Imports: Uploaded {assets} · Uploaded {assets} from {name} · Imported {assets} from Watch folder {name} · Imported {assets}
+  from External folder {name}
+- External folders: "External folder {name}: ", then **What an entry says changed** of the External folder history
+- Undo: Undid “{the sentence of the change}” · Undid a change by {name}: “{the sentence of the change}” · Undid a change. The
+  change that it took back is marked "Undone"
+
+**An opened entry** has "When", "Who", then what it holds of these:
+
+- Each changed value: "from {value} to {value}", or a line for each with its assets, "from {value}: {assets}". Values left out:
+  "{n} more". A Library that follows a Default: "{value} (the Default)". Nothing there: "not set" · "no folder" · "no Location"
+  · "no Category" · "no color" · "no Presets" · "none" · "automatic" · "empty". A change that no value tells: "changed" · "cleared"
+- Result:
+  - "1 asset stayed in Trash because an identical asset already exists." · "{n} assets stayed in Trash because identical assets
+    already exist."
+  - "Undone for {assets}." · "{x} skipped because of later changes."
+  - "Not imported: {n} already in the Library, {n} unsupported, {n} failed"
+- The file names, up to 20, then "and {n} more"
+- Undo:
+  - On a purge: "The files were deleted, so this can’t be undone." Of an External folder: "The assets were permanently
+    deleted, so this can’t be undone."
+  - On a change that was undone: "Undone by {name}, {time}"
+
+**To a screen reader**, once the list has changed: "1 entry shown" · "{n} entries shown" · "No entries match". After Show more:
+"1 more entry shown" · "{n} more entries shown" · "No more entries"
+
+**With nothing to show:** "No entries match these filters." with the button Clear filters. Without a filter: "No entries yet."
 
 ### Backup
 

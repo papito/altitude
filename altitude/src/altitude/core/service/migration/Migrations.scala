@@ -13,7 +13,8 @@ object Migrations:
     MigrationVersion(3, List(ScriptStep("raise-describe-limit", StepMessage("Raise the limit of Describe results")))),
     MigrationVersion(4, List(ScriptStep("one-location-per-asset", StepMessage("Allow one Location for each asset")))),
     MigrationVersion(5, List(ScriptStep("turn-on-place-search", StepMessage("Turn on place-name search")))),
-    MigrationVersion(6, List(ScriptStep("add-deleted-libraries", StepMessage("Prepare the database for deleting Libraries"))))
+    MigrationVersion(6, List(ScriptStep("add-deleted-libraries", StepMessage("Prepare the database for deleting Libraries")))),
+    MigrationVersion(7, List(ScriptStep("add-library-history", StepMessage("Prepare the database for the Library history"))))
   )
 
   val SNAPSHOT: StepMessage = StepMessage("Save a copy of the database")

@@ -117,7 +117,9 @@ abstract class BaseController extends cask.Routes:
     yield scope
 
   def withUndo(answer: ujson.Obj, change: LibraryChange): ujson.Obj =
-    App.altitude.service.undo.remember(change).foreach(id => answer(Api.Field.Undo.UNDO) = id)
+    App.altitude.service.undo
+      .remember(change, RequestContext.libraryHistoryEntryId.value)
+      .foreach(id => answer(Api.Field.Undo.UNDO) = id)
     answer
 
   def setLocationAnswer(change: LibraryChange.SetLocation): ujson.Obj =

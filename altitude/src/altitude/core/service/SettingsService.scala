@@ -16,6 +16,11 @@ import altitude.core.dao.SettingOverrideDao
 import altitude.core.models.Bound
 import altitude.core.models.CrossRule
 import altitude.core.models.Feature
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
+import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValue
+import altitude.core.models.HistoryValues
 import altitude.core.models.LibrarySettings
 import altitude.core.models.ServerSettings
 import altitude.core.models.SettingDef
@@ -151,7 +156,16 @@ class SettingsService(app: Altitude):
     val written = changed -- reverted
 
     if removed.nonEmpty || written.nonEmpty then
-      txManager.withTransaction {
+      val after = own -- removed ++ written
+      def heldIn(overrides: Map[String, String], name: String): HistoryValues =
+        val value = overrides.getOrElse(name, before.defaults.value(name))
+        HistoryValues(List(HistoryValue(Some(value), isDefault = !overrides.contains(name))))
+      val changes = overridable.map(_.name).filter(removed ++ written.keySet).map {
+        name => HistoryChange(HistoryProperty.Setting, Some(name), heldIn(own, name), heldIn(after, name))
+      }
+      val history = app.service.libraryHistory
+
+      history.recording[Unit](_ => Some(history.entryChanging(HistoryAction.SettingsChanged, Nil, changes))) {
         if removed.nonEmpty then settingOverrideDao.deleteByNames(removed)
         if written.nonEmpty then settingOverrideDao.setValues(written)
         txManager.afterCommit {
@@ -161,7 +175,6 @@ class SettingsService(app: Altitude):
           removed.foreach(name => logger.info(s"Library [$repositoryId] setting [$name] returned to the Default"))
         }
       }
-      val after = own -- removed ++ written
       val overrides = if after.isEmpty then before.overrides - repositoryId else before.overrides + (repositoryId -> after)
       state.set(Some(before.copy(overrides = overrides)))
   }

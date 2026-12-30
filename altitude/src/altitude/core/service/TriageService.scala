@@ -29,7 +29,8 @@ class TriageService(
     folderService: FolderService,
     locationService: LocationService,
     statsService: StatsService,
-    repositoryService: RepositoryService):
+    repositoryService: RepositoryService,
+    history: LibraryHistoryService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   def triageSummary(): TriageSummary =
@@ -63,23 +64,25 @@ class TriageService(
     librarySearch.onMatching("Sort", query, description)(sortInTurn)
 
   private def sortInTurn(assetIds: Set[String]): LibraryChange.Sort =
-    val assetsToSort = assetService.getAssetsToSort(assetIds)
-    logger.debug(s"Sorting assets out of Triage: ${Util.inBrief(assetIds)}, ${assetsToSort.length} to sort")
+    history.recordingChange {
+      val assetsToSort = assetService.getAssetsToSort(assetIds)
+      logger.debug(s"Sorting assets out of Triage: ${Util.inBrief(assetIds)}, ${assetsToSort.length} to sort")
 
-    val leavingStack = takeOutOfTriage(assetsToSort)
-    statsService.transition(before = assetsToSort, after = assetsToSort.map(_.copy(isTriaged = false)))
+      val leavingStack = takeOutOfTriage(assetsToSort)
+      statsService.transition(before = assetsToSort, after = assetsToSort.map(_.copy(isTriaged = false)))
 
-    val foldersIntoBrowse = folderService.enterBrowse(assetsToSort.map(_.folderId).filter(_.nonEmpty).toSet)
-    val sortedIds = assetsToSort.map(_.persistedId).toSet
-    val locationsIntoBrowse = locationService.enterBrowse(locationService.getMemberships(sortedIds).keySet)
+      val foldersIntoBrowse = folderService.enterBrowse(assetsToSort.map(_.folderId).filter(_.nonEmpty).toSet)
+      val sortedIds = assetsToSort.map(_.persistedId).toSet
+      val locationsIntoBrowse = locationService.enterBrowse(locationService.getMemberships(sortedIds).keySet)
 
-    LibraryChange.Sort(
-      from = assetsToSort.groupMap(_.folderId)(_.persistedId).map((folderId, assetIds) => folderId -> assetIds.toSet),
-      sequenceOf = assetsToSort.flatMap(asset => asset.sequenceId.map(asset.persistedId -> _)).toMap,
-      primaryOf = StackRule.primariesOf(assetsToSort, leavingStack),
-      foldersIntoBrowse,
-      locationsIntoBrowse
-    )
+      LibraryChange.Sort(
+        from = assetsToSort.groupMap(_.folderId)(_.persistedId).map((folderId, assetIds) => folderId -> assetIds.toSet),
+        sequenceOf = assetsToSort.flatMap(asset => asset.sequenceId.map(asset.persistedId -> _)).toMap,
+        primaryOf = StackRule.primariesOf(assetsToSort, leavingStack),
+        foldersIntoBrowse,
+        locationsIntoBrowse
+      )
+    }
 
   private def folderOnceSorted(folderId: String): String =
     if folderId.isEmpty then RequestContext.getRepository.rootFolderId else folderId

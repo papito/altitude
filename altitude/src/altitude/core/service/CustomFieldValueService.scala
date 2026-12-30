@@ -28,8 +28,13 @@ import altitude.core.models.FieldTally
 import altitude.core.models.FieldToEdit
 import altitude.core.models.FieldValue
 import altitude.core.models.FieldValues
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
+import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValues
 import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryChange.HeldValue
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.OfferedField
 import altitude.core.models.OfferedValue
 import altitude.core.models.Permission
@@ -55,7 +60,8 @@ class CustomFieldValueService(
     valueDao: CustomFieldValueDao,
     searchService: SearchService,
     librarySearch: LibrarySearchService,
-    fieldValueIndex: FieldValueIndex):
+    fieldValueIndex: FieldValueIndex,
+    history: LibraryHistoryService):
   import CustomFieldValueService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -101,9 +107,7 @@ class CustomFieldValueService(
     }
 
   def addToOne(assetId: String, fieldId: String, text: String): Int =
-    txManager.withTransaction {
-      write(lockOne(assetId), FieldChange(fieldId, Action.Add, Seq(text)))
-    }
+    changeOne(HistoryAction.FieldValueSet, assetId, FieldChange(fieldId, Action.Add, Seq(text)))
 
   def remove(assetIds: Set[String], fieldId: String, text: String): Int =
     txManager.withTransaction {
@@ -111,9 +115,7 @@ class CustomFieldValueService(
     }
 
   def removeFromOne(assetId: String, fieldId: String, text: String): Int =
-    txManager.withTransaction {
-      write(lockOne(assetId), FieldChange(fieldId, Action.Remove, Seq(text)))
-    }
+    changeOne(HistoryAction.FieldValueRemoved, assetId, FieldChange(fieldId, Action.Remove, Seq(text)))
 
   def clear(assetIds: Set[String], fieldId: String): Int =
     txManager.withTransaction {
@@ -121,17 +123,50 @@ class CustomFieldValueService(
     }
 
   def clearOne(assetId: String, fieldId: String): Int =
-    txManager.withTransaction {
-      write(lockOne(assetId), FieldChange(fieldId, Action.Clear))
-    }
+    changeOne(HistoryAction.FieldCleared, assetId, FieldChange(fieldId, Action.Clear))
 
   def change(assetIds: Set[String], changes: Seq[FieldChange]): ValuesChanged =
-    txManager.withTransaction {
+    history.recordingWith[ValuesChanged, Seq[Written]] {
+      (changed, written) => changed.undoable.fold(entryWithoutFormer(written))(history.entryOf)
+    } {
       val written = writeAll(lockStacks(assetIds), changes, refusedAt = _.fieldId, remembers = true)
-      ValuesChanged(
+      val changed = ValuesChanged(
         written.flatMap(_.changed).toSet.size,
         written.flatMap(_.replaced).toSet.size,
-        Option.when(written.forall(_.former.isDefined))(LibraryChange.EditFields(written.flatMap(changesIn).toList))
+        undoableOf(written)
+      )
+      (changed, written)
+    }
+
+  private def changeOne(action: HistoryAction, assetId: String, change: FieldChange): Int =
+    history
+      .recording[Seq[Written]](
+        written => undoableOf(written).fold(entryWithoutFormer(written))(history.entryOf).map(_.copy(action = action))) {
+        writeAll(lockOne(assetId), Seq(change), refusedAt = _ => Api.Field.CustomField.VALUE, remembers = true)
+      }
+      .head
+      .changed
+      .size
+
+  private def undoableOf(written: Seq[Written]): Option[LibraryChange.EditFields] =
+    Option.when(written.forall(_.former.isDefined))(LibraryChange.EditFields(written.flatMap(changesIn).toList))
+
+  private def entryWithoutFormer(written: Seq[Written]): Option[LibraryHistoryEntry] =
+    val changed = written.filter(_.changed.nonEmpty).toList
+    Option.when(changed.nonEmpty) {
+      history.entryFor(
+        HistoryAction.FieldsEdited,
+        changed.flatMap(_.changed).toSet,
+        names = changed.map(_.ready.field.name),
+        changes = changed.map {
+          one =>
+            val values = HistoryValues.of(one.ready.values.map(_.value.shown)*)
+            val change = HistoryChange(HistoryProperty.Field, Some(one.ready.field.name))
+            one.ready.action match
+              case Action.Add => change.copy(to = values)
+              case Action.Remove => change.copy(from = values)
+              case Action.Clear => change
+        }
       )
     }
 

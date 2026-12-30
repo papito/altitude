@@ -47,6 +47,8 @@ object Urls:
     val libraries: InLibrary = InLibrary("/settings/libraries/r/:repoId")
     val backup: InLibrary = InLibrary("/settings/backup/r/:repoId")
     val statistics: InLibrary = InLibrary("/settings/statistics/r/:repoId")
+    val libraryHistory: InLibrary = InLibrary("/settings/library-history/r/:repoId")
+    val userHistory: InLibrary = InLibrary("/settings/user-history/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val customFields: InLibrary = InLibrary("/custom-fields/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
@@ -192,6 +194,10 @@ object Urls:
     val unreachableReason: InLibrary = InLibrary("/htmx/library/r/:repoId/unreachable-reason")
     val takeOverFilesDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/take-over-files")
     val takeOverFiles: InLibrary = InLibrary("/htmx/library/r/:repoId/take-over-files")
+
+  object LibraryHistory:
+    val entries: InLibrary = InLibrary("/htmx/library-history/r/:repoId/entries")
+    val ownEntries: InLibrary = InLibrary("/htmx/user-history/r/:repoId/entries")
 
   object Location:
     val tab: InLibrary = InLibrary("/htmx/location/r/:repoId/tab")

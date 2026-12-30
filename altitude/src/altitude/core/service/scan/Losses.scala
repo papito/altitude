@@ -72,8 +72,6 @@ object Losses:
       mounts = there.filter(_.state != ExternalFileState.Changed).flatMap(_.volume).toSet
     )
 
-  private def nameOf(relPath: String): String = relPath.split(RelPath.SEPARATOR).last
-
   private def canBeAnothers(file: ExternalFile): Boolean = !file.isOriginal || file.state == ExternalFileState.Changed
 
   private def sizesOf(file: ExternalFile, sizeOf: ExternalFile => Long): Set[Long] =
@@ -108,7 +106,7 @@ class Losses(
     case (file, known) if known.forall(_.content.isEmpty) => Unread(file, known)
   }
   private lazy val unreadBySize = unread.groupBy(_.found.sizeBytes)
-  private lazy val unreadByName = unread.groupBy(one => NameKey.of(nameOf(one.found.relPath)))
+  private lazy val unreadByName = unread.groupBy(one => NameKey.of(RelPath.nameOf(one.found.relPath)))
   private lazy val unreadAt = unread.map(one => one.found.relPath -> one).toMap
 
   private val known: List[ExternalFile] = there.flatMap((_, remembered) => remembered).filter(_.content.isDefined)
@@ -294,7 +292,7 @@ class Losses(
 
   private def isReadAgain(file: ExternalFile): Boolean =
     !file.isOriginal && List(ExternalFileState.Seen, ExternalFileState.Retry, ExternalFileState.Duplicate).contains(file.state)
-  private lazy val readAgainByName = known.filter(isReadAgain).groupBy(file => NameKey.of(nameOf(file.relPath)))
+  private lazy val readAgainByName = known.filter(isReadAgain).groupBy(file => NameKey.of(RelPath.nameOf(file.relPath)))
 
   private def mayBeAwayFrom(lost: ExternalFile): Boolean =
     val now = walked.volumeOf(lost.relPath)

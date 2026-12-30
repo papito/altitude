@@ -116,6 +116,7 @@ import altitude.core.models.SettingType
     server.externalFolderRemovalLimit shouldBe 50
     server.externalFolderRecoveryDays shouldBe 30
     server.externalFolderHistoryDays shouldBe 90
+    server.libraryHistoryDays shouldBe 90
   }
 
   test("The Watch folder scan interval is a Live setting in Operations, measured in whole minutes from 2 to 360") {

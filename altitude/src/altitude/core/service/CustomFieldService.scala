@@ -24,6 +24,10 @@ import altitude.core.models.CustomFieldForm
 import altitude.core.models.CustomFieldType
 import altitude.core.models.FieldColor
 import altitude.core.models.FieldValue
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
+import altitude.core.models.HistoryProperty
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Preset
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.SearchText
@@ -42,7 +46,8 @@ class CustomFieldService(
     customFieldDao: CustomFieldDao,
     valueDao: CustomFieldValueDao,
     searchService: SearchService,
-    fieldValueIndex: FieldValueIndex):
+    fieldValueIndex: FieldValueIndex,
+    history: LibraryHistoryService):
   import CustomFieldService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -80,7 +85,8 @@ class CustomFieldService(
     }
 
   def addForm(fieldType: CustomFieldType, form: CustomFieldForm): CustomField =
-    txManager.withTransaction {
+    history.recording[CustomField](
+      added => history.entryBetween(HistoryAction.CustomFieldAdded, Map.empty, propertiesOf(added))) {
       val parts = readForm(fieldType, form)
       val added = add(parts.name, fieldType, form.color, Some(form.isMultiple), form.hasPresets)
       customFieldDao.addPresets(added.persistedId, parts.values.toList.sortBy(_._1).map(_._2))
@@ -96,7 +102,9 @@ class CustomFieldService(
     }
 
   def saveForm(id: String, openedState: String, form: CustomFieldForm): CustomField =
-    txManager.withTransaction {
+    history.recordingWith[CustomField, Map[HistoryProperty, List[String]]] {
+      (saved, former) => history.entryBetween(HistoryAction.CustomFieldEdited, former, propertiesOf(saved))
+    } {
       val opened = customFieldDao.getById(id)
       requireOpened(opened, openedState)
       val parts = readForm(opened.fieldType, form)
@@ -106,6 +114,7 @@ class CustomFieldService(
 
       val (field, assetIds) = lockedWithAssets(id, Option.unless(isSwitched)(deleted))
       requireOpened(field, openedState)
+      val former = propertiesOf(field)
       val saved = field.copy(
         name = parts.name,
         color = parts.color,
@@ -139,8 +148,18 @@ class CustomFieldService(
         logger.info(
           s"Saved the form of Custom field [$id]: ${rows.count(!_.isDeleted)} Preset(s) listed, ${deleted.size} deleted" +
             (if isSwitched then s", Presets turned ${if saved.hasPresets then "on" else "off"}" else "")))
-      saved
+      (saved, former)
     }
+
+  private def propertiesOf(field: CustomField): Map[HistoryProperty, List[String]] =
+    Map(
+      HistoryProperty.Name -> List(field.name),
+      HistoryProperty.FieldType -> List(field.fieldType.dbValue),
+      HistoryProperty.Color -> field.color.map(_.dbValue).toList,
+      HistoryProperty.IsMultiple -> List(field.isMultiple.toString),
+      HistoryProperty.HasPresets -> List(field.hasPresets.toString),
+      HistoryProperty.Presets -> customFieldDao.getPresets(field).map(_.value.plain)
+    )
 
   def getOptions(fieldId: String, typed: String): List[FieldValue] =
     txManager.asReadOnly {
@@ -179,14 +198,17 @@ class CustomFieldService(
     }
 
   def delete(id: String, confirmed: Int): Unit =
-    txManager.withTransaction {
+    history.recording[LibraryHistoryEntry](Some(_)) {
       val (field, assetIds) = lockedWithAssets(id)
-      requireConfirmed(id, assetIds, confirmed)
+      val confirmedIds = counted(assetIds)
+      if confirmedIds.size != confirmed then throw assetsChanged(id, confirmedIds.size)
+      val changes = HistoryChange.between(propertiesOf(field) - HistoryProperty.Name, Map.empty)
       customFieldDao.deleteById(id): Unit
       if field.isInSearchDocuments then searchService.indexAssets(assetIds)
       fieldValueIndex.invalidateAfterCommit(Set(id))
       txManager.afterCommit(logger.info(s"Deleted Custom field [$id], in which $confirmed asset(s) had a value"))
-    }
+      history.entryFor(HistoryAction.CustomFieldDeleted, confirmedIds, List(field.name), changes)
+    }: Unit
 
   private case class FormParts(name: String, color: Option[FieldColor], values: Map[Int, FieldValue])
 
@@ -282,10 +304,6 @@ class CustomFieldService(
     val assetIds = valueDao.getAssetIds(fieldId, presetIds)
     if !assetIds.subsetOf(expected) then throw assetsChanged(fieldId, countOf(assetIds))
     (field, assetIds)
-
-  private def requireConfirmed(fieldId: String, assetIds: Set[String], confirmed: Int): Unit =
-    val count = countOf(assetIds)
-    if count != confirmed then throw assetsChanged(fieldId, count)
 
   private def requireOneValueEach(fieldId: String): Unit =
     val count = countOf(valueDao.getAssetIdsWithSeveral(fieldId))

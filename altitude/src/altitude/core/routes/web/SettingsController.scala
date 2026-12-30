@@ -13,6 +13,8 @@ import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.web.partial.BackupController
+import altitude.core.routes.web.partial.LibraryHistoryController
+import altitude.core.routes.web.partial.LibraryHistoryController.HistoryView
 import altitude.core.routes.web.partial.SettingsFormController
 
 class SettingsController extends BaseController:
@@ -65,6 +67,20 @@ class SettingsController extends BaseController:
     htmlResponse(html.statistics(App.altitude.service.stats.getStats))
 
   @requireLogin()
+  @requireAdmin()
+  @rememberRepository()
+  @cask.get(Urls.Page.libraryHistory.path)
+  def libraryHistory(repoId: String, query: cask.QueryParams): Response[String] =
+    historyPage(HistoryView.OfLibrary, query)
+
+  @requireLogin()
+  @requireMember()
+  @rememberRepository()
+  @cask.get(Urls.Page.userHistory.path)
+  def userHistory(repoId: String, query: cask.QueryParams): Response[String] =
+    historyPage(HistoryView.OfReader, query)
+
+  @requireLogin()
   @rememberRepository()
   @cask.get(Urls.Page.preferences.path)
   def preferences(repoId: String): Response[String] =
@@ -72,5 +88,14 @@ class SettingsController extends BaseController:
 
   private def settingsPage(title: String, current: String, form: Html): Response[String] =
     htmlResponse(html.settings(App.altitude.service.stats.getStats, title, current, form))
+
+  private def historyPage(view: HistoryView, query: cask.QueryParams): Response[String] =
+    answering {
+      val state = LibraryHistoryController.stateOf(view, query)
+      val entries = LibraryHistoryController.firstEntries(state)
+      val choices = LibraryHistoryController.choicesOf(state)
+      val kept = LibraryHistoryController.keptFor(view)
+      htmlResponse(html.library_history(App.altitude.service.stats.getStats, view, kept, choices, entries))
+    }
 
   initialize()

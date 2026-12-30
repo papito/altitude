@@ -4,6 +4,10 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.HistoryAction
+import altitude.core.models.LibraryChange
+import altitude.core.models.LibraryHistoryEntry
+import altitude.core.service.UndoService
 
 /** What the suites about Stacks share: how a test reads one, and the proof, after each test, that every Stack holds */
 trait Stacks extends IntegrationTestCore {
@@ -22,6 +26,12 @@ trait Stacks extends IntegrationTestCore {
 
   /** The Stack that the asset is in, the primary first; none for an asset in none */
   protected def stackWith(asset: Asset): List[String] = testApp.service.stack.stackOf(now(asset)).fold(Nil)(_.assetIds)
+
+  /** The ID of the Undo of a change, which is remembered under an entry of its own that says nothing of the change */
+  protected def remembered(change: LibraryChange, undos: UndoService = testApp.service.undo): Option[String] = {
+    val entry = LibraryHistoryEntry(action = HistoryAction.AssetsMoved)
+    undos.remember(change, testApp.txManager.withTransaction(testApp.DAO.libraryHistory.add(entry)).id)
+  }
 
   /**
    * Every live asset that names a primary is beside it: the primary is live, in the same folder and the same Triage state, and

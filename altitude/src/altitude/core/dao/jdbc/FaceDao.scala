@@ -151,6 +151,20 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
   protected def featuresOf(rec: Map[String, AnyRef]): Option[Array[Float]] =
     getVectorField(rec(FieldConst.Face.FEATURES)).map(embedding => IArray.genericWrapArray(embedding.values).toArray)
 
+  override def getLiveAssetIds(personId: String): Set[String] =
+    val sql = s"""
+        SELECT DISTINCT face.asset_id
+          FROM face, asset
+         WHERE face.repository_id = ?
+           AND face.person_id = ?
+           AND asset.id = face.asset_id
+           AND asset.${FieldConst.Asset.IS_RECYCLED} = FALSE
+      """
+
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, personId))
+      .map(_(FieldConst.Face.ASSET_ID).asInstanceOf[String])
+      .toSet
+
   override def getFacesOnSharedVideos(personId: String, otherPersonId: String): List[Face] =
     val sql = s"""
         SELECT face.*

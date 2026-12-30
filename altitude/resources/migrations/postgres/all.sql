@@ -144,7 +144,8 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('external_folder.scan_interval', '10', '10'),
   ('external_folder.removal_limit', '50', '50'),
   ('external_folder.recovery_days', '30', '30'),
-  ('external_folder.history_days', '90', '90');
+  ('external_folder.history_days', '90', '90'),
+  ('library.history_days', '90', '90');
 
 CREATE TABLE account (
   id CHAR(36) COLLATE "C" PRIMARY KEY,
@@ -814,6 +815,29 @@ CREATE TRIGGER external_history_file_append_only BEFORE UPDATE ON external_histo
 
 CREATE INDEX external_history_file_01 ON external_history_file (entry_id, rel_path, id);
 CREATE INDEX external_history_file_02 ON external_history_file (asset_id);
+
+CREATE TABLE library_history (
+  id CHAR(36) COLLATE "C" PRIMARY KEY,
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  action TEXT COLLATE "C" NOT NULL,
+  actor_id CHAR(36) COLLATE "C",
+  actor jsonb,
+  assets INT CHECK (assets >= 0),
+  names TEXT NOT NULL,
+  detail jsonb NOT NULL,
+  undoes_id CHAR(36) COLLATE "C",
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+  CHECK ((actor_id IS NULL) = (actor IS NULL)),
+  UNIQUE (id, repository_id),
+  FOREIGN KEY (repository_id, undoes_id) REFERENCES library_history (repository_id, id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER library_history_append_only BEFORE UPDATE ON library_history FOR EACH ROW EXECUTE FUNCTION refuse_update();
+
+CREATE INDEX library_history_01 ON library_history (repository_id, created_at, id);
+CREATE INDEX library_history_02 ON library_history (repository_id, actor_id, created_at, id);
+CREATE INDEX library_history_03 ON library_history (repository_id, action, created_at, id);
+CREATE INDEX library_history_04 ON library_history (undoes_id) WHERE undoes_id IS NOT NULL;
 
 CREATE TABLE import (
   id CHAR(36) COLLATE "C" PRIMARY KEY,

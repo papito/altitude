@@ -19,7 +19,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Watch folders, or anything that scans or deletes files in a server directory | [docs/watch-folders.md](docs/watch-folders.md) |
 | External folders, or anything given an asset's original file | [docs/external-folders.md](docs/external-folders.md) |
 | Recoverable assets, their return, the Recovery window, Purge now, Restore, the External folder history | [docs/external-recovery.md](docs/external-recovery.md) |
-| Moving, recycling, restoring, sorting, purging or exporting assets, Undo, Library stats, whole-search operations | [docs/library-operations.md](docs/library-operations.md) |
+| Moving, recycling, restoring, sorting, purging or exporting assets, Undo, Library stats, whole-search operations; any new action of a person, for the Library history | [docs/library-operations.md](docs/library-operations.md) |
 | Background tasks: the feed, the footer | [docs/progress.md](docs/progress.md) |
 | Folders, albums, Locations, Custom fields, the map, Triage, names and their order | [docs/organizing.md](docs/organizing.md) |
 | Search: parameters, pages, sorts, groupings, text and Describe search | [docs/search.md](docs/search.md) |

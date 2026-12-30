@@ -55,6 +55,7 @@ import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.service.IntakeService
 import altitude.core.service.LibraryCache
+import altitude.core.service.LibraryHistoryService
 import altitude.core.service.LibraryRemovalService
 import altitude.core.service.LibrarySearchService
 import altitude.core.service.LibraryService
@@ -242,6 +243,16 @@ class Altitude(
     val assetEdit: AssetEditService = AssetEditService(app)
     val editRender: EditRenderService = EditRenderService(app)
     val folder: FolderService = FolderService(app)
+    val libraryHistory: LibraryHistoryService =
+      LibraryHistoryService(
+        txManager,
+        settings,
+        DAO.libraryHistory,
+        DAO.externalHistory,
+        DAO.asset,
+        DAO.customField,
+        repository,
+        folder)
     val album: AlbumService = AlbumService(app)
     val location: LocationService = LocationService(app)
     val stats: StatsService = StatsService(app)
@@ -271,7 +282,7 @@ class Altitude(
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
     val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
     val customField: CustomFieldService =
-      CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex)
+      CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex, libraryHistory)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder, asset, stack)
     val customFieldValue: CustomFieldValueService =
       CustomFieldValueService(
@@ -283,11 +294,25 @@ class Altitude(
         DAO.customFieldValue,
         search,
         librarySearch,
-        fieldValueIndex)
-    val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
+        fieldValueIndex,
+        libraryHistory)
+    val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset, libraryHistory)
     val triage: TriageService =
-      TriageService(txManager, settings, DAO.asset, search, librarySearch, asset, sequence, folder, location, stats, repository)
-    val undo: UndoService = UndoService(library, folder, album, location, triage, customFieldValue, stack)
+      TriageService(
+        txManager,
+        settings,
+        DAO.asset,
+        search,
+        librarySearch,
+        asset,
+        sequence,
+        folder,
+        location,
+        stats,
+        repository,
+        libraryHistory)
+    val undo: UndoService =
+      UndoService(library, folder, album, location, triage, customFieldValue, stack, curation, libraryHistory)
     val purge: PurgeService = PurgeService(
       txManager,
       DAO.asset,
@@ -300,7 +325,8 @@ class Altitude(
       purgePipeline,
       fileStores,
       backup,
-      repository)
+      repository,
+      libraryHistory)
     val externalAsset: ExternalAssetService = ExternalAssetService(
       txManager,
       DAO.asset,
@@ -387,6 +413,7 @@ class Altitude(
   def runDailyTasks(): Unit =
     service.imports.pruneOrLog()
     service.externalFolder.pruneHistory()
+    service.libraryHistory.prune()
     service.folder.deleteSpentFolders()
     service.externalFolder.endRecoveryWindows()
     service.purge.requeuePurgePending()

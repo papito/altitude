@@ -55,6 +55,7 @@ import altitude.core.routes.web.partial.ExternalFolderController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
 import altitude.core.routes.web.partial.LibraryActionController
+import altitude.core.routes.web.partial.LibraryHistoryController
 import altitude.core.routes.web.partial.LocationActionController
 import altitude.core.routes.web.partial.NavController
 import altitude.core.routes.web.partial.OwnPasswordController
@@ -137,6 +138,7 @@ object App extends ServerApp:
     instance.service.imports.startup()
     instance.service.purge.pruneDanglingAssets()
     instance.service.externalFolder.pruneHistory()
+    instance.service.libraryHistory.prune()
     instance.service.folder.deleteSpentFolders()
     instance.service.purge.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
@@ -320,6 +322,7 @@ object App extends ServerApp:
     new StatisticsController,
     new NavController,
     new LibraryActionController,
+    new LibraryHistoryController,
     new UserActionController,
     new OwnPasswordController,
     new ShortcutController,

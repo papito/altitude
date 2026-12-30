@@ -17,8 +17,10 @@ import altitude.core.dao.FolderDao
 import altitude.core.models.CountedAssets
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Folder
+import altitude.core.models.HistoryAction
 import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryChange.AddedFolder
+import altitude.core.models.NamedPath
 import altitude.core.util.NameKey
 import altitude.core.util.NumberedNames
 import altitude.core.util.Query
@@ -26,6 +28,8 @@ import altitude.core.util.SortKey
 import altitude.core.util.Util
 
 object FolderService:
+  val TOP_LEVEL = "Top level"
+
   private[service] def mirroredNames(directories: Seq[String]): List[String] =
     directories.map(Util.withControlCharactersReplaced).toList
 
@@ -33,21 +37,29 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
   override protected val dao: FolderDao = app.DAO.folder
 
+  private def history: LibraryHistoryService = app.service.libraryHistory
+
   def add(name: String, parentId: Option[String] = None, fromTriage: Boolean = false): Folder =
     addOrAdopt(name, parentId, fromTriage).row
 
   def addOrAdopt(name: String, parentId: Option[String] = None, fromTriage: Boolean = false): Added[Folder] =
-    txManager.withTransaction {
-      dao.lockTree()
-      val parent = parentOfAdd(parentId)
-      carriedOut(List(decidedInTurn(named(name, parent.persistedId, isTriaged = fromTriage))), parent, fromTriage).head
-    }
+    recordingAdd(parentId, fromTriage) {
+      parent => List(decidedInTurn(named(name, parent.persistedId, isTriaged = fromTriage)))
+    }.head
 
   def addAll(names: List[String], parentId: Option[String] = None, fromTriage: Boolean = false): List[Added[Folder]] =
-    txManager.withTransaction {
+    recordingAdd(parentId, fromTriage)(allDecided(names, _, fromTriage)(decidedInTurn))
+
+  private def recordingAdd(parentId: Option[String], fromTriage: Boolean)(decide: Folder => List[Adding]): List[Added[Folder]] =
+    history.recording[List[Added[Folder]]] {
+      added =>
+        val folderIds = added.map(_.row.persistedId)
+        val pathOf = pathsOf(folderIds.toSet)
+        Option.when(added.nonEmpty)(history.entryNaming(HistoryAction.FolderAdded, folderIds.map(pathOf)*))
+    } {
       dao.lockTree()
       val parent = parentOfAdd(parentId)
-      carriedOut(allDecided(names, parent, fromTriage)(decidedInTurn), parent, fromTriage)
+      carriedOut(decide(parent), parent, fromTriage)
     }
 
   def requireAddable(names: List[String], parentId: Option[String] = None, fromTriage: Boolean = false): Unit =
@@ -408,6 +420,12 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       dao.getPaths(folderIds)
     }
 
+  def pathsOf(folderIds: Set[String], separator: String = NamedPath.SEPARATOR): Map[String, String] =
+    getPaths(folderIds).map {
+      (folderId, path) =>
+        folderId -> (if isRootFolder(folderId) then FolderService.TOP_LEVEL else path.map(_.name).mkString(separator))
+    }
+
   override def deleteById(id: String): Int =
     throw NotImplementedError("Deleting a folder is handled by the library service")
 
@@ -441,7 +459,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     if folderBeingMovedId == destFolderId then
       throw IllegalOperationException(s"Cannot move a folder into itself. ID: $folderBeingMovedId")
 
-    txManager.withTransaction {
+    history.recordingChange {
       dao.lockTree()
 
       val destFolder: Folder =
@@ -491,10 +509,14 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     }
 
   def rename(folderId: String, newName: String): Folder =
-    txManager.withTransaction {
+    history.recordingWith[Folder, (String, String)] {
+      case (_, (from, to)) => history.entryOfRename(HistoryAction.FolderRenamed, from, to)
+    } {
       dao.lockTree()
       requireManaged(getById(folderId)): Unit
-      renamed(folderId, newName)
+      def path = pathsOf(Set(folderId))(folderId)
+      val former = path
+      (renamed(folderId, newName), (former, path))
     }
 
   private def renamed(folderId: String, newName: String): Folder =

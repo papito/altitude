@@ -27,13 +27,14 @@ class LibraryService(
     liveAssets: LiveAssets,
     librarySearch: LibrarySearchService,
     folderService: FolderService,
-    assetService: AssetService):
+    assetService: AssetService,
+    history: LibraryHistoryService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   def deleteFolderById(id: String, onlyEmpty: Boolean = false): LibraryChange.DeleteFolder =
     if folderService.isRootFolder(id) then throw IllegalOperationException("Cannot delete the root folder")
 
-    txManager.withTransaction {
+    history.recordingChange {
       folderService.lockTree()
       val folder: Folder = folderService.requireManaged(folderService.getById(id))
       logger.debug(s"Deleting folder $folder")
@@ -47,7 +48,7 @@ class LibraryService(
       if onlyEmpty && assetService.getAssetsToRecycle(assetIds).nonEmpty then
         throw IllegalOperationException("The folder has assets")
       val recycle = recycleAssets(assetIds).change
-      LibraryChange.DeleteFolder(folders.filterNot(_.isRecycled).map(_.persistedId).toSet, recycle)
+      LibraryChange.DeleteFolder(folder, folders.filterNot(_.isRecycled).map(_.persistedId).toSet, recycle)
     }
 
   def undoFolderDelete(delete: LibraryChange.DeleteFolder): (Set[String], Boolean) =
@@ -60,7 +61,7 @@ class LibraryService(
   def restoreRecycledAssets(assetIds: Set[String]): RestoreResult =
     logger.debug(s"Restoring recycled assets: ${Util.inBrief(assetIds)}")
 
-    val result = txManager.withTransaction {
+    val result = history.recording[RestoreResult](history.entryOfRestore) {
       folderService.lockTree()
       val recycled = assetService.getAssetsToRestore(assetIds)
       assetService.requireAssets(assetIds -- recycled.map(_.persistedId))
@@ -93,7 +94,7 @@ class LibraryService(
   def moveAssetsToFolder(assetIds: Set[String], destFolderId: String, isRecycled: Option[Boolean] = None): MoveResult =
     if destFolderId == null then throw IllegalOperationException("Destination folder ID cannot be null")
 
-    val result = txManager.withTransaction {
+    val result = history.recording[MoveResult](moved => history.entryOf(moved.change)) {
       folderService.lockTree()
       val destination = folderService.requireDestination(destFolderId)
       val (recycled, live) = assetService.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
@@ -182,7 +183,7 @@ class LibraryService(
       parentId: String,
       fromTriage: Boolean,
       isRecycled: Option[Boolean]): (Added[Folder], MoveResult) =
-    txManager.withTransaction {
+    history.recording[(Added[Folder], MoveResult)]((_, moved) => history.entryOf(moved.change)) {
       val added = folderService.addOrAdopt(name, Some(parentId), fromTriage)
       val result = moveAssetsToFolder(assetIds, added.row.persistedId, isRecycled)
       if result.moved.isEmpty && result.external.nonEmpty then
@@ -204,7 +205,7 @@ class LibraryService(
       moveAssetsToNewFolder(_, name, parentId, fromTriage = query.isTriageView, isRecycled = query.isRecycled))
 
   def shiftDates(assetIds: Set[String], minutes: Long): LibraryChange.ShiftDate =
-    txManager.withTransaction {
+    history.recordingChange {
       val former =
         assetDao.getAssetsToShift(assetIds).groupBy(_.originalCreatedAtSource).map((source, assets) => source -> datesOf(assets))
       val dates = former.values.flatten.toMap
@@ -243,7 +244,8 @@ class LibraryService(
   def countDatesMatching(query: SearchQuery): DatesToShift =
     txManager.asReadOnly(countDates(librarySearch.matchingIds(query)))
 
-  def recycleAssets(assetIds: Set[String]): RecycleResult = recycled(assetIds, withStacks = true)
+  def recycleAssets(assetIds: Set[String]): RecycleResult =
+    history.recording[RecycleResult](result => history.entryOf(result.change))(recycled(assetIds, withStacks = true))
 
   private[service] def recycleFrames(assetIds: Set[String], leavingSequence: Set[String] = Set.empty): RecycleResult =
     recycled(assetIds, withStacks = false, leavingSequence)

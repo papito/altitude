@@ -9,7 +9,12 @@ import altitude.core.IllegalOperationException
 import altitude.core.Validators
 import altitude.core.dao.LocationDao
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
+import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValues
 import altitude.core.models.LibraryChange
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.util.NameKey
@@ -43,7 +48,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       longitude: Double,
       categoryId: Option[String] = None,
       fromTriage: Boolean = false): Added[Location] =
-    txManager.withTransaction {
+    recordingAdd(HistoryAction.LocationAdded) {
       categoryId.foreach(requireCategory)
       logger.debug(s"Adding location [$name] at [$latitude, $longitude]" + categoryId.fold("")(id => s" under [$id]"))
       val added = addOrAdopt(
@@ -60,10 +65,13 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
   def addCategory(name: String, fromTriage: Boolean = false): Location = addOrAdoptCategory(name, fromTriage).row
 
   def addOrAdoptCategory(name: String, fromTriage: Boolean = false): Added[Location] =
-    txManager.withTransaction {
+    recordingAdd(HistoryAction.CategoryAdded) {
       logger.debug(s"Adding location category [$name]")
       addOrAdopt(Location(name = validName(name.trim), kind = LocationKind.Category, isTriaged = fromTriage))
     }
+
+  private def recordingAdd(action: HistoryAction)(add: => Added[Location]): Added[Location] =
+    history.recording[Added[Location]](added => Some(history.entryNaming(action, added.row.name)))(add)
 
   private def addOrAdopt(wanted: Location): Added[Location] =
     if wanted.isTriaged then app.service.triage.endTriageIfOffAfterCommit()
@@ -130,18 +138,24 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     }
 
   def rename(id: String, newName: String): Location =
-    txManager.withTransaction {
+    history.recordingWith[Location, Location](entryOfRename) {
       val location: Location = getById(id)
       val renamed = location.copy(name = validName(newName.trim))
       holderOf(renamed.nameKey).filter(_.persistedId != id).foreach(holder => throw nameTaken(holder))
 
       logger.debug(s"Renaming location [${location.name}] to [${renamed.name}]")
       updateById(id, Map(FieldConst.Location.NAME -> renamed.name, FieldConst.Location.NAME_KEY -> renamed.nameKey))
-      renamed
+      (renamed, location)
     }
 
+  private def entryOfRename(renamed: Location, former: Location): Option[LibraryHistoryEntry] =
+    val action = former.kind match
+      case LocationKind.Location => HistoryAction.LocationRenamed
+      case LocationKind.Category => HistoryAction.CategoryRenamed
+    history.entryOfRename(action, former.name, renamed.name)
+
   def moveToCategory(id: String, categoryId: Option[String]): Location =
-    txManager.withTransaction {
+    history.recordingWith[Location, Location](entryOfMove) {
       val location: Location = getById(id)
       if location.kind != LocationKind.Location then throw IllegalOperationException(s"Only a Location can be moved: $id")
       categoryId.foreach(requireCategory)
@@ -151,11 +165,18 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
 
       val moved: Location = getById(id)
       if !moved.isTriaged then enterBrowse(categoryId.toSet): Unit
-      moved
+      (moved, location)
+    }
+
+  private def entryOfMove(moved: Location, former: Location): Option[LibraryHistoryEntry] =
+    def categoryOf(location: Location) = HistoryValues.of(dao.getByIds(location.categoryId.toSet).map(_.name)*)
+    Option.when(former.categoryId != moved.categoryId) {
+      val change = HistoryChange(HistoryProperty.Category, from = categoryOf(former), to = categoryOf(moved))
+      history.entryChanging(HistoryAction.LocationMoved, List(moved.name), List(change))
     }
 
   def delete(id: String): LibraryChange =
-    txManager.withTransaction {
+    history.recordingChange {
       val locationIds = dao.moveChildrenToRoot(id)
       val (location, assetIds) = deleted(id)
       location.kind match
@@ -182,12 +203,12 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
   override protected def lockRemaining(assetIds: Set[String]): Unit = app.service.asset.lockInAnyState(assetIds)
 
   def setLocation(locationId: String, assetIds: Set[String]): LibraryChange.SetLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       setLocationAlone(locationId, app.service.asset.withStacks(assetIds))
     }
 
   def setLocationAlone(locationId: String, assetIds: Set[String]): LibraryChange.SetLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       requireLocation(locationId): Unit
       val locked = lockedToSet(assetIds, alongside = Set(locationId))
       moveInto(locked.getOrElse(locationId, throw BaseDao.notFound(dao.tableName, locationId)), assetIds, locked)
@@ -200,7 +221,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       categoryId: Option[String],
       assetIds: Set[String],
       fromTriage: Boolean): LibraryChange.SetLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       // Locked after the others, the Triaged Location to adopt could deadlock with an Undo that locks a Category's Locations by ID
       val toAdopt = holderOf(NameKey.of(validName(name.trim))).filter(_.kind == LocationKind.Location)
       val taken = app.service.asset.withStacks(assetIds)
@@ -255,7 +276,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       .toSet
 
   def clearLocation(assetIds: Set[String]): LibraryChange.ClearLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       val taken = app.service.asset.withStacks(assetIds)
       val locked = lockedToSet(taken, alongside = Set.empty)
       val from = locked.values.toList.sortBy(_.persistedId).map(row => row -> dao.removeAssets(row.persistedId, taken))
@@ -305,12 +326,12 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       setNewLocation(name, latitude, longitude, categoryId, _, fromTriage = query.isTriageView))
 
   def removeAssets(locationId: String, assetIds: Set[String]): LibraryChange.RemoveFromLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       removeAssetsAlone(locationId, app.service.asset.withStacks(assetIds))
     }
 
   def removeAssetsAlone(locationId: String, assetIds: Set[String]): LibraryChange.RemoveFromLocation =
-    txManager.withTransaction {
+    history.recordingChange {
       val location = requireLocation(locationId)
       LibraryChange.RemoveFromLocation(location, removed(location, assetIds))
     }

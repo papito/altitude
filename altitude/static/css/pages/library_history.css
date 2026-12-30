@@ -1,0 +1,232 @@
+#historyPage > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-5);
+  margin-bottom: var(--space-6);
+}
+
+#historyPage > header :is(h1, p) {
+  margin: 0;
+}
+
+#historyPage > header h1 {
+  font-size: var(--font-size-xl);
+}
+
+#historyPage > header p {
+  color: var(--theme-neutral-3);
+  overflow-wrap: anywhere;
+}
+
+#libraryHistory {
+  --mark-size: 1.75rem;
+}
+
+#libraryHistory .empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-5);
+  padding: var(--space-9) var(--space-6);
+  color: var(--theme-neutral-3);
+  text-align: center;
+}
+
+#libraryHistory .empty p {
+  margin: 0;
+}
+
+#libraryHistory h2 {
+  margin: var(--space-7) 0 0;
+  padding: var(--space-3) 0;
+  border-bottom: var(--border-hairline) var(--popover-border-color);
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+#libraryHistory :is(ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#libraryHistory .entry {
+  border-bottom: var(--border-hairline) var(--popover-border-color);
+}
+
+#libraryHistory .entry:has(> [aria-expanded="true"]) {
+  background: hsl(from var(--theme-primary) h s l / 0.06);
+}
+
+#libraryHistory .entry:has(> [aria-current]) {
+  box-shadow: inset var(--space-2) 0 0 var(--theme-accent);
+}
+
+#libraryHistory .row {
+  display: grid;
+  grid-template-columns: var(--mark-size) minmax(0, 1fr) auto var(--space-6);
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  width: 100%;
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+#libraryHistory .row:hover {
+  background: hsl(from var(--theme-neutral-4) h s l / 0.05);
+}
+
+#libraryHistory .row:focus-visible {
+  outline-offset: -2px;
+}
+
+#libraryHistory .mark {
+  --tone: var(--theme-neutral-3);
+  display: grid;
+  place-items: center;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border-radius: 50%;
+  background: hsl(from var(--tone) h s l / 0.15);
+  color: var(--tone);
+}
+
+#libraryHistory .mark.success {
+  --tone: var(--success-color);
+}
+
+#libraryHistory .mark.warning {
+  --tone: var(--warning-color);
+}
+
+#libraryHistory .mark.error {
+  --tone: var(--error-color);
+}
+
+#libraryHistory .mark.info {
+  --tone: var(--info-color);
+}
+
+#libraryHistory .mark.accent {
+  --tone: var(--theme-accent);
+}
+
+#libraryHistory .mark.magenta {
+  --tone: var(--theme-magenta);
+}
+
+#libraryHistory .what {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+#libraryHistory .status-chip {
+  padding-block: 0;
+}
+
+#libraryHistory .external strong {
+  font-weight: normal;
+}
+
+#libraryHistory :is(.meta, .assets, .caret, dt) {
+  color: var(--theme-neutral-3);
+}
+
+#libraryHistory :is(.meta, .assets) {
+  font-size: var(--font-size-small);
+}
+
+#libraryHistory .assets {
+  text-align: right;
+}
+
+#libraryHistory .caret {
+  justify-self: center;
+  font-size: var(--font-size-xs);
+}
+
+#libraryHistory [aria-expanded="true"] > .caret {
+  rotate: 90deg;
+}
+
+#libraryHistory .details {
+  padding: var(--space-2) var(--space-5) var(--space-6) calc(var(--mark-size) + 2 * var(--space-5));
+}
+
+#libraryHistory dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+#libraryHistory dl > div {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 0 var(--space-6);
+}
+
+#libraryHistory :is(dt, dd) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#libraryHistory .files {
+  font-family: var(--font-nav);
+  font-size: var(--font-size-small);
+}
+
+#libraryHistory .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+#libraryHistory .actions:has(> *) {
+  margin-top: var(--space-6);
+}
+
+#libraryHistory .more {
+  display: block;
+  margin: var(--space-6) auto 0;
+}
+
+/* The nav is wider than a narrow window, and the page is as wide as the nav */
+@media (width < 60rem) {
+  #historyPage {
+    max-width: 100vw;
+    margin: 0;
+  }
+}
+
+@media (width < 40rem) {
+  #libraryHistory .row {
+    grid-template-columns: var(--mark-size) minmax(0, 1fr) var(--space-6);
+  }
+
+  #libraryHistory .assets {
+    display: none;
+  }
+
+  #libraryHistory .details {
+    padding-left: var(--space-5);
+  }
+
+  #libraryHistory dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #libraryHistory .caret {
+    transition: rotate 120ms;
+  }
+}

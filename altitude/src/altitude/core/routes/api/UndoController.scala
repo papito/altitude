@@ -5,13 +5,25 @@ import cask.Response
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.RequestContext
+import altitude.core.models.LibraryChange
 import altitude.core.routes.BaseController
+import altitude.core.routes.decorators.featuresOff
 import altitude.core.routes.decorators.requireAnyOf
 import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
 
+object UndoController:
+  def mayUndo(change: LibraryChange): Boolean = RequestContext.holds(change.anyOf*) && featuresOff(change.feature).isEmpty
+
+  private def requireMayUndo(request: Request, change: LibraryChange): Unit =
+    requireAnyOf(request, change.kind)(change.anyOf*)
+    requireFeatures(change.feature)
+
 class UndoController extends BaseController:
+  import UndoController.*
+
   private val prefix = "api/undo"
   private val fields = Api.Field.Undo
 
@@ -22,9 +34,7 @@ class UndoController extends BaseController:
     answeringJson {
       val undoId = uuidOf(unscrubbedJson.get, fields.UNDO)
       val undos = App.altitude.service.undo
-      val change = undos.changeOf(undoId)
-      requireAnyOf(request, change.kind)(change.anyOf*)
-      requireFeatures(change.feature)
+      requireMayUndo(request, undos.changeOf(undoId))
 
       val undone = undos.undo(undoId)
       jsonResponse(

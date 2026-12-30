@@ -54,8 +54,8 @@
 ## Nav
 
 - **The Library menu** (`includes/library_menu`) is built once, with the page: a nav reload renders an empty
-  `hx-preserve` host. On Library Features, Overrides and Statistics a picked Library opens that same page, by the menu's
-  `href` match in `includes/nav`; elsewhere it opens Browse.
+  `hx-preserve` host. On Library Features, Overrides and Statistics and on both History pages a picked Library opens that
+  same page, by the menu's `href` match in `includes/nav`; elsewhere it opens Browse.
 - **The Settings menu** is not `hx-preserve`, so that each reload renders it anew by `current`.
 - **The backup mark** (`BackupService.status.attention`, for Admins) is rendered on the System Backups option. The menu's
   build copies `[data-app-attention]`, without children, to the Settings entry.
@@ -115,6 +115,23 @@ purging** (`docs/library-operations.md`).
 - **Features and Overrides send only the fields edited**, and one back at its Default as null. Sending an untouched field
   would turn a Default that has changed since into an override.
 - Overrides names the Library's Storage even on a server without an Object store, as an Admin plans backups by it.
+
+## History pages
+
+Library History and User History are one page (`library_history`, `js/alpine/components/library-history.js`) over two
+routes. What is recorded, and which entries offer an Undo: **The Library history** and **Undo**
+(`docs/library-operations.md`).
+
+- **The gate decides whose entries show, never a parameter.** User History's route sets the person itself and ignores
+  `who`. Offer there no link to an entry that is not the reader's, such as an Admin's Undo of their change
+  (`HistoryState.mayShow`): it would be a 404.
+- **The address holds the filters, times as instants.** The script alone knows the reader's zone, so it makes the day
+  headings and turns "Today" into a start and an end.
+- **To show another entry, call `change(filter, { entryId })`**, which loads the list down to it, opens it and focuses it.
+  First clear the filters that leave it out (`HistoryState.hiding`), or the server answers 404.
+- **Give an entry no `hx-` attribute**: the script puts the entries in without `htmx.process`. Put each straight into its
+  day, as Alpine does not start an element that is moved in the turn that adds it.
+- **After an Undo or a change in the External folder history's dialog, read the list and the nav again.**
 
 ## Backup page
 

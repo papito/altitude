@@ -34,6 +34,8 @@ const trappedHosts = [
     ModalHost.curation,
 ]
 
+const dialogHosts = [ModalHost.general, ModalHost.popover]
+
 let lastOpenId = 0
 
 let pendingOpen = null
@@ -109,9 +111,7 @@ export function getActiveTrapContainer() {
 }
 
 export function isInDialog(el) {
-    return [ModalHost.general, ModalHost.popover].some((host) =>
-        getContainer(host)?.contains(el),
-    )
+    return dialogHosts.some((host) => getContainer(host)?.contains(el))
 }
 
 export function isInModalHost(el) {
@@ -314,7 +314,7 @@ function releaseActiveHost({ reason, keepFocus }) {
 }
 
 function clearOtherDialogHost(host) {
-    if (host !== ModalHost.general && host !== ModalHost.popover) {
+    if (!dialogHosts.includes(host)) {
         return
     }
 
@@ -408,13 +408,15 @@ function openerOf(sourceEl) {
     }
 
     const focusedEl = document.activeElement
-    const popoverEl = getContainer(ModalHost.popover)
-    const replacesPopover =
+    const activeHost = getActiveModalHost()
+    const dialogEl = dialogHosts.includes(activeHost)
+        ? getContainer(activeHost)
+        : null
+    const replacesDialog =
         returnFocus !== null &&
-        getActiveModalHost() === ModalHost.popover &&
-        (popoverEl.contains(sourceEl) || popoverEl.contains(focusedEl))
+        (dialogEl?.contains(sourceEl) || dialogEl?.contains(focusedEl))
 
-    return replacesPopover ? returnFocus.opener : focusedEl
+    return replacesDialog ? returnFocus.opener : focusedEl
 }
 
 export function settleModalOpenRequest(event, { onFailure }) {

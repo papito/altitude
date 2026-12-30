@@ -24,8 +24,10 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const as C
 import altitude.core.ObjectStoreException.Reason
+import altitude.core.RequestContext
 import altitude.core.models.AccountType
 import altitude.core.models.Feature
+import altitude.core.models.HistoryAction
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
@@ -368,6 +370,7 @@ import altitude.core.util.Util
      *
      * The dialog holds the second Library's name. The taken name answers the form with its error and the typed name. The free one
      * renames the second Library alone, answers a redirect to the Libraries page in the first, and shows there and in the menu.
+     * The history of the second has that rename by the Admin, and that of the first has none.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val first = testContext.repository
@@ -399,6 +402,11 @@ import altitude.core.util.Util
         val shown = requests.get(s"$host$page", cookies = testContext.cookies).text()
         (shown should not).include("Client Smith")
         "Client Jones".r.findAllIn(divIn(shown, """<div id="libraryMenuHost"""")) should not be empty
+
+        def historyOf(library: Repository) = RequestContext.repository.withValue(Some(library))(testContext.historyEntries)
+        historyOf(other).map(entry => (entry.action, entry.actor.map(_.id), entry.detail.names)) shouldBe List(
+          (HistoryAction.LibraryRenamed, Some(testContext.user.persistedId), List("Client Smith", "Client Jones")))
+        historyOf(first) shouldBe empty
     }
   }
 

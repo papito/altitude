@@ -585,6 +585,22 @@ import altitude.core.util.Util
         BaseDao.genId,
         library,
         entry)
+      val change = BaseDao.genId
+      update(
+        """INSERT INTO library_history (id, repository_id, action, actor_id, actor, assets, names, detail)
+             VALUES (?, ?, 'asset_moved', ?, '{"name": "Ann"}', 2, ?, '{"b": [1, null, true], "aa": "é😀"}')""",
+        change,
+        library,
+        admin.persistedId,
+        TEXT
+      )
+      update(
+        """INSERT INTO library_history (id, repository_id, action, names, detail, undoes_id)
+             VALUES (?, ?, 'asset_moved', '', '{}', ?)""",
+        BaseDao.genId,
+        library,
+        change
+      )
       giveValues(gone)
       testApp.DAO.asset.setRemoved(Set(gone), Util.utcNow)
       update(

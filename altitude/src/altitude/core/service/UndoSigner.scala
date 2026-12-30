@@ -23,6 +23,7 @@ object UndoSigner:
   private val ASSET_IDS = "assetIds"
   private val SEQUENCE_OF = "sequenceOf"
   private val RECYCLED_AT = "recycledAt"
+  private val ENTRY_ID = "entryId"
 
 class UndoSigner(signingKey: Array[Byte]):
   import UndoSigner.*
@@ -32,7 +33,12 @@ class UndoSigner(signingKey: Array[Byte]):
     mac.init(SecretKeySpec(signingKey, ALGORITHM))
     SecretKeySpec(mac.doFinal(PURPOSE.getBytes(StandardCharsets.UTF_8)), ALGORITHM)
 
-  def seal(restoration: Restoration, repositoryId: String, accountId: String, expiresAt: Instant): String =
+  def seal(
+      restoration: Restoration,
+      repositoryId: String,
+      accountId: String,
+      expiresAt: Instant,
+      entryId: Option[String] = None): String =
     val payload = ujson.Obj(
       REPOSITORY_ID -> repositoryId,
       ACCOUNT_ID -> accountId,
@@ -42,10 +48,11 @@ class UndoSigner(signingKey: Array[Byte]):
         restoration.sequenceOf.toList.sorted.map((pick, sequenceId) => pick -> ujson.Str(sequenceId))),
       RECYCLED_AT -> restoration.recycledAt.fold[ujson.Value](ujson.Null)(at => ujson.Str(at.toString))
     )
+    entryId.foreach(payload(ENTRY_ID) = _)
     val encoded = Base64.getUrlEncoder.withoutPadding.encodeToString(ujson.write(payload).getBytes(StandardCharsets.UTF_8))
     s"$encoded.${signature(encoded)}"
 
-  def open(token: String, repositoryId: String, accountId: String, now: Instant): Option[Restoration] =
+  def open(token: String, repositoryId: String, accountId: String, now: Instant): Option[(Restoration, Option[String])] =
     token.split('.') match
       case Array(encoded, sig)
           if MessageDigest.isEqual(signature(encoded).getBytes(StandardCharsets.UTF_8), sig.getBytes(StandardCharsets.UTF_8)) =>
@@ -54,11 +61,12 @@ class UndoSigner(signingKey: Array[Byte]):
           Option.when(
             payload(REPOSITORY_ID).str == repositoryId && payload(ACCOUNT_ID).str == accountId &&
               now.getEpochSecond < payload(EXPIRES_AT).num.toLong) {
-            Restoration(
+            val restoration = Restoration(
               assetIds = payload(ASSET_IDS).arr.map(_.str).toSet,
               sequenceOf = payload(SEQUENCE_OF).obj.toMap.map((pick, sequenceId) => pick -> sequenceId.str),
               recycledAt = payload(RECYCLED_AT).strOpt.map(LocalDateTime.parse)
             )
+            (restoration, payload.get(ENTRY_ID).map(_.str))
           }
         }.toOption.flatten
       case _ => None

@@ -12,6 +12,7 @@ import org.scalatest.time.Span
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.NotFoundException
+import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.Face
 import altitude.core.models.Feature
@@ -117,7 +118,7 @@ import altitude.core.service.PersonService.FaceTarget
     turnPeopleOff()
     val photos = List("keanu1.jpg", "smiling-man.jpg", "woman-at-desk.jpg").map(imported)
 
-    scans.beforeStore = _ => turnPeopleOff()
+    scans.beforeStore = _ => RequestContext.account.withValue(Some(testContext.user))(turnPeopleOff())
     turnPeopleOn()
     eventually(isScanned(photos.head) shouldBe true)
     scansEnded()

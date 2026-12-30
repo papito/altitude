@@ -77,10 +77,21 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
   case MoveFolder(folder: Folder, destinationId: String, intoBrowse: Set[String])
     extends LibraryChange("moveFolder", Seq(Permission.Organize), Some(Feature.Folders), numOfAssets = 0)
 
-  case DeleteFolder(folderIds: Set[String], recycle: LibraryChange.Recycle)
+  case DeleteFolder(folder: Folder, folderIds: Set[String], recycle: LibraryChange.Recycle)
     extends LibraryChange("deleteFolder", Seq(Permission.Organize), Some(Feature.Folders), recycle.numOfAssets)
 
+  case Curate(restoration: Restoration, keptIds: Set[String])
+    extends LibraryChange(
+      "curate",
+      Seq(Permission.CurateOwn, Permission.CurateAll),
+      feature = None,
+      numOfAssets = (restoration.assetIds ++ restoration.sequenceOf.keySet).size)
+
   def isNothing: Boolean = numOfAssets == 0 && !changesMore
+
+  lazy val formerCharacters: Long = this match
+    case EditFields(fields) => fields.flatMap(_.before.toList).map(_.value.plain.length.toLong).sum
+    case _ => 0
 
   private def changesMore: Boolean = this match
     case move: Move => move.added.isDefined || move.intoBrowse.nonEmpty
@@ -92,3 +103,8 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
     case _ => false
 
 case class Undone(kind: String, isUndone: Boolean, back: Int, left: Int)
+
+object Undone:
+
+  def of(change: LibraryChange, back: Set[String], isOtherUndone: Boolean = false): Undone =
+    Undone(change.kind, isUndone = back.nonEmpty || isOtherUndone, back.size, left = change.numOfAssets - back.size)

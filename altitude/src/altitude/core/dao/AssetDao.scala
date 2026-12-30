@@ -85,6 +85,8 @@ trait AssetDao extends BaseDao[Asset]:
 
   def getIdsInFolders(folderIds: Set[String]): Set[String]
 
+  def countByFolder(assetIds: Set[String]): Map[Option[String], Int]
+
   def getIdsOfExternalFolder(externalFolderId: String, liveOnly: Boolean = false): Set[String]
 
   /** The number of its Recoverable assets, then of all its others */

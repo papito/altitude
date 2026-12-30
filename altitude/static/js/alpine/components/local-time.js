@@ -1,5 +1,6 @@
 const FORMATS = {
     date: { dateStyle: "medium" },
+    time: { timeStyle: "short" },
     datetime: { dateStyle: "medium", timeStyle: "short" },
 }
 

@@ -155,6 +155,8 @@ abstract class BaseDao[Model <: BaseModel]:
 
   protected def jsonText(column: String, key: String): String
 
+  protected def containsText(column: String): String
+
   protected def nativeBool(value: Boolean): Any
 
   protected def vectorPlaceholder: String

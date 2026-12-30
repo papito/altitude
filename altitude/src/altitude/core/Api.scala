@@ -331,6 +331,15 @@ object Api:
       val BEFORE_AT = "beforeAt"
       val BEFORE_ID = "beforeId"
 
+    object LibraryHistory:
+      val WHO = "who"
+      val KIND = "kind"
+      val FROM = "from"
+      val TO = "to"
+      val NAME = "name"
+      val BEFORE = "before"
+      val ENTRY_ID = "entryId"
+
     object ImportStatus:
       val TARGET = "target"
       val SWAP = "swap"

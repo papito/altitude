@@ -144,10 +144,7 @@ object DirectoryWalk:
 
   def logged(text: String): String = Util.printable(text, Const.ScannedDirectory.MAX_PATH_BYTES)
 
-  def shortened(relPath: String): String =
-    val shown = Const.ScannedDirectory.SHOWN_PATH_LENGTH
-    if relPath.codePointCount(0, relPath.length) <= shown then relPath
-    else relPath.substring(0, relPath.offsetByCodePoints(0, shown)) + "…"
+  def shortened(relPath: String): String = Util.shortened(relPath, Const.ScannedDirectory.SHOWN_PATH_LENGTH)
 
   def walk(root: Path, own: OwnDirectories, device: Path => Option[Long] = deviceOf, onFile: () => Unit = () => ()): Walked =
     val found = List.newBuilder[Found]

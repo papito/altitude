@@ -54,7 +54,8 @@ object Const:
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object Undo:
-    val MAX_CHANGES = 3
+    val ALWAYS_KEPT = 3
+    val MAX_ASSETS = 100_000
     val LIFETIME: java.time.Duration = java.time.Duration.ofHours(1)
     val MAX_FORMER_CHARACTERS = 20_000_000L
 
@@ -137,6 +138,11 @@ object Const:
 
     def filesId(entryId: String): String = s"externalHistoryFiles-$entryId"
     def entryElementId(entryId: String): String = s"externalHistoryEntry-$entryId"
+
+  object LibraryHistory:
+    val ENTRIES_PAGE = 25
+    val MAX_AUTHORS = 100
+    val MAX_NAME_LENGTH = 250
 
   object ScannedDirectory:
     // A PostgreSQL btree row holds at most 2704 bytes, IDs and headers included: a longer path cannot be indexed.
@@ -229,13 +235,25 @@ object Const:
     val BACKUP = "backup"
     val STATISTICS = "statistics"
     val PREFERENCES = "preferences"
+    val LIBRARY_HISTORY = "library-history"
+    val USER_HISTORY = "user-history"
     val USERS = "users"
     val CUSTOM_FIELDS = "custom-fields"
     val STYLE_GUIDE = "style-guide"
     val SQL_DEBUG = "sql-debug"
 
     val SETTINGS_PAGES: Set[String] =
-      Set(DEFAULTS, CUSTOM_FIELDS, LIBRARY_FEATURES, LIBRARY_OVERRIDES, STATISTICS, LIBRARIES, BACKUP, PREFERENCES)
+      Set(
+        DEFAULTS,
+        CUSTOM_FIELDS,
+        LIBRARY_FEATURES,
+        LIBRARY_OVERRIDES,
+        STATISTICS,
+        LIBRARY_HISTORY,
+        LIBRARIES,
+        BACKUP,
+        PREFERENCES,
+        USER_HISTORY)
 
     val DEV_PAGES: Set[String] = Set(STYLE_GUIDE, SQL_DEBUG)
 

@@ -1479,7 +1479,7 @@ import altitude.core.util.Util
      *
      * An Admin logged in to a Library with the External folders "Archive" and "Other". Archive was paused and resumed 501 times
      * in the last minutes, then became unavailable, and was also paused ten days ago; Other became available again after all of
-     * them.
+     * them. The purge of a third one, long gone, is the oldest entry, and that of its deletion is pruned.
      *
      * Assertions:
      *
@@ -1487,9 +1487,11 @@ import altitude.core.util.Util
      * Library and Archive alone, the latter pressed; its Changes chips, one for each group, are all on, none disabled, and
      * together keep every kind, each in one chip only; its date field is empty. It shows Archive's newest 500 entries, newest
      * first, none of them Other's, with a "Show more" of Archive that names every kind and no day. One opened from a non-UUID is
-     * a 400. Archive's history of pauses and resumes from yesterday to today, by the server's time zone, is its newest 500 of
-     * them, newest first, none naming its External folder, and a "Show more" that asks for the same with the cursor of the last
-     * one shown, which answers the one left and no "Show more". The whole Library's history of availability, as Archive's History
+     * a 400. Opened at Archive's pause of ten days ago, in "All", it shows both External folders' entries down to that one, which
+     * has the focus, with "All" pressed. Opened at the purge of the third one, it goes down to that entry and has no toggle.
+     * Archive's history of pauses and resumes from yesterday to today, by the server's time zone, is its newest 500 of them,
+     * newest first, none naming its External folder, and a "Show more" that asks for the same with the cursor of the last one
+     * shown, which answers the one left and no "Show more". The whole Library's history of availability, as Archive's History
      * dialog reads it in "All", has Other's entry, then Archive's, each naming its External folder. The Library's pauses until
      * five days ago are only the one of ten days ago, and Archive's history of deletions is empty, which it says. A read with an
      * unknown kind, no kind, a reversed range, an impossible date, either half of a cursor alone, or a cursor whose time is not a
@@ -1509,8 +1511,10 @@ import altitude.core.util.Util
     val unavailable = entryOf(archive, "Archive", ExternalHistoryKind.Unavailable, now.minusSeconds(5))
     val available = entryOf(other, "Other", ExternalHistoryKind.Available, now.minusSeconds(3))
     val earlier = entryOf(archive, "Archive", ExternalHistoryKind.Paused, now.minusDays(10))
+    val purged = entryOf(archive, "Gone", ExternalHistoryKind.WindowEnded, now.minusDays(11))
+      .copy(externalFolderId = UUID.randomUUID.toString)
     testApp.txManager.withTransaction {
-      (changes :+ unavailable :+ available :+ earlier).foreach(testApp.DAO.externalHistory.add)
+      (changes :+ unavailable :+ available :+ earlier :+ purged).foreach(testApp.DAO.externalHistory.add)
     }
     val today = LocalDate.now(ZoneId.systemDefault)
     val archiveOnly = s"${F.HISTORY_FOLDER_ID}=${archive.persistedId}"
@@ -1533,6 +1537,18 @@ import altitude.core.util.Util
         (ofDialog should not).include(s"&${F.FROM}=")
         (ofDialog should not).include(s"&${F.TO}=")
         get(at(s"dialogs/history?${F.EXTERNAL_FOLDER_ID}=archive")).statusCode shouldBe 400
+
+        def openedAt(entry: ExternalHistoryEntry) =
+          get(at(
+            s"dialogs/history?${F.EXTERNAL_FOLDER_ID}=${entry.externalFolderId}&${F.ALL}=true&${F.ENTRY_ID}=${entry.persistedId}"))
+            .text()
+        val opened = openedAt(earlier)
+        scopeIn(opened).map(_._2) shouldBe List(true, false)
+        entriesIn(opened) shouldBe (available +: unavailable +: changes :+ earlier).map(_.persistedId)
+        opened should include(s"""data-app-dialog-autofocus-selector="#externalHistoryEntry-${earlier.persistedId}"""")
+        val ofPurged = openedAt(purged)
+        scopeIn(ofPurged) shouldBe empty
+        entriesIn(ofPurged).lastOption shouldBe Some(purged.persistedId)
 
         val pauses = s"$archiveOnly&${F.KIND}=paused&${F.KIND}=resumed&${F.FROM}=${today.minusDays(1)}&${F.TO}=$today"
         val first = get(at(s"history?$pauses")).text()

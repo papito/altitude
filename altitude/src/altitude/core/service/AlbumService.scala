@@ -9,6 +9,7 @@ import altitude.core.FieldConst
 import altitude.core.Validators
 import altitude.core.dao.AlbumDao
 import altitude.core.models.Album
+import altitude.core.models.HistoryAction
 import altitude.core.models.LibraryChange
 import altitude.core.util.NameKey
 import altitude.core.util.NumberedNames
@@ -26,7 +27,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     NumberedNames.of(album.name)(validName).map(name => album.copy(name = name))
 
   def add(name: String): Album =
-    txManager.withTransaction {
+    history.recording[Album](album => Some(history.entryNaming(HistoryAction.AlbumAdded, album.name))) {
       logger.debug(s"Adding album [$name]")
       add(Album(name = validName(name.trim)))
     }
@@ -53,23 +54,24 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     }
 
   def rename(albumId: String, newName: String): Album =
-    txManager.withTransaction {
+    history.recordingWith[Album, Album](
+      (renamed, former) => history.entryOfRename(HistoryAction.AlbumRenamed, former.name, renamed.name)) {
       val album: Album = getById(albumId)
       val renamed = album.copy(name = validName(newName.trim))
 
       logger.debug(s"Renaming album [${album.name}] to [${renamed.name}]")
       updateById(albumId, Map(FieldConst.Album.NAME -> renamed.name, FieldConst.Album.NAME_KEY -> renamed.nameKey))
-      renamed
+      (renamed, album)
     }
 
   def delete(albumId: String): LibraryChange.DeleteAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val (album, assetIds) = deleted(albumId)
       LibraryChange.DeleteAlbum(album, assetIds)
     }
 
   def addAssets(albumId: String, assetIds: Set[String]): LibraryChange.AddToAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val album: Album = getById(albumId)
       LibraryChange.AddToAlbum(album, added(album, assetIds).assetIds)
     }
@@ -78,7 +80,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     app.service.librarySearch.onMatching("Add to album", query, description)(addAssets(albumId, _))
 
   def addAssetsToNewAlbum(name: String, assetIds: Set[String]): LibraryChange.AddToAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val change = addAssets(add(name).persistedId, assetIds)
       logger.info(s"Created album [${change.album.name}] with ${change.assetIds.size} asset(s)")
       change.copy(isNew = true)
@@ -102,7 +104,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     }
 
   def removeAssets(albumId: String, assetIds: Set[String]): LibraryChange.RemoveFromAlbum =
-    txManager.withTransaction {
+    history.recordingChange {
       val album: Album = getById(albumId)
       LibraryChange.RemoveFromAlbum(album, removed(album, app.service.asset.withStacks(assetIds)))
     }

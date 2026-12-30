@@ -1,0 +1,115 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.models.HistoryAuthor
+@import altitude.core.models.HistoryGroup
+@import altitude.core.models.HistoryKind
+@import altitude.core.routes.web.partial.LibraryHistoryController.HistoryChoices
+@import altitude.core.routes.web.partial.LibraryHistoryController.HistoryView
+@import altitude.core.routes.web.partial.LibraryHistoryController.codeOf
+
+@(view: HistoryView, choices: HistoryChoices)
+
+@F = @{ Api.Field.LibraryHistory }
+
+@picker(id: String, name: String, icon: String, text: String, unset: String)(panel: Html) = {
+<div class="picker" x-on:focusout="onFocusOut($event)">
+    <button type="button" id="@{id}Btn" class="action-button small" popovertarget="@id">
+        <i class="fas fa-@icon" aria-hidden="true"></i><span class="visually-hidden">@name:</span><span class="value" dir="auto" x-text="@text">@unset</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>
+    </button>
+    <div id="@id" class="context-menu" popover="auto" role="group" aria-label="@name" x-on:toggle="onToggle($event)">
+        @panel
+    </div>
+</div>
+}
+
+@choice(param: String, value: String, label: String, chip: String, note: String = "", isGroup: Boolean = false) = {
+<label@if(isGroup) { class="group"}>
+    <input type="checkbox" name="@param" value="@value" data-app-chip-label="@chip" x-bind:checked="isPicked($el)" x-on:change="pick($el)">
+    <bdi>@label</bdi>
+    @if(note.nonEmpty) {<small>@note</small>}
+</label>
+}
+
+@chipOf(group: HistoryGroup, kind: HistoryKind) = @{
+  if (group.kinds.size == 1) group.label
+  else if (group == HistoryGroup.ExternalFolders) s"${group.label}: ${kind.label}"
+  else kind.label
+}
+
+@ranges = @{
+  List(
+    "any" -> "Any time",
+    "hour" -> "Last hour",
+    "today" -> "Today",
+    "yesterday" -> "Yesterday",
+    "week" -> "Last 7 days",
+    "month" -> "Last 30 days")
+}
+
+<div id="historyFilters" role="search" aria-label="Filters">
+    @if(view == HistoryView.OfLibrary) {
+    @picker("historyWho", "Who", "user", "whoLabel", "Anyone") {
+        <div role="group" aria-labelledby="historyAccounts">
+            <div id="historyAccounts" class="group">Accounts</div>
+            @for(person <- choices.people) {
+            @choice(F.WHO, person.id, person.name, person.name, person.note)
+            }
+        </div>
+        <div role="group" aria-labelledby="historyAltitude">
+            <div id="historyAltitude" class="group">Altitude</div>
+            @choice(F.WHO, codeOf(HistoryAuthor.Scan), "Scans", "Scans")
+            @choice(F.WHO, codeOf(HistoryAuthor.DailyJob), "The daily job", "The daily job")
+        </div>
+    }
+    }
+
+    @picker("historyKinds", "Change", "tag", "kindLabel", "Any change") {
+        @for(group <- choices.groups) {
+        <div role="group" aria-label="@group.label" data-app-history-group="@group.label">
+            @if(group.kinds.size > 1) {
+            <label class="group">
+                <input type="checkbox" x-effect="paintGroup($el)" x-on:change="pickGroup($el)">
+                @group.label
+            </label>
+            }
+            @for(kind <- group.kinds) {
+            @choice(F.KIND, kind.code, if (group.kinds.size == 1) group.label else kind.label, chipOf(group, kind), isGroup = group.kinds.size == 1)
+            }
+        </div>
+        }
+    }
+
+    @picker("historyWhen", "When", "clock", "whenLabel", "Any time") {
+        <div class="ranges">
+            @for((range, label) <- ranges) {
+            <button type="button" data-app-range="@range" x-bind:aria-pressed="isRange($el)" x-on:click="pickRange($el)">@label</button>
+            }
+        </div>
+        <div class="custom">
+            <label for="historyFrom">From</label>
+            <input type="datetime-local" id="historyFrom" name="@F.FROM" min="2000-01-01T00:00" max="9999-12-31T00:00" x-bind:value="fromField" x-on:change="pickEnd($el)" x-bind:aria-describedby="rangeErrorId">
+            <label for="historyTo">To</label>
+            <input type="datetime-local" id="historyTo" name="@F.TO" min="2000-01-01T00:00" max="9999-12-31T00:00" x-bind:value="toField" x-on:change="pickEnd($el)" x-bind:aria-describedby="rangeErrorId">
+            <div role="alert"><p id="historyRangeError" x-show="isBackwards" style="display: none">“From” must be before “To”.</p></div>
+        </div>
+    }
+
+    <input type="search"
+           id="historyName"
+           name="@F.NAME"
+           maxlength="@Const.LibraryHistory.MAX_NAME_LENGTH"
+           autocomplete="off"
+           spellcheck="false"
+           aria-label="Search names"
+           placeholder="Folder, album, Location or Person"
+           x-bind:value="filter.name"
+           x-on:input.debounce.150ms="typeName($el)"
+           x-on:blur="endTyping()">
+
+    <ul x-show="chips.length" style="display: none" aria-label="Active filters">
+        <template x-for="chip in chips" x-bind:key="chip.key">
+            <li><button type="button" class="filter-chip" data-app-history-chip x-bind:aria-label="removalLabel(chip)" x-on:click="removeChip(chip)"><bdi x-text="chip.label"></bdi> <i class="fas fa-times" aria-hidden="true"></i></button></li>
+        </template>
+        <li><button type="button" class="link-button" x-on:click="clearFilters()">Clear all</button></li>
+    </ul>
+</div>

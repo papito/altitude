@@ -1,0 +1,113 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalHistoryEntry
+@import altitude.core.models.HistoryKind
+@import altitude.core.models.HistoryListed
+@import altitude.core.models.LibraryHistoryEntry
+@import altitude.core.models.LibraryHistoryPage
+@import altitude.core.routes.web.partial.HistoryWords
+@import altitude.core.routes.web.partial.LibraryHistoryController.HistoryState
+@import altitude.core.routes.web.partial.LibraryHistoryController.HistoryView
+@import altitude.core.util.Util
+
+@(state: HistoryState, page: LibraryHistoryPage, undoable: Set[String], mayOpenImports: Boolean, mayOpenExternalHistory: Boolean)
+
+@assetsOf(listed: HistoryListed) = @{
+  listed match {
+    case HistoryListed.OfLibrary(entry) => entry.assets.filter(_ > 0)
+    case HistoryListed.OfExternalFolder(entry, _) => entry.assets.filter(_ > 0)
+  }
+}
+
+@undoOf(listed: HistoryListed) = @{ page.undos.get(listed.position.entryId) }
+
+@undoneBy(listed: HistoryListed) = @{
+  listed match {
+    case HistoryListed.OfLibrary(entry) => entry.undoesId.flatMap(page.undone.get)
+    case _ => None
+  }
+}
+
+@linkTo(target: Option[LibraryHistoryEntry], words: String) = {
+@for(entry <- target.filter(state.mayShow)) {
+<button type="button" class="action-button small" data-app-show-entry="@entry.persistedId" data-app-hidden-by="@state.hiding(entry).mkString(" ")" x-on:click="showEntry($el)">@words</button>
+}
+}
+
+@externalHistoryUrl(entry: ExternalHistoryEntry) = @{
+  val F = Api.Field.ExternalFolder
+  Urls.withQuery(
+    Urls.ExternalFolder.historyDialog(),
+    F.EXTERNAL_FOLDER_ID -> entry.externalFolderId, F.ALL -> "true", F.ENTRY_ID -> entry.persistedId)
+}
+
+@linkElsewhere(listed: HistoryListed) = {
+@listed match {
+case HistoryListed.OfExternalFolder(entry, _) if mayOpenExternalHistory => {
+<button type="button" id="historyOpener-@entry.persistedId" class="action-button small" data-app-external-history="@externalHistoryUrl(entry)" x-on:click="openExternalHistory($el)">Show in External folder history</button>
+}
+case HistoryListed.OfLibrary(_) if mayOpenImports && listed.kind == HistoryKind.Imports => {
+<a class="action-button small" href="@Urls.Page.imports()">Open the Import page</a>
+}
+case _ => {}
+}
+}
+
+@entry(listed: HistoryListed) = {
+@defining((listed.position.entryId, Util.instantOf(listed.position.createdAt), undoOf(listed), undoneBy(listed))) { case (id, at, undo, undone) =>
+<li class="entry" data-app-history-entry="@id">
+    <button type="button" class="row" aria-expanded="false" aria-controls="historyDetails-@id" x-on:click="toggleEntry($el)">
+        @defining(HistoryWords.iconOf(listed)) { case (icon, tone) =>
+        <span class="mark @tone"><i class="fas fa-@icon" aria-hidden="true"></i></span>
+        }
+        <span class="what">
+            <span class="sentence">@HistoryWords.sentenceOf(listed, page.undone)@if(undo.isDefined) { <span class="status-chip">Undone</span>}</span>
+            <span class="meta"><bdi>@HistoryWords.authorOf(listed)</bdi> · <time datetime="@at" x-data="localTime" data-app-time-style="time">@Util.utcText(at, withTime = true)</time></span>
+        </span>
+        <span class="assets" aria-hidden="true">@for(assets <- assetsOf(listed)) {@Util.counted(assets, "asset")}</span>
+        <i class="fas fa-chevron-right caret" aria-hidden="true"></i>
+    </button>
+    <div id="historyDetails-@id" class="details" hidden>
+        <dl>
+            <div><dt>When</dt><dd>@includes.html.local_time(at, withTime = true)</dd></div>
+            <div><dt>Who</dt><dd><bdi>@HistoryWords.authorOf(listed)</bdi>@for(account <- listed.actor) { · <bdi>@@@account.username</bdi>}</dd></div>
+            @for(line <- HistoryWords.linesOf(listed)) {
+            <div><dt><bdi>@line.label</bdi></dt><dd>@line.words</dd></div>
+            }
+            @for(entry <- undo) {
+            <div><dt>Undo</dt><dd>Undone by <bdi>@HistoryWords.authorOf(HistoryListed.OfLibrary(entry))</bdi>, @includes.html.local_time(Util.instantOf(entry.createdAt.get), withTime = true)</dd></div>
+            }
+        </dl>
+        <div class="actions">
+            @if(undoable(id)) {
+            <button type="button" class="action-button small" data-app-undo-entry="@id" x-on:click="undoEntry($el)">Undo</button>
+            }
+            @linkTo(undo, "Show the Undo")
+            @linkTo(undone, "Show the change it undid")
+            @linkElsewhere(listed)
+            @if(state.view == HistoryView.OfLibrary) {
+            <button type="button" class="action-button small" x-on:click="showAround($el)">Show everything within 30 minutes</button>
+            }
+        </div>
+    </div>
+</li>
+}
+}
+
+@if(page.entries.isEmpty) {
+<div class="empty">
+    @if(state.params.isEmpty) {
+    <p>No entries yet.</p>
+    } else {
+    <p>No entries match these filters.</p>
+    <button type="button" class="action-button small" x-on:click="clearFilters()">Clear filters</button>
+    }
+</div>
+} else {
+<ol>
+    @for(listed <- page.entries) {@entry(listed)}
+</ol>
+}
+@for(position <- page.next) {
+<button type="button" class="action-button small more" data-app-more-entries="@state.urlBefore(position)" x-on:click="showMore($el)">Show more</button>
+}

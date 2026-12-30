@@ -46,6 +46,8 @@ trait SqliteOverrides:
 
   override protected def jsonText(column: String, key: String): String = s"json_extract($column, '$$.$key')"
 
+  override protected def containsText(column: String): String = s"instr($column, ?) > 0"
+
   override protected def nativeBool(value: Boolean): Any =
     if value then 1 else 0
 

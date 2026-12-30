@@ -16,6 +16,8 @@ trait FaceDao extends BaseDao[Face]:
 
   def hasFaceOfPerson(assetId: String, personId: String): Boolean
 
+  def getLiveAssetIds(personId: String): Set[String]
+
   def getFacesOnSharedVideos(personId: String, otherPersonId: String): List[Face]
 
   def getTopFaces(personId: String, limit: Int): List[Face]

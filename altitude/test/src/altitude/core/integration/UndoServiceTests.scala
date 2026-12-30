@@ -11,24 +11,37 @@ import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
+import scala.compiletime.constValueTuple
+import scala.deriving.Mirror
+import scala.util.Try
+
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FeatureOffException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.UndoGoneException
+import altitude.core.models.AccountSnapshot
 import altitude.core.models.Album
 import altitude.core.models.Asset
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.CurationOutcome
 import altitude.core.models.CustomFieldType
 import altitude.core.models.Feature
 import altitude.core.models.FieldChange
+import altitude.core.models.FieldValue
 import altitude.core.models.Folder
+import altitude.core.models.HistoryAction
 import altitude.core.models.ImportSource
 import altitude.core.models.LibraryChange
+import altitude.core.models.LibraryChange.FieldValuesChange
+import altitude.core.models.LibraryChange.HeldValue
 import altitude.core.models.Location
 import altitude.core.models.Person
+import altitude.core.models.RestoreResult
 import altitude.core.models.Undone
+import altitude.core.models.User
 import altitude.core.models.WatchFolder
 import altitude.core.service.UndoService
 import altitude.core.util.SearchQuery
@@ -42,10 +55,13 @@ import altitude.core.util.SearchQuery
   private def triage = testApp.service.triage
   private def undos = testApp.service.undo
   private def stacks = testApp.service.stack
+  private def curation = testApp.service.curation
+  private def history = testApp.service.libraryHistory
+  private def entries = testContext.historyEntries
 
   /** Undoes the change, which says that so many of its assets are back and so many left */
   private def undoes(change: LibraryChange, back: Int, left: Int = 0, isUndone: Boolean = true): Unit =
-    undos.undo(undos.remember(change).get) shouldBe Undone(change.kind, isUndone, back, left)
+    undos.undo(remembered(change).get) shouldBe Undone(change.kind, isUndone, back, left)
 
   private def moveTo(folder: Folder, assets: Asset*): LibraryChange =
     library.moveAssetsToFolder(ids(assets*), folder.persistedId).change
@@ -64,6 +80,19 @@ import altitude.core.util.SearchQuery
         originalCreatedAt = Some(LocalDateTime.parse("2024-02-28T23:30:15.250")),
         originalCreatedAtSource = Some(CaptureDateSource.ExifOriginal)
       ))
+
+  /** Remembers changes of its own, by a clock that is ahead by what `passed` says when it is read */
+  private def undosAfter(passed: => Duration): UndoService =
+    new UndoService(library, folders, albums, locations, triage, values, stacks, curation, history) {
+      override protected def now(): Instant = Instant.now.plus(passed)
+    }
+
+  /** Stores the account outside the test context, where a second one would leave a fixture asset with no owner to default to */
+  private def storedAccount(account: User): User = testApp.service.user.add(account, password = TestContext.USER_PASSWORD)
+
+  /** A change of as many assets, which are not in the Library */
+  private def recycleOf(size: Int): LibraryChange =
+    LibraryChange.Recycle(List.tabulate(size)(number => s"asset $number").toSet, recycledAt = None)
 
   /** A Stack of new assets in the folder, the primary first */
   private def stackIn(folder: Folder, size: Int): List[Asset] = {
@@ -295,6 +324,16 @@ import altitude.core.util.SearchQuery
       values.change(assetIds, changes).undoable.get
     val inSeveral = Seq(FieldChange(mood, Add, Seq("Calm")), FieldChange(notes, Add, Seq("New")), FieldChange(client, Clear))
 
+    def storedAmong(assetIds: Set[String]): List[Asset] =
+      testApp.txManager.asReadOnly(testApp.DAO.asset.getByIds(assetIds))
+    def curateAll(assetIds: Set[String]): LibraryChange =
+      curation.recycle(storedAmong(assetIds).filter(_.isTriaged).map(_.persistedId).toSet).change
+    def curateSequence(assetIds: Set[String]): LibraryChange =
+      storedAmong(assetIds).filter(_.sequenceId.isDefined).map(_.persistedId) match {
+        case pick :: others => curation.resolve(Set(pick), others.toSet, None).change
+        case Nil => curation.recycle(Set.empty).change
+      }
+
     ofMembers ++ List(
       Operation(
         "clear of the Locations",
@@ -373,13 +412,18 @@ import altitude.core.util.SearchQuery
       Operation(
         "change of several fields of a whole search",
         assetIds => values.changeMatching(matching(assetIds), None, inSeveral).undoable.get,
-        prepare = fillFields)
+        prepare = fillFields),
+      Operation("Curation of the triaged ones that keeps none", curateAll, ofTrash),
+      Operation("Curation of a Sequence that keeps one frame", curateSequence)
     )
   }
 
-  /** Every row of the Library, but for when each was updated, and created, which only an album or a Location that comes back keeps */
+  /**
+   * Every row of the Library, but for its history, which keeps what was undone, and for when each was updated, and created, which
+   * only an album or a Location that comes back keeps
+   */
   private def rows: Map[String, List[String]] =
-    testContext.rowsOf(RequestContext.getRepository).map {
+    (testContext.rowsOf(RequestContext.getRepository) - "library_history").map {
       (table, rows) =>
         val dates = if (table == "album" || table == "location") "updated_at" else "(created|updated)_at"
         table -> rows.map(_.replaceAll(s"\\b$dates=[^,]*", "")).sorted
@@ -416,10 +460,10 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * An operation has an Undo exactly when it changes a row of the Library, as it does with all seven. The Undo leaves no asset.
-     * Every row is then as it was before the operation, with no folder left of a move that added one, no album or Location left
-     * of an add that made one, and the assets that an add found in its album or Location still there. Each date has its former
-     * source again: the camera, or an earlier shift.
+     * An operation has an Undo exactly when it changes a row of the Library, as it does with all seven, and only then an entry in
+     * the Library history, whose ID the Undo has. The Undo leaves no asset. Every row is then as it was before the operation,
+     * with no folder left of a move that added one, no album or Location left of an add that made one, and the assets that an add
+     * found in its album or Location still there. Each date has its former source again: the camera, or an earlier shift.
      *
      * Edge cases:
      *
@@ -436,7 +480,12 @@ import altitude.core.util.SearchQuery
 
       for (assets <- List(fixture.all, List(fixture.stack.last), Nil)) withClue(s"${assets.size} assets: ") {
         val before = rows
-        val undo = undos.remember(operation.run(ids(assets*)))
+        val (undo, entryId) = RequestContext.libraryHistoryEntryId.withValue(None) {
+          val change = operation.run(ids(assets*))
+          val entryId = RequestContext.libraryHistoryEntryId.value
+          (undos.remember(change, entryId), entryId)
+        }
+        undo shouldBe entryId
         undo.isDefined shouldBe (rows != before)
         if (assets == fixture.all) undo shouldBe defined
 
@@ -445,6 +494,48 @@ import altitude.core.util.SearchQuery
         rows shouldBe before
       }
     }
+  }
+
+  test("An Admin can undo a change of every kind that another account made, and another User cannot") {
+
+    /**
+     * Setup:
+     *
+     * A User runs each operation on all seven assets of a Library (`Fixture`), of which it is the owner, and takes an asset out
+     * of a Stack. Another User, holding every Permission, and then an Admin press the Undo of each.
+     *
+     * Assertions:
+     *
+     * The other User is refused as for an unknown Undo, and no row of the Library changes. The Undo of the Admin leaves no asset,
+     * and every row is as it was before the operation. The operations make a change of every kind there is.
+     */
+    val maker = testContext.user
+    val (otherUser, admin) = (storedAccount(testContext.makeUser()), storedAccount(testContext.makeAdminUser()))
+    val stack = stackIn(folders.add("Stacked"), size = 3)
+    val removal = Operation("removal from a Stack", _ => stacks.remove(stack.last.persistedId).change)
+
+    val kinds = for (operation <- removal :: operations) yield withClue(s"${operation.name}: ") {
+      val assets = new Fixture().all
+      operation.prepare(assets)
+      age()
+      val before = rows
+      val change = operation.run(ids(assets*))
+      val undo = remembered(change).get
+      val after = rows
+
+      switchContextUser(otherUser)
+      an[UndoGoneException] should be thrownBy undos.undo(undo)
+      rows shouldBe after
+
+      switchContextUser(admin)
+      undos.undo(undo).left shouldBe 0
+      folders.deleteSpent()
+      rows shouldBe before
+      switchContextUser(maker)
+      change.productPrefix
+    }
+    val everyKind = summon[Mirror.SumOf[LibraryChange]]
+    kinds.toSet shouldBe constValueTuple[everyKind.MirroredElemLabels].toList.map(_.toString).toSet
   }
 
   test("Undo leaves what has changed since the operation, and says how many it left") {
@@ -492,7 +583,7 @@ import altitude.core.util.SearchQuery
         operation.prepare(assets)
         val before = rowsNaming(kept)
         val change = operation.run(ids(assets*))
-        val undo = undos.remember(change).get
+        val undo = remembered(change).get
 
         @volatile var after = List.empty[String]
         @volatile var undone: Option[Undone] = None
@@ -1119,15 +1210,17 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("An Undo works once, for its account and Library alone, and only while it is one of the last three") {
+  test("An Undo works once, for its account or an Admin, in its Library alone, and for an hour") {
 
     /**
      * Setup:
      *
-     * For each reason to refuse an Undo, an asset is recycled. Its Undo is then requested after a first press, by another
-     * account, in another Library, after three newer changes, and an hour after the change. Three assets are also sorted out of
-     * Triage, and the Undo of each sort fails, as Triage is off: one after two newer changes and before a third, one with no
-     * newer change, and one while three newer changes are made.
+     * For each reason to refuse an Undo, an asset is recycled. Its Undo is then requested after a first press, by its account or
+     * by an Admin, by another User, in another Library, there by an Admin too, once three newer changes push it out, one of them
+     * very large, and an hour after the change. Four assets are also sorted out of Triage, and the Undo of each sort fails, as
+     * Triage is off: one after two newer changes and before a very large third, one with no newer change, one while three newer
+     * changes are made, one of them very large, and one that an Admin with three such changes of its own presses, after two newer
+     * changes of its account.
      *
      * Mocks:
      *
@@ -1140,22 +1233,24 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * A refusal takes nothing from the account that has the Undo: it works afterwards, unless it was used, pushed out or has
-     * expired. After two newer changes of the account in the Library and three of others, and just before the hour, it still
+     * A refusal takes nothing from the account that made the change: its Undo works afterwards, unless it was used, pushed out or
+     * has expired. After two newer changes of the account in the Library and three of others, and just before the hour, it still
      * works. One that failed is as old as before, so it is the first that a newer change pushes out, and those made while it ran
-     * push it out too. What has expired is forgotten without another change: it stays refused with the clock set back. On
-     * PostgreSQL, a second press is refused while the first still waits to begin.
+     * push it out too. One that failed for an Admin is still a change of its account: it pushes out none of the Admin's, and is
+     * the first that a newer change of its account pushes out. What has expired is forgotten without another change: it stays
+     * refused with the clock set back. A change without an entry in the Library history is not remembered, as that is an error of
+     * its operation. On PostgreSQL, an Admin's press is refused while that of the account still waits to begin.
      */
     var passed = Duration.ZERO
-    val service = new UndoService(library, folders, albums, locations, triage, values, stacks) {
-      override protected def now(): Instant = Instant.now.plus(passed)
-    }
+    val service = undosAfter(passed)
     val (owner, home) = (testContext.user, testContext.repository)
-    val (otherAccount, otherLibrary) = (testContext.persistUser(), testContext.persistRepository())
+    val (otherUser, admin, otherLibrary) =
+      (testContext.persistUser(), testContext.persistAdmin(), testContext.persistRepository())
     def asset(isTriaged: Boolean = false): Asset =
       testContext.insertAsset(testContext.makeAsset(repository = Some(home), user = Some(owner), isTriaged = isTriaged))
-    def recycled(): String = service.remember(library.recycleAssets(ids(asset())).change).get
-    def sorted(): String = service.remember(triage.sortAssets(ids(asset(isTriaged = true)))).get
+    def recycled(): String = remembered(library.recycleAssets(ids(asset())).change, service).get
+    def sorted(): String = remembered(triage.sortAssets(ids(asset(isTriaged = true))), service).get
+    def veryLarge(): String = remembered(recycleOf(Const.Undo.MAX_ASSETS), service).get
     def fails(undo: String): Unit = a[FeatureOffException] should be thrownBy service.undo(undo)
     def refuses(attempt: => Any): Unit =
       intercept[IllegalOperationException](attempt).getMessage shouldBe Const.Msg.Err.UNDO_GONE
@@ -1171,9 +1266,12 @@ import altitude.core.util.SearchQuery
     for (
       (reason, meanwhile, worksLater) <- List[(String, String => Unit, Boolean)](
         ("a second press", undo => service.undo(undo): Unit, false),
-        ("another account", _ => switchContextUser(otherAccount), true),
+        ("a press after an Admin's", undo => { switchContextUser(admin); service.undo(undo); asOwner() }, false),
+        ("an Admin's press after the owner's", undo => { service.undo(undo); switchContextUser(admin) }, false),
+        ("another User", _ => switchContextUser(otherUser), true),
         ("another Library", _ => switchContextRepo(otherLibrary), true),
-        ("three newer changes", _ => List.fill(3)(recycled()): Unit, false),
+        ("an Admin in another Library", _ => { switchContextUser(admin); switchContextRepo(otherLibrary) }, true),
+        ("three newer changes, one very large", _ => { veryLarge(); List.fill(2)(recycled()) }, false),
         ("an hour later", _ => passed = Const.Undo.LIFETIME, false)
       )
     ) withClue(s"$reason: ") {
@@ -1188,11 +1286,13 @@ import altitude.core.util.SearchQuery
       if (worksLater) service.undo(undo) shouldBe works
     }
 
+    an[IllegalStateException] should be thrownBy service.remember(recycleOf(1), entryId = None)
+
     val undo = recycled()
     List.fill(2)(recycled())
-    for (switch <- List(() => switchContextUser(otherAccount), () => switchContextRepo(otherLibrary))) {
+    for (switch <- List(() => switchContextUser(otherUser), () => switchContextRepo(otherLibrary))) {
       switch()
-      List.fill(3)(service.remember(LibraryChange.Recycle(Set(UUID.randomUUID.toString), None)))
+      List.fill(3)(remembered(recycleOf(1), service))
       asOwner()
     }
     passed = Const.Undo.LIFETIME.minusMinutes(1)
@@ -1211,7 +1311,7 @@ import altitude.core.util.SearchQuery
     val List(newer, _) = List.fill(2)(recycled()): @unchecked
     withTriageOff(fails(oldest))
     service.changeOf(oldest).kind shouldBe "sort"
-    recycled()
+    veryLarge()
     refuses(service.undo(oldest))
     service.undo(newer) shouldBe works
 
@@ -1226,19 +1326,282 @@ import altitude.core.util.SearchQuery
         folders.lockTree()
         val (failing, failure) = onAnotherThread(fails(overtaken))
         Eventually.eventually(Eventually.timeout(Span(30, Seconds)))(refuses(service.changeOf(overtaken)))
-        (List.fill(3)(recycled()), failing, failure)
+        veryLarge()
+        (List.fill(2)(recycled()), failing, failure)
       }
       joined(failing)
       failure.get.foreach(throw _)
       refuses(service.changeOf(overtaken))
-      madeMeanwhile.map(service.undo) shouldBe List.fill(3)(works)
+      madeMeanwhile.map(service.undo) shouldBe List.fill(2)(works)
     }
+
+    val failedForAdmin = sorted()
+    List.fill(2)(recycled())
+    switchContextUser(admin)
+    veryLarge()
+    val ofAdmin = List.fill(2)(recycled())
+    withTriageOff(fails(failedForAdmin))
+    service.changeOf(failedForAdmin).kind shouldBe "sort"
+    ofAdmin.map(service.undo) shouldBe List.fill(2)(works)
+    asOwner()
+    recycled()
+    refuses(service.undo(failedForAdmin))
 
     if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) {
       val pressedTwice = recycled()
       whileHolding(folders.lockTree())(
         () => service.undo(pressedTwice) shouldBe works: Unit,
-        ends(refuses(service.undo(pressedTwice))))
+        ends { switchContextUser(admin); refuses(service.undo(pressedTwice)) })
+    }
+  }
+
+  test("An Undo writes an entry linked to that of the change, in one transaction with what it puts back") {
+
+    /**
+     * Setup:
+     *
+     * A User moves two assets into a folder three times. An Admin undoes the first move. The assets of the second are moved on
+     * before its Undo. The third is remembered under an ID of no entry, so that the Undo fails only as its own entry is written,
+     * after the assets are back.
+     *
+     * Assertions:
+     *
+     * The first Undo writes one entry, which names that of the move and the Admin. The second puts nothing back and writes none.
+     * The third fails, changes no row and writes none, and its change can still be undone.
+     */
+    val List(trips, further) = List("Trips", "Further").map(folders.add(_)): @unchecked
+    val owner = testContext.user
+    val admin = storedAccount(testContext.makeAdminUser())
+    def moved(): (List[Asset], LibraryChange, Option[String]) = {
+      val assets = List.fill(2)(testContext.insertAsset())
+      val change = moveTo(trips, assets*)
+      (assets, change, RequestContext.libraryHistoryEntryId.value)
+    }
+
+    val (_, change, entryId) = moved()
+    val undo = undos.remember(change, entryId).get
+    val before = entries
+    switchContextUser(admin)
+    undos.undo(undo).back shouldBe 2
+    entries.diff(before).map(entry => (entry.action, entry.undoesId, entry.actor)) shouldBe
+      List((HistoryAction.ChangeUndone, entryId, Some(AccountSnapshot.of(admin))))
+    switchContextUser(owner)
+
+    val (assets, overtaken, overtakenId) = moved()
+    moveTo(further, assets*)
+    val beforeNothing = entries
+    undos.undo(undos.remember(overtaken, overtakenId).get).isUndone shouldBe false
+    entries shouldBe beforeNothing
+
+    val (_, failing, _) = moved()
+    val kept = undos.remember(failing, Some(UUID.randomUUID.toString)).get
+    val beforeFailure = testContext.rowsOf(RequestContext.getRepository)
+    a[NotFoundException] should be thrownBy undos.undo(kept)
+    testContext.rowsOf(RequestContext.getRepository) shouldBe beforeFailure
+    undos.changeOf(kept) shouldBe failing
+  }
+
+  test("An Undo that puts nothing back can be used once the later changes are undone") {
+
+    /**
+     * Setup:
+     *
+     * An asset is moved into a folder and then to the Trash. The Undo of the move is pressed before that of the recycle, and
+     * again after it. A Curation outcome is undone in Curation while a press of the same Undo in the history has taken it, which
+     * is made up by remembering the outcome again afterwards.
+     *
+     * Assertions:
+     *
+     * The first press puts nothing back and leaves the move undoable. The second returns the asset to its first folder, and a
+     * third is refused. The outcome's press puts nothing back, and is refused from then on.
+     *
+     * Edge cases:
+     *
+     * The press that put nothing back does not renew the hour of the move.
+     */
+    var passed = Duration.ZERO
+    val service = undosAfter(passed)
+    val List(home, trips) = List("Home", "Trips").map(folders.add(_)): @unchecked
+    def movedThenRecycled(): (Asset, String, String) = {
+      val asset = datedAsset(Some(home))
+      val move = remembered(moveTo(trips, asset), service).get
+      (asset, move, remembered(library.recycleAssets(ids(asset)).change, service).get)
+    }
+    val nothing = Undone("move", isUndone = false, back = 0, left = 1)
+
+    val (asset, move, recycle) = movedThenRecycled()
+    service.undo(move) shouldBe nothing
+    service.undo(recycle).back shouldBe 1
+    service.undo(move) shouldBe Undone("move", isUndone = true, back = 1, left = 0)
+    now(asset).folderId shouldBe home.persistedId
+    an[UndoGoneException] should be thrownBy service.undo(move)
+
+    val (_, expiring, _) = movedThenRecycled()
+    passed = Const.Undo.LIFETIME.minusMinutes(1)
+    service.undo(expiring) shouldBe nothing
+    passed = Const.Undo.LIFETIME
+    an[UndoGoneException] should be thrownBy service.undo(expiring)
+
+    val frames = List.fill(3)(triagedAsset())
+    testContext.setAssetSequence(frames, UUID.randomUUID.toString)
+    val outcome = curation.resolve(ids(frames.head), ids(frames.tail*), None)
+    val entryId = RequestContext.libraryHistoryEntryId.value
+    curation.reopen(outcome.undo)
+    undos.remember(outcome.change, entryId): Unit
+    undos.undo(entryId.get).isUndone shouldBe false
+    an[UndoGoneException] should be thrownBy undos.undo(entryId.get)
+  }
+
+  test("Curation can be undone there or from the history, and either way takes the other with it") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of three frames is curated, with the first kept, and the change is remembered under its entry. It is undone in
+     * Curation or by its entry, by an Admin too. Then the Sequence is curated again just so, and the other Undo of the first
+     * outcome is pressed. One more outcome is undone in Curation by a sealed Undo that names no entry, as one from before the
+     * upgrade.
+     *
+     * Assertions:
+     *
+     * The first Undo puts all rows back and writes one entry, for the three frames, which names that of the outcome. The other
+     * changes no row and writes no entry: by the entry it is refused, and in Curation it says that no frame came back. The sealed
+     * Undo with no entry puts all rows back too, and its entry names none.
+     *
+     * Edge cases:
+     *
+     * The second outcome leaves the kept frame out of its Sequence once more, so the frame's row alone would let the other Undo
+     * put it back there. A server that has started again since has forgotten what it remembered, but not the entries.
+     */
+    val owner = testContext.user
+    val admin = storedAccount(testContext.makeAdminUser())
+    def undoFromHistory(outcome: CurationOutcome, entryId: String): Unit = undos.undo(entryId): Unit
+    def undoInCuration(outcome: CurationOutcome, entryId: String): Unit = curation.reopen(outcome.undo): Unit
+    def undoAsAdmin(outcome: CurationOutcome, entryId: String): Unit = {
+      switchContextUser(admin)
+      try undoFromHistory(outcome, entryId)
+      finally switchContextUser(owner)
+    }
+    def isRefused(outcome: CurationOutcome, entryId: String): Unit =
+      an[UndoGoneException] should be thrownBy undoFromHistory(outcome, entryId)
+    def bringsNothing(outcome: CurationOutcome, entryId: String): Unit =
+      curation.reopen(outcome.undo) shouldBe RestoreResult(Set.empty, Set.empty)
+    def withoutEntry(outcome: CurationOutcome, entryId: String): Unit =
+      curation.reopen(
+        testApp.service.undoSigner.seal(
+          outcome.change.restoration,
+          RequestContext.getRepository.persistedId,
+          owner.persistedId,
+          Instant.now.plusSeconds(60))): Unit
+
+    for (
+      (how, undoFirst, undoOther, isLinked) <-
+        List[(String, (CurationOutcome, String) => Unit, Option[(CurationOutcome, String) => Unit], Boolean)](
+          ("in Curation, then by the entry", undoInCuration, Some(isRefused), true),
+          ("by the entry, then in Curation", undoFromHistory, Some(bringsNothing), true),
+          ("by an Admin, then in Curation", undoAsAdmin, Some(bringsNothing), true),
+          ("in Curation twice", undoInCuration, Some(bringsNothing), true),
+          ("in Curation with no entry", withoutEntry, None, false)
+        )
+    ) withClue(s"$how: ") {
+      val frames = List.fill(3)(triagedAsset())
+      testContext.setAssetSequence(frames, UUID.randomUUID.toString)
+      def curate(): (CurationOutcome, String) = {
+        val outcome = curation.resolve(ids(frames.head), ids(frames.tail*), None)
+        (outcome, undos.remember(outcome.change, RequestContext.libraryHistoryEntryId.value).get)
+      }
+      val before = rows
+      val (outcome, entryId) = curate()
+
+      val formerEntries = entries
+      undoFirst(outcome, entryId)
+      rows shouldBe before
+      entries.diff(formerEntries).map(entry => (entry.action, entry.undoesId, entry.assets)) shouldBe
+        List((HistoryAction.ChangeUndone, Option.when(isLinked)(entryId), Some(3)))
+
+      undoOther.foreach {
+        undo =>
+          curate()
+          val (after, entriesAfter) = (rows, entries)
+          undo(outcome, entryId)
+          rows shouldBe after
+          entries shouldBe entriesAfter
+      }
+    }
+  }
+
+  test("The newest three changes of an account in a Library are always kept, and older ones while all are small") {
+
+    /**
+     * Setup:
+     *
+     * Another User in the Library, or the same account in another Library, makes four small changes, and then the account makes
+     * four. A larger one follows, which puts all of them two over the limit, and then one as large as the limit. This is done for
+     * the limit of the assets and for that of the former texts. The changes are made up, so no asset is touched.
+     *
+     * Mocks:
+     *
+     * The clock, so that an hour passes at once.
+     *
+     * Assertions:
+     *
+     * A fourth small change leaves the first undoable. Two over the limit, the two oldest that are not among the newest three of
+     * their account in their Library are gone, and the next one is kept. The last change pushes out every one but the newest
+     * three of each.
+     *
+     * Edge cases:
+     *
+     * What is kept at the limit exactly stays. One as large as the limit that has expired pushes nothing out.
+     */
+    var passed = Duration.ZERO
+    val (owner, home) = (testContext.user, testContext.repository)
+    val (otherUser, otherLibrary) = (testContext.persistUser(), testContext.persistRepository())
+
+    def textsOf(size: Int): LibraryChange = {
+      val former = HeldValue(FieldValue.Text("x" * size), presetId = None)
+      LibraryChange.EditFields(List(FieldValuesChange("field", before = Set(former), after = Set.empty, assetIds = Set("asset"))))
+    }
+
+    for {
+      (limit, max, changeOf) <- List[(String, Int, Int => LibraryChange)](
+        ("assets", Const.Undo.MAX_ASSETS, recycleOf),
+        ("former texts", Const.Undo.MAX_FORMER_CHARACTERS.toInt, textsOf))
+      (whose, account, repository) <- List(("another User's", otherUser, home), ("of another Library", owner, otherLibrary))
+    } withClue(s"$limit, others $whose: ") {
+      val service = undosAfter(passed)
+      def asOwner(): Unit = {
+        switchContextUser(owner)
+        switchContextRepo(home)
+      }
+      def asOther(): Unit = {
+        switchContextUser(account)
+        switchContextRepo(repository)
+      }
+      def remember(size: Int): String = remembered(changeOf(size), service).get
+      def kept(undos: List[String]): List[Boolean] = undos.map(undo => Try(service.changeOf(undo)).isSuccess)
+
+      passed = Duration.ZERO
+      asOther()
+      val others = List.fill(4)(remember(1))
+      asOwner()
+      val own = List.fill(4)(remember(1))
+      kept(own) shouldBe List(true, true, true, true)
+
+      val larger = remember(max - 6)
+      kept(own :+ larger) shouldBe List(false, true, true, true, true)
+      asOther()
+      kept(others) shouldBe List(false, true, true, true)
+
+      asOwner()
+      val asLarge = remember(max)
+      kept(own ++ List(larger, asLarge)) shouldBe List(false, false, false, true, true, true)
+      asOther()
+      kept(others) shouldBe List(false, true, true, true)
+
+      remember(max)
+      passed = Const.Undo.LIFETIME
+      asOwner()
+      kept(List.fill(4)(remember(1))) shouldBe List(true, true, true, true)
     }
   }
 }

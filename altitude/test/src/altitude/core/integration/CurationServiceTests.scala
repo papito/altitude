@@ -606,14 +606,26 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * A resolve, a recycling and a reopen each give up within seconds, well before the holder lets go, with the busy refusal, and
-     * nothing changes: every frame stays out of the trash and in the Sequence. Once the holder has let go, the same resolve
-     * commits.
+     * A resolve, a recycling, a reopen and the Undo of the recycling's entry each give up within seconds, well before the holder
+     * lets go, with the busy refusal, and nothing changes: every frame stays out of the trash and in the Sequence. Once the
+     * holder has let go, the same resolve commits.
      */
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
     val bounded = altitude.core.service.CurationService(testApp, java.time.Duration.ofSeconds(1))
-    val undo = curation.recycle(Set(frames.last.persistedId)).undo
+    val service = testApp.service
+    val undos = altitude.core.service.UndoService(
+      service.library,
+      service.folder,
+      service.album,
+      service.location,
+      service.triage,
+      service.customFieldValue,
+      service.stack,
+      bounded,
+      service.libraryHistory)
+    val recycling = curation.recycle(Set(frames.last.persistedId))
+    val entryId = undos.remember(recycling.change, RequestContext.libraryHistoryEntryId.value).get
     testApp.service.library.restoreRecycledAssets(Set(frames.last.persistedId)): Unit
 
     val holding = new java.util.concurrent.CountDownLatch(1)
@@ -636,7 +648,8 @@ import altitude.core.service.FaceDetectionService
 
       givesUp(bounded.resolve(Set(frames.head.persistedId), ids(frames.tail), Some(sequenceId)))
       givesUp(bounded.recycle(ids(frames.tail)))
-      givesUp(bounded.reopen(undo))
+      givesUp(bounded.reopen(recycling.undo))
+      givesUp(undos.undo(entryId))
       frames.map(stored).map(frame => (frame.isRecycled, frame.sequenceId)) shouldBe List.fill(3)((false, Some(sequenceId)))
     finally
       release.countDown()

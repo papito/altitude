@@ -160,6 +160,53 @@ import altitude.core.models.Restoration
     }
   }
 
+  test("A Curation outcome can also be undone by its entry in the Library history") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of two frames resolved with one kept, and two frames recycled through Curation.
+     *
+     * Assertions:
+     *
+     * Posting the ID of each outcome's entry to the Undo route answers that both frames are back, or for a resolve that the kept
+     * one is, too. Posting the outcome's own Undo to reopen then restores nothing.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val frames = List.fill(2)(triaged())
+        testContext.setAssetSequence(frames, UUID.randomUUID().toString)
+
+        for (
+          (action, body) <- List(
+            "resolve" -> outcome(frames.take(1), frames.drop(1)),
+            "recycle" -> ujson.Obj("assetIds" -> ids(List.fill(2)(triaged()))))
+        ) withClue(s"$action: ") {
+          def entryIds: Set[String] =
+            testContext.historyEntries.map(_.persistedId).toSet
+          val before = entryIds
+          val answer = ujson.read(post(host, repoId, action, body).text())
+          val List(entryId) = (entryIds -- before).toList: @unchecked
+
+          val undone = requests.post(
+            s"$host/api/undo/r/$repoId",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.Obj("undo" -> entryId).toString,
+            cookies = testContext.cookies,
+            check = false
+          )
+          (undone.statusCode, ujson.read(undone.text())) shouldBe
+            (200, ujson.Obj("kind" -> "curate", "isUndone" -> true, "back" -> 2, "left" -> 0))
+
+          val reopened = post(host, repoId, "reopen", undoOf(answer))
+          (reopened.statusCode, ujson.read(reopened.text())("restored").arr.size) shouldBe (200, 0)
+        }
+    }
+  }
+
   test("Keep all reports no cleared Sequences when applied to only part of a Sequence") {
 
     /**

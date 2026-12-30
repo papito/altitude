@@ -42,8 +42,11 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.DeletedExternalFolder
 import altitude.core.models.Folder
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryProperty
 import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportSource
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.NamedPath
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.Repository
@@ -131,6 +134,8 @@ class WatchFolderService(val app: Altitude):
   private val deletions: ExecutionContext =
     ExecutionContext.fromExecutor(Executors.newSingleThreadExecutor(DaemonThreads.named("watch-folder-deletions")))
 
+  private def history: LibraryHistoryService = app.service.libraryHistory
+
   private val owners = OwnerRules(app, dao, "Watch folder")
   private val availability = Availability(app, dao, owners, "Watch folder", changed = () => changed())
 
@@ -152,7 +157,8 @@ class WatchFolderService(val app: Altitude):
 
   def add(spec: WatchFolderSpec): WatchFolder =
     realPaths.askAhead(inUse(self = None), app.service.backup.destination)
-    txManager.withTransaction {
+    history.recording[WatchFolder](
+      added => history.entryBetween(HistoryAction.WatchFolderAdded, Map.empty, propertiesOf(added))) {
       dao.lockPaths()
       val valid = validated(spec, self = None)
       owners.lockEditor()
@@ -176,9 +182,12 @@ class WatchFolderService(val app: Altitude):
 
   def update(id: String, spec: WatchFolderSpec): WatchFolder =
     realPaths.askAhead(inUse(Some(id)), app.service.backup.destination)
-    txManager.withTransaction {
+    history.recordingWith[WatchFolder, Map[HistoryProperty, List[String]]] {
+      (edited, former) => history.entryBetween(HistoryAction.WatchFolderEdited, former, propertiesOf(edited))
+    } {
       dao.lockPaths()
       val stored = dao.getById(id)
+      val former = propertiesOf(stored)
       val valid = validated(spec, Some(stored))
       owners.lockEditor()
       val edited = stored.copy(
@@ -199,35 +208,51 @@ class WatchFolderService(val app: Altitude):
 
       logger.info(s"Edited Watch folder [$id] \"${edited.name}\" at ${edited.path}${deletion(edited)}")
       changed()
-      edited.copy(statusReason = None)
+      (edited.copy(statusReason = None), former)
     }
 
+  private def propertiesOf(watchFolder: WatchFolder): Map[HistoryProperty, List[String]] =
+    Map(
+      HistoryProperty.Name -> List(watchFolder.name),
+      HistoryProperty.Folder -> app.service.folder.pathsOf(watchFolder.destFolderId.toSet).values.toList,
+      HistoryProperty.Path -> List(watchFolder.path),
+      HistoryProperty.DeletesImported -> List(watchFolder.deletesImported.toString)
+    )
+
   def remove(id: String): Unit =
-    txManager.withTransaction {
+    history.recording[Option[LibraryHistoryEntry]](identity) {
       val stored = locked(id, toDelete = true)
+      val entry = history.entryBetween(HistoryAction.WatchFolderRemoved, propertiesOf(stored), Map.empty)
       app.DAO.imports.lockOfWatchFolder(id)
       dao.deleteById(id): Unit
       availability.forget(id)
       keeping.keySet.removeIf(_._1 == id): Unit
       logger.info(s"Removed Watch folder [$id] \"${stored.name}\" at ${stored.path}; its files and its Imports stay")
       changed()
-    }
+      entry
+    }: Unit
 
   def pause(id: String): Unit =
-    txManager.withTransaction {
-      BaseService.requireFound(dao.tableName, id, dao.setPaused(id, isPaused = true, reason = None)): Unit
+    history.recording[WatchFolder](
+      former => Option.unless(former.isPaused)(history.entryNaming(HistoryAction.WatchFolderPaused, former.name))) {
+      val former = locked(id)
+      dao.setPaused(id, isPaused = true, reason = None): Unit
       logger.info(s"Paused Watch folder [$id]")
       changed()
-    }
+      former
+    }: Unit
 
   def resume(id: String): Unit =
-    txManager.withTransaction {
+    history.recording[WatchFolder](
+      former => Option.when(former.isPaused)(history.entryNaming(HistoryAction.WatchFolderResumed, former.name))) {
       owners.lockEditor()
-      owners.takeOver(id, locked(id).accountId)
+      val former = locked(id)
+      owners.takeOver(id, former.accountId)
       dao.setPaused(id, isPaused = false, reason = None): Unit
       logger.info(s"Resumed Watch folder [$id]")
       changed()
-    }
+      former
+    }: Unit
 
   private def locked(id: String, toDelete: Boolean = false): WatchFolder =
     dao.lock(id, toDelete).getOrElse(throw BaseDao.notFound(dao.tableName, id))

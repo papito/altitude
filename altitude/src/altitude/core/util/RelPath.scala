@@ -6,6 +6,8 @@ import altitude.core.ValidationException
 object RelPath:
   val SEPARATOR = "/"
 
+  def nameOf(relPath: String): String = relPath.drop(relPath.lastIndexOf(SEPARATOR) + 1)
+
   def segments(relPath: String): List[String] =
     // Without a negative limit, `split` drops the empty names at the end
     val names = relPath.split(SEPARATOR, -1).toList

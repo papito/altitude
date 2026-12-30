@@ -90,7 +90,7 @@ trait FileStoreService:
   private def faceImageOf(faceId: String): String =
     nameOf(C.DataStore.FACES, faceId, s"-display.${MimedFaceData.FILE_EXTENSION}")
 
-  final protected def outsideTransaction(change: => Unit): Unit =
+  final protected def outsideTransaction[A](change: => A): A =
     if RequestContext.conn.value.isDefined then
       throw IllegalStateException("A file is stored or deleted while a transaction is open")
     change
