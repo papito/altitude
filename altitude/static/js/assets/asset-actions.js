@@ -432,10 +432,24 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         )
     }
 
+    function reportClearedLocation({ cleared, undo }) {
+        reportDone(
+            cleared,
+            cleared > 0
+                ? `Location cleared on ${numberOfAssets(cleared)}`
+                : "No assets changed. None of them has a Location.",
+            undoAction(undo),
+        )
+    }
+
     function assetsSetToLocation(detail) {
         const searchParams = Alpine.store(Const.state.searchParams)
 
-        reportSetLocation(detail)
+        if ("cleared" in detail) {
+            reportClearedLocation(detail)
+        } else {
+            reportSetLocation(detail)
+        }
         afterChange({
             assetIds: detail.assetIds,
             search: detail.search,
@@ -467,30 +481,37 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         }
     }
 
-    async function removeAssetsFromLocation({ locationId, assetIds }) {
-        const payload = { locationId, assetIds }
+    function reportRemovedFromLocation({ name, removed, undo }, afterUndo) {
+        reportDone(
+            removed,
+            removedFromLocation(countedAssets(removed), name),
+            undoAction(undo, afterUndo),
+        )
+    }
 
+    async function deleteAssetsFromLocation(payload) {
         try {
             const response = await http.delete(
                 `/api/location/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed, undo } = response.data
-
-            reportDone(
-                removed,
-                removedFromLocation(
-                    countedAssets(removed),
-                    locationName(locationId),
-                ),
-                undoAction(undo),
-            )
-
-            afterChange({ assetIds, left: true, only: LOCATIONS })
+            return response.data
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from a Location: ${getHttpErrorMessage(error)}`,
             )
+            return null
+        }
+    }
+
+    async function removeAssetsFromLocation({ locationId, assetIds }) {
+        const answer = await deleteAssetsFromLocation({ locationId, assetIds })
+        if (answer) {
+            reportRemovedFromLocation({
+                ...answer,
+                name: locationName(locationId),
+            })
+            afterChange({ assetIds, left: true, only: LOCATIONS })
         }
     }
 
@@ -573,6 +594,8 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         setAssetsLocation,
         reportSetLocation,
         assetsSetToLocation,
+        deleteAssetsFromLocation,
+        reportRemovedFromLocation,
         removeAssetsFromLocation,
         giveFieldValue,
         stackAssets,

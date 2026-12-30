@@ -483,6 +483,7 @@ object Const:
     val ADD_TO_ALBUM_DIALOG_TITLE = "Add to album"
     val NEW_ALBUM_OPTION = "New album…"
     val NEW_LOCATION_OPTION = "New location…"
+    val NO_LOCATION_OPTION = "None (clear existing)"
     val RENAME_PERSON_DIALOG_TITLE = "Rename person"
     val MERGE_PEOPLE_DIALOG_TITLE = "Merge people"
     val MERGE_INTO_PERSON = "Merge into %s…"

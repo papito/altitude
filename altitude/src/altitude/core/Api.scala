@@ -134,6 +134,7 @@ object Api:
     object Location:
       val LOCATION_ID = "locationId"
       val ALONE = "alone"
+      val NONE = "none"
       val NAME = "name"
       val CATEGORY_ID = "categoryId"
       val LATITUDE = "latitude"

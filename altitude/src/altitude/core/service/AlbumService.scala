@@ -104,7 +104,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
   def removeAssets(albumId: String, assetIds: Set[String]): LibraryChange.RemoveFromAlbum =
     txManager.withTransaction {
       val album: Album = getById(albumId)
-      LibraryChange.RemoveFromAlbum(album, removed(album, assetIds))
+      LibraryChange.RemoveFromAlbum(album, removed(album, app.service.asset.withStacks(assetIds)))
     }
 
   def removeMatching(albumId: String, query: SearchQuery, description: Option[String]): LibraryChange.RemoveFromAlbum =

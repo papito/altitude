@@ -5,6 +5,7 @@
 @import altitude.core.Urls
 @import altitude.core.models.Album
 @import altitude.core.models.Feature
+@import altitude.core.models.Location
 @import altitude.core.util.Util
 @import altitude.core.models.DetailPanelData
 @import altitude.core.models.Members
@@ -31,12 +32,18 @@
 
 @pickerInput(id: String, label: String) = {id="@id" autocomplete="off" aria-label="@label"}
 
+@locationLink(location: Location) = {@for(category <- location.categoryName) {<span class="category">@category</span> › }<a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank" data-app-detail-location>@{location.name}</a>}
+
+@chip(id: String, label: String, from: String, attributes: Html = Html(""))(value: Html) = {
+<li data-option-id="@id" data-option-label="@label" @attributes><span class="custom-field-value">@value<button type="button" aria-label="Remove from @from @label" title="Remove from @from" data-chip-remove><i class="fas fa-times" aria-hidden="true"></i></button></span></li>
+}
+
 @albumLink(album: Album) = {<a class="name" href="@{Urls.Page.results(Api.Field.Search.ALBUM_ID -> album.persistedId)}" target="_blank">@{album.name}</a>}
 
 @albumChips = {
 <ul class="chips" x-ref="chips">
     @for(album <- detail.albums) {
-    <li data-option-id="@{album.persistedId}" data-option-label="@{album.name}"><span class="custom-field-value">@albumLink(album)<button type="button" aria-label="Remove from album @{album.name}" title="Remove from album" data-chip-remove><i class="fas fa-times" aria-hidden="true"></i></button></span></li>
+    @chip(album.persistedId, album.name, "album") {@albumLink(album)}
     }
 </ul>
 <button type="button" class="add-more" aria-label="Add to album" title="Add to album" data-app-detail-pick><i class="fas fa-plus" aria-hidden="true"></i></button>
@@ -125,7 +132,7 @@
                 @line("Camera", "fa-camera") {@{metadata.deviceModel}@if(exposure.nonEmpty) {<span class="under">@{exposure.mkString(" · ")}</span>}}
             }
             @for(location <- detail.location if has(Feature.Locations)) {
-                @line("Location", "fa-map-marker-alt", Some("location")) {@for(category <- location.categoryName) {<span class="category">@category</span> › }<a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank" data-app-detail-location>@{location.name}</a>}
+                @line("Location", "fa-map-marker-alt", Some("location")) {@if(AssetRules.mayOrganize(asset)) {<ul class="chips">@chip(location.persistedId, location.name, "location", stackOthers) {<span class="name">@locationLink(location)</span>}</ul>} else {@locationLink(location)}}
             }
             @if(detail.location.isEmpty && has(Feature.Locations) && AssetRules.mayOrganize(asset)) {
                 @line("Location", "fa-map-marker-alt", Some("location")) {@picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}}

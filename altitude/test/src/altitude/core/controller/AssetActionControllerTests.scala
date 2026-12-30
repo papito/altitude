@@ -1134,7 +1134,8 @@ import altitude.core.util.ImageMeasurement
      *
      * The holder of Organize is offered a Location for the asset in none and for the primary, and not for the asset in Rome. The
      * primary's offer counts the two assets in Rome, and the lone asset's counts none. The same account is offered albums for all
-     * three, and can remove the asset in Rome from its album. The other two accounts are offered nothing, and see the album.
+     * three, and can take the asset in Rome out of it and out of its album. The other two accounts are offered nothing, and see
+     * the Location and the album.
      *
      * Edge cases:
      *
@@ -1168,19 +1169,19 @@ import altitude.core.util.ImageMeasurement
         def othersByLocation(asset: Asset): List[ujson.Value] =
           valuesOf(request(asset, organizer).text(), "data-app-stack-others").map(ujson.read(_))
 
-        def removableAlbums(asset: Asset, cookies: Map[String, HttpCookie] = organizer): List[String] =
+        def removableFrom(asset: Asset, cookies: Map[String, HttpCookie] = organizer): List[String] =
           valuesOf(request(asset, cookies).text(), "data-option-id")
 
         val both = List("location", "album")
         List(alone, primary, inRome, recycled).map(offered(_)) shouldBe List(both, both, List("album"), Nil)
-        List(alone, inRome).map(removableAlbums(_)) shouldBe List(Nil, List(album.persistedId))
+        List(alone, inRome).map(removableFrom(_)) shouldBe List(Nil, List(rome.persistedId, album.persistedId))
         othersByLocation(primary) shouldBe List(ujson.Obj(rome.persistedId -> 2))
         othersByLocation(alone) shouldBe List(ujson.Obj())
         for (cookies <- others) {
           offered(alone, cookies) shouldBe Nil
           offered(inRome, cookies) shouldBe Nil
-          removableAlbums(inRome, cookies) shouldBe Nil
-          request(inRome, cookies).text() should include(album.name)
+          removableFrom(inRome, cookies) shouldBe Nil
+          List(rome.name, album.name).foreach(request(inRome, cookies).text() should include(_))
         }
 
         val showsTriaged = Api.Field.Search.TRIAGED -> "true"

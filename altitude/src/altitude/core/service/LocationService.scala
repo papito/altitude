@@ -242,11 +242,36 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
         dao.deleteById(id): Unit
         logger.info(s"Deleted location [$id]: the set that made it was undone")
 
-      for (location, assetIds) <- set.from.toList.sortBy(_._1.persistedId) do
-        val back = assetIds & removed
-        if back.nonEmpty then addMembers(broughtBack(location)._1, back): Unit
+      putBack(set.from.view.mapValues(_ & removed).toMap): Unit
       val isTriagedAgain = returnLockedToTriage(set.intoBrowse, lockedIds).nonEmpty
       (removed, isDeleted || isTriagedAgain)
+    }
+
+  private def putBack(from: Map[Location, Set[String]]): Set[String] =
+    from.toList
+      .filter(_._2.nonEmpty)
+      .sortBy(_._1.persistedId)
+      .flatMap((location, assetIds) => addMembers(broughtBack(location)._1, assetIds).assetIds)
+      .toSet
+
+  def clearLocation(assetIds: Set[String]): LibraryChange.ClearLocation =
+    txManager.withTransaction {
+      val taken = app.service.asset.withStacks(assetIds)
+      val locked = lockedToSet(taken, alongside = Set.empty)
+      val from = locked.values.toList.sortBy(_.persistedId).map(row => row -> dao.removeAssets(row.persistedId, taken))
+      logger.debug(s"Cleared the location of ${from.map(_._2.size).sum} of ${taken.size} asset(s)")
+      LibraryChange.ClearLocation(from.filter(_._2.nonEmpty).toMap)
+    }
+
+  def clearMatching(query: SearchQuery, description: Option[String]): LibraryChange.ClearLocation =
+    app.service.librarySearch.onMatching("Clear Location", query, description)(clearLocation)
+
+  def undoClear(clear: LibraryChange.ClearLocation): Set[String] =
+    txManager.withTransaction {
+      app.service.folder.lockTree()
+      lockLive(clear.from.values.flatten.toSet)
+      dao.shareLockAll(clear.from.keySet.map(_.persistedId)): Unit
+      txManager.undoingIf(putBack(clear.from))(_.isEmpty)
     }
 
   override protected def addMembers(location: Location, assetIds: Set[String], withKept: Boolean = false): Joined =
@@ -280,6 +305,11 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       setNewLocation(name, latitude, longitude, categoryId, _, fromTriage = query.isTriageView))
 
   def removeAssets(locationId: String, assetIds: Set[String]): LibraryChange.RemoveFromLocation =
+    txManager.withTransaction {
+      removeAssetsAlone(locationId, app.service.asset.withStacks(assetIds))
+    }
+
+  def removeAssetsAlone(locationId: String, assetIds: Set[String]): LibraryChange.RemoveFromLocation =
     txManager.withTransaction {
       val location = requireLocation(locationId)
       LibraryChange.RemoveFromLocation(location, removed(location, assetIds))

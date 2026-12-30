@@ -392,20 +392,19 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         if asset.folderId.isEmpty || folders.isRootFolder(asset.folderId) then Nil
         else folders.getAncestors(asset.folderId) :+ folders.getById(asset.folderId)
       val locations = app.service.location
-      val location = locations.getLocationOfAsset(assetId)
       val stack = app.service.stack.membersOf(asset)
       val stackOthersByLocation =
-        if location.isDefined || !app.settings.library.has(Feature.Locations) then Map.empty
+        if !app.settings.library.has(Feature.Locations) then Map.empty
         else
-          val stackIds = stack.toList.flatMap(_.assets).map(_.persistedId).toSet
-          locations.getLocationsOfAssets(stackIds).values.groupMapReduce(_.persistedId)(_ => 1)(_ + _)
+          val othersIds = stack.toList.flatMap(_.assets).map(_.persistedId).toSet - assetId
+          locations.getLocationsOfAssets(othersIds).values.groupMapReduce(_.persistedId)(_ => 1)(_ + _)
 
       DetailPanelData(
         asset = asset,
         faces = app.service.person.getAssetFacesForDetail(assetId),
         folderPath = folderPath,
         albums = app.service.album.getAlbumsOfAsset(assetId),
-        location = location,
+        location = locations.getLocationOfAsset(assetId),
         fields = app.service.customFieldValue.getFieldsOf(assetId),
         curationSet = app.service.curation.framesOf(asset),
         stack = stack,

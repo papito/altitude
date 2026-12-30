@@ -1272,6 +1272,51 @@ import altitude.core.util.SearchQuery
     (nothing.assetIds, nothing.from) shouldBe (Set.empty, Map.empty)
   }
 
+  test("Clearing takes assets, with their Stacks, out of whatever Location each is in, and its Undo puts them back") {
+
+    /**
+     * Setup:
+     *
+     * Two Locations. One asset is in the first, a Stack of two in the second, and one asset in none. All are cleared, the Stack
+     * by its primary alone.
+     *
+     * Assertions:
+     *
+     * The clear names the assets that left each Location, and both are empty after it. The Undo puts each asset back where it
+     * was.
+     *
+     * Edge cases:
+     *
+     * Clearing again changes nothing. An asset set to another Location after a clear stays there when the clear is undone, and a
+     * Location deleted meanwhile comes back with its asset.
+     */
+    val locations = testApp.service.location
+    val List(home, cabin) = List("home", "cabin").map(addLocation(_)): @unchecked
+    val List(atHome, primary, hidden, nowhere) = List.fill(4)(testContext.insertAsset()): @unchecked
+    stacked(primary, hidden)
+    locations.setLocation(home.persistedId, ids(atHome))
+    locations.setLocation(cabin.persistedId, ids(primary))
+    def held = List(home, cabin).map(location => locations.getAssetIds(location.persistedId))
+    def clear() = locations.clearLocation(ids(atHome, primary, nowhere))
+
+    val change = clear()
+    change.from.map((location, assetIds) => location.persistedId -> assetIds) shouldBe
+      Map(home.persistedId -> ids(atHome), cabin.persistedId -> ids(primary, hidden))
+    held shouldBe List(Set.empty, Set.empty)
+    clear().from shouldBe Map.empty
+
+    locations.undoClear(change) shouldBe ids(atHome, primary, hidden)
+    held shouldBe List(ids(atHome), ids(primary, hidden))
+
+    val second = clear()
+    locations.setLocation(cabin.persistedId, ids(atHome))
+    locations.delete(cabin.persistedId)
+    locations.setLocation(home.persistedId, ids(hidden))
+    locations.undoClear(second) shouldBe ids(atHome, primary)
+    held.head shouldBe ids(atHome, hidden)
+    locations.getLocationOfAsset(primary.persistedId).map(_.name) shouldBe Some(cabin.name)
+  }
+
   test("Setting a new Location creates it with its assets, triaged or in Browse as the view it comes from") {
 
     /**

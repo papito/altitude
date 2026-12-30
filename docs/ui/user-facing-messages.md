@@ -350,7 +350,8 @@ From Actions › Set location in the selection toolbar. **Buttons:** Cancel · S
 - Nothing to set: "There is nothing to set." No field.
 
 **Fields:** a drop-down of the Locations (screen readers: "Location"), each "{category} › {name}", or "{name}" for one in no
-category, its last option "New location…". With it chosen, or with no Location to offer: the fields of **Add location**.
+category, then "None (clear existing)", and last "New location…". With the last one chosen, or with no Location to offer
+(which leaves None out too): the fields of **Add location**.
 
 **Errors:** under the drop-down, why the Location chosen cannot take the assets or is no longer there. At the fields of a new
 Location, the errors of **Add location**. Over the form, with no assets submitted: "Select at least one asset."
@@ -359,6 +360,9 @@ Location, the errors of **Add location**. Over the form, with no assets submitte
 Location." for one asset · "Already in Location "{name}"" · "Error setting the Location of assets: {error}" · the "Place
 search failed" of **Add location**. Where the name of a new Location was a Triaged Location's, the first one ends with:
 "“{name}” keeps its own pin and Category.", or "“{name}” keeps its own pin." for one in no category.
+
+**Snackbar, for None:** "Location cleared on 1 asset" · "Location cleared on {n} assets" · "No assets changed. None of them has
+a Location.", a warning.
 
 ### Fields tab
 
@@ -1640,7 +1644,13 @@ Where others would leave their Location, a warning line follows:
 
 **Buttons**, in a column: This asset only · Whole stack · Cancel
 
-Its snackbars are those of **Set location** (part 1), but for the ones of a new Location.
+Its snackbars are those of **Set location** (part 1), but for the ones of a new Location and of None.
+
+**The × on the Location** asks first where others of the Stack are in it too. **Title:** Remove from location
+
+> Remove this asset only from “{name}”, or all {n} in the stack that are there?
+
+**Buttons** as above. Its snackbars are those of **Remove from location** (part 1).
 
 **Albums** asks nothing. Where no album has the name typed, the list's last option is "Create “{name}”". Its snackbars are
 those of **Add to album** and **Remove from album** (part 1).

@@ -222,6 +222,13 @@ import altitude.core.util.SearchQuery
         )
     }
 
+    val List(cleared, alsoCleared) =
+      List("Rome", "Oslo").map(name => locations.addLocation(s"$name ${UUID.randomUUID}", 38.7, -9.1).persistedId): @unchecked
+    def fillTwoLocations(assets: List[Asset]): Unit = {
+      locations.setLocation(cleared, ids(assets.take(2)*))
+      locations.setLocation(alsoCleared, ids(assets.drop(2)*)): Unit
+    }
+
     val category = locations.addCategory(s"Portugal ${UUID.randomUUID}", fromTriage = true)
     val porto = List("Porto", "Lisbon")
       .map(name => locations.addLocation(s"$name ${UUID.randomUUID}", 38.7, -9.1, category.id, fromTriage = true))
@@ -289,6 +296,16 @@ import altitude.core.util.SearchQuery
     val inSeveral = Seq(FieldChange(mood, Add, Seq("Calm")), FieldChange(notes, Add, Seq("New")), FieldChange(client, Clear))
 
     ofMembers ++ List(
+      Operation(
+        "clear of the Locations",
+        locations.clearLocation,
+        Since("set to a Location again", asset => locations.setLocation(cleared, ids(asset)): Unit) :: ofAny,
+        prepare = fillTwoLocations
+      ),
+      Operation(
+        "clear of the Locations of a whole search",
+        assetIds => locations.clearMatching(matching(assetIds), None),
+        prepare = fillTwoLocations),
       Operation("delete of a Triaged Location", _ => locations.delete(porto.persistedId), prepare = fillTriaged),
       Operation(
         "delete of a triaged Category with two Triaged Locations",

@@ -345,6 +345,7 @@
     flex: 1 0 100%;
 }
 
+.detail-panel dd > .chips,
 .detail-panel .field[data-app-detail-picker] :is(.offer, .chips) {
     display: contents;
 }

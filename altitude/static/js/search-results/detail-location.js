@@ -1,12 +1,34 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
+import { carriedBy } from "../alpine/components/filter-combobox.js"
 import { LOCATIONS } from "../assets/after-change.js"
 import { numberOfAssets } from "../common/asset-count.js"
 import { askInDialog, STAY } from "../common/choice-dialog.js"
 import { Const } from "../constants.js"
-import { createDetailPicker, pickerSelector } from "./detail-picker.js"
+import { createDetailPicker } from "./detail-picker.js"
 
 const KIND = "location"
-const LINK = `[${Const.attributes.detailLocation}]`
+const LINE = `[${Const.attributes.detailLine}="${KIND}"]`
+const REMOVE_BUTTON = `${LINE} [${Const.attributes.chipRemove}]`
+
+function stackOthers() {
+    return JSON.parse(
+        document
+            .querySelector(`${LINE} [${Const.attributes.stackOthers}]`)
+            .getAttribute(Const.attributes.stackOthers),
+    )
+}
+
+function ask({ title, message, warning = "" }) {
+    const dialogEl = document.getElementById("detailLocationDialog")
+    const write = (attribute, text) => {
+        dialogEl.querySelector(`[${attribute}]`).textContent = text
+    }
+    document.getElementById("detailLocationDialogTitle").textContent = title
+    write(Const.attributes.detailLocationMessage, message)
+    write(Const.attributes.detailLocationWarning, warning)
+    document.getElementById("detailLocationWarning").hidden = !warning
+    return askInDialog(dialogEl, { destructive: "stack" })
+}
 
 export function createDetailLocation({
     detailPanel,
@@ -20,27 +42,64 @@ export function createDetailLocation({
         detailPanel,
         detailStack,
         afterChange,
-        onPick: pick,
+        onPick: set,
         focusTargets: (focusedEl) =>
-            focusedEl?.closest(`${pickerSelector(KIND)}, ${LINK}`)
-                ? [LINK]
+            focusedEl?.closest(LINE)
+                ? [`${LINE} [${Const.attributes.detailLocation}]`]
                 : null,
         follow,
     })
 
-    async function pick({ id: locationId, name }, pickerEl) {
-        const { assetId, stack } = detailStack.shown()
-        const others = JSON.parse(
-            pickerEl
-                .querySelector(`[${Const.attributes.stackOthers}]`)
-                .getAttribute(Const.attributes.stackOthers),
-        )
+    function start() {
+        picker.start()
+        document.addEventListener("click", (event) => {
+            const buttonEl = event.target.closest?.(REMOVE_BUTTON)
+            if (buttonEl) {
+                remove(buttonEl)
+            }
+        })
+    }
 
-        const choice = await chooseAssets({ locationId, name, stack, others })
+    function set({ id: locationId, name }) {
+        change({
+            choose: (stack) => chooseToSet({ locationId, name, stack }),
+            send: (assets) =>
+                assetActions.putAssetsLocation({ locationId, ...assets }),
+            report: (answer, afterUndo) =>
+                assetActions.reportSetLocation(
+                    { locationId, name, ...answer },
+                    afterUndo,
+                ),
+        })
+    }
+
+    function remove(buttonEl) {
+        const { id: locationId, label: name } = carriedBy(
+            buttonEl.closest(`[${Const.attributes.optionId}]`),
+        )
+        change({
+            choose: () => chooseToRemove({ locationId, name }),
+            send: (assets) =>
+                assetActions.deleteAssetsFromLocation({
+                    locationId,
+                    ...assets,
+                }),
+            report: (answer, afterUndo) =>
+                assetActions.reportRemovedFromLocation(
+                    { ...answer, name },
+                    afterUndo,
+                ),
+        })
+    }
+
+    async function change({ choose, send, report }) {
+        const { assetId, stack } = detailStack.shown()
+        const choice = await choose(stack)
         if (
             choice === STAY ||
             !picker.isOpen() ||
-            detailStack.shown().assetId !== assetId
+            detailStack.shown().assetId !== assetId ||
+            picker.isSaving((saving) => saving.assetId === assetId)
         ) {
             return
         }
@@ -48,24 +107,12 @@ export function createDetailLocation({
         const assetIds = alone ? [assetId] : stack.ids
         picker.save(
             { assetId, assetIds },
-            {
-                send: () =>
-                    assetActions.putAssetsLocation({
-                        locationId,
-                        assetIds,
-                        alone,
-                    }),
-                report: (answer, afterUndo) =>
-                    assetActions.reportSetLocation(
-                        { locationId, name, ...answer },
-                        afterUndo,
-                    ),
-            },
+            { send: () => send({ assetIds, alone }), report },
         )
     }
 
-    async function chooseAssets({ locationId, name, stack, others }) {
-        const { [locationId]: alreadyThere = 0, ...elsewhere } = others
+    function chooseToSet({ locationId, name, stack }) {
+        const { [locationId]: alreadyThere = 0, ...elsewhere } = stackOthers()
         if (!stack || alreadyThere === stack.ids.length - 1) {
             return "alone"
         }
@@ -74,18 +121,23 @@ export function createDetailLocation({
             (sum, count) => sum + count,
             0,
         )
-        const dialogEl = document.getElementById("detailLocationDialog")
-        dialogEl.querySelector(
-            `[${Const.attributes.detailLocationMessage}]`,
-        ).textContent =
-            `Set the Location to “${name}” for this asset only, or for all ${stack.ids.length} in the stack?`
-        dialogEl.querySelector(
-            `[${Const.attributes.detailLocationWarning}]`,
-        ).textContent = leaving
-            ? `Setting the whole stack takes ${numberOfAssets(leaving)} out of another Location.`
-            : ""
-        document.getElementById("detailLocationWarning").hidden = !leaving
-        return askInDialog(dialogEl, { destructive: "stack" })
+        return ask({
+            title: "Set location",
+            message: `Set the Location to “${name}” for this asset only, or for all ${stack.ids.length} in the stack?`,
+            warning: leaving
+                ? `Setting the whole stack takes ${numberOfAssets(leaving)} out of another Location.`
+                : "",
+        })
+    }
+
+    function chooseToRemove({ locationId, name }) {
+        const others = stackOthers()[locationId]
+        return others
+            ? ask({
+                  title: "Remove from location",
+                  message: `Remove this asset only from “${name}”, or all ${others + 1} in the stack that are there?`,
+              })
+            : "alone"
     }
 
     function follow({ changes, hasUndone }) {
@@ -100,5 +152,5 @@ export function createDetailLocation({
         })
     }
 
-    return { start: picker.start }
+    return { start }
 }

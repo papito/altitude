@@ -83,7 +83,7 @@ import altitude.core.models.Stack
     List(recycled, alone).flatMap(shownWith) shouldBe Nil
   }
 
-  test("The detail of an asset with no Location counts the rest of its Stack by Location") {
+  test("The detail of a stacked asset counts the rest of its Stack by Location") {
 
     /**
      * Setup:
@@ -93,11 +93,12 @@ import altitude.core.models.Stack
      *
      * Assertions:
      *
-     * The details of the primary and of the hidden asset in no Location count two assets in Rome and one in Oslo.
+     * The details of the primary and of the hidden asset in no Location count two assets in Rome and one in Oslo. That of an
+     * asset in Rome counts the other one there, not itself.
      *
      * Edge cases:
      *
-     * There is no count for an asset that has a Location, or with Locations turned off.
+     * There is no count with Locations turned off.
      */
     val List(rome, oslo) = List("Rome", "Oslo").map(testApp.service.location.addLocation(_, 41.9, 12.5, None))
     val List(primary, hidden) = insert(2)
@@ -110,7 +111,7 @@ import altitude.core.models.Stack
 
     val others = Map(rome.persistedId -> 2, oslo.persistedId -> 1)
     List(primary, hidden).map(counted) shouldBe List.fill(2)(others)
-    counted(inRome) shouldBe Map.empty
+    counted(inRome) shouldBe Map(rome.persistedId -> 1, oslo.persistedId -> 1)
     withoutFeature(Feature.Locations)(counted(primary) shouldBe Map.empty)
   }
 
