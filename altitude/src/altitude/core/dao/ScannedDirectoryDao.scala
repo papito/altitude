@@ -13,6 +13,7 @@ object ScannedDirectoryDao:
       name: String,
       repositoryId: String,
       repositoryName: String,
+      isLibraryDeleted: Boolean,
       removedAt: Option[LocalDateTime] = None,
       isPurged: Boolean = false):
     def isRemoved: Boolean = removedAt.isDefined

@@ -7,7 +7,7 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
     extends Feature(
       "triage",
       "Triage",
-      about = "Holds new photos until you sort them, and lets you pick the best of a burst.",
+      about = "Holds new photos until you sort them out. Keep the best and trash the rest.",
       whenOff = "Turning this off sorts everything in Triage, and new photos go straight into the Library.",
       paths = Set("triage", "curation")
     )

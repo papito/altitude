@@ -210,6 +210,8 @@ trait AssetDao extends BaseDao[Asset]:
 
   def countOwnedBy(accountId: String): Int
 
+  def deleteNext(after: String, limit: Int, hiddenInStacks: Boolean): Option[String]
+
   def reassignOwner(fromAccountId: String, toAccountId: String): Int
 
   def rewriteImporterRecords(snapshot: AccountSnapshot): Int

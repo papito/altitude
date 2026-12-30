@@ -30,6 +30,10 @@ has one writer, so the lock helpers do nothing there.
 9. `location` rows that enter Browse: the Locations, then the Categories. They can come last, as their `FOR NO KEY UPDATE`
    passes the share locks of step 6. A return to Triage locks `FOR UPDATE`, so take it before the memberships.
 
+A rename of a Library, or its delete by an Admin, writes the `repository` row last. As that changes `name_key`, it waits for
+every transaction that has stored a row of the Library, so take no other lock after it, and limit the wait: it holds the
+Admins (**Write timeouts**).
+
 Folder rows have no place: whoever writes one holds `lockTree`. Folder names are taken only under `lockTree`, so in any
 order, also after assets.
 
@@ -39,6 +43,8 @@ those keeps the order too.
 **These look wrong and are safe:**
 
 - An account write takes several Watch folders and External folders in no order: such writes take turns at the accounts.
+- `LibraryRemovalService` deletes the `repository` row before the rows that cascade from it. Only work that was under way when
+  the Library was deleted can still want those: in a deadlock that work fails, as it must, or the removal does and is retried.
 - Setup takes the `system` row first: nothing holds it with another lock.
 - The delete of a removed External folder takes its files after its Imports: a scan writes a file only beside an Import
   in progress, and the folder is deleted only once it has none.

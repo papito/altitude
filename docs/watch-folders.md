@@ -34,7 +34,7 @@ simplified. Terms are in `CONTEXT.md`.
 ### Beside an External folder
 
 - Ask every External folder of every Library: paused, unavailable, never scanned, and deleted ones until their rows are
-  gone.
+  gone. Those of a deleted Library count too, until its removal takes their rows.
 - Keep `REST_TO_DELETE_SECONDS` under the shortest scan interval (2 minutes).
 - Every file can match, ignored ones too, so `Listing` has a walk of its own, not `DirectoryWalk`'s.
 - **The price is accepted**: one External folder that is away, emptied, rewritten or given another path can stop every

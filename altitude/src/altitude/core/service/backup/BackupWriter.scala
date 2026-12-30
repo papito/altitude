@@ -68,8 +68,6 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
   @volatile private var isStopped = false
 
-  private lazy val libraryIds = app.service.repository.getAll.map(_.persistedId)
-
   private val leftOut = mutable.Set[Path]()
 
   private val storedAsImported = mutable.Set[String]()
@@ -138,7 +136,9 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
         Backup.requireSpace(copies.size, destination, destination.toString)
         (target.put(Backup.DATABASE)(copies.writeDatabase), copies.writeJsonCopy.map(target.put(Backup.JSON_COPY)))
     }
-    val total = checkSpace(target)
+    // A Library that was deleted since the backup began is in the copied database, and its files are still there
+    val libraryIds = originals.keySet ++ app.service.repository.getAll.map(_.persistedId)
+    val total = checkSpace(target, libraryIds)
     onProgress(0, total)
 
     val expected = countOf(originals)
@@ -153,7 +153,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
               files += 1
               bytes += line.size
 
-            walk {
+            walk(libraryIds) {
               found =>
                 if options.leavesOutPreviews && canBeMadeAgain(found) then leftOutPreviews += 1
                 else
@@ -218,12 +218,12 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
       case Array(_, Const.DataStore.PREVIEW | Const.DataStore.CAMERA, _, name) => storedAsImported(FileStoreService.idIn(name))
       case _ => false
 
-  private def checkSpace(target: Target): Int =
+  private def checkSpace(target: Target, libraryIds: collection.Set[String]): Int =
     var total = 0
     def needed(isThere: Found => Boolean): Long =
       total = 0
       var bytes = 0L
-      walk {
+      walk(libraryIds) {
         found =>
           total += 1
           if !isThere(found) then bytes += found.size
@@ -327,7 +327,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
             Map.empty
     }
 
-  private def walk(onFile: Found => Unit): Unit =
+  private def walk(libraryIds: collection.Set[String])(onFile: Found => Unit): Unit =
     for
       libraryId <- libraryIds
       kind <- STORE_DIRECTORIES

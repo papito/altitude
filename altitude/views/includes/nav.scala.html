@@ -45,6 +45,7 @@
         libraries = if (reload) Seq.empty else App.altitude.service.repository.getAccessibleTo(RequestContext.getAccount),
         currentId = RequestContext.getRepository.persistedId,
         newLibraryDialogUrl = Option.when(mayCreateLibraries(RequestContext.getAccount))(Urls.Library.newDialog()),
+        managePageUrl = Option.when(isAdmin)(Urls.Page.libraries()),
         href = library => (current match {
           case Const.NavEntry.LIBRARY_FEATURES => Urls.Page.libraryFeatures
           case Const.NavEntry.LIBRARY_OVERRIDES => Urls.Page.libraryOverrides
@@ -99,9 +100,7 @@
 
 <div class="menu settings"@if(Const.NavEntry.SETTINGS_PAGES.contains(current)){ aria-current="page"}>
     <div id="settingsMenuHost" data-choice-menu="Settings" data-choice-menu-nav-entry data-choice-menu-icon="fas fa-cog" data-choice-menu-trigger-class="nav-menu-trigger">
-        @if(isAdmin) {
-        <a href="@Urls.Page.defaults()"@checkedAttr(Const.NavEntry.DEFAULTS)>@includes.html.scope_pill("System") Defaults</a>
-        }
+        <a href="@Urls.Page.preferences()"@checkedAttr(Const.NavEntry.PREFERENCES)>@includes.html.scope_pill("User") Preferences</a>
         @if(RequestContext.holds(Permission.ManageMetadata)) {
         <a href="@Urls.Page.customFields()"@checkedAttr(Const.NavEntry.CUSTOM_FIELDS)>@includes.html.scope_pill("Library") Custom Fields</a>
         }
@@ -113,9 +112,10 @@
         <a href="@Urls.Page.statistics()"@checkedAttr(Const.NavEntry.STATISTICS)>@includes.html.scope_pill("Library") Statistics</a>
         }
         @if(isAdmin) {
+        <a href="@Urls.Page.defaults()"@checkedAttr(Const.NavEntry.DEFAULTS)>@includes.html.scope_pill("System") Defaults</a>
+        <a href="@Urls.Page.libraries()"@checkedAttr(Const.NavEntry.LIBRARIES)>@includes.html.scope_pill("System") Libraries</a>
         <a href="@Urls.Page.backup()"@checkedAttr(Const.NavEntry.BACKUP)>@includes.html.scope_pill("System") Backups @backupMark</a>
         }
-        <a href="@Urls.Page.preferences()"@checkedAttr(Const.NavEntry.PREFERENCES)>@includes.html.scope_pill("User") Preferences</a>
     </div>
 </div>
 

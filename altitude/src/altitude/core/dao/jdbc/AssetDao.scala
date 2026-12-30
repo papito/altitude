@@ -1352,6 +1352,23 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       .map(rec => rec(primary).toString -> getIntField(rec("n")))
       .toMap
 
+  override def deleteNext(after: String, limit: Int, hiddenInStacks: Boolean): Option[String] =
+    val repositoryId = RequestContext.getRepository.persistedId
+    val hidden = if hiddenInStacks then s"AND ${FieldConst.Asset.STACK_PRIMARY_ID} IS NOT NULL" else ""
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} > ? $hidden
+    ORDER BY ${FieldConst.ID}
+       LIMIT ? $forUpdate
+    """
+    val ids = manyBySqlQuery(sql, List(repositoryId, after, limit)).map(_(FieldConst.ID).toString)
+    if ids.nonEmpty then
+      updateByBySql(
+        s"DELETE FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet",
+        List(repositoryId, idSet(ids.toSet))): Unit
+    ids.lastOption
+
   override def countOwnedBy(accountId: String): Int =
     val sql = s"SELECT COUNT(*) AS assets FROM asset WHERE ${FieldConst.Asset.OWNER_USER_ID} = ?"
     getLongField(executeAndGetOne(sql, List(accountId))("assets")).get.toInt

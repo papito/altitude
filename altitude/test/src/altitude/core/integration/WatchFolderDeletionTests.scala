@@ -713,6 +713,38 @@ import altitude.core.util.Sha256
     }
   }
 
+  test("Files shown by a deleted Library's External folder are kept while its rows are there") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that deletes imported files, on a directory with two images. Another Library's External folder shows the
+     * first by another path. That Library is deleted, and its removal waits, as while a backup runs.
+     *
+     * Assertions:
+     *
+     * Both images are imported. The one that the External folder shows stays, and the other is deleted. No directory is refused
+     * for that External folder any more.
+     */
+    val (dir, shown) = (directory("watched"), directory("shown"))
+    val List(beach, own) = List("beach.png" -> 40, "own.png" -> 48).map(image(dir, _, _)): @unchecked
+    mirrored(beach, shown, "2026/beach.png")
+    val (archive, library) = elsewhere(shown)
+    scanExternal(archive, library)
+    val watchFolder = watch(dir, deletesImported = true)
+
+    testApp.service.purgePipeline.holding {
+      in(library)(testApp.service.repository.delete(library.name, admin.persistedId))
+      externalFolders.directories() shouldBe empty
+
+      scanTwice(watchFolder) shouldBe ScanResult.Scanned(2)
+      kept(beach)
+      deleted(own)
+    }
+    eventually(externalFolders.everywhere() shouldBe empty)
+    kept(beach)
+  }
+
   test("Deleted or moved External files delay deletion only if their former directory has none of its known files left") {
 
     /**

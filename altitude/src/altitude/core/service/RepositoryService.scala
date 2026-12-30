@@ -31,10 +31,16 @@ import altitude.core.models.Stats
 import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.NameKey
+import altitude.core.util.Query
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
-class RepositoryService(val app: Altitude) extends BaseService[Repository]:
+object RepositoryService:
+  val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(10)
+
+class RepositoryService(val app: Altitude, writeLimit: java.time.Duration = RepositoryService.WRITE_LIMIT)
+  extends BaseService[Repository]:
   protected val dao: RepositoryDao = app.DAO.repository
   private val grantDao: RepositoryGrantDao = app.DAO.repositoryGrant
 
@@ -106,12 +112,10 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       features: Map[Feature, Boolean]): Repository =
     txManager.withTransaction {
       val repo: Repository =
-        try dao.add(repoToSave)
+        try refusingTakenName(repoToSave.name)(dao.add(repoToSave))
         catch
           case e: SQLException =>
             logger.debug(s"Adding repository [${repoToSave.name}] failed: ${e.getMessage}")
-            if BaseDao.violates(e, RepositoryDao.NAME_KEY_INDEX) then
-              throw DuplicateException(Some(C.Msg.Err.LIBRARY_NAME_TAKEN.format(repoToSave.name)))
             throw newDuplicateExceptionOrRethrow(e)
 
       switchContextToRepository(repo)
@@ -169,6 +173,64 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
       .foreach(account => grant(account, account.newLibraryPermissions))
 
     creator.foreach(grant(_, Permissions.all))
+
+  def rename(name: String, actorId: String, clientIp: Option[String] = None): Unit =
+    val valid = Repository.validName(name)
+    val id = contextRepo.persistedId
+    txManager.withTransactionWithin(writeLimit) {
+      val actor = lockActingAdmin(actorId)
+      val before = dao.getById(id).name
+      if before != valid then
+        val renamed = Map(FieldConst.Repository.NAME -> valid, FieldConst.Repository.NAME_KEY -> NameKey.of(valid))
+        refusingTakenName(valid)(dao.updateById(id, renamed)): Unit
+        app.service.audit.record(
+          AuditEventType.LibraryRenamed,
+          actor = Some(actor),
+          detail = ujson.Obj("library" -> id, "from" -> before, "to" -> valid),
+          clientIp = clientIp)
+        txManager.afterCommit(app.repositoriesById.clear())
+    }
+
+  def delete(typedName: String, actorId: String, clientIp: Option[String] = None): Unit =
+    val library = contextRepo
+    val id = library.persistedId
+    app.service.fileStores.refuseUnreachable(library)
+
+    txManager.withTransactionWithin(writeLimit) {
+      val actor = lockActingAdmin(actorId)
+      val name = dao.getById(id).name
+      if Repository.normalizedName(typedName) != name then
+        throw Validators.refusal(FieldConst.Repository.NAME, C.Msg.Err.LIBRARY_NAME_MISMATCH)
+      if dao.getAll.size == 1 then throw IllegalOperationException(C.Msg.Err.LAST_LIBRARY)
+
+      dao.setDeleted(id): Unit
+      val granted = grantDao.query(new Query().add(FieldConst.REPO_ID -> id)).records.map(_.accountId)
+      app.service.audit.record(
+        AuditEventType.LibraryDeleted,
+        actor = Some(actor),
+        detail = ujson.Obj("library" -> id, "name" -> name),
+        clientIp = clientIp)
+
+      txManager.afterCommit {
+        app.repositoriesById.clear()
+        app.service.fileStores.refuse(library)
+        app.settings.forgetOverrides(id)
+        granted.foreach(app.service.accountChanges.tell(_, AccountChanges.Change.Changed))
+        app.service.libraryRemoval.begin(library)
+      }
+    }
+
+  private def lockActingAdmin(actorId: String): User =
+    app.DAO.user
+      .lockActiveAdmins()
+      .find(_.id.contains(actorId))
+      .getOrElse(throw ForbiddenException(C.Msg.Err.FORBIDDEN_ADMIN))
+
+  private def refusingTakenName[A](name: String)(write: => A): A =
+    try write
+    catch
+      case e: SQLException if BaseDao.violates(e, RepositoryDao.NAME_KEY_INDEX) =>
+        throw DuplicateException(Some(C.Msg.Err.LIBRARY_NAME_TAKEN.format(name)))
 
   def getAccessibleTo(account: User): List[Repository] =
     txManager
@@ -238,12 +300,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     }
 
   override def getById(id: String): Repository =
-    if app.repositoriesById.contains(id) then return app.repositoriesById(id)
-
-    val repo: Repository = super.getById(id)
-
-    app.repositoriesById += (id -> repo)
-    repo
+    app.repositoriesById.getOrLoad(id)(super.getById(id))
 
   private[service] def forEachRepositoryOrLog(what: String)(operation: Repository => Unit): Unit =
     try

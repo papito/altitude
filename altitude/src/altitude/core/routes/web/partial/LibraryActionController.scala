@@ -78,6 +78,57 @@ class LibraryActionController extends BaseController:
       }
     }
 
+  @requireLogin()
+  @requireAdmin()
+  @cask.get(Urls.Library.renameDialog.path)
+  def showRenameDialog(repoId: String)(using request: Request): Response[String] =
+    htmlResponse(htmx.html.rename_library_dialog(RequestContext.getRepository.name))
+
+  @requireLogin()
+  @requireAdmin()
+  @cask.post(Urls.Library.rename.path)
+  def htmxRenameLibrary(repoId: String)(using request: Request): Response[String] =
+    answering {
+      val name = fieldText(unscrubbedJson.get, Api.Field.Library.NAME)
+
+      submitting(
+        errors => htmx.html.rename_library_dialog(name, errors),
+        fieldOf = Map(FieldConst.Repository.NAME -> Api.Field.Library.NAME),
+        taken = Some(Api.Field.Library.NAME -> C.Msg.Err.LIBRARY_NAME_TAKEN.format(name))
+      ) {
+        App.altitude.service.repository.rename(name, RequestContext.getAccount.persistedId, BaseController.clientIpOf(request))
+        librariesPage
+      }
+    }
+
+  @requireLogin()
+  @requireAdmin()
+  @cask.get(Urls.Library.deleteDialog.path)
+  def showDeleteDialog(repoId: String)(using request: Request): Response[String] =
+    htmlResponse(htmx.html.delete_library_dialog(RequestContext.getRepository, App.altitude.service.stats.getStats))
+
+  @requireLogin()
+  @requireAdmin()
+  @cask.post(Urls.Library.delete.path)
+  def htmxDeleteLibrary(repoId: String)(using request: Request): Response[String] =
+    answering {
+      val typed = fieldText(unscrubbedJson.get, Api.Field.Library.NAME)
+      val service = App.altitude.service
+
+      submitting(
+        errors => htmx.html.delete_library_dialog(RequestContext.getRepository, service.stats.getStats, errors, typed),
+        fieldOf = Map(FieldConst.Repository.NAME -> Api.Field.Library.NAME)
+      ) {
+        service.repository.delete(typed, RequestContext.getAccount.persistedId, BaseController.clientIpOf(request))
+        librariesPage
+      }
+    }
+
+  // Not the Library of the request, which is the one that the dialog changes
+  private def librariesPage: Response[String] =
+    val shown = App.altitude.service.repository.landingRepositoryOf(RequestContext.getAccount).get
+    cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.libraries(shown.persistedId)))
+
   private def chosenFeatures(json: ujson.Obj): Map[Feature, Boolean] =
     if fieldText(json, Api.Field.FLAGS_SHOWN).isEmpty then Map.empty
     else Feature.values.map(feature => feature -> (fieldText(json, feature.setting) == true.toString)).toMap

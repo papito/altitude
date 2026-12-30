@@ -407,12 +407,12 @@ import altitude.core.util.Util
               val resumed = ujson.read(page.next())
               stepsIn(resumed) shouldBe List(
                 (None, "snapshot", "finished"),
-                (Some(6), "add-log", "finished"),
-                (Some(6), "log-items", "running"),
-                (Some(7), "write-files", "waiting"),
-                (Some(7), "finish-log", "waiting")
+                (Some(7), "add-log", "finished"),
+                (Some(7), "log-items", "running"),
+                (Some(8), "write-files", "waiting"),
+                (Some(8), "finish-log", "waiting")
               )
-              resumed("snapshot").str should startWith("altitude-v5-")
+              resumed("snapshot").str should startWith("altitude-v6-")
               resumed("steps")(0)("started_at") shouldBe ujson.Null
               val step = resumed("steps")(2)
               List("done", "total", "resumed_from").map(step(_).num) shouldBe List(2, 5, 2)

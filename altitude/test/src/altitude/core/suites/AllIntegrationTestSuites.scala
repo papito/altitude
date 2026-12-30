@@ -27,6 +27,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new SearchMapTests(testApp),
     new DescribeSearchTests(testApp),
     new RepositoryServiceTests(testApp),
+    new LibraryManagementTests(testApp),
     new AssetImportServiceTests(testApp),
     new SequenceServiceTests(testApp),
     new StackServiceTests(testApp),

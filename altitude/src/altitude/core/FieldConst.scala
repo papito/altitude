@@ -62,6 +62,7 @@ object FieldConst:
     val FILE_STORE_TYPE = "file_store_type"
     val FILES_STORE_CONFIG = "file_store_config"
     val OBJECT_STORE = "store"
+    val IS_DELETED = "is_deleted"
 
   object User:
     val EMAIL = "email"

@@ -2,15 +2,20 @@ package altitude.core.controller
 
 import altitude.test.InterceptedHttp
 import altitude.test.Markup.chosenIn
+import altitude.test.Markup.divIn
 import altitude.test.Markup.errorsIn
 import altitude.test.Markup.offeredIn
+import altitude.test.Markup.plain
+import altitude.test.Markup.strongIn
+import altitude.test.Markup.textFieldIn
+import altitude.test.Markup.valuesOf
 import altitude.test.StandInObjectStore
 import altitude.test.TestContext
 import altitude.test.TestObjectStore
 import java.net.HttpCookie
 import org.scalatest.Assertions.fail
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, empty, have, include, not, should, shouldBe }
 import software.amazon.awssdk.http.HttpExecuteResponse
 import software.amazon.awssdk.http.SdkHttpMethod
 import software.amazon.awssdk.http.SdkHttpRequest
@@ -348,6 +353,132 @@ import altitude.core.util.Util
         assertRefused(create(host, repoId, "Client   Smith"), "A library named “Client Smith” already exists", "Client   Smith")
         assertRefused(create(host, repoId, "STUDIO JONES"), "A library named “STUDIO JONES” already exists", "STUDIO JONES")
         allLibraryNames shouldBe before
+    }
+  }
+
+  test("An Admin renames the Library that the request names, and stays in the one the page was in") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library, beside the Library "Client Smith". The Admin submits a taken name for the second, then a
+     * free one, which goes back to the page.
+     *
+     * Assertions:
+     *
+     * The dialog holds the second Library's name. The taken name answers the form with its error and the typed name. The free one
+     * renames the second Library alone, answers a redirect to the Libraries page in the first, and shows there and in the menu.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val first = testContext.repository
+    val other = addLibrary("Client Smith", testContext.user)
+
+    withServer(App) {
+      host =>
+        val url = s"$host/htmx/library/r/${other.persistedId}"
+        def rename(name: String): requests.Response =
+          requests.post(
+            s"$url/rename",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj(Api.Field.Library.NAME -> name)),
+            cookies = testContext.cookies,
+            check = false
+          )
+
+        valuesOf(textFieldIn(requests.get(s"$url/dialogs/rename", cookies = testContext.cookies).text()), "value") shouldBe List(
+          "Client Smith")
+
+        val refused = rename(first.name)
+        refused.headers("hx-retarget") shouldBe Seq("this")
+        errorsIn(refused.text()) should have size 1
+        valuesOf(textFieldIn(refused.text()), "value") shouldBe List(first.name)
+
+        val page = rename("Client Jones").headers("hx-redirect").head
+        page shouldBe s"/settings/libraries/r/$repoId"
+        allLibraryNames shouldBe List(first.name, "Client Jones").sorted
+        val shown = requests.get(s"$host$page", cookies = testContext.cookies).text()
+        (shown should not).include("Client Smith")
+        "Client Jones".r.findAllIn(divIn(shown, """<div id="libraryMenuHost"""")) should not be empty
+    }
+  }
+
+  test("An Admin deletes a Library by typing its name, but not one whose Object store is out") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with an asset, beside the Library "Client Smith", whose Object store is out. The Admin
+     * submits the delete of the first with the second's name, that of the second with its name, and that of the first with its
+     * own.
+     *
+     * Assertions:
+     *
+     * The dialog names the Library, and no name is filled in. The wrong name answers the form with its error and what was typed,
+     * and the Object store that is out a 503: both Libraries stay. The delete answers a redirect to the Libraries page in the
+     * second, which lists it alone, and the first is a 404 from then on.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val first = testContext.repository
+    testContext.insertAsset()
+    val last = addLibrary("Client Smith", testContext.user)
+
+    withServer(App) {
+      host =>
+        def delete(library: Repository, typed: String): requests.Response =
+          requests.post(
+            s"$host/htmx/library/r/${library.persistedId}/delete",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj(Api.Field.Library.NAME -> typed)),
+            cookies = testContext.cookies,
+            check = false
+          )
+
+        val dialog = requests.get(s"$host/htmx/library/r/$repoId/dialogs/delete", cookies = testContext.cookies).text()
+        strongIn(dialog).map(plain) shouldBe List(first.name, "1 asset")
+        valuesOf(textFieldIn(dialog), "value") shouldBe List("")
+
+        val refused = delete(first, last.name)
+        refused.headers("hx-retarget") shouldBe Seq("this")
+        errorsIn(refused.text()) should have size 1
+        valuesOf(textFieldIn(refused.text()), "value") shouldBe List(last.name)
+        cutOff(last)
+        delete(last, last.name).statusCode shouldBe 503
+        allLibraryNames shouldBe List(first.name, last.name).sorted
+
+        val page = delete(first, first.name).headers("hx-redirect").head
+        page shouldBe s"/settings/libraries/r/${last.persistedId}"
+        allLibraryNames shouldBe List(last.name)
+        (requests.get(s"$host$page", cookies = testContext.cookies).text() should not).include(repoId)
+        requests.get(s"$host/r/$repoId", cookies = testContext.cookies, check = false).statusCode shouldBe 404
+    }
+  }
+
+  test("The last Library cannot be deleted") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to the only Library, who types its name.
+     *
+     * Assertions:
+     *
+     * The delete answers 409 and the Library stays.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val name = testContext.repository.name
+
+    withServer(App) {
+      host =>
+        requests
+          .post(
+            s"$host/htmx/library/r/$repoId/delete",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(ujson.Obj(Api.Field.Library.NAME -> name)),
+            cookies = testContext.cookies,
+            check = false
+          )
+          .statusCode shouldBe 409
+        allLibraryNames shouldBe List(name)
     }
   }
 

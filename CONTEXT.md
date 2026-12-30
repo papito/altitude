@@ -7,7 +7,9 @@ Altitude organizes and searches a library of media assets.
 **Library**:
 A collection of assets kept apart from every other: its own folders, albums,
 People, Locations, Triage and Trash. Nothing crosses between Libraries, and the
-user works in one at a time. It belongs to the server, not to an account.
+user works in one at a time. It belongs to the server, not to an account. An Admin
+can rename or delete it. A deleted Library is gone from the app at once, and the
+server removes its files and records in the background.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
 **Look**:
