@@ -47,6 +47,7 @@ import org.apache.pekko.stream.scaladsl.Source
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Scalar
+import org.opencv.imgproc.Imgproc
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.*
 import org.scalatest.concurrent.Eventually
@@ -1035,6 +1036,26 @@ import altitude.core.util.RawFile
 
     dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.failure shouldBe a[
       ImageException]
+  }
+
+  test("A grayscale photo is imported with its Face") {
+
+    /**
+     * Setup:
+     *
+     * A photo of one person, saved as a single-channel PNG and uploaded.
+     *
+     * Assertions:
+     *
+     * It is imported and has one Face.
+     */
+    val image = ImageUtil.matFromBytes(IntegrationTestUtil.getImportAsset("people/keanu1.jpg").bytes)
+    Imgproc.cvtColor(image, image, Imgproc.COLOR_BGR2GRAY)
+    val upload = testApp.service.intake.fileToAsset("gray.png", testApp.service.staging.stage(ImageUtil.encodePng(image)))
+    image.release()
+
+    val asset = imported(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user)))))
+    testApp.service.person.getAllAssetFaces(asset.persistedId) should have size 1
   }
 
   /** The PNG with the payload of its first IDAT chunk overwritten by bytes zlib refuses, and that chunk's CRC recomputed */

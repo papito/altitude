@@ -371,3 +371,27 @@ Source: When working on "Repository management" (PR #181)
 The Download button of PR #182 asks `ExportController.check` first, which answers for the whole Stack. If the file of the primary is gone but another member's can be read, the check passes, and the download then fails with a 404 that only the browser shows. This needs a Stack of External assets whose primary's file is away. Found by reading the code, not seen happening.
 
 Source: When working on "Add download icon and single file download to detail"
+
+## WebM and most MKV videos can't be imported
+
+`MEDIUM` · fix `LOW` · import · 2026-12-30 10:03 EST
+
+Tika reports WebM files and ordinary MKV files as `application/x-matroska`. The import takes only `image/*` and `video/*` types (`IntakeService.SUPPORTED_MEDIA_TYPES`), so it refuses them as unsupported. Seen by importing sample files. Only MKV files with an old mkvmerge-style header get through. A fix has to tell WebM from MKV, and `AssetType.fileExtension` already gives `webm` and `mkv` for their `video/` types.
+
+Source: When reviewing "Store originals with a file extension" (PR #186)
+
+## A Backup made before originals had file extensions restores without a warning, but its originals can't be opened
+
+`MINOR` · fix `LOW` · backup · 2026-12-30 10:03 EST
+
+PR #186 stores originals as `<asset-id>.<extension>`, and `Backup.FORMAT_VERSION` is still 1. So `ServerRestore` accepts an earlier Backup and restores its originals under their old names, which Altitude doesn't look for. No Preview is queued to be made again either. Refusing such a Backup would be clearer. Found by reading the code, not seen happening.
+
+Source: When reviewing "Store originals with a file extension" (PR #186)
+
+## The list of files that a Server restore left out can name a misnamed file as an original
+
+`MINOR` · fix `LOW` · backup · 2026-12-30 10:03 EST
+
+`ServerRestore.listLeftOut` takes any file under `files/` whose name starts with an asset's ID as its original. `BackupWriter.takeOut` asks for the exact name. If a misnamed file such as `<asset-id>.bak` is damaged in the Backup, the list tells the Admin to copy it back to a path that Altitude never reads, though the real original may have been restored. Found by reading the code, not seen happening.
+
+Source: When reviewing "Store originals with a file extension" (PR #186)

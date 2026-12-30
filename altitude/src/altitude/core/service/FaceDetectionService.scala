@@ -232,7 +232,9 @@ class FaceDetectionService(app: Altitude):
 
   def extractFaces(data: Array[Byte], fileName: Option[String] = None): List[(Face, Array[Byte])] =
     val imageMat: Mat = matFromBytes(data)
-    try extractFaces(imageMat, fileName, measuresEyes = true)
+    try
+      if imageMat.channels() == 1 then Imgproc.cvtColor(imageMat, imageMat, Imgproc.COLOR_GRAY2BGR)
+      extractFaces(imageMat, fileName, measuresEyes = true)
     finally imageMat.release()
 
   def extractFaces(imageMat: Mat, fileName: Option[String], measuresEyes: Boolean): List[(Face, Array[Byte])] =
@@ -306,7 +308,6 @@ class FaceDetectionService(app: Altitude):
     val outputs = new java.util.ArrayList[Mat]()
     var blob: Mat = null
     try
-      if crop.image.channels() == 1 then Imgproc.cvtColor(crop.image, crop.image, Imgproc.COLOR_GRAY2BGR)
       val side = EyeOpenness.INPUT_SIZE
       blob = blobFromImage(crop.image, 1.0 / 255, new Size(side, side), Scalar.all(0), true, false)
       val net = faceMeshLocal.get()
