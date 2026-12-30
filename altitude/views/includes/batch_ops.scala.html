@@ -12,6 +12,7 @@
 @places = @{ organizes && List(Feature.Folders, Feature.Locations, Feature.Albums).exists(has) }
 @editsFields = @{ RequestContext.holds(Permission.EditMetadata) && App.altitude.service.customField.getAll.nonEmpty }
 @stacks = @{ organizes || curates }
+@curatesFromMenu = @{ curates && view != Const.Search.View.TRIAGE }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
     @if(copy == "footer") {
     <span class="selected-count" :title="$store.selectedAssets.label"><span class="label" x-text="$store.selectedAssets.label"></span><span class="short" aria-hidden="true" x-text="$store.selectedAssets.shortLabel"></span></span>
@@ -37,6 +38,9 @@
                 <button type="button" :disabled="!$store.selectedAssets.canStack" @@click="handleActionClick($event); $dispatch(window.Const.events.batchStackRequested)"><i class="fas fa-fw fa-layer-group" aria-hidden="true"></i>Stack together</button>
                 <button type="button" x-show="$store.selectedAssets.canUnstack" @@click="handleActionClick($event); $dispatch(window.Const.events.batchUnstackRequested)"><i class="fas fa-fw fa-object-ungroup" aria-hidden="true"></i>Unstack</button>
                 }
+                @if(curatesFromMenu) {
+                <button type="button" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="handleActionClick($event); $dispatch(window.Const.events.batchCurateRequested)"><i class="fas fa-fw fa-check-double" aria-hidden="true"></i>Curate Selected</button>
+                }
             }
             }
             @includes.html.menu_ctrl(s"toolsMenuBtn-$copy", s"toolsMenu-$copy", title = "Tools", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-tools" aria-hidden="true"></i><span class="label">Tools</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
@@ -58,7 +62,7 @@
                 <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromLocation)" title="Remove from location"><i class="fas fa-minus-circle" aria-hidden="true"></i><span class="label">Remove from location</span></button>
             </template>
             }
-            @if(curates) {
+            @if(curates && !curatesFromMenu) {
             <button type="button" class="action-button forward" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)" title="Curate Selected"><i class="fas fa-check-double" aria-hidden="true"></i><span class="label">Curate Selected</span></button>
             }
         </div>
