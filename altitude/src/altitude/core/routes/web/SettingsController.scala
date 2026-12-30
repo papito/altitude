@@ -5,6 +5,7 @@ import play.twirl.api.Html
 
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
@@ -36,6 +37,18 @@ class SettingsController extends BaseController:
   @cask.get(Urls.Page.libraryOverrides.path)
   def libraryOverrides(repoId: String): Response[String] =
     settingsPage("Library Overrides", Const.NavEntry.LIBRARY_OVERRIDES, SettingsFormController.overridesForm())
+
+  @requireLogin()
+  @requireAdmin()
+  @rememberRepository()
+  @cask.get(Urls.Page.libraries.path)
+  def libraries(repoId: String): Response[String] =
+    val service = App.altitude.service
+    val tallies = service.stats.tallyByLibrary
+    val rows = service.repository.getAccessibleTo(RequestContext.getAccount).flatMap {
+      library => tallies.get(library.persistedId).map(library -> _)
+    }
+    htmlResponse(html.libraries(service.stats.getStats, rows))
 
   @requireLogin()
   @requireAdmin()

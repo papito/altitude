@@ -1,0 +1,37 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+
+@(name: String, fieldErrors: Map[String, String] = Map.empty)
+
+<form action="#"
+      id="renameLibrary"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@Const.UI.RENAME_LIBRARY_DIALOG_TITLE"
+      data-app-dialog-autofocus-selector="#field-libraryName"
+      data-app-dialog-select-on-focus="true"
+      data-app-closed-message="Library renamed"
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@Urls.Library.rename()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        <label for="field-libraryName">Library name</label>
+        <input type="text"
+               id="field-libraryName"
+            @if(fieldErrors.nonEmpty) {
+               class="error"
+            }
+               name="@Api.Field.Library.NAME"
+               autocomplete="off"
+               value="@name">
+        @for(message <- fieldErrors.values) {
+        <div class="error">@message</div>
+        }
+    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Rename</button>}
+</form>

@@ -47,6 +47,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.model.UploadPartRequest
 
+import scala.annotation.tailrec
 import scala.jdk.CollectionConverters._
 import scala.util.Try
 import scala.util.Using
@@ -69,7 +70,7 @@ object ObjectStoreService:
   // S3 takes no more for one upload
   private val MAX_PARTS = 10000
 
-  val FACE_IMAGE_WRITERS = 8
+  val REQUESTS_AT_ONCE = 8
 
   private val FILE_NAME = "file-name"
 
@@ -292,28 +293,30 @@ class ObjectStoreService(
 
   override protected def storeImage(name: String, data: Array[Byte]): Unit = put(name, RequestBody.fromBytes(data))
 
-  override protected def storeFaceImages(images: List[(String, Array[Byte])]): Unit =
+  override protected def storeFaceImages(images: List[(String, Array[Byte])]): Unit = eachAtOnce(images)(storeImage(_, _))
+
+  private def eachAtOnce[A](items: List[A])(work: A => Unit): Unit =
     val library = RequestContext.repository.value
-    Using.resource(Executors.newFixedThreadPool(FACE_IMAGE_WRITERS, DaemonThreads.named("face-images"))) {
-      writers =>
+    Using.resource(Executors.newFixedThreadPool(REQUESTS_AT_ONCE, DaemonThreads.named("object-store"))) {
+      workers =>
         val hasFailed = AtomicBoolean()
-        def write(name: String, data: Array[Byte]): Unit =
+        def run(item: A): Unit =
           if !hasFailed.get then
-            try RequestContext.repository.withValue(library)(storeImage(name, data))
+            try RequestContext.repository.withValue(library)(work(item))
             catch
               case failure: Throwable =>
                 hasFailed.set(true)
                 throw failure
-        val writes = images.map((name, data) => writers.submit[Unit](() => write(name, data)))
-        try writes.foreach(_.get())
+        val runs = items.map(item => workers.submit[Unit](() => run(item)))
+        try runs.foreach(_.get())
         catch
           case failure: ExecutionException =>
-            writers.shutdownNow()
+            workers.shutdownNow()
             throw failure.getCause
           case interrupt: InterruptedException =>
-            writers.shutdownNow()
+            workers.shutdownNow()
             Thread.currentThread.interrupt()
-            throw failed("store", images.head._1, interrupt)
+            throw ObjectStoreException(Reason.Other, s"Interrupted while using $described")
     }
 
   private def put(name: String, body: RequestBody, describe: PutObjectRequest.Builder => Unit = _ => ()): Unit =
@@ -421,6 +424,21 @@ class ObjectStoreService(
       }
       val marker = markerOf(libraryId)
       deletingOnFailure(marker)(mark(marker, libraryId))
+    }
+
+  def deleteAll(libraryId: String): Unit =
+    val (prefix, marker) = (s"$libraryId/", markerOf(libraryId))
+
+    @tailrec def deleteFrom(page: Option[String]): Unit =
+      val listed = call("list", prefix) {
+        _.listObjectsV2(_.bucket(store.bucket).prefix(prefix).continuationToken(page.orNull): Unit)
+      }
+      eachAtOnce(listed.contents.asScala.map(_.key).toList.filterNot(_ == marker))(delete)
+      if listed.isTruncated then deleteFrom(Some(listed.nextContinuationToken))
+
+    outsideTransaction {
+      requireMarker(libraryId)
+      deleteFrom(page = None)
     }
 
   def discard(libraryId: String): Unit = outsideTransaction(deleteOrWarn(markerOf(libraryId)))

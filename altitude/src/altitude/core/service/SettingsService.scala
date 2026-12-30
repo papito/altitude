@@ -178,6 +178,9 @@ class SettingsService(app: Altitude):
         }
       }
 
+  def forgetOverrides(repositoryId: String): Unit =
+    synchronized(state.set(Some(loaded.copy(overrides = loaded.overrides - repositoryId))))
+
   def pendingRestart: List[PendingRestart] =
     Settings.all
       .filter(_.kind == SettingKind.Restart)

@@ -386,6 +386,7 @@ import altitude.core.util.Sha256
     none(GET, "/settings/defaults/r/:repoId").forAdmins,
     none(GET, "/settings/features/r/:repoId").forAdmins,
     none(GET, "/settings/library/r/:repoId").forAdmins,
+    none(GET, "/settings/libraries/r/:repoId").forAdmins,
     none(GET, "/settings/backup/r/:repoId").forAdmins,
     none(GET, "/settings/statistics/r/:repoId").forMembers,
     none(GET, "/settings/preferences/r/:repoId"),
@@ -1150,6 +1151,10 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/statistics/r/:repoId/breakdown").forMembers,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
+    none(GET, "/htmx/library/r/:repoId/dialogs/rename").forAdmins,
+    none(POST, "/htmx/library/r/:repoId/rename").forAdmins,
+    none(GET, "/htmx/library/r/:repoId/dialogs/delete").forAdmins,
+    none(POST, "/htmx/library/r/:repoId/delete").forAdmins,
     none(GET, "/htmx/library/r/:repoId/unreachable-reason").forAdmins,
     none(GET, "/htmx/library/r/:repoId/dialogs/take-over-files").forAdmins,
     none(POST, "/htmx/library/r/:repoId/take-over-files").forAdmins,
@@ -1193,19 +1198,6 @@ import altitude.core.util.Sha256
             why =
               "the Sequence a set was read as only narrows what it recycles, and another repository's holds none of its frames"
           )
-        )
-    }.needs(Permission.CurateOwn, Permission.CurateAll),
-    probed(POST, "/api/curation/r/:repoId/stack") {
-      fx =>
-        List(
-          Probe(
-            404,
-            body = json(
-              Api.Field.Stack.PRIMARY_ID -> fx.myAsset,
-              Api.Field.ASSET_IDS -> ids(fx.myAsset, fx.frames.head),
-              Api.Field.Curation.SEQUENCE_ID -> fx.sequence)
-          ),
-          Probe(404, body = json(Api.Field.Stack.PRIMARY_ID -> fx.frames.head, Api.Field.ASSET_IDS -> ids(fx.frames*)))
         )
     }.needs(Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/api/curation/r/:repoId/recycle") {

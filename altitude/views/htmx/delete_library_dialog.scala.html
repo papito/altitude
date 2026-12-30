@@ -1,0 +1,46 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.Repository
+@import altitude.core.models.Stats
+@import altitude.core.util.Util
+
+@(library: Repository, stats: Stats, fieldErrors: Map[String, String] = Map.empty, typed: String = "")
+
+<form action="#"
+      id="deleteLibrary"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@Const.UI.DELETE_LIBRARY_DIALOG_TITLE"
+      data-app-dialog-autofocus-selector="#field-libraryName"
+      data-app-closed-message="Library deleted"
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@Urls.Library.delete()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        <p>
+            Permanently delete <strong><bdi>@library.name</bdi></strong>, including its
+            <strong>@Util.counted(stats.getTotalAssetCount, "asset")</strong>
+            (@Util.humanReadableByteCount(stats.getTotalBytes)), albums and settings?
+        </p>
+        <p class="notice warning">You can’t undo this. All photos and videos that Altitude stores for this Library will be deleted.</p>
+        <p>Files in this Library’s External folders and Watch folders will not be deleted. Existing Backups will also be kept.</p>
+        <label for="field-libraryName">Type the Library’s name to confirm</label>
+        <input type="text"
+               id="field-libraryName"
+            @if(fieldErrors.nonEmpty) {
+               class="error"
+            }
+               name="@Api.Field.Library.NAME"
+               autocomplete="off"
+               value="@typed">
+        @for(message <- fieldErrors.values) {
+        <div class="error">@message</div>
+        }
+    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button error">Delete</button>}
+</form>

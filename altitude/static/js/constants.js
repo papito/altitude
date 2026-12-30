@@ -176,6 +176,7 @@ export const Const = {
         stackMembersToggle: "data-app-stack-members-toggle",
         stackAction: "data-app-stack-action",
         detailPanelToggle: "data-app-detail-panel-toggle",
+        detailDownload: "data-app-detail-download",
         faceHighlightsToggle: "data-app-face-highlights-toggle",
         fullscreenToggle: "data-app-fullscreen-toggle",
         fullscreenKey: "data-app-fullscreen-key",

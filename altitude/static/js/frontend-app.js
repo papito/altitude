@@ -15,6 +15,7 @@ import { reloadTriageSummary } from "./listeners/triage.js"
 import { registerAppEventListeners } from "./listeners/index.js"
 import { removeAssetsFromGrid } from "./search-results/cell-removal.js"
 import { createDetailAlbums } from "./search-results/detail-albums.js"
+import { createDetailDownload } from "./search-results/detail-download.js"
 import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
 import { createDetailLocation } from "./search-results/detail-location.js"
 import { createDetailPanel } from "./search-results/detail-panel.js"
@@ -106,6 +107,10 @@ export class FrontendApp {
             editPanel: this.editPanel,
             detailLeave: this.detailLeave,
         })
+        this.detailDownload = createDetailDownload({
+            context,
+            detailStack: this.detailStack,
+        })
         this.detailFullscreen = createDetailFullscreen()
     }
 
@@ -122,6 +127,7 @@ export class FrontendApp {
         this.detailStack.start()
         this.detailLocation.start()
         this.detailAlbums.start()
+        this.detailDownload.start()
         this.detailFullscreen.start()
         this.editStage.start()
         this.editPanel.start()

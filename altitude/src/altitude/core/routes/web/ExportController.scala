@@ -94,7 +94,7 @@ class ExportController extends BaseController:
 
       val asset = App.altitude.service.exports
         .contents(Set(BaseController.uuid(assetId)))
-        .headOption
+        .find(_.assetId == assetId)
         .getOrElse(throw notFound("the account sees none in the Library"))
       refuseUnreachable()
       def nameOf(newExtension: Option[String]): String = ExportNames(List(asset), ExportLayout.Files).pathOf(asset, newExtension)

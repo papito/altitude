@@ -35,6 +35,10 @@ Generic DAO statements are scoped for you. In handwritten SQL, put `repository_i
 statement and in the `SELECT` that picks the rows of a write. Only account writes and `ScannedDirectoryDao.everywhere`
 may span Libraries.
 
+In handwritten SQL that lists or joins `repository`, leave out rows with `is_deleted`: a deleted Library's rows stay until
+`LibraryRemovalService` has removed its files. Only `ScannedDirectoryDao.everywhere` marks them instead, for the Watch folders
+(**Beside an External folder**, `docs/watch-folders.md`).
+
 ### Transaction boundaries
 
 An atomic operation is one service method under one wrapper. In a loop of wrapped calls each commits on its own, and no

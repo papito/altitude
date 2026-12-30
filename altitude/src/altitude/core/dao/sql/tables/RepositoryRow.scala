@@ -11,6 +11,7 @@ case class RepositoryRow[T[_]](
     rootFolderId: T[String],
     fileStoreType: T[String],
     fileStoreConfig: T[String],
+    isDeleted: T[Boolean],
     createdAt: T[Option[OffsetDateTime]])
 
 object RepositoryRow extends Table[RepositoryRow]:

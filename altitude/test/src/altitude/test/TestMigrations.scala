@@ -26,7 +26,7 @@ object TestMigrations {
   private val BATCH_SIZE = 2
 
   /**
-   * Version 6 has a script, then a data step. Version 7 has a data step that writes a file for each item, then a script.
+   * Version 7 has a script, then a data step. Version 8 has a data step that writes a file for each item, then a script.
    *
    * @param items
    *   how many items each data step has. It does two in a batch, and its position is the number of the last one done.
@@ -35,14 +35,14 @@ object TestMigrations {
    *   step down or holds it there, or throw, as if the step failed or the server stopped at that batch.
    */
   def versions(items: Int = 5, beforeSave: (String, Batch) => Batch = (_, batch) => batch): List[MigrationVersion] = {
-    require(Altitude.SCHEMA_VERSION == 5, "The test's versions are the two after the app's: renumber them and their scripts")
+    require(Altitude.SCHEMA_VERSION == 6, "The test's versions are the two after the app's: renumber them and their scripts")
 
     def dataStep(key: String, message: StepMessage)(work: (StepContext, Int) => Unit): DataStep =
       DataStep(key, message, new ItemWork(key, items, beforeSave, work))
 
     List(
       MigrationVersion(
-        6,
+        7,
         List(
           ScriptStep("add-log", StepMessage("Add a change log")),
           dataStep("log-items", StepMessage("Add every photo to the change log", Some("This step reads every photo.")))(
@@ -50,7 +50,7 @@ object TestMigrations {
         )
       ),
       MigrationVersion(
-        7,
+        8,
         List(
           dataStep("write-files", StepMessage("Write a details file for every photo")) {
             (context, item) =>

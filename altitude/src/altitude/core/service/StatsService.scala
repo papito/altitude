@@ -10,6 +10,7 @@ import altitude.core.models.Asset
 import altitude.core.models.Stat
 import altitude.core.models.Stats
 import altitude.core.models.StatsBreakdown
+import altitude.core.models.Tally
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Query
 
@@ -22,16 +23,16 @@ class StatsService(val app: Altitude):
     txManager.asReadOnly[Stats] {
       val stats: List[Stat] = dao.query(new Query()).records
 
-      val totalAssetsDims = Stats.SORTED_ASSETS :: Stats.RECYCLED_ASSETS :: Stats.TRIAGE_ASSETS :: Nil
-      val totalAssets = stats.filter(stat => totalAssetsDims.contains(stat.dimension)).map(_.dimVal).sum
+      val totalAssets = stats.filter(stat => Stats.ASSETS.contains(stat.dimension)).map(_.dimVal).sum
 
-      val totalBytesDims = Stats.SORTED_BYTES :: Stats.RECYCLED_BYTES :: Stats.TRIAGE_BYTES :: Nil
-      val totalBytes = stats.filter(stat => totalBytesDims.contains(stat.dimension)).map(_.dimVal).sum
+      val totalBytes = stats.filter(stat => Stats.BYTES.contains(stat.dimension)).map(_.dimVal).sum
 
       val wTotals = Stat(Stats.TOTAL_ASSETS, totalAssets) :: Stat(Stats.TOTAL_BYTES, totalBytes) :: stats
 
       Stats(wTotals)
     }
+
+  def tallyByLibrary: Map[String, Tally] = txManager.asReadOnly(dao.tallyByLibrary())
 
   def getBreakdown: StatsBreakdown = txManager.asReadOnly(dao.breakdown())
 

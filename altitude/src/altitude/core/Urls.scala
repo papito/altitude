@@ -44,6 +44,7 @@ object Urls:
     val defaults: InLibrary = InLibrary("/settings/defaults/r/:repoId")
     val libraryFeatures: InLibrary = InLibrary("/settings/features/r/:repoId")
     val libraryOverrides: InLibrary = InLibrary("/settings/library/r/:repoId")
+    val libraries: InLibrary = InLibrary("/settings/libraries/r/:repoId")
     val backup: InLibrary = InLibrary("/settings/backup/r/:repoId")
     val statistics: InLibrary = InLibrary("/settings/statistics/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
@@ -184,6 +185,10 @@ object Urls:
   object Library:
     val newDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/new")
     val create: InLibrary = InLibrary("/htmx/library/r/:repoId/new")
+    val renameDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/rename")
+    val rename: InLibrary = InLibrary("/htmx/library/r/:repoId/rename")
+    val deleteDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/delete")
+    val delete: InLibrary = InLibrary("/htmx/library/r/:repoId/delete")
     val unreachableReason: InLibrary = InLibrary("/htmx/library/r/:repoId/unreachable-reason")
     val takeOverFilesDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/take-over-files")
     val takeOverFiles: InLibrary = InLibrary("/htmx/library/r/:repoId/take-over-files")

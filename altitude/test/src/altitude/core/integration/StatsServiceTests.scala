@@ -20,6 +20,7 @@ import altitude.core.FieldConst
 import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.Stats
+import altitude.core.models.Tally
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
 import altitude.core.pipeline.sinks.AssetSeqOutputSink
@@ -110,6 +111,27 @@ import altitude.core.util.Query
     stats3.getStatValue(Stats.TOTAL_ASSETS) shouldBe 0
     stats3.getStatValue(Stats.TOTAL_BYTES) shouldBe
       stats3.getStatValue(Stats.TOTAL_ASSETS) * TestContext.ASSET_SIZE
+  }
+
+  test("The tally of each Library counts its sorted, triaged and recycled assets") {
+
+    /**
+     * Setup:
+     *
+     * A sorted, a triaged and a recycled asset of 100, 20 and 3 bytes in one Library, and an empty second one.
+     *
+     * Assertions:
+     *
+     * The first Library has three assets of 123 bytes, the second none.
+     */
+    importedAsset(100)
+    importedAsset(20, isTriaged = true)
+    testApp.service.library.recycleAssets(Set(importedAsset(3).persistedId))
+    val empty = testContext.persistRepository()
+
+    val tallies = testApp.service.stats.tallyByLibrary
+    tallies(testContext.repositories.head.persistedId) shouldBe Tally(3, 123)
+    tallies(empty.persistedId) shouldBe Tally(0, 0)
   }
 
   test("Recycling a folder updates the stats for its assets") {

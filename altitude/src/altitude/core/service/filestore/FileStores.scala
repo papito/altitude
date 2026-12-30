@@ -1,5 +1,6 @@
 package altitude.core.service.filestore
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -21,6 +22,7 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
+import altitude.core.StorageException
 import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.service.scan.ScanRounds
@@ -39,7 +41,7 @@ class FileStores(app: Altitude) extends AutoCloseable:
 
   private val connections =
     12 * Math.max(2, Runtime.getRuntime.availableProcessors) +
-      app.importParallelism * (1 + ObjectStoreService.FACE_IMAGE_WRITERS) + Reachability.CHECKS_AT_ONCE
+      (app.importParallelism + 1) * (1 + ObjectStoreService.REQUESTS_AT_ONCE) + Reachability.CHECKS_AT_ONCE
 
   private class OnObjectStore(store: ObjectStore):
     val reachability: Reachability = Reachability(store.name, id => files.requireMarker(id), tell, schedule, () => now())
@@ -54,7 +56,11 @@ class FileStores(app: Altitude) extends AutoCloseable:
   private given waits: ExecutionContext = ExecutionContext.fromExecutor(Executors.newVirtualThreadPerTaskExecutor())
   private val stopping = CountDownLatch(1)
 
+  private val refused = ConcurrentHashMap.newKeySet[String]()
+
   def of(library: Repository): FileStoreService =
+    if refused.contains(library.persistedId) then
+      throw StorageException(s"Library [${library.persistedId}] has been deleted, so its files are no longer available")
     if isOnDisk(library) then disk else onObjectStore(library).files
 
   def stateOf(library: Repository): StorageState =
@@ -103,6 +109,11 @@ class FileStores(app: Altitude) extends AutoCloseable:
 
   def discard(library: Repository): Unit =
     if isOnDisk(library) then disk.discard(library.persistedId) else onObjectStore(library).files.discard(library.persistedId)
+
+  def refuse(library: Repository): Unit = refused.add(library.persistedId): Unit
+
+  def deleteAll(library: Repository): Unit =
+    if isOnDisk(library) then disk.deleteAll(library.persistedId) else onObjectStore(library).files.deleteAll(library.persistedId)
 
   def takeOver(library: Repository): Unit =
     if !isOnDisk(library) then

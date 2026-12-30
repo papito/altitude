@@ -413,13 +413,13 @@ import altitude.core.util.ExportLayout
     /**
      * Setup:
      *
-     * An asset whose name has characters that Windows refuses, an edited GIF, and two assets whose original is gone, one of them
-     * edited.
+     * An asset whose name has characters that Windows refuses, an edited GIF, two assets whose original is gone, one of them
+     * edited, and a Stack whose primary sorts last by name.
      *
      * Assertions:
      *
      * The first downloads byte for byte, under a safe name, and offers no byte ranges, as none is honored. The edited GIF
-     * downloads as a PNG, with that extension. Neither may be cached.
+     * downloads as a PNG, with that extension. Each member of the Stack downloads under its own name. None may be cached.
      *
      * Edge cases:
      *
@@ -432,9 +432,14 @@ import altitude.core.util.ExportLayout
       testApp.service.editRender.render(asset.persistedId): Unit
 
     val original = "the original".getBytes
-    val named = testContext.insertAsset(testContext.makeAsset(filename = "a:b?.jpg"))
-    Files.createDirectories(originalOf(named).getParent)
-    Files.write(originalOf(named), original)
+    val List(named, primary, hidden) = List("a:b?.jpg", "z.jpg", "a.jpg").map {
+      name =>
+        val asset = testContext.insertAsset(testContext.makeAsset(filename = name))
+        Files.createDirectories(originalOf(asset).getParent)
+        Files.write(originalOf(asset), original)
+        asset
+    }: @unchecked
+    testApp.service.stack.stack(List(primary, hidden).map(_.persistedId))
 
     val gif = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.gif"))
     val List(gone, editedAndGone) = List.fill(2)(testContext.persistAsset()): @unchecked
@@ -446,6 +451,10 @@ import altitude.core.util.ExportLayout
         val download = fileOf(host, named.persistedId)
         saved(download, "a_b_.jpg") shouldBe original
         download.headers.get("accept-ranges") shouldBe None
+
+        for (member <- List(primary, hidden)) withClue(s"${member.fileName} of the Stack: ") {
+          saved(fileOf(host, member.persistedId), member.fileName)
+        }
 
         val edited = saved(fileOf(host, gif.persistedId), "2.png")
         URLConnection.guessContentTypeFromStream(ByteArrayInputStream(edited)) shouldBe "image/png"

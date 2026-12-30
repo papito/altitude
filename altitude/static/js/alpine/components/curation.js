@@ -8,7 +8,6 @@ import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import {
     keepMarkOf,
     resolveLabelOf,
-    stackLabelOf,
     stageOf,
     viewAfterUndo,
     viewWithout,
@@ -73,7 +72,6 @@ const CURATION_SHORTCUTS = [
     Shortcut.pin,
     Shortcut.resolve,
     Shortcut.keepAll,
-    Shortcut.stackSet,
     Shortcut.recycleBundle,
     Shortcut.histogram,
     Shortcut.loupeUp,
@@ -368,8 +366,6 @@ export function curation() {
     let isBusy = false
     let isClosed = false
     let isOutcomeUnknownSoFar = false
-    let hasStacked = false
-    let canStack = false
     let isWriteOutAtClose = false
     let busySpinnerTimer = null
     let retryRead = null
@@ -425,7 +421,7 @@ export function curation() {
                 detail: {
                     recycledIds: [...recycledIds],
                     clearedSequenceIds: [...clearedSequenceIds],
-                    searchesAgain: isOutcomeUnknownSoFar || hasStacked,
+                    searchesAgain: isOutcomeUnknownSoFar,
                 },
             }),
         )
@@ -599,10 +595,6 @@ export function curation() {
                 this.frames.length,
                 this.stageFrames,
             )
-        },
-
-        get stackLabel() {
-            return stackLabelOf(this.focusedId, this.stageFrames)
         },
 
         get keepMark() {
@@ -1008,7 +1000,6 @@ export function curation() {
             const isInSet = (frameId) =>
                 frames.some((frame) => frame.id === frameId)
 
-            canStack = "canStack" in setEl.dataset
             this.frames = frames
             this.bundleOf = Object.fromEntries(
                 frames.map((frame) => [frame.id, frame.bundleKind]),
@@ -1585,48 +1576,20 @@ export function curation() {
             const recycleIds = this.frames
                 .map((frame) => frame.id)
                 .filter((id) => !keepIds.includes(id))
-            return this.endSet({
-                path: "/resolve",
-                body: { keepIds, recycleIds },
-                report: (recycled) =>
-                    `Kept ${framesText(keepIds.length)}, trashed ${framesText(recycled.length)}`,
-            })
-        },
-
-        stackSet() {
-            const primaryId = this.focusedId
-            if (!primaryId || !canStack) {
-                return
-            }
-
-            const assetIds = this.frames.map((frame) => frame.id)
-            const name = this.fileNameOf(primaryId)
-            return this.endSet({
-                path: "/stack",
-                body: { primaryId, assetIds },
-                report: () =>
-                    `Stacked ${framesText(assetIds.length)} under ${name}`,
-                isStacked: true,
-            })
-        },
-
-        endSet({ path, body, report, isStacked = false }) {
             return this.exclusively(async () => {
-                const response = await this.postWrite(path, {
-                    ...body,
+                const response = await this.postWrite("/resolve", {
+                    keepIds,
+                    recycleIds,
                     sequenceId: this.shownSequenceId,
                 })
                 if (isClosed) {
                     return
                 }
                 const { sequenceOf, recycled, undo } = response.data
-                const changed = hasChanged(response.data, { isStacked })
-                hasStacked ||= isStacked
-
-                if (changed) {
+                if (hasChanged(response.data)) {
                     this.undoEntry = {
                         undo,
-                        report: report(recycled),
+                        report: `Kept ${framesText(keepIds.length)}, trashed ${framesText(recycled.length)}`,
                         sequenceOf,
                         sequenceId: this.shownSequenceId,
                     }
@@ -1818,7 +1781,6 @@ export function curation() {
                     this.recycleFrame(this.rightFrameId),
                 [Shortcut.resolve]: () => this.resolve(),
                 [Shortcut.keepAll]: () => this.keepAll(),
-                [Shortcut.stackSet]: () => this.stackSet(),
                 [Shortcut.recycleBundle]: () => this.recycleFocusedBundle(),
                 [Shortcut.histogram]: () => this.toggleHistogram(),
                 [Shortcut.sequenceRail]: () => this.toggleSequenceRail(),

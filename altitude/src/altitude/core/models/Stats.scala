@@ -10,6 +10,9 @@ object Stats:
   final val RECYCLED_ASSETS = "recycled_assets"
   final val RECYCLED_BYTES = "recycled_bytes"
 
+  val ASSETS: List[String] = List(SORTED_ASSETS, RECYCLED_ASSETS, TRIAGE_ASSETS)
+  val BYTES: List[String] = List(SORTED_BYTES, RECYCLED_BYTES, TRIAGE_BYTES)
+
 case class Stats(stats: List[Stat]):
   private val lookup: Map[String, Stat] = stats.foldLeft(Map[String, Stat]())((res, stat) => res + (stat.dimension -> stat))
 

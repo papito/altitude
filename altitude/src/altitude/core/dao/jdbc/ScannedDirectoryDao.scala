@@ -27,7 +27,7 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
   override def everywhere(): List[Placed] =
     val sql = s"""
       SELECT d.${FieldConst.ID}, d.${C.PATH}, $nameSql AS $NAME, d.${FieldConst.REPO_ID}, r.name AS $REPOSITORY_NAME,
-             $removedAtSql AS $REMOVED_AT, $isPurgedSql AS $IS_PURGED
+             r.${FieldConst.Repository.IS_DELETED}, $removedAtSql AS $REMOVED_AT, $isPurgedSql AS $IS_PURGED
         FROM $tableName d
         JOIN repository r ON r.${FieldConst.ID} = d.${FieldConst.REPO_ID}
        ORDER BY d.${C.PATH}, d.${FieldConst.ID}
@@ -42,6 +42,7 @@ trait ScannedDirectoryDao[Model <: BaseModel] extends BaseDao[Model] with altitu
           text(NAME),
           text(FieldConst.REPO_ID),
           text(REPOSITORY_NAME),
+          isLibraryDeleted = getBooleanField(rec(FieldConst.Repository.IS_DELETED)),
           removedAt = getDateTimeField(rec.get(REMOVED_AT)),
           isPurged = getBooleanField(rec(IS_PURGED))
         )

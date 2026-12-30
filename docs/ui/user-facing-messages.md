@@ -737,15 +737,15 @@ From Reset all on User Preferences. **Title:** Reset all shortcuts? **Buttons:**
 
 ### New library
 
-From "New library…", the last entry of the nav's Library menu. **Buttons:** Cancel · Create.
+From "New library…" in the nav's Library menu. **Buttons:** Cancel · Create.
 
 **Fields:**
 
 - Library name, with the same words as its placeholder
 - Storage, only on a server with an Object store: a drop-down that opens on "Choose…", then "This server" and each Object store by its name. Under it: "You can’t change this later."
-- Features: a checkbox for each of Triage, Folders, Albums, Locations and People, with what it is under it, from
-  [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later
-  under Settings → Library Features."
+- Features: a checkbox for each of Triage, Folders, Albums, Locations and People. Under Triage: "Holds new photos until you
+  sort them out. Keep the best and trash the rest." Under them all: "An Admin can change these later under Settings →
+  Library Features."
 
 **Errors:**
 
@@ -754,6 +754,28 @@ From "New library…", the last entry of the nav's Library menu. **Buttons:** Ca
 - Storage: **Storage errors**
 
 **Snackbar, where the dialog was closed before the Library was created:** "Library created", with Open.
+
+### Rename library
+
+An Admin, from a Library's Rename on System Libraries. **Buttons:** Cancel · Rename. Its one field and that field's errors
+are the Library name of **New library**.
+
+**Snackbar, where the dialog was closed before the Library was renamed:** "Library renamed", with Open.
+
+### Delete library
+
+An Admin, from a Library's Delete on System Libraries. **Buttons:** Cancel · Delete.
+
+> Permanently delete **{name}**, including its **{assets}** ({size}), albums and settings?
+>
+> You can’t undo this. All photos and videos that Altitude stores for this Library will be deleted.
+>
+> Files in this Library’s External folders and Watch folders will not be deleted. Existing Backups will also be kept.
+
+**Field:** Type the Library’s name to confirm. **Error:** Type the Library’s name exactly as shown
+
+**Snackbar:** "You can’t delete the only Library", also the tooltip of the only Library's Delete, which is disabled. Where the
+dialog was closed before the Library was deleted: "Library deleted", with Open.
 
 ### Add Watch folder
 
@@ -1611,6 +1633,8 @@ reads "Asset not found".
 **Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
 video"
 
+**Download**, a toolbar button that is not shown in the Trash, asks nothing and is refused as **Export** is.
+
 **The key legend**, each after its keys: "Previous/Next" · "Fullscreen" · "Detail panel" · "Face highlights" ·
 "Play/Pause", and on an edited asset "Original (hold)".
 
@@ -1767,7 +1791,6 @@ folders to compare."
   frame kept yet" where either has more than two keys
 - The button that ends the set: "Only keep {Left / Right} and trash others" · "Only keep this and trash others", with one
   frame on the stage · "Keep {n}, trash {m}", for several frames or one that is not on the stage
-- "Stack under {Right / this}"
 - The mark on a Pick: "Keep" · "Keep and {n} more"
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged
@@ -1795,14 +1818,14 @@ folders to compare."
 **Footer:** "1 frame marked for Trash belongs to an album or Location." · "{n} frames marked for Trash belong to an album or Location."
 
 **When Curation closes with no set left**, a success snackbar for the last outcome, with Undo: "Kept {1 frame / n frames},
-trashed {1 frame / n frames}" · "Stacked {n} frames under {file name}" · "Trashed {1 frame / n frames}". If the queue
-had no set to show, an information snackbar: "No sequences left"
+trashed {1 frame / n frames}" · "Trashed {1 frame / n frames}". If the queue had no set to show, an information snackbar:
+"No sequences left"
 
 **Where a set cannot be read:** "Couldn’t load frames.", with Try again.
 
 **Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue: {error}" Among the
 `{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "Undo is no longer available." · "A frame
-marked Keep is no longer available.", and those of a refused Stack (part 1)
+marked Keep is no longer available."
 
 ## 8. Import
 
@@ -2305,5 +2328,5 @@ sentence as the label; Change shortcut shows all of it.
   closes the Crop tool, one step per press."
 - Crop tool: "Switches crop orientation"
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps
-  selected frames and recycles the rest" · "Stacks all frames under the focused one" · "Recycles the focused Bundle and
-  preserves marked frames" · "Zooms the Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"
+  selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" · "Zooms the
+  Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"

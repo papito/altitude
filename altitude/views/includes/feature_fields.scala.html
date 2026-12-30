@@ -14,8 +14,10 @@
     @includes.html.shows_flags(Feature.values.toSeq.map(_.setting))
     @for(feature <- Feature.values) {
     <div>
-        <label><input type="checkbox" name="@feature.setting" value="true" aria-describedby="help-@feature.setting"@if(isOn(feature)) { checked}> @feature.label</label>
+        <label><input type="checkbox" name="@feature.setting" value="true"@if(feature == Feature.Triage) { aria-describedby="help-@feature.setting"}@if(isOn(feature)) { checked}> @feature.label</label>
+        @if(feature == Feature.Triage) {
         <div class="help" id="help-@feature.setting">@feature.about</div>
+        }
     </div>
     }
     <div class="help">An Admin can change these later under Settings → Library Features.</div>

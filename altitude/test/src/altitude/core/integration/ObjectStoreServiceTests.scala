@@ -425,7 +425,7 @@ import altitude.core.service.filestore.StorageGate
     }
     Using.resource(ObjectStoreService(testApp, objectStore, http, Open))(_.addFaces(faces))
     objects should have size 40
-    most.get should ((be > 1).and(be <= ObjectStoreService.FACE_IMAGE_WRITERS))
+    most.get should ((be > 1).and(be <= ObjectStoreService.REQUESTS_AT_ONCE))
 
     val all = new CountDownLatch(40)
     withStore(answer = _ => {
