@@ -342,13 +342,16 @@ class ControllerTestCore
    *   the `Content-Length` the request states, which need not match what is sent; without one the body is chunked
    * @param body
    *   what is sent of the body, in pieces of 8 KB, a chunk each when the body is chunked
+   * @param cookies
+   *   the session that the request is sent by
    */
   def rawPostStatus(
       host: String,
       path: String,
       contentType: String,
       body: Array[Byte],
-      declaredLength: Option[Long]): Option[Int] = {
+      declaredLength: Option[Long],
+      cookies: Map[String, HttpCookie] = Map.empty): Option[Int] = {
     val address = URI.create(host)
     Using.resource(new Socket(address.getHost, address.getPort)) {
       socket =>
@@ -360,10 +363,12 @@ class ControllerTestCore
 
         def ascii(text: String): Array[Byte] = text.getBytes(StandardCharsets.US_ASCII)
         val framing = declaredLength.fold("Transfer-Encoding: chunked")(length => s"Content-Length: $length")
+        val session = if (cookies.isEmpty) "" else s"Cookie: ${cookieHeader(cookies)}\r\n"
         val out = socket.getOutputStream
         try {
           out.write(
-            ascii(s"POST $path HTTP/1.1\r\nHost: ${address.getAuthority}\r\nContent-Type: $contentType\r\n$framing\r\n\r\n"))
+            ascii(s"POST $path HTTP/1.1\r\nHost: ${address.getAuthority}\r\nContent-Type: $contentType\r\n" +
+              s"$session$framing\r\n\r\n"))
           body.grouped(8192).foreach {
             piece =>
               if (declaredLength.isEmpty) out.write(ascii(s"${piece.length.toHexString}\r\n"))

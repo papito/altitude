@@ -32,6 +32,7 @@ class PreviewService(
     txManager: TransactionManager,
     assetDao: AssetDao,
     assetService: AssetService,
+    versionService: VersionService,
     editRenderService: EditRenderService,
     progressService: ProgressService,
     repositoryService: RepositoryService,
@@ -69,9 +70,13 @@ class PreviewService(
   def shutdown(): Unit = queue.stop()
 
   private[core] def make(assetId: String): Unit =
+    if versionService.inTurn(assetId)(makeInTurn(assetId)).isEmpty then
+      logger.debug(s"The versions of asset [$assetId] are being changed: its Previews are made at the next start")
+
+  private def makeInTurn(assetId: String): Unit =
     try
       val asset = assetService.getById(assetId)
-      val files = assetService.versionsOf(asset).distinctBy(_.fileKey)
+      val files = assetService.versionsOf(assetId).distinctBy(_.fileKey)
       val failures = files.flatMap(file => Try(makeMissing(asset, file)).failed.toOption.map(file.fileKey -> _)).toMap
 
       if (asset.editRev > 0 || asset.isRaw) && !failures.contains(asset.fileKey) then editRenderService.render(assetId): Unit

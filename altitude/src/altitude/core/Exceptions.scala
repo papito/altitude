@@ -35,6 +35,14 @@ class ParentFolderRefusedException(msg: String) extends IllegalOperationExceptio
 
 class ContentImportedMeanwhileException extends IllegalOperationException(Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE)
 
+class VersionRefusedException(msg: String) extends IllegalOperationException(msg)
+
+class VersionUnderWayException extends VersionRefusedException(Const.Msg.Err.VERSION_UNDER_WAY)
+
+class VersionConflictException(val latest: Asset) extends VersionRefusedException(Const.Msg.Err.VERSION_CONFLICT)
+
+class ContentOfAnotherAssetException(val assetId: String) extends VersionRefusedException(Const.Msg.Err.VERSION_OF_ANOTHER_ASSET)
+
 class UndoGoneException extends IllegalOperationException(Const.Msg.Err.UNDO_GONE)
 
 class FieldAssetsChangedException(val assetCount: Int)
@@ -70,6 +78,7 @@ object NotFoundException:
     case CustomField extends Row("Custom field")
     case Library extends Row("Library")
     case Account extends Row("Account")
+    case Version extends Row("Version")
 
     def gone: String = s"$name no longer available."
 

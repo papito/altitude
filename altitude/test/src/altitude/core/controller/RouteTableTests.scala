@@ -582,6 +582,37 @@ import altitude.core.util.Sha256
     }.needs(Permission.EditImages),
     probed(GET, "/api/edit/r/:repoId/asset/:assetId/status")(fx => List(Probe(404, path = Map("assetId" -> fx.asset))))
       .needs(Permission.EditImages),
+    // Versions
+    probed(POST, "/api/version/r/:repoId/asset/:assetId") {
+      fx => List(Probe(404, path = Map("assetId" -> fx.asset), query = Map("seenVersion" -> "1", "seenFileKey" -> "")))
+    }.needs(Permission.EditImages),
+    probed(PUT, "/api/version/r/:repoId/asset/:assetId/latest") {
+      fx =>
+        List(
+          Probe(
+            404,
+            path = Map("assetId" -> fx.asset),
+            body =
+              json(Api.Field.Version.SEEN_VERSION -> 1, Api.Field.Version.SEEN_FILE_KEY -> "", Api.Field.Version.VERSION -> 1)
+          ))
+    }.needs(Permission.EditImages),
+    probed(DELETE, "/api/version/r/:repoId/asset/:assetId/latest") {
+      fx =>
+        List(
+          Probe(
+            404,
+            path = Map("assetId" -> fx.asset),
+            body = json(Api.Field.Version.SEEN_VERSION -> 1, Api.Field.Version.SEEN_FILE_KEY -> "")))
+    }.needs(Permission.EditImages),
+    probed(PUT, "/api/version/r/:repoId/asset/:assetId/comment") {
+      fx =>
+        List(
+          Probe(
+            404,
+            path = Map("assetId" -> fx.asset),
+            body = json(Api.Field.Version.VERSION -> 1, Api.Field.Version.FILE_KEY -> "", Api.Field.Version.COMMENT -> "Brighter")
+          ))
+    }.needs(Permission.EditImages),
     probed(PUT, "/htmx/asset/r/:repoId/face/:faceId/person") {
       fx =>
         List(

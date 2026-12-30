@@ -172,6 +172,7 @@ object FieldConst:
     val FILE_KEY = "file_key"
     val STORED_BYTES = "stored_bytes"
     val NEEDS_PREVIEW = "needs_preview"
+    val NEEDS_CLEANUP = "needs_cleanup"
 
   object AssetEdit:
     val ASSET_ID = "asset_id"

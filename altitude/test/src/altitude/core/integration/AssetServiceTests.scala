@@ -182,7 +182,7 @@ import altitude.core.util.Query
      * It is refused as a duplicate, and the second asset keeps its content.
      */
     val imported = testContext.addFile("photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(40))
-    testContext.showFile(imported, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    testContext.addVersion(imported, IntegrationTestUtil.generateRandomImagBytesBgr(44))
     val other = testContext.insertAsset(testContext.makeAsset())
 
     intercept[DuplicateException](testApp.service.asset.setOfFile(other.copy(checksum = imported.checksum)))

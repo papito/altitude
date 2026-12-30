@@ -70,7 +70,7 @@ import altitude.core.util.Util
   /** An asset as it was imported, which has shown another file since */
   private def withOlderVersion(): Asset = {
     val imported = testContext.addFile("photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(40))
-    testContext.showFile(imported, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    testContext.addVersion(imported, IntegrationTestUtil.generateRandomImagBytesBgr(44))
     imported
   }
 

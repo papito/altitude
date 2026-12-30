@@ -1771,6 +1771,26 @@ was read, the panel is read again, and the reason is one of these:
 - Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not render the Edit of this photo, so it shows its
   original", once a saved Edit's render stored no edited images
 
+### Versions
+
+**Refused**, for an upload, Make latest and Delete; nothing changes:
+- The latest version has changed since you opened this asset.
+- This asset is being changed. Try again shortly.
+- An External asset has no versions.
+- The versions of an asset in the Trash can’t be changed. *(for a comment too)*
+- This asset is still being imported.
+- The latest version already has this file. *(an upload or Make latest)*
+- Version 1 can’t be deleted.
+- Version no longer available. *(Make latest, or a comment)*
+
+**Refused, for the file of an upload:**
+- Another asset already has this file.
+- Choose a file of the same kind as this asset: a still image, an animated image or a video.
+- Unsupported media type · Cannot decode image · Animated WebP is not supported · No usable picture in the raw file ·
+  Cannot decode video
+
+**Refused, for a comment:** Use no more than 500 characters · Remove control characters.
+
 ## 7. Curation
 
 **Opening it on a selection too large**, a warning snackbar: "Select up to {n} images to compare."
@@ -2195,7 +2215,9 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
   Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack
 - Details: Shifted the created date of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
   {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
-  {name} on {file} · Cleared field {name} on {file} · Edited {file} · Reverted {file} to the original
+  {name} on {file} · Cleared field {name} on {file} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of
+  {file} · Made version {n} of {file} the latest, as version {n} · Deleted version {n} of {file} · Changed the comment of
+  version {n} of {file}
 - Albums and Locations: Added {assets} to album {name} · Removed {assets} from album {name} · Set the Location of {assets} to
   {name} · Cleared the Location of {assets} · Removed {assets} from Location {name} · Moved Location {name} to Category {name} · Moved Location {name} out of its
   Category. For an album, a Location and a Category: Added album {name} · Renamed album {name} to {name} · Deleted album
@@ -2221,7 +2243,7 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
 
 - Each changed value: "from {value} to {value}", or a line for each with its assets, "from {value}: {assets}". Values left out:
   "{n} more". A Library that follows a Default: "{value} (the Default)". Nothing there: "not set" · "no folder" · "no Location"
-  · "no Category" · "no color" · "no Presets" · "none" · "automatic" · "empty". A change that no value tells: "changed" · "cleared"
+  · "no Category" · "no color" · "no Presets" · "no comment" · "none" · "automatic" · "empty". A change that no value tells: "changed" · "cleared"
 - Result:
   - "1 asset stayed in Trash because an identical asset already exists." · "{n} assets stayed in Trash because identical assets
     already exist."

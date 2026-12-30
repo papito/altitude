@@ -297,6 +297,7 @@ CREATE TABLE asset (
   file_key VARCHAR(16) NOT NULL DEFAULT '',
   stored_bytes BIGINT NOT NULL,
   needs_preview TINYINT NOT NULL DEFAULT 0,
+  needs_cleanup TINYINT NOT NULL DEFAULT 0,
   original_owner TEXT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
@@ -357,6 +358,7 @@ CREATE INDEX asset_stack ON asset (repository_id, stack_primary_id, is_recycled,
 CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 CREATE INDEX asset_owner ON asset (owner_user_id);
 CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview = TRUE;
+CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup = TRUE;
 CREATE INDEX asset_importer ON asset (json_extract(original_owner, '$.id'));
 
 CREATE TABLE asset_version (

@@ -29,6 +29,8 @@ import altitude.core.routes.api.MapController
 import altitude.core.routes.api.SearchController
 import altitude.core.routes.api.StackController
 import altitude.core.routes.api.UndoController
+import altitude.core.routes.api.VersionCommentController
+import altitude.core.routes.api.VersionController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
 import altitude.core.routes.web.CustomFieldsController
@@ -141,6 +143,7 @@ object App extends ServerApp:
     instance.service.libraryHistory.prune()
     instance.service.folder.deleteSpentFolders()
     instance.service.purge.requeuePurgePending()
+    instance.service.version.deleteUnusedFiles()
     instance.service.editRender.requeuePendingRenders()
     instance.service.preview.queueMissing()
     instance.service.triage.endTriageWhereOff()
@@ -290,7 +293,8 @@ object App extends ServerApp:
     else Seq.empty
 
   private def importRoutes: Seq[cask.Routes] =
-    if altitude.isImportEnabled then Seq(new ImportController, new ImportHistoryController, new WatchFolderController)
+    if altitude.isImportEnabled then
+      Seq(new ImportController, new ImportHistoryController, new WatchFolderController, new VersionController)
     else Seq(new ImportOffController)
 
   private def appRoutes: Seq[cask.Routes] = importRoutes ++ Seq(
@@ -305,6 +309,7 @@ object App extends ServerApp:
     new UndoController,
     new CurationController,
     new EditController,
+    new VersionCommentController,
     new FolderController,
     new IndexController,
     new StaticController,

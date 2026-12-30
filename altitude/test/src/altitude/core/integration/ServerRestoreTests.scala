@@ -399,7 +399,7 @@ import altitude.core.util.Sha256
      */
     val first = imported("dunes.nef", TestRawFiles.nef(1400))
     val (whole, photo) = (imported("cliffs.nef", TestRawFiles.nef(1500)), imported())
-    val damaged = testContext.showFile(first, "dunes.nef", TestRawFiles.nef(1600))
+    val damaged = testContext.addVersion(first, TestRawFiles.nef(1600))
     val destination = directory("backups")
     val files = backedUp(destination, BackupFormat.Incremental, List(damaged, whole, photo))
     files shouldBe filesOf(storeOf(testApp.config))
@@ -443,8 +443,8 @@ import altitude.core.util.Sha256
      * start makes the images of its first version too, and no asset waits.
      */
     val first = imported("dunes.nef", TestRawFiles.nef(1400))
-    val finished = testContext.showFile(first, "dunes.jpg", TestRawFiles.jpeg(700, 500))
-    val latest = testContext.showFile(finished, "dunes.png", IntegrationTestUtil.generateRandomImagBytesBgr(120))
+    val finished = testContext.addVersion(first, TestRawFiles.jpeg(700, 500))
+    val latest = testContext.addVersion(finished, IntegrationTestUtil.generateRandomImagBytesBgr(120))
     val photo = imported()
     val destination = directory("backups")
     val held = backedUp(destination, BackupFormat.Incremental, List(latest, photo), leavesOutPreviews = true)

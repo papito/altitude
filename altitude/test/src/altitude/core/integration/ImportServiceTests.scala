@@ -336,7 +336,7 @@ import altitude.core.util.Util
      */
     val List(first, second, third) = List(40, 44, 48).map(IntegrationTestUtil.generateRandomImagBytesBgr(_)): @unchecked
     val imported = testContext.addFile("photo.png", first)
-    testContext.showFile(testContext.showFile(imported, "photo.png", second), "photo.png", third)
+    testContext.addVersion(testContext.addVersion(imported, second), third)
     def uploaded(): List[(ImportOutcome, Option[String])] = {
       val opened = imports.openUpload()
       val files =

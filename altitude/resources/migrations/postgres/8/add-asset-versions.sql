@@ -1,10 +1,13 @@
 ALTER TABLE asset
   ADD COLUMN version INT NOT NULL DEFAULT 1,
   ADD COLUMN file_key VARCHAR(16) COLLATE "C" NOT NULL DEFAULT '',
-  ADD COLUMN stored_bytes BIGINT;
+  ADD COLUMN stored_bytes BIGINT,
+  ADD COLUMN needs_cleanup BOOLEAN NOT NULL DEFAULT FALSE;
 UPDATE asset
    SET stored_bytes = size_bytes, file_key = CASE WHEN external_folder_id IS NULL THEN '' ELSE LEFT(checksum, 16) END;
 ALTER TABLE asset ALTER COLUMN stored_bytes SET NOT NULL;
+
+CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup;
 
 DROP TRIGGER asset_updated_at ON asset;
 CREATE TRIGGER asset_updated_at BEFORE UPDATE OF

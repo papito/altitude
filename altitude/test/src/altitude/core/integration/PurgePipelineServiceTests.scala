@@ -100,9 +100,9 @@ import altitude.core.util.RawFile
      * and the asset reads those of the last. After it, none is left.
      */
     val imported = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
-    val finished = testContext.showFile(imported, "photo.jpg", TestRawFiles.jpeg(1400, 900))
+    val finished = testContext.addVersion(imported, TestRawFiles.jpeg(1400, 900))
     val lastFile = TestRawFiles.nef(1500)
-    val latest = testContext.showFile(finished, "photo.nef", lastFile)
+    val latest = testContext.addVersion(finished, lastFile)
     val versions = List(imported, finished, latest)
     val id = imported.persistedId
 

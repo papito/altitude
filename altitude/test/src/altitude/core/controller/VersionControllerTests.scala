@@ -1,20 +1,34 @@
 package altitude.core.controller
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestRawFiles
+import java.net.Socket
+import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.util.Using
+
+import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Const.Msg.Err
+import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
+import altitude.core.models.Permission
 import altitude.core.models.Permissions
+import altitude.core.models.SeenVersion
+import altitude.core.models.VersionSource
 import altitude.core.util.RawFile
 
-/** What is served of an asset's versions, and to whom */
+/** What is served of an asset's versions, and to whom, and the routes that change them */
 @DoNotDiscover class VersionControllerTests extends ControllerTestCore {
 
   private val UNKNOWN_KEY = "0123456789abcdef"
@@ -27,8 +41,77 @@ import altitude.core.util.RawFile
       "photo.nef" -> TestRawFiles.nef(1500))
     val imported = testContext.addFile(files.head._1, files.head._2)
     testApp.service.triage.sortAssets(Set(imported.persistedId))
-    (imported :: files.tail.map((name, content) => testContext.showFile(imported, name, content))).zip(files.map(_._2))
+    (imported :: files.tail.map((_, content) => testContext.addVersion(imported, content))).zip(files.map(_._2))
   }
+
+  private def png(size: Int): Array[Byte] = IntegrationTestUtil.generateRandomImagBytesBgr(size)
+
+  private def now(asset: Asset): Asset = testContext.storedAsset(asset.persistedId).get
+  private def commentsOf(asset: Asset): List[Option[String]] = testContext.storedVersions(asset.persistedId).map(_.comment)
+  private def stagedFiles: Int = Option(App.altitude.service.staging.dir.toFile.listFiles).fold(0)(_.length)
+
+  /** The route's URL for the asset in the test's first Library */
+  private def urlOf(route: String => String, asset: Asset): String =
+    RequestContext.repository.withValue(Some(testContext.repositories.head))(route(asset.persistedId))
+
+  private def uploadUrl(asset: Asset, seen: SeenVersion, comment: Option[String] = None): String =
+    Urls.withQuery(
+      urlOf(Urls.Version.add(_), asset),
+      List("seenVersion" -> seen.version.toString, "seenFileKey" -> seen.fileKey) ++ comment.map("comment" -> _)*)
+
+  private def upload(
+      host: String,
+      asset: Asset,
+      seen: SeenVersion,
+      content: Array[Byte],
+      comment: Option[String] = None): requests.Response =
+    requests.post(
+      host + uploadUrl(asset, seen, comment),
+      headers = Map("Content-Type" -> "application/octet-stream"),
+      data = content,
+      cookies = testContext.cookies,
+      check = false)
+
+  private def send(method: String, url: String, body: ujson.Obj): requests.Response =
+    requests.send(method)(
+      url,
+      headers = Map("Content-Type" -> "application/json"),
+      data = ujson.write(body),
+      cookies = testContext.cookies,
+      check = false)
+
+  private def makeLatest(host: String, asset: Asset, seen: SeenVersion, version: Int): requests.Response =
+    send(
+      "PUT",
+      host + urlOf(Urls.Version.latest(_), asset),
+      ujson.Obj("seenVersion" -> seen.version, "seenFileKey" -> seen.fileKey, "version" -> version))
+
+  private def deleteLatest(host: String, asset: Asset, seen: SeenVersion): requests.Response =
+    send(
+      "DELETE",
+      host + urlOf(Urls.Version.latest(_), asset),
+      ujson.Obj("seenVersion" -> seen.version, "seenFileKey" -> seen.fileKey))
+
+  private def setComment(host: String, asset: Asset, of: SeenVersion, comment: String): requests.Response =
+    send(
+      "PUT",
+      host + urlOf(Urls.Version.comment(_), asset),
+      ujson.Obj("version" -> of.version, "fileKey" -> of.fileKey, "comment" -> comment))
+
+  /** Each of the three routes that change the latest version, asked by whoever saw `seen` */
+  private def changes(host: String, asset: Asset, seen: SeenVersion): Map[String, () => requests.Response] =
+    Map(
+      "upload" -> (() => upload(host, asset, seen, png(60))),
+      "make latest" -> (() => makeLatest(host, asset, seen, version = 1)),
+      "delete" -> (() => deleteLatest(host, asset, seen))
+    )
+
+  /** The answer's status and message */
+  private def refusalOf(response: requests.Response): (Int, String) =
+    (response.statusCode, ujson.read(response.text())(Api.Field.ERROR).str)
+
+  /** What a success or a conflict tells of the latest version */
+  private def seenIn(state: ujson.Value): SeenVersion = SeenVersion(state("version").num.toInt, state("fileKey").str)
 
   private def contentPath(repoId: String, kind: String, assetId: String): String =
     s"/${Const.DataStore.CONTENT}/r/$repoId/$kind/$assetId"
@@ -163,12 +246,12 @@ import altitude.core.util.RawFile
      */
     val repoId = testContext.persistRepository().persistedId
     login()
-    val files = List("photo.jpg" -> TestRawFiles.jpeg(1300, 900), "photo.nef" -> TestRawFiles.nef(1500))
+    val files = List(TestRawFiles.jpeg(1300, 900), TestRawFiles.nef(1500))
     val assets = files.zipWithIndex.map {
-      case ((name, content), index) =>
+      case (content, index) =>
         val asset = testContext.persistAsset(isTriaged = true)
         testContext.setAssetCoordinates(asset.persistedId, 10.0 * index, 20.0 * index)
-        testContext.showFile(asset, name, content)
+        testContext.addVersion(asset, content)
     }
     val sequenceId = UUID.randomUUID().toString
     testContext.setAssetSequence(assets, sequenceId)
@@ -200,5 +283,381 @@ import altitude.core.util.RawFile
         for (asset <- assets)
           ujson.read(get(detailOf(asset), "Accept" -> "application/json"))("file_key").str shouldBe asset.fileKey
     }
+  }
+
+  test("An upload with a comment becomes the latest version") {
+
+    /**
+     * Setup:
+     *
+     * A User with every Permission, and a raw file with one version. The User uploads a JPEG with a comment of two lines in
+     * several scripts, with blanks around it, and then another with no comment.
+     *
+     * Assertions:
+     *
+     * Each answer describes the new latest version: what the next change names it by, its file name with its extension, its size
+     * upright and the URL of its image. The first version has the comment without the blanks, the second none.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
+    val staged = stagedFiles
+
+    withServer(App) {
+      host =>
+        val first = upload(host, asset, SeenVersion.of(asset), TestRawFiles.jpeg(1300, 900), Some("  Weißer Rand\n& 空 +1 %  "))
+        first.statusCode shouldBe 200
+        val state = ujson.read(first.text())
+        val latest = now(asset)
+        latest.version shouldBe 2
+        seenIn(state) shouldBe SeenVersion.of(latest)
+        state("fileName").str shouldBe "photo.jpg"
+        (state("uprightWidth").num.toInt, state("uprightHeight").num.toInt) shouldBe (1300, 900)
+        state("shownUrl").str shouldBe
+          s"${contentPath(testContext.repository.persistedId, Const.DataStore.FILE, asset.persistedId)}?c=${latest.fileKey}"
+
+        upload(host, asset, seenIn(state), TestRawFiles.jpeg(1200, 900)).statusCode shouldBe 200
+    }
+
+    testContext.storedVersions(asset.persistedId).map(version => (version.source, version.comment)) shouldBe List(
+      (VersionSource.Import, None),
+      (VersionSource.Upload, Some("Weißer Rand\n& 空 +1 %")),
+      (VersionSource.Upload, None))
+    stagedFiles shouldBe staged
+  }
+
+  test("An older version is made latest again, and the latest one deleted") {
+
+    /**
+     * Setup:
+     *
+     * An image with two versions. Version 1 is made latest again, and that third version is then deleted.
+     *
+     * Assertions:
+     *
+     * The answers describe version 3, with the file of version 1, and then version 2.
+     *
+     * Edge cases:
+     *
+     * A version that the asset does not have can't be made latest, which is a 404.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val second = testContext.addVersion(asset, png(44))
+
+    withServer(App) {
+      host =>
+        makeLatest(host, asset, SeenVersion.of(second), version = 7).statusCode shouldBe 404
+        val restored = makeLatest(host, asset, SeenVersion.of(second), version = 1)
+        restored.statusCode shouldBe 200
+        val third = seenIn(ujson.read(restored.text()))
+        third shouldBe SeenVersion(3, asset.fileKey)
+
+        val deleted = deleteLatest(host, asset, third)
+        deleted.statusCode shouldBe 200
+        seenIn(ujson.read(deleted.text())) shouldBe SeenVersion.of(second)
+    }
+    SeenVersion.of(now(asset)) shouldBe SeenVersion.of(second)
+  }
+
+  test("A comment is added to any version, changed and cleared") {
+
+    /**
+     * Setup:
+     *
+     * An image with two versions and no comment. Version 1 gets one, which is changed, and the latest gets one, which is cleared
+     * with blanks alone.
+     *
+     * Assertions:
+     *
+     * Each answer has the comment as it was saved.
+     *
+     * Edge cases:
+     *
+     * A comment that is too long or has a control character is a 400. One for a version that has been replaced under its number
+     * is a 404. None of them changes a comment.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val (first, second) = (SeenVersion.of(asset), SeenVersion.of(testContext.addVersion(asset, png(44))))
+    val longest = "é" * Api.Constraints.MAX_VERSION_COMMENT_LENGTH
+
+    withServer(App) {
+      host =>
+        def saved(of: SeenVersion, comment: String): ujson.Value = {
+          val response = setComment(host, asset, of, comment)
+          response.statusCode shouldBe 200
+          ujson.read(response.text())("comment")
+        }
+        saved(first, "Straight off the camera") shouldBe ujson.Str("Straight off the camera")
+        saved(first, s" $longest\n") shouldBe ujson.Str(longest)
+        saved(second, "Brighter") shouldBe ujson.Str("Brighter")
+        commentsOf(asset) shouldBe List(Some(longest), Some("Brighter"))
+        saved(second, " \n ") shouldBe ujson.Null
+        commentsOf(asset) shouldBe List(Some(longest), None)
+
+        for (refused <- List(longest + "x", "a\u0000b"))
+          setComment(host, asset, second, refused).statusCode shouldBe 400
+        setComment(host, asset, SeenVersion(2, UNKNOWN_KEY), "Late").statusCode shouldBe 404
+        commentsOf(asset) shouldBe List(Some(longest), None)
+    }
+  }
+
+  test("Without Edit images every route that changes a version or a comment is a 403") {
+
+    /**
+     * Setup:
+     *
+     * A User with every other Permission, and an image with two versions.
+     *
+     * Assertions:
+     *
+     * Each route is a 403, and the asset's versions stay as they were.
+     */
+    loginAs(AccountType.User, Permissions.of(Permission.values.filterNot(_ == Permission.EditImages)*)): Unit
+    val asset = testContext.addFile("photo.png", png(40))
+    val seen = SeenVersion.of(testContext.addVersion(asset, png(44)))
+    val before = testContext.storedVersions(asset.persistedId)
+
+    withServer(App) {
+      host =>
+        for ((change, ask) <- changes(host, asset, seen)) withClue(s"$change: ")(ask().statusCode shouldBe 403)
+        setComment(host, asset, seen, "Brighter").statusCode shouldBe 403
+    }
+    testContext.storedVersions(asset.persistedId) shouldBe before
+  }
+
+  test("An asset of another Library is a 404") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries of one User, who asks the first for changes of an image with two versions of the second.
+     *
+     * Assertions:
+     *
+     * Each route is a 404, and the asset's versions stay as they were.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val theirs = addLibrary(s"Other ${UUID.randomUUID.toString.take(8)}", testContext.user)
+    val (asset, seen, before) = RequestContext.repository.withValue(Some(theirs)) {
+      val asset = testContext.addFile("photo.png", png(40))
+      val seen = SeenVersion.of(testContext.addVersion(asset, png(44)))
+      (asset, seen, testContext.storedVersions(asset.persistedId))
+    }
+
+    withServer(App) {
+      host =>
+        for ((change, ask) <- changes(host, asset, seen)) withClue(s"$change: ")(ask().statusCode shouldBe 404)
+        setComment(host, asset, seen, "Brighter").statusCode shouldBe 404
+    }
+    RequestContext.repository.withValue(Some(theirs)) {
+      testContext.storedVersions(asset.persistedId) shouldBe before
+    }
+  }
+
+  test("A change of a version that is no longer the latest is a 409 with the one that is") {
+
+    /**
+     * Setup:
+     *
+     * An image whose second version somebody sees. It is deleted, and another file takes its number.
+     *
+     * Assertions:
+     *
+     * Each change is a 409 that describes the latest version, and nothing changes.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val seen = SeenVersion.of(testContext.addVersion(asset, png(44)))
+    testApp.service.version.deleteLatest(asset.persistedId, seen)
+    val latest = testContext.addVersion(asset, png(48))
+    latest.version shouldBe seen.version
+
+    withServer(App) {
+      host =>
+        for ((change, ask) <- changes(host, asset, seen)) withClue(s"$change: ") {
+          val response = ask()
+          refusalOf(response) shouldBe (409, Err.VERSION_CONFLICT)
+          seenIn(ujson.read(response.text())("state")) shouldBe SeenVersion.of(latest)
+        }
+    }
+    SeenVersion.of(now(asset)) shouldBe SeenVersion.of(latest)
+  }
+
+  test("A second change while one is under way is a 409") {
+
+    /**
+     * Setup:
+     *
+     * An image with two versions. While an upload is about to complete, each change is asked for again.
+     *
+     * Assertions:
+     *
+     * Each of these is a 409, and the upload succeeds.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val seen = SeenVersion.of(testContext.addVersion(asset, png(44)))
+    val meanwhile = AtomicReference(Map.empty[String, (Int, String)])
+    val versions = App.altitude.service.version
+
+    withServer(App) {
+      host =>
+        versions.beforeCompletion = _ => meanwhile.set(changes(host, asset, seen).view.mapValues(ask => refusalOf(ask())).toMap)
+        try upload(host, asset, seen, png(48)).statusCode shouldBe 200
+        finally versions.beforeCompletion = _ => ()
+    }
+    meanwhile.get shouldBe Map(
+      "upload" -> (409, Err.VERSION_UNDER_WAY),
+      "make latest" -> (409, Err.VERSION_UNDER_WAY),
+      "delete" -> (409, Err.VERSION_UNDER_WAY))
+    now(asset).version shouldBe 3
+  }
+
+  test("What can refuse an upload is asked before its file is sent") {
+
+    /**
+     * Setup:
+     *
+     * An image with a second version, one in the Trash and an External asset. Each upload announces ten megabytes and sends none
+     * of them, so an answer comes only if the server does not wait for the file.
+     *
+     * Assertions:
+     *
+     * An upload to a version that is no longer the latest is a 409. One to the asset in the Trash, one to the External asset and
+     * one with a comment that is too long are each a 400. While the Library's files can't be reached it is a 503. No file is
+     * staged.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val stale = SeenVersion.of(asset)
+    val seen = SeenVersion.of(testContext.addVersion(asset, png(44)))
+    val recycled = testContext.addFile("old.png", png(48))
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
+    val external = addExternalAsset(addExternalFolder("Archive"))
+    val tooLong = "x" * (Api.Constraints.MAX_VERSION_COMMENT_LENGTH + 1)
+    val staged = stagedFiles
+
+    withServer(App) {
+      host =>
+        def answerTo(url: String): Option[Int] =
+          rawPostStatus(host, url, "application/octet-stream", Array.emptyByteArray, Some(10000000L), testContext.cookies)
+
+        answerTo(uploadUrl(asset, stale)) shouldBe Some(409)
+        answerTo(uploadUrl(recycled, SeenVersion.of(recycled))) shouldBe Some(400)
+        answerTo(uploadUrl(external, SeenVersion.of(external))) shouldBe Some(400)
+        answerTo(uploadUrl(asset, seen, Some(tooLong))) shouldBe Some(400)
+        cutOff(library)
+        answerTo(uploadUrl(asset, seen)) shouldBe Some(503)
+    }
+    stagedFiles shouldBe staged
+  }
+
+  test("A refused file is discarded, and one that another asset has names that asset") {
+
+    /**
+     * Setup:
+     *
+     * An image, and another asset. The image gets the other's file, its own file, and a text.
+     *
+     * Assertions:
+     *
+     * Each is a 400 with its reason, and the first names the other asset. Nothing changes, and no file is left in staging.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val (own, others) = (png(40), png(44))
+    val asset = testContext.addFile("photo.png", own)
+    val other = testContext.addFile("other.png", others)
+    val before = testContext.rowsOf(testContext.repository)("asset_version")
+    val staged = stagedFiles
+
+    withServer(App) {
+      host =>
+        val taken = upload(host, asset, SeenVersion.of(asset), others)
+        refusalOf(taken) shouldBe (400, Err.VERSION_OF_ANOTHER_ASSET)
+        ujson.read(taken.text())(Api.Field.ASSET_ID).str shouldBe other.persistedId
+        refusalOf(upload(host, asset, SeenVersion.of(asset), own)) shouldBe (400, Err.VERSION_IS_LATEST)
+        upload(host, asset, SeenVersion.of(asset), "A text".getBytes).statusCode shouldBe 400
+    }
+    testContext.rowsOf(testContext.repository)("asset_version") shouldBe before
+    stagedFiles shouldBe staged
+  }
+
+  test("An upload that breaks off changes nothing and leaves no file") {
+
+    /**
+     * Setup:
+     *
+     * An image. Two uploads of another one break off after all of its bytes but before the end that they announced: one stated a
+     * greater length, and one is sent in chunks and lacks the last.
+     *
+     * Assertions:
+     *
+     * What arrives is staged and then discarded, and the asset has its one version. A whole upload of the image succeeds.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val content = png(200)
+    val staged = stagedFiles
+
+    withServer(App) {
+      host =>
+        val address = URI.create(host)
+        def ascii(text: String): Array[Byte] = text.getBytes(StandardCharsets.US_ASCII)
+        val chunked = ascii(s"${content.length.toHexString}\r\n") ++ content ++ ascii("\r\n")
+        val bodies = List(s"Content-Length: ${content.length + 1000}" -> content, "Transfer-Encoding: chunked" -> chunked)
+        for ((framing, body) <- bodies) withClue(s"$framing: ") {
+          Using.resource(Socket(address.getHost, address.getPort)) {
+            socket =>
+              socket.getOutputStream.write(
+                ascii(s"POST ${uploadUrl(asset, SeenVersion.of(asset))} HTTP/1.1\r\nHost: ${address.getAuthority}\r\n" +
+                  s"Cookie: ${cookieHeader(testContext.cookies)}\r\n$framing\r\n\r\n") ++ body)
+              eventually(stagedFiles shouldBe staged + 1)
+          }
+          eventually(stagedFiles shouldBe staged)
+          now(asset).version shouldBe 1
+        }
+
+        upload(host, asset, SeenVersion.of(asset), content).statusCode shouldBe 200
+    }
+  }
+
+  test("With Import off no route changes a version, and comments still work") {
+
+    /**
+     * Setup:
+     *
+     * An image with two versions, on a server that starts with Import off.
+     *
+     * Assertions:
+     *
+     * An upload, a version made latest again and a delete are each a 404, and the asset stays as it was. A comment is saved.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val latest = testContext.addVersion(asset, png(44))
+
+    App.altitude.isImportEnabled = false
+    try
+      withServer(App) {
+        host =>
+          for ((change, ask) <- changes(host, asset, SeenVersion.of(latest)))
+            withClue(s"$change: ")(ask().statusCode shouldBe 404)
+          setComment(host, asset, SeenVersion.of(latest), "Brighter").statusCode shouldBe 200
+      }
+    finally App.altitude.isImportEnabled = true
+
+    SeenVersion.of(now(asset)) shouldBe SeenVersion.of(latest)
+    commentsOf(asset) shouldBe List(None, Some("Brighter"))
   }
 }

@@ -32,6 +32,7 @@ import altitude.core.dao.SqlDebugDao
 import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.pipeline.RenderPool
+import altitude.core.pipeline.flows.ChangeVersionFlow
 import altitude.core.service.AccountChanges
 import altitude.core.service.AlbumService
 import altitude.core.service.AssetEditService
@@ -83,6 +84,8 @@ import altitude.core.service.UndoService
 import altitude.core.service.UndoSigner
 import altitude.core.service.UrlService
 import altitude.core.service.UserService
+import altitude.core.service.VersionPipelineService
+import altitude.core.service.VersionService
 import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.backup.BackupService
@@ -270,6 +273,7 @@ class Altitude(
     val exports: ExportService = ExportService(app)
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
     val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
+    val versionPipeline: VersionPipelineService = VersionPipelineService(ChangeVersionFlow(app))(using actorSystem)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
     val backup: BackupService = BackupService(app)
     val urlService: UrlService = UrlService()
@@ -355,11 +359,33 @@ class Altitude(
       externalFolder,
       faceScan,
       triage)
+    val version: VersionService = VersionService(
+      txManager,
+      settings,
+      DAO.asset,
+      DAO.assetVersion,
+      repository,
+      user,
+      folder,
+      asset,
+      intake,
+      staging,
+      search,
+      stats,
+      person,
+      faceRecognition,
+      faceScan,
+      assetEdit,
+      libraryHistory,
+      fileStores,
+      purgePipeline,
+      versionPipeline
+    )
     val libraryRemoval: LibraryRemovalService =
       LibraryRemovalService(txManager, DAO.repository, DAO.asset, DAO.watchFolder, fileStores, purgePipeline, actorSystem)
     val sqlDebug: SqlDebugService = SqlDebugService(txManager, DAO.sqlDebug, sqlExplainer)
     val preview: PreviewService =
-      PreviewService(txManager, DAO.asset, asset, editRender, progress, repository, fileStores, renderPool)
+      PreviewService(txManager, DAO.asset, asset, version, editRender, progress, repository, fileStores, renderPool)
 
     def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)
   }
@@ -384,6 +410,7 @@ class Altitude(
 
   List[String => Unit](
     service.purge.requeuePurgePending(_),
+    service.version.startDeletingUnusedFiles(_),
     service.editRender.requeuePendingRenders(_),
     service.watchFolder.scanLibrary(_),
     service.externalFolder.scanLibrary(_),
@@ -418,6 +445,7 @@ class Altitude(
     service.folder.deleteSpentFolders()
     service.externalFolder.endRecoveryWindows()
     service.purge.requeuePurgePending()
+    service.version.deleteUnusedFiles()
     service.triage.endTriageWhereOff()
     service.faceScan.startAll()
 
@@ -428,8 +456,9 @@ class Altitude(
     service.libraryRemoval.shutdown()
     service.externalFolder.stop()
     service.watchFolder.stop()
-    val others = List(() => service.refreshPipeline.shutdown(), () => service.faceScan.shutdown())
-      .map(shutdown => Thread.ofVirtual().start(() => shutdown()))
+    val others =
+      List(() => service.refreshPipeline.shutdown(), () => service.version.shutdown(), () => service.faceScan.shutdown())
+        .map(shutdown => Thread.ofVirtual().start(() => shutdown()))
     service.importPipeline.shutdown()
     others.foreach(_.join())
     service.purgePipeline.shutdown()

@@ -75,23 +75,14 @@ object FieldValue:
       case CustomFieldType.Keyword =>
         if trimmed.codePoints.anyMatch(Util.isLineSeparator) then refuse(C.Msg.Err.CONTROL_CHARACTERS)
         Keyword(Validators.validName(trimmed, Api.Field.CustomField.VALUE, Api.Constraints.MAX_KEYWORD_LENGTH))
-      case CustomFieldType.Text => Text(validText(trimmed))
+      case CustomFieldType.Text =>
+        Text(Validators.validText(trimmed, Api.Field.CustomField.VALUE, Api.Constraints.MAX_TEXT_LENGTH))
       case CustomFieldType.Date =>
         val day = Try(LocalDate.parse(trimmed, DateRange.ISO_DAY)).toOption.filter(_.getYear > 0)
         Date(day.getOrElse(refuse(C.Msg.Err.DATE_INVALID)))
       case CustomFieldType.Number => Number(validNumber(trimmed))
       case CustomFieldType.Boolean => Boolean(trimmed.toBooleanOption.getOrElse(refuse(C.Msg.Err.CHOICE_UNKNOWN)))
       case CustomFieldType.Url => Url(validUrl(trimmed))
-
-  private def validText(text: String): String =
-    val normalized = NameKey.normalized(text).replace("\r\n", "\n").replace('\r', '\n')
-    def isRefused(codePoint: Int) =
-      (Character.isISOControl(codePoint) && codePoint != '\n' && codePoint != '\t') ||
-        Character.getType(codePoint) == Character.SURROGATE
-
-    if normalized.codePoints.anyMatch(isRefused) then refuse(C.Msg.Err.TEXT_CONTROL_CHARACTERS)
-    requireLength(normalized, Api.Constraints.MAX_TEXT_LENGTH)
-    normalized
 
   private def validNumber(text: String): BigDecimal =
     if !SettingType.PLAIN_DECIMAL.matches(text) then refuse(C.Msg.Err.NUMBER_INVALID)

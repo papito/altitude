@@ -186,6 +186,11 @@ object Urls:
     val history: InLibrary = InLibrary("/htmx/import/r/:repoId/history")
     val files: OfItem = OfItem("/htmx/import/r/:repoId/imports/:importId/files")
 
+  object Version:
+    val add: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId")
+    val latest: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/latest")
+    val comment: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/comment")
+
   object Library:
     val newDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/new")
     val create: InLibrary = InLibrary("/htmx/library/r/:repoId/new")

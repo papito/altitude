@@ -421,7 +421,7 @@ import altitude.core.util.Query
     val versions = List(100L -> false, 20L -> true, 3L -> false).map {
       (sizeBytes, isTriaged) =>
         val content = IntegrationTestUtil.generateRandomImagBytesBgr(40)
-        (testContext.showFile(importedAsset(sizeBytes, isTriaged), "photo.png", content), sizeBytes + content.length)
+        (testContext.addVersion(importedAsset(sizeBytes, isTriaged), content), sizeBytes + content.length)
     }
     testApp.service.library.recycleAssets(Set(versions.last._1.persistedId))
     setEveryStat(999)
@@ -452,7 +452,7 @@ import altitude.core.util.Query
      * After each step the asset is counted once in its state alone, with the bytes of both its files, and nowhere once purged.
      */
     val content = IntegrationTestUtil.generateRandomImagBytesBgr(40)
-    val asset = testContext.showFile(importedAsset(20, isTriaged = true), "photo.png", content)
+    val asset = testContext.addVersion(importedAsset(20, isTriaged = true), content)
     val ids = Set(asset.persistedId)
     val library = testApp.service.library
     val triage = testApp.service.triage

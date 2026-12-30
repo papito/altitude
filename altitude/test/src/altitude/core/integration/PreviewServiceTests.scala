@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import altitude.test.TestAltitudeApp
 import altitude.test.TestRawFiles
@@ -21,6 +22,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.models.EditRecipe
+import altitude.core.models.SeenVersion
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
@@ -182,11 +184,13 @@ import altitude.core.util.Sha256
       testApp.txManager,
       testApp.DAO.asset,
       services.asset,
+      services.version,
       services.editRender,
       services.progress,
       services.repository,
       services.fileStores,
-      testApp.renderPool)
+      testApp.renderPool
+    )
     stopped.shutdown()
     val reports = reportsOf(TaskPhase.RestoringPreviews)
 
@@ -285,6 +289,38 @@ import altitude.core.util.Sha256
       edits.status(assetId).renderedVersion shouldBe Some(1)
       marked() shouldBe empty
     } finally renders.debounce = EditRenderService.DEBOUNCE
+  }
+
+  test("The Previews of an asset whose version is being changed are left for the next start") {
+
+    /**
+     * Setup:
+     *
+     * A photo with a second version, which waits for its Previews, as a Server restore without them leaves it. As the second
+     * version is about to be deleted, they are made. They are made again after the delete.
+     *
+     * Assertions:
+     *
+     * The first time none is made and the photo goes on waiting, so that no Preview of the deleted version is left. The second
+     * time the first version has its Preview, and the photo no longer waits.
+     */
+    val asset = imported()
+    val assetId = asset.persistedId
+    val latest = testContext.addVersion(asset, IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    List(asset, latest).foreach(version => testApp.service.fileStore.deleteImage(assetId, AssetImage.Preview(version.fileKey)))
+    markNeedingPreview(assetId)
+
+    testApp.service.version.beforeCompletion = _ => {
+      testApp.service.preview.make(assetId)
+      marked() shouldBe Set(assetId)
+      Files.exists(testContext.storedImage(assetId, AssetImage.Preview(latest.fileKey))) shouldBe false
+    }
+    try testApp.service.version.deleteLatest(assetId, SeenVersion.of(latest)): Unit
+    finally testApp.service.version.beforeCompletion = _ => ()
+
+    testApp.service.preview.make(assetId)
+    testContext.storedFiles(assetId) shouldBe Set("files.png", "preview.webp")
+    marked() shouldBe empty
   }
 
   private def markNeedingPreview(assetId: String): Unit =

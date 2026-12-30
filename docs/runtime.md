@@ -40,7 +40,8 @@
 `import.enabled=false` makes a server that only shows what it has, in every Library. It is read once, at the start
 (`Altitude.isImportEnabled`).
 
-- **A new route that brings assets in goes into `App.importRoutes`**, which leaves it out, so it answers 404.
+- **A new route that brings assets in, or changes an asset's latest version, goes into `App.importRoutes`**, which leaves it
+  out, so it answers 404.
 - Nothing is scanned, also after a Restore or an edit, nothing looks for missed faces, and no Scene or face model is
   loaded (the Describe model still opens).
 - Every External folder shows as paused. No Recovery window of a live one ends, as nothing walks its directory. Those

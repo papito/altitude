@@ -37,8 +37,8 @@ class RefreshPipelineService(app: Altitude):
     .via(DetectFacesFlow(app))
     .via(MeasureImageFlow(app))
     .via(AddPreviewFlow(app))
-    .via(CompleteRefreshFlow(app))
-    .via(SettleRefreshFlow(app, refresh => tally.settled(refresh.file.externalFolderId)))
+    .via(CompleteRefreshFlow(app, app.service.externalAsset.completeRefresh(_)))
+    .via(SettleRefreshFlow(app, file => tally.settled(file.externalFolderId)))
     .via(StripBinaryDataFlow())
     .mergeSubstreams
     .alsoTo(AssetErrorLoggingSink())

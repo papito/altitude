@@ -131,16 +131,10 @@ class ExternalAssetService(
     val file = refreshOf(dataAsset)
     externalFolderService.requireAsRead(file)
     val upright = Option.when(dataAsset.asset.isStillImage)(assetService.uprightSize(dataAsset))
-
-    dataAsset.detectedFaces match
-      case Some(detected) =>
-        faceRecognitionService.withImages(dataAsset.asset.persistedId, detected) {
-          faces => recordRefresh(dataAsset, upright, Some(faces))
-        }
-      case None => recordRefresh(dataAsset, upright, faces = None)
+    faceRecognitionService.withDetected(dataAsset)(recordRefresh(dataAsset, upright, _))
 
   private def refreshOf(dataAsset: AssetWithData): ImportOrigin.Source.External =
-    dataAsset.refresh.map(_.file).getOrElse(throw IllegalStateException(s"No refresh: $dataAsset"))
+    dataAsset.refresh.flatMap(_.external).getOrElse(throw IllegalStateException(s"No refresh: $dataAsset"))
 
   private[core] def recordRefresh(dataAsset: AssetWithData, upright: Option[(Int, Int)], faces: Option[List[Face]]): Asset =
     val file = refreshOf(dataAsset)

@@ -19,7 +19,9 @@ has one writer, so the lock helpers do nothing there.
 1. Turns (`advisoryLock`): `lockPaths`, `lockSequences`, `lockTree`, then names.
 2. Accounts, then their sessions. An account write takes the active Admins, then its target. A transaction that locks
    other rows and stores a reference to an account share-locks that account before its first write.
-3. Assets, in one pass, a primary with those it hides. An asset's Edit comes anywhere after it.
+3. Assets, in one pass, a primary with those it hides. An asset's Edit and its versions come anywhere after it: lock the
+   asset before you write either. The delete of an account empties a column of the versions that it made, so it locks their
+   assets with those it owned (`lockOfAccount`).
 4. Stat rows, by dimension name.
 5. People, then their Faces, then `person_distinct` by `person_id` and `other_person_id`.
 6. Albums, then Locations, share-locked or locked for a delete. Then memberships, by album, then
@@ -102,7 +104,8 @@ Whichever version has it. `asset_01` compares the latest versions alone, so for 
 - An import first locks the assets that once had the content (`getAssetsOnceWith`), so that none leaves the Trash until
   it commits. The other way round, it waits and is then a duplicate.
 - A way back asks which contents are live only once it has locked its rows.
-- Write the content of a live asset through `AssetService.setOfFile`, under the tree's turn, which keeps the ways back out.
+- Write the content of a live asset through `AssetService.setOfFile` or `setLatestVersion`, under the tree's turn, which
+  keeps the ways back out.
 - Look for another live holder after the write (`requireOwnContent`), as the write may have waited for one.
 
 ### A transaction writes a row once

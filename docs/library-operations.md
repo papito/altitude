@@ -86,15 +86,16 @@ that a database snapshot taken within the hold shows as complete and not purge-p
 and those of its Faces until the hold ends. This rests on these rules:
 
 - `enqueue` is the one way into the queue.
-- The purge queue alone deletes the original of an asset whose import has completed.
+- The purge queue alone deletes the original of an asset whose import has completed, but for the file of a deleted version.
 - A replaced version of an asset's images goes through `AssetService.deleteImages`, which during a hold leaves it for the
   asset's purge. Never delete it when the hold ends: a file of an External folder that is put back as it was makes its
   former Preview current again.
 - Any other delete of such an asset's files comes after the commit, through `PurgePipelineService.onceReleased`, as
-  `PersonService.purgeLostFaceFiles` does for the image of a Face that is gone.
+  `PersonService.purgeLostFaceFiles` does for the image of a Face that is gone. By then the file may be in use again, so
+  `VersionService` looks at the versions anew.
 
 A Library on an Object store is not held, as no Backup has its files. What waits is in memory: a stop during a hold
-leaves the waiting Face images in the store with no row to them.
+leaves the waiting Face images in the store with no row to them. Files of versions have a mark (`asset.needs_cleanup`).
 
 ## Stacks
 
@@ -300,6 +301,8 @@ read (**History pages**, `docs/ui/pages.md`).
 
 - **Record in the service method that the request calls**, by `recording(describe)(change)`. It writes the entry in the
   transaction of the change, so that neither is there without the other. `describe` answers none where nothing changed.
+  Where a pipeline completes the change, as for a version, record in the completion: the request's thread has no
+  transaction of it.
 - **A `recording` inside another writes nothing**: one action is one entry, however many steps it has. So the outermost
   must tell what its steps did, as a folder's delete counts the assets that it trashed.
 - **Never record the server's own work.** An Import's thread carries the importer's account, so a bound account does not

@@ -17,6 +17,7 @@ import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.OriginalFile
 import altitude.core.service.filestore.FileStoreService.deleteEach
+import altitude.core.service.filestore.FileStoreService.fileKeyIn
 
 object FileStoreService:
   private val logger: Logger = LoggerFactory.getLogger(classOf[FileStoreService])
@@ -74,10 +75,15 @@ trait FileStoreService:
 
   def namesOf(assetId: String, kind: String): List[String]
 
-  final def purgeAssetById(id: String): Unit =
+  final def purgeAssetById(id: String): Unit = deleteUnused(id, usedKeys = Set.empty)
+
+  final def deleteUnused(assetId: String, usedKeys: Set[String]): Unit =
     outsideTransaction {
       deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.CAMERA, C.DataStore.DISPLAY)) {
-        kind => deleteEach(namesOf(id, kind))(name => delete(nameOf(kind, id, name.stripPrefix(id))))
+        kind =>
+          deleteEach(namesOf(assetId, kind).filterNot(name => usedKeys.contains(fileKeyIn(name)))) {
+            name => delete(nameOf(kind, assetId, name.stripPrefix(assetId)))
+          }
       }
     }
 

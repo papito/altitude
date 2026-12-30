@@ -1,6 +1,7 @@
 package altitude.core.models
 
 import java.time.LocalDateTime
+import java.util.Locale
 
 import altitude.core.FieldConst
 import altitude.core.util.JsonCodec
@@ -16,6 +17,8 @@ object Asset:
   private val QUARTER_TURN = "(?i)rotate (90|270) CW".r.unanchored
 
   private val FILE_KEY_LENGTH = 16
+
+  private val WITH_EXTENSION = """(?s)(.+)\.([^.]+)""".r
 
   def fileKeyOf(checksum: String): String = checksum.take(FILE_KEY_LENGTH)
 
@@ -86,8 +89,14 @@ case class Asset(
   def assetId: String = persistedId
 
   def fileNameOf(file: OriginalFile): String =
-    if file.assetType == assetType then fileName
-    else fileName.replaceFirst("(?s)(?<=.)\\.[^.]*\\z", "") + s".${file.assetType.fileExtension}"
+    val extension = file.assetType.fileExtension
+    fileName match
+      case _ if file.assetType == assetType => fileName
+      case Asset.WITH_EXTENSION(_, former) if file.assetType.hasExtension(former) => fileName
+      case Asset.WITH_EXTENSION(stem, former) if assetType.hasExtension(former) =>
+        val isUpperCase = former == former.toUpperCase(Locale.ROOT)
+        s"$stem.${if isUpperCase then extension.toUpperCase(Locale.ROOT) else extension}"
+      case _ => s"$fileName.$extension"
 
   def isExternal: Boolean = externalFolderId.isDefined
 

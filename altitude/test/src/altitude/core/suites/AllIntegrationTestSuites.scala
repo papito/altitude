@@ -96,6 +96,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new LibraryHistoryTests(testApp),
     new LibraryHistoryReadTests(testApp),
     new PurgePipelineServiceTests(testApp),
+    new VersionServiceTests(testApp),
     new BackupServiceTests(testApp),
     new BackupSettingsTests(testApp),
     new ServerRestoreTests(testApp),

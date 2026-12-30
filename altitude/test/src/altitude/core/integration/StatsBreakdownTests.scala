@@ -41,7 +41,7 @@ import altitude.core.models.Tally
 
     testContext.insertAsset(unfinished(100, taken = Some(LocalDateTime.of(2023, 12, 31, 23, 59, 59))))
     val newer = IntegrationTestUtil.generateRandomImagBytesBgr(40)
-    testContext.showFile(testContext.insertAsset(unfinished(200)), "photo.png", newer)
+    testContext.addVersion(testContext.insertAsset(unfinished(200)), newer)
     val video = testContext.insertAsset(unfinished(1000, taken = Some(LocalDateTime.of(2024, 1, 1, 0, 0)), isTriaged = true))
     testContext.setAssetType(video.persistedId, AssetType("video", "mp4", "video/mp4"))
 

@@ -597,9 +597,9 @@ import altitude.core.util.Util
      */
     val png = IntegrationTestUtil.generateRandomImagBytesBgr(120)
     val raw = imported("dunes.nef", TestRawFiles.nef(1400))
-    val shared = testContext.showFile(raw, "dunes.png", png)
-    val jpeg = testContext.showFile(shared, "dunes.jpg", TestRawFiles.jpeg(700, 500))
-    val latest = testContext.showFile(jpeg, "dunes.png", png)
+    val shared = testContext.addVersion(raw, png)
+    val jpeg = testContext.addVersion(shared, TestRawFiles.jpeg(700, 500))
+    val latest = testContext.addVersion(jpeg, png)
     testContext.storedOriginal(latest) shouldBe testContext.storedOriginal(shared)
 
     val whole = backedUp(directory("backups"), BackupFormat.Archive, List(latest))

@@ -1475,7 +1475,7 @@ import altitude.core.util.RawFile
         def assertCutOff(range: Option[String], length: Int): Unit = {
           val request = HttpRequest
             .newBuilder(URI.create(fileUrl(host, library.persistedId, asset.persistedId)))
-            .header("Cookie", testContext.cookies.values.map(c => s"${c.getName}=${c.getValue}").mkString("; "))
+            .header("Cookie", cookieHeader(testContext.cookies))
           range.foreach(request.header("Range", _))
           val response = HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofInputStream())
           response.headers.firstValueAsLong("Content-Length").getAsLong shouldBe length

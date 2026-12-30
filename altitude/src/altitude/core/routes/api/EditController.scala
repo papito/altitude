@@ -53,7 +53,7 @@ class EditController extends BaseController:
   def save(repoId: String, assetId: String)(using request: Request): Response[String] =
     answeringJson {
       val body = unscrubbedJson.get
-      val base = wholeNumber(body, fields.BASE)
+      val base = wholeNumberOf(body, fields.BASE)
       val recipe = EditRecipe.parse(body.obj.getOrElse(fields.RECIPE, throw ValidationException(C.Msg.Err.EDIT_RECIPE_REQUIRED)))
       try
         jsonResponse(
@@ -70,13 +70,5 @@ class EditController extends BaseController:
   @cask.get(f"/$prefix/r/:repoId/asset/:assetId/status")
   def status(repoId: String, assetId: String)(using request: Request): Response[String] =
     answeringJson(jsonResponse(EditController.statusJson(App.altitude.service.assetEdit.status(assetId))))
-
-  private def wholeNumber(body: ujson.Obj, field: String): Int =
-    body.obj
-      .get(field)
-      .flatMap(_.numOpt)
-      .filter(n => n.isWhole && n >= 0 && n <= Int.MaxValue)
-      .map(_.toInt)
-      .getOrElse(throw ValidationException(C.Msg.Err.EDIT_WHOLE_NUMBER.format(field)))
 
   initialize()

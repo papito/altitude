@@ -13,7 +13,7 @@ case class AssetWithData(
     detectedFaces: Option[DetectedFaces] = None,
     origin: Option[ImportOrigin] = None,
     refresh: Option[AssetRefresh] = None):
-  def external: Option[ImportOrigin.Source.External] = refresh.map(_.file).orElse(origin.flatMap(_.external))
+  def external: Option[ImportOrigin.Source.External] = refresh.flatMap(_.external).orElse(origin.flatMap(_.external))
 
   def bytes: Array[Byte] =
     val content =

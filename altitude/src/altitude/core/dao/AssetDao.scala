@@ -153,6 +153,10 @@ trait AssetDao extends BaseDao[Asset]:
 
   def clearNeedsPreview(assetId: String): Int
 
+  def getNeedingCleanup: List[String]
+
+  def setNeedsCleanup(assetId: String, needsCleanup: Boolean): Int
+
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
 
   def standingOf(assetIds: Set[String]): Map[String, AssetDao.Standing]
@@ -166,6 +170,8 @@ trait AssetDao extends BaseDao[Asset]:
   def setFaceScanned(asset: Asset): Int
 
   def setOfFile(asset: Asset): Int
+
+  def setLatestVersion(asset: Asset): Int
 
   def getHistograms(assetIds: Set[String]): Map[String, Histogram]
 
@@ -214,6 +220,8 @@ trait AssetDao extends BaseDao[Asset]:
   def countOwnedBy(accountId: String): Int
 
   def deleteNext(after: String, limit: Int, hiddenInStacks: Boolean): Option[String]
+
+  def lockOfAccount(accountId: String): Unit
 
   def reassignOwner(fromAccountId: String, toAccountId: String): Int
 

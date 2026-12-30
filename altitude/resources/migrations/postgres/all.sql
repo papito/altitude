@@ -313,6 +313,7 @@ CREATE TABLE asset (
   file_key VARCHAR(16) COLLATE "C" NOT NULL DEFAULT '',
   stored_bytes BIGINT NOT NULL,
   needs_preview BOOLEAN NOT NULL DEFAULT FALSE,
+  needs_cleanup BOOLEAN NOT NULL DEFAULT FALSE,
   CHECK (
     external_folder_id IS NULL
     OR (is_triaged = FALSE AND sequence_id IS NULL AND (is_recycled = FALSE OR is_purged = TRUE))
@@ -353,6 +354,7 @@ CREATE INDEX asset_stack ON asset (repository_id, stack_primary_id, is_recycled,
 CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 CREATE INDEX asset_owner ON asset (owner_user_id);
 CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview;
+CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup;
 CREATE INDEX asset_importer ON asset (((original_owner->>'id') COLLATE "C"));
 CREATE INDEX asset_describe ON asset USING hnsw ((siglip2_embedding::halfvec(768)) halfvec_cosine_ops);
 

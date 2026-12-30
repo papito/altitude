@@ -39,6 +39,8 @@ object HistoryWords:
     HistoryAction.CustomFieldDeleted,
     HistoryAction.WatchFolderAdded,
     HistoryAction.WatchFolderRemoved,
+    HistoryAction.VersionUploaded,
+    HistoryAction.VersionDeleted,
     HistoryAction.Uploaded,
     HistoryAction.WatchFolderImported,
     HistoryAction.ExternalFolderImported
@@ -93,6 +95,7 @@ object HistoryWords:
         case HistoryKind.Dates => ("clock", "info")
         case HistoryKind.Fields => ("tag", "info")
         case HistoryKind.Edits => ("crop-alt", "info")
+        case HistoryKind.Versions => ("history", "info")
         case HistoryKind.AlbumAssets => ("images", "info")
         case HistoryKind.LocationAssets => ("map-marker-alt", "info")
         case HistoryKind.Places => ("images", "neutral")
@@ -152,6 +155,7 @@ object HistoryWords:
     def file: Html = entry.detail.files match
       case List(only) if entry.assets.contains(1) => name(only)
       case _ => assets
+    def version(number: Option[Int]): String = number.fold("a version")(number => s"version $number")
 
     entry.action match
       case HistoryAction.AssetsMoved => html"Moved $assets to ${one("folder")}"
@@ -190,6 +194,13 @@ object HistoryWords:
       case HistoryAction.FieldCleared => html"Cleared ${one("field")} on $file"
       case HistoryAction.EditSaved => html"Edited $file"
       case HistoryAction.EditReverted => html"Reverted $file to the original"
+      case HistoryAction.VersionUploaded => html"Uploaded ${version(entry.detail.numbers.version)} of $file"
+      case HistoryAction.VersionMadeLatest =>
+        val number = entry.detail.numbers.version.fold("")(number => s", as version $number")
+        html"Made ${version(entry.detail.numbers.restoredFrom)} of $file the latest$number"
+      case HistoryAction.VersionDeleted => html"Deleted ${version(entry.detail.numbers.version)} of $file"
+      case HistoryAction.VersionCommentChanged =>
+        html"Changed the comment of ${version(entry.detail.numbers.version)} of $file"
 
       case HistoryAction.AddedToAlbum => html"Added $assets to ${one("album", "an")}"
       case HistoryAction.RemovedFromAlbum => html"Removed $assets from ${one("album", "an")}"
@@ -395,6 +406,7 @@ object HistoryWords:
     case HistoryProperty.CreatedDate => "Earliest created date"
     case HistoryProperty.Field => change.name.getOrElse("Field")
     case HistoryProperty.EditControl => change.name.fold("Edit")(key => EDIT_CONTROLS.getOrElse(key, key))
+    case HistoryProperty.Comment => "Comment"
     case HistoryProperty.Setting => change.name.fold("Setting")(settingLabel)
     case HistoryProperty.FieldType => "Type"
     case HistoryProperty.Color => "Color"
@@ -416,6 +428,7 @@ object HistoryWords:
       case (HistoryProperty.Color, None) => "no color"
       case (HistoryProperty.Presets, None) => "no Presets"
       case (HistoryProperty.EditControl, None) => "none"
+      case (HistoryProperty.Comment, None) => "no comment"
       case (_, None) => "not set"
       case (HistoryProperty.CreatedDate, Some(text)) =>
         Try(Util.humanReadableDateTime(Some(LocalDateTime.parse(text)))).getOrElse(text)

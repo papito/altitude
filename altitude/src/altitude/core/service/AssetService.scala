@@ -143,15 +143,18 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def getNotFaceScanned: List[String] = txManager.asReadOnly(dao.getNotFaceScanned)
 
-  def setOfFile(asset: Asset): Asset =
-    txManager.withTransaction {
-      val updated =
-        try dao.setOfFile(asset)
-        catch case ex: SQLException if BaseDao.violates(ex, AssetDao.LIVE_CHECKSUM_INDEX) => throw DuplicateException()
-      BaseService.requireFound(dao.tableName, asset.persistedId, updated): Unit
-      requireOwnContent(asset)
-      getById(asset.persistedId)
-    }
+  def setOfFile(asset: Asset): Asset = txManager.withTransaction(writtenOfFile(asset, dao.setOfFile(asset)))
+
+  private[service] def setLatestVersion(asset: Asset): Asset =
+    txManager.withTransaction(writtenOfFile(asset, dao.setLatestVersion(asset)))
+
+  private def writtenOfFile(asset: Asset, write: => Int): Asset =
+    val updated =
+      try write
+      catch case ex: SQLException if BaseDao.violates(ex, AssetDao.LIVE_CHECKSUM_INDEX) => throw DuplicateException()
+    BaseService.requireFound(dao.tableName, asset.persistedId, updated): Unit
+    requireOwnContent(asset)
+    getById(asset.persistedId)
 
   def measureImage(dataAsset: AssetWithData): AssetWithData =
     val asset = dataAsset.asset
@@ -305,15 +308,15 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def fileOf(asset: Asset, fileKey: String): OriginalFile =
     if fileKey == asset.fileKey then asset
     else
-      versionsOf(asset)
+      versionsOf(asset.persistedId)
         .find(_.fileKey == fileKey)
         .getOrElse(throw NotFoundException(s"No version of asset [${asset.persistedId}] has the file key asked for"))
 
   def fileWithContent(asset: Asset, checksum: String): Option[OriginalFile] =
-    if checksum == asset.checksum then Some(asset) else versionsOf(asset).find(_.checksum == checksum)
+    if checksum == asset.checksum then Some(asset) else versionsOf(asset.persistedId).find(_.checksum == checksum)
 
-  private[service] def versionsOf(asset: Asset): List[AssetVersion] =
-    val ofAsset = new Query(Map(FieldConst.AssetVersion.ASSET_ID -> asset.persistedId))
+  private[service] def versionsOf(assetId: String): List[AssetVersion] =
+    val ofAsset = new Query(Map(FieldConst.AssetVersion.ASSET_ID -> assetId))
     txManager.asReadOnly(app.DAO.assetVersion.query(ofAsset)).records
 
   def isOriginalUnavailable(asset: Asset): Boolean =

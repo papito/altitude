@@ -34,6 +34,8 @@ object Api:
     val MAX_KEYWORD_LENGTH = 250
     val MAX_TEXT_LENGTH = 10000
     val MAX_URL_LENGTH = 2048
+    // An upload has its comment in its URL, percent-encoded. nginx refuses a request line of over 8 KB by default.
+    val MAX_VERSION_COMMENT_LENGTH = 500
     // SQLite stores a DECIMAL with a fraction as a double, which keeps no more digits exactly.
     val MAX_NUMBER_DIGITS = 15
 
@@ -196,6 +198,14 @@ object Api:
       val EDIT = "edit"
       val EDITABLE = "editable"
       val REFUSAL = "editRefusal"
+
+    object Version:
+      val VERSION = "version"
+      val FILE_KEY = "fileKey"
+      val SEEN_VERSION = "seenVersion"
+      val SEEN_FILE_KEY = "seenFileKey"
+      val COMMENT = "comment"
+      val FILE_NAME = "fileName"
 
     object Export:
       val FROM_FOLDER = "fromFolder"

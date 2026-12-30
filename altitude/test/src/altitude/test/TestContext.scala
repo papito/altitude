@@ -59,6 +59,7 @@ import altitude.core.models.Person
 import altitude.core.models.Preset
 import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
+import altitude.core.models.SeenVersion
 import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.models.VersionSource
@@ -656,37 +657,18 @@ class TestContext(val testApp: Altitude) {
   def addFile(fileName: String, content: Array[Byte]): Asset =
     addAsset(testApp.service.intake.fileToAsset(fileName, testApp.service.staging.stage(content)))
 
-  /**
-   * Gives the asset a new latest version of this name and content, as an upload does, with its files, rows and stats. The files
-   * of the versions before stay, and so do its Date Taken and coordinates.
-   */
-  def showFile(asset: Asset, fileName: String, content: Array[Byte]): Asset = {
-    val described = testApp.service.intake.fileToAsset(fileName, testApp.service.staging.stage(content))
-    val (width, height, durationMs) = testApp.service.asset.getDimensionsAndDuration(described)
-    val shown = described.copy(asset =
-      described.asset.keyedByContent.copy(id = asset.id, width = width, height = height, durationMs = durationMs))
-    testApp.service.asset.addPreview(shown)
-    testApp.service.fileStore.addAsset(shown)
-    testApp.txManager.withTransaction {
-      val before = testApp.service.asset.getById(asset.persistedId)
-      val latest = shown.asset.copy(version = before.version + 1)
-      testApp.DAO.assetVersion.add(AssetVersion.of(latest, VersionSource.Upload, RequestContext.getAccount.id)): Unit
-      testApp.service.asset
-        .updateById(
-          asset.persistedId,
-          Map(FieldConst.Asset.VERSION -> latest.version, FieldConst.Asset.FILENAME -> fileName)): Unit
-      testApp.service.asset.setOfFile(
-        latest.copy(
-          storedBytes = storedVersions(asset.persistedId).distinctBy(_.fileKey).map(_.sizeBytes).sum,
-          originalCreatedAt = before.originalCreatedAt,
-          originalCreatedAtSource = before.originalCreatedAtSource,
-          latitude = before.latitude,
-          longitude = before.longitude
-        )): Unit
-      val after = testApp.service.asset.getById(asset.persistedId)
-      testApp.service.stats.transition(before = List(before), after = List(after))
-      after
-    }
+  /** Uploads a new version of the asset with this content, on top of its latest one; the asset as it is then */
+  def addVersion(asset: Asset, content: Array[Byte], comment: Option[String] = None): Asset = {
+    val seen = SeenVersion.of(testApp.service.asset.getById(asset.persistedId))
+    testApp.service.version
+      .add(asset.persistedId, seen, VersionSource.Upload, testApp.service.staging.stage(content), comment)
+  }
+
+  /** The names of all files that the store has of the asset's versions, but for edited images: `files.nef`, `preview-c1a2b3.webp` */
+  def storedFiles(assetId: String): Set[String] = {
+    val originals = testApp.service.fileStore.namesOf(assetId, C.DataStore.FILES)
+    originals.map(name => C.DataStore.FILES + name.stripPrefix(assetId)).toSet ++
+      storedImages(assetId).filterNot(_.contains("-r"))
   }
 
   /** Stages a copy of the file to import and describes it */

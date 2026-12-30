@@ -341,6 +341,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
       val target = dao.lockById(accountId)
       refuseRemoval(actor, target)
 
+      app.DAO.asset.lockOfAccount(accountId)
       val moved = app.DAO.asset.reassignOwner(accountId, actorId)
       app.service.watchFolder.passOn(accountId, actorId)
       app.service.externalFolder.passOn(accountId, actorId)

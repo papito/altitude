@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil.generateRandomImagBytesBgr
 import altitude.test.TestContext
 import java.nio.file.Files
 import java.nio.file.Path
@@ -41,6 +42,7 @@ import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Location
 import altitude.core.models.Person
+import altitude.core.models.SeenVersion
 import altitude.core.models.Settings
 import altitude.core.models.User
 import altitude.core.models.WatchFolder
@@ -65,6 +67,7 @@ import altitude.core.util.SortKey
   private def curation = testApp.service.curation
   private def purge = testApp.service.purge
   private def stacks = testApp.service.stack
+  private def versions = testApp.service.version
   private def people = testApp.service.person
   private def watchFolders = testApp.service.watchFolder
   private def imports = testApp.service.imports
@@ -579,6 +582,73 @@ import altitude.core.util.SortKey
             List(long.notes),
             Some(long.assets),
             List(edited(long.notes, HistoryValues(), HistoryValues()))
+          )
+        }
+      )
+    )
+  }
+
+  private def ofVersions: List[Recorded] = {
+    def commented(from: Option[String], to: Option[String]): List[HistoryChange] =
+      List(HistoryChange(HistoryProperty.Comment, from = HistoryValues.of(from.toSeq*), to = HistoryValues.of(to.toSeq*)))
+    def ofVersion(number: Int, restoredFrom: Option[Int] = None) =
+      HistoryNumbers(version = Some(number), restoredFrom = restoredFrom)
+
+    /** An image with a second version, which has a comment */
+    class Versioned {
+      val imported: Asset = testContext.addFile("photo.png", generateRandomImagBytesBgr())
+      val latest: Asset = testContext.addVersion(imported, generateRandomImagBytesBgr(), Some("Brighter"))
+      val id: String = latest.persistedId
+      val seen: SeenVersion = SeenVersion.of(latest)
+    }
+
+    List(
+      Recorded(
+        HistoryAction.VersionUploaded,
+        "with a comment",
+        () => {
+          val photo = testContext.addFile("photo.png", generateRandomImagBytesBgr())
+          Act(
+            () => testContext.addVersion(photo, generateRandomImagBytesBgr(), Some("Brighter")),
+            assets = Some(Seq(photo)),
+            changes = commented(None, Some("Brighter")),
+            numbers = ofVersion(2)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.VersionMadeLatest,
+        "again, under a new number",
+        () => {
+          val photo = new Versioned
+          Act(
+            () => versions.makeLatest(photo.id, photo.seen, 1),
+            assets = Some(Seq(photo.latest)),
+            numbers = ofVersion(3, restoredFrom = Some(1)))
+        }
+      ),
+      Recorded(
+        HistoryAction.VersionDeleted,
+        "with its comment",
+        () => {
+          val photo = new Versioned
+          Act(
+            () => versions.deleteLatest(photo.id, photo.seen),
+            assets = Some(Seq(photo.latest)),
+            changes = commented(Some("Brighter"), None),
+            numbers = ofVersion(2))
+        }
+      ),
+      Recorded(
+        HistoryAction.VersionCommentChanged,
+        "of an older version",
+        () => {
+          val photo = new Versioned
+          Act(
+            () => versions.setComment(photo.id, SeenVersion.of(photo.imported), Some("The original")),
+            assets = Some(Seq(photo.latest)),
+            changes = commented(None, Some("The original")),
+            numbers = ofVersion(1)
           )
         }
       )
@@ -1447,7 +1517,8 @@ import altitude.core.util.SortKey
      * Each writes one entry of its kind, with the account, the names in its sentence, the number of the assets that it changed
      * with their file names, and the former and new values. Folders are named by their whole paths. Former values say how many
      * assets had them, with no name for those that had none. A restore says so of the folders that the assets are back in, and
-     * counts the duplicates that stay in the Trash. An Edit's entry has each control that changed.
+     * counts the duplicates that stay in the Trash. An Edit's entry has each control that changed. That of a version has its
+     * number, and for one made latest again also the number that it had.
      *
      * Edge cases:
      *
@@ -1467,7 +1538,8 @@ import altitude.core.util.SortKey
      * Two actions are in tests of their own: the removal of a Face's match, as the name of the new Person is known only after it,
      * and the takeover of a Library's files, which needs an Object store.
      */
-    val actions = ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders ++ ofPeople ++ ofSetup ++ ofImports ++ ofUndos
+    val actions =
+      ofAssets ++ ofDetails ++ ofVersions ++ ofAlbumsAndLocations ++ ofFolders ++ ofPeople ++ ofSetup ++ ofImports ++ ofUndos
     HistoryAction.values.toSet -- actions.map(_.action) shouldBe Set(HistoryAction.FaceMatchRemoved, HistoryAction.FilesTakenOver)
 
     for (Recorded(action, how, act) <- actions)
@@ -1629,11 +1701,12 @@ import altitude.core.util.SortKey
      * Setup:
      *
      * An asset and a folder below another, which each action is asked to make as they are already, or for which it finds nothing
-     * that it may take. An Edit is saved again as it is, and then with a setting of the Crop tool that changes no pixel. The
-     * Trash is emptied a second time. A folder is added as an Import adds one to sort into, and a Person with a Face as the
-     * recognition adds them. A Person who was merged away is named, hidden and discarded. A Watch folder is paused as its owner
-     * is deactivated. A Setting with an Override is saved as it is, spelled differently, and one without is saved as the Default.
-     * The Library gets the name that it has, and its files, which are on This server, are taken over.
+     * that it may take. An Edit is saved again as it is, and then with a setting of the Crop tool that changes no pixel. A
+     * version is given the comment that it has. The Trash is emptied a second time. A folder is added as an Import adds one to
+     * sort into, and a Person with a Face as the recognition adds them. A Person who was merged away is named, hidden and
+     * discarded. A Watch folder is paused as its owner is deactivated. A Setting with an Override is saved as it is, spelled
+     * differently, and one without is saved as the Default. The Library gets the name that it has, and its files, which are on
+     * This server, are taken over.
      *
      * Assertions:
      *
@@ -1658,6 +1731,7 @@ import altitude.core.util.SortKey
     stacked(stack*)
     val List(edited, unedited) = List.fill(2)(testContext.persistAsset()): @unchecked
     edit(edited, brighter)
+    val commented = testContext.addVersion(unedited, generateRandomImagBytesBgr(), Some("Brighter"))
     val List(anna, ben, hidden, discarded, merged) =
       List("Anna", "Ben", "Hidden", "Discarded", "Merged").map(name => addPerson(Some(name))): @unchecked
     val cover = face(anna, asset)
@@ -1700,6 +1774,9 @@ import altitude.core.util.SortKey
       ("save of the same Edit", () => edit(edited, brighter, base = 1)),
       ("save of a setting of the Crop tool", () => edit(edited, brighter.copy(keepInside = false), base = 1)),
       ("revert of an asset without an Edit", () => edit(unedited, EditRecipe.Identity)),
+      (
+        "comment of a version as it is",
+        () => versions.setComment(commented.persistedId, SeenVersion.of(commented), Some("Brighter"))),
       ("add to an album", () => albums.addAssets(album.persistedId, picked)),
       ("removal from an album", () => albums.removeAssets(other.persistedId, picked)),
       ("set of a Location", () => locations.setLocation(porto.persistedId, picked)),

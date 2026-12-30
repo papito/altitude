@@ -281,7 +281,19 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, quality.map(_._2) ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
 
-  override def setOfFile(asset: Asset): Int =
+  override def setOfFile(asset: Asset): Int = writeOfFile(asset, Nil)
+
+  // `setOfFile` cannot name these columns too: SQLite's `asset_updated_at` goes by the columns named, changed or not
+  override def setLatestVersion(asset: Asset): Int =
+    writeOfFile(
+      asset,
+      List(
+        FieldConst.Asset.VERSION -> asset.version,
+        FieldConst.Asset.FILENAME -> asset.fileName,
+        FieldConst.Asset.FILENAME_SORT -> SortKey.of(asset.fileName).bytes)
+    )
+
+  private def writeOfFile(asset: Asset, others: List[(String, Any)]): Int =
     val (measurements, measured) = measurementsOf(asset)
     val sql = s"""
       UPDATE asset
@@ -302,6 +314,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
              ${FieldConst.Asset.LONGITUDE} = ?,
              ${FieldConst.Asset.EXTRACTED_METADATA} = $jsonFunc,
              ${FieldConst.Asset.PUBLIC_METADATA} = $jsonFunc,
+             ${others.map(_._1 + " = ?, ").mkString}
              $measurements
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
     """
@@ -324,7 +337,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       asset.extractedMetadata.toJson.toString,
       asset.publicMetadata.toJson.toString
     )
-    updateByBySql(sql, ofFile ::: measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
+    updateByBySql(
+      sql,
+      ofFile ::: others.map(_._2) ::: measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
 
   private def areaOf(asset: Asset): Long = asset.width.toLong * asset.height
 
@@ -496,6 +511,18 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${FieldConst.Asset.IS_PURGED} = FALSE
     """
     updateByBySql(sql, List(RequestContext.getRepository.persistedId, assetId))
+
+  override def getNeedingCleanup: List[String] =
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.NEEDS_CLEANUP} = TRUE
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(_(FieldConst.ID).toString)
+
+  override def setNeedsCleanup(assetId: String, needsCleanup: Boolean): Int =
+    val sql = s"UPDATE asset SET ${FieldConst.Asset.NEEDS_CLEANUP} = ? WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
+    updateByBySql(sql, List(nativeBool(needsCleanup), RequestContext.getRepository.persistedId, assetId))
 
   override def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime] =
     if assetIds.isEmpty then return Map.empty
@@ -1415,6 +1442,21 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def countOwnedBy(accountId: String): Int =
     val sql = s"SELECT COUNT(*) AS assets FROM asset WHERE ${FieldConst.Asset.OWNER_USER_ID} = ?"
     getLongField(executeAndGetOne(sql, List(accountId))("assets")).get.toInt
+
+  override def lockOfAccount(accountId: String): Unit =
+    if forNoKeyUpdate.nonEmpty then
+      val V = FieldConst.AssetVersion
+      val sql = s"""
+        SELECT ${FieldConst.ID}
+          FROM asset
+         WHERE ${FieldConst.ID} IN (
+                 SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.Asset.OWNER_USER_ID} = ?
+                  UNION
+                 SELECT ${V.ASSET_ID} FROM asset_version WHERE ${V.CREATED_BY_ACCOUNT_ID} = ?)
+      ORDER BY ${FieldConst.ID}
+           $forNoKeyUpdate
+      """
+      manyBySqlQuery(sql, List(accountId, accountId)): Unit
 
   override def reassignOwner(fromAccountId: String, toAccountId: String): Int =
     val sql = s"""

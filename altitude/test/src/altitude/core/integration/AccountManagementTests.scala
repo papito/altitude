@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestContext
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -721,6 +722,40 @@ import altitude.core.util.Util
 
     assets.map(asset => testApp.service.asset.getById(asset.persistedId).isRecycled).distinct shouldBe List(true)
     ownership(assets*).values.map(_._2.name).toSet shouldBe Set(renamed.name)
+  }
+
+  test("The delete of an account that made versions waits for a writer of their assets") {
+
+    /**
+     * Setup:
+     *
+     * An Admin's image, on which a User uploaded a version. A transaction has the image, as a purge does before it deletes the
+     * versions with it. The Admin then deletes the User (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The delete waits for the image, and then succeeds: the version stays and names no account.
+     *
+     * Edge cases:
+     *
+     * A delete that went on to the versions would lock them in the order of its scan, and the purge in that of its own: a
+     * deadlock where the User made several versions of the image.
+     */
+    assume(testApp.dataSourceType == C.DbEngineName.POSTGRES)
+    val admin = testContext.persistAdmin()
+    val account =
+      users.create(admin.persistedId, model(), "password 1", Map(testContext.repository.persistedId -> Permissions.all))
+    val asset = testContext.persistAsset(user = Some(admin))
+    switchContextUser(account)
+    testContext.addVersion(asset, IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    def makers = testContext.storedVersions(asset.persistedId).map(_.createdByAccountId)
+    makers.last shouldBe account.id
+
+    whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", asset.persistedId): Unit)(
+      () => users.delete(admin.persistedId, account.persistedId): Unit)
+
+    makers.last shouldBe None
+    makers should have size 2
   }
 
   test("An edit is rejected if another Admin changed the account after the form opened") {

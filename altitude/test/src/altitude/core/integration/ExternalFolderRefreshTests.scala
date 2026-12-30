@@ -736,7 +736,7 @@ import altitude.core.util.Sha256
     val (width, height, durationMs) = assets.getDimensionsAndDuration(described)
     val element = described.copy(
       asset = described.asset.keyedByContent.copy(id = asset.id, width = width, height = height, durationMs = durationMs),
-      refresh = Some(AssetRefresh(source, keptFaces = None))
+      refresh = Some(AssetRefresh.OfExternalFile(source, keptFaces = None))
     )
     val measured = assets.measureImage(element.copy(detectedFaces = Some(testApp.service.faceRecognition.detect(element))))
     assets.addPreview(measured)
@@ -1380,7 +1380,7 @@ import altitude.core.util.Sha256
     written(dir, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
     readOnly(archive)
     // Marked as in another External folder, so that this one counts as settled
-    val source = readyToComplete(archive, "photo.png").refresh.get.file.copy(externalFolderId = "another")
+    val source = readyToComplete(archive, "photo.png").external.get.copy(externalFolderId = "another")
     val inFlight = testContext.externalInFlight()
     inFlight.put(asset.persistedId, source)
     try {
@@ -1418,7 +1418,7 @@ import altitude.core.util.Sha256
     written(dir, "queued.png", retagged(bytes("queued.png"), "queued"))
     readOnly(archive)
     // Marked as in another External folder, so that this one counts as settled
-    val source = readyToComplete(archive, "queued.png").refresh.get.file.copy(externalFolderId = "another")
+    val source = readyToComplete(archive, "queued.png").external.get.copy(externalFolderId = "another")
     val inFlight = testContext.externalInFlight()
     val reports = reportsOf(TaskPhase.Refreshing)
 

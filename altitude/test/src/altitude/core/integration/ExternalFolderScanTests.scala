@@ -598,7 +598,7 @@ import altitude.core.util.Sha256
     val dir = directory()
     val copy = image(dir, "copy.png")
     val kept = testContext.addFile("photo.png", Files.readAllBytes(copy))
-    testContext.showFile(kept, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    testContext.addVersion(kept, IntegrationTestUtil.generateRandomImagBytesBgr(44))
     val archive = external(dir)
 
     scanTwice(archive) shouldBe ScanResult.Scanned(1)

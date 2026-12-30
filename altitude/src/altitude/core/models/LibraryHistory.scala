@@ -26,6 +26,10 @@ enum HistoryAction(val dbValue: String):
   case FieldCleared extends HistoryAction("field_cleared")
   case EditSaved extends HistoryAction("edit_saved")
   case EditReverted extends HistoryAction("edit_reverted")
+  case VersionUploaded extends HistoryAction("version_uploaded")
+  case VersionMadeLatest extends HistoryAction("version_made_latest")
+  case VersionDeleted extends HistoryAction("version_deleted")
+  case VersionCommentChanged extends HistoryAction("version_comment_changed")
 
   case AddedToAlbum extends HistoryAction("album_assets_added")
   case RemovedFromAlbum extends HistoryAction("album_assets_removed")
@@ -114,6 +118,16 @@ enum HistoryKind(
       "Edited fields",
       List(HistoryAction.FieldsEdited, HistoryAction.FieldValueSet, HistoryAction.FieldValueRemoved, HistoryAction.FieldCleared))
   case Edits extends HistoryKind("edits", "Edited an image", List(HistoryAction.EditSaved, HistoryAction.EditReverted))
+  case Versions
+    extends HistoryKind(
+      "versions",
+      "Changed a version",
+      List(
+        HistoryAction.VersionUploaded,
+        HistoryAction.VersionMadeLatest,
+        HistoryAction.VersionDeleted,
+        HistoryAction.VersionCommentChanged)
+    )
 
   case AlbumAssets
     extends HistoryKind(
@@ -219,7 +233,8 @@ enum HistoryGroup(val label: String, val kinds: List[HistoryKind]):
         HistoryKind.Curated,
         HistoryKind.Stacked)
     )
-  case Details extends HistoryGroup("Details", List(HistoryKind.Dates, HistoryKind.Fields, HistoryKind.Edits))
+  case Details
+    extends HistoryGroup("Details", List(HistoryKind.Dates, HistoryKind.Fields, HistoryKind.Edits, HistoryKind.Versions))
   case AlbumsAndLocations
     extends HistoryGroup("Albums and Locations", List(HistoryKind.AlbumAssets, HistoryKind.LocationAssets, HistoryKind.Places))
   case Folders extends HistoryGroup("Folders", List(HistoryKind.Folders, HistoryKind.FolderDeletions))
@@ -246,6 +261,7 @@ enum HistoryProperty(val dbValue: String, val holdsNames: Boolean = false):
   case CreatedDate extends HistoryProperty("created_date")
   case Field extends HistoryProperty("field")
   case EditControl extends HistoryProperty("edit_control")
+  case Comment extends HistoryProperty("comment")
   case Setting extends HistoryProperty("setting")
   case FieldType extends HistoryProperty("field_type")
   case Color extends HistoryProperty("color")
@@ -316,7 +332,9 @@ final case class HistoryNumbers(
     left: Option[Int] = None,
     duplicate: Option[Int] = None,
     unsupported: Option[Int] = None,
-    failed: Option[Int] = None)
+    failed: Option[Int] = None,
+    version: Option[Int] = None,
+    restoredFrom: Option[Int] = None)
 
 object HistoryNumbers:
   given JsonCodec.ReadWriter[HistoryNumbers] = JsonCodec.macroRW

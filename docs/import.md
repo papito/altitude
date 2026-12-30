@@ -13,8 +13,8 @@ What the code cannot show. Terms are in `CONTEXT.md`.
   the six in `TransactionManager.postgresPool`.
 - **Release a decoded image inside the stage that decodes it**: `ImportParallelism` budgets one per thread. Put no file's
   bytes on an element.
-- **What an import newly reads off a file, a refresh reads too**: add the stage to `RefreshPipelineService` and the column
-  to `AssetDao.setOfFile`.
+- **What an import newly reads off a file, a refresh reads too**: add the stage to `RefreshPipelineService` and
+  `ChangeVersionFlow`, and the column to `AssetDao.writeOfFile`.
 - **Never block an import dispatcher thread** on a queue or an Object store: all Libraries' scans and stages share it.
 - **Settle every file added to an Import**, also one that never reaches the pipeline, or the Import stays in progress.
 - **Once a file is recorded, answer its upload with a 200**, also a failed one. After a 5xx the page sends it again, and
@@ -120,7 +120,7 @@ file was imported into Storage. For a new version, in this order:
 2. **Commit the row.** If that fails, delete the new one through `AssetService.discardImages`: a commit may succeed though
    its answer is lost.
 3. **Delete the old version by its name after the commit.** Never delete all but the current: another may be written for a
-   commit still to come.
+   commit still to come. Only `VersionService` does, as it lets nothing else write an asset's files meanwhile.
 
 - **A deleted name must not become current again under the delete.** So no two renders take the same revision, failed ones
   included. A file key can come back (a file put back as it was), so only one refresh of an asset at a time writes and
@@ -128,6 +128,22 @@ file was imported into Storage. For a new version, in this order:
 - Read an External asset's images and edited ones through `AssetService.ofCurrentImages`: the version may be replaced
   between reading the row and the file.
 - Keep the asset's ID first in a stored name: a purge takes every file whose name begins with it.
+
+### Versions of a stored asset
+
+`VersionService` alone changes the latest version. It runs the new file through the stages of a refresh, with a completion of
+its own.
+
+- **One change of an asset at a time, the delete of its unused files included** (`inTurn`): a content can come back while its
+  file is being deleted. Whatever else writes files under an asset's keys takes this turn too, as `PreviewService` does.
+- **Name the version that a person saw by number and file key** (`SeenVersion`): a number is taken again after a delete.
+- **Ask `requireAddable` before you read an upload's body.** It takes no turn, or a client that stalls would keep the asset
+  from every other change. So `add` asks all of it again once the file is there.
+- `asset.needs_cleanup` is set before the first file is written, and cleared once every file that no version uses is gone. So
+  a crash, a failed delete or a backup's hold leaves a mark, and the next start, the daily tasks or the return of the Object
+  store delete what is left.
+- Versions can share a file, so ask `asset_version` whether one still uses it.
+- A Date Taken or coordinates that a version filled in are the asset's own from then on, and stay when it is deleted.
 
 ## Signed URLs
 

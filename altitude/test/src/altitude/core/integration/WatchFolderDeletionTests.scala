@@ -1522,7 +1522,7 @@ import altitude.core.util.Sha256
     elsewhere(shown)
     val (older, newer) = (image(dir, "1.png", size = 40), image(dir, "2.png", size = 44))
     val imported = testContext.addFile("photo.png", Files.readAllBytes(older))
-    val latest = testContext.showFile(imported, "photo.png", Files.readAllBytes(newer))
+    val latest = testContext.addVersion(imported, Files.readAllBytes(newer))
     val watchFolder = watch(dir, deletesImported = true)
     scanAndSettle(watchFolder)
     val repository = testContext.repository

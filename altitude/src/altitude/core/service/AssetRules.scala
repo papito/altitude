@@ -22,6 +22,10 @@ object AssetRules:
 
   def requireRestore(assets: Iterable[Asset]): Unit = require(assets, "restore %s")(_.mayRecycle(_, _))
 
+  def requireEditImages(): Unit =
+    if !RequestContext.holds(Permission.EditImages) then
+      throw ForbiddenException(C.Msg.Err.FORBIDDEN_PERMISSION.format(Permission.EditImages.label))
+
   def mayCurateAndRecycle(asset: Asset): Boolean =
     val permissions = RequestContext.permissions.value
     permissions.mayCurate(asset, accountId) && permissions.mayRecycle(asset, accountId)

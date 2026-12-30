@@ -29,6 +29,17 @@ object Validators:
     error.foreach(message => throw refusal(field, message))
     normalized
 
+  def validText(text: String, field: String, maxLength: Int): String =
+    val normalized = NameKey.normalized(text).replace("\r\n", "\n").replace('\r', '\n')
+    def isRefused(codePoint: Int) =
+      (Character.isISOControl(codePoint) && codePoint != '\n' && codePoint != '\t') ||
+        Character.getType(codePoint) == Character.SURROGATE
+
+    if normalized.codePoints.anyMatch(isRefused) then throw refusal(field, C.Msg.Err.TEXT_CONTROL_CHARACTERS)
+    if normalized.codePointCount(0, normalized.length) > maxLength then
+      throw refusal(field, C.Msg.Err.VALUE_TOO_LONG.format(maxLength))
+    normalized
+
   def refusal(field: String, message: String): ValidationException =
     val ex = ValidationException(message)
     ex.errors += (field -> message)
