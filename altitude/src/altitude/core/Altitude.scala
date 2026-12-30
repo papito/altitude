@@ -244,7 +244,15 @@ class Altitude(
     val editRender: EditRenderService = EditRenderService(app)
     val folder: FolderService = FolderService(app)
     val libraryHistory: LibraryHistoryService =
-      LibraryHistoryService(txManager, settings, DAO.libraryHistory, DAO.asset, DAO.customField, repository, folder)
+      LibraryHistoryService(
+        txManager,
+        settings,
+        DAO.libraryHistory,
+        DAO.externalHistory,
+        DAO.asset,
+        DAO.customField,
+        repository,
+        folder)
     val album: AlbumService = AlbumService(app)
     val location: LocationService = LocationService(app)
     val stats: StatsService = StatsService(app)

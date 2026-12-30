@@ -23,8 +23,8 @@ import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ExternalHistoryFiles
 import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
-import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
+import altitude.core.models.HistoryPosition
 import altitude.core.models.HoldInDetail
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
@@ -90,8 +90,8 @@ object ExternalFolderController:
         kinds ++ days
 
   object HistoryState:
-    def of(folder: Option[HistoryFolder]): HistoryState =
-      HistoryState(folder, ExternalHistoryFilter.all(folder.map(_.externalFolderId)))
+    def of(folder: Option[HistoryFolder], isAll: Boolean = false): HistoryState =
+      HistoryState(folder, ExternalHistoryFilter.all(folder.filterNot(_ => isAll).map(_.externalFolderId)))
 
   case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean):
     def assets: String = if outcome.restored.isEmpty then "no assets" else Util.counted(outcome.restored.size, "asset")
@@ -310,9 +310,11 @@ class ExternalFolderController extends BaseController:
   @requireLogin()
   @requireAdmin()
   @cask.get(Urls.ExternalFolder.historyDialog.path)
-  def showHistoryDialog(repoId: String, externalFolderId: String = "")(using request: Request): Response[String] =
+  def showHistoryDialog(repoId: String, externalFolderId: String = "", all: String = "", entryId: String = "")(using
+      request: Request): Response[String] =
     answering {
-      htmlResponse(historyDialog(HistoryState.of(historyFolderOf(externalFolderId))))
+      val state = HistoryState.of(historyFolderOf(externalFolderId), isAll = all == "true")
+      htmlResponse(historyDialog(state, opened = Option(entryId).filter(_.nonEmpty).map(uuid)))
     }
 
   @requireLogin()
@@ -477,14 +479,14 @@ class ExternalFolderController extends BaseController:
         catch case _: IllegalArgumentException => throw ValidationException(UNKNOWN_KIND)
     }.toSet
 
-  private def cursorOf(beforeAt: String, beforeId: String): Option[ExternalHistoryPage.Before] =
+  private def cursorOf(beforeAt: String, beforeId: String): Option[HistoryPosition] =
     (beforeAt, beforeId) match
       case ("", "") => None
       case (at, id) if at.nonEmpty && id.nonEmpty =>
         val time =
           try LocalDateTime.parse(at)
           catch case _: DateTimeParseException => throw ValidationException(CURSOR_AT_NO_TIME)
-        Some(ExternalHistoryPage.Before(time, uuid(id)))
+        Some(HistoryPosition(time, uuid(id)))
       case _ => throw ValidationException(HALF_CURSOR)
 
   private def ofItsEntry(ask: PurgeNowAsk): PurgeNowAsk =

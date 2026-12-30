@@ -10,9 +10,11 @@ export function selectTab(tabEl) {
     tabEl.setAttribute("aria-selected", "true")
 }
 
-export function reloadNav(repoId) {
-    const view = Alpine.store(Const.state.searchParams).view
-    htmx.ajax("GET", `/htmx/nav/r/${repoId}?current=${view}`, {
+export function reloadNav(
+    repoId,
+    current = Alpine.store(Const.state.searchParams).view,
+) {
+    htmx.ajax("GET", `/htmx/nav/r/${repoId}?current=${current}`, {
         swap: "innerHTML",
         target: "nav",
     })

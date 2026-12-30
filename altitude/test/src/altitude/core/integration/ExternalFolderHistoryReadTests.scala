@@ -26,6 +26,7 @@ import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
+import altitude.core.models.HistoryPosition
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.WindowOpen
@@ -95,10 +96,7 @@ import altitude.core.util.Util
   }
 
   /** Every page of the entries that the filter keeps, from the cursor on, each read from the `next` of the one before, to the last */
-  private def pagesFrom(
-      filter: ExternalHistoryFilter,
-      before: Option[ExternalHistoryPage.Before],
-      limit: Int): List[ExternalHistoryPage] =
+  private def pagesFrom(filter: ExternalHistoryFilter, before: Option[HistoryPosition], limit: Int): List[ExternalHistoryPage] =
     Iterator
       .unfold(Option(before)) {
         _.map {
@@ -109,8 +107,8 @@ import altitude.core.util.Util
       }
       .toList
 
-  private def cursorAfter(entry: ExternalHistoryEntry): ExternalHistoryPage.Before =
-    ExternalHistoryPage.Before(entry.createdAt.get, entry.persistedId)
+  private def cursorAfter(entry: ExternalHistoryEntry): HistoryPosition =
+    HistoryPosition(entry.createdAt.get, entry.persistedId)
 
   private def idsIn(pages: List[ExternalHistoryPage]): List[String] = pages.flatMap(_.entries.map(_.entry.persistedId))
 
@@ -329,7 +327,7 @@ import altitude.core.util.Util
       val lastId = "ffffffff-ffff-ffff-ffff-ffffffffffff"
       for (at <- List(atServer(dayAfter, LocalTime.of(16, 0)), atServer(dayAfter, LocalTime.MIDNIGHT)))
         withClue(s"From $at: ") {
-          externalFolders.history(inRange, Some(ExternalHistoryPage.Before(at, lastId)), limit = 3) shouldBe firstPage
+          externalFolders.history(inRange, Some(HistoryPosition(at, lastId)), limit = 3) shouldBe firstPage
         }
     }
   }

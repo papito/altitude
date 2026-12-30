@@ -1,7 +1,7 @@
 # Library operations: stats, the Trash and whole searches
 
-Moves, recycles, restores, sorts, purges and exports, of picked assets or a whole search, their Undo, the Library stats
-and spent folders. The page's side is in [ui/batch-ops.md](ui/batch-ops.md).
+Moves, recycles, restores, sorts, purges and exports, of picked assets or a whole search, their Undo, the Library
+history, the Library stats and spent folders. The page's side is in [ui/batch-ops.md](ui/batch-ops.md).
 
 ## Do
 
@@ -238,6 +238,9 @@ A Curation outcome also has an Undo of its own (**The Undo of an outcome**, `doc
 
 - **Changes are kept in memory alone, on purpose** (`Const.Undo`): a table would get a row for every asset of a large
   move.
+- **An account's newest three changes in a Library are always kept for their hour**, or an Undo in a list would vanish
+  for no reason that its reader can see. Older ones go, the oldest first, while all that is kept, of every account and
+  Library, is over the limits on assets and former texts.
 - **An Undo that fails can be tried again** under the same ID, so it must have changed nothing. Only a 410 tells the page
   that the server no longer has it.
 - **Only what is still as the change left it goes back**, by the rows as the Undo has locked them. The rest is counted as
@@ -246,6 +249,8 @@ A Curation outcome also has an Undo of its own (**The Undo of an outcome**, `doc
   `back` and `left` count assets alone. The page words its message from the three (`js/assets/undo.js`).
 - **An Undo is an operation too.** It keeps to every rule of this guide, with `AssetRules`, `LiveAssets` and `StackRule`.
 - **An Admin can undo any account's change in the Library.** The Undo takes the Permissions of whoever presses it.
+  The History pages offer only what `UndoService.available` has and `UndoController.mayUndo` lets through, by the rules
+  of the press.
 - **A refusal always has the same words**, whether the Undo is used, pushed out, expired, unknown, of another Library or,
   for a User, of another account. It takes nothing from the account that made the change.
 - **The Undo of a move gives an asset that goes back to the Trash the stamp it had there**, never a new one. By that stamp
@@ -274,8 +279,8 @@ as the last step of the Undo: until then, what the change put into a folder or a
    as a change can be of every asset of a Library. Its Permissions and its Feature are those of the operation's
    `BatchOp`, where it is one. `isNothing` says when there is no Undo.
 2. The change in the operation's answer, gathered in the operation's own transaction from the rows that it locked. It
-   includes what the operation took into Browse. `LibraryHistoryService.recordingChange` writes its entry in that
-   transaction, one for each request: without an entry, `withUndo` throws.
+   includes what the operation took into Browse. `LibraryHistoryService.recordingChange` writes its entry (**The Library
+   history**): without one, `withUndo` throws.
 3. The way back, beside the operation in its service, as one transaction, called by `UndoService.takeBack`. It answers the
    assets that are back and whether anything else was undone. `UndoService.undo` opens the transaction, to write the Undo's
    own entry in it, so a time limit or a deadlock retry of the way back has no effect: put it around that transaction, as
@@ -283,6 +288,36 @@ as the last step of the Undo: until then, what the change put into a folder or a
 4. `withUndo` in each of its routes, around the JSON it answers or the success detail. On the page, the message of the
    operation gets the action that `undoAction` makes from that `undo` (`js/assets/undo.js`).
 5. A row in the table of operations of `UndoServiceTests`, with what may become of an asset since.
+
+## The Library history
+
+`LibraryHistoryService` writes one entry for each action by which a person changes a Library, and one for each Import. The
+changes of External folders are in a history of their own (`docs/external-recovery.md`), which the pages merge in as they
+read (**History pages**, `docs/ui/pages.md`).
+
+- **Record in the service method that the request calls**, by `recording(describe)(change)`. It writes the entry in the
+  transaction of the change, so that neither is there without the other. `describe` answers none where nothing changed.
+- **A `recording` inside another writes nothing**: one action is one entry, however many steps it has. So the outermost
+  must tell what its steps did, as a folder's delete counts the assets that it trashed.
+- **Never record the server's own work.** An Import's thread carries the importer's account, so a bound account does not
+  mean that a person acted: keep `recording` out of what scans, Imports and the daily job call. Of these only an Import
+  has an entry, which `recordImport` writes as it closes, with the person it is given or none.
+- **Put `recording` inside `withTransactionWithin` or `withTransactionRetryingDeadlocks`**, never around them: in an open
+  transaction they lose the limit and the retry.
+- **Take no account lock once the entry is written.** As a row of the Library it share-locks the `repository` row, which
+  a rename or a delete of the Library waits for while it holds the Admins (**Lock order**, `docs/concurrency.md`).
+- **Copy names into the entry, not IDs**, as it outlives what it names. Read former ones inside `change`, before the
+  change, and hand them to `describe` (`recordingWith`, where the caller has no use for them).
+- **Never rename a stored code** (the `dbValue` of `HistoryAction` and `HistoryProperty`): entries cannot be updated, and
+  one with an unknown code cannot be read. The words are made from the codes as a page is rendered, so those can change.
+
+**A new action** takes:
+
+1. A case of `HistoryAction`, in one `HistoryKind`. A new `HistoryProperty` that holds a name says so (`holdsNames`), or
+   the name field of the pages does not find it.
+2. Its sentence in `HistoryWords`, also for an entry with no names, and in
+   [user-facing-messages.md](ui/user-facing-messages.md).
+3. A row in the table of actions of `LibraryHistoryTests`, and a call that changes nothing in its test of those.
 
 ## Spent folders
 

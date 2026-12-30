@@ -50,6 +50,7 @@ import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
+import altitude.core.models.HistoryPosition
 import altitude.core.models.ImportOrigin
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
@@ -370,7 +371,7 @@ class ExternalFolderService(val app: Altitude):
 
   def history(
       filter: ExternalHistoryFilter,
-      before: Option[ExternalHistoryPage.Before],
+      before: Option[HistoryPosition],
       limit: Int = Const.ExternalHistory.ENTRIES_PAGE): ExternalHistoryPage =
     externalHistory.entries(filter, before, limit)
 

@@ -13,8 +13,7 @@ Batch op dialogs are in [batch-ops.md](batch-ops.md). `js/` paths are under `alt
 - **Check `isModalOpenActive(openId)` before asynchronous work touches a dialog**, and run what follows its close in
   `onModalClosed(openId, callback)`. A slow answer otherwise lands in the next dialog.
 - **Set `data-app-dialog-return-focus` to something that survives** where the opener will not, or the focus is lost to the
-  body. A success can remove the opener (after a delete, name the parent folder's ⋯ or the list's Add button), and a
-  dialog opened from inside the general modal replaces it.
+  body: a success can remove the opener (after a delete, name the parent folder's ⋯ or the list's Add button).
 - **Keep the IDs of triggers and menu panels the same across rebuilds.** Focus returns by ID, and an open popover dialog
   is anchored by it.
 - **Give a submit that must not be sent twice `hx-sync="drop"`**, and its form `hx-disable="findAll button"`. htmx
@@ -95,7 +94,7 @@ Open it according to where the control is built:
   dialog's box (the popover host, or the general modal's `data-app-dialog-box`), so that the key that opened the dialog
   cannot press anything. Asset detail and Curation place their own.
 - **Where the focus returns.** To the return-focus selector, else to the opener or what was rebuilt under its ID. A menu
-  action's opener is its ⋯ trigger. A popover dialog that replaced another returns to that one's opener.
+  action's opener is its ⋯ trigger. A dialog opened from inside another returns to that one's opener.
 - **The popover dialog** is a native `<dialog popover="auto">` with no scrim and no focus trap, so the page stays live
   under it. The browser owns its visibility: read `:popover-open`, and never bind `x-show` to it.
 

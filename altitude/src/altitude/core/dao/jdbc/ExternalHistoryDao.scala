@@ -3,23 +3,24 @@ package altitude.core.dao.jdbc
 import com.typesafe.config.Config
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import scalasql.Sc
 import scalasql.Table
 
 import altitude.core.FieldConst
-import altitude.core.RequestContext
+import altitude.core.dao.jdbc.HistoryRows.Clause
 import altitude.core.dao.sql.tables.ExternalHistoryRow
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFile
-import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
-import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
+import altitude.core.models.ExternalHistorySearch
+import altitude.core.models.HistoryAuthor
+import altitude.core.models.HistoryPosition
 import altitude.core.util.JsonCodec
+import altitude.core.util.NameKey
 import altitude.core.util.Util
 
 object ExternalHistoryDao:
@@ -27,7 +28,7 @@ object ExternalHistoryDao:
   private val FILES_PER_STATEMENT = 50_000
 
 abstract class ExternalHistoryDao(override val config: Config)
-  extends BaseDao[ExternalHistoryEntry]
+  extends HistoryRows[ExternalHistoryEntry]
   with altitude.core.dao.ExternalHistoryDao:
 
   final override val tableName = "external_history"
@@ -40,8 +41,6 @@ abstract class ExternalHistoryDao(override val config: Config)
 
   private val FILES = "external_history_file"
   private val F = FieldConst.ExternalHistoryFile
-
-  private def repositoryId: String = RequestContext.getRepository.persistedId
 
   private def reasonOf(code: Option[String], params: Option[String]): Option[ExternalHistoryReason] =
     code.map(ExternalHistoryReason(_, getJsonFromColumn(params.orNull)))
@@ -202,49 +201,55 @@ abstract class ExternalHistoryDao(override val config: Config)
       createdAt = getDateTimeField(rec.get(prefix + FieldConst.CREATED_AT))
     )
 
-  def entriesStatement(
-      filter: ExternalHistoryFilter,
-      before: Option[ExternalHistoryPage.Before],
-      through: Option[ExternalHistoryEntry],
-      limit: Option[Int]): (String, List[Any]) =
-    def instant(utc: LocalDateTime): OffsetDateTime = utc.atOffset(ZoneOffset.UTC)
-    def ofEntry(op: String, at: LocalDateTime, entryId: String) =
-      s"(${FieldConst.CREATED_AT}, ${FieldConst.ID}) $op (?, ?)" -> List(nativeUtcTimestamp(instant(at)), entryId)
-    def ofDay(op: String, at: OffsetDateTime) = s"${FieldConst.CREATED_AT} $op ?" -> List(nativeUtcTimestamp(at))
-
-    val (firstBegins, afterLastBegins) = filter.days.map(_.boundsIn(ZoneId.systemDefault)).getOrElse((None, None))
-    // SQLite seeks by one bound at each end and tests any other on every row it reads, so only the tighter one is bound.
-    val upper = before.filter(last => afterLastBegins.forall(instant(last.createdAt).isBefore)) match
-      case Some(last) => Some(ofEntry("<", last.createdAt, last.entryId))
-      case None => afterLastBegins.map(ofDay("<", _))
-    val lower = through.filterNot(entry => firstBegins.exists(instant(entry.createdAt.get).isBefore)) match
-      case Some(entry) => Some(ofEntry(">=", entry.createdAt.get, entry.persistedId))
-      case None => firstBegins.map(ofDay(">=", _))
-    val scope = filter.externalFolderId match
+  private def armsOf(search: ExternalHistorySearch): List[List[Clause]] =
+    val scope = search.externalFolderId match
       case Some(id) => (s"${H.EXTERNAL_FOLDER_ID} = ? AND ${FieldConst.REPO_ID} = ?", List(id, repositoryId))
       case None => (s"${FieldConst.REPO_ID} = ?", List(repositoryId))
-    val kinds = Option.when(filter.narrowsKinds)(s"${H.KIND} $inIdSet" -> List(idSet(filter.kinds.map(_.dbValue))))
+    val kinds =
+      Option.when(search.kinds != ExternalHistoryKind.EVERY)(s"${H.KIND} $inIdSet" -> List(idSet(search.kinds.map(_.dbValue))))
+    val authors = Option.when(search.authors.nonEmpty)(authoredBy(search.authors, search.kinds))
+    val names = search.name.map(namesWith)
 
-    val clauses = scope :: List(kinds, lower, upper).flatten
+    val findsNothing = search.kinds.isEmpty || authors.exists(_.isEmpty) || names.exists(_.isEmpty)
+    if findsNothing then Nil
+    else
+      val anyAuthor = authors.map(either => s"(${either.map(_._1).mkString(" OR ")})" -> either.flatMap(_._2))
+      val anyName = names.map(either => s"${H.NAME} $inIdSet" -> List(idSet(either)))
+      List(scope :: List(kinds, anyAuthor, anyName).flatten)
+
+  private def authoredBy(authors: Set[HistoryAuthor], kinds: Set[ExternalHistoryKind]): List[Clause] =
+    val accountIds = authors.collect { case HistoryAuthor.Account(id) => id }
+    def ofServer(author: HistoryAuthor, among: Set[ExternalHistoryKind]): Option[Clause] =
+      val written = among & kinds
+      Option.when(authors.contains(author) && written.nonEmpty)(
+        s"${H.ACTOR} IS NULL AND ${H.KIND} $inIdSet" -> List(idSet(written.map(_.dbValue))))
+    List(
+      Option.when(accountIds.nonEmpty)(s"${jsonText(H.ACTOR, "id")} $inIdSet" -> List(idSet(accountIds))),
+      ofServer(HistoryAuthor.Scan, ExternalHistoryKind.EVERY - ExternalHistoryKind.WindowEnded),
+      ofServer(HistoryAuthor.DailyJob, Set(ExternalHistoryKind.WindowEnded))
+    ).flatten
+
+  private def namesWith(text: String): Set[String] =
+    val key = NameKey.of(text)
+    val sql = s"SELECT DISTINCT ${H.NAME} FROM $tableName WHERE ${FieldConst.REPO_ID} = ?"
+    manyBySqlQuery(sql, List(repositoryId)).map(_(H.NAME).toString).filter(NameKey.of(_).contains(key)).toSet
+
+  override def page(search: ExternalHistorySearch, before: Option[HistoryPosition], limit: Int): List[ExternalHistoryEntry] =
+    newestFirst(armsOf(search), search.span, before = before, limit = Some(limit))
+
+  override def through(search: ExternalHistorySearch, to: HistoryPosition): List[ExternalHistoryEntry] =
+    newestFirst(armsOf(search), search.span, through = Some(to))
+
+  override def actors: List[(AccountSnapshot, LocalDateTime)] =
     val sql = s"""
-      SELECT *
+      SELECT ${H.ACTOR}, MAX(${FieldConst.CREATED_AT}) AS ${FieldConst.CREATED_AT}
         FROM $tableName
-       WHERE ${clauses.map(_._1).mkString("\n         AND ")}
-       ORDER BY ${FieldConst.CREATED_AT} DESC, ${FieldConst.ID} DESC
-       ${if limit.isDefined then "LIMIT ?" else ""}
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${H.ACTOR} IS NOT NULL
+       GROUP BY ${H.ACTOR}
     """
-    (sql, clauses.flatMap(_._2) ++ limit)
-
-  override def page(
-      filter: ExternalHistoryFilter,
-      before: Option[ExternalHistoryPage.Before],
-      limit: Int): List[ExternalHistoryEntry] =
-    val (sql, values) = entriesStatement(filter, before, through = None, Some(limit))
-    manyBySqlQuery(sql, values).map(makeModel)
-
-  override def through(filter: ExternalHistoryFilter, entryId: String): List[ExternalHistoryEntry] =
-    val (sql, values) = entriesStatement(filter, before = None, Some(getById(entryId)), limit = None)
-    manyBySqlQuery(sql, values).map(makeModel)
+    manyBySqlQuery(sql, List(repositoryId)).map(
+      rec => (JsonCodec.read[AccountSnapshot](rec(H.ACTOR).toString), getDateTimeField(rec.get(FieldConst.CREATED_AT)).get))
 
   override def lastOf(externalFolderId: String, kind: ExternalHistoryKind): Option[String] =
     val sql = s"""

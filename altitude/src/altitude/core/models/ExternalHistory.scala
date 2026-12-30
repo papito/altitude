@@ -1,6 +1,7 @@
 package altitude.core.models
 
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 import altitude.core.Const
 import altitude.core.util.DateRange
@@ -40,6 +41,8 @@ enum ExternalHistoryKind(val dbValue: String):
   case WindowEnded extends ExternalHistoryKind("window_ended")
 
 object ExternalHistoryKind:
+  val EVERY: Set[ExternalHistoryKind] = values.toSet
+
   def fromDbValue(value: String): ExternalHistoryKind =
     values.find(_.dbValue == value).getOrElse(throw IllegalArgumentException(s"Unknown External folder history kind: $value"))
 
@@ -154,7 +157,13 @@ case class ExternalHistoryEntry(
     reason: Option[ExternalHistoryReason] = None,
     assets: Option[Int] = None,
     createdAt: Option[LocalDateTime] = None)
-  extends BaseModel
+  extends BaseModel:
+  def position: HistoryPosition = HistoryPosition(createdAt.get, persistedId)
+
+  def author: HistoryAuthor = actor match
+    case Some(account) => HistoryAuthor.Account(account.id)
+    case None if kind == ExternalHistoryKind.WindowEnded => HistoryAuthor.DailyJob
+    case None => HistoryAuthor.Scan
 
 case class ExternalHistoryFile(
     id: Option[String] = None,
@@ -183,18 +192,24 @@ case class ExternalHistoryShown(
 case class ExternalHistoryFilter(externalFolderId: Option[String], kinds: Set[ExternalHistoryKind], days: Option[DateRange]):
   require(kinds.nonEmpty, "An External folder history filter keeps one kind or more")
 
-  def narrowsKinds: Boolean = kinds != ExternalHistoryFilter.EVERY_KIND
+  def search: ExternalHistorySearch =
+    val (from, to) = days.map(_.boundsIn(ZoneId.systemDefault)).getOrElse((None, None))
+    ExternalHistorySearch(externalFolderId, kinds, HistorySpan(from, to))
 
 object ExternalHistoryFilter:
-  private val EVERY_KIND: Set[ExternalHistoryKind] = ExternalHistoryKind.values.toSet
+  def all(externalFolderId: Option[String]): ExternalHistoryFilter =
+    ExternalHistoryFilter(externalFolderId, ExternalHistoryKind.EVERY, None)
 
-  def all(externalFolderId: Option[String]): ExternalHistoryFilter = ExternalHistoryFilter(externalFolderId, EVERY_KIND, None)
+/** With no authors it keeps the entries of all. The name is any part of one, in any case. */
+final case class ExternalHistorySearch(
+    externalFolderId: Option[String] = None,
+    kinds: Set[ExternalHistoryKind] = ExternalHistoryKind.EVERY,
+    span: HistorySpan = HistorySpan(),
+    authors: Set[HistoryAuthor] = Set.empty,
+    name: Option[String] = None)
 
-case class ExternalHistoryPage(entries: List[ExternalHistoryShown], next: Option[ExternalHistoryPage.Before]):
+case class ExternalHistoryPage(entries: List[ExternalHistoryShown], next: Option[HistoryPosition]):
   def shows(entryId: String): Boolean = entries.exists(_.entry.id.contains(entryId))
-
-object ExternalHistoryPage:
-  case class Before(createdAt: LocalDateTime, entryId: String)
 
 enum ExternalHistoryFate:
   case NoAsset

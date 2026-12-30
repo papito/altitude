@@ -1,15 +1,16 @@
 package altitude.core.dao
 
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFile
-import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
-import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalHistoryReason
+import altitude.core.models.ExternalHistorySearch
+import altitude.core.models.HistoryPosition
 
 trait ExternalHistoryDao extends BaseDao[ExternalHistoryEntry]:
   override def add(entry: ExternalHistoryEntry): ExternalHistoryEntry
@@ -26,9 +27,12 @@ trait ExternalHistoryDao extends BaseDao[ExternalHistoryEntry]:
 
   def addFiles(files: Seq[ExternalHistoryFile]): Unit
 
-  def page(filter: ExternalHistoryFilter, before: Option[ExternalHistoryPage.Before], limit: Int): List[ExternalHistoryEntry]
+  def page(search: ExternalHistorySearch, before: Option[HistoryPosition], limit: Int): List[ExternalHistoryEntry]
 
-  def through(filter: ExternalHistoryFilter, entryId: String): List[ExternalHistoryEntry]
+  def through(search: ExternalHistorySearch, to: HistoryPosition): List[ExternalHistoryEntry]
+
+  /** Each different snapshot of an account, with the time of its last entry. It reads every entry of the Library. */
+  def actors: List[(AccountSnapshot, LocalDateTime)]
 
   def lastOf(externalFolderId: String, kind: ExternalHistoryKind): Option[String]
 

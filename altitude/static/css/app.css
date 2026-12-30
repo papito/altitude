@@ -11,6 +11,7 @@
 @import "pages/preferences.css";
 @import "pages/backup.css";
 @import "pages/statistics.css";
+@import "pages/library_history.css";
 @import "pages/sql_debug.css";
 @import "pages/login.css";
 @import "pages/migration.css";
@@ -27,6 +28,7 @@
 @import "includes/histogram.css";
 @import "includes/external_history_reason.css";
 @import "includes/date_range_field.css";
+@import "includes/library_history_filters.css";
 @import "includes/guide_figure.css";
 @import "includes/storage_field.css";
 @import "includes/feature_fields.css";

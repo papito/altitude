@@ -1,0 +1,41 @@
+@import altitude.core.RequestContext
+@import altitude.core.models.Stats
+@import altitude.core.routes.web.partial.LibraryHistoryController.HistoryChoices
+@import altitude.core.routes.web.partial.LibraryHistoryController.HistoryView
+@import play.twirl.api.Html
+
+@(stats: Stats, view: HistoryView, kept: String, choices: HistoryChoices, entries: Html)
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some(view.title))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body class="settings">
+    <nav>
+      @includes.html.nav(stats = stats, current = view.navEntry)
+    </nav>
+
+    <main id="historyPage" x-data="libraryHistory" x-on:popstate.window="onAddressChange()" data-app-entries-url="@view.entriesUrl()" data-app-repo-id="@RequestContext.getRepository.persistedId" data-app-nav-entry="@view.navEntry">
+      <header>
+        <h1>@view.title</h1>
+        <p>@if(view == HistoryView.OfLibrary) {Who changed what in} else {What you changed in} <bdi>@RequestContext.getRepository.name</bdi>. @kept</p>
+      </header>
+
+      @includes.html.library_history_filters(view, choices)
+
+      <div id="libraryHistory">@entries</div>
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/library-history-page.js"></script>
+  </body>
+</html>

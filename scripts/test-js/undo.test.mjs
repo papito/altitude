@@ -107,8 +107,8 @@ const messages = () =>
 const turn = () => new Promise((resolve) => setImmediate(resolve))
 
 /** A change's message shows, and its Undo is pressed */
-function pressUndo() {
-    showSuccessSnackBar("Asset moved", undoAction("change-1"))
+function pressUndo(...callbacks) {
+    showSuccessSnackBar("Asset moved", undoAction("change-1", ...callbacks))
     snackbar().act(snackbar().shown[0].id)
 }
 
@@ -216,25 +216,33 @@ test("An Undo says that it is under way only after a second, and only until its 
     assert.deepEqual(types(), ["success", "success", "success"])
 })
 
-for (const [what, outcome, isOffered] of [
+for (const [what, outcome, isOffered, isRefused] of [
     [
         "the server refused it",
         { response: { status: 409, data: { error: "Not now" } } },
         true,
+        true,
     ],
-    ["the connection was lost", {}, true],
+    ["the connection was lost", {}, true, false],
     [
         "the server no longer has it",
         { response: { status: 410, data: { error: "Gone" } } },
         false,
+        true,
     ],
 ]) {
-    test(`The message of a failed Undo offers it again, by the shortcut too, unless it is gone: ${what}`, async (t) => {
+    test(`The message of a failed Undo offers it again, by the shortcut too, unless it is gone, and the page is told of a refusal: ${what}`, async (t) => {
         // The second Undo is never answered, and would say later that it is under way
         t.mock.timers.enable({ apis: ["setTimeout"] })
-        pressUndo()
+        const told = []
+        pressUndo(
+            () => told.push("undone"),
+            () => told.push("refused"),
+        )
         out.reject(new HttpError("Failed", outcome))
         await turn()
+
+        assert.deepEqual(told, isRefused ? ["refused"] : [])
 
         assert.equal(snackbar().shown[0].type, "error")
         assert.equal(pressKeys(), isOffered)

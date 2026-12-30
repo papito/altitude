@@ -35,6 +35,7 @@ import altitude.core.unit.FieldValueTests
 import altitude.core.unit.FolderModelTests
 import altitude.core.unit.GeocoderServiceTests
 import altitude.core.unit.GeoLocationResolverTests
+import altitude.core.unit.HistoryWordsTests
 import altitude.core.unit.ImageMeasurementTests
 import altitude.core.unit.ImageUtilTests
 import altitude.core.unit.ImportParallelismTests
@@ -158,6 +159,7 @@ abstract class AllUnitTestSuites
     new ScanPaceTests,
     new TreeWatchTests,
     new ExternalFolderDialogTests,
+    new HistoryWordsTests,
     new ExternalWatchersTests,
     new DirectoryWalkTests,
     new RealPathsTests,

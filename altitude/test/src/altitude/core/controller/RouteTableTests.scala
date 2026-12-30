@@ -264,6 +264,7 @@ import altitude.core.util.Sha256
   private val ENTRY = Api.Field.ExternalFolder.ENTRY_ID
   private val AFTER_PATH = Api.Field.ExternalFolder.AFTER_PATH
   private val AFTER = Api.Field.ExternalFolder.AFTER_ID
+  private val HISTORY_ENTRY = Api.Field.LibraryHistory.ENTRY_ID
   private def randomId: String = UUID.randomUUID.toString
 
   // The filters that name a row, and the search a Batch op's probe starts from, by the names a request gives them
@@ -390,6 +391,8 @@ import altitude.core.util.Sha256
     none(GET, "/settings/backup/r/:repoId").forAdmins,
     none(GET, "/settings/statistics/r/:repoId").forMembers,
     none(GET, "/settings/preferences/r/:repoId"),
+    none(GET, "/settings/library-history/r/:repoId").forAdmins,
+    none(GET, "/settings/user-history/r/:repoId").forMembers,
     probed(POST, "/import/r/:repoId/imports") {
       fx => List(Probe(404, body = json(Api.Field.Import.DEST_FOLDER_ID -> fx.folder), json = true))
     }.needs(Permission.Import).ignoring(Api.Field.ID -> "the ID of the Import it opened, written into its answer"),
@@ -484,9 +487,9 @@ import altitude.core.util.Sha256
             Api.Field.ExternalFolder.SHOWN -> "what was shown",
             Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder
           )))).forAdmins,
-    // Opened from an External folder's ⋯ menu, and from the root folder's, which names none
+    // Opened from an External folder's ⋯ menu, at an entry, and from the root folder's menu, which names none
     probed(GET, "/htmx/external-folders/r/:repoId/dialogs/history")(
-      fx => List(adminOnly(query = externalFolderOf(fx)), adminOnly())).forAdmins,
+      fx => List(adminOnly(query = externalFolderOf(fx) + (ENTRY -> randomId)), adminOnly())).forAdmins,
     probed(GET, "/htmx/external-folders/r/:repoId/dialogs/restore")(
       fx => List(adminOnly(query = externalFolderOf(fx) ++ historyOf(fx) + (ENTRY -> randomId)))).forAdmins,
     probed(PUT, "/htmx/external-folders/r/:repoId/restore")(
@@ -1148,6 +1151,9 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/backup/r/:repoId/status").forAdmins,
     none(GET, "/htmx/backup/r/:repoId/list").forAdmins,
     none(GET, "/htmx/statistics/r/:repoId/breakdown").forMembers,
+    probed(GET, "/htmx/library-history/r/:repoId/entries")(
+      _ => List(adminOnly(query = Map(HISTORY_ENTRY -> randomId)))).forAdmins,
+    probed(GET, "/htmx/user-history/r/:repoId/entries")(_ => List(Probe(404, query = Map(HISTORY_ENTRY -> randomId)))).forMembers,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
     none(GET, "/htmx/library/r/:repoId/dialogs/rename").forAdmins,

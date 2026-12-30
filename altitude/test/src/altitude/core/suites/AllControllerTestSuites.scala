@@ -24,6 +24,7 @@ import altitude.core.controller.HealthControllerTests
 import altitude.core.controller.ImportControllerTests
 import altitude.core.controller.IndexControllerTests
 import altitude.core.controller.LibraryActionControllerTests
+import altitude.core.controller.LibraryHistoryControllerTests
 import altitude.core.controller.LocationActionControllerTests
 import altitude.core.controller.LocationControllerTests
 import altitude.core.controller.LogContextControllerTests
@@ -58,6 +59,7 @@ abstract class AllControllerTestSuites
     new LibraryActionControllerTests(),
     new AssetControllerTests(),
     new AssetActionControllerTests(),
+    new LibraryHistoryControllerTests(),
     new StackControllerTests(),
     new UndoControllerTests(),
     new EditControllerTests(),

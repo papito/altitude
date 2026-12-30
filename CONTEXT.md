@@ -459,8 +459,9 @@ _Avoid_: Bulk action, Mass action, Batch alone.
 The button on the message that reports a change to the Library, which takes the
 change back. It puts back only what is still as the change left it, and says how
 much it left. The account that made the change is offered it for as long as the
-message lasts, and in the Library history for an hour, where an Admin is offered
-that of every account. The Edit panel and Curation each have an Undo of their own.
+message lasts, and in the Library history for up to an hour, where an Admin is
+offered that of every account. The Edit panel and Curation each have an Undo of
+their own.
 _Avoid_: Revert (an Edit's), Restore (from the Trash), Rollback.
 
 **Move**:

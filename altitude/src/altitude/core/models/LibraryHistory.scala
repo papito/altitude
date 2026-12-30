@@ -77,6 +77,9 @@ enum HistoryAction(val dbValue: String):
   case ChangeUndone extends HistoryAction("change_undone")
 
 object HistoryAction:
+  val EVERY: Set[HistoryAction] = values.toSet
+  val OF_SCANS: Set[HistoryAction] = Set(WatchFolderImported, ExternalFolderImported)
+
   def fromDbValue(value: String): HistoryAction =
     values.find(_.dbValue == value).getOrElse(throw IllegalArgumentException(s"Unknown Library history action: $value"))
 
@@ -90,7 +93,7 @@ enum HistoryKind(
   case Trashed extends HistoryKind("trashed", "Moved to Trash", List(HistoryAction.AssetsTrashed))
   case Restored extends HistoryKind("restored", "Restored from Trash", List(HistoryAction.AssetsRestored))
   case Purged extends HistoryKind("purged", "Purged", List(HistoryAction.AssetsPurged, HistoryAction.TrashEmptied))
-  case Sorted extends HistoryKind("sorted", "Sorted out of Triage", List(HistoryAction.AssetsSorted))
+  case Sorted extends HistoryKind("sorted", "Moved out of Triage", List(HistoryAction.AssetsSorted))
   case Curated extends HistoryKind("curated", "Curated", List(HistoryAction.AssetsCurated))
   case Stacked
     extends HistoryKind(
@@ -166,7 +169,7 @@ enum HistoryKind(
   case Setup
     extends HistoryKind(
       "setup",
-      "Changed fields, Features or Overrides",
+      "Changed Custom fields, Features or Overrides",
       List(
         HistoryAction.CustomFieldAdded,
         HistoryAction.CustomFieldEdited,
@@ -226,8 +229,10 @@ enum HistoryGroup(val label: String, val kinds: List[HistoryKind]):
   case Undo extends HistoryGroup("Undo", List(HistoryKind.Undos))
 
 object HistoryGroup:
+  val kinds: List[HistoryKind] = values.toList.flatMap(_.kinds)
+
   require(
-    HistoryAction.values.forall(action => values.flatMap(_.kinds).count(_.actions.contains(action)) == 1),
+    HistoryAction.values.forall(action => kinds.count(_.actions.contains(action)) == 1),
     "Every Library history action is in exactly one kind of HistoryGroup"
   )
 
@@ -338,4 +343,54 @@ case class LibraryHistoryEntry(
     detail: HistoryDetail = HistoryDetail(),
     undoesId: Option[String] = None,
     createdAt: Option[LocalDateTime] = None)
-  extends BaseModel
+  extends BaseModel:
+  def position: HistoryPosition = HistoryPosition(createdAt.get, persistedId)
+
+  def author: Option[HistoryAuthor] =
+    actor
+      .map(account => HistoryAuthor.Account(account.id))
+      .orElse(Option.when(HistoryAction.OF_SCANS.contains(action))(HistoryAuthor.Scan))
+
+/** With no authors or no kinds it keeps the entries of all. The name is any part of one, in any case. */
+final case class LibraryHistoryFilter(
+    authors: Set[HistoryAuthor] = Set.empty,
+    kinds: Set[HistoryKind] = Set.empty,
+    span: HistorySpan = HistorySpan(),
+    name: Option[String] = None):
+
+  def actions: Set[HistoryAction] = if kinds.isEmpty then HistoryAction.EVERY else kinds.flatMap(_.actions)
+
+  def external: ExternalHistorySearch =
+    val externalKinds = if kinds.isEmpty then ExternalHistoryKind.EVERY else kinds.flatMap(_.externalKinds)
+    ExternalHistorySearch(kinds = externalKinds, span = span, authors = authors, name = name)
+
+enum HistoryListed:
+  case OfLibrary(entry: LibraryHistoryEntry)
+  case OfExternalFolder(entry: ExternalHistoryEntry, files: ExternalHistoryCounts = ExternalHistoryCounts())
+
+  def position: HistoryPosition = this match
+    case OfLibrary(entry) => entry.position
+    case OfExternalFolder(entry, _) => entry.position
+
+  def kind: HistoryKind = this match
+    case OfLibrary(entry) => HistoryGroup.kinds.find(_.actions.contains(entry.action)).get
+    case OfExternalFolder(entry, _) => HistoryGroup.kinds.find(_.externalKinds.contains(entry.kind)).get
+
+  def actor: Option[AccountSnapshot] = this match
+    case OfLibrary(entry) => entry.actor
+    case OfExternalFolder(entry, _) => entry.actor
+
+  /** None on the entry of an upload whose account is gone: no scan made it */
+  def author: Option[HistoryAuthor] = this match
+    case OfLibrary(entry) => entry.author
+    case OfExternalFolder(entry, _) => Some(entry.author)
+
+/**
+ * `undone` has, by their IDs, the entries that the Undos among these took back, and `undos` the Undos of those among these that
+ * were undone, by the ID of the entry undone
+ */
+final case class LibraryHistoryPage(
+    entries: List[HistoryListed],
+    next: Option[HistoryPosition],
+    undone: Map[String, LibraryHistoryEntry] = Map.empty,
+    undos: Map[String, LibraryHistoryEntry] = Map.empty)

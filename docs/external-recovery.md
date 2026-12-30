@@ -61,4 +61,5 @@ It purges only what the Admin was shown (`bound`), whatever holds the purge up.
 - Reasons are stored by the names of enum cases and their fields (`ExternalHistoryReason.of`). After a rename, old
   entries keep the old name, which the page shows raw. `ExternalReturns.CAME_BACK` repeats two of the names as strings.
   Give a new case its words in `includes/external_history_reason`.
-- A read must cost only what it shows, by an index's order: `ExternalFolderHistoryReadTests` checks the plans.
+- A read must cost only what it shows, by an index's order. No test checks the query plans: look at them on both engines
+  when you change a read.

@@ -30,6 +30,8 @@ trait PostgresOverrides:
   // `->>` gives text of the database's collation, and PostgreSQL uses an index only under the collation it was built with
   override protected def jsonText(column: String, key: String): String = s"(($column->>'$key') COLLATE \"C\")"
 
+  override protected def containsText(column: String): String = s"strpos($column, ?) > 0"
+
   override protected def nativeBool(value: Boolean): Any = value
 
   override protected val vectorPlaceholder: String = "?::vector"

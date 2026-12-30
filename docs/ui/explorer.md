@@ -104,7 +104,8 @@ menus have only Search here and Export, plus an Admin's actions on the top folde
 ### The External folder history
 
 Admin only. It opens from an External folder's menu or dialog, scoped to its ID (so with the entries from before a
-rename or path edit), or from the root folder's menu for the whole Library, even with no External folder left. Server
+rename or path edit), or from the root folder's menu for the whole Library, even with no External folder left. An entry
+on a History page opens it too, at that entry and for the whole Library (**History pages**, [pages.md](pages.md)). Server
 rules: [External recovery](../external-recovery.md).
 
 - Read inside the dialog with `readPartial` (**Requests and a refused session**, `docs/ui/wiring.md`), and abort an

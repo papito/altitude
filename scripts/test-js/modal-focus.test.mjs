@@ -1,7 +1,7 @@
 /**
  * Where the focus goes as a dialog closes (`js/common/modal.js`): back to the control that opened it, also where the page has
  * built that control again meanwhile, as a read of the folder tree that nobody asked for builds its rows again under a dialog
- * opened from one; and for a dialog that took a popover dialog's place, to that one's opener. It returns with no ring where
+ * opened from one; and for a dialog that took another's place, to that one's opener. It returns with no ring where
  * a pointer asked for the dialog. The dialog, which names no field, opens with the focus on its box. The module is the
  * page's own, with Alpine's own store, on stand-ins for the dialog hosts, the general modal's box and the controls. Run by
  * `make test-js`.
@@ -140,6 +140,28 @@ test("A removed opener without an ID receives no focus", async () => {
     focused = null
     await close()
     assert.equal(focused, null)
+})
+
+test("A dialog opened from inside the general modal returns focus to the first dialog's opener", async () => {
+    const opener = control("historyOpener-1")
+    const restore = control("")
+    elements[opener.id] = opener
+    elements.modalContainer = {
+        ...containerEl,
+        contains: (el) => el === restore,
+    }
+
+    await openFrom(opener)
+    focused = restore
+    trackModalOpenRequest({
+        detail: { ctx: { target: { id: "modalContent" } } },
+    })
+    openModal({ host: ModalHost.general, title: "Restore" })
+    await turn()
+    restore.isConnected = false
+
+    await close()
+    assert.equal(focused, opener)
 })
 
 test("A scripted dialog opened over a focused popover returns focus to the popover's opener", async () => {

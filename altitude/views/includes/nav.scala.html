@@ -50,6 +50,8 @@
           case Const.NavEntry.LIBRARY_FEATURES => Urls.Page.libraryFeatures
           case Const.NavEntry.LIBRARY_OVERRIDES => Urls.Page.libraryOverrides
           case Const.NavEntry.STATISTICS => Urls.Page.statistics
+          case Const.NavEntry.LIBRARY_HISTORY => Urls.Page.libraryHistory
+          case Const.NavEntry.USER_HISTORY => Urls.Page.userHistory
           case _ => Urls.Page.library
         })(library.persistedId),
         emptyHost = reload)
@@ -101,6 +103,9 @@
 <div class="menu settings"@if(Const.NavEntry.SETTINGS_PAGES.contains(current)){ aria-current="page"}>
     <div id="settingsMenuHost" data-choice-menu="Settings" data-choice-menu-nav-entry data-choice-menu-icon="fas fa-cog" data-choice-menu-trigger-class="nav-menu-trigger">
         <a href="@Urls.Page.preferences()"@checkedAttr(Const.NavEntry.PREFERENCES)>@includes.html.scope_pill("User") Preferences</a>
+        @if(RequestContext.isMember) {
+        <a href="@Urls.Page.userHistory()"@checkedAttr(Const.NavEntry.USER_HISTORY)>@includes.html.scope_pill("User") History</a>
+        }
         @if(RequestContext.holds(Permission.ManageMetadata)) {
         <a href="@Urls.Page.customFields()"@checkedAttr(Const.NavEntry.CUSTOM_FIELDS)>@includes.html.scope_pill("Library") Custom Fields</a>
         }
@@ -112,6 +117,7 @@
         <a href="@Urls.Page.statistics()"@checkedAttr(Const.NavEntry.STATISTICS)>@includes.html.scope_pill("Library") Statistics</a>
         }
         @if(isAdmin) {
+        <a href="@Urls.Page.libraryHistory()"@checkedAttr(Const.NavEntry.LIBRARY_HISTORY)>@includes.html.scope_pill("Library") History</a>
         <a href="@Urls.Page.defaults()"@checkedAttr(Const.NavEntry.DEFAULTS)>@includes.html.scope_pill("System") Defaults</a>
         <a href="@Urls.Page.libraries()"@checkedAttr(Const.NavEntry.LIBRARIES)>@includes.html.scope_pill("System") Libraries</a>
         <a href="@Urls.Page.backup()"@checkedAttr(Const.NavEntry.BACKUP)>@includes.html.scope_pill("System") Backups @backupMark</a>

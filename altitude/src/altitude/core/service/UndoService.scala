@@ -68,6 +68,10 @@ class UndoService(
 
   def changeOf(id: String): LibraryChange = requireAvailable(remembered.get.find(isAvailable(id))).change
 
+  /** The changes among these that the bound account can still undo, by their IDs */
+  def available(ids: Set[String]): Map[String, LibraryChange] =
+    remembered.get.filter(one => ids(one.id) && isAvailable(one.id)(one)).map(one => one.id -> one.change).toMap
+
   def undo(id: String): Undone =
     val one = requireAvailable(remembered.getAndUpdate(_.filterNot(isAvailable(id))).find(isAvailable(id)))
     def recorded: Undone = history.recording[Undone](history.entryOfUndo(Some(one.id), _))(takeBack(one.change))

@@ -1,38 +1,108 @@
 package altitude.core.service
 
-import altitude.core.FieldConst
+import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.ThreadVariable
 import altitude.core.dao.AssetDao
 import altitude.core.dao.CustomFieldDao
+import altitude.core.dao.ExternalHistoryDao
 import altitude.core.dao.LibraryHistoryDao
 import altitude.core.models.AccountSnapshot
+import altitude.core.models.ExternalHistoryCounts
+import altitude.core.models.ExternalHistoryEntry
+import altitude.core.models.ExternalHistorySearch
 import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryAuthor
 import altitude.core.models.HistoryChange
 import altitude.core.models.HistoryDetail
+import altitude.core.models.HistoryListed
 import altitude.core.models.HistoryNumbers
+import altitude.core.models.HistoryPosition
 import altitude.core.models.HistoryProperty
 import altitude.core.models.HistoryValues
 import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryChange.FieldValuesChange
 import altitude.core.models.LibraryChange.HeldValue
 import altitude.core.models.LibraryHistoryEntry
+import altitude.core.models.LibraryHistoryFilter
+import altitude.core.models.LibraryHistoryPage
 import altitude.core.models.NamedPath
 import altitude.core.models.RestoreResult
 import altitude.core.models.Undone
 import altitude.core.transactions.TransactionManager
-import altitude.core.util.Query
 import altitude.core.util.SortKey
 
 class LibraryHistoryService(
     txManager: TransactionManager,
     settings: SettingsService,
     dao: LibraryHistoryDao,
+    externalHistoryDao: ExternalHistoryDao,
     assetDao: AssetDao,
     customFieldDao: CustomFieldDao,
     repositoryService: RepositoryService,
     folderService: FolderService):
   private val isRecording = new ThreadVariable(false)
+
+  def page(
+      filter: LibraryHistoryFilter,
+      before: Option[HistoryPosition] = None,
+      limit: Int = Const.LibraryHistory.ENTRIES_PAGE): LibraryHistoryPage =
+    txManager.asReadOnly {
+      val read = newest(filter, before, limit + 1)
+      val listed = read.take(limit)
+      pageOf(listed, next = Option.when(read.size > limit)(listed.last.position))
+    }
+
+  /** Every entry that the filter keeps, down to this one of either history, which it may itself leave out */
+  def pageThrough(filter: LibraryHistoryFilter, entryId: String): LibraryHistoryPage =
+    txManager.asReadOnly {
+      val to = dao.getByIds(Set(entryId)).headOption.fold(externalHistoryDao.getById(entryId).position)(_.position)
+      val listed = merged(dao.through(filter, to), externalHistoryDao.through(filter.external, to))
+      pageOf(listed, next = Option.when(newest(filter, Some(to), limit = 1).nonEmpty)(to))
+    }
+
+  /** The accounts that either history names, deleted ones too, each as its last entry has it */
+  def people: List[AccountSnapshot] =
+    txManager.asReadOnly {
+      (dao.actors ++ externalHistoryDao.actors)
+        .groupMapReduce((account, _) => account.id)(identity)((one, other) => if one._2.isBefore(other._2) then other else one)
+        .values
+        .map((account, _) => account)
+        .toList
+        .sortBy(account => SortKey.of(account.name))
+    }
+
+  /** Whether the External folder history has an entry by one of these, or by anyone where none is named */
+  def hasExternalEntry(authors: Set[HistoryAuthor]): Boolean =
+    txManager.asReadOnly {
+      externalHistoryDao.page(ExternalHistorySearch(authors = authors), before = None, limit = 1).nonEmpty
+    }
+
+  private def pageOf(listed: List[HistoryListed], next: Option[HistoryPosition]): LibraryHistoryPage =
+    val own = listed.collect { case HistoryListed.OfLibrary(entry) => entry }
+    LibraryHistoryPage(
+      withFileCounts(listed),
+      next,
+      undone = dao.getByIds(own.flatMap(_.undoesId).toSet).map(one => one.persistedId -> one).toMap,
+      undos = dao.undosOf(own.map(_.persistedId).toSet).flatMap(undo => undo.undoesId.map(_ -> undo)).toMap
+    )
+
+  private def newest(filter: LibraryHistoryFilter, before: Option[HistoryPosition], limit: Int): List[HistoryListed] =
+    merged(dao.page(filter, before, limit), externalHistoryDao.page(filter.external, before, limit)).take(limit)
+
+  private def merged(own: List[LibraryHistoryEntry], external: List[ExternalHistoryEntry]): List[HistoryListed] =
+    (own.map(HistoryListed.OfLibrary(_)) ++ external.map(HistoryListed.OfExternalFolder(_)))
+      .sortBy(_.position)(using Ordering[HistoryPosition].reverse)
+
+  private def withFileCounts(listed: List[HistoryListed]): List[HistoryListed] =
+    val counts = externalHistoryDao.countsOf(listed.collect {
+      case HistoryListed.OfExternalFolder(entry, _) => entry.persistedId
+    }.toSet)
+    listed.map {
+      case HistoryListed.OfExternalFolder(entry, _) =>
+        HistoryListed.OfExternalFolder(entry, ExternalHistoryCounts(counts.getOrElse(entry.persistedId, Map.empty)))
+      case own => own
+    }
 
   def recording[A](describe: A => Option[LibraryHistoryEntry])(change: => A): A =
     if isRecording.value then change
@@ -69,8 +139,7 @@ class LibraryHistoryService(
         numbers = HistoryNumbers(duplicate = Option.when(result.duplicates.nonEmpty)(result.duplicates.size))
       ))
 
-  def isUndone(entryId: String): Boolean =
-    dao.query(new Query().add(FieldConst.LibraryHistory.UNDOES_ID -> entryId)).nonEmpty
+  def isUndone(entryId: String): Boolean = dao.undosOf(Set(entryId)).nonEmpty
 
   def entryOfUndo(entryId: Option[String], undone: Undone): Option[LibraryHistoryEntry] =
     Option.when(undone.isUndone) {

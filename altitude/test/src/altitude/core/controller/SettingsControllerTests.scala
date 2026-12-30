@@ -85,8 +85,8 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The page answers 200 with the form, a Setting's label and its name as a field. The nav's Settings menu links to every
-     * settings page, the account's own Preferences first, then the Library's pages, then the server's, and marks Defaults as the
-     * page shown.
+     * settings page, the account's own pages first, then the Library's pages, then the server's, and marks Defaults as the page
+     * shown.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -102,10 +102,12 @@ import altitude.core.models.Storage
         val menu = divIn(response.text(), """<div id="settingsMenuHost"""")
         """href="([^"]+)"""".r.findAllMatchIn(menu).map(_.group(1)).toList shouldBe List(
           s"/settings/preferences/r/$repoId",
+          s"/settings/user-history/r/$repoId",
           s"/custom-fields/r/$repoId",
           s"/settings/features/r/$repoId",
           s"/settings/library/r/$repoId",
           s"/settings/statistics/r/$repoId",
+          s"/settings/library-history/r/$repoId",
           s"/settings/defaults/r/$repoId",
           s"/settings/libraries/r/$repoId",
           s"/settings/backup/r/$repoId"
