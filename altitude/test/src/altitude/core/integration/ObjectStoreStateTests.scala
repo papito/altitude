@@ -18,6 +18,7 @@ import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
+import altitude.core.models.HistoryAction
 import altitude.core.models.Repository
 import altitude.core.service.filestore.StorageState
 
@@ -36,6 +37,13 @@ import altitude.core.service.filestore.StorageState
     val id = BaseDao.genId
     testApp.service.fileStore.addImage(id, PREVIEW, Array[Byte](1, 2))
     testApp.service.fileStore.getImage(id, PREVIEW).data shouldBe Array[Byte](1, 2)
+  }
+
+  /** The IDs of the accounts in the entries of the Library's history, each of which has to be of a takeover */
+  private def takeoversOf(library: Repository): List[Option[String]] = in(library) {
+    val entries = testContext.historyEntries
+    entries.map(_.action).toSet -- Set(HistoryAction.FilesTakenOver) shouldBe empty
+    entries.map(_.actor.map(_.id))
   }
 
   private def putInBucket(name: String, content: String): Unit =
@@ -114,12 +122,13 @@ import altitude.core.service.filestore.StorageState
      * Assertions:
      *
      * Every read, write and delete fails with the reason, and the bucket keeps what it had. Once this server takes a Library
-     * over, the Library is Reachable at once, and stores and reads files.
+     * over, the Library is Reachable at once, and stores and reads files. The takeover is in that Library's history, and names
+     * the account that asked for it.
      *
      * Edge cases:
      *
      * A Library whose marker is missing or names another Library cannot be taken over, and its bucket gets no marker. A Library
-     * on This server has nothing to take over.
+     * on This server has nothing to take over. None of these, nor a second takeover, is in a history.
      */
     val own = testContext.repository
     for (serverId <- List(Some(BaseDao.genId), None)) withClue(s"$serverId: ") {
@@ -136,6 +145,9 @@ import altitude.core.service.filestore.StorageState
       fileStores.stateOf(library) shouldBe StorageState.Reachable
       in(library)(testApp.service.fileStore.getImage(id, PREVIEW)).data shouldBe "a photo".getBytes
       works(library)
+
+      fileStores.takeOver(library)
+      takeoversOf(library) shouldBe List(Some(testContext.user.persistedId))
     }
 
     for (marker <- List(None, Some(markerNaming(own, None)))) withClue(s"$marker: ") {
@@ -143,8 +155,11 @@ import altitude.core.service.filestore.StorageState
       marker.foreach(putInBucket(markerOf(library), _))
       intercept[ObjectStoreException](fileStores.takeOver(library)).reason shouldBe Reason.MarkerMissing
       allOf(library.persistedId) should have size marker.size
+      takeoversOf(library) shouldBe empty
     }
-    fileStores.takeOver(testContext.persistRepository())
+    val onThisServer = testContext.persistRepository()
+    fileStores.takeOver(onThisServer)
+    takeoversOf(onThisServer) shouldBe empty
   }
 
   test("An Object store that is out fails in time, holds up no other Library, and is used again once it is back") {

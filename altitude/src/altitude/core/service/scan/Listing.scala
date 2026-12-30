@@ -99,7 +99,7 @@ object Listing:
         Right(
           Listing(
             files.toMap,
-            lost = gone.groupMap(_.sizeBytes)(file => Entry(nameOf(file.relPath), file.modifiedAt)),
+            lost = gone.groupMap(_.sizeBytes)(file => Entry(RelPath.nameOf(file.relPath), file.modifiedAt)),
             lostContents = gone.flatMap(_.checksum).toSet,
             closed = closed.toSet
           ))
@@ -147,11 +147,11 @@ object Listing:
             one.state != ExternalFileState.Changed && one.sizeBytes == attributes.size && isSameTime(one.modifiedAt, modifiedAt)
         }
         if others.nonEmpty then lost(relPath) = others
-        val entry = Entry(nameOf(relPath), modifiedAt, asTheyWere.map(foundAt).minOption.getOrElse(NEVER))
+        val entry = Entry(RelPath.nameOf(relPath), modifiedAt, asTheyWere.map(foundAt).minOption.getOrElse(NEVER))
         files(attributes.size) = entry :: files.getOrElse(attributes.size, Nil)
         has(parentOf(relPath), entry.foundAt)
       else
-        closed += NameKey.of(nameOf(relPath))
+        closed += NameKey.of(RelPath.nameOf(relPath))
         noFiles += relPath
 
     private def failed(entry: Path, failure: IOException): Unit =
@@ -164,8 +164,6 @@ object Listing:
       val relPath = DirectoryWalk.relPathOf(root, directory)
       if directory != root then firstFound.get(relPath).foreach(has(parentOf(relPath), _))
       FileVisitResult.CONTINUE
-
-  private def nameOf(relPath: String): String = relPath.drop(relPath.lastIndexOf(RelPath.SEPARATOR) + 1)
 
   private def foundAt(file: ExternalFile): Long = Util.instantOf(file.foundAt.get).toEpochMilli
 

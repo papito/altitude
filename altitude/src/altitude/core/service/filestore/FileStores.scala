@@ -22,7 +22,10 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
+import altitude.core.RequestContext
 import altitude.core.StorageException
+import altitude.core.models.HistoryAction
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.service.scan.ScanRounds
@@ -118,7 +121,10 @@ class FileStores(app: Altitude) extends AutoCloseable:
   def takeOver(library: Repository): Unit =
     if !isOnDisk(library) then
       val (id, on) = (library.persistedId, onObjectStore(library))
-      on.files.takeOver(id)
+      if on.files.takeOver(id) then
+        RequestContext.repository.withValue(Some(library)) {
+          app.service.libraryHistory.record(LibraryHistoryEntry(action = HistoryAction.FilesTakenOver))
+        }
       on.reachability.checkAgain(id)
 
   def start(): Unit =

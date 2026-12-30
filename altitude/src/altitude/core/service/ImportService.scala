@@ -23,9 +23,17 @@ import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.dao.ImportDao
 import altitude.core.dao.ImportFileDao
+import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.Feature
 import altitude.core.models.Folder
+import altitude.core.models.HistoryAction
+import altitude.core.models.HistoryChange
+import altitude.core.models.HistoryDetail
+import altitude.core.models.HistoryNumbers
+import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValues
 import altitude.core.models.Import
 import altitude.core.models.ImportEntry
 import altitude.core.models.ImportFile
@@ -34,6 +42,7 @@ import altitude.core.models.ImportHistory
 import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
+import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.LibrarySettings
 import altitude.core.models.Permission
 import altitude.core.pipeline.DropCause
@@ -276,10 +285,13 @@ class ImportService(val app: Altitude):
       assetId.foreach(app.DAO.asset.getIncludingRecoverable)
 
       if fileDao.settle(fileId, outcome, reason, assetId) == 1 then
-        BaseService.requireFound(importDao.tableName, file.importId, importDao.fileSettled(file.importId, outcome)): Unit
+        val counted = importDao
+          .fileSettled(file.importId, outcome)
+          .getOrElse(throw BaseDao.notFound(importDao.tableName, file.importId))
         logger.debug(
           s"Import file [$fileId] \"${ImportService.logged(file.relPath)}\" of Import [${file.importId}] is ${outcome.dbValue}")
         changed(file.importId)
+        if !counted.isInProgress then recordClosed(counted)
       else
         logger.warn(
           s"Import file [$fileId] \"${ImportService.logged(file.relPath)}\" was settled already: left as it is, not " +
@@ -320,10 +332,44 @@ class ImportService(val app: Altitude):
 
   def close(importId: String): Unit =
     txManager.withTransaction {
-      BaseService.requireFound(importDao.tableName, importId, importDao.markComplete(importId)): Unit
-      logger.info(s"Import [$importId] is complete")
-      changed(importId)
+      importDao.markComplete(importId) match
+        case Some(completed) =>
+          logger.info(s"Import [$importId] is complete")
+          changed(importId)
+          if !completed.isInProgress then recordClosed(completed)
+        case None => importDao.getById(importId): Unit
     }
+
+  private def recordClosed(closed: Import): Unit =
+    if closed.imported > 0 then
+      val files = fileDao.ofImport(closed.persistedId, Some(ImportOutcome.Imported), HistoryDetail.MAX_FILES)
+      val (action, actor, destinationId) = closed.source match
+        case ImportSource.Upload => (HistoryAction.Uploaded, uploaderOf(closed, files), closed.destFolderId)
+        case ImportSource.WatchFolder => (HistoryAction.WatchFolderImported, None, closed.destFolderId)
+        case ImportSource.ExternalFolder => (HistoryAction.ExternalFolderImported, None, None)
+      val destination = app.service.folder.pathsOf(destinationId.toSet).values.toList
+      def number(outcome: ImportOutcome): Option[Int] = Some(closed.count(outcome)).filter(_ > 0)
+
+      app.service.libraryHistory.recordImport(
+        LibraryHistoryEntry(
+          action = action,
+          actor = actor,
+          assets = Some(closed.imported),
+          detail = HistoryDetail(
+            names = closed.name.toList,
+            changes = destination.map(path => HistoryChange(HistoryProperty.Folder, to = HistoryValues.of(path))),
+            numbers = HistoryNumbers(
+              duplicate = number(ImportOutcome.Duplicate),
+              unsupported = number(ImportOutcome.Unsupported),
+              failed = number(ImportOutcome.Failed)),
+            files = files.map(file => RelPath.nameOf(file.relPath))
+          )
+        ))
+
+  private def uploaderOf(upload: Import, imported: List[ImportFile]): Option[AccountSnapshot] =
+    upload.accountId match
+      case Some(accountId) => Some(AccountSnapshot.of(app.DAO.user.getById(accountId)))
+      case None => app.DAO.asset.getByIds(imported.flatMap(_.assetId).toSet).headOption.map(_.originalOwner)
 
   def closeUpload(importId: String): Unit =
     txManager.withTransaction {
@@ -339,7 +385,10 @@ class ImportService(val app: Altitude):
     app.service.repository.forEachRepository {
       repository =>
         val (failed, closed) = txManager.withTransaction {
-          (fileDao.failPending(ImportService.INTERRUPTED), importDao.closeInterrupted())
+          val failed = fileDao.failPending(ImportService.INTERRUPTED)
+          val closed = importDao.closeInterrupted()
+          closed.foreach(recordClosed)
+          (failed, closed.size)
         }
         if closed > 0 then
           logger.warn(

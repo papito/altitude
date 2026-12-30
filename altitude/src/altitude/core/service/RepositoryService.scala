@@ -26,6 +26,7 @@ import altitude.core.models.AccountType
 import altitude.core.models.AuditEventType
 import altitude.core.models.Feature
 import altitude.core.models.Folder
+import altitude.core.models.HistoryAction
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Stats
@@ -182,6 +183,8 @@ class RepositoryService(val app: Altitude, writeLimit: java.time.Duration = Repo
       val actor = lockActingAdmin(actorId)
       val before = dao.getById(id).name
       if before != valid then
+        val history = app.service.libraryHistory
+        history.record(history.entryNaming(HistoryAction.LibraryRenamed, before, valid))
         val renamed = Map(FieldConst.Repository.NAME -> valid, FieldConst.Repository.NAME_KEY -> NameKey.of(valid))
         refusingTakenName(valid)(dao.updateById(id, renamed)): Unit
         app.service.audit.record(

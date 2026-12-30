@@ -11,7 +11,6 @@ import altitude.core.dao.LocationDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.HistoryAction
 import altitude.core.models.HistoryChange
-import altitude.core.models.HistoryDetail
 import altitude.core.models.HistoryProperty
 import altitude.core.models.HistoryValues
 import altitude.core.models.LibraryChange
@@ -173,7 +172,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     def categoryOf(location: Location) = HistoryValues.of(dao.getByIds(location.categoryId.toSet).map(_.name)*)
     Option.when(former.categoryId != moved.categoryId) {
       val change = HistoryChange(HistoryProperty.Category, from = categoryOf(former), to = categoryOf(moved))
-      LibraryHistoryEntry(action = HistoryAction.LocationMoved, detail = HistoryDetail(List(moved.name), List(change)))
+      history.entryChanging(HistoryAction.LocationMoved, List(moved.name), List(change))
     }
 
   def delete(id: String): LibraryChange =

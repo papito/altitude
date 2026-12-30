@@ -267,6 +267,20 @@ abstract class IntegrationTestCore
       throw new IllegalStateException(s"The holder was not released within $THREAD_WAIT_SECONDS seconds")
 
   /**
+   * Deletes the row of every External folder there is, while its folders and its assets stay as their Library's own: a
+   * Recoverable asset as one marked for purging, with no row of where its file was, as only an External asset is recoverable. The
+   * rows are written before those of the folders, as when the app deletes a removed one (**Lock order** in
+   * `docs/concurrency.md`): a test that removes one may leave the purge queue about to do that.
+   */
+  protected def forgetExternalFolders(): Unit = testApp.txManager.withTransaction {
+    update("UPDATE external_folder SET is_paused = is_paused")
+    update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id IS NOT NULL")
+    update("UPDATE asset SET external_folder_id = NULL, is_recoverable = FALSE WHERE external_folder_id IS NOT NULL")
+    update("DELETE FROM recoverable_asset")
+    update("DELETE FROM external_folder")
+  }
+
+  /**
    * Runs `first` and `second` on threads of their own, each in its transaction, `first` holding its open until `second` waits on
    * it: for a row lock on PostgreSQL (seen by the holder's backend PID), for the one write connection on SQLite (a thread parked
    * in the pool).

@@ -1,8 +1,12 @@
 package altitude.core.integration
 
+import altitude.test.TestContext
+import java.nio.file.Files
+import java.nio.file.Path
 import java.sql.SQLException
 import java.time.LocalDateTime
 import java.util.UUID
+import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -14,10 +18,13 @@ import altitude.core.RequestContext
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Album
 import altitude.core.models.Asset
+import altitude.core.models.CustomFieldForm
 import altitude.core.models.CustomFieldType
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Face
+import altitude.core.models.Feature
 import altitude.core.models.FieldChange
 import altitude.core.models.Folder
 import altitude.core.models.HistoryAction
@@ -25,11 +32,19 @@ import altitude.core.models.HistoryChange
 import altitude.core.models.HistoryDetail
 import altitude.core.models.HistoryNumbers
 import altitude.core.models.HistoryProperty
+import altitude.core.models.HistoryValue
 import altitude.core.models.HistoryValues
+import altitude.core.models.Import
+import altitude.core.models.ImportOutcome
+import altitude.core.models.ImportSource
 import altitude.core.models.LibraryChange
 import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.Location
 import altitude.core.models.Person
+import altitude.core.models.Settings
+import altitude.core.models.User
+import altitude.core.models.WatchFolder
+import altitude.core.models.WatchFolderSpec
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.SearchQuery
 import altitude.core.util.SortKey
@@ -51,6 +66,23 @@ import altitude.core.util.SortKey
   private def purge = testApp.service.purge
   private def stacks = testApp.service.stack
   private def people = testApp.service.person
+  private def watchFolders = testApp.service.watchFolder
+  private def imports = testApp.service.imports
+
+  /** Where each test has the directories of its Watch folders and External folders */
+  private var directories: Path = scala.compiletime.uninitialized
+
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    directories = Files.createTempDirectory("altitude-history").toRealPath()
+  }
+
+  override def afterEach(): Unit =
+    try {
+      testApp.txManager.withTransaction(update("DELETE FROM import_watch_folder"))
+      forgetExternalFolders()
+      FileUtils.deleteDirectory(directories.toFile)
+    } finally super.afterEach()
 
   private def entries = testContext.historyEntries
 
@@ -83,7 +115,8 @@ import altitude.core.util.SortKey
 
   /**
    * One person's action, by the call that a request makes, and what its entry says. `assets` are all that it changed, and none
-   * where the action is of no asset. An Undo names the entry that it `undoes`, which has the file names.
+   * where the action is of no asset. The context account acts, unless it is done `by` another or is that of a scan. An Undo names
+   * the entry that it `undoes`, which has the file names.
    */
   private case class Act(
       call: () => Any,
@@ -91,7 +124,9 @@ import altitude.core.util.SortKey
       assets: Option[Seq[Asset]] = None,
       changes: List[HistoryChange] = Nil,
       numbers: HistoryNumbers = HistoryNumbers(),
-      undoes: Option[String] = None)
+      undoes: Option[String] = None,
+      by: Option[User] = None,
+      isOfScan: Boolean = false)
 
   /** A kind of action, with what sets up the rows for one */
   private case class Recorded(action: HistoryAction, how: String, act: () => Act)
@@ -985,6 +1020,336 @@ import altitude.core.util.SortKey
     )
   }
 
+  private def libraryName: String = testApp.service.repository.getById(testContext.repository.persistedId).name
+
+  /** An Admin of whom the test context knows nothing, so that its one account still owns the assets */
+  private def addAdmin(): User =
+    testApp.service.user.add(testContext.makeAdminUser(), password = TestContext.USER_PASSWORD)
+
+  private def as[T](account: User)(work: => T): T = RequestContext.account.withValue(Some(account))(work)
+
+  private def directory(): String = Files.createTempDirectory(directories, "watched").toString
+
+  /** A Watch folder on a new directory, added by the Admin */
+  private def watch(by: User, destination: Option[Folder] = None, deletesImported: Boolean = false): WatchFolder =
+    as(by)(watchFolders.add(WatchFolderSpec(named("Phone"), directory(), destination.flatMap(_.id), deletesImported)))
+
+  private def ofSetup: List[Recorded] = {
+    import HistoryProperty.{ Color, DeletesImported, FieldType, HasPresets, IsMultiple, Name, Path, Presets }
+    def set(property: HistoryProperty, from: String*)(to: String*): HistoryChange =
+      HistoryChange(property, from = HistoryValues.of(from*), to = HistoryValues.of(to*))
+    def mood(presets: String*): (String, String) = {
+      val name = named("Mood")
+      (name, testContext.addFieldWithPresets(name, CustomFieldType.Keyword, isMultiple = true, presets*))
+    }
+
+    val List(similarity, triageSwitch) = List(Settings.SEQUENCE_DINOV2_MIN_SIMILARITY, Feature.Triage.setting)
+    def overridden(text: String) = HistoryValue(Some(text))
+    def followed(text: String) = HistoryValue(Some(text), isDefault = true)
+    def setting(name: String, from: HistoryValue, to: HistoryValue): HistoryChange =
+      HistoryChange(HistoryProperty.Setting, Some(name), HistoryValues(List(from)), HistoryValues(List(to)))
+
+    val admin = addAdmin()
+
+    List(
+      Recorded(
+        HistoryAction.CustomFieldAdded,
+        "with Presets",
+        () => {
+          val name = named("Mood")
+          val rows = List("Wild", "Calm").map(CustomFieldForm.Row(_))
+          val form = CustomFieldForm(name, color = Some("red"), isMultiple = true, hasPresets = true, presets = rows)
+          Act(
+            () => fields.addForm(CustomFieldType.Keyword, form),
+            List(name),
+            changes = List(
+              set(FieldType)("keyword"),
+              set(Color)("red"),
+              set(IsMultiple)("true"),
+              set(HasPresets)("true"),
+              set(Presets)("Wild", "Calm"))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.CustomFieldEdited,
+        "all that its form can change but the use of Presets",
+        () => {
+          val ((name, id), newName) = (mood("Calm", "Wild"), named("Feeling"))
+          Act(
+            () =>
+              testContext.saveField(id)(
+                form => renaming("Calm", "Quiet")(form).copy(name = newName, color = Some("blue"), isMultiple = false)),
+            List(name, newName),
+            changes = List(
+              set(Name, name)(newName),
+              set(Color)("blue"),
+              set(IsMultiple, "true")("false"),
+              set(Presets, "Calm", "Wild")("Quiet", "Wild"))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.CustomFieldEdited,
+        "the last of more Presets than an entry holds",
+        () => {
+          val presets = (10 to 30).map(n => s"Preset $n").toList
+          val (name, id) = mood(presets*)
+          Act(
+            () => testContext.saveField(id)(renaming("Preset 30", "Last")),
+            List(name),
+            changes = List(set(Presets, "Preset 30" :: presets.init*)("Last" :: presets.init*)))
+        }
+      ),
+      Recorded(
+        HistoryAction.CustomFieldEdited,
+        "to use no Presets",
+        () => {
+          val (name, id) = mood("Calm", "Wild")
+          Act(
+            () => testContext.saveField(id)(_.copy(hasPresets = false, confirmedUnused = 2)),
+            List(name),
+            changes = List(set(HasPresets, "true")("false"), set(Presets, "Calm", "Wild")())
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.CustomFieldDeleted,
+        "with values, one of them of an asset in the Trash",
+        () => {
+          val (name, id) = mood("Calm")
+          val assets = List.fill(2)(insert())
+          insert()
+          values.add(ids(assets*), id, Seq("Calm"))
+          library.recycleAssets(ids(assets.head))
+          Act(
+            () => fields.delete(id, confirmed = 2),
+            List(name),
+            Some(assets),
+            List(set(FieldType, "keyword")(), set(IsMultiple, "true")(), set(HasPresets, "true")(), set(Presets, "Calm")())
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.WatchFolderAdded,
+        "with a destination",
+        () => {
+          val (inbox, name, path) = (folder("Inbox"), named("Phone"), directory())
+          val below = folder("Below", Some(inbox))
+          Act(
+            () => watchFolders.add(WatchFolderSpec(s" $name ", path, below.id)),
+            List(name),
+            changes =
+              List(set(HistoryProperty.Folder)(s"${inbox.name} › ${below.name}"), set(Path)(path), set(DeletesImported)("false")),
+            by = Some(admin)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.WatchFolderEdited,
+        "all that its form can change",
+        () => {
+          val (inbox, trips, name, path) = (folder("Inbox"), folder("Trips"), named("Camera"), directory())
+          val watched = watch(admin, Some(inbox))
+          Act(
+            () => watchFolders.update(watched.persistedId, WatchFolderSpec(name, path, trips.id, deletesImported = true)),
+            List(watched.name, name),
+            changes = List(
+              set(Name, watched.name)(name),
+              set(HistoryProperty.Folder, inbox.name)(trips.name),
+              set(Path, watched.path)(path),
+              set(DeletesImported, "false")("true")),
+            by = Some(admin)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.WatchFolderEdited,
+        "to have no destination",
+        () => {
+          val inbox = folder("Inbox")
+          val watched = watch(admin, Some(inbox))
+          Act(
+            () => watchFolders.update(watched.persistedId, WatchFolderSpec(watched.name, watched.path)),
+            List(watched.name),
+            changes = List(set(HistoryProperty.Folder, inbox.name)()),
+            by = Some(admin)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.WatchFolderPaused,
+        "one that is watched",
+        () => {
+          val watched = watch(admin)
+          Act(() => watchFolders.pause(watched.persistedId), List(watched.name), by = Some(admin))
+        }
+      ),
+      Recorded(
+        HistoryAction.WatchFolderResumed,
+        "one that is paused",
+        () => {
+          val watched = watch(admin)
+          watchFolders.pause(watched.persistedId)
+          Act(() => watchFolders.resume(watched.persistedId), List(watched.name), by = Some(admin))
+        }
+      ),
+      Recorded(
+        HistoryAction.WatchFolderRemoved,
+        "with a destination",
+        () => {
+          val inbox = folder("Inbox")
+          val watched = watch(admin, Some(inbox), deletesImported = true)
+          Act(
+            () => watchFolders.remove(watched.persistedId),
+            List(watched.name),
+            changes = List(set(HistoryProperty.Folder, inbox.name)(), set(Path, watched.path)(), set(DeletesImported, "true")()),
+            by = Some(admin)
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.SettingsChanged,
+        "a Feature that sorts Triage, an Override of an Override, and a Setting sent as it is",
+        () => {
+          insert(isTriaged = true)
+          testApp.settings.saveOverrides(Map(similarity -> Some("0.72")))
+          Act(
+            () => {
+              testApp.settings.saveOverrides(
+                Map(similarity -> Some("0.75"), triageSwitch -> Some("false"), Settings.FACE_DETECTION_MIN_FACE_SIZE -> None))
+              triage.triagedCount() shouldBe 0
+            },
+            changes = List(
+              setting(triageSwitch, followed("true"), overridden("false")),
+              setting(similarity, overridden("0.72"), overridden("0.75")))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.SettingsChanged,
+        "back to the Defaults, one of them by its value",
+        () => {
+          testApp.settings.saveOverrides(Map(similarity -> Some("0.72"), triageSwitch -> Some("false")))
+          Act(
+            () => testApp.settings.saveOverrides(Map(similarity -> Some("0.800"), triageSwitch -> None)),
+            changes = List(
+              setting(triageSwitch, overridden("false"), followed("true")),
+              setting(similarity, overridden("0.72"), followed("0.80")))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.SettingsChanged,
+        "back to a Default that has the same value",
+        () => {
+          testApp.settings.saveOverrides(Map(similarity -> Some("0.72")))
+          Act(
+            () => withSetting(similarity, "0.72")(testApp.settings.saveOverrides(Map(similarity -> None))),
+            changes = List(setting(similarity, overridden("0.72"), followed("0.72")))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.LibraryRenamed,
+        "to a name with spaces around it",
+        () => {
+          val (former, name) = (libraryName, named("Client Smith"))
+          Act(() => testApp.service.repository.rename(s" $name ", admin.persistedId), List(former, name), by = Some(admin))
+        }
+      )
+    )
+  }
+
+  /** An Import with a file for each asset, imported, and one that is pending */
+  private class Importing(opened: Import, assets: Seq[Asset]) {
+    val id: String = opened.persistedId
+    for (asset <- assets) imports.settle(added(asset.fileName), ImportOutcome.Imported, assetId = asset.id)
+    val pending: String = added("last.jpg")
+
+    def added(fileName: String): String = imports.addFile(id, s"Wedding/$fileName", sizeBytes = 10).persistedId
+  }
+
+  private def ofImports: List[Recorded] = {
+    val admin = addAdmin()
+    def into(destination: Folder) = List(HistoryChange(HistoryProperty.Folder, to = HistoryValues.of(destination.name)))
+    def two(): List[Asset] = List.fill(2)(insert())
+
+    List(
+      Recorded(
+        HistoryAction.Uploaded,
+        "of a named folder into another, as its last file fails",
+        () => {
+          val (inbox, name, assets) = (folder("Inbox"), named("Wedding"), two())
+          val upload = new Importing(imports.open(ImportSource.Upload, Some(name), inbox.id), assets)
+          imports.settle(upload.added("copy.jpg"), ImportOutcome.Duplicate)
+          imports.settle(upload.added("notes.txt"), ImportOutcome.Unsupported)
+          imports.close(upload.id)
+          Act(
+            () => imports.settle(upload.pending, ImportOutcome.Failed),
+            List(name),
+            Some(assets),
+            into(inbox),
+            HistoryNumbers(duplicate = Some(1), unsupported = Some(1), failed = Some(1))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.Uploaded,
+        "without a destination, as it is marked complete",
+        () => {
+          val assets = two()
+          val upload = new Importing(imports.open(ImportSource.Upload), assets)
+          imports.settle(upload.pending, ImportOutcome.Duplicate)
+          Act(() => imports.close(upload.id), assets = Some(assets), numbers = HistoryNumbers(duplicate = Some(1)))
+        }
+      ),
+      Recorded(
+        HistoryAction.Uploaded,
+        "as a restart ends it",
+        () => {
+          val assets = two()
+          new Importing(imports.open(ImportSource.Upload), assets)
+          Act(() => imports.failInterrupted(), assets = Some(assets), numbers = HistoryNumbers(failed = Some(1)))
+        }
+      ),
+      Recorded(
+        HistoryAction.WatchFolderImported,
+        "into a folder",
+        () => {
+          val (inbox, assets) = (folder("Inbox"), two())
+          val watched = watch(admin, Some(inbox))
+          val scan =
+            new Importing(as(admin)(imports.open(ImportSource.WatchFolder, Some(watched.name), inbox.id, watched.id)), assets)
+          imports.close(scan.id)
+          Act(
+            () => imports.settle(scan.pending, ImportOutcome.Failed),
+            List(watched.name),
+            Some(assets),
+            into(inbox),
+            HistoryNumbers(failed = Some(1)),
+            isOfScan = true)
+        }
+      ),
+      Recorded(
+        HistoryAction.ExternalFolderImported,
+        "as it is marked complete",
+        () => {
+          val (name, assets) = (named("Archive"), two())
+          val archive = as(admin)(testApp.service.externalFolder.add(ExternalFolderSpec(name, directory())))
+          val scan = new Importing(as(admin)(imports.openExternal(archive.persistedId)), assets)
+          imports.settle(scan.pending, ImportOutcome.Unsupported)
+          Act(
+            () => imports.close(scan.id),
+            List(name),
+            Some(assets),
+            numbers = HistoryNumbers(unsupported = Some(1)),
+            isOfScan = true)
+        }
+      )
+    )
+  }
+
   private def ofUndos: List[Recorded] = {
     def undoing(change: => LibraryChange): (() => Any, Option[String]) = {
       val (made, written) = recordedBy(change)
@@ -1049,21 +1414,30 @@ import altitude.core.util.SortKey
      * counts what came back and what it left. Former texts that are too long to be kept for an Undo leave an entry without them.
      * A Person without a name goes by the one that the app shows. A Face's move names both people, also if it adds the one or
      * deletes the other, and a merge counts the assets outside the Trash of the Person who is gone. The former name and state of
-     * a Person are the stored ones, not those that the caller read.
+     * a Person are the stored ones, not those that the caller read. An edit of a Custom field or a Watch folder has only what it
+     * changed, and of more Presets than an entry holds, the changed ones come first. One that is added or deleted has all that it
+     * is set to. A deleted Custom field counts its assets in the Trash as well. A save of Features or Overrides has the Library's
+     * former and new value of each Setting that it changed, and tells an Override from the Default, also where both have one
+     * value. Turning Triage off sorts what is in it without an entry of its own. An Import is recorded as it closes, in each of
+     * the three ways, with the files that it did not import counted by outcome; a scan's names no person, but the folder.
      *
-     * The removal of a Face's match is in a test of its own, as the name of the new Person is known only after it.
+     * Two actions are in tests of their own: the removal of a Face's match, as the name of the new Person is known only after it,
+     * and the takeover of a Library's files, which needs an Object store.
      */
-    for (Recorded(action, how, act) <- ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders ++ ofPeople ++ ofUndos)
+    val actions = ofAssets ++ ofDetails ++ ofAlbumsAndLocations ++ ofFolders ++ ofPeople ++ ofSetup ++ ofImports ++ ofUndos
+    HistoryAction.values.toSet -- actions.map(_.action) shouldBe Set(HistoryAction.FaceMatchRemoved, HistoryAction.FilesTakenOver)
+
+    for (Recorded(action, how, act) <- actions)
       withClue(s"$action, $how: ") {
-        val Act(call, names, assets, changes, numbers, undoes) = act()
-        val (result, written) = recordedBy(call())
+        val Act(call, names, assets, changes, numbers, undoes, by, isOfScan) = act()
+        val (result, written) = recordedBy(by.fold(call())(as(_)(call())))
 
         result.left.foreach(throw _)
         val files = if (undoes.isDefined) Nil else assets.toList.flatten.map(_.fileName).sortBy(SortKey.of)
         written.map(_.copy(id = None, createdAt = None)) shouldBe List(
           LibraryHistoryEntry(
             action = action,
-            actor = Some(AccountSnapshot.of(testContext.user)),
+            actor = Option.unless(isOfScan)(AccountSnapshot.of(by.getOrElse(testContext.user))),
             assets = assets.map(_.size),
             detail = HistoryDetail(names, changes, numbers, files),
             undoesId = undoes
@@ -1094,6 +1468,118 @@ import altitude.core.util.SortKey
       (HistoryAction.FaceMatchRemoved, Some(1), HistoryDetail(List(anna.name.get), List(change), files = List(asset.fileName))))
   }
 
+  test("An Import's entry names who started it, also once their account is deleted, and none is written if it imported nothing") {
+
+    /**
+     * Setup:
+     *
+     * Three uploads of a User, each with an asset of theirs, which the context account closes: one before an Admin deletes the
+     * User, one after it by its last file, and one after it by a restart. Then uploads that imported nothing, with a duplicate
+     * and a failed file, closed in each of the three ways.
+     *
+     * Assertions:
+     *
+     * Each of the three has one entry, with the User's name, username and email address. The others have none.
+     *
+     * Edge cases:
+     *
+     * No entry of an Import leaves its ID to the request that closed it, whose own change may be undone by that ID.
+     */
+    val (admin, uploader) = (testContext.persistAdmin(), testContext.persistUser())
+    switchContextUser(testContext.users.head)
+    val snapshot = AccountSnapshot.of(uploader)
+    def upload(): Importing =
+      new Importing(
+        as(uploader)(imports.open(ImportSource.Upload)),
+        Seq(testContext.insertAsset(testContext.makeAsset(user = Some(uploader)))))
+
+    RequestContext.libraryHistoryEntryId.withValue(None) {
+      val List(before, after, interrupted) = List.fill(3)(upload()): @unchecked
+      val (_, written) = recordedBy {
+        imports.close(before.id)
+        imports.settle(before.pending, ImportOutcome.Imported)
+        testApp.service.user.delete(admin.persistedId, uploader.persistedId)
+        imports.settle(after.pending, ImportOutcome.Failed)
+        imports.close(after.id)
+        imports.getById(interrupted.id).accountId shouldBe None
+        imports.failInterrupted()
+      }
+
+      written.map(entry => (entry.action, entry.actor, entry.assets)) should contain theSameElementsAs List(
+        (HistoryAction.Uploaded, Some(snapshot), Some(2)),
+        (HistoryAction.Uploaded, Some(snapshot), Some(1)),
+        (HistoryAction.Uploaded, Some(snapshot), Some(1)))
+
+      val (closed, nothing) = recordedBy {
+        val List(byFile, byMark, byRestart) = List.fill(3)(new Importing(imports.open(ImportSource.Upload), Nil)): @unchecked
+        imports.close(byFile.id)
+        imports.settle(byFile.pending, ImportOutcome.Duplicate)
+        imports.settle(byMark.pending, ImportOutcome.Failed)
+        imports.close(byMark.id)
+        imports.failInterrupted()
+        List(byFile, byMark, byRestart).map(one => imports.getById(one.id).isInProgress)
+      }
+
+      closed shouldBe Right(List(false, false, false))
+      nothing shouldBe empty
+      RequestContext.libraryHistoryEntryId.value shouldBe None
+    }
+  }
+
+  test("An Import that two transactions could close has one entry, with all that it imported") {
+
+    /**
+     * Setup:
+     *
+     * Imports with one file imported, each closed by two transactions, the first held open until the second waits on it: the last
+     * two files settle, the last file settles as the Import is marked complete, in either order, and it is marked complete twice.
+     *
+     * Assertions:
+     *
+     * Each is closed, with one entry that counts every imported file.
+     *
+     * Edge cases:
+     *
+     * A file that is settled again, an Import marked complete again and a restart add no entry afterwards.
+     */
+    def settled(file: String): Unit = imports.settle(file, ImportOutcome.Imported)
+    val races = List[(String, Importing => (() => Unit, () => Unit), Int)](
+      (
+        "the last two files",
+        importing => {
+          val other = importing.added("other.jpg")
+          imports.close(importing.id)
+          (() => settled(importing.pending), () => settled(other))
+        },
+        3),
+      ("a file, then the mark", one => (() => settled(one.pending), () => imports.close(one.id)), 2),
+      ("the mark, then a file", one => (() => imports.close(one.id), () => settled(one.pending)), 2),
+      (
+        "the mark twice",
+        importing => {
+          settled(importing.pending)
+          (() => imports.close(importing.id), () => imports.close(importing.id))
+        },
+        2)
+    )
+
+    for ((name, race, imported) <- races) withClue(s"$name: ") {
+      val importing = new Importing(imports.open(ImportSource.Upload), Seq(insert()))
+      val (first, second) = race(importing)
+
+      val (result, written) = recordedBy {
+        contend(first(), second())
+        settled(importing.pending)
+        imports.close(importing.id)
+        imports.failInterrupted()
+      }
+
+      result.left.foreach(throw _)
+      imports.getById(importing.id).isInProgress shouldBe false
+      written.map(entry => (entry.action, entry.assets)) shouldBe List((HistoryAction.Uploaded, Some(imported)))
+    }
+  }
+
   test("An action that finds nothing to change, or that no person asked for, writes no entry") {
 
     /**
@@ -1102,7 +1588,9 @@ import altitude.core.util.SortKey
      * An asset and a folder below another, which each action is asked to make as they are already, or for which it finds nothing
      * that it may take. An Edit is saved again as it is, and then with a setting of the Crop tool that changes no pixel. The
      * Trash is emptied a second time. A folder is added as an Import adds one to sort into, and a Person with a Face as the
-     * recognition adds them. A Person who was merged away is named, hidden and discarded.
+     * recognition adds them. A Person who was merged away is named, hidden and discarded. A Watch folder is paused as its owner
+     * is deactivated. A Setting with an Override is saved as it is, spelled differently, and one without is saved as the Default.
+     * The Library gets the name that it has, and its files, which are on This server, are taken over.
      *
      * Assertions:
      *
@@ -1134,6 +1622,14 @@ import altitude.core.util.SortKey
     people.markAsBadMatch(discarded)
     people.merge(dest = anna, source = merged)
     people.markAsDistinct(anna.persistedId, ben.persistedId)
+
+    val (admin, owner) = (addAdmin(), addAdmin())
+    val (watched, paused) = (watch(admin, Some(inbox)), watch(admin))
+    watchFolders.pause(paused.persistedId)
+    val ofOwner = watch(owner)
+    val asWatched = WatchFolderSpec(watched.name, watched.path, watched.destFolderId)
+    val (overridden, followed) = (Settings.SEQUENCE_DINOV2_MIN_SIMILARITY, Feature.Albums.setting)
+    testApp.settings.saveOverrides(Map(overridden -> Some("0.72")))
 
     val calls = List[(String, () => Any)](
       ("move", () => library.moveAssetsToFolder(picked, inbox.persistedId)),
@@ -1182,7 +1678,22 @@ import altitude.core.util.SortKey
       ("discard of a bad match", () => people.markAsBadMatch(discarded)),
       ("discard of a Person who was merged away", () => people.markAsBadMatch(merged)),
       ("people kept apart again", () => people.markAsDistinct(ben.persistedId, anna.persistedId)),
-      ("people who were not kept apart", () => people.unmarkAsDistinct(anna.persistedId, hidden.persistedId))
+      ("people who were not kept apart", () => people.unmarkAsDistinct(anna.persistedId, hidden.persistedId)),
+      ("save of a Custom field as it is", () => testContext.saveField(client)(identity)),
+      ("save of a Watch folder as it is", () => as(admin)(watchFolders.update(watched.persistedId, asWatched))),
+      ("pause of a paused Watch folder", () => watchFolders.pause(paused.persistedId)),
+      ("resume of a Watch folder that is not paused", () => as(admin)(watchFolders.resume(watched.persistedId))),
+      (
+        "pause for an owner who was deactivated",
+        () => {
+          testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
+          watchFolders.getById(ofOwner.persistedId).isPaused shouldBe true
+        }),
+      ("save of an Override as it is", () => testApp.settings.saveOverrides(Map(overridden -> Some("0.720")))),
+      ("save of a Default's value", () => testApp.settings.saveOverrides(Map(followed -> Some("true")))),
+      ("return to a Default that is followed", () => testApp.settings.saveOverrides(Map(followed -> None))),
+      ("rename of the Library", () => testApp.service.repository.rename(libraryName, admin.persistedId)),
+      ("take over of files that are on This server", () => testApp.service.fileStores.takeOver(testContext.repository))
     )
 
     for ((name, call) <- calls) withClue(s"$name: ") {

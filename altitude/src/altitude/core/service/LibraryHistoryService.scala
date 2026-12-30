@@ -39,12 +39,22 @@ class LibraryHistoryService(
     else
       txManager.withTransaction {
         val result = isRecording.withValue(true)(change)
-        describe(result).foreach(write)
+        describe(result).foreach {
+          entry =>
+            val stored = write(entry.copy(actor = Some(AccountSnapshot.of(RequestContext.getAccount))))
+            txManager.afterCommit {
+              RequestContext.libraryHistoryEntryId.value = stored.id
+            }
+        }
         result
       }
 
   def recordingWith[A, B](describe: (A, B) => Option[LibraryHistoryEntry])(change: => (A, B)): A =
     recording[(A, B)](describe.tupled)(change)._1
+
+  def record(entry: LibraryHistoryEntry): Unit = recording[Unit](_ => Some(entry))(())
+
+  def recordImport(entry: LibraryHistoryEntry): Unit = txManager.withTransaction(write(entry)): Unit
 
   def recordingChange[A <: LibraryChange](change: => A): A = recording[A](entryOf)(change)
 
@@ -80,6 +90,18 @@ class LibraryHistoryService(
 
   def entryOfRename(action: HistoryAction, from: String, to: String): Option[LibraryHistoryEntry] =
     Option.when(from != to)(entryNaming(action, from, to))
+
+  def entryChanging(action: HistoryAction, names: List[String], changes: List[HistoryChange]): LibraryHistoryEntry =
+    LibraryHistoryEntry(action = action, detail = HistoryDetail(names, changes))
+
+  def entryBetween(
+      action: HistoryAction,
+      former: Map[HistoryProperty, List[String]],
+      now: Map[HistoryProperty, List[String]]): Option[LibraryHistoryEntry] =
+    val names = List(former, now).flatMap(_.getOrElse(HistoryProperty.Name, Nil)).distinct
+    val isRenamed = names.size > 1
+    val changes = HistoryChange.between(former, now).filter(change => isRenamed || change.property != HistoryProperty.Name)
+    Option.when(changes.nonEmpty)(entryChanging(action, names, changes))
 
   def entryFor(
       action: HistoryAction,
@@ -150,16 +172,11 @@ class LibraryHistoryService(
       val from =
         if folderService.isRootFolder(folder.parentId) then folder.name
         else pathOf(folder.parentId) + NamedPath.SEPARATOR + folder.name
-      LibraryHistoryEntry(
-        action = HistoryAction.FolderMoved,
-        detail = HistoryDetail(
-          names = List(from, pathOf(destinationId)),
-          changes = List(
-            HistoryChange(
-              HistoryProperty.Folder,
-              from = HistoryValues.of(from),
-              to = HistoryValues.of(pathOf(folder.persistedId))))
-        )
+      val to = pathOf(folder.persistedId)
+      entryChanging(
+        HistoryAction.FolderMoved,
+        List(from, pathOf(destinationId)),
+        List(HistoryChange(HistoryProperty.Folder, from = HistoryValues.of(from), to = HistoryValues.of(to)))
       )
     case LibraryChange.DeleteFolder(folder, _, LibraryChange.Recycle(assetIds, _)) =>
       val path = folderService.pathsOf(Set(folder.persistedId))(folder.persistedId)
@@ -192,11 +209,5 @@ class LibraryHistoryService(
   def prune(): Unit =
     repositoryService.pruneHistoryOrLog("Library history", settings.server.libraryHistoryDays)(dao.prune)
 
-  private def write(entry: LibraryHistoryEntry): Unit =
-    val stored = dao.add(
-      entry.copy(
-        actor = Some(AccountSnapshot.of(RequestContext.getAccount)),
-        detail = entry.detail.copy(files = entry.detail.files.take(HistoryDetail.MAX_FILES))))
-    txManager.afterCommit {
-      RequestContext.libraryHistoryEntryId.value = stored.id
-    }
+  private def write(entry: LibraryHistoryEntry): LibraryHistoryEntry =
+    dao.add(entry.copy(detail = entry.detail.copy(files = entry.detail.files.take(HistoryDetail.MAX_FILES))))

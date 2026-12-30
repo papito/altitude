@@ -12,13 +12,16 @@ trait ImportDao extends BaseDao[Import]:
 
   def addPending(importId: String): Int
 
-  def fileSettled(importId: String, outcome: ImportOutcome): Int
+  /** The Import with the file counted, which this closed if it is not in progress. None if it does not exist */
+  def fileSettled(importId: String, outcome: ImportOutcome): Option[Import]
 
   def addSettled(importId: String, outcome: ImportOutcome): Int
 
-  def markComplete(importId: String): Int
+  /** The Import, which this closed if it is not in progress. None if it does not exist or was marked complete before */
+  def markComplete(importId: String): Option[Import]
 
-  def closeInterrupted(): Int
+  /** The Imports that this closed */
+  def closeInterrupted(): List[Import]
 
   def releaseDestinations(paths: Map[String, String]): Int
 

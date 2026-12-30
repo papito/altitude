@@ -204,13 +204,13 @@ import altitude.core.models.FieldValue
 
     fields.countAssets(fieldId) shouldBe 3
     fields.openForEdit(fieldId).presets.map((_, count) => count) shouldBe List(3, 0)
+    val other = fields.add("Client", CustomFieldType.Keyword, hasPresets = true).persistedId
     val before = everyRow
     for (confirmed <- List(2, 4)) withClue(s"$confirmed: ") {
       intercept[FieldAssetsChangedException](fields.delete(fieldId, confirmed)).assetCount shouldBe 3
       intercept[FieldLossException](testContext.saveField(fieldId)(deleting("calm", confirmed))).assetCounts shouldBe Map(0 -> 3)
     }
 
-    val other = fields.add("Client", CustomFieldType.Keyword, hasPresets = true).persistedId
     val calm = testContext.getPresets(fieldId).head.persistedId
     for ((ofField, preset) <- List((fieldId, "unknown"), (other, calm))) withClue(s"$ofField, $preset: ") {
       val deleted = Row("calm", presetId = Some(preset), isDeleted = true)
@@ -219,9 +219,9 @@ import altitude.core.models.FieldValue
     intercept[NotFoundException](fields.saveForm("unknown", openedState = "", CustomFieldForm("Mood")))
     intercept[NotFoundException](fields.countAssets("unknown"))
     intercept[NotFoundException](fields.delete("unknown", confirmed = 0))
-    fields.delete(other, confirmed = 0)
     everyRow shouldBe before
 
+    fields.delete(other, confirmed = 0)
     fields.delete(fieldId, confirmed = 3)
     rows("custom_field_value") shouldBe empty
   }

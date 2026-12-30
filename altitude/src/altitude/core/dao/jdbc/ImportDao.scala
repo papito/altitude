@@ -136,7 +136,7 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(importId, repositoryId, nativeBool(false)))
 
-  override def fileSettled(importId: String, outcome: ImportOutcome): Int =
+  override def fileSettled(importId: String, outcome: ImportOutcome): Option[Import] =
     require(outcome != ImportOutcome.Pending, "A file settles with an outcome other than pending")
     val counter = outcome.dbValue
 
@@ -148,9 +148,10 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
                CASE WHEN ${FieldConst.Import.IS_COMPLETE} = ? AND $PENDING = 1 THEN ? ELSE ${FieldConst.Import.CLOSED_AT} END
        WHERE ${FieldConst.ID} = ?
          AND ${FieldConst.REPO_ID} = ?
+      RETURNING *
     """
 
-    updateByBySql(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), importId, repositoryId))
+    manyBySqlQuery(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), importId, repositoryId)).headOption.map(makeModel)
 
   override def addSettled(importId: String, outcome: ImportOutcome): Int =
     require(outcome != ImportOutcome.Pending, "A file settled has an outcome other than pending")
@@ -166,19 +167,24 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
 
     updateByBySql(sql, List(importId, repositoryId, nativeBool(false)))
 
-  override def markComplete(importId: String): Int =
+  override def markComplete(importId: String): Option[Import] =
     val sql = s"""
       UPDATE $tableName
          SET ${FieldConst.Import.IS_COMPLETE} = ?,
              ${FieldConst.Import.CLOSED_AT} =
-               CASE WHEN $PENDING = 0 AND ${FieldConst.Import.CLOSED_AT} IS NULL THEN ? ELSE ${FieldConst.Import.CLOSED_AT} END
+               CASE WHEN $PENDING = 0 THEN ? ELSE ${FieldConst.Import.CLOSED_AT} END
        WHERE ${FieldConst.ID} = ?
          AND ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Import.IS_COMPLETE} = ?
+      RETURNING *
     """
 
-    updateByBySql(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), importId, repositoryId))
+    manyBySqlQuery(
+      sql,
+      List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), importId, repositoryId, nativeBool(false))).headOption
+      .map(makeModel)
 
-  override def closeInterrupted(): Int =
+  override def closeInterrupted(): List[Import] =
     val sql = s"""
       UPDATE $tableName
          SET $FAILED = $FAILED + $PENDING,
@@ -187,9 +193,10 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
              ${FieldConst.Import.CLOSED_AT} = ?
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Import.CLOSED_AT} IS NULL
+      RETURNING *
     """
 
-    updateByBySql(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), repositoryId))
+    manyBySqlQuery(sql, List(nativeBool(true), nativeUtcTimestamp(Util.utcNow), repositoryId)).map(makeModel)
 
   private def lockInIdOrder(test: String, values: Any*): Set[String] =
     // Not a subquery of the write: PostgreSQL may run one again for each row when it expects only a few.

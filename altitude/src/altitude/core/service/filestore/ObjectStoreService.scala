@@ -402,13 +402,16 @@ class ObjectStoreService(
     if !server.contains(app.service.system.serverId) then
       throw ObjectStoreException(Reason.OtherServer, s"$name in $described names ${server.fold("no server")("server " + _)}")
 
-  def takeOver(libraryId: String): Unit =
+  def takeOver(libraryId: String): Boolean =
     outsideTransaction {
-      try requireMarker(libraryId)
+      try
+        requireMarker(libraryId)
+        false
       catch
         case failure: ObjectStoreException if failure.reason == Reason.OtherServer =>
           app.service.assetEdit.renderAllAgain(libraryId)
           mark(markerOf(libraryId), libraryId)
+          true
     }
 
   def prepare(libraryId: String): Unit =

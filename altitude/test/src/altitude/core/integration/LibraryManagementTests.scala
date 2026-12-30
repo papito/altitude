@@ -95,7 +95,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The first is refused at the name field, the second as a duplicate, the third as forbidden. The Library keeps its name, and
-     * no audit event records a rename.
+     * neither an audit event nor the Library history records a rename.
      */
     val library = testContext.repository
     val user = testContext.persistUser()
@@ -109,6 +109,42 @@ import altitude.core.util.Util
 
     libraries.getById(library.persistedId).name shouldBe library.name
     auditOf(library).map(_._1) should not contain AuditEventType.LibraryRenamed
+    testContext.historyEntries shouldBe empty
+  }
+
+  test("Of two renames of a Library at once, the second is recorded from the name that the first gave it") {
+
+    /**
+     * Setup:
+     *
+     * A rename whose transaction stays open while another thread renames the same Library, and commits once the second waits.
+     *
+     * Assertions:
+     *
+     * Both succeed, and the Library has the second name. The Library history goes from the original name to the first and from
+     * the first to the second.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testContext.repository
+    val List(first, second) = List.fill(2)(s"Renamed ${Util.randomStr()}"): @unchecked
+    val (holding, release) = (new CountDownLatch(1), new CountDownLatch(1))
+    @volatile var backend: AnyRef = null
+    val (holder, firstFailure) = onAnotherThread(testApp.txManager.withTransaction {
+      rename(first)
+      backend = backendPid()
+      holding.countDown()
+      holdUntil(release)
+    })
+    holding.await(10, TimeUnit.SECONDS) shouldBe true
+    val (waiting, secondFailure) = onAnotherThread(rename(second))
+    try eventually(backendsWaitingOn(backend) shouldBe 1)
+    finally release.countDown()
+    List(holder, waiting).foreach(joined)
+
+    List(firstFailure, secondFailure).map(_.get) shouldBe List(None, None)
+    libraries.getById(library.persistedId).name shouldBe second
+    testContext.historyEntries.map(_.detail.names) should contain theSameElementsAs
+      List(List(library.name, first), List(first, second))
   }
 
   /** Deletes the context's Library as the test's Admin */

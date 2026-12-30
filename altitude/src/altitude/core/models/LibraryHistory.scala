@@ -259,7 +259,7 @@ object HistoryProperty:
           .find(_.dbValue == value)
           .getOrElse(throw IllegalArgumentException(s"Unknown Library history property: $value")))
 
-final case class HistoryValue(text: Option[String] = None, assets: Option[Int] = None)
+final case class HistoryValue(text: Option[String] = None, assets: Option[Int] = None, isDefault: Boolean = false)
 
 object HistoryValue:
   given JsonCodec.ReadWriter[HistoryValue] = JsonCodec.macroRW
@@ -290,6 +290,18 @@ final case class HistoryChange(
 
 object HistoryChange:
   given JsonCodec.ReadWriter[HistoryChange] = JsonCodec.macroRW
+
+  def between(former: Map[HistoryProperty, List[String]], now: Map[HistoryProperty, List[String]]): List[HistoryChange] =
+    for
+      property <- HistoryProperty.values.toList
+      (from, to) = (former.getOrElse(property, Nil), now.getOrElse(property, Nil))
+      if from != to
+    yield HistoryChange(property, from = changedFirst(from, to), to = changedFirst(to, from))
+
+  private def changedFirst(values: List[String], others: List[String]): HistoryValues =
+    val (kept, changed) =
+      if values.size > HistoryValues.MAX_VALUES then values.partition(others.toSet) else (Nil, values)
+    HistoryValues.of((changed ++ kept)*)
 
 final case class HistoryNumbers(
     kept: Option[Int] = None,

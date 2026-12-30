@@ -274,7 +274,7 @@ class Altitude(
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
     val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
     val customField: CustomFieldService =
-      CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex)
+      CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex, libraryHistory)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder, asset, stack)
     val customFieldValue: CustomFieldValueService =
       CustomFieldValueService(
