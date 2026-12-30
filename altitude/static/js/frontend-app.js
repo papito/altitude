@@ -14,6 +14,7 @@ import { openCurationInLocation } from "./listeners/curation.js"
 import { reloadTriageSummary } from "./listeners/triage.js"
 import { registerAppEventListeners } from "./listeners/index.js"
 import { removeAssetsFromGrid } from "./search-results/cell-removal.js"
+import { createDetailDownload } from "./search-results/detail-download.js"
 import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
 import { createDetailPanel } from "./search-results/detail-panel.js"
 import { createDetailLeave } from "./search-results/detail-leave.js"
@@ -92,6 +93,10 @@ export class FrontendApp {
             editPanel: this.editPanel,
             detailLeave: this.detailLeave,
         })
+        this.detailDownload = createDetailDownload({
+            context,
+            detailStack: this.detailStack,
+        })
         this.detailFullscreen = createDetailFullscreen()
     }
 
@@ -106,6 +111,7 @@ export class FrontendApp {
         this.detailUrl.start()
         this.detailPanel.start()
         this.detailStack.start()
+        this.detailDownload.start()
         this.detailFullscreen.start()
         this.editStage.start()
         this.editPanel.start()
