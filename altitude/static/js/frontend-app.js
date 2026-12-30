@@ -70,6 +70,7 @@ export class FrontendApp {
             context,
             detailPanel: this.detailPanel,
             afterChange,
+            undoAction: this.undoAction,
         })
         this.editStage = createEditStage({
             context,

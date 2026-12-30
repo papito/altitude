@@ -10,8 +10,10 @@ import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.models.Asset
 import altitude.core.models.Feature
+import altitude.core.models.LibraryChange
 import altitude.core.models.Members
 import altitude.core.models.Stack
+import altitude.core.models.StackRemoval
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.StackRule
 
@@ -82,7 +84,7 @@ class StackService(val app: Altitude):
       Stack(dao.getStack(assetId))
     }
 
-  def remove(assetId: String): Option[Stack] =
+  def remove(assetId: String): StackRemoval =
     txManager.withTransaction {
       val (asset, locked) = lockStackOf(assetId)
       val pointers =
@@ -91,7 +93,32 @@ class StackService(val app: Altitude):
       dao.setStackPrimaries(pointers): Unit
       logger.info(s"Took asset [$assetId] out of its Stack")
       val primaryId = asset.stackPrimaryId.getOrElse(pointers.collectFirst { case (heirId, None) => heirId }.get)
-      Some(Stack(dao.getStack(primaryId))).filter(_.size > 1)
+      StackRemoval(
+        left = Some(Stack(dao.getStack(primaryId))).filter(_.size > 1),
+        LibraryChange.RemoveFromStack(assetId, primaryId, wasPrimary = asset.stackPrimaryId.isEmpty))
+    }
+
+  def undoRemoval(removal: LibraryChange.RemoveFromStack): Set[String] =
+    txManager.withTransaction {
+      app.service.folder.lockTree()
+      val locked = dao.lockStacks(Set(removal.assetId, removal.primaryId))
+      val live = locked.filterNot(_.isRecycled)
+      val hiding = live.flatMap(_.stackPrimaryId).toSet
+      def shown(assetId: String): Option[Asset] =
+        live.find(asset => asset.persistedId == assetId && asset.stackPrimaryId.isEmpty)
+
+      val pair =
+        for
+          asset <- shown(removal.assetId) if !hiding.contains(removal.assetId)
+          primary <- shown(removal.primaryId) if StackRule.Place.of(primary) == StackRule.Place.of(asset)
+        yield (asset, primary)
+      pair.fold(Set.empty) {
+        (asset, primary) =>
+          requireStackable(live)
+          name(if removal.wasPrimary then asset else primary, locked)
+          logger.info(s"Put asset [${removal.assetId}] back into its Stack")
+          Set(removal.assetId)
+      }
     }
 
   def unstack(assetIds: Set[String]): Set[String] =

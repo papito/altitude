@@ -210,7 +210,7 @@
     grid-area: gutter;
 }
 
-#detailLeaveDialog {
+.choice-dialog {
     box-sizing: border-box;
     width: calc(var(--modal-content-width) + 2 * var(--modal-content-padding));
     max-width: calc(100vw - 2 * var(--viewport-gap));
@@ -222,12 +222,12 @@
     }
 }
 
-#detailLeaveDialog[open] {
+.choice-dialog[open] {
     display: grid;
     grid-template-rows: var(--modal-toolbar-height) auto;
 }
 
-#detailLeaveMessage {
+.choice-dialog .dialog-body p {
     margin: 0;
     line-height: var(--line-height-text);
 }

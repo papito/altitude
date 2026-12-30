@@ -19,7 +19,7 @@ class StackController extends BaseController:
   @cask.post(f"/$prefix/r/:repoId")
   def stackAssets(repoId: String)(using request: Request): Response[String] =
     answeringJson {
-      stackResponse(Some(App.altitude.service.stack.stack(uuidListOf(unscrubbedJson.get, Api.Field.ASSET_IDS))))
+      stackResponse(App.altitude.service.stack.stack(uuidListOf(unscrubbedJson.get, Api.Field.ASSET_IDS)))
     }
 
   @requireLogin()
@@ -36,7 +36,7 @@ class StackController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/primary")
   def makePrimary(repoId: String)(using request: Request): Response[String] =
     answeringJson {
-      stackResponse(Some(App.altitude.service.stack.makePrimary(uuidOf(unscrubbedJson.get, Api.Field.ASSET_ID))))
+      stackResponse(App.altitude.service.stack.makePrimary(uuidOf(unscrubbedJson.get, Api.Field.ASSET_ID)))
     }
 
   @requireLogin()
@@ -44,10 +44,13 @@ class StackController extends BaseController:
   @cask.delete(f"/$prefix/r/:repoId/member")
   def remove(repoId: String)(using request: Request): Response[String] =
     answeringJson {
-      stackResponse(App.altitude.service.stack.remove(uuidOf(unscrubbedJson.get, Api.Field.ASSET_ID)))
+      val removal = App.altitude.service.stack.remove(uuidOf(unscrubbedJson.get, Api.Field.ASSET_ID))
+      jsonResponse(withUndo(stackJson(removal.left), removal.change))
     }
 
-  private def stackResponse(stack: Option[Stack]): Response[String] =
-    jsonResponse(ujson.Obj(Api.Field.Stack.STACK -> stack.fold[ujson.Value](ujson.Null)(_.toJson)))
+  private def stackResponse(stack: Stack): Response[String] = jsonResponse(stackJson(Some(stack)))
+
+  private def stackJson(stack: Option[Stack]): ujson.Obj =
+    ujson.Obj(Api.Field.Stack.STACK -> stack.fold[ujson.Value](ujson.Null)(_.toJson))
 
   initialize()

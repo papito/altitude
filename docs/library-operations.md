@@ -110,6 +110,7 @@ every writer asks `StackRule`, and a suite that extends `Stacks` checks it after
 | A primary goes without the others: Curation's recycles, the files of an External folder | The next asset in the Stack's order is the primary (`StackRule.settle`) |
 | A recycle, a Recoverable asset | The asset keeps the primary it names. The Trash folds nothing, so a restore and a purge take the assets named alone |
 | A way back, the Undo of a move or of a sort | Hidden again only if its primary is live beside it or comes back beside it in the same call (`StackRule.returning`). An Undo gives back the primary the asset had before the change, without what else it hides by now (`AssetService.putBack`) |
+| The Undo of a removal from a Stack | The asset goes back only if it is in no Stack and shares its place with the primary, which still is one (`StackService.undoRemoval`). A former primary takes over all that is in the Stack by now |
 | A purge | Marking an asset takes it out of its Stack. Its delete takes the pointer off the assets that still name it |
 
 - The invariant holds with a Feature off too (**Features**, `docs/runtime.md`). With Folders off, assets of different

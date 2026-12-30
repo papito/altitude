@@ -156,8 +156,8 @@ import altitude.core.models.Stack
     primaryOf(gone) shouldBe Some(second.persistedId)
     service.makePrimary(second.persistedId).primaryId shouldBe second.persistedId
 
-    service.remove(second.persistedId) shouldBe Some(Stack(List(first, p).map(_.persistedId)))
-    service.remove(p.persistedId) shouldBe None
+    service.remove(second.persistedId).left shouldBe Some(Stack(List(first, p).map(_.persistedId)))
+    service.remove(p.persistedId).left shouldBe None
     stackWith(first) shouldBe Nil
 
     stacked(second, first, p)

@@ -166,8 +166,9 @@ or a save not answered within a second.
   the asset, or a Text field saves itself.
 - Another dialog that opens in Asset detail's place asks nothing: held changes are saved as Done would, and typed text
   as a submit would. The Curation link has the Detail panel ask first.
-- The warning is a native modal `<dialog>` inside the fragment, since a dialog in another host would replace Asset
-  detail.
+- The warning, like the one before Unstack All, is a native modal `<dialog>` inside the fragment, since a dialog in another
+  host would replace Asset detail. Open it with `askInDialog` (`js/common/choice-dialog.js`), or Escape closes Asset
+  detail under it.
 
 ### The Edit's stage
 

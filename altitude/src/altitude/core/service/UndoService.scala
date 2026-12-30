@@ -23,7 +23,8 @@ class UndoService(
     albumService: AlbumService,
     locationService: LocationService,
     triageService: TriageService,
-    customFieldValueService: CustomFieldValueService):
+    customFieldValueService: CustomFieldValueService,
+    stackService: StackService):
   import UndoService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -72,6 +73,7 @@ class UndoService(
       case set: LibraryChange.SetLocation => locationService.undoSet(set)
       case LibraryChange.RemoveFromAlbum(album, assetIds) => (albumService.undoRemoval(album, assetIds), false)
       case LibraryChange.RemoveFromLocation(location, assetIds) => (locationService.undoRemoval(location, assetIds), false)
+      case removal: LibraryChange.RemoveFromStack => (stackService.undoRemoval(removal), false)
       case LibraryChange.DeleteAlbum(album, assetIds) => albumService.undoDelete(album, assetIds)
       case LibraryChange.DeleteLocation(location, assetIds) => locationService.undoDelete(location, assetIds)
       case delete: LibraryChange.DeleteCategory => (Set.empty, locationService.undoCategoryDelete(delete))
