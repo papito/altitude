@@ -42,10 +42,18 @@ class SearchPanelController extends BaseController:
 
   @requireLogin()
   @cask.get(Urls.Search.locationOptions.path)
-  def locationOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
-      using request: Request): Response[String] =
+  def locationOptions(
+      repoId: String,
+      q: String = "",
+      view: String = Const.Search.View.DEFAULT,
+      triaged: Option[Boolean] = None,
+      picksDestination: Boolean = false)(using request: Request): Response[String] =
     optionsOf(Feature.Locations, view, triaged) {
-      counted => htmx.html.search_options_locations(App.altitude.service.search.locationOptions(q, counted))
+      counted =>
+        val search = App.altitude.service.search
+        val options =
+          if picksDestination then search.locationDestinationOptions(q, counted) else search.locationOptions(q, counted)
+        htmx.html.search_options_locations(options)
     }
 
   @requireLogin()
