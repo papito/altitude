@@ -2467,6 +2467,73 @@ import altitude.core.util.Util
     }
   }
 
+  test("Browse of an empty Library offers Import to those who can import") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with no assets and one folder, and a Guest of the same repository who holds no Permission.
+     * Later one asset is imported into Triage, recycled and marked for purging.
+     *
+     * Assertions:
+     *
+     * Browse, on the grid and grouped by date, marks its empty state as that of an empty Library and links to the Import page.
+     * The Guest gets the mark without the link.
+     *
+     * Edge cases:
+     *
+     * The folder, a map area and the Trash show the ordinary empty state. So does Browse while the Library's one asset is in
+     * Triage or in the Trash. Once that asset is marked for purging, the Library is empty again.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val owner = testContext.user
+        val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+        testContext.grant(guest, testContext.repository, Permissions.none)
+        val folder = testApp.service.folder.add("Trips")
+
+        val emptyLibrary = """id="emptyLibrary""""
+        val importLink = s"""<a href="${Urls.Page.imports(repoId)}">"""
+
+        for (params <- gridShapes)
+          withClue(params) {
+            val page = htmlSearch(host, repoId, params).text()
+            page should include(emptyLibrary)
+            page should include(importLink)
+          }
+
+        val asGuest = requests
+          .get(s"$host/htmx/search/r/$repoId", cookies = cookiesOf(host, guest), headers = Map("Accept-Encoding" -> "identity"))
+          .text()
+        asGuest should include(emptyLibrary)
+        (asGuest should not).include(importLink)
+
+        def showsOrdinaryEmptyState(params: Map[String, String]): Unit =
+          withClue(params) {
+            val page = htmlSearch(host, repoId, params).text()
+            page should include("""id="emptyResults"""")
+            (page should not).include(emptyLibrary)
+          }
+
+        showsOrdinaryEmptyState(Map(Api.Field.Search.FOLDER_ID -> folder.persistedId))
+        showsOrdinaryEmptyState(Map(Api.Field.Search.BBOX -> "0,0,10,10"))
+        showsOrdinaryEmptyState(Map(Api.Field.Search.VIEW -> Const.Search.View.TRASHBIN))
+
+        val asset = testContext.insertAsset(testContext.makeAsset(user = Some(owner), isTriaged = true))
+        showsOrdinaryEmptyState(Map.empty)
+
+        testApp.service.library.recycleAssets(Set(asset.persistedId))
+        showsOrdinaryEmptyState(Map.empty)
+
+        testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId))
+        htmlSearch(host, repoId, Map.empty).text() should include(emptyLibrary)
+    }
+  }
+
   test("A subset narrows the results in Triage and Browse, titles them and stays in the replaced URL") {
 
     /**

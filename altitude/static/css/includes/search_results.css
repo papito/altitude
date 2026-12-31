@@ -213,6 +213,14 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   text-wrap: balance;
 }
 
+#emptyLibrary {
+  padding-top: calc(var(--space-6) * 2);
+}
+
+#emptyLibrary a {
+  color: var(--theme-neutral-3);
+}
+
 #emptyResults .more-results {
   font-size: var(--font-size-base);
   color: var(--theme-neutral-3);

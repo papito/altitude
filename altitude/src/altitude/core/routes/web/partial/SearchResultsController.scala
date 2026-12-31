@@ -142,6 +142,10 @@ class SearchResultsController extends BaseController:
         case _ => false
       offers && total == 0 && foundWithTriaged(scope)
 
+    def isLibraryEmpty(total: Int): Boolean =
+      total == 0 && view == Const.Search.View.DEFAULT && !isNarrowed &&
+        App.altitude.service.stats.getStats.getTotalAssetCount == 0
+
     val browserUrl = browserViewUrl(
       scope,
       effectiveSort,
@@ -266,6 +270,7 @@ class SearchResultsController extends BaseController:
           text = scope.query.text,
           isNarrowed = isNarrowed,
           foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
+          isLibraryEmpty = isLibraryEmpty(results.total.getOrElse(0)),
           requestQuery = requestQuery
         ),
         ("HX-Replace-Url", browserUrl)
@@ -329,6 +334,7 @@ class SearchResultsController extends BaseController:
         text = scope.query.text,
         isNarrowed = isNarrowed,
         foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
+        isLibraryEmpty = isLibraryEmpty(results.total.getOrElse(0)),
         requestQuery = requestQuery
       ),
       ("HX-Replace-Url", browserUrl)

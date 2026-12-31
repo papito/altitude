@@ -19,7 +19,7 @@
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts
 
-@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, folderStatus: Option[ExternalFolderStatus] = None, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false, requestQuery: String)
+@(total: Int, totalCap: Int, sort: SearchSort, grouping: Option[SearchGrouping], grid: Html, person: Person = null, view: String, folderId: Option[String] = None, albumId: Option[String] = None, locationId: Option[String] = None, bbox: Option[String] = None, layout: String = Const.Search.Layout.GRID, text: Option[String] = None, folderPath: List[Folder] = Nil, folderStatus: Option[ExternalFolderStatus] = None, album: Option[Album] = None, location: Option[Location] = None, subset: Option[TriageSubset] = None, filters: Option[SearchFilters] = None, isNarrowed: Boolean, foundWithTriaged: Boolean = false, isLibraryEmpty: Boolean = false, requestQuery: String)
 
 @isDescribed = @{ filters.exists(_.description.isDefined) }
 
@@ -60,6 +60,8 @@
     case _ => "No assets here"
   }
 }
+
+@offersImport = @{ RequestContext.holds(Permission.Import) && App.altitude.isImportEnabled }
 
 @ghostCellCount = @{ 48 }
 
@@ -280,6 +282,14 @@
     @grid
     @if(isEmpty) {
     <div id="emptyResults" role="status">
+      @if(isLibraryEmpty) {
+      <div id="emptyLibrary" class="message">
+        <img src="/static/images/empty-library.png" alt="What’s up, poop face!">
+        @if(offersImport) {
+        <a href="@Urls.Page.imports()">Import</a>
+        }
+      </div>
+      } else {
       <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to ghostCellCount) {<div></div>}</div>
       <div class="message">
         @includes.html.scope_icon(emptyIcon, external = folderStatus.filter(_ => filters.isEmpty))
@@ -289,6 +299,7 @@
         <p class="more-results">@if(view == Const.Search.View.TRIAGE) {<a @allResultsLinkAttributes>Show all results (in new tab)</a>} else {@showTriagedLink}</p>
         }
       </div>
+      }
     </div>
     }
   </div>

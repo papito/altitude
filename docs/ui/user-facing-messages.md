@@ -1488,6 +1488,8 @@ cell shows an hourglass over the image's grey tile.
 
 **Empty results**, over the grid:
 - Browse: "No assets here"
+- Browse of a Library with no assets, not even in Triage or the Trash: a picture that reads "What’s up, poop face!", with
+  the link "Import" for an account that can import
 - Triage: "No triaged assets here"
 - The Trash: "Trash is empty", or "No matching assets in the Trash." where the results are narrowed
 
