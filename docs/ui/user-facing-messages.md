@@ -247,12 +247,10 @@ From Tools › Export in the selection toolbar, and from Export in a folder's �
 >
 > This includes {h} assets hidden in stacks.
 >
-> {x} edited photos will include their edits.
->
 > {y} assets can’t be read right now and will be left out.
 
-The count and the size leave out the assets that cannot be read. For one: "1 edited photo will include its edits." and
-"1 asset can’t be read right now and will be left out."
+The count and the size leave out the assets that cannot be read. For one: "1 asset can’t be
+read right now and will be left out."
 
 - Nothing to export: "There is nothing to export."
 - No original can be read: "This asset can’t be read right now." · "None of these assets can be read right now."
@@ -277,7 +275,7 @@ The count and the size leave out the assets that cannot be read. For one: "1 edi
 
 ### Export: `NOT EXPORTED.txt`
 
-The last file of an archive, at its top level, only where an asset was left out, is incomplete or lost its Edit. After the
+The last file of an archive, at its top level, only where an asset was left out or is incomplete. After the
 first line come the parts that apply, in this order, with one line per file.
 
 > Exported from the Library "{library}" on {year-month-day}.
@@ -299,12 +297,7 @@ The reasons:
 >
 > {folder path}/{name}
 
-> EXPORTED WITHOUT EDITS
-> The Edits of these photos could not be applied, so their originals were exported instead:
->
-> {folder path}/{name}
-
-In the last two parts, ` (in this export: {path})` follows a file whose path in the export differs from its path in the Library.
+In the last part, ` (in this export: {path})` follows a file whose path in the export differs from its path in the Library.
 
 ### Move to folder (the Actions menu)
 
@@ -557,11 +550,10 @@ After it, the title reads "Discarded" in place of its buttons.
 ### Unsaved changes (Asset detail)
 
 Asset detail is left, or one of its panels closed, with an Edit not saved or something typed in the Detail panel's Fields
-and not saved. **Buttons:** Keep editing · Discard · Save.
+or in a version's comment and not saved. **Buttons:** Keep editing · Discard · Save.
 
 - Changes held, not yet saved: "Save your changes to this photo?"
-- A save still on its way after a second: "Save the last change to this photo?"
-- Something typed in the Fields, naming every such field: "You have unsaved changes in “{field}”, “{field}”. Save or discard
+- Something typed, naming every such field: "You have unsaved changes in “{field}”, “{field}”. Save or discard
   them?"
 
 ## 3. Accounts, Libraries, Watch folders and View settings
@@ -1190,7 +1182,7 @@ Accept … changed files… in the External folder dialog. **Title:** Accept {n}
 
 With several assets, named people, copies and gone files:
 
-> Replace the originals for **{n} assets**? The old images will be lost. Albums, Locations and Edits will carry over.
+> Replace the originals for **{n} assets**? The old images will be lost. Albums and Locations will carry over.
 >
 > Face detection will run again. These assets tag {x} named people, and manual face corrections will be lost.
 >
@@ -1200,7 +1192,7 @@ With several assets, named people, copies and gone files:
 
 1 asset:
 
-> Replace the original for **1 asset**? The old image will be lost. Albums, Locations and the Edit will carry over.
+> Replace the original for **1 asset**? The old image will be lost. Albums and Locations will carry over.
 >
 > Face detection will run again. This asset tags 1 named person, and manual face corrections will be lost.
 
@@ -1257,9 +1249,9 @@ restored. **Title:** Purge now. **Buttons:** Cancel · Purge {name} now.
 "Restore…" on the entry of the deletion in the External folder history, under "All". It opens in place of the History
 dialog. **Title:** Restore {name}. **Buttons:** Cancel · Restore.
 
-- Several assets: "Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits
-  and Faces?"
-- 1 asset: "Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces?"
+- Several assets: "Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations and
+  Faces?"
+- 1 asset: "Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations and Faces?"
 - No assets: "Restore **{name}**, deleted on **{date}**?"
 - Paused by an Admin, added: "Scanning will stay paused. Select Resume to scan again."
 
@@ -1483,7 +1475,7 @@ is expected after a Server restore." and the button "Use files on this server…
   the Library’s files", with an "Open".
 - Where the Object store fails: "The files can’t be used yet: {cause}."
 
-**A Preview still to be made after a Server restore**, edited or not, to screen readers: "The Preview is not ready yet". The
+**A Preview still to be made after a Server restore**, to screen readers: "The Preview is not ready yet". The
 cell shows an hourglass over the image's grey tile.
 
 **Empty results**, over the grid:
@@ -1676,13 +1668,23 @@ copy, which may be smaller."
 **An asset's page opened by its URL** for an asset that is gone, or one in Triage or the Trash for a Guest: the whole page
 reads "Asset not found".
 
-**Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
-video"
+**Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not load version
+{n}", for an older one and for Show original · "Could not play the video"
 
-**Download**, a toolbar button that is not shown in the Trash, asks nothing and is refused as **Export** is.
+**The number of the version on show**, after the file name, where there is more than one: "Version {n}", or "Version {n},
+not the latest". While Show original is on: "Version 1, the original". A Guest does not see it.
+
+**Show original**, a toolbar button with the tooltip "Show original, version 1 (hold \\)", is offered where the latest version
+of a still image is not the original file, and never to a Guest.
+
+**Download**, a toolbar button that is not shown in the Trash, asks nothing and is refused as **Export** is. It takes the
+version on show, and the file of an older one has its number in its name: "{name}-v{n}.jpg".
+
+**While an older version is on show**, the tooltip of the Edit toggle and of the Face highlights toggle, and a warning on
+their keys: "Only the latest version can be edited" · "Face highlights are shown on the latest version only".
 
 **The key legend**, each after its keys: "Previous/Next" · "Fullscreen" · "Detail panel" · "Face highlights" ·
-"Play/Pause", and on an edited asset "Original (hold)".
+"Play/Pause", and where Show original is offered "Original (hold)".
 
 ### Detail panel
 
@@ -1800,25 +1802,107 @@ was read, the panel is read again, and the reason is one of these:
 **Why an asset cannot be edited**, in the panel, in the Edit toggle's tooltip, and as a warning on E:
 - Only a still image can be edited
 - An asset in the trash cannot be edited
+- An External asset cannot be edited
 - The original of this asset is unavailable
 - Editing requires WebGL2.
 - The browser could not decode this image
 - This browser displays the photo at a different orientation. Editing is unavailable.
 
+**The Before/After button's tooltip:** "Compare your changes with the latest version"
+
 **Status:**
-- While changes are held: "Not saved · Enter or Done saves, Esc cancels", and on the stage "1 edit pending" or "{n} edits
-  pending"
-- The save: "Saving…" · "Saved · the original is untouched" · "Could not save" · "Another save came first. Showing the
-  latest Edit."
+- In the Edit bar: "No edits pending" · "1 edit pending" · "{n} edits pending" · "Saving…". While another
+  change of the asset runs: "Deleting version {n}…" · "Making version {n} the latest…" · "Uploading a new version…"
+- In the panel, once nothing is pending: "Saved as version {n}" · "The photo has a newer version, which is on show now."
 
 **Snackbars:**
-- "This photo was changed elsewhere; showing its latest Edit", a warning, where another save came first.
-- "Auto-straighten found no usable lines.", a warning.
-- "Auto-straighten is busy with other photos; try again in a moment", a warning. So is "This Library’s files can’t be
-  reached right now."
-- Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
-  asset is missing" · "The original file of this photo cannot be read" · "Could not render the Edit of this photo, so it
-  shows its original", once a saved Edit's render stored no edited images
+- "{file} was changed elsewhere, so your changes to it were dropped", a warning, where a newer version exists. If a save got
+  no answer before: "{file} has a newer version, which may be your last save. The changes in the Edit panel were dropped"
+- Errors, after which the changes stay: "Could not save the Edit: {error}" · "Your changes to {file} are kept in its Edit
+  panel, but could not be saved: {error}", once that asset has been left
+
+### Versions
+
+**In the Detail panel**, for an asset that is not External. A Guest does not see it. For each version, newest first:
+"Version {n}", with "Latest" on the latest where there is more than one. Below it "{how} · {who}" and "{time} · {size}",
+then its comment. All but the comment is a button that shows the version, "Show Version {n}" for screen readers. `{how}`
+is "Imported" · "Edited" · "Uploaded" · "Version {n} made latest again". `{who}` is the account's name, or "Deleted
+account". With one version there is no list and no heading. **Buttons**, outside the Trash: a download icon on each version,
+"Download version {n}" · a delete icon on the latest but for version 1, "Delete version {n}", with Edit images and Import on.
+
+**Over the list**, for every asset outside the Trash and for a Guest too: Download, or "Download Latest Version" where the
+account sees more than one version · Add a new version, with Edit images and Import on, but not for an External asset.
+
+**Comment**, with Edit images and outside the Trash, with Import off too: the comment, or "Add comment" where there is none,
+is a button that opens it for typing, "Comment on version {n}" for screen readers. **Buttons**, once something is typed:
+Cancel · Save. A reason under **Refused, for a comment** shows under it, and what was typed stays. Its status, its snackbar
+and the warning before leaving are those of a Custom field, with "Comment on version {n}" as `{field}`.
+
+**In the version bar**, while an older version is on show: "Version {n} of {latest}", and beside Make latest the other change
+of the asset that runs, as in the Edit bar. **Buttons**, unless the version has the latest one's file: Compare, with the
+tooltip "Compare with the latest version", but not for a Video · Make latest, with Edit images, Import on and outside the
+Trash. While Compare is on, each side of the picture is labeled "Version {n}".
+
+**Make latest** asks nothing. **Snackbars:** "Version {n} is now the latest, as version {new}" · "Could not make version {n}
+the latest: {error}", a warning where the reason is one of the first two under **Refused** · "Version {n} was not made the
+latest, so your changes to this photo are kept", a warning, as for Delete. Once the asset has been left, the first two say
+"version {n} of {file}".
+
+**Delete** asks first, in the version's row.
+
+> Delete version {n}? Version {n} will be the latest again. This can’t be undone.
+
+**Buttons:** Cancel · Delete
+
+**Snackbars:** "Version {n} deleted" · "Could not delete version {n}: {error}", a warning where the reason is one of the
+first two below · "Version {n} was not deleted, so your changes to this photo are kept", a warning, while an Edit is
+being saved or after its save has failed.
+
+**Add a new version** opens a dialog. **Title:** Add a new version
+
+> Your file becomes the latest version. The older versions are kept.
+
+**Fields:** File · Comment (optional). With no file, the browser asks for one in its own words. **Buttons:** Cancel · Upload
+
+- While the file is sent: "Uploading…", with "{x} of {y} MB"
+- Once it is sent, with Close in place of Cancel: "Adding the new version. It can no longer be cancelled, but you can close
+  this dialog."
+
+**Under the file:** a reason under **Refused**, or another `{error}` · "Drop one file", for a drop of several files or a
+folder. After "Another asset already has this file." comes the link "Open that asset". After "The latest version has changed
+since you opened this asset." comes "Upload again to add your file on top of it." **Under the comment**, before anything is
+sent: "Use no more than 500 characters".
+
+**Snackbars:** "Version {n} uploaded" · "Could not upload a new version: {error}", only where the dialog was closed, a warning
+where the reason is one of the first two below · "Nothing was uploaded, so your changes to this photo are kept", a warning, as
+for Delete. Once the asset has been left, the first two say "Version {n} of {file}" and "a new version of {file}".
+
+**While another change of the asset runs**, a warning: "Version {n} was not deleted" · "Nothing was uploaded", then ": This
+asset is being changed. Try again shortly."
+
+**Refused**, for an Edit, an upload, Make latest and Delete; nothing changes:
+- The latest version has changed since you opened this asset.
+- This asset is being changed. Try again shortly.
+- An External asset has no versions.
+- The versions of an asset in the Trash can’t be changed. *(for a comment too)*
+- This asset is still being imported.
+- The latest version already has this file. *(an upload or Make latest)*
+- Version 1 can’t be deleted.
+- Version no longer available. *(Make latest, or a comment)*
+
+**Refused, for an Edit:**
+- Only a still image can be edited
+- The original file of this asset is missing
+- This photo can’t be rendered with the Edit.
+- Another asset already has this file. *(the edited photo is byte for byte that asset's file)*
+
+**Refused, for the file of an upload:**
+- Another asset already has this file.
+- Choose a file of the same kind as this asset: a still image, an animated image or a video.
+- Unsupported media type · Cannot decode image · Animated WebP is not supported · No usable picture in the raw file ·
+  Cannot decode video
+
+**Refused, for a comment:** Use no more than 500 characters · Remove control characters.
 
 ## 7. Curation
 
@@ -2244,7 +2328,9 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
   Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack
 - Details: Shifted the created date of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
   {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
-  {name} on {file} · Cleared field {name} on {file} · Edited {file} · Reverted {file} to the original
+  {name} on {file} · Cleared field {name} on {file} · Edited {file}, as version {n} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of
+  {file} · Made version {n} of {file} the latest, as version {n} · Deleted version {n} of {file} · Changed the comment of
+  version {n} of {file}
 - Albums and Locations: Added {assets} to album {name} · Removed {assets} from album {name} · Set the Location of {assets} to
   {name} · Cleared the Location of {assets} · Removed {assets} from Location {name} · Moved Location {name} to Category {name} · Moved Location {name} out of its
   Category. For an album, a Location and a Category: Added album {name} · Renamed album {name} to {name} · Deleted album
@@ -2270,7 +2356,7 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
 
 - Each changed value: "from {value} to {value}", or a line for each with its assets, "from {value}: {assets}". Values left out:
   "{n} more". A Library that follows a Default: "{value} (the Default)". Nothing there: "not set" · "no folder" · "no Location"
-  · "no Category" · "no color" · "no Presets" · "none" · "automatic" · "empty". A change that no value tells: "changed" · "cleared"
+  · "no Category" · "no color" · "no Presets" · "no comment" · "none" · "automatic" · "empty". A change that no value tells: "changed" · "cleared"
 - Result:
   - "1 asset stayed in Trash because an identical asset already exists." · "{n} assets stayed in Trash because identical assets
     already exist."
@@ -2419,8 +2505,10 @@ and is left out where it says nothing.
 - {n} originals were missing or damaged on the source server. Their Library entries were restored without the files.
   For one, use "1 original was missing …".
 - In `server-restore-left-out.txt`: "Before starting Altitude, copy any unchanged originals to their listed paths under the
-  Data directory to retain their albums, edits and people." · "After it starts, Altitude makes missing Previews and edited images
-  again from their originals. Missing face images and Previews of External assets stay missing."
+  Data directory to retain their albums and people." · "Their assets are in the Libraries, but cannot be opened. Where a
+  version is named, only that version cannot be opened." · "After it starts, Altitude makes missing Previews again from their
+  originals. Missing face images and Previews of External assets stay missing." An older version is listed as "{file name}
+  (version {n}, not the latest)".
 
 ### User Preferences
 
@@ -2446,10 +2534,9 @@ sentence as the label; Change shortcut shows all of it.
   "Toggles asset selection" · "Includes or excludes an asset after Select all" · "Selects assets inside the box" ·
   "Excludes boxed assets from Select all" · "Cancels box selection"
 - Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." · "Exits fullscreen, clears the
-  selected face, or closes Asset detail, one step per press."
+  selected face, ends Compare, goes back to the latest version, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
   closes the Crop tool, one step per press."
-- Crop tool: "Switches crop orientation"
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps
   selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" · "Zooms the
   Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"

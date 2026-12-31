@@ -41,6 +41,8 @@ export function hydrateAppFragments({ root, app }) {
             detailFullscreen: app.detailFullscreen,
             editStage: app.editStage,
             editPanel: app.editPanel,
+            detailVersions: app.detailVersions,
+            showOriginal: app.showOriginal,
         })
     })
 

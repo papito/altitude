@@ -3,7 +3,6 @@ package altitude.core.routes.api
 import cask.Request
 import cask.Response
 
-import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.GeocoderException
@@ -52,8 +51,7 @@ class MapController extends BaseController:
                 "latitude" -> cell.latitude,
                 "longitude" -> cell.longitude,
                 "assetId" -> cell.assetId,
-                "editRev" -> cell.editRev,
-                Api.Field.Asset.CONTENT_KEY -> cell.contentKey.map(ujson.Str(_)).getOrElse(ujson.Null)
+                "fileKey" -> cell.fileKey
               ))),
         "locations" -> ujson.Arr.from(
           result.locations.map(

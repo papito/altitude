@@ -15,7 +15,10 @@ import altitude.core.models.AssetWithData
 import altitude.core.models.Face
 import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
+import altitude.core.models.OriginalFile
+import altitude.core.service.filestore.FileStoreService.FORMER_EDITED_IMAGES
 import altitude.core.service.filestore.FileStoreService.deleteEach
+import altitude.core.service.filestore.FileStoreService.fileKeyIn
 
 object FileStoreService:
   private val logger: Logger = LoggerFactory.getLogger(classOf[FileStoreService])
@@ -41,20 +44,29 @@ object FileStoreService:
   def nameIn(libraryId: String, kind: String, id: String, suffix: String = ""): String =
     s"$libraryId/$kind/${id.take(2)}/$id$suffix"
 
-  def originalNameIn(libraryId: String, assetId: String, assetType: AssetType): String =
-    nameIn(libraryId, C.DataStore.FILES, assetId, s".${assetType.fileExtension}")
+  def originalNameIn(libraryId: String, assetId: String, fileKey: String, assetType: AssetType): String =
+    nameIn(libraryId, C.DataStore.FILES, assetId, s"${Asset.keySuffix(fileKey)}.${assetType.fileExtension}")
 
   def idIn(name: String): String = name.take(ID_LENGTH)
 
+  def fileKeyIn(name: String): Option[String] = name.drop(ID_LENGTH) match
+    case KEYED(fileKey) => Some(fileKey)
+    case rest => Option.unless(rest.startsWith("-"))("")
+
+  private val KEYED = """-c([0-9a-f]+)\..*""".r
+
   private val ID_LENGTH = 36
+
+  // Holds images of saved Edits on servers upgraded from a schema version before 8, until each asset's cleanup
+  private val FORMER_EDITED_IMAGES = "display"
 
 trait FileStoreService:
   final def addAsset(assetWithData: AssetWithData): Unit =
-    outsideTransaction(storeOriginal(originalOf(assetWithData.asset), assetWithData))
+    outsideTransaction(storeOriginal(nameOf(assetWithData.asset), assetWithData))
 
-  def openOriginal(asset: Asset): OpenOriginal
+  def openOriginal(original: OriginalFile): OpenOriginal
 
-  def isOriginal(asset: Asset, file: Path): Boolean
+  def isOriginal(original: OriginalFile, file: Path): Boolean
 
   final def addImage(assetId: String, image: AssetImage, data: Array[Byte]): Unit =
     outsideTransaction(storeImage(nameOf(image.kind, assetId, image.suffix), data))
@@ -67,10 +79,15 @@ trait FileStoreService:
 
   def namesOf(assetId: String, kind: String): List[String]
 
-  final def purgeAssetById(id: String): Unit =
+  final def purgeAssetById(id: String): Unit = deleteUnused(id, isUsed = Set.empty)
+
+  final def deleteUnused(assetId: String, isUsed: String => Boolean): Unit =
     outsideTransaction {
-      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.CAMERA, C.DataStore.DISPLAY)) {
-        kind => deleteEach(namesOf(id, kind))(name => delete(nameOf(kind, id, name.stripPrefix(id))))
+      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.CAMERA, FORMER_EDITED_IMAGES)) {
+        kind =>
+          deleteEach(namesOf(assetId, kind).filterNot(name => fileKeyIn(name).exists(isUsed))) {
+            name => delete(nameOf(kind, assetId, name.stripPrefix(assetId)))
+          }
       }
     }
 
@@ -87,8 +104,9 @@ trait FileStoreService:
   protected def read(name: String): Array[Byte]
   protected def delete(name: String): Unit
 
-  final protected def originalOf(asset: Asset): String =
-    FileStoreService.originalNameIn(RequestContext.getRepository.persistedId, asset.persistedId, asset.assetType)
+  final protected def nameOf(original: OriginalFile): String =
+    import original.*
+    FileStoreService.originalNameIn(RequestContext.getRepository.persistedId, assetId, fileKey, assetType)
 
   final protected def nameOf(kind: String, id: String, suffix: String = ""): String =
     FileStoreService.nameIn(RequestContext.getRepository.persistedId, kind, id, suffix)

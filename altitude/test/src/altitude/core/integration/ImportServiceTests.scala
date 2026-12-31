@@ -318,6 +318,43 @@ import altitude.core.util.Util
     counters(opened) shouldBe (0, 0, 1, 1, 2)
   }
 
+  test("A file equal to an older version is already in the Library") {
+
+    /**
+     * Setup:
+     *
+     * An imported asset that shows a second and then a third file. The first two files are uploaded again, and once more when the
+     * asset is in the Trash.
+     *
+     * Assertions:
+     *
+     * Each upload is a duplicate of the asset.
+     *
+     * Edge cases:
+     *
+     * With the asset in the Trash, both are imported, each as an asset of its own.
+     */
+    val List(first, second, third) = List(40, 44, 48).map(IntegrationTestUtil.generateRandomImagBytesBgr(_)): @unchecked
+    val imported = testContext.addFile("photo.png", first)
+    testContext.addVersion(testContext.addVersion(imported, second), third)
+    def uploaded(): List[(ImportOutcome, Option[String])] = {
+      val opened = imports.openUpload()
+      val files =
+        for (bytes <- List(first, second))
+          yield imports.upload(opened.persistedId, s"${bytes.length}.png", testApp.service.staging.stage(bytes))
+      imports.close(opened.persistedId)
+      eventually(stored(opened).closedAt should not be empty)
+      files.map(stored).map(file => (file.outcome, file.assetId))
+    }
+
+    uploaded() shouldBe List.fill(2)((ImportOutcome.Duplicate, imported.id))
+
+    testApp.service.library.recycleAssets(Set(imported.persistedId))
+    val again = uploaded()
+    again.map(_._1) shouldBe List.fill(2)(ImportOutcome.Imported)
+    (imported.id :: again.map(_._2)).distinct should have size 3
+  }
+
   test("An Import closes once it is marked complete and none of its files is pending") {
 
     /**

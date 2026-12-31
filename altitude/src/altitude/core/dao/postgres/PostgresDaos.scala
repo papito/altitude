@@ -15,7 +15,7 @@ class PostgresDaos(config: Config) extends dao.Daos:
   val accountSession: dao.AccountSessionDao = new dao.jdbc.AccountSessionDao(config) with PostgresOverrides
   val auditEvent: dao.AuditEventDao = new dao.jdbc.AuditEventDao(config) with PostgresOverrides
   val asset: dao.AssetDao = new dao.jdbc.AssetDao(config) with PostgresOverrides
-  val assetEdit: dao.AssetEditDao = new AssetEditDao(config)
+  val assetVersion: dao.AssetVersionDao = new dao.jdbc.AssetVersionDao(config) with PostgresOverrides
   val folder: dao.FolderDao = new dao.jdbc.FolderDao(config) with PostgresOverrides
   val album: dao.AlbumDao = new dao.jdbc.AlbumDao(config) with PostgresOverrides
   val location: dao.LocationDao = new dao.jdbc.LocationDao(config) with PostgresOverrides

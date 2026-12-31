@@ -1,9 +1,9 @@
 @import altitude.core.App
-@import altitude.core.RequestContext
 @import altitude.core.models.Feature
-@import altitude.core.models.Permission
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts
+@import altitude.core.routes.decorators.mayChangeVersions
+@import altitude.core.routes.decorators.maySeeOlderVersions
 @()
 
 @snackbarIcon = {
@@ -135,14 +135,8 @@
     <div class="modal-box"
          x-trap.inert.noscroll.noreturn.noautofocus="$store.modal.isActive('assetDetail')">
         <div class="modal-toolbar">
-            <div class="modal-title" id="imageDetailModalTitle"><span x-text="$store.modal.title"></span><span class="edit-badge" data-app-edit-badge hidden>Edited</span></div>
-            <button type="button"
-                    class="toolbar-toggle"
-                    aria-label="Download"
-                    title="Download"
-                    x-show="!$store.currentView?.isTrashBinView()"
-                    data-app-detail-download><i class="fas fa-download" aria-hidden="true"></i></button>
-            @if(RequestContext.holds(Permission.EditImages)) {
+            <div class="modal-title" id="imageDetailModalTitle"><span x-text="$store.modal.title"></span>@if(maySeeOlderVersions) {<span class="version-badge" data-app-version-badge hidden></span>}</div>
+            @if(mayChangeVersions) {
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
@@ -150,13 +144,15 @@
                     title="Edit (@ShortcutHints.text(Shortcuts.Id.EDIT_PANEL))"
                     data-app-edit-panel-toggle><i class="fas fa-sliders-h" aria-hidden="true"></i></button>
             }
+            @if(maySeeOlderVersions) {
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Show original"
-                    title="Show original (hold @ShortcutHints.text(Shortcuts.Id.SHOW_ORIGINAL))"
+                    title="Show original, version 1 (hold @ShortcutHints.text(Shortcuts.Id.SHOW_ORIGINAL))"
                     data-app-show-original-toggle
                     hidden><i class="fas fa-clone" aria-hidden="true"></i></button>
+            }
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"

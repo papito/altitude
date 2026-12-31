@@ -19,7 +19,9 @@ has one writer, so the lock helpers do nothing there.
 1. Turns (`advisoryLock`): `lockPaths`, `lockSequences`, `lockTree`, then names.
 2. Accounts, then their sessions. An account write takes the active Admins, then its target. A transaction that locks
    other rows and stores a reference to an account share-locks that account before its first write.
-3. Assets, in one pass, a primary with those it hides. An asset's Edit comes anywhere after it.
+3. Assets, in one pass, a primary with those it hides. An asset's versions come anywhere after it: lock the asset before
+   you write one. The delete of an account empties a column of the versions that it made, so it locks their assets with
+   those it owned (`lockOfAccount`).
 4. Stat rows, by dimension name.
 5. People, then their Faces, then `person_distinct` by `person_id` and `other_person_id`.
 6. Albums, then Locations, share-locked or locked for a delete. Then memberships, by album, then
@@ -90,9 +92,21 @@ waits on an unfinished asset. **So an operation that holds a turn must not lock,
 - Keep the locking selects of library operations (`AssetDao.lockWhere`, `lockLiveFrames`) to completed rows.
 - `shareLockLive` and `lockInAnyState` do not test completion: under a turn, give them completed assets only.
 
-One wait is allowed: a writer that brings an asset back among the live ones may wait under a turn, at `asset_01`, for an
-import's uncommitted insert of the same content. The insert takes no turn and waits for nothing that the writer holds.
-When it commits, the waiting write fails (`ContentImportedMeanwhileException`).
+One wait is allowed: a writer that brings an asset back among the live ones may wait under a turn for an import's
+uncommitted insert of the same content, at `asset_01` or at the lock of **A content belongs to one live asset**. The
+insert takes no turn, and once it has its row it waits for nothing that the writer holds. When it commits, the write at
+`asset_01` fails (`ContentImportedMeanwhileException`), and the one at the lock leaves the asset out.
+
+### A content belongs to one live asset
+
+Whichever version has it. `asset_01` compares the latest versions alone, so for older ones:
+
+- An import first locks the assets that once had the content (`getAssetsOnceWith`), so that none leaves the Trash until
+  it commits. The other way round, it waits and is then a duplicate.
+- A way back asks which contents are live only once it has locked its rows.
+- Write the content of a live asset through `AssetService.setOfFile` or `setLatestVersion`, under the tree's turn, which
+  keeps the ways back out.
+- Look for another live holder after the write (`requireOwnContent`), as the write may have waited for one.
 
 ### A transaction writes a row once
 

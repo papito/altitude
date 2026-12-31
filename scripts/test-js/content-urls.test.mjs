@@ -1,13 +1,13 @@
 /**
- * The content URLs the client builds (`altitude/static/js/common/content-urls.js`), which must
- * match the server's `Urls.Content.preview` and content route, and the repointing of a grid cell's image
- * at a new Preview after a render, and whether an original is there. Run by `make test-js`.
+ * The URLs of an asset's files that the client builds (`altitude/static/js/common/content-urls.js`), which must
+ * match the server's `Urls.Content.preview`, content route and export route, and the repointing of a grid cell's image
+ * at another Preview, and whether an original is there. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import {
-    displayUrl,
+    exportUrl,
     isOriginalGone,
     isOutOfReach,
     previewUrl,
@@ -16,45 +16,32 @@ import {
 
 const repo = "5009277e-6c3d-4103-8b19-c41ddb8f22ad"
 const asset = "323689d6-9cc2-46f8-8e44-c518bf96129c"
+const key = "0f3a5c7e9b1d2f46"
 
-test("A positive revision uses the edited Preview, while zero or no revision uses the original Preview", () => {
-    assert.equal(
-        previewUrl(repo, asset, 3),
-        `/content/r/${repo}/preview/${asset}?v=3`,
-    )
-    assert.equal(
-        previewUrl(repo, asset, 0),
-        `/content/r/${repo}/preview/${asset}`,
-    )
-    assert.equal(previewUrl(repo, asset), `/content/r/${repo}/preview/${asset}`)
-    assert.equal(
-        previewUrl(repo, asset, undefined),
-        `/content/r/${repo}/preview/${asset}`,
-    )
-})
-
-test("A Display image URL carries its revision", () => {
-    assert.equal(
-        displayUrl(repo, asset, 2),
-        `/content/r/${repo}/display/${asset}?v=2`,
-    )
-})
-
-test("Unedited Previews use the content key, and edited ones use only the revision", () => {
-    const key = "0f3a5c7e9b1d2f46"
-    assert.equal(
-        previewUrl(repo, asset, 0, key),
-        `/content/r/${repo}/preview/${asset}?c=${key}`,
-    )
-    assert.equal(
-        previewUrl(repo, asset, 3, key),
-        `/content/r/${repo}/preview/${asset}?v=3`,
-    )
-    for (const none of [null, undefined]) {
+test("The Preview of the latest or an older version uses its key, and that of the imported file none", () => {
+    for (const ofVersion of [key, "7d2b4c6e8f0a1b3c"]) {
         assert.equal(
-            previewUrl(repo, asset, 0, none),
+            previewUrl(repo, asset, ofVersion),
+            `/content/r/${repo}/preview/${asset}?c=${ofVersion}`,
+        )
+    }
+    for (const none of ["", undefined]) {
+        assert.equal(
+            previewUrl(repo, asset, none),
             `/content/r/${repo}/preview/${asset}`,
         )
+    }
+})
+
+test("A Download names an older version by its number and its key, and the latest version by neither", () => {
+    const url = `/export/r/${repo}/file/${asset}`
+    const cases = [
+        [null, url],
+        [{ version: 2, fileKey: key }, `${url}?version=2&c=${key}`],
+        [{ version: 1, fileKey: "" }, `${url}?version=1`],
+    ]
+    for (const [olderVersion, expected] of cases) {
+        assert.equal(exportUrl(repo, asset, olderVersion), expected)
     }
 })
 
@@ -76,9 +63,9 @@ function cellImage({ src, dataSrc }) {
 test("A visible image updates both src and data-src", () => {
     const old = previewUrl(repo, asset)
     const img = cellImage({ src: old, dataSrc: old })
-    assert.equal(repointImage(img, previewUrl(repo, asset, 1)), true)
-    assert.equal(img.dataset.src, previewUrl(repo, asset, 1))
-    assert.equal(img.getAttribute("src"), previewUrl(repo, asset, 1))
+    assert.equal(repointImage(img, previewUrl(repo, asset, key)), true)
+    assert.equal(img.dataset.src, previewUrl(repo, asset, key))
+    assert.equal(img.getAttribute("src"), previewUrl(repo, asset, key))
 })
 
 test("A released image keeps its placeholder and updates only the data-src used by the lazy loader", () => {
@@ -87,16 +74,16 @@ test("A released image keeps its placeholder and updates only the data-src used 
         src: placeholder,
         dataSrc: previewUrl(repo, asset),
     })
-    assert.equal(repointImage(img, previewUrl(repo, asset, 1)), true)
-    assert.equal(img.dataset.src, previewUrl(repo, asset, 1))
+    assert.equal(repointImage(img, previewUrl(repo, asset, key)), true)
+    assert.equal(img.dataset.src, previewUrl(repo, asset, key))
     assert.equal(img.getAttribute("src"), placeholder)
 })
 
 test("An unloaded image updates only data-src, and an image already pointing to the right URL stays unchanged", () => {
     const img = cellImage({ src: null, dataSrc: previewUrl(repo, asset) })
-    assert.equal(repointImage(img, previewUrl(repo, asset, 1)), true)
+    assert.equal(repointImage(img, previewUrl(repo, asset, key)), true)
     assert.equal(img.getAttribute("src"), null)
-    assert.equal(repointImage(img, previewUrl(repo, asset, 1)), false)
+    assert.equal(repointImage(img, previewUrl(repo, asset, key)), false)
 })
 
 test("A fresh single-byte request tells a missing original and files out of reach from any other failure", async (t) => {

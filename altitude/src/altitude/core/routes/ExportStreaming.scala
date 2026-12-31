@@ -1,6 +1,5 @@
 package altitude.core.routes
 
-import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -27,10 +26,10 @@ import altitude.core.NotFoundException
 import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
 import altitude.core.StorageException
+import altitude.core.models.Asset
 import altitude.core.models.ExportedAsset
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
-import altitude.core.service.ExportService.EditedFile
 import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ExportLayout
 import altitude.core.util.ExportNames
@@ -53,7 +52,7 @@ object ExportStreaming:
   private val BROKEN = "An error occurred while reading the original."
   private val GONE = "The asset was removed from the Library during the export."
 
-  private case class Source(input: InputStream, size: Long, newExtension: Option[String] = None, isWithoutEdit: Boolean = false)
+  private case class Source(input: InputStream, size: Long, fileName: String)
 
   private trait Archive:
     def out: ArchiveOutputStream[?]
@@ -114,17 +113,14 @@ class ExportStreaming(
 
   override def writeBytesTo(out: OutputStream): Unit = PipelineUtils.withContext(context)(Run(out).run())
 
-  protected def openOriginal(assetId: String): OpenOriginal =
-    app.service.asset.requireOriginal(app.service.asset.getById(assetId))
+  protected def openOriginal(asset: Asset): OpenOriginal = app.service.asset.requireOriginal(asset)
 
   private def requireNoOutage(): Unit = app.service.fileStores.requireStillReachable(context.repository)
 
   private def opened(asset: ExportedAsset): Either[String, Source] =
     try
-      app.service.exports.editedFile(asset.assetId) match
-        case EditedFile.Rendered(data, _, newExtension) =>
-          Right(Source(ByteArrayInputStream(data), data.length, newExtension))
-        case unedited => Right(sourceOf(openOriginal(asset.assetId), isWithoutEdit = unedited == EditedFile.Unrenderable))
+      val latest = app.service.asset.getById(asset.assetId)
+      Right(sourceOf(openOriginal(latest), latest.fileName))
     catch
       case _: NotFoundException => Left(GONE)
       case _: IllegalOperationException => Left(unreadable(asset))
@@ -135,7 +131,7 @@ class ExportStreaming(
 
   private def unreadable(asset: ExportedAsset): String = if asset.isExternal then UNREADABLE_EXTERNAL else UNREADABLE
 
-  private def sourceOf(original: OpenOriginal, isWithoutEdit: Boolean): Source =
+  private def sourceOf(original: OpenOriginal, fileName: String): Source =
     var opened: AutoCloseable = original
     try
       val input = new PushbackInputStream(original.stream(0, original.size)):
@@ -145,7 +141,7 @@ class ExportStreaming(
       opened = input
       val first = input.read()
       if first >= 0 then input.unread(first)
-      Source(input, original.size, isWithoutEdit = isWithoutEdit)
+      Source(input, original.size, fileName)
     catch
       case failure: Throwable =>
         opened.close()
@@ -166,7 +162,6 @@ class ExportStreaming(
 
     private val skipped = mutable.ListBuffer.empty[String]
     private val incomplete = mutable.ListBuffer.empty[String]
-    private val withoutEdits = mutable.ListBuffer.empty[String]
 
     def run(): Unit =
       logger.info(s"Exporting ${contents.size} assets, layout $layout, format $format")
@@ -180,8 +175,8 @@ class ExportStreaming(
         note.foreach(addNote)
         archive.out.close()
         logger.info(
-          s"Exported ${contents.size - skipped.size} assets, ${incomplete.size} of them incomplete and ${withoutEdits.size} " +
-            s"without their edits, and skipped ${skipped.size}: $bytes bytes in ${seconds}s")
+          s"Exported ${contents.size - skipped.size} assets, ${incomplete.size} of them incomplete, and skipped ${skipped.size}: " +
+            s"$bytes bytes in ${seconds}s")
       catch
         // Throwing is not enough: cask swallows it, and Undertow then ends the body as if the archive were whole
         case gone: RangeStreaming.ClientDisconnectedException if !Thread.currentThread.isInterrupted =>
@@ -205,7 +200,7 @@ class ExportStreaming(
           skipped += s"$name: $reason"
         case Right(source) =>
           try
-            val path = names.pathOf(asset, source.newExtension)
+            val path = names.pathOf(asset.copy(fileName = source.fileName))
             archive.startFile(path, source.size)
             val missing = copied(source.input, source.size)
             archive.endFile(missing)
@@ -214,7 +209,6 @@ class ExportStreaming(
             if missing > 0 then
               logger.warn(s"Asset [${asset.assetId}] is exported without the last $missing of its ${source.size} bytes")
               incomplete += line
-            if source.isWithoutEdit then withoutEdits += line
           finally
             try source.input.close()
             catch case failure: IOException => logger.debug(s"A file could not be closed: ${Util.printable(failure)}")
@@ -242,11 +236,7 @@ class ExportStreaming(
         (
           "INCOMPLETE",
           "These files are incomplete because their originals could not be read to the end. They may not open:",
-          incomplete),
-        (
-          "EXPORTED WITHOUT EDITS",
-          "The Edits of these photos could not be applied, so their originals were exported instead:",
-          withoutEdits)
+          incomplete)
       ).collect { case (heading, text, lines) if lines.nonEmpty => s"$heading\n$text\n\n${lines.mkString("\n")}\n" }
 
       Option.when(parts.nonEmpty) {

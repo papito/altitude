@@ -50,7 +50,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # A stop lets the import, purge and render queues finish what they accepted, 30 seconds each by default (the
+    # A stop lets the import, purge and preview queues finish what they accepted, 30 seconds each by default (the
     # Pipeline shutdown timeout Setting), and 30 more for the requests, the models and the database. Raise both together.
     stop_grace_period: 120s
     # Also after an OutOfMemoryError, on which the JVM exits

@@ -292,8 +292,11 @@ CREATE TABLE asset (
   perceptual_hash BIGINT,
   sequence_id CHAR(36),
   stack_primary_id CHAR(36),
-  edit_rev INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
+  file_key VARCHAR(16) NOT NULL DEFAULT '',
+  stored_bytes BIGINT NOT NULL,
   needs_preview TINYINT NOT NULL DEFAULT 0,
+  needs_cleanup TINYINT NOT NULL DEFAULT 0,
   original_owner TEXT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
@@ -321,7 +324,7 @@ CREATE TABLE asset (
 );
 
 CREATE TRIGGER asset_updated_at AFTER UPDATE OF
-  filename, folder_id, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, version, is_pipeline_processed
 ON asset BEGIN
   UPDATE asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
@@ -354,31 +357,40 @@ CREATE INDEX asset_stack ON asset (repository_id, stack_primary_id, is_recycled,
 CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 CREATE INDEX asset_owner ON asset (owner_user_id);
 CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview = TRUE;
+CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup = TRUE;
 CREATE INDEX asset_importer ON asset (json_extract(original_owner, '$.id'));
 
-CREATE TABLE asset_edit (
+CREATE TABLE asset_version (
   repository_id CHAR(36) NOT NULL,
-  asset_id CHAR(36) NOT NULL PRIMARY KEY,
-  recipe TEXT NOT NULL,
-  edit_version INTEGER NOT NULL,
-  rendered_version INTEGER,
-  last_rev INTEGER NOT NULL DEFAULT 0,
-  is_edited BOOLEAN NOT NULL,
+  asset_id CHAR(36) NOT NULL,
+  version INTEGER NOT NULL,
+  file_key VARCHAR(16) NOT NULL,
+  checksum CHAR(64) NOT NULL,
+  media_type VARCHAR(64) NOT NULL,
+  media_subtype VARCHAR(64) NOT NULL,
+  mime_type VARCHAR(64) NOT NULL,
+  filename TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL,
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,
-  updated_by_account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
+  source TEXT NOT NULL CHECK (source IN ('import', 'edit', 'upload', 'restored')),
+  restored_from INTEGER,
+  comment TEXT,
+  created_by_account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
+  CHECK ((source = 'restored') = (restored_from IS NOT NULL)),
+  PRIMARY KEY (repository_id, asset_id, version),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 );
 
-CREATE TRIGGER asset_edit_updated_at AFTER UPDATE ON asset_edit BEGIN
-  UPDATE asset_edit SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+CREATE TRIGGER asset_version_updated_at AFTER UPDATE ON asset_version BEGIN
+  UPDATE asset_version SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
 
-CREATE INDEX asset_edit_01 ON asset_edit (repository_id) WHERE rendered_version IS NOT edit_version;
-CREATE INDEX asset_edit_02 ON asset_edit (updated_by_account_id) WHERE updated_by_account_id IS NOT NULL;
+CREATE INDEX asset_version_01 ON asset_version (repository_id, checksum);
+CREATE INDEX asset_version_02 ON asset_version (created_by_account_id) WHERE created_by_account_id IS NOT NULL;
 
 CREATE TABLE person_label (
   id INTEGER PRIMARY KEY AUTOINCREMENT

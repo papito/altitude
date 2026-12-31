@@ -31,7 +31,6 @@ class PurgeService(
     assetService: AssetService,
     statsService: StatsService,
     personService: PersonService,
-    editRenderService: EditRenderService,
     purgePipeline: PurgePipelineService,
     fileStores: FileStores,
     backupService: BackupService,
@@ -107,7 +106,6 @@ class PurgeService(
       val deleted = personService.deleteUnnamedPeopleWithoutFaces(people)
       logger.debug(s"Deleted purged asset [$assetId] and ${deleted.size} unnamed people it left with no face")
     }
-    editRenderService.forget(assetId)
 
   private def queueForPurging(assets: List[Asset], account: Option[User] = RequestContext.account.value): Int =
     val pipelineContext = PipelineContext(repository = RequestContext.getRepository, account = account)

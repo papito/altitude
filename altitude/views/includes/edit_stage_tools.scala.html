@@ -1,12 +1,6 @@
-@import altitude.core.ShortcutHints
-@import altitude.core.models.Shortcuts
 @()
 
-<div id="editSplit" hidden>
-    <span class="edit-split-label before">Before</span>
-    <span class="edit-split-label after">After</span>
-    <div id="editSplitHandle" role="separator" aria-orientation="vertical" aria-label="Before and after" aria-valuemin="0" aria-valuemax="100" tabindex="0"></div>
-</div>
+@stage_split("editSplit", label = "Before and after", before = "Before", after = "After")()
 <div id="cropLayer" hidden>
     <div id="cropFrame">
         <div id="cropRect" tabindex="0" role="group" aria-label="Crop">
@@ -22,11 +16,4 @@
         </div>
     </div>
     <svg id="levelLine" aria-hidden="true" hidden><line></line></svg>
-</div>
-<div id="editBar" role="toolbar" aria-label="Edit changes" hidden>
-    <button type="button" class="action-button small crop-only" data-app-crop-guide title="Cycle the guide (@ShortcutHints.text(Shortcuts.Id.CROP_GUIDE))">Guide: <span data-app-crop-guide-name>Thirds</span></button>
-    <span class="crop-size crop-only" data-app-crop-size></span>
-    <button type="button" class="action-button small" data-app-edit-cancel>Cancel <kbd>Esc</kbd></button>
-    <span class="edit-held-count" data-app-edit-held-count role="status" hidden></span>
-    <button type="button" class="action-button small primary" data-app-edit-done>Done <kbd>Enter</kbd></button>
 </div>

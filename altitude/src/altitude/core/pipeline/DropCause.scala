@@ -21,6 +21,7 @@ import altitude.core.SceneEmbedderClosedException
 import altitude.core.StorageException
 import altitude.core.UnreadableFileException
 import altitude.core.UnsupportedMediaTypeException
+import altitude.core.VersionRefusedException
 import altitude.core.VideoException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.service.ImportService
@@ -63,7 +64,8 @@ object DropCause:
       case _: NoCameraPictureException => expected(Kind.Undecodable, NO_CAMERA_PICTURE)
       case _: VideoException => expected(Kind.Undecodable, UNDECODABLE_VIDEO)
       case _: SamePersonDetectedTwiceException => expected(Kind.FaultOfFile, Const.Msg.Err.SAME_PERSON_DETECTED_TWICE)
-      case _: ImporterUnavailableException | _: ExternalFolderClosedException | _: FileChangedException =>
+      case _: ImporterUnavailableException | _: ExternalFolderClosedException | _: FileChangedException |
+          _: VersionRefusedException =>
         inItsWords(Kind.NoFaultOfFile)
       case destination: ImportDestinationException =>
         val kind = destination.why match

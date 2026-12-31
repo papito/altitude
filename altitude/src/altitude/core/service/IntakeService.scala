@@ -16,6 +16,7 @@ import altitude.core.RequestContext
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.ValidationException
 import altitude.core.dao.AssetDao
+import altitude.core.dao.AssetVersionDao
 import altitude.core.models._
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Sha256
@@ -32,6 +33,7 @@ object IntakeService:
 class IntakeService(
     txManager: TransactionManager,
     assetDao: AssetDao,
+    assetVersionDao: AssetVersionDao,
     metadataExtractor: MetadataExtractionService,
     userService: UserService,
     assetService: AssetService,
@@ -71,10 +73,14 @@ class IntakeService(
     )
     AssetWithData(asset, file)
 
-  def persistAndIndex(asset: Asset): Asset =
+  def persistAndIndex(asset: Asset, origin: Option[ImportOrigin] = None): Asset =
     txManager.withTransaction {
       val importer = userService.lockImporter(asset.ownerUserId)
+      assetDao.lockInAnyState(assetVersionDao.getAssetsOnceWith(asset.checksum))
       val persisted = assetService.add(asset.copy(originalOwner = AccountSnapshot.of(importer)))
+      assetService.requireOwnContent(persisted)
+      if origin.flatMap(_.external).isEmpty then
+        assetVersionDao.add(AssetVersion.of(persisted, VersionSource.Import, importer.id)): Unit
       searchService.indexAsset(persisted.persistedId)
       logger.trace(s"Persisted and indexed asset [${persisted.persistedId}]")
       persisted

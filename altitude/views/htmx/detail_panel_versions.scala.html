@@ -1,0 +1,78 @@
+@import altitude.core.Urls
+@import altitude.core.Api
+@import altitude.core.RequestContext
+@import altitude.core.models.Asset
+@import altitude.core.models.AssetVersion
+@import altitude.core.models.Permission
+@import altitude.core.models.ListedVersion
+@import altitude.core.models.VersionSource
+@import altitude.core.routes.decorators.mayChangeVersions
+@import altitude.core.util.Util
+
+@(asset: Asset, versions: List[ListedVersion])
+
+@latest = @{ versions.head.version.version }
+@isOnlyOne = @{ versions.sizeIs == 1 }
+@isChangeable = @{ !asset.isRecycled && mayChangeVersions }
+@isDeletable(version: AssetVersion) = @{ version.version == latest && !isOnlyOne && isChangeable }
+@isCommentable = @{ !asset.isRecycled && RequestContext.holds(Permission.EditImages) }
+
+@commentField(version: AssetVersion) = {
+@defining((version.comment.getOrElse(""), s"versionComment-${version.version}-${version.fileKey}")) { case (comment, id) =>
+<div class="search-panel">
+    <form class="field"
+          data-app-detail-field="@id"
+          data-app-detail-field-name="Comment on version @{version.version}"
+          data-app-version-comment="@{Urls.Version.comment(version.assetId)}">
+        <label id="@{id}-name" for="@id" class="visually-hidden">Comment on version @{version.version}</label>
+        <div class="shown">
+            <button type="button" id="@{id}-edit" aria-labelledby="@{id}-name @{id}-edit" data-app-detail-field-edit><span class="plain" dir="auto" data-app-detail-field-part="shown">@comment</span><span class="empty">Add comment</span></button>
+        </div>
+        <div class="editor">
+            @includes.html.detail_text_editor(comment) {id="@id" name="@{Api.Field.Version.COMMENT}" autocomplete="off" dir="auto" aria-describedby="@{id}-error"}
+        </div>
+        <div id="@{id}-error" class="error" data-app-detail-field-part="refusal"></div>
+    </form>
+</div>
+}
+}
+
+<section id="detailPanelVersions" class="detail-section" data-app-asset-id="@{asset.persistedId}"@if(isOnlyOne) { hidden}>
+    <h3>Versions</h3>
+    <ul class="versions">
+        @for(ListedVersion(version, createdBy) <- versions) {
+        <li data-app-version="@{version.version}" data-file-key="@{version.fileKey}" data-shown-url="@{Urls.Content.shown(version)}" data-width="@{version.width}" data-height="@{version.height}">
+            <button type="button" id="showVersion-@{version.version}" data-app-show-version>
+                <img src="@{Urls.Content.preview(version.assetId, version.fileKey)}" alt="" loading="lazy">
+                <span>
+                    <span class="name"><span class="visually-hidden">Show </span>Version @{version.version}</span>@if(version.version == latest && latest > 1) { <span class="version-badge">Latest</span>}
+                    <span class="under">@{version.source match {
+                        case VersionSource.Import => "Imported"
+                        case VersionSource.Edit => "Edited"
+                        case VersionSource.Upload => "Uploaded"
+                        case VersionSource.Restored => s"Version ${version.restoredFrom.get} made latest again"
+                    }} · <bdi>@{createdBy.getOrElse("Deleted account")}</bdi></span>
+                    <span class="under">@includes.html.local_time(Util.instantOf(version.createdAt.get), withTime = true) · @{Util.humanReadableByteCount(version.sizeBytes)}</span>
+                </span>
+            </button>
+            @if(!asset.isRecycled) {
+            <div class="row-icons">
+                @if(isDeletable(version)) {<button type="button" id="deleteVersion-@{version.version}" aria-label="Delete version @{version.version}" title="Delete version @{version.version}" data-app-delete-version="@{version.version}"><i class="fas fa-trash" aria-hidden="true"></i></button>}
+                <button type="button" id="downloadVersion-@{version.version}" aria-label="Download version @{version.version}" title="Download version @{version.version}" data-app-detail-download><i class="fas fa-download" aria-hidden="true"></i></button>
+            </div>
+            }
+            @if(isCommentable) {@commentField(version)} else {@for(comment <- version.comment) {<p dir="auto">@comment</p>}}
+            @if(isDeletable(version)) {
+            <div class="delete-question" role="group" aria-labelledby="deleteVersionQuestion" data-app-delete-question hidden>
+                <div id="deleteVersionQuestion">Delete version @{version.version}? Version @{versions(1).version.version} will be the latest again. This can’t be undone.</div>
+                <div class="answers">
+                    <button type="button" class="action-button small" data-app-delete-cancel>Cancel</button>
+                    <button type="button" class="action-button small error" data-app-delete-confirm>Delete</button>
+                </div>
+            </div>
+            }
+        </li>
+        }
+    </ul>
+    @if(isCommentable) {<span class="visually-hidden" role="status" data-app-detail-field-status></span>}
+</section>

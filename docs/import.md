@@ -13,8 +13,8 @@ What the code cannot show. Terms are in `CONTEXT.md`.
   the six in `TransactionManager.postgresPool`.
 - **Release a decoded image inside the stage that decodes it**: `ImportParallelism` budgets one per thread. Put no file's
   bytes on an element.
-- **What an import newly reads off a file, a refresh reads too**: add the stage to `RefreshPipelineService` and the column
-  to `AssetDao.setOfFile`.
+- **What an import newly reads off a file, a refresh reads too**: add the stage to `RefreshPipelineService` and
+  `ChangeVersionFlow`, and the column to `AssetDao.writeOfFile`.
 - **Never block an import dispatcher thread** on a queue or an Object store: all Libraries' scans and stages share it.
 - **Settle every file added to an Import**, also one that never reaches the pipeline, or the Import stays in progress.
 - **Once a file is recorded, answer its upload with a 200**, also a failed one. After a 5xx the page sends it again, and
@@ -96,11 +96,16 @@ creation time in the JVM's zone: read it with `WallClockParser.parseUtcInstant`.
 
 ## Serving
 
-- Use `immutable` only for a URL whose bytes never change. An External original's never is, whatever its key.
-- An External asset's Preview or Camera picture asked for without its content key (`?c=`) is cached for good and goes
-  stale. Curation leaves the key out, safe only because its sets hold no External asset.
-- The `ETag` is the checksum of what the file holds now, not the asset's. A file touched since the last scan has none, so
-  that a player never joins parts of two contents.
+- **Every URL of an asset's original, Preview or Camera picture carries its `file_key` (`?c=`)**, by `Urls.Content` or
+  `content-urls.js`. Without it, a stored asset shows its imported file instead of its latest version, and an External
+  asset's image is cached for good and goes stale.
+- Use `immutable` only for a URL whose bytes never change. A stored file's never do, with or without a key. An External
+  original's do, whatever its key.
+- Never put a request's key into a stored file's name: `AssetService.fileOf` finds the version that has it.
+- Whoever may not see older versions (`maySeeOlderVersions`) gets the same 404 for them as for an unknown key. A signed
+  request is one of these, as the signature does not cover the key.
+- An External original's `ETag` is the checksum of what the file holds now, not the asset's. A file touched since the
+  last scan has none, so that a player never joins parts of two contents.
 - Check access before you ask the store, or a 503 tells whoever may not see the item that it exists.
 - A new body that is read while it is sent must send its headers when a read fails, as `RangeStreaming` does, or the
   browser keeps half a photo as if whole.
@@ -108,19 +113,41 @@ creation time in the JVM's zone: read it with `WallClockParser.parseUtcInstant`.
 ## Versions of an image
 
 An image that changes under its asset's ID has a name per version (`AssetImage`), and the asset's row says which is
-current. For a new version, in this order:
+current. An original and the images made of it have one `file_key` in their names (`Asset.keySuffix`), and none if the
+file was imported into Storage. For a new version, in this order:
 
 1. **Write it before the transaction**, beside the current one.
 2. **Commit the row.** If that fails, delete the new one through `AssetService.discardImages`: a commit may succeed though
    its answer is lost.
 3. **Delete the old version by its name after the commit.** Never delete all but the current: another may be written for a
-   commit still to come.
+   commit still to come. Only `VersionService` does, as it lets nothing else write an asset's files meanwhile.
 
-- **A deleted name must not become current again under the delete.** So no two renders take the same revision, failed ones
-  included. A content key can come back (a file put back as it was), so only one refresh of an asset at a time writes and
-  deletes (`FilesInFlight`).
-- Read through `AssetService.ofCurrentImages`: the version may be replaced between reading the row and the file.
+- **A deleted name must not become current again under the delete.** A file key can come back (a file put back as it was),
+  so only one refresh of an asset at a time writes and deletes (`FilesInFlight`).
+- Read an asset's images through `AssetService.getKeyedImage`: an External asset's may be replaced between reading the row
+  and the file.
 - Keep the asset's ID first in a stored name: a purge takes every file whose name begins with it.
+
+### Versions of a stored asset
+
+`VersionService` alone changes the latest version. It runs the new file through the stages of a refresh, with a completion of
+its own.
+
+- **One change of an asset at a time, the delete of its unused files included** (`inTurn`): a content can come back while its
+  file is being deleted. Whatever else writes files under an asset's keys takes this turn too, as `PreviewService` does.
+- **Render an Edit inside the turn** (`addEdit`), so that a second Done is refused at once, and not after its render.
+- **Name the version that a person saw by number and file key** (`SeenVersion`): a number is taken again after a delete.
+- **Ask `requireAddable` before you read an upload's body.** It takes no turn, or a client that stalls would keep the asset
+  from every other change. So `addUpload` asks all of it again once the file is there.
+- `asset.needs_cleanup` is set before the first file is written, and cleared once every file that no version uses is gone. So
+  a crash, a failed delete or a backup's hold leaves a mark, and the next start, the daily tasks or the return of the Object
+  store delete what is left.
+- Versions can share a file, so ask `asset_version` whether one still uses it. An External asset has none there, so every
+  keyed file of its counts as used: a refresh may have written it before its commit.
+- Each version keeps the file name that the asset had with it, and brings it back when it is made latest again or shown after a
+  delete. So the latest version always has the asset's name, and a rename (`AssetService.rename`) renames every version. An
+  extension comes from the type (`Asset.fileNameOf`) for a new file alone, and for versions of other types in a rename.
+- A Date Taken or coordinates that a version filled in are the asset's own from then on, and stay when it is deleted.
 
 ## Signed URLs
 

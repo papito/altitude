@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.LoggedLine
+import altitude.test.TestContext
 import altitude.test.TestFocus
 import altitude.test.TestMigrations
 import ch.qos.logback.classic.Level
@@ -15,11 +16,15 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.SnapshotException
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.Asset
+import altitude.core.models.AssetType
+import altitude.core.models.AssetVersion
 import altitude.core.models.CustomFieldType
 import altitude.core.models.MigrationStatus
 import altitude.core.models.Settings
 import altitude.core.models.StepMessage
 import altitude.core.models.StepState
+import altitude.core.models.VersionSource
 import altitude.core.service.migration.Batch
 import altitude.core.service.migration.DatabaseSnapshot
 import altitude.core.service.migration.MigrationService
@@ -28,6 +33,7 @@ import altitude.core.service.migration.MigrationVersion
 import altitude.core.service.migration.ScriptStep
 import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 
 /** The Migration of a database that is behind, with the versions of [[TestMigrations]] or, from version 1, the app's own */
@@ -70,16 +76,16 @@ import altitude.core.util.SearchQuery
       row => (row("step"), row("item"), row("found_version"), row("upgrading_to"))
     }
 
-  /** The log of a Migration to version 9 in which everything ran once */
+  /** The log of a Migration to version 10 in which everything ran once */
   private val WHOLE_LOG = List(
-    ("add-log", 0, 7, 9),
-    ("log-items", 2, 7, 9),
-    ("log-items", 4, 7, 9),
-    ("log-items", 5, 7, 9),
-    ("write-files", 2, 8, 9),
-    ("write-files", 4, 8, 9),
-    ("write-files", 5, 8, 9),
-    ("finish-log", 0, 8, 9)
+    ("add-log", 0, 8, 10),
+    ("log-items", 2, 8, 10),
+    ("log-items", 4, 8, 10),
+    ("log-items", 5, 8, 10),
+    ("write-files", 2, 9, 10),
+    ("write-files", 4, 9, 10),
+    ("write-files", 5, 9, 10),
+    ("finish-log", 0, 9, 10)
   )
 
   test("A database two versions behind gets every step in order, and each version is stamped after its last step") {
@@ -107,7 +113,7 @@ import altitude.core.util.SearchQuery
     stepLog shouldBe WHOLE_LOG
     val filesDir = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES)
     for (item <- 1 to 5) Files.exists(TestMigrations.fileOf(filesDir, item)) shouldBe true
-    storedVersions shouldBe (9, None)
+    storedVersions shouldBe (10, None)
     testApp.txManager.asReadOnly(query("SELECT log_id FROM step_note")) should have size 1
   }
 
@@ -134,14 +140,14 @@ import altitude.core.util.SearchQuery
     })
     intercept[IllegalStateException](buildWith(stopped.take(1)).migrate(Map.empty))
 
-    val beforeStop = List(("add-log", 0, 7, 8), ("log-items", 2, 7, 8))
+    val beforeStop = List(("add-log", 0, 8, 9), ("log-items", 2, 8, 9))
     stepLog shouldBe beforeStop
-    storedVersions shouldBe (7, Some(8))
+    storedVersions shouldBe (8, Some(9))
 
     buildWith(TestMigrations.versions()).migrate(Map.empty)
 
     stepLog shouldBe beforeStop ++ WHOLE_LOG.drop(2)
-    storedVersions shouldBe (9, None)
+    storedVersions shouldBe (10, None)
   }
 
   test("A failed step keeps the finished work, leaves the version unstamped and completes on a second try") {
@@ -166,7 +172,7 @@ import altitude.core.util.SearchQuery
      *
      * The step of the earlier Migration is not among them.
      */
-    val earlier = MigrationVersion(7, List(ScriptStep("earlier", StepMessage("Of an earlier Migration"))))
+    val earlier = MigrationVersion(8, List(ScriptStep("earlier", StepMessage("Of an earlier Migration"))))
     val steps = testApp.DAO.migrationStep
     val failures = List[(String, Batch => Batch)](
       "The step throws" -> (_ => throw new RuntimeException("No space left")),
@@ -195,17 +201,17 @@ import altitude.core.util.SearchQuery
 
       val errors = LoggedLine.during(intercept[IllegalStateException](build.migrate(Map.empty))).filter(_.level == Level.ERROR)
       errors should have size 1
-      errors.head.message should (include("version 9").and(include("write-files")))
+      errors.head.message should (include("version 10").and(include("write-files")))
       stepLog shouldBe WHOLE_LOG.take(5)
-      storedVersions shouldBe (8, Some(9))
+      storedVersions shouldBe (9, Some(10))
 
       val status = statusFor(build)
       val (copies, ofVersions) = status.steps.partition(_.version.isEmpty)
       ofVersions.map(step => (step.version.get, step.key, step.state, step.done, step.total)) shouldBe List(
-        (8, "add-log", StepState.Finished, 0, None),
-        (8, "log-items", StepState.Finished, 5, Some(5)),
-        (9, "write-files", StepState.Waiting, 2, Some(5)),
-        (9, "finish-log", StepState.Waiting, 0, None)
+        (9, "add-log", StepState.Finished, 0, None),
+        (9, "log-items", StepState.Finished, 5, Some(5)),
+        (10, "write-files", StepState.Waiting, 2, Some(5)),
+        (10, "finish-log", StepState.Waiting, 0, None)
       )
       ofVersions.map(step => (step.startedAt.isDefined, step.endedAt.isDefined)) shouldBe
         List((true, true), (true, true), (true, false), (false, false))
@@ -216,7 +222,7 @@ import altitude.core.util.SearchQuery
       build.migrate(Map.empty)
 
       stepLog shouldBe WHOLE_LOG
-      storedVersions shouldBe (9, None)
+      storedVersions shouldBe (10, None)
     }
   }
 
@@ -225,23 +231,23 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A build at version 9, and a database at version 8 or 9 with a Migration to version 10 under way, then one at version 10.
-     * Each time the check that a start runs, and a Migration. Then a Migration from version 7, during whose last batch of version
-     * 8 another server finishes the Migration to version 9.
+     * A build at version 10, and a database at version 9 or 10 with a Migration to version 11 under way, then one at version 11.
+     * Each time the check that a start runs, and a Migration. Then a Migration from version 8, during whose last batch of version
+     * 9 another server finishes the Migration to version 10.
      *
      * Assertions:
      *
-     * Both refuse the newer database, naming version 10 and the build's, and the stored versions stay as they are. The Migration
-     * that was overtaken fails, naming the other server as the reason, and does not put version 8 back.
+     * Both refuse the newer database, naming version 11 and the build's, and the stored versions stay as they are. The Migration
+     * that was overtaken fails, naming the other server as the reason, and does not put version 9 back.
      */
     val build = buildWith(TestMigrations.versions())
 
-    for ((version, upgradingTo) <- List(8 -> Some(10), 9 -> Some(10), 10 -> None)) withClue(s"$version, $upgradingTo: ") {
+    for ((version, upgradingTo) <- List(9 -> Some(11), 10 -> Some(11), 11 -> None)) withClue(s"$version, $upgradingTo: ") {
       testApp.txManager.withTransaction(store(version, upgradingTo))
 
       for (attempt <- List(() => build.ensureSchema(), () => build.migrate(Map.empty))) {
         val refusal = intercept[IllegalStateException](attempt()).getMessage
-        raw"\d+".r.findAllIn(refusal).toSet shouldBe Set("10", "9")
+        raw"\d+".r.findAllIn(refusal).toSet shouldBe Set("11", "10")
       }
       storedVersions shouldBe (version, upgradingTo)
     }
@@ -249,12 +255,12 @@ import altitude.core.util.SearchQuery
     TestDatabase.reset(testApp)
     val overtaken = buildWith(TestMigrations.versions(beforeSave = {
       case ("log-items", batch @ Batch("5", _)) =>
-        store(9, upgradingTo = None)
+        store(10, upgradingTo = None)
         batch
       case (_, batch) => batch
     }))
     intercept[IllegalStateException](overtaken.migrate(Map.empty)).getMessage should include("Another server")
-    storedVersions shouldBe (9, None)
+    storedVersions shouldBe (10, None)
   }
 
   test("On SQLite a Migration first copies the database, and changes nothing if it cannot") {
@@ -263,7 +269,7 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * On SQLite alone, with other copies beside the database: one of version 1, whose name has a later time, and an older one of
-     * version 7. First a Migration that cannot give its copy of the database a name, as a directory already has it. Then one that
+     * version 8. First a Migration that cannot give its copy of the database a name, as a directory already has it. Then one that
      * can, although a crash left an unfinished copy. It stops during the second batch of its first data step, and is resumed.
      *
      * Assertions:
@@ -278,18 +284,18 @@ import altitude.core.util.SearchQuery
      */
     assume(testApp.dataSourceType == Const.DbEngineName.SQLITE)
     val now = Instant.now
-    for ((version, days) <- List(1 -> 1, 7 -> -1))
+    for ((version, days) <- List(1 -> 1, 8 -> -1))
       Files.createFile(database.resolveSibling(DatabaseSnapshot.nameAt(version, now.plus(days, ChronoUnit.DAYS))))
     val before = filesBesideDatabase
     val build = buildWith(TestMigrations.versions())
 
     // Two names, as the next minute may begin before the copy is made
-    val inTheWay = List(now, now.plusSeconds(60)).map(time => database.resolveSibling(DatabaseSnapshot.nameAt(7, time)))
+    val inTheWay = List(now, now.plusSeconds(60)).map(time => database.resolveSibling(DatabaseSnapshot.nameAt(8, time)))
     inTheWay.foreach(Files.createDirectory(_))
     try {
       intercept[SnapshotException](build.migrate(Map.empty))
       filesBesideDatabase shouldBe before ++ inTheWay.map(_.getFileName.toString)
-      storedVersions shouldBe (7, None)
+      storedVersions shouldBe (8, None)
     } finally inTheWay.foreach(Files.delete)
 
     Files.writeString(database.resolveSibling(s"${database.getFileName}.partial"), "Half a database")
@@ -301,7 +307,7 @@ import altitude.core.util.SearchQuery
     val snapshot = database.resolveSibling(statusFor(build).snapshot.get)
     build.migrate(Map.empty)
 
-    snapshot.getFileName.toString should fullyMatch.regex("""altitude-v7-\d{4}-\d{2}-\d{2}-\d{4}\.db""")
+    snapshot.getFileName.toString should fullyMatch.regex("""altitude-v8-\d{4}-\d{2}-\d{2}-\d{4}\.db""")
     filesBesideDatabase shouldBe before + snapshot.getFileName.toString
     val manager = new TransactionManager(Altitude.withSqliteFile(testApp.config, snapshot), None, () => None)
     try {
@@ -311,6 +317,14 @@ import altitude.core.util.SearchQuery
         query("SELECT name FROM sqlite_master WHERE name = 'step_log'") shouldBe empty
       }
     } finally manager.shutdown()
+  }
+
+  /** An Admin and a Library with these IDs, as rows that every schema version takes, in the current transaction */
+  private def addLibraryOf(account: String, library: String): Unit = {
+    update(s"""INSERT INTO account (id, email, email_key, username, username_key, name, account_type, password_hash)
+                    VALUES ('$account', 'ann@example.com', 'ann@example.com', 'ann', 'ann', 'Ann', 'Admin', 'none')""")
+    update(s"""INSERT INTO repository (id, name, name_key, root_folder_id, file_store_type, file_store_config)
+                    VALUES ('$library', 'Family', 'family', '$library', 'FS', '{}')""")
   }
 
   test("After an upgrade from version 1, an asset is found as before and takes a value in a Custom field") {
@@ -332,10 +346,7 @@ import altitude.core.util.SearchQuery
     val (library, account) = (testContext.repository.persistedId, testContext.user.persistedId)
     val (asset, field) = (BaseDao.genId, BaseDao.genId)
     testApp.txManager.withTransaction {
-      update(s"""INSERT INTO account (id, email, email_key, username, username_key, name, account_type, password_hash)
-                      VALUES ('$account', 'ann@example.com', 'ann@example.com', 'ann', 'ann', 'Ann', 'Admin', 'none')""")
-      update(s"""INSERT INTO repository (id, name, name_key, root_folder_id, file_store_type, file_store_config)
-                      VALUES ('$library', 'Family', 'family', '$library', 'FS', '{}')""")
+      addLibraryOf(account, library)
       update(s"""INSERT INTO metadata_field (id, repository_id, name, name_key, field_type)
                       VALUES ('$field', '$library', 'Mood', 'mood', 'KEYWORD')""")
       update(s"""INSERT INTO asset (id, repository_id, owner_user_id, checksum, media_type, media_subtype, mime_type, area_size,
@@ -362,6 +373,96 @@ import altitude.core.util.SearchQuery
     val mood = testApp.service.customField.add("Mood", CustomFieldType.Text)
     testApp.service.customFieldValue.add(Set(asset), mood.persistedId, Seq("wild"))
     found("wild") shouldBe List(asset)
+  }
+
+  test("An upgrade gives every asset but an External one its version 1") {
+
+    /**
+     * Setup:
+     *
+     * A database with the frozen schema of version 1. It has an asset that Ann imported, one whose importer's account is deleted,
+     * and one in an External folder. The last two have a saved Edit. Then the app's own Migration.
+     *
+     * Assertions:
+     *
+     * Ann's asset and the second one each have one version: the imported file, with the facts, the file name and the import time
+     * of the asset, and stored under the plain name of an import. Ann made hers, and nobody is named for the other. All three
+     * assets are at version 1 and count the bytes of their file, and their Date Updated is as it was. The two that had an Edit
+     * are marked for a cleanup of their files, which deletes its images.
+     *
+     * Edge cases:
+     *
+     * The External asset has no version, and its images keep the name that they have from its content.
+     */
+    TestDatabase.wipe(testApp)
+    MigrationService(testApp.config, testApp.txManager, versions = Nil, migrationsDir = "/schema-scripts/version-1")
+      .ensureSchema()
+    val (library, account) = (testContext.repository.persistedId, testContext.user.persistedId)
+    val (archive, top) = (BaseDao.genId, BaseDao.genId)
+    val List(own, orphan, external) = List.fill(3)(BaseDao.genId): @unchecked
+    def importedBy(id: String) = s"""{"id": "$id", "name": "Ann", "username": "ann", "email": "ann@example.com"}"""
+    val List(ownSum, orphanSum, externalSum) = List.fill(3)(TestContext.randomChecksum): @unchecked
+    testApp.txManager.withTransaction {
+      addLibraryOf(account, library)
+      for ((id, name) <- List(library -> "root", top -> "archive"))
+        update(s"""INSERT INTO folder (id, repository_id, name, name_key, parent_id)
+                        VALUES ('$id', '$library', '$name', '$name', '$library')""")
+      update(s"""INSERT INTO external_folder (id, repository_id, folder_id, path, account_id)
+                      VALUES ('$archive', '$library', '$top', '/archive', '$account')""")
+      update(
+        s"""INSERT INTO asset (id, repository_id, owner_user_id, checksum, media_type, media_subtype, mime_type, width, height,
+                                    area_size, external_folder_id, filename, filename_sort, size_bytes, is_pipeline_processed,
+                                    edit_rev, original_owner, created_at, updated_at)
+                      VALUES ('$own', '$library', '$account', '$ownSum', 'image', 'jpeg', 'image/jpeg', 40, 30, 1200, NULL, 'a.jpg',
+                              '1', 101, TRUE, 0, '${importedBy(account)}', '2024-01-02 03:04:05.678', '2025-01-02 03:04:05.678'),
+                             ('$orphan', '$library', '$account', '$orphanSum', 'video', 'mp4', 'video/mp4', 80, 60, 4800, NULL,
+                              'b.mp4', '1', 102, TRUE, 3, '${importedBy(BaseDao.genId)}', '2024-01-02 03:04:05.678', NULL),
+                             ('$external', '$library', '$account', '$externalSum', 'image', 'png', 'image/png', 4, 3, 12,
+                              '$archive', 'c.png', '1', 103, TRUE, 0, '${importedBy(account)}', '2024-01-02 03:04:05.678',
+                              '2025-01-02 03:04:05.678')""")
+      for (edited <- List(orphan, external))
+        update(s"""INSERT INTO asset_edit (repository_id, asset_id, recipe, edit_version, is_edited, width, height)
+                        VALUES ('$library', '$edited', '{}', 1, TRUE, 4, 3)""")
+    }
+    def updatedAt = testApp.txManager.asReadOnly(query("SELECT id, updated_at FROM asset ORDER BY id"))
+    val before = updatedAt
+
+    MigrationService(testApp.config, testApp.txManager).migrate(Map.empty)
+
+    val assets = testApp.service.asset.query(new Query()).records.map(asset => asset.persistedId -> asset).toMap
+    assets.view.mapValues(asset => (asset.version, asset.fileKey, asset.storedBytes)).toMap shouldBe
+      Map(own -> (1, "", 101L), orphan -> (1, "", 102L), external -> (1, Asset.fileKeyOf(externalSum), 103L))
+
+    testApp.txManager.asReadOnly(testApp.DAO.assetVersion.query(new Query()).records) should contain theSameElementsAs List(
+      AssetVersion(
+        own,
+        1,
+        "",
+        ownSum,
+        AssetType("image", "jpeg", "image/jpeg"),
+        "a.jpg",
+        101,
+        40,
+        30,
+        VersionSource.Import,
+        createdByAccountId = Some(account),
+        createdAt = assets(own).createdAt
+      ),
+      AssetVersion(
+        orphan,
+        1,
+        "",
+        orphanSum,
+        AssetType("video", "mp4", "video/mp4"),
+        "b.mp4",
+        102,
+        80,
+        60,
+        VersionSource.Import,
+        createdAt = assets(orphan).createdAt)
+    )
+    updatedAt shouldBe before
+    testApp.txManager.asReadOnly(testApp.DAO.asset.getNeedingCleanup).toSet shouldBe Set(orphan, external)
   }
 
   test("An upgrade raises the Describe result limit to its new default unless an Admin has changed it") {

@@ -22,7 +22,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
-import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Histogram
@@ -82,7 +81,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       perceptualHash = row.perceptualHash.map(PerceptualHash(_)),
       sequenceId = row.sequenceId,
       stackPrimaryId = row.stackPrimaryId,
-      editRev = row.editRev,
+      version = row.version,
+      fileKey = row.fileKey,
+      storedBytes = row.storedBytes,
       needsPreview = row.needsPreview,
       createdAt = row.createdAt.map(toLocalDateTime)
     )
@@ -131,7 +132,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         siglip2 = rec.get(SceneModel.Siglip2.column).flatMap(getVectorField)),
       sequenceId = Option(rec(FieldConst.Asset.SEQUENCE_ID)).map(_.toString),
       stackPrimaryId = Option(rec(FieldConst.Asset.STACK_PRIMARY_ID)).map(_.toString),
-      editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)),
+      version = getIntField(rec(FieldConst.Asset.VERSION)),
+      fileKey = rec(FieldConst.Asset.FILE_KEY).toString,
+      storedBytes = getLongField(rec(FieldConst.Asset.STORED_BYTES)).get,
       needsPreview = getBooleanField(rec(FieldConst.Asset.NEEDS_PREVIEW)),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
@@ -158,43 +161,29 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def getIncludingRecoverable(assetId: String): Asset = super.getById(assetId)
 
-  override def isMarkedForPurging(id: String): Boolean =
+  override def getFileKey(assetId: String): Option[String] =
     val sql = s"""
-      SELECT 1 AS found
-        FROM asset
-       WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.ID} = ?
-         AND ${FieldConst.Asset.IS_PURGED} = TRUE
-    """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).nonEmpty
-
-  override def getCurrentImages(assetId: String): Option[CurrentImages] =
-    val sql = s"""
-      SELECT ${FieldConst.Asset.EXTERNAL_FOLDER_ID}, ${FieldConst.Asset.CHECKSUM}, ${FieldConst.Asset.EDIT_REV}
+      SELECT ${FieldConst.Asset.FILE_KEY}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
     """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption.map {
-      rec =>
-        val isExternal = rec(FieldConst.Asset.EXTERNAL_FOLDER_ID) != null
-        CurrentImages(
-          contentKey = Option.when(isExternal)(Asset.contentKeyOf(rec(FieldConst.Asset.CHECKSUM).toString)),
-          editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)))
-    }
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption
+      .map(_(FieldConst.Asset.FILE_KEY).toString)
 
   override def add(asset: Asset): Asset =
     val sql = s"""
         INSERT INTO asset (
              ${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Asset.OWNER_USER_ID}, ${FieldConst.Asset.ORIGINAL_OWNER},
-             ${FieldConst.Asset.CHECKSUM},
+             ${FieldConst.Asset.CHECKSUM}, ${FieldConst.Asset.FILE_KEY},
              ${FieldConst.Asset.FILENAME}, ${FieldConst.Asset.FILENAME_SORT}, ${FieldConst.Asset.SIZE_BYTES},
+             ${FieldConst.Asset.STORED_BYTES},
              ${FieldConst.AssetType.MEDIA_TYPE}, ${FieldConst.AssetType.MEDIA_SUBTYPE}, ${FieldConst.AssetType.MIME_TYPE},
              ${FieldConst.Asset.FOLDER_ID}, ${FieldConst.Asset.IS_TRIAGED}, ${FieldConst.Asset.ORIGINAL_CREATED_AT}, ${FieldConst.Asset.ORIGINAL_CREATED_AT_SOURCE},
              ${FieldConst.Asset.LATITUDE}, ${FieldConst.Asset.LONGITUDE},
              ${FieldConst.CREATED_AT},
              ${FieldConst.Asset.WIDTH}, ${FieldConst.Asset.HEIGHT}, ${FieldConst.Asset.AREA_SIZE}, ${FieldConst.Asset.DURATION_MS},
              ${FieldConst.Asset.EXTRACTED_METADATA}, ${FieldConst.Asset.PUBLIC_METADATA})
-            VALUES(?, ?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $jsonFunc, $jsonFunc)
+            VALUES(?, ?, ?, $jsonFunc, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $jsonFunc, $jsonFunc)
     """
 
     val id = asset.id match
@@ -213,9 +202,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       asset.ownerUserId,
       asset.originalOwner.toJson.toString,
       asset.checksum,
+      asset.fileKey,
       asset.fileName,
       SortKey.of(asset.fileName).bytes,
-      asset.sizeBytes.asInstanceOf[Object],
+      asset.sizeBytes,
+      asset.sizeBytes,
       asset.assetType.mediaType,
       asset.assetType.mediaSubtype,
       asset.assetType.mime,
@@ -236,7 +227,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     )
 
     addRecord(sql, sqlVals)
-    asset.copy(id = Some(id))
+    asset.copy(id = Some(id), storedBytes = asset.sizeBytes)
 
   private val assetWithoutBulkyMetadata: String = AssetRow.columnList(BulkyMetadata.Omitted)
 
@@ -276,12 +267,26 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, quality.map(_._2) ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
 
-  override def setOfFile(asset: Asset): Int =
+  override def setOfFile(asset: Asset): Int = writeOfFile(asset, Nil)
+
+  // `setOfFile` cannot name these columns too: SQLite's `asset_updated_at` goes by the columns named, changed or not
+  override def setLatestVersion(asset: Asset): Int =
+    writeOfFile(
+      asset,
+      List(
+        FieldConst.Asset.VERSION -> asset.version,
+        FieldConst.Asset.FILENAME -> asset.fileName,
+        FieldConst.Asset.FILENAME_SORT -> SortKey.of(asset.fileName).bytes)
+    )
+
+  private def writeOfFile(asset: Asset, others: List[(String, Any)]): Int =
     val (measurements, measured) = measurementsOf(asset)
     val sql = s"""
       UPDATE asset
          SET ${FieldConst.Asset.CHECKSUM} = ?,
+             ${FieldConst.Asset.FILE_KEY} = ?,
              ${FieldConst.Asset.SIZE_BYTES} = ?,
+             ${FieldConst.Asset.STORED_BYTES} = ?,
              ${FieldConst.AssetType.MEDIA_TYPE} = ?,
              ${FieldConst.AssetType.MEDIA_SUBTYPE} = ?,
              ${FieldConst.AssetType.MIME_TYPE} = ?,
@@ -295,12 +300,15 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
              ${FieldConst.Asset.LONGITUDE} = ?,
              ${FieldConst.Asset.EXTRACTED_METADATA} = $jsonFunc,
              ${FieldConst.Asset.PUBLIC_METADATA} = $jsonFunc,
+             ${others.map(_._1 + " = ?, ").mkString}
              $measurements
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
     """
     val ofFile = List[Any](
       asset.checksum,
+      asset.fileKey,
       asset.sizeBytes,
+      asset.storedBytes,
       asset.assetType.mediaType,
       asset.assetType.mediaSubtype,
       asset.assetType.mime,
@@ -315,7 +323,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       asset.extractedMetadata.toJson.toString,
       asset.publicMetadata.toJson.toString
     )
-    updateByBySql(sql, ofFile ::: measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
+    updateByBySql(
+      sql,
+      ofFile ::: others.map(_._2) ::: measured ::: List(RequestContext.getRepository.persistedId, asset.persistedId))
 
   private def areaOf(asset: Asset): Long = asset.width.toLong * asset.height
 
@@ -487,6 +497,18 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${FieldConst.Asset.IS_PURGED} = FALSE
     """
     updateByBySql(sql, List(RequestContext.getRepository.persistedId, assetId))
+
+  override def getNeedingCleanup: List[String] =
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.NEEDS_CLEANUP} = TRUE
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(_(FieldConst.ID).toString)
+
+  override def setNeedsCleanup(assetId: String, needsCleanup: Boolean): Int =
+    val sql = s"UPDATE asset SET ${FieldConst.Asset.NEEDS_CLEANUP} = ? WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
+    updateByBySql(sql, List(nativeBool(needsCleanup), RequestContext.getRepository.persistedId, assetId))
 
   override def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime] =
     if assetIds.isEmpty then return Map.empty
@@ -684,12 +706,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     (counts.getOrElse(true, 0), counts.getOrElse(false, 0))
 
   override def getWork(assetIds: Set[String]): AssetWork =
-    if assetIds.isEmpty then return AssetWork(0, 0, 0, 0, 0)
+    if assetIds.isEmpty then return AssetWork(0, 0, 0, 0)
 
     val F = FieldConst.Face
     val (named, isNamed) = ("person p", s"p.${FieldConst.ID} = t.${F.PERSON_ID} AND p.${FieldConst.Person.IS_NAMED} = TRUE")
-    def countOf(column: String, table: String, where: String = "TRUE") =
-      s"(SELECT COUNT(DISTINCT t.$column) FROM $table t WHERE t.${FieldConst.REPO_ID} = ? AND t.asset_id $inIdSet AND $where)"
     def membersOf(table: String, kept: String) = s"""
       (SELECT COUNT(*) FROM (
          SELECT asset_id FROM $table WHERE ${FieldConst.REPO_ID} = ? AND asset_id $inIdSet
@@ -699,13 +719,14 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql = s"""
       SELECT ${membersOf("album_asset", FieldConst.RecoverableMembership.ALBUM_ID)} AS in_albums,
              ${membersOf("location_asset", FieldConst.RecoverableMembership.LOCATION_ID)} AS at_locations,
-             ${countOf("asset_id", "asset_edit", s"t.${FieldConst.AssetEdit.IS_EDITED} = TRUE")} AS edited,
-             ${countOf(F.PERSON_ID, "face", s"EXISTS (SELECT 1 FROM $named WHERE $isNamed)")} AS people
+             (SELECT COUNT(DISTINCT t.${F.PERSON_ID})
+                FROM face t
+               WHERE t.${FieldConst.REPO_ID} = ? AND t.asset_id $inIdSet AND EXISTS (SELECT 1 FROM $named WHERE $isNamed)) AS people
     """
     val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
-    val rec = executeAndGetOne(sql, List.fill(6)(values).flatten)
+    val rec = executeAndGetOne(sql, List.fill(5)(values).flatten)
     def count(column: String): Int = getIntField(rec(column))
-    AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("edited"), count("people"))
+    AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("people"))
 
   private def shareLockGroups(albumIds: String, locationIds: String, values: List[Any]): Unit =
     if forKeyShare.nonEmpty then
@@ -789,13 +810,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if assetIds.isEmpty then return List.empty
 
     val A = FieldConst.Asset
-    val T = FieldConst.AssetType
     val (picked, pickedValues) = withStacks(assetIds)
     val selection = if withTriaged then picked else s"$picked AND ${A.IS_TRIAGED} = FALSE"
     val (condition, values) = changeable((selection, pickedValues), isRecycled = Some(false), triagedOnly = false)
     val sql = s"""
-      SELECT ${FieldConst.ID}, ${A.FILENAME}, ${A.FOLDER_ID}, ${A.EXTERNAL_FOLDER_ID}, ${T.MEDIA_TYPE}, ${T.MEDIA_SUBTYPE},
-             ${T.MIME_TYPE}, ${A.SIZE_BYTES}, ${A.EDIT_REV}
+      SELECT ${FieldConst.ID}, ${A.FILENAME}, ${A.FOLDER_ID}, ${A.EXTERNAL_FOLDER_ID}, ${A.SIZE_BYTES}
         FROM asset
        WHERE $condition
     ORDER BY ${A.FILENAME_SORT}, ${FieldConst.ID}
@@ -808,9 +827,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
             fileName = rec(A.FILENAME).toString,
             folderId = Option(rec(A.FOLDER_ID)).map(_.toString),
             externalFolderId = Option(rec(A.EXTERNAL_FOLDER_ID)).map(_.toString),
-            assetType = assetTypeOf(rec),
-            sizeBytes = getLongField(rec(A.SIZE_BYTES)).get,
-            isEdited = getIntField(rec(A.EDIT_REV)) > 0
+            sizeBytes = getLongField(rec(A.SIZE_BYTES)).get
           ))
     }.kept
 
@@ -824,8 +841,17 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
          AND ${FieldConst.Asset.CHECKSUM} $inIdSet
+       UNION
+      SELECT a.${FieldConst.ID}, v.${FieldConst.AssetVersion.CHECKSUM}, a.${FieldConst.Asset.EXTERNAL_FOLDER_ID},
+             a.${FieldConst.Asset.IS_PIPELINE_PROCESSED}
+        FROM asset_version v
+        JOIN asset a ON a.${FieldConst.REPO_ID} = v.${FieldConst.REPO_ID} AND a.${FieldConst.ID} = v.${FieldConst.AssetVersion.ASSET_ID}
+       WHERE v.${FieldConst.REPO_ID} = ?
+         AND a.${FieldConst.Asset.IS_RECYCLED} = FALSE
+         AND v.${FieldConst.AssetVersion.CHECKSUM} $inIdSet
     """
-    collectBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(checksums))) {
+    val ofLibrary = List(RequestContext.getRepository.persistedId, idSet(checksums))
+    collectBySqlQuery(sql, ofLibrary ::: ofLibrary) {
       rec =>
         Some(
           ContentHolder(
@@ -849,23 +875,28 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: among.map(idSet).toList).map(makeModel)
 
-  override def getOriginals: mutable.Map[String, Original] =
+  override def getOriginals: mutable.Map[String, List[Original]] =
+    val V = FieldConst.AssetVersion
     val sql = s"""
-      SELECT ${FieldConst.ID}, ${FieldConst.AssetType.MEDIA_TYPE}, ${FieldConst.AssetType.MEDIA_SUBTYPE},
-             ${FieldConst.AssetType.MIME_TYPE}, ${FieldConst.Asset.SIZE_BYTES}, ${FieldConst.Asset.CHECKSUM}
-        FROM asset
-       WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
-         AND ${FieldConst.Asset.IS_PURGED} = FALSE
-         AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS NULL
+      SELECT DISTINCT v.${V.ASSET_ID}, v.${V.FILE_KEY}, v.${FieldConst.AssetType.MEDIA_TYPE},
+             v.${FieldConst.AssetType.MEDIA_SUBTYPE}, v.${FieldConst.AssetType.MIME_TYPE}, v.${V.SIZE_BYTES}, v.${V.CHECKSUM}
+        FROM asset_version v
+        JOIN asset a ON a.${FieldConst.REPO_ID} = v.${FieldConst.REPO_ID} AND a.${FieldConst.ID} = v.${V.ASSET_ID}
+       WHERE v.${FieldConst.REPO_ID} = ?
+         AND a.${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
+         AND a.${FieldConst.Asset.IS_PURGED} = FALSE
     """
-    val originals = mutable.HashMap[String, Original]()
+    val originals = mutable.HashMap[String, List[Original]]()
     foreachBySqlQuery(sql, List(RequestContext.getRepository.persistedId)) {
       row =>
-        originals(row(FieldConst.ID).toString) = Original(
+        val assetId = row(V.ASSET_ID).toString
+        val original = Original(
+          row(V.FILE_KEY).toString,
           assetTypeOf(row),
-          getLongField(row(FieldConst.Asset.SIZE_BYTES)).get,
-          HexFormat.of().parseHex(row(FieldConst.Asset.CHECKSUM).toString))
+          getLongField(row(V.SIZE_BYTES)).get,
+          HexFormat.of().parseHex(row(V.CHECKSUM).toString)
+        )
+        originals(assetId) = original :: originals.getOrElse(assetId, Nil)
     }: Unit
     originals
 
@@ -1143,7 +1174,12 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     manyBySqlQuery(sql, values).map {
       rec =>
         val members = toSequenceMembers(rec)
-        QueuedSequence(members.sequenceId, members.members, members.firstCapturedAt, rec("cover_id").toString)
+        QueuedSequence(
+          members.sequenceId,
+          members.members,
+          members.firstCapturedAt,
+          coverId = rec("cover_id").toString,
+          coverFileKey = rec("cover_file_key").toString)
     }
 
   override def countSequencesToCurate(owner: Option[String]): Int =
@@ -1192,26 +1228,29 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   def sequencesToCurateStatement(owner: Option[String] = None): (String, List[Any]) =
     val capturedAt = FieldConst.Asset.ORIGINAL_CREATED_AT
-    val (coverByOwner, coverOwnerValues) = ownerTest(owner, "cover")
-    val cover = s"""
-      (SELECT cover.${FieldConst.ID}
-         FROM asset AS cover
-        WHERE cover.${FieldConst.Asset.SEQUENCE_ID} = to_curate.${FieldConst.Asset.SEQUENCE_ID}
-          AND cover.${FieldConst.REPO_ID} = ?
-          AND cover.${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
-          AND cover.${FieldConst.Asset.IS_RECYCLED} = FALSE
-          AND cover.${FieldConst.Asset.IS_PURGED} = FALSE
-          $coverByOwner
-        ORDER BY cover.$capturedAt IS NULL, cover.$capturedAt, cover.${FieldConst.CREATED_AT}, cover.${FieldConst.ID}
-        LIMIT 1) AS cover_id
+    val sequenceId = FieldConst.Asset.SEQUENCE_ID
+    val (frameByOwner, frameOwnerValues) = ownerTest(owner, "frame")
+    val firstFrame = s"""
+      (SELECT frame.${FieldConst.ID}
+         FROM asset AS frame
+        WHERE frame.$sequenceId = to_curate.$sequenceId
+          AND frame.${FieldConst.REPO_ID} = ?
+          AND frame.${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
+          AND frame.${FieldConst.Asset.IS_RECYCLED} = FALSE
+          AND frame.${FieldConst.Asset.IS_PURGED} = FALSE
+          $frameByOwner
+        ORDER BY frame.$capturedAt IS NULL, frame.$capturedAt, frame.${FieldConst.CREATED_AT}, frame.${FieldConst.ID}
+        LIMIT 1)
     """
     val (toCurate, toCurateValues) = sequencesToCurate(owner)
+    val repositoryId = RequestContext.getRepository.persistedId
     val sql = s"""
-      SELECT to_curate.*, $cover
+      SELECT to_curate.*, cover.${FieldConst.ID} AS cover_id, cover.${FieldConst.Asset.FILE_KEY} AS cover_file_key
         FROM ($toCurate) AS to_curate
-       ORDER BY first_captured_at IS NULL, first_captured_at, ${FieldConst.Asset.SEQUENCE_ID}
+        JOIN asset AS cover ON cover.${FieldConst.REPO_ID} = ? AND cover.${FieldConst.ID} = $firstFrame
+       ORDER BY first_captured_at IS NULL, first_captured_at, to_curate.$sequenceId
     """
-    (sql, (RequestContext.getRepository.persistedId :: coverOwnerValues) ++ toCurateValues)
+    (sql, toCurateValues ++ (repositoryId :: repositoryId :: frameOwnerValues))
 
   def countSequencesToCurateStatement(owner: Option[String] = None): (String, List[Any]) =
     val (toCurate, values) = sequencesToCurate(owner)
@@ -1384,6 +1423,21 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def countOwnedBy(accountId: String): Int =
     val sql = s"SELECT COUNT(*) AS assets FROM asset WHERE ${FieldConst.Asset.OWNER_USER_ID} = ?"
     getLongField(executeAndGetOne(sql, List(accountId))("assets")).get.toInt
+
+  override def lockOfAccount(accountId: String): Unit =
+    if forNoKeyUpdate.nonEmpty then
+      val V = FieldConst.AssetVersion
+      val sql = s"""
+        SELECT ${FieldConst.ID}
+          FROM asset
+         WHERE ${FieldConst.ID} IN (
+                 SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.Asset.OWNER_USER_ID} = ?
+                  UNION
+                 SELECT ${V.ASSET_ID} FROM asset_version WHERE ${V.CREATED_BY_ACCOUNT_ID} = ?)
+      ORDER BY ${FieldConst.ID}
+           $forNoKeyUpdate
+      """
+      manyBySqlQuery(sql, List(accountId, accountId)): Unit
 
   override def reassignOwner(fromAccountId: String, toAccountId: String): Int =
     val sql = s"""

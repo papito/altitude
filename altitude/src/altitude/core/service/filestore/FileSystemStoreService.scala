@@ -20,8 +20,8 @@ import altitude.core.{ Const => C }
 import altitude.core.Altitude
 import altitude.core.NotFoundException
 import altitude.core.StorageException
-import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
+import altitude.core.models.OriginalFile
 import altitude.core.service.filestore.FileStoreService.deleteOrLog
 
 object FileSystemStoreService:
@@ -51,19 +51,19 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
       catch case ex: IOException => throw StorageException(s"Could not delete all of $directory: $ex")
     }
 
-  def pathOfOriginal(asset: Asset): Path = pathOf(originalOf(asset))
+  def pathOf(original: OriginalFile): Path = pathOf(nameOf(original))
 
-  override def openOriginal(asset: Asset): OpenOriginal =
-    val file = pathOfOriginal(asset)
+  override def openOriginal(original: OriginalFile): OpenOriginal =
+    val file = pathOf(original)
     try LocalOriginal(FileChannel.open(file, StandardOpenOption.READ))
     catch
       case _: NoSuchFileException => throw NotFoundException(s"Cannot find file $file")
       case ex: IOException => throw StorageException(s"Error opening $file: $ex")
 
-  override def isOriginal(asset: Asset, file: Path): Boolean =
-    val original = pathOfOriginal(asset)
-    try !Files.notExists(original) && Files.isSameFile(file, original)
-    catch case ex: IOException => throw StorageException(s"Cannot tell $file from $original: $ex")
+  override def isOriginal(original: OriginalFile, file: Path): Boolean =
+    val stored = pathOf(original)
+    try !Files.notExists(stored) && Files.isSameFile(file, stored)
+    catch case ex: IOException => throw StorageException(s"Cannot tell $file from $stored: $ex")
 
   override protected def storeOriginal(name: String, dataAsset: AssetWithData): Unit =
     app.service.staging.requireStaged(dataAsset.path)

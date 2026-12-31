@@ -266,7 +266,7 @@ import altitude.core.service.filestore.StorageGate
      * One request too many is sent again, and then succeeds. An answer that does not say how large the original is fails too.
      */
     val asset = newAsset()
-    val (id, preview) = (asset.persistedId, AssetImage.Preview(None))
+    val (id, preview) = (asset.persistedId, AssetImage.Preview(""))
     store.addAsset(AssetWithData(asset, staged(Array[Byte](1, 2))))
     store.addImage(id, preview, Array[Byte](3))
     val calls = List[(String, FileStoreService => Any)](
@@ -321,7 +321,7 @@ import altitude.core.service.filestore.StorageGate
      * Each request of the first goes to its bucket at AWS in the region of the config. The second writes and reads an image.
      */
     val aws = ObjectStore("aws", None, "eu-central-1", "my-photos", "an access key", "a secret key", isPathStyle = false)
-    val (id, preview) = (BaseDao.genId, AssetImage.Preview(None))
+    val (id, preview) = (BaseDao.genId, AssetImage.Preview(""))
     val elsewhere = "http://elsewhere.example.com"
     val profile = Files.writeString(Files.createTempFile("aws-config", null), s"[default]\nendpoint_url = $elsewhere")
     val settings = List(

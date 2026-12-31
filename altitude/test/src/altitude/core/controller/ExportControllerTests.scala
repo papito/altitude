@@ -27,10 +27,10 @@ import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
-import altitude.core.models.AssetEdit
 import altitude.core.models.EditRecipe
 import altitude.core.models.Feature
 import altitude.core.models.Permissions
+import altitude.core.models.SeenVersion
 import altitude.core.routes.ArchiveFormat
 import altitude.core.routes.decorators.SMALL_BODY_BYTES
 import altitude.core.util.ExportLayout
@@ -84,8 +84,12 @@ import altitude.core.util.ExportLayout
     val form = Map(Api.Field.Export.SCOPE -> scope, Api.Field.Export.LAYOUT -> layout, Api.Field.Export.FORMAT -> format)
     requests.post(host + Urls.Export.archive(repoId), data = form, cookies = cookies, check = false)
 
-  private def fileOf(host: String, assetId: String, cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
-    requests.get(s"$host/export/r/$repoId/file/$assetId", cookies = cookies, check = false)
+  private def fileOf(
+      host: String,
+      assetId: String,
+      cookies: Map[String, HttpCookie] = testContext.cookies,
+      params: Map[String, String] = Map.empty): requests.Response =
+    requests.get(s"$host/export/r/$repoId/file/$assetId", params = params, cookies = cookies, check = false)
 
   private def originalOf(asset: Asset): Path = testContext.storedFile(asset)
 
@@ -168,7 +172,7 @@ import altitude.core.util.ExportLayout
     /**
      * Setup:
      *
-     * A folder with one asset, 26 more assets, one of them edited, and an External folder with two whose drive is away.
+     * A folder with one asset, 26 more assets, and an External folder with two whose drive is away.
      *
      * Assertions:
      *
@@ -186,7 +190,6 @@ import altitude.core.util.ExportLayout
     val folder = testApp.service.folder.add("Travel")
     val inFolder = testContext.insertAssetIn(folder)
     val many = List.fill(26)(testContext.insertAsset(testContext.makeAsset().copy(sizeBytes = 1024)))
-    testApp.service.asset.updateById(many.head.persistedId, Map(FieldConst.Asset.EDIT_REV -> 1))
     val archive = addExternalFolder("Archive")
     val away = addExternalAssets(archive, 2)
     testApp.txManager.withTransaction {
@@ -216,9 +219,7 @@ import altitude.core.util.ExportLayout
           urlsIn(page) shouldBe urlsOf(exported)
         }
 
-        plain(dialog(picking(many.take(25) ++ away*))) should (include("25 assets, 25.0 KB")
-          .and(include("1 edited"))
-          .and(include("2 assets")))
+        plain(dialog(picking(many.take(25) ++ away*))) should (include("25 assets, 25.0 KB").and(include("2 assets")))
 
         val tooMany = dialog(picking(many*))
         checkedIn(tooMany) shouldBe List(files, zip)
@@ -339,7 +340,7 @@ import altitude.core.util.ExportLayout
     /**
      * Setup:
      *
-     * An asset of 1 MB, and after it in the export one whose stored Edit cannot be read, which ends an export.
+     * An asset of 1 MB, and after it in the export one whose stored metadata cannot be read, which ends an export.
      *
      * Assertions:
      *
@@ -352,12 +353,8 @@ import altitude.core.util.ExportLayout
     Files.write(originalOf(first), Array.ofDim[Byte](1024 * 1024))
 
     val broken = testContext.insertAsset(testContext.makeAsset(filename = "2.jpg"))
-    val outOfRange = EditRecipe.Identity.copy(exposure = 1000)
     testApp.txManager.withTransaction {
-      testApp.DAO.assetEdit
-        .insert(
-          AssetEdit(broken.persistedId, outOfRange, 1, isEdited = true, width = 60, height = 60),
-          testContext.user.persistedId)
+      testApp.DAO.asset.updateById(broken.persistedId, Map(FieldConst.Asset.EXTRACTED_METADATA -> "[1]")) shouldBe 1
     }
 
     withServer(App) {
@@ -408,13 +405,13 @@ import altitude.core.util.ExportLayout
     }
   }
 
-  test("One asset's file downloads as its original, or as edited, under the name an export gives it") {
+  test("One asset's file downloads as its latest version under the name an export gives it") {
 
     /**
      * Setup:
      *
-     * An asset whose name has characters that Windows refuses, an edited GIF, two assets whose original is gone, one of them
-     * edited, and a Stack whose primary sorts last by name.
+     * An asset whose name has characters that Windows refuses, an edited GIF, an asset whose original is gone, and a Stack whose
+     * primary sorts last by name.
      *
      * Assertions:
      *
@@ -423,14 +420,10 @@ import altitude.core.util.ExportLayout
      *
      * Edge cases:
      *
-     * An asset with no original to read, edited or not, is a 404, as an unknown one is, and an ID that is no UUID is a 400.
+     * An asset with no original to read is a 404, as an unknown one is, and an ID that is no UUID is a 400.
      */
     testContext.persistRepository()
     login()
-    def edit(asset: Asset): Unit =
-      testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 0.4), testContext.user)
-      testApp.service.editRender.render(asset.persistedId): Unit
-
     val original = "the original".getBytes
     val List(named, primary, hidden) = List("a:b?.jpg", "z.jpg", "a.jpg").map {
       name =>
@@ -441,10 +434,11 @@ import altitude.core.util.ExportLayout
     }: @unchecked
     testApp.service.stack.stack(List(primary, hidden).map(_.persistedId))
 
-    val gif = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.gif"))
-    val List(gone, editedAndGone) = List.fill(2)(testContext.persistAsset()): @unchecked
-    List(gif, editedAndGone).foreach(edit)
-    List(gone, editedAndGone).foreach(asset => Files.delete(originalOf(asset)))
+    val gif = testContext.addEdit(
+      testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.gif")),
+      EditRecipe.Identity.copy(exposure = 0.4))
+    val gone = testContext.persistAsset()
+    Files.delete(originalOf(gone))
 
     withServer(App) {
       host =>
@@ -459,10 +453,53 @@ import altitude.core.util.ExportLayout
         val edited = saved(fileOf(host, gif.persistedId), "2.png")
         URLConnection.guessContentTypeFromStream(ByteArrayInputStream(edited)) shouldBe "image/png"
 
-        for (assetId <- List(gone.persistedId, editedAndGone.persistedId, UUID.randomUUID.toString)) withClue(s"$assetId: ") {
+        for (assetId <- List(gone.persistedId, UUID.randomUUID.toString)) withClue(s"$assetId: ") {
           refused(fileOf(host, assetId), 404)
         }
         refused(fileOf(host, "not-a-uuid"), 400)
+    }
+  }
+
+  test("An older version's file downloads with its number, and not for a Guest") {
+
+    /**
+     * Setup:
+     *
+     * An asset with an Edit, whose version 1 was made latest again.
+     *
+     * Assertions:
+     *
+     * Version 2 downloads with its number before the extension, and so does version 1, though the latest version has the same
+     * file. The latest version downloads under the plain name, by its number too.
+     *
+     * Edge cases:
+     *
+     * A number that the asset does not have, and the number of one version with the file key of another, are 404s. A Guest gets a
+     * 404 for every number, that of the latest version too, which would tell that others exist.
+     */
+    testContext.persistRepository()
+    login()
+    val asset = testContext.addFile("photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(60))
+    testApp.service.triage.sortAssets(Set(asset.persistedId))
+    val edited = testContext.addEdit(asset, EditRecipe.Identity.copy(exposure = 0.4))
+    testApp.service.version.makeLatest(asset.persistedId, SeenVersion.of(edited), version = 1)
+    val library = testContext.repository
+
+    withServer(App) {
+      host =>
+        def of(version: Int, more: Map[String, String] = Map.empty, cookies: Map[String, HttpCookie] = testContext.cookies) =
+          fileOf(host, asset.persistedId, cookies, Map("version" -> version.toString) ++ more)
+        val original = Files.readAllBytes(originalOf(asset)).toSeq
+        saved(of(1), "photo-v1.png").toSeq shouldBe original
+        saved(of(3), "photo.png").toSeq shouldBe original
+        saved(of(2, Map("c" -> edited.fileKey)), "photo-v2.png").toSeq shouldBe Files.readAllBytes(originalOf(edited)).toSeq
+
+        refused(of(4), 404)
+        refused(of(2), 404)
+
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+        fileOf(host, asset.persistedId, guest).statusCode shouldBe 200
+        for (version <- 1 to 3) withClue(s"$version: ")(refused(of(version, cookies = guest), 404))
     }
   }
 

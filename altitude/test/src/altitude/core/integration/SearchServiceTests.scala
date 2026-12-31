@@ -929,8 +929,7 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Three completed assets written through the DAO: 50,000 × 50,000 pixels (2.5 gigapixels), 46,341 × 46,341 (just over 2^31)
-     * and 100 × 100.
+     * Three assets: 50,000 × 50,000 pixels (2.5 gigapixels), 46,341 × 46,341 (just over 2^31) and 100 × 100.
      *
      * Assertions:
      *
@@ -942,12 +941,8 @@ import altitude.core.util.*
      * Both large areas are past the 32-bit range, so a product or column of 32 bits would store them negative and sort them last.
      */
     val sizes = List(50_000 -> 50_000, 46_341 -> 46_341, 100 -> 100)
-    val ids = testApp.txManager.withTransaction {
-      sizes.map {
-        (width, height) =>
-          val asset = testContext.makeAsset().copy(width = width, height = height)
-          testApp.service.asset.markAsCompleted(testApp.DAO.asset.add(asset)).persistedId
-      }
+    val ids = sizes.map {
+      (width, height) => testContext.insertAsset(testContext.makeAsset().copy(width = width, height = height)).persistedId
     }
 
     val areas = testApp.txManager.asReadOnly {

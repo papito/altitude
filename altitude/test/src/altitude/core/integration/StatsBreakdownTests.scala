@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import java.time.LocalDateTime
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.shouldBe
@@ -18,14 +19,14 @@ import altitude.core.models.Tally
     /**
      * Setup:
      *
-     * Two sorted PNG images, one taken in the last second of 2023 (100 bytes) and one undated (200). A triaged Video taken in
-     * 2024 (1,000), and an undated image in an External folder. One asset in the Trash, one being purged, one whose import never
-     * completed, and one in another Library.
+     * Two sorted PNG images, one taken in the last second of 2023 (100 bytes) and one undated (200) that has shown another file
+     * since. A triaged Video taken in 2024 (1,000), and an undated image in an External folder. One asset in the Trash, one being
+     * purged, one whose import never completed, and one in another Library.
      *
      * Assertions:
      *
-     * The assets are counted, with their bytes, by media type, by MIME type with the most frequent first, by year with the latest
-     * first, and by whether they are External.
+     * The assets are counted, with the bytes of all their versions, by media type, by MIME type with the most frequent first, by
+     * year with the latest first, and by whether they are External.
      *
      * Edge cases:
      *
@@ -39,13 +40,15 @@ import altitude.core.models.Tally
         .copy(sizeBytes = sizeBytes)
 
     testContext.insertAsset(unfinished(100, taken = Some(LocalDateTime.of(2023, 12, 31, 23, 59, 59))))
-    testContext.insertAsset(unfinished(200))
+    val newer = IntegrationTestUtil.generateRandomImagBytesBgr(40)
+    testContext.addVersion(testContext.insertAsset(unfinished(200)), newer)
     val video = testContext.insertAsset(unfinished(1000, taken = Some(LocalDateTime.of(2024, 1, 1, 0, 0)), isTriaged = true))
     testContext.setAssetType(video.persistedId, AssetType("video", "mp4", "video/mp4"))
 
     val dir = directory()
     image(dir, "beach.png")
     val externalBytes = testContext.importExternal(external(dir), "beach.png").head.left.toOption.get.sizeBytes
+    val undatedBytes = 200 + newer.length + externalBytes
 
     val removed = List(3L, 5000L).map(bytes => testContext.insertAsset(unfinished(bytes)))
     testApp.service.library.recycleAssets(removed.map(_.persistedId).toSet)
@@ -59,11 +62,11 @@ import altitude.core.models.Tally
 
     val breakdown = testApp.service.stats.getBreakdown
 
-    val images = Tally(3, 300 + externalBytes)
+    val images = Tally(3, 100 + undatedBytes)
     val videos = Tally(1, 1000)
     breakdown.byMediaType shouldBe List("image" -> images, "video" -> videos)
     breakdown.byMimeType shouldBe List("image/png" -> images, "video/mp4" -> videos)
-    breakdown.byYearTaken shouldBe List(Some(2024) -> videos, Some(2023) -> Tally(1, 100), None -> Tally(2, 200 + externalBytes))
-    breakdown.byIsExternal shouldBe List(false -> Tally(3, 1300), true -> Tally(1, externalBytes))
+    breakdown.byYearTaken shouldBe List(Some(2024) -> videos, Some(2023) -> Tally(1, 100), None -> Tally(2, undatedBytes))
+    breakdown.byIsExternal shouldBe List(false -> Tally(3, 1300 + newer.length), true -> Tally(1, externalBytes))
   }
 }

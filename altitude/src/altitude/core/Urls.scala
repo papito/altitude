@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets
 import scala.util.matching.Regex
 
 import altitude.core.models.Asset
+import altitude.core.models.OriginalFile
 
 object Urls:
   private val pathParam: Regex = ":[A-Za-z]+".r
@@ -68,18 +69,18 @@ object Urls:
   object Content:
     val item: OfTwo = OfTwo("/content/r/:repoId/:dataType/:itemId")
 
-    def preview(asset: Asset): String =
-      if asset.editRev > 0 then withQuery(item(Const.DataStore.PREVIEW, asset.persistedId), "v" -> asset.editRev.toString)
-      else keyed(Const.DataStore.PREVIEW, asset)
+    def preview(asset: Asset): String = preview(asset.persistedId, asset.fileKey)
 
-    def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset)
+    def preview(assetId: String, fileKey: String): String = keyed(Const.DataStore.PREVIEW, assetId, fileKey)
 
-    def camera(asset: Asset): String = keyed(Const.DataStore.CAMERA, asset)
+    def original(file: OriginalFile): String = keyed(Const.DataStore.FILE, file.assetId, file.fileKey)
 
-    def shown(asset: Asset): String = if asset.isRaw then camera(asset) else original(asset)
+    def camera(file: OriginalFile): String = keyed(Const.DataStore.CAMERA, file.assetId, file.fileKey)
 
-    private def keyed(dataType: String, asset: Asset): String =
-      withQuery(item(dataType, asset.persistedId), asset.contentKey.map("c" -> _).toList*)
+    def shown(file: OriginalFile): String = if file.assetType.isRaw then camera(file) else original(file)
+
+    private def keyed(dataType: String, assetId: String, fileKey: String): String =
+      withQuery(item(dataType, assetId), Option.when(fileKey.nonEmpty)("c" -> fileKey).toList*)
 
   object Account:
     val infoDialog: InLibrary = InLibrary("/htmx/account/r/:repoId/dialogs/info")
@@ -183,6 +184,12 @@ object Urls:
     val status: InLibrary = InLibrary("/import/r/:repoId/status")
     val history: InLibrary = InLibrary("/htmx/import/r/:repoId/history")
     val files: OfItem = OfItem("/htmx/import/r/:repoId/imports/:importId/files")
+
+  object Version:
+    val add: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId")
+    val edit: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/edit")
+    val latest: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/latest")
+    val comment: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/comment")
 
   object Library:
     val newDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/new")

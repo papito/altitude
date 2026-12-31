@@ -1,0 +1,7 @@
+#imageDetailView[data-app-crop-tool-open] #editBar {
+    grid-row: 2;
+}
+
+#imageDetailView:not([data-app-edit-panel-open]) #editBar {
+    display: none;
+}

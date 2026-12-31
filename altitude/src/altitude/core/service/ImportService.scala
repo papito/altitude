@@ -421,8 +421,7 @@ class ImportService(val app: Altitude):
   def history(shown: Int): ImportHistory =
     txManager.asReadOnly {
       val listed = importDao.list(shown)
-      val names =
-        app.DAO.user.getByIds(listed.records.flatMap(_.accountId).toSet).map(account => account.persistedId -> account.name).toMap
+      val names = app.service.user.namesOf(listed.records.flatMap(_.accountId).toSet)
       val destinations = app.service.folder.pathsOf(listed.records.flatMap(_.destFolderId).toSet)
       val interrupted = fileDao.havingReason(
         listed.records.filter(anImport => !anImport.isInProgress && anImport.failed > 0).map(_.persistedId).toSet,

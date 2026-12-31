@@ -17,7 +17,6 @@ const suites = files(/^altitude\/test\/src\/.*\.scala$/)
 // Classes from before the rule. The list only gets shorter
 const TAKES_ALTITUDE = [
     "AlbumService",
-    "AssetEditService",
     "AssetService",
     "AuditService",
     "Availability",
@@ -28,7 +27,6 @@ const TAKES_ALTITUDE = [
     "CurationService",
     "DatabaseCopy",
     "DestinationCheck",
-    "EditRenderService",
     "ExportService",
     "ExternalFolderService",
     "ExternalHistory",

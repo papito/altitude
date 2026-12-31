@@ -27,6 +27,11 @@ import { toggleTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
 import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
 import { closeOpenDetailPicker } from "./search-results/detail-picker.js"
+import {
+    closeDeleteQuestion,
+    leaveCompare,
+    leaveOlderVersion,
+} from "./search-results/detail-versions.js"
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
 
 markFailedImages()
@@ -64,8 +69,11 @@ document.addEventListener("keydown", (event) => {
             (getActiveModalHost() === ModalHost.assetDetail &&
                 (closeChoiceDialog() ||
                     closeOpenDetailPicker() ||
+                    closeDeleteQuestion() ||
                     escapeEdit() ||
-                    clearSelectedFaceRow())) ||
+                    clearSelectedFaceRow() ||
+                    leaveCompare() ||
+                    leaveOlderVersion())) ||
             closeModal() ||
             closeMapPanel()
         ) {
@@ -144,7 +152,6 @@ const DETAIL_SHORTCUTS = [
     Shortcut.undo,
     Shortcut.redo,
     Shortcut.cropGuide,
-    Shortcut.cropOrientation,
 ]
 
 const DETAIL_EVENTS = {
@@ -156,7 +163,6 @@ const DETAIL_EVENTS = {
     [Shortcut.undo]: Const.events.undoEdit,
     [Shortcut.redo]: Const.events.redoEdit,
     [Shortcut.cropGuide]: Const.events.cycleCropGuide,
-    [Shortcut.cropOrientation]: Const.events.swapCropAspect,
 }
 
 const CONTROL = "button, a, summary, [role='button']"
@@ -185,7 +191,9 @@ function isTakenByFocus(event) {
                 isInDetailFields(target) ||
                 isInEditTools(target))) ||
         (keys === "space" &&
-            (isInDetailPanel(target) || isInEditTools(target))) ||
+            (isInDetailPanel(target) ||
+                isInEditTools(target) ||
+                isInVersionBar(target))) ||
         (keys === "enter" && Boolean(target?.closest?.(CONTROL)))
     )
 }
@@ -193,10 +201,7 @@ function isTakenByFocus(event) {
 let showOriginalCode = null
 
 function runDetailShortcut(id, event) {
-    if (
-        (id === Shortcut.cropGuide || id === Shortcut.cropOrientation) &&
-        !isCropToolOpen()
-    ) {
+    if (id === Shortcut.cropGuide && !isCropToolOpen()) {
         return
     }
 
@@ -273,6 +278,10 @@ function isInDetailPanel(target) {
     return Boolean(target?.closest?.("#detailPanel, #detailPanelDivider"))
 }
 
+function isInVersionBar(target) {
+    return Boolean(target?.closest?.("#versionBar"))
+}
+
 function isDetailDivider(target) {
     return Boolean(target?.closest?.("#detailPanelDivider"))
 }
@@ -284,7 +293,7 @@ function isInDetailFields(target) {
 function isInEditTools(target) {
     return Boolean(
         target?.closest?.(
-            "#editPanel, #editPanelDivider, #editSplitHandle, #cropLayer, #editBar",
+            "#editPanel, #editPanelDivider, #editSplit, #versionSplit, #cropLayer, #editBar",
         ),
     )
 }

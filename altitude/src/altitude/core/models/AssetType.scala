@@ -1,6 +1,9 @@
 package altitude.core.models
 
 import java.util.Locale
+import org.apache.tika.mime.MimeTypes
+
+import scala.jdk.CollectionConverters._
 
 import altitude.core.util.JsonCodec
 import altitude.core.util.JsonCodec.given
@@ -37,6 +40,10 @@ case class AssetType(mediaType: String, mediaSubtype: String, mime: String) exte
     .map(_.label.toLowerCase(Locale.ROOT))
     .orElse(AssetType.FILE_EXTENSIONS.get(mediaSubtype))
     .getOrElse(mediaSubtype.stripPrefix("x-").replaceAll("[^A-Za-z0-9]", ""))
+
+  def hasExtension(extension: String): Boolean =
+    val known = Option(MimeTypes.getDefaultMimeTypes.getRegisteredMimeType(mime)).toList.flatMap(_.getExtensions.asScala)
+    (s".$fileExtension" :: known).exists(_.equalsIgnoreCase(s".$extension"))
 
   override def equals(other: Any): Boolean = other match
     case that: AssetType =>

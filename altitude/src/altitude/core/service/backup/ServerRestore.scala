@@ -80,13 +80,27 @@ object ServerRestore:
     s"""SELECT 'TRUNCATE ' || string_agg(c.oid::regclass::text, ', ') FROM pg_class c
          WHERE ${MigrationService.IS_OURS} AND c.relkind = 'r'"""
 
-  private val NAMES_OF_ORIGINAL =
-    """SELECT r.name, a.filename FROM asset a JOIN repository r ON r.id = a.repository_id
-        WHERE a.id = ? AND a.is_pipeline_processed = TRUE AND a.is_purged = FALSE"""
+  // A restore runs before the Migration, and `asset_version` came with schema version 8
+  private def completeVersions(schemaVersion: Int): String =
+    val versions =
+      if schemaVersion >= 8 then "asset_version"
+      else """(SELECT repository_id, id AS asset_id, 1 AS version, '' AS file_key, media_type, media_subtype, mime_type,
+                   filename
+              FROM asset
+             WHERE external_folder_id IS NULL)"""
+    s"""$versions v JOIN asset a ON a.repository_id = v.repository_id AND a.id = v.asset_id
+         AND a.is_pipeline_processed = TRUE AND a.is_purged = FALSE"""
 
-  private val COMPLETE_ASSETS =
-    """SELECT repository_id, id, media_type, media_subtype, mime_type FROM asset
-        WHERE is_pipeline_processed = TRUE AND is_purged = FALSE"""
+  private def filesOfVersions(schemaVersion: Int): String =
+    s"""SELECT v.repository_id, v.asset_id, v.file_key, v.media_type, v.media_subtype, v.mime_type
+          FROM ${completeVersions(schemaVersion)}"""
+
+  private def namesOfVersions(schemaVersion: Int): String =
+    s"""SELECT r.name, v.filename, v.version, v.file_key
+          FROM ${completeVersions(schemaVersion)}
+          JOIN repository r ON r.id = a.repository_id
+         WHERE v.repository_id = ? AND v.asset_id = ?
+         ORDER BY v.version DESC"""
 
   final private case class DatabaseSource(file: Path, sha256: String, firstEntry: String, isJson: Boolean)
 
@@ -141,7 +155,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
                 "Their Library entries were restored without the files.")
           if leftOut > 0 then
             logger.warn(s"Photos and videos left out because they are missing or damaged in the Backup: $originals. Their assets are in the " +
-              s"Libraries, but cannot be opened. Other files left out, such as Previews, edited images and face images: $others. " +
+              s"Libraries, but these files cannot be opened. Other files left out, such as Previews and face images: $others. " +
               s"The full list is in $leftOutList. If you still have any of the photos or videos, read there how to put them back " +
               "before you start Altitude")
       }
@@ -339,8 +353,8 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       var originals = 0
       def finish(conn: Connection): Unit =
         adapt(conn, manifest, database)
-        markWithoutPreview(conn, leftOut)
-        if leftOut.nonEmpty then originals = listLeftOut(conn, leftOut)
+        markWithoutPreview(conn, manifest.schemaVersion, leftOut)
+        if leftOut.nonEmpty then originals = listLeftOut(conn, manifest.schemaVersion, leftOut)
       if isPostgres then loadPostgres(database, finish, placeStore) else loadSqlite(database, finish, placeStore)
       (originals, leftOut.size - originals)
     catch
@@ -449,21 +463,34 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     val files = originals ++ others
     damaged(
       "some of its files are missing, cannot be read, or have changed since it was made. Photos and videos: " +
-        s"${originals.size}. Other files, such as Previews, edited images and face images: ${others.size}. The first of them: " +
+        s"${originals.size}. Other files, such as Previews and face images: ${others.size}. The first of them: " +
         firstOf(files.map(_.path), DAMAGED_NAMED),
       files,
       advice = s"Rerun with $SKIP_DAMAGED to restore the remaining files and list what was skipped."
     )
 
-  private def listLeftOut(conn: Connection, leftOut: List[Backup.StoredFile]): Int =
-    val named = Using.resource(conn.prepareStatement(NAMES_OF_ORIGINAL)) {
+  private def listLeftOut(conn: Connection, schemaVersion: Int, leftOut: List[Backup.StoredFile]): Int =
+    val named = Using.resource(conn.prepareStatement(namesOfVersions(schemaVersion))) {
       statement =>
         for
           file <- leftOut.filter(isOriginal)
-          assetId = FileStoreService.idIn(file.path.split(RelPath.SEPARATOR).last)
+          parts = file.path.split(RelPath.SEPARATOR)
+          assetId = FileStoreService.idIn(parts.last)
           (library, filename) <- {
-            statement.setString(1, assetId)
-            Using.resource(statement.executeQuery())(row => Option.when(row.next())((row.getString(1), row.getString(2))))
+            statement.setString(1, parts.head)
+            statement.setString(2, assetId)
+            val versions = Using.resource(statement.executeQuery()) {
+              rows =>
+                Iterator
+                  .continually(rows)
+                  .takeWhile(_.next())
+                  .map(row => (row.getString(1), row.getString(2), row.getInt(3), row.getString(4)))
+                  .toList
+            }
+            versions.find(version => FileStoreService.fileKeyIn(parts.last).contains(version._4)).map {
+              case shown @ (library, filename, version, _) =>
+                (library, if shown == versions.head then filename else s"$filename (version $version, not the latest)")
+            }
           }
         yield (library, filename, assetId, file)
     }
@@ -476,16 +503,16 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       s"Files that the Server restore left out because they are missing or damaged in the Backup $backup",
       "",
       "Before starting Altitude, copy any unchanged originals to their listed paths under the Data directory to retain their " +
-        "albums, edits and people.",
+        "albums and people.",
       "Do not import it instead: it would be refused as a duplicate, and a Watch folder that deletes imported files would delete it.",
       "",
       s"Photos and videos: ${originals.size}",
-      "Their assets are in the Libraries, but cannot be opened."
+      "Their assets are in the Libraries, but cannot be opened. Where a version is named, only that version cannot be opened."
     ) ++ originals ++ List(
       "",
-      s"Other files, such as Previews, edited images and face images: ${others.size}",
-      "After it starts, Altitude makes missing Previews and edited images again from their originals. Missing face images and " +
-        "Previews of External assets stay missing."
+      s"Other files, such as Previews and face images: ${others.size}",
+      "After it starts, Altitude makes missing Previews again from their originals. Missing face images and Previews of External " +
+        "assets stay missing."
     ) ++ others
     onDisk(Backup.writing(leftOutList)(_.write(lines.mkString("", "\n", "\n").getBytes(UTF_8))))
     originals.size
@@ -564,7 +591,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         statement.executeUpdate("""UPDATE backup
               SET schedule_kind = 'off', is_restored = TRUE, last_started_at = NULL, last_ended_at = NULL, last_outcome = NULL,
                   last_error = NULL, last_missing_files = NULL""")
-        statement.executeUpdate("UPDATE asset_edit SET rendered_version = NULL WHERE rendered_version IS NOT NULL")
         statement.executeUpdate("DELETE FROM account_session")
         statement.executeUpdate("UPDATE system SET server_id = NULL")
     }: Unit
@@ -577,25 +603,28 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         s"Backups leave out the files of Libraries on Object stores: ${elsewhere.mkString(", ")}. Set up the same Object stores in " +
           "this server's config file. Stop the original server for good, and an Admin can then have this server use those files")
 
-  private def markWithoutPreview(conn: Connection, leftOut: List[Backup.StoredFile]): Unit =
+  private def markWithoutPreview(conn: Connection, schemaVersion: Int, leftOut: List[Backup.StoredFile]): Unit =
     val leftOutPaths = leftOut.map(_.path).toSet
     def isRestored(path: String): Boolean = Files.exists(unfinishedStore.resolve(path))
 
     execute(conn, "UPDATE asset SET needs_preview = FALSE WHERE needs_preview = TRUE")
-    val withoutPreview = rowsOf(conn, COMPLETE_ASSETS) {
-      row => (row.getString(1), row.getString(2), AssetType(row.getString(3), row.getString(4), row.getString(5)))
+    val withoutPreview = rowsOf(conn, filesOfVersions(schemaVersion)) {
+      row =>
+        val assetType = AssetType(row.getString(4), row.getString(5), row.getString(6))
+        (row.getString(1), row.getString(2), row.getString(3), assetType)
     }.filter {
-      (libraryId, assetId, assetType) =>
-        val original = FileStoreService.originalNameIn(libraryId, assetId, assetType)
-        val images =
-          AssetImage.Preview(contentKey = None) :: Option.when(assetType.isRaw)(AssetImage.Camera(contentKey = None)).toList
+      (libraryId, assetId, fileKey, assetType) =>
+        val original = FileStoreService.originalNameIn(libraryId, assetId, fileKey, assetType)
         (isRestored(original) || leftOutPaths(original)) &&
-        !images.forall(image => isRestored(FileStoreService.nameIn(libraryId, image.kind, assetId, image.suffix)))
-    }
+        !AssetImage
+          .madeOf(fileKey, assetType)
+          .forall(image => isRestored(FileStoreService.nameIn(libraryId, image.kind, assetId, image.suffix)))
+    }.map((_, assetId, _, _) => assetId)
+      .distinct
     Using.resource(conn.prepareStatement("UPDATE asset SET needs_preview = TRUE WHERE id = ?")) {
       statement =>
         withoutPreview.foreach {
-          (_, assetId, _) =>
+          assetId =>
             statement.setString(1, assetId)
             statement.addBatch()
         }

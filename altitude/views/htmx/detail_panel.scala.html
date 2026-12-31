@@ -8,10 +8,11 @@
 @import altitude.core.models.Location
 @import altitude.core.util.Util
 @import altitude.core.models.DetailPanelData
+@import altitude.core.models.ListedVersion
 @import altitude.core.models.Members
 @import altitude.core.service.AssetRules
 
-@(detail: DetailPanelData, offersTriaged: Boolean)
+@(detail: DetailPanelData, versions: List[ListedVersion], offersTriaged: Boolean)
 
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
@@ -165,6 +166,15 @@
             </dl>
         </details>
     </section>
+
+    <div class="asset-file">
+        @if(!asset.isRecycled) {
+        @htmx.html.detail_panel_actions(asset, versions)
+        }
+        @if(versions.nonEmpty) {
+        @htmx.html.detail_panel_versions(asset, versions)
+        }
+    </div>
 </div>
 }
 }

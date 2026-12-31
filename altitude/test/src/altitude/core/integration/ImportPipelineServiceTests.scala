@@ -84,6 +84,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
+import altitude.core.models.AssetVersion
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Feature
@@ -97,6 +98,7 @@ import altitude.core.models.Person
 import altitude.core.models.RawFormat
 import altitude.core.models.Repository
 import altitude.core.models.Stats
+import altitude.core.models.VersionSource
 import altitude.core.pipeline.PipelineTypes.InvalidAsset
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
@@ -864,12 +866,12 @@ import altitude.core.util.RawFile
      * Assertions:
      *
      * Each asset is dropped with `StorageException`, leaving no Preview, no Camera picture, no face file and no staged file. No
-     * asset of the content is found. Once the store can say that it has no original, there is no asset, face, person or search
-     * document row either.
+     * asset of the content is found. Once the store can say that it has no original, there is no asset, version, face, person or
+     * search document row either.
      */
     breakFileStore(testContext.repository)
     val portrait = staged("people/woman-in-park.jpg")
-    val raw = testApp.service.staging.stage(TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(1400, 900)))
+    val raw = testApp.service.staging.stage(TestRawFiles.nef(1400))
 
     for (upload <- List(portrait, (testApp.service.intake.fileToAsset("photo.nef", raw), portrait._2))) {
       val result = dropped(runPipeline(upload))
@@ -883,6 +885,7 @@ import altitude.core.util.RawFile
 
     restoreFileStore(testContext.repository)
     purgeAllBut(assets = 0)
+    rowCount("asset_version") shouldBe 0
     rowCount("face") shouldBe 0
     rowCount("person") shouldBe 0
     rowCount("search_document") shouldBe 0
@@ -1204,6 +1207,47 @@ import altitude.core.util.RawFile
       ImageException]
   }
 
+  test("An import gives its asset a version 1 that describes the imported file") {
+
+    /**
+     * Setup:
+     *
+     * A JPEG, a raw file and a Video, imported.
+     *
+     * Assertions:
+     *
+     * Each asset has one version: number 1, made by the import and the importing account, without a file key or a comment. Its
+     * checksum, type, size and dimensions are those the asset has once its import is complete.
+     */
+    val raw = TestRawFiles.nef(1400)
+    val video = Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", 1))))
+    val uploads = List(
+      staged("images/1.jpg")._1,
+      testApp.service.intake.fileToAsset("photo.nef", testApp.service.staging.stage(raw)),
+      testApp.service.intake.fileToAsset("clip.mp4", testApp.service.staging.stage(video))
+    )
+
+    for (upload <- uploads) withClue(s"${upload.asset.fileName}: ") {
+      val result = runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))
+      val asset = testApp.service.asset.getById(imported(result).persistedId)
+
+      testContext.storedVersions(asset.persistedId).map(_.copy(createdAt = None)) shouldBe List(
+        AssetVersion(
+          assetId = asset.persistedId,
+          version = 1,
+          fileKey = "",
+          checksum = asset.checksum,
+          assetType = asset.assetType,
+          fileName = asset.fileName,
+          sizeBytes = asset.sizeBytes,
+          width = asset.width,
+          height = asset.height,
+          source = VersionSource.Import,
+          createdByAccountId = testContext.user.id
+        ))
+    }
+  }
+
   test("Importing a raw file stores it unchanged with its Camera picture, and finds the Faces in that picture") {
 
     /**
@@ -1231,7 +1275,7 @@ import altitude.core.util.RawFile
 
     testApp.service.asset.readOriginal(asset)(_.readAllBytes()) shouldBe content
     asset.isRaw shouldBe true
-    val cameraPicture = testApp.service.fileStore.getImage(asset.persistedId, AssetImage.Camera(None))
+    val cameraPicture = testApp.service.fileStore.getImage(asset.persistedId, AssetImage.Camera(""))
     cameraPicture.mimeType shouldBe "image/jpeg"
     cameraPicture.data shouldBe RawFile.cameraPicture(content)
     (asset.width, asset.height, asset.durationMs) shouldBe (1400, 932, None)

@@ -1,10 +1,12 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import java.time.OffsetDateTime
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
+import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.NotFoundException
 import altitude.core.dao.jdbc.BaseDao
@@ -21,15 +23,15 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Two assets added straight through the asset service, bypassing the pipeline: one with a duration of 123456789 ms, as a
-     * video has, and one without.
+     * Two assets stored as an import stores them, without the pipeline: one with a duration of 123456789 ms, as a video has, and
+     * one without.
      *
      * Assertions:
      *
      * The duration survives both a read by ID and a query, and the asset without one reads back with none on either path.
      */
-    val video: Asset = testApp.service.asset.add(testContext.makeAsset().copy(durationMs = Some(123456789L)))
-    val image: Asset = testApp.service.asset.add(testContext.makeAsset())
+    val video: Asset = testApp.service.intake.persistAndIndex(testContext.makeAsset().copy(durationMs = Some(123456789L)))
+    val image: Asset = testApp.service.intake.persistAndIndex(testContext.makeAsset())
 
     testApp.service.asset.getById(video.persistedId).durationMs shouldBe Some(123456789L)
     testApp.service.asset.getById(image.persistedId).durationMs shouldBe None
@@ -54,7 +56,7 @@ import altitude.core.util.Query
     val repository: Repository = testContext.repository
     val foreignRepository: Repository = testContext.persistRepository()
     switchContextRepo(foreignRepository)
-    val foreign: Asset = testApp.service.asset.add(testContext.makeAsset(repository = Some(foreignRepository)))
+    val foreign: Asset = testApp.service.intake.persistAndIndex(testContext.makeAsset(repository = Some(foreignRepository)))
     switchContextRepo(repository)
 
     intercept[NotFoundException](
@@ -69,9 +71,9 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Two assets added through the asset service and completed as an import completes them: a triaged one (only a triaged row
-     * takes a Sequence) carrying an Image quality and a perceptual hash with the high bit set, then put in a Sequence and marked
-     * as a Server restore marks an asset without a Preview, and one with none of these.
+     * Two assets stored and completed as an import does it: a triaged one (only a triaged row takes a Sequence) carrying an Image
+     * quality and a perceptual hash with the high bit set, then put in a Sequence and marked as a Server restore marks an asset
+     * without a Preview, and one with none of these.
      *
      * Assertions:
      *
@@ -81,9 +83,9 @@ import altitude.core.util.Query
     val quality = ImageQuality(sharpness = 123.5, luminance = 0.45, clippedHighlights = 0.01, crushedShadows = 0.002, score = 87)
     val hash = PerceptualHash(Long.MinValue + 42)
     val measured = testApp.service.asset.markAsCompleted(
-      testApp.service.asset.add(
+      testApp.service.intake.persistAndIndex(
         testContext.makeAsset(isTriaged = true).copy(imageQuality = Some(quality), perceptualHash = Some(hash))))
-    val unmeasured = testApp.service.asset.markAsCompleted(testApp.service.asset.add(testContext.makeAsset()))
+    val unmeasured = testApp.service.asset.markAsCompleted(testApp.service.intake.persistAndIndex(testContext.makeAsset()))
     val sequenceId = BaseDao.genId
     testApp.txManager.withTransaction(testApp.DAO.asset.setSequence(Set(measured.persistedId), sequenceId)) shouldBe 1
     testApp.txManager.withTransaction(update("UPDATE asset SET needs_preview = TRUE WHERE id = ?", measured.persistedId))
@@ -167,6 +169,26 @@ import altitude.core.util.Query
     testApp.service.asset.getIdsInFolders(Set.empty) shouldBe Set.empty
   }
 
+  test("An asset cannot take the content of another live asset's older version") {
+
+    /**
+     * Setup:
+     *
+     * An asset that shows another file than the one it was imported from, and a second asset, which is given the content of that
+     * imported file.
+     *
+     * Assertions:
+     *
+     * It is refused as a duplicate, and the second asset keeps its content.
+     */
+    val imported = testContext.addFile("photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(40))
+    testContext.addVersion(imported, IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    val other = testContext.insertAsset(testContext.makeAsset())
+
+    intercept[DuplicateException](testApp.service.asset.setOfFile(other.copy(checksum = imported.checksum)))
+    testApp.service.asset.getById(other.persistedId).checksum shouldBe other.checksum
+  }
+
   test("User changes advance an asset's Date Updated while internal bookkeeping leaves it intact") {
 
     /**
@@ -178,16 +200,16 @@ import altitude.core.util.Query
      * Assertions:
      *
      * The completion of an import stamps the asset, so every asset a search finds has a last update. A rename, a change of its
-     * metadata, a move to a folder, a sort out of Triage, a recycle, a restore and a render of its Edit stamp it too. The app's
-     * own bookkeeping does not: joining or leaving a Sequence, rewriting the importer record when the importer's account changes,
-     * and passing the asset to another owner.
+     * metadata, a move to a folder, a sort out of Triage, a recycle and a restore stamp it too. The app's own bookkeeping does
+     * not: joining or leaving a Sequence, rewriting the importer record when the importer's account changes, and passing the
+     * asset to another owner.
      *
      * Edge cases:
      *
      * An album and a Location hold their assets in tables of their own, so adding the asset to either does not stamp it.
      */
     val past = OffsetDateTime.parse("2020-01-01T00:00:00Z")
-    val unfinished = testApp.service.asset.add(testContext.makeAsset()).persistedId
+    val unfinished = testApp.service.intake.persistAndIndex(testContext.makeAsset()).persistedId
     val asset = testContext.persistAsset(isTriaged = true)
     val id = asset.persistedId
 
@@ -232,8 +254,7 @@ import altitude.core.util.Query
       "a move" -> (() => testApp.service.library.moveAssetsToFolder(Set(id), folder.persistedId)),
       "a sort out of Triage" -> (() => testApp.service.triage.sortAssets(Set(id))),
       "a recycle" -> (() => testApp.service.library.recycleAssets(Set(id))),
-      "a restore" -> (() => testApp.service.library.restoreRecycledAssets(Set(id))),
-      "a rendered Edit" -> (() => testApp.service.asset.updateById(id, Map(FieldConst.Asset.EDIT_REV -> 1)))
+      "a restore" -> (() => testApp.service.library.restoreRecycledAssets(Set(id)))
     )
     for ((name, write) <- changes) withClue(s"$name: ")(isStampedBy(write()) shouldBe true)
   }

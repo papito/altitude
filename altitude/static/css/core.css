@@ -179,6 +179,7 @@
     --scrim-color: hsl(from var(--shadow-color) h s l / 0.45);
     --popover-background-color: hsl(from var(--theme-neutral-2) h s l / 0.84);
     --popover-backdrop-filter: blur(10px) saturate(200%);
+    --edit-bar-background-color: hsl(from var(--theme-neutral-2) h s l / 0.6);
     --search-panel-background-color: hsl(from var(--theme-neutral-2) h s l / 0.81);
     --search-panel-backdrop-filter: blur(15px) saturate(200%);
     --field-background-color: hsl(from var(--shadow-color) h s l / 0.23);
@@ -954,7 +955,7 @@ footer {
     border: none;
 }
 
-:is(#popoverContent, #modalContent, #loginForm, #startForm) :is(label:where(:not(:has(input))), legend) {
+:is(#popoverContent, #modalContent, .choice-dialog, #loginForm, #startForm) :is(label:where(:not(:has(input))), legend) {
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-semibold);
     text-transform: uppercase;
@@ -971,7 +972,7 @@ footer {
     text-transform: none;
 }
 
-:is(#popoverContent, #modalContent, #loginForm, #startForm) label:where(:not(:has(input))) {
+:is(#popoverContent, #modalContent, .choice-dialog, #loginForm, #startForm) label:where(:not(:has(input))) {
     display: block;
     margin-bottom: var(--space-2);
 }
@@ -1029,7 +1030,7 @@ footer {
     box-shadow: var(--sheen-shadow), var(--lift-shadow);
 }
 
-:is(.action-button, .link-button):disabled {
+:is(.action-button, .link-button):is(:disabled, [aria-disabled="true"]) {
     opacity: 0.5;
     cursor: default;
 }
@@ -2087,7 +2088,7 @@ h1 .scope-pill {
     --action-color: var(--warning-color);
 }
 
-:is(#modalContainer, #popoverDialog):has(:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child.error) {
+:is(#modalContainer, #popoverDialog, .choice-dialog):has(:is(#modalContent > *, #popoverContent > *, .choice-dialog > *) > .actions > .action-button:last-child.error) {
     --action-color: var(--error-color);
 }
 
@@ -2211,7 +2212,7 @@ h1 .scope-pill {
     transition: visibility 0s 1s;
 }
 
-.edit-badge {
+.version-badge {
     margin-left: var(--space-4);
     padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-small);

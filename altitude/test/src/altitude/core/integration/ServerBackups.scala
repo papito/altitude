@@ -123,7 +123,6 @@ trait ServerBackups extends ExternalDirectories {
   private val RESTORED_COLUMNS = Map(
     "backup" -> Set("is_restored", "schedule_kind", "updated_at"),
     "import_watch_folder" -> Set("is_paused", "status_reason", "updated_at"),
-    "asset_edit" -> Set("rendered_version", "updated_at"),
     "system" -> Set("server_id", "updated_at")
   )
 
@@ -148,15 +147,10 @@ trait ServerBackups extends ExternalDirectories {
     }
   }
 
-  /** An imported asset with all that the Library can hold for one ([[workOn]]), whose Edit is rendered */
+  /** An imported asset with all that the Library can hold for one ([[workOn]]) */
   protected def workedOn(): Asset = {
     val asset = imported()
     workOn(asset)
-    eventually {
-      testApp.txManager.asReadOnly {
-        query("SELECT 1 AS n FROM asset_edit WHERE asset_id = ? AND rendered_version = edit_version", asset.persistedId)
-      } should have size 1
-    }
     asset
   }
 
@@ -223,10 +217,15 @@ trait ServerBackups extends ExternalDirectories {
     contentsOf(dir).collect { case (path, (_, Some((_, sha256)))) => path -> sha256 }
 
   /** Makes a Backup that finds every original of `assets`, and answers what it holds of the Libraries' files */
-  protected def backedUp(destination: Path, format: BackupFormat, assets: List[Asset]): Map[String, String] = {
+  protected def backedUp(
+      destination: Path,
+      format: BackupFormat,
+      assets: List[Asset],
+      leavesOutPreviews: Boolean = false): Map[String, String] = {
     val ids = assets.map(_.persistedId).toSet
     val originals = Map(testContext.repository.persistedId -> testApp.service.asset.getOriginals.filter((id, _) => ids(id)))
-    val written = new BackupWriter(testApp, destination).write(BackupWriter.Options(format), originals, (_, _) => ())
+    val written =
+      new BackupWriter(testApp, destination).write(BackupWriter.Options(format, leavesOutPreviews), originals, (_, _) => ())
     (written.missingFiles, written.manifest.lackedOriginals) shouldBe (0, 0)
     contentOf(written.backup)
   }

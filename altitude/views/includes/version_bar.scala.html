@@ -1,0 +1,16 @@
+@(mayMakeLatest: Boolean)
+
+<div id="versionBar" class="stage-bar" role="toolbar" aria-label="Version on show" hidden>
+    <div>
+        <span data-app-version-on-show></span>
+    </div>
+    <div>
+        <button type="button" class="action-button small" data-app-compare-versions aria-pressed="false" title="Compare with the latest version" aria-label="Compare"><i class="fas fa-columns" aria-hidden="true"></i><span>Compare</span></button>
+    </div>
+    @if(mayMakeLatest) {
+    <div>
+        <span role="status" data-app-version-change></span>
+        <button type="button" class="action-button small primary" data-app-make-latest>Make latest</button>
+    </div>
+    }
+</div>

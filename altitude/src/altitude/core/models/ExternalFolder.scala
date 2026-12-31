@@ -148,8 +148,8 @@ enum HoldReason:
 
 case class HoldInDetail(hold: RemovalHold, reasons: List[HoldReason], limit: Int, changedWork: AssetWork)
 
-case class AssetWork(assets: Int, inAlbums: Int, atLocations: Int, edited: Int, people: Int):
-  def isNone: Boolean = inAlbums + atLocations + edited + people == 0
+case class AssetWork(assets: Int, inAlbums: Int, atLocations: Int, people: Int):
+  def isNone: Boolean = inAlbums + atLocations + people == 0
 
 case class ExternalFileCounts(byState: Map[ExternalFileState, Int]):
   private def of(states: ExternalFileState*): Int = states.map(byState.getOrElse(_, 0)).sum

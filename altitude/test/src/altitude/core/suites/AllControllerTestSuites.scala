@@ -13,7 +13,6 @@ import altitude.core.controller.CurationActionControllerTests
 import altitude.core.controller.CurationControllerTests
 import altitude.core.controller.CustomFieldControllerTests
 import altitude.core.controller.CustomFieldsControllerTests
-import altitude.core.controller.EditControllerTests
 import altitude.core.controller.ErrorAnswerControllerTests
 import altitude.core.controller.ExportControllerTests
 import altitude.core.controller.ExternalFolderControllerTests
@@ -48,6 +47,7 @@ import altitude.core.controller.StaticControllerTests
 import altitude.core.controller.TriageControllerTests
 import altitude.core.controller.UndoControllerTests
 import altitude.core.controller.UsersControllerTests
+import altitude.core.controller.VersionControllerTests
 import altitude.core.controller.WatchFolderControllerTests
 
 abstract class AllControllerTestSuites
@@ -62,7 +62,6 @@ abstract class AllControllerTestSuites
     new LibraryHistoryControllerTests(),
     new StackControllerTests(),
     new UndoControllerTests(),
-    new EditControllerTests(),
     new LoginControllerTests(),
     new LogContextControllerTests(),
     new ImportControllerTests(),
@@ -93,6 +92,7 @@ abstract class AllControllerTestSuites
     new ExportControllerTests(),
     new PermissionControllerTests(),
     new UsersControllerTests(),
+    new VersionControllerTests(),
     new CustomFieldsControllerTests(),
     new WatchFolderControllerTests(),
     new ExternalFolderControllerTests(),

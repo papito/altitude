@@ -17,7 +17,7 @@ import altitude.core.models.EditRecipe
       "version": 1,
       "rotate": 0, "flipH": false, "flipV": false,
       "straighten": 0,
-      "crop": null, "aspect": "original", "portrait": null, "keepInside": true, "cropFitted": true,
+      "crop": null, "keepInside": true, "cropFitted": true,
       "exposure": 0, "contrast": 0, "highlights": 0, "shadows": 0, "whites": 0, "blacks": 0, "gamma": 0,
       "curve": [[0, 0], [1, 1]],
       "temperature": 0, "tint": 0, "vibrance": 0, "saturation": 0,
@@ -67,7 +67,6 @@ import altitude.core.models.EditRecipe
     offStep.curve shouldBe List((0.0, 0.0), (0.5, 0.6), (1.0, 1.0))
     offStep.toJson("exposure").num shouldBe 0.4
     EditRecipe.parse(offStep.toJson) shouldBe offStep
-    EditRecipe.parse(ujson.write(offStep.toJson)) shouldBe offStep
   }
 
   test("Edit parsing rejects missing or unknown keys, unsupported versions, and wrong value types") {
@@ -84,7 +83,7 @@ import altitude.core.models.EditRecipe
      *
      * Edge cases:
      *
-     * A JSON value that is not an object, and text that is not JSON, are refused too.
+     * A JSON value that is not an object is refused too.
      */
     val missing = identityJson
     missing.value.remove("exposure")
@@ -96,8 +95,6 @@ import altitude.core.models.EditRecipe
     refused(jsonWith("version" -> 2)).message should include("version")
     refused(jsonWith("exposure" -> "0.5")).message should include("exposure")
     refused(jsonWith("flipH" -> 1)).message should include("flipH")
-    refused(jsonWith("aspect" -> "4:3")).message should include("aspect")
-    refused(jsonWith("portrait" -> "yes")).message should include("portrait")
     refused(jsonWith("crop" -> ujson.Arr(0, 0, 1, 1))).message should include("crop")
     refused(jsonWith("curve" -> "linear")).message should include("curve")
     refused(jsonWith("rotate" -> 45)).message should include("rotate")
@@ -105,7 +102,6 @@ import altitude.core.models.EditRecipe
     refused(jsonWith("crop" -> ujson.Obj("x" -> 0, "y" -> 0, "w" -> 1, "h" -> 1, "angle" -> 0))).message should include("crop")
 
     refused(ujson.Arr(1, 2))
-    intercept[ValidationException](EditRecipe.parse("{not json"))
   }
 
   test("Edit parsing rejects out-of-range values, crops outside the frame, and invalid curves") {
@@ -154,8 +150,8 @@ import altitude.core.models.EditRecipe
     /**
      * Setup:
      *
-     * The default Edit; the default with only the Crop tool's settings changed (aspect, orientation, keep inside, fitted); and
-     * the default with one pixel-moving change each.
+     * The default Edit; the default with only the Crop tool's settings changed (keep inside, fitted); and the default with one
+     * pixel-moving change each.
      *
      * Assertions:
      *
@@ -164,7 +160,7 @@ import altitude.core.models.EditRecipe
      */
     EditRecipe.Identity.isIdentity shouldBe true
     EditRecipe.Identity
-      .copy(aspect = "3:2", portrait = Some(true), keepInside = false, cropFitted = false)
+      .copy(keepInside = false, cropFitted = false)
       .isIdentity shouldBe true
 
     List(

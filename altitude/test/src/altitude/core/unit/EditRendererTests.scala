@@ -7,10 +7,7 @@ import org.bytedeco.opencv.opencv_java
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
-import org.opencv.core.Point
 import org.opencv.core.Scalar
-import org.opencv.imgcodecs.Imgcodecs
-import org.opencv.imgproc.Imgproc
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
@@ -45,8 +42,7 @@ import altitude.core.util.ImageUtil
   /** A distinct color per pixel of a small image, so where a pixel lands tells which it was */
   private def distinct(x: Int, y: Int): (Int, Int, Int) = (10 + x * 20, 10 + y * 20, 200 - x * 10 - y * 10)
 
-  private def rendered(source: Mat, recipe: EditRecipe, longEdge: Option[Int] = None): Mat =
-    EditRenderer.render(source, recipe, longEdge)
+  private def rendered(source: Mat, recipe: EditRecipe): Mat = EditRenderer.render(ImageUtil.encodePng(source), recipe)
 
   private def near(expected: Double, tolerance: Double = 1e-4) = (be >= (expected - tolerance)).and(be <= (expected + tolerance))
 
@@ -307,12 +303,6 @@ import altitude.core.util.ImageUtil
           EditRenderer.vignetteWeight(v("x").num.toInt, v("y").num.toInt, v("width").num.toInt, v("height").num.toInt),
           v("weight"))
     }
-    effects("outputSizes").arr.foreach {
-      v =>
-        val Seq(ew, eh) = v("edited").arr.map(_.num.toInt).toSeq: @unchecked
-        val (ow, oh) = EditRenderer.outputSize(ew, eh, v("longEdge").numOpt.map(_.toInt))
-        Seq(ow, oh) shouldBe v("output").arr.map(_.num.toInt).toSeq
-    }
   }
 
   test("An identity Edit returns the original image at its original size") {
@@ -335,7 +325,7 @@ import altitude.core.util.ImageUtil
       pixel(output, x, y).zip(Seq(b, g, r, 255)).foreach((got, want) => Math.abs(got - want) should be <= 1)
     }
 
-    val cropped = identity.copy(crop = Some(EditCrop(0.1, 0.2, 0.55, 0.61)), aspect = "free", cropFitted = false)
+    val cropped = identity.copy(crop = Some(EditCrop(0.1, 0.2, 0.55, 0.61)), cropFitted = false)
     val croppedOutput = rendered(source, cropped)
     (croppedOutput.width, croppedOutput.height) shouldBe cropped.editedSize(7, 5)
     List(source, output, croppedOutput).foreach(_.release())
@@ -346,8 +336,7 @@ import altitude.core.util.ImageUtil
     /**
      * Setup:
      *
-     * A 29 × 19 image of smooth gradients, with Straighten 17.3 and a crop, rendered at a long edge of 18 (a scale above a half,
-     * so nothing is shrunk before the warp).
+     * A 29 × 19 image of smooth gradients, with Straighten 17.3 and a crop.
      *
      * Assertions:
      *
@@ -359,9 +348,10 @@ import altitude.core.util.ImageUtil
     val source = image(width, height)(color)
     val crop = EditCrop(0.05, 0.1, 0.8, 0.85)
     val recipe =
-      identity.copy(straighten = 17.3, crop = Some(crop), aspect = "free", cropFitted = false)
-    val output = rendered(source, recipe, Some(18))
-    (output.width, output.height) shouldBe (18, 13)
+      identity.copy(straighten = 17.3, crop = Some(crop), cropFitted = false)
+    val output = rendered(source, recipe)
+    val (outputWidth, outputHeight) = (23, 16)
+    (output.width, output.height) shouldBe (outputWidth, outputHeight)
 
     def sample(px: Double, py: Double): Seq[Double] =
       val (x, y) = (px - 0.5, py - 0.5)
@@ -376,9 +366,9 @@ import altitude.core.util.ImageUtil
           at(x0, y0 + 1).zip(at(x0 + 1, y0 + 1)).map((a, b) => a * (1 - fx) + b * fx))
       top.zip(bottom).map((a, b) => a * (1 - fy) + b * fy)
 
-    val (scaleX, scaleY) = (18 / (crop.w * width), 13 / (crop.h * height))
+    val (scaleX, scaleY) = (outputWidth / (crop.w * width), outputHeight / (crop.h * height))
     var (inside, outside) = (0, 0)
-    for (j <- 0 until 13; i <- 0 until 18) withClue(s"[$i, $j]: ") {
+    for (j <- 0 until outputHeight; i <- 0 until outputWidth) withClue(s"[$i, $j]: ") {
       val (fx, fy) = (crop.x * width + (i + 0.5) / scaleX, crop.y * height + (j + 0.5) / scaleY)
       val got = pixel(output, i, j)
       val (px, py) = EditRenderer.unwarp(fx, fy, width, height, recipe)
@@ -425,30 +415,28 @@ import altitude.core.util.ImageUtil
     Core.flip(turned, turnedMirrored, 1)
     same(rendered(source, identity.copy(rotate = 90, flipH = true)), turnedMirrored)
 
-    val quarter = rendered(source, identity.copy(crop = Some(EditCrop(0.5, 0, 0.5, 0.5)), aspect = "free", cropFitted = false))
+    val quarter = rendered(source, identity.copy(crop = Some(EditCrop(0.5, 0, 0.5, 0.5)), cropFitted = false))
     same(quarter, source.submat(0, 2, 3, 6))
   }
 
-  test("File rendering combines EXIF orientation with the Edit and can decode a JPEG at a smaller size") {
+  test("A photo is turned by its EXIF orientation before the Edit is applied") {
 
     /**
      * Setup:
      *
      * The EXIF orientation 6 fixture, rendered from its file and from its upright decoded image, with no turn, a quarter turn and
-     * a horizontal flip, and three quarters and a vertical flip. A 2400 × 1600 JPEG of smooth gradients, rendered at a long edge
-     * of 300 from its file (decoded at an eighth) and from its decoded image.
+     * a horizontal flip, and three quarters and a vertical flip.
      *
      * Assertions:
      *
-     * The oriented file renders as its upright image, within 1/255 per pixel. The JPEG's two renders are of one size and differ
-     * by under 2/255 on average.
+     * The oriented file renders as its upright image, within 1/255 per pixel.
      */
     val oriented = java.nio.file.Path.of(getClass.getResource("/import/images/exif/orientation-6.jpg").toURI)
     val stored = ImageUtil.decodeUnchanged(Files.readAllBytes(oriented))
     val upright = ImageUtil.orient(stored, 6)
     for (recipe <- List(identity, identity.copy(rotate = 90, flipH = true), identity.copy(rotate = 270, flipV = true)))
       withClue(s"[${recipe.rotate} ${recipe.flipH} ${recipe.flipV}]: ") {
-        val fromFile = EditRenderer.render(Files.readAllBytes(oriented), recipe, None)
+        val fromFile = EditRenderer.render(Files.readAllBytes(oriented), recipe)
         val fromImage = rendered(upright, recipe)
         (fromFile.width, fromFile.height) shouldBe (fromImage.width, fromImage.height)
         val difference = new Mat()
@@ -456,23 +444,6 @@ import altitude.core.util.ImageUtil
         Core.minMaxLoc(difference.reshape(1)).maxVal should be <= 1.0
         List(fromFile, fromImage, difference).foreach(_.release())
       }
-
-    val large = image(2400, 1600)((x, y) => (20 + x / 12, 30 + y / 10, 60 + (x + y) / 30))
-    val file = Files.createTempFile("large", ".jpg")
-    try {
-      Imgcodecs.imwrite(file.toString, large) shouldBe true
-      ImageUtil.jpegSize(Files.readAllBytes(file)) shouldBe Some((2400, 1600))
-      ImageUtil.jpegSize(Files.readAllBytes(oriented)).map(_.swap) shouldBe Some((upright.width, upright.height))
-      val decoded = Imgcodecs.imread(file.toString)
-      val recipe = identity.copy(exposure = 0.2)
-      val small = EditRenderer.render(Files.readAllBytes(file), recipe, Some(300))
-      val reference = rendered(decoded, recipe, Some(300))
-      (small.width, small.height) shouldBe (300, 200)
-      (reference.width, reference.height) shouldBe (300, 200)
-      val difference = new Mat()
-      Core.absdiff(small, reference, difference)
-      Core.mean(difference).`val`.take(3).foreach(_ should be < 2.0)
-    } finally Files.deleteIfExists(file): Unit
   }
 
   test("Straighten at 90° equals a quarter turn") {
@@ -514,37 +485,6 @@ import altitude.core.util.ImageUtil
     }
   }
 
-  test("The renderer caps the output's long edge and downsamples before warping below half scale") {
-
-    /**
-     * Setup:
-     *
-     * A 4000 × 100 gray image with a white column at its center, rendered with an Exposure change at a long edge of 3840 and of
-     * 500.
-     *
-     * Assertions:
-     *
-     * The outputs are 3840 × 96 and 500 × 13, the short side rounded to its share. The white column is still at the center of the
-     * smaller one.
-     *
-     * Edge cases:
-     *
-     * A cap above the edited size leaves the size as it is.
-     */
-    val source = new Mat(100, 4000, CvType.CV_8UC3, new Scalar(60, 60, 60))
-    Imgproc.rectangle(source, new Point(1990, 0), new Point(2009, 99), new Scalar(255, 255, 255), -1)
-    val recipe = identity.copy(exposure = 0.5)
-
-    val display = rendered(source, recipe, Some(3840))
-    (display.width, display.height) shouldBe (3840, 96)
-    val small = rendered(source, recipe, Some(500))
-    (small.width, small.height) shouldBe (500, 13)
-    pixel(small, 250, 6).head should be > 200
-    pixel(small, 100, 6).head should be < 150
-    val whole = rendered(source, recipe, Some(5000))
-    (whole.width, whole.height) shouldBe (4000, 100)
-  }
-
   test("Vignette darkens the corners without affecting the center and grain is repeatable at a given output size") {
 
     /**
@@ -577,45 +517,5 @@ import altitude.core.util.ImageUtil
     val l = pixel(rendered(large, identity), 7, 3).head / 255.0
     val expected = (l + (EditRenderer.hash(7, 3) - 0.5) * 0.22 * (1.75 * 1024 / 3840) * (1 - 0.5 * Math.abs(2 * l - 1))) * 255
     pixel(grained, 7, 3).head.toDouble shouldBe expected +- 1.0
-  }
-
-  test("Auto-level corrects lines at 2.7° and returns no correction when lines disagree") {
-
-    /**
-     * Setup:
-     *
-     * A 1600 × 1200 JPEG of dark lines on white rising 2.7° to the right, plus a mark that is no line; a blank image; and two
-     * busy portrait fixtures with no horizon.
-     *
-     * Assertions:
-     *
-     * The answer for the lines is 2.7 ± 0.2, the clockwise Straighten that levels them.
-     *
-     * Edge cases:
-     *
-     * The blank image and the portraits, with no agreeing level or plumb lines, answer nothing.
-     */
-    val drawing = new Mat(1200, 1600, CvType.CV_8UC3, new Scalar(255, 255, 255))
-    val rise = Math.tan(Math.toRadians(2.7))
-    for (i <- 0 until 8) {
-      val y = 200.0 + i * 110
-      Imgproc.line(drawing, new Point(150, y), new Point(1450, y - 1300 * rise), new Scalar(30, 30, 30), 4, Imgproc.LINE_AA)
-    }
-    Imgproc.circle(drawing, new Point(800, 1100), 20, new Scalar(0, 0, 0), 3)
-    val file = Files.createTempFile("lines", ".jpg")
-    val blank = Files.createTempFile("blank", ".jpg")
-    try {
-      Imgcodecs.imwrite(file.toString, drawing) shouldBe true
-      Imgcodecs.imwrite(blank.toString, new Mat(600, 800, CvType.CV_8UC3, new Scalar(255, 255, 255))) shouldBe true
-      EditRenderer.autoStraightenAngle(Files.readAllBytes(file), identity).get should near(2.7, 0.2)
-      EditRenderer.autoStraightenAngle(Files.readAllBytes(blank), identity) shouldBe None
-      for (portrait <- List("people/woman-in-park.jpg", "people/woman-on-grass.jpg")) withClue(portrait) {
-        val path = java.nio.file.Paths.get(getClass.getResource(s"/import/$portrait").toURI)
-        EditRenderer.autoStraightenAngle(Files.readAllBytes(path), identity) shouldBe None
-      }
-    } finally {
-      Files.deleteIfExists(file)
-      Files.deleteIfExists(blank): Unit
-    }
   }
 }

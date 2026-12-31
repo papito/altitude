@@ -39,9 +39,9 @@ as much (Settings → Resources, or `.wslconfig`).
 An import works on several files at once: half the cores at most, and fewer where the memory is short. On a small
 machine, set `ALTITUDE_IMPORT_PARALLELISM_MAX=2`.
 
-With `ALTITUDE_IMPORT_ENABLED=false`, Altitude starts at about 300 MB instead of 1.4 GB. Editing and exporting takes it
-to about 800 MB, and a search by description to about 1 GB. There is no Import page, and Watch folders and External
-folders are not scanned. No scan removes anything, and what changed in the folders is found once Import is on again.
+With `ALTITUDE_IMPORT_ENABLED=false`, Altitude starts at about 300 MB instead of 1.4 GB. A search by description takes
+it to about 1 GB. There is no Import page, and Watch folders and External folders are not scanned. No scan removes
+anything, and what changed in the folders is found once Import is on again.
 
 ## Your data, and what to back up
 
@@ -58,7 +58,7 @@ Altitude [backs up](#back-up) the database and the files while it runs.
 - Copy the bucket too, to another provider or a disk of yours. Make the Backup first and copy the bucket after it:
   files that the database does not know do no harm, while photos whose files are missing cannot be shown.
 - **Back up the directories of [External folders](#external-folders) on their own.** A Backup has their photos with
-  small Previews and no originals. Photos imported anew from the directory have no albums, names, Locations or edits.
+  small Previews and no originals. Photos imported anew from the directory have no albums, names or Locations.
 - A copy of an External folder's directory that is older than the Library lacks files, which then look deleted.
   Restore it to a new path and enter that path under **Edit…** in the folder's dialog: after a change of the path,
   Altitude asks before it removes anything.
@@ -229,7 +229,7 @@ docker compose run --rm --entrypoint cat altitude /data/server-restore-left-out.
 ```
 
 If you still have one of those photos, copy the unchanged file to the path that the list gives, **before you start
-Altitude**. The photo then keeps its albums, people and edits:
+Altitude**. The photo then keeps its albums and people:
 
 ```sh
 docker compose run --rm -v /home/me/photos:/photos --entrypoint cp altitude /photos/IMG_0001.jpg /data/<path in the list>
@@ -478,10 +478,10 @@ under `altitude:`:
 
 | What happens | What Altitude does |
 |---|---|
-| A file is deleted, or moved out of the directory | Its photo leaves the Library once two scans at least 90 seconds apart, with no stop, pause or outage between them, have missed the file. If the file comes back within the Recovery window, so does the photo, edits and albums included |
+| A file is deleted, or moved out of the directory | Its photo leaves the Library once two scans at least 90 seconds apart, with no stop, pause or outage between them, have missed the file. If the file comes back within the Recovery window, so does the photo, albums included |
 | 50 files or more are gone, or more than half | Nothing until an Admin decides: the folder is "on hold" |
 | The drive is away, or the directory is empty or cannot be read | Nothing, however long it lasts |
-| A file is moved, renamed or changed within the directory | The photo stays, with its albums and edits |
+| A file is moved, renamed or changed within the directory | The photo stays, with its albums |
 | You delete the External folder | Its photos leave the Library at once, and the files stay. Within the Recovery window an Admin can restore it, with its photos |
 
 - Photos that left unasked within the last 24 hours count towards the 50, which is the Setting **External folder
@@ -495,7 +495,7 @@ under `altitude:`:
   photos that left it, with **Purge now**.
 - To restore a deleted External folder, choose **External folder history** in the **⋯** menu of the top folder, as an
   Admin, then **Restore** on the entry of its deletion. Restore is refused while another External folder overlaps its
-  path, or another folder has its name. Adding the directory again instead makes new photos, without albums or edits.
+  path, or another folder has its name. Adding the directory again instead makes new photos, without albums.
 - After **Purge now**, a deleted External folder can no longer be restored.
 - The history keeps each entry for **External folder history (days)**: 90 by default, never shorter than the window,
   and 0 keeps it forever.

@@ -122,6 +122,11 @@ class FaceRecognitionService(val app: Altitude):
     withImages(asset.persistedId, detected)(recognize(asset, _))
     logger.trace(s"Face rec DONE: $asset")
 
+  def withDetected[A](dataAsset: AssetWithData)(store: Option[List[Face]] => A): A =
+    dataAsset.detectedFaces match
+      case Some(detected) => withImages(dataAsset.asset.persistedId, detected)(faces => store(Some(faces)))
+      case None => store(None)
+
   def withImages[A](assetId: String, detected: DetectedFaces)(store: List[Face] => A): A =
     val faces = detected.faces.map(_._1)
     app.service.fileStore.addFaces(detected.faces)

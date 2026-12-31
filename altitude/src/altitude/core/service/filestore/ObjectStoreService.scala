@@ -60,8 +60,8 @@ import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
 import altitude.core.RequestContext
 import altitude.core.StorageException
-import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
+import altitude.core.models.OriginalFile
 import altitude.core.util.DaemonThreads
 
 object ObjectStoreService:
@@ -191,8 +191,8 @@ class ObjectStoreService(
           .build())
       .build()
 
-  override def openOriginal(asset: Asset): OpenOriginal =
-    val name = originalOf(asset)
+  override def openOriginal(original: OriginalFile): OpenOriginal =
+    val name = nameOf(original)
     val length =
       try sizeOf(name)
       catch
@@ -206,7 +206,7 @@ class ObjectStoreService(
     val answer = call("open", name)(_.headObject(_.bucket(store.bucket).key(name): Unit))
     Option(answer.contentLength).fold(throw unfit(s"$described does not say how large $name is"))(_.longValue)
 
-  override def isOriginal(asset: Asset, file: Path): Boolean = false
+  override def isOriginal(original: OriginalFile, file: Path): Boolean = false
 
   override def namesOf(assetId: String, kind: String): List[String] =
     val prefix = nameOf(kind, assetId)
@@ -410,7 +410,6 @@ class ObjectStoreService(
         false
       catch
         case failure: ObjectStoreException if failure.reason == Reason.OtherServer =>
-          app.service.assetEdit.renderAllAgain(libraryId)
           mark(markerOf(libraryId), libraryId)
           true
     }

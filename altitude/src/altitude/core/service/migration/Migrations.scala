@@ -14,7 +14,8 @@ object Migrations:
     MigrationVersion(4, List(ScriptStep("one-location-per-asset", StepMessage("Allow one Location for each asset")))),
     MigrationVersion(5, List(ScriptStep("turn-on-place-search", StepMessage("Turn on place-name search")))),
     MigrationVersion(6, List(ScriptStep("add-deleted-libraries", StepMessage("Prepare the database for deleting Libraries")))),
-    MigrationVersion(7, List(ScriptStep("add-library-history", StepMessage("Prepare the database for the Library history"))))
+    MigrationVersion(7, List(ScriptStep("add-library-history", StepMessage("Prepare the database for the Library history")))),
+    MigrationVersion(8, List(ScriptStep("add-asset-versions", StepMessage("Prepare the database for asset versions"))))
   )
 
   val SNAPSHOT: StepMessage = StepMessage("Save a copy of the database")

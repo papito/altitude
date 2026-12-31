@@ -2,17 +2,14 @@ import { channelPaths, NO_PATHS, percentLabel } from "../../common/histogram.js"
 import { Const } from "../../constants.js"
 import {
     addCurvePoint,
-    aspectLabel,
     isOffCurveBox,
     isRemovableCurvePoint,
     moveCurvePoint,
     removeCurvePoint,
     withCurve,
 } from "../../edit/adjust.js"
-import { connectEditPanelView } from "../../edit/edit-panel.js"
-import { editedSize, frameSize, isPortrait } from "../../edit/geometry.js"
+import { connectEditView } from "../../edit/edit-panel.js"
 import {
-    ASPECTS,
     defaults,
     formatSlider,
     isIdentityCurve,
@@ -26,14 +23,6 @@ let shownTab = SECTIONS[0].id
 
 const CURVE_HIT_RADIUS = 12
 const CURVE_POINT_RADIUS = 4.5
-
-const STATUS_TEXT = {
-    idle: "",
-    saving: "Saving…",
-    saved: "Saved · the original is untouched",
-    failed: "Could not save",
-    conflict: "Another save came first. Showing the latest Edit.",
-}
 
 const RANGE_KEYS = [
     "ArrowLeft",
@@ -64,16 +53,12 @@ export function editPanel() {
         ready: false,
         refusal: "",
         recipe: defaults(),
-        upright: null,
         status: "idle",
-        canUndo: false,
-        canRedo: false,
-        held: false,
-        cropToolOpen: false,
-        levelOn: false,
-        splitOn: false,
+        version: null,
+        locked: false,
+        heldCount: 0,
+        tool: null,
         clippingBlink: false,
-        autoBusy: false,
         histogram: NO_PATHS,
         crushedLabel: "",
         blownLabel: "",
@@ -82,10 +67,9 @@ export function editPanel() {
         curveFocused: false,
         tab: shownTab,
         sections: SECTIONS.map(({ id, label }) => ({ id, label })),
-        aspects: ASPECTS,
 
         init() {
-            panel = connectEditPanelView(this)
+            panel = connectEditView(this)
             this.$nextTick(() => {
                 const canvas = this.$refs.curve
                 // `x-show` shows a tab a frame after the effects run, so they
@@ -120,26 +104,24 @@ export function editPanel() {
                 "ready",
                 "refusal",
                 "status",
-                "canUndo",
-                "canRedo",
-                "held",
-                "cropToolOpen",
-                "levelOn",
-                "splitOn",
+                "version",
+                "locked",
+                "heldCount",
+                "tool",
                 "clippingBlink",
-                "autoBusy",
             ]) {
                 if (this[key] !== snapshot[key]) {
                     this[key] = snapshot[key]
                 }
             }
+            if (snapshot.locked) {
+                slideDrag = null
+                curveDrag = null
+            }
             // An equal but new object would make Alpine rewrite the number
             // field being typed in
             if (snapshot.recipe && !same(this.recipe, snapshot.recipe)) {
                 this.recipe = snapshot.recipe
-            }
-            if (!same(this.upright, snapshot.upright)) {
-                this.upright = snapshot.upright
             }
             if (snapshot.histogram !== lastHistogram) {
                 lastHistogram = snapshot.histogram
@@ -189,26 +171,8 @@ export function editPanel() {
             return sectionChanged(this.recipe, id)
         },
 
-        anyChanged() {
-            return this.sections.some((section) =>
-                this.sectionChanged(section.id),
-            )
-        },
-
-        edited() {
-            return this.anyChanged()
-        },
-
         resetSection(id) {
             panel?.change("resetSection", id)
-        },
-
-        resetAll() {
-            panel?.change("resetAll")
-        },
-
-        revert() {
-            panel?.revert()
         },
 
         slidersOf(keys) {
@@ -242,6 +206,7 @@ export function editPanel() {
 
         slide(key, event) {
             if (!panel?.recipe()) {
+                event.target.value = this.sliderValue(key)
                 return
             }
             if (slideDrag?.key !== key) {
@@ -298,80 +263,29 @@ export function editPanel() {
             }
         },
 
-        autoStraighten() {
-            panel?.autoStraighten()
-        },
-
-        isAspect(aspect) {
-            return this.recipe.aspect === aspect
-        },
-
-        aspectLabelOf(aspect) {
-            if (!this.upright) {
-                return aspectLabel(aspect, false)
-            }
-            const { width, height } = frameSize(
-                this.upright.width,
-                this.upright.height,
-                this.recipe,
-            )
-            return aspectLabel(aspect, isPortrait(this.recipe, width, height))
-        },
-
-        setAspect(aspect) {
-            panel?.change("aspect", aspect)
-        },
-
-        swapOrientation() {
-            panel?.change("swap")
-        },
-
-        rotate(direction) {
-            panel?.change("rotate", direction)
-        },
-
-        flip(axis) {
-            panel?.change("flip", axis)
+        turn(kind, way) {
+            panel?.turn(kind, way)
         },
 
         setKeepInside(on) {
             panel?.change("keepInside", on)
         },
 
-        cropSizeText() {
-            if (!this.upright) {
-                return ""
-            }
-            const { width, height } = editedSize(
-                this.upright.width,
-                this.upright.height,
-                this.recipe,
-            )
-            return `${width} × ${height} px`
-        },
-
-        toggleCropTool() {
-            panel?.toggleCropTool()
-        },
-
-        toggleLevel() {
-            panel?.toggleLevel()
-        },
-
-        undo() {
-            panel?.undo()
-        },
-
-        redo() {
-            panel?.redo()
-        },
-
-        toggleSplit() {
-            panel?.toggleSplit()
+        toggleTool(name) {
+            panel?.toggleTool(name)
         },
 
         statusText() {
-            return STATUS_TEXT[this.status] ?? ""
+            if (this.heldCount) {
+                return ""
+            }
+            return (
+                {
+                    saved: `Saved as version ${this.version}`,
+                    conflict:
+                        "The photo has a newer version, which is on show now.",
+                }[this.status] ?? ""
+            )
         },
 
         toggleClippingBlink() {

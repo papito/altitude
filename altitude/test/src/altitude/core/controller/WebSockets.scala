@@ -23,6 +23,10 @@ trait WebSockets {
       Option(messages.poll(60, TimeUnit.SECONDS)).getOrElse(throw new AssertionError("The socket was sent no message"))
   }
 
+  /** The value of the `Cookie` header that sends the cookies */
+  def cookieHeader(cookies: Map[String, HttpCookie]): String =
+    cookies.values.map(cookie => s"${cookie.getName}=${cookie.getValue}").mkString("; ")
+
   /** Opens the WebSocket at `path` with `cookies` and an optional Origin: the open socket, or the response refusing it */
   def openSocket(
       host: String,
@@ -52,7 +56,7 @@ trait WebSockets {
       }
     }
     val builder = HttpClient.newHttpClient().newWebSocketBuilder()
-    if (cookies.nonEmpty) builder.header("Cookie", cookies.values.map(c => s"${c.getName}=${c.getValue}").mkString("; "))
+    if (cookies.nonEmpty) builder.header("Cookie", cookieHeader(cookies))
     origin.foreach(builder.header("Origin", _))
 
     try {

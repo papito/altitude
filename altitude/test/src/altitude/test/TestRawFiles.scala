@@ -1,6 +1,10 @@
 package altitude.test
 
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_DATETIME_ORIGINAL
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_EXPOSURE_TIME
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_FNUMBER
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_FOCAL_LENGTH
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_ISO_EQUIVALENT
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MODEL
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_ORIENTATION
@@ -23,6 +27,7 @@ import java.nio.file.Path
 import java.util.HexFormat
 import javax.imageio.ImageIO
 
+import altitude.core.models.PublicMetadata
 import altitude.core.models.RawFormat
 
 /**
@@ -52,13 +57,20 @@ object TestRawFiles {
   private val RGB = Directory(TAG_PHOTOMETRIC_INTERPRETATION -> 2)
   private val SENSOR = Directory(TAG_PHOTOMETRIC_INTERPRETATION -> COLOR_FILTER_ARRAY)
 
-  /** The metadata of a photo: a camera, a quarter turn, a capture date and a position in the southwest */
+  /** The metadata of a photo: a camera with its exposure, a quarter turn, a capture date and a position in the southwest */
   val DETAILS: Directory = Directory(
     TAG_MAKE -> "NIKON CORPORATION",
     TAG_MODEL -> "NIKON Df",
     TAG_ORIENTATION -> 6,
     TAG_EXIF_SUB_IFD_OFFSET -> List(
-      Directory(TAG_DATETIME_ORIGINAL -> "2017:05:07 14:31:00", TAG_SUBSECOND_TIME_ORIGINAL -> "50")),
+      Directory(
+        TAG_EXPOSURE_TIME -> Rationals((1, 250)),
+        TAG_FNUMBER -> Rationals((28, 10)),
+        TAG_ISO_EQUIVALENT -> 400,
+        TAG_DATETIME_ORIGINAL -> "2017:05:07 14:31:00",
+        TAG_FOCAL_LENGTH -> Rationals((850, 10)),
+        TAG_SUBSECOND_TIME_ORIGINAL -> "50"
+      )),
     TAG_GPS_INFO_OFFSET -> List(
       Directory(
         TAG_LATITUDE_REF -> "S",
@@ -66,6 +78,16 @@ object TestRawFiles {
         TAG_LONGITUDE_REF -> "W",
         TAG_LONGITUDE -> Rationals((58, 1), (30, 1), (0, 1))
       ))
+  )
+
+  /** The details that the app shows of a photo with this metadata */
+  val SHOWN_DETAILS: PublicMetadata = PublicMetadata(
+    deviceModel = Some("NIKON Df"),
+    fNumber = Some("f/2.8"),
+    focalLength = Some("85 mm"),
+    iso = Some("400"),
+    exposureTime = Some("1/250 sec"),
+    dateTimeOriginal = Some("2017:05:07 14:31:00")
   )
 
   /** Runs `read` on a temporary file with this content */
@@ -102,6 +124,9 @@ object TestRawFiles {
         header = "MM\u0000*\u0000\u0000\u0000\b"
       )
   }
+
+  /** An NEF with a black Camera picture, 900 pixels high */
+  def nef(width: Int): Array[Byte] = raw(RawFormat.Nef, jpeg(width, 900))
 
   /** An RW2 shot in portrait: its own tag says so, while the JPEGs inside carry no orientation */
   def portrait(jpegs: Array[Byte]*): Array[Byte] = tiff(Directory(TAG_ORIENTATION -> 6), jpegs, RW2_HEADER)

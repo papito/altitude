@@ -70,11 +70,11 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
     val recycled = "is_recycled = TRUE"
     val countsSql = s"""
       SELECT COALESCE(SUM(CASE WHEN $sorted THEN 1 ELSE 0 END), 0) AS ${Stats.SORTED_ASSETS},
-             COALESCE(SUM(CASE WHEN $sorted THEN size_bytes ELSE 0 END), 0) AS ${Stats.SORTED_BYTES},
+             COALESCE(SUM(CASE WHEN $sorted THEN stored_bytes ELSE 0 END), 0) AS ${Stats.SORTED_BYTES},
              COALESCE(SUM(CASE WHEN $triage THEN 1 ELSE 0 END), 0) AS ${Stats.TRIAGE_ASSETS},
-             COALESCE(SUM(CASE WHEN $triage THEN size_bytes ELSE 0 END), 0) AS ${Stats.TRIAGE_BYTES},
+             COALESCE(SUM(CASE WHEN $triage THEN stored_bytes ELSE 0 END), 0) AS ${Stats.TRIAGE_BYTES},
              COALESCE(SUM(CASE WHEN $recycled THEN 1 ELSE 0 END), 0) AS ${Stats.RECYCLED_ASSETS},
-             COALESCE(SUM(CASE WHEN $recycled THEN size_bytes ELSE 0 END), 0) AS ${Stats.RECYCLED_BYTES}
+             COALESCE(SUM(CASE WHEN $recycled THEN stored_bytes ELSE 0 END), 0) AS ${Stats.RECYCLED_BYTES}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND is_pipeline_processed = TRUE
@@ -90,7 +90,7 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
     val sql = s"""
       SELECT media_type, mime_type, external_folder_id IS NOT NULL AS is_external,
              CAST(SUBSTR(CAST(original_created_at AS TEXT), 1, 4) AS INTEGER) AS year_taken,
-             COUNT(*) AS assets, SUM(size_bytes) AS bytes
+             COUNT(*) AS assets, SUM(stored_bytes) AS bytes
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND is_pipeline_processed = TRUE

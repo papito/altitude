@@ -23,8 +23,8 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.dao.jdbc.BaseDao.UniqueIndex
 import altitude.core.dao.postgres.PostgresOverrides
 import altitude.core.dao.sqlite.SqliteOverrides
-import altitude.core.models.EditRecipe
 import altitude.core.models.Folder
+import altitude.core.models.SeenVersion
 import altitude.core.util.Query
 import altitude.core.util.Util
 
@@ -329,8 +329,7 @@ import altitude.core.util.Util
      * driver's own, its cause. It is not a violation of another index, nor of `asset_01` with its columns in another order or
      * with only one of them.
      */
-    val first = testContext.makeAsset()
-    testApp.txManager.withTransaction(testApp.DAO.asset.add(first))
+    val first = testContext.insertAsset()
     val failed = intercept[SQLException] {
       testApp.txManager.withTransaction(testApp.DAO.asset.add(testContext.makeAsset().copy(checksum = first.checksum)))
     }
@@ -489,13 +488,12 @@ import altitude.core.util.Util
     }
   }
 
-  test("Account updates and Edit saves store timestamps to microsecond precision") {
+  test("Updates of an account and of a comment store timestamps to microsecond precision") {
 
     /**
      * Setup:
      *
-     * The context account, whose login is recorded and which is set active, and an asset whose Edit is saved twice: inserted,
-     * then updated.
+     * The context account, whose login is recorded and which is set active, and an asset whose version 1 gets a comment.
      *
      * Assertions:
      *
@@ -507,13 +505,12 @@ import altitude.core.util.Util
       testApp.DAO.user.recordLogin(account.persistedId)
       testApp.DAO.user.setActive(account.persistedId, active = true)
     }
-    testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
-    testApp.service.assetEdit.save(asset.persistedId, 1, EditRecipe.Identity.copy(exposure = 2), testContext.user)
+    testApp.service.version.setComment(asset.persistedId, SeenVersion.of(asset), Some("Before the retouch"))
 
     val stamps = testApp.txManager
       .asReadOnly {
         query("SELECT last_login_at, updated_at FROM account WHERE id = ?", account.persistedId) ++
-          query("SELECT created_at, updated_at FROM asset_edit WHERE asset_id = ?", asset.persistedId)
+          query("SELECT created_at, updated_at FROM asset_version WHERE asset_id = ?", asset.persistedId)
       }
       .flatMap(_.values)
 

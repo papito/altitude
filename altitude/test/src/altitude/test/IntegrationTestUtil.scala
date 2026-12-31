@@ -156,4 +156,17 @@ object IntegrationTestUtil {
     data.write(bytes, bytes.length - 12, 12)
     output.toByteArray
   }
+
+  /** The WebP, a lossy one without alpha, in the extended format with this EXIF chunk after the image */
+  def webpWithExif(webp: Array[Byte], width: Int, height: Int, exif: Array[Byte]): Array[Byte] = {
+    def littleEndian(number: Int, bytes: Int) = Array.tabulate(bytes)(index => (number >> 8 * index).toByte)
+    def chunk(kind: String, content: Array[Byte]) =
+      kind.getBytes(StandardCharsets.US_ASCII) ++ littleEndian(content.length, bytes = 4) ++ content.padTo(
+        content.length + content.length % 2,
+        0.toByte)
+
+    val hasExif = 8
+    val header = littleEndian(hasExif, bytes = 4) ++ littleEndian(width - 1, bytes = 3) ++ littleEndian(height - 1, bytes = 3)
+    chunk("RIFF", "WEBP".getBytes(StandardCharsets.US_ASCII) ++ chunk("VP8X", header) ++ webp.drop(12) ++ chunk("EXIF", exif))
+  }
 }

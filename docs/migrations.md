@@ -46,5 +46,5 @@ adds.
 - `SystemMetadataDao`: `getById`, `setUpgradingTo`, `updateVersion`.
 - `MigrationStepDao`: every statement.
 - `MigrationService`: `adminOf`, `assetCount`.
-- `ServerRestore`, whose database no start has migrated yet: `adapt`, `markWithoutPreview`, `COMPLETE_ASSETS`,
-  `NAMES_OF_ORIGINAL`.
+- `ServerRestore`, whose database no start has migrated yet: `adapt`, `markWithoutPreview`, `listLeftOut`. Where no
+  statement works on both schemas, choose it by the Backup's schema version, as `completeVersions` does.

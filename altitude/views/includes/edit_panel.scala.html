@@ -37,19 +37,13 @@
 }
 
 <aside id="editPanel" aria-label="Edit panel" x-data="editPanel">
-    <header class="edit-header">
-        <h2>Edit</h2>
-        <button type="button" class="edit-tool" x-on:click="undo()" x-bind:disabled="!canUndo" aria-label="Undo" title="Undo (@ShortcutHints.text(Shortcuts.Id.UNDO))"><i class="fas fa-undo" aria-hidden="true"></i></button>
-        <button type="button" class="edit-tool" x-on:click="redo()" x-bind:disabled="!canRedo" aria-label="Redo" title="Redo (@ShortcutHints.text(Shortcuts.Id.REDO))"><i class="fas fa-redo" aria-hidden="true"></i></button>
-        <button type="button" class="edit-tool" x-on:click="toggleSplit()" x-bind:aria-pressed="splitOn" x-bind:disabled="!ready || cropToolOpen || levelOn" aria-label="Before/after" title="Before/after"><i class="fas fa-columns" aria-hidden="true"></i></button>
-        <button type="button" class="edit-tool" x-on:click="resetAll()" x-bind:disabled="!ready || !anyChanged()" aria-label="Reset all" title="Reset all"><i class="fas fa-eraser" aria-hidden="true"></i></button>
-    </header>
+    <header class="edit-header"><h2>Edit</h2></header>
 
     <div class="edit-body">
         <p class="edit-refusal" x-show="refusal" x-text="refusal"></p>
         @includes.html.histogram(paths = "histogram", crushed = "crushedLabel", blown = "blownLabel", shows = "ready")
 
-        <div class="edit-sections" x-show="ready">
+        <div class="edit-sections" x-show="ready" x-bind:inert="locked">
             <div role="tablist" aria-label="Edit sections" x-on:keydown="tabKey($event)">
                 <template x-for="section in sections" x-bind:key="section.id">
                     <button type="button"
@@ -66,27 +60,22 @@
 
             <section id="editSection-cropRotate" role="tabpanel" aria-labelledby="editTab-cropRotate" x-show="isTab('cropRotate')">
                 <div class="edit-tools">
-                    <button type="button" class="action-button small" x-on:click="toggleCropTool()" x-bind:aria-pressed="cropToolOpen" title="Crop (@ShortcutHints.text(Shortcuts.Id.CROP_TOOL))"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
-                    <button type="button" class="action-button small" x-on:click="toggleLevel()" x-bind:aria-pressed="levelOn" title="Draw a line along something level or plumb"><i class="fas fa-ruler-horizontal" aria-hidden="true"></i><span>Level (draw line)</span></button>
-                    <button type="button" class="action-button small" x-on:click="autoStraighten()" x-bind:disabled="autoBusy" title="Level the image by its straight lines"><i class="fas fa-magic" aria-hidden="true"></i><span>Auto-level</span></button>
-                    <span class="edit-spacer"></span>
-                    <button type="button" class="edit-tool" x-on:click="rotate(-1)" aria-label="Rotate left" title="Rotate left"><i class="fas fa-undo-alt" aria-hidden="true"></i></button>
-                    <button type="button" class="edit-tool" x-on:click="rotate(1)" aria-label="Rotate right" title="Rotate right"><i class="fas fa-redo-alt" aria-hidden="true"></i></button>
-                    <button type="button" class="edit-tool" x-on:click="flip('h')" aria-label="Flip horizontally" title="Flip horizontally"><i class="fas fa-arrows-alt-h" aria-hidden="true"></i></button>
-                    <button type="button" class="edit-tool" x-on:click="flip('v')" aria-label="Flip vertically" title="Flip vertically"><i class="fas fa-arrows-alt-v" aria-hidden="true"></i></button>
+                    <div>
+                        <button type="button" class="action-button small" x-on:click="toggleTool('crop')" x-bind:aria-pressed="tool === 'crop'" title="Crop (@ShortcutHints.text(Shortcuts.Id.CROP_TOOL))"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
+                        <button type="button" class="action-button small" x-on:click="toggleTool('level')" x-bind:aria-pressed="tool === 'level'" title="Draw a line along something level or plumb"><i class="fas fa-ruler-horizontal" aria-hidden="true"></i><span>Level</span></button>
+                        <button type="button" class="action-button small" x-on:click="toggleTool('straighten')" x-bind:aria-pressed="tool === 'straighten'" aria-controls="editStraighten"><i class="fas fa-ruler-combined" aria-hidden="true"></i><span>Straighten</span><span class="edit-angle" x-show="tool !== 'straighten' && isChanged('straighten')" x-text="fieldValue('straighten') + '°'"></span></button>
+                    </div>
+                    <div>
+                        <button type="button" class="action-button small" x-on:click="turn('rotate', -1)"><i class="fas fa-undo-alt" aria-hidden="true"></i><span>Rotate Left</span></button>
+                        <button type="button" class="action-button small" x-on:click="turn('rotate', 1)"><i class="fas fa-redo-alt" aria-hidden="true"></i><span>Rotate Right</span></button>
+                        <button type="button" class="action-button small" x-on:click="turn('flip', 'h')"><i class="fas fa-arrows-alt-h" aria-hidden="true"></i><span>Flip Horizontal</span></button>
+                        <button type="button" class="action-button small" x-on:click="turn('flip', 'v')"><i class="fas fa-arrows-alt-v" aria-hidden="true"></i><span>Flip Vertical</span></button>
+                    </div>
                 </div>
-                <div class="edit-subhead">
-                    <span>Aspect</span>
-                    <button type="button" class="edit-tool" x-on:click="swapOrientation()" aria-label="Swap the orientation" title="Swap the orientation (@ShortcutHints.text(Shortcuts.Id.CROP_ORIENTATION))"><i class="fas fa-exchange-alt" aria-hidden="true"></i></button>
+                <div id="editStraighten" x-show="tool === 'straighten'">
+                    @sliders("straighten")
+                    <label class="edit-check"><input type="checkbox" x-bind:checked="recipe.keepInside" x-on:change="setKeepInside($event.target.checked)"> Keep the crop inside the image</label>
                 </div>
-                <div class="toggle-group edit-aspects" role="group" aria-label="Aspect">
-                    <template x-for="aspect in aspects" x-bind:key="aspect">
-                        <button type="button" x-bind:aria-pressed="isAspect(aspect)" x-on:click="setAspect(aspect)" x-text="aspectLabelOf(aspect)"></button>
-                    </template>
-                </div>
-                <p class="edit-crop-size" x-text="cropSizeText()"></p>
-                @sliders("straighten")
-                <label class="edit-check"><input type="checkbox" x-bind:checked="recipe.keepInside" x-on:change="setKeepInside($event.target.checked)"> Keep the crop inside the image</label>
                 @sectionReset("cropRotate", "Crop & rotate")
             </section>
 
@@ -126,12 +115,5 @@
         </div>
     </div>
 
-    <footer class="edit-commit">
-        <span class="edit-status" x-bind:hidden="held" x-bind:data-status="status" x-text="statusText()" role="status"></span>
-        <p class="notice edit-held" x-bind:hidden="!held" role="status">Not saved · Enter or Done saves, Esc cancels</p>
-        <button type="button" class="action-button small" x-on:click="revert()" x-bind:disabled="!ready || !edited()">Revert to original</button>
-    </footer>
-    <footer class="panel-keys" aria-label="Keys">
-        <p><span>@ShortcutHints.html(Shortcuts.Id.EDIT_PANEL) Close</span><span>@ShortcutHints.html(Shortcuts.Id.CROP_TOOL) Crop</span><span>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span><span>@ShortcutHints.html(Shortcuts.Id.UNDO) Undo</span></p>
-    </footer>
+    <p class="edit-status" x-text="statusText()" role="status"></p>
 </aside>

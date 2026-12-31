@@ -68,10 +68,10 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
     yield
       val source = sourceOf(run.externalFolder, found, described.path)
       val keepsFaces = file.isSamePicture.contains(true) && asset.isStillImage
-      val refresh = AssetRefresh(source, Option.when(keepsFaces)(app.service.person.getAllAssetFaces(assetId)))
+      val refresh = AssetRefresh.OfExternalFile(source, Option.when(keepsFaces)(app.service.person.getAllAssetFaces(assetId)))
       inFlight.put(assetId, source): Unit
       described.copy(
-        asset = described.asset.copy(
+        asset = described.asset.keyedByContent.copy(
           id = asset.id,
           ownerUserId = asset.ownerUserId,
           originalOwner = asset.originalOwner,

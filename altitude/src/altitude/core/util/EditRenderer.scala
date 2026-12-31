@@ -20,15 +20,6 @@ object EditRenderer:
 
   val REFERENCE_LONG_EDGE = 3840.0
 
-  private val STRAIGHTEN_LONG_EDGE = 1280
-  private val STRAIGHTEN_MIN_LINE = 0.08
-  private val STRAIGHTEN_BAND = 10.0
-  private val STRAIGHTEN_VERTICAL_WEIGHT = 0.5
-  private val STRAIGHTEN_BIN = 0.2
-  private val STRAIGHTEN_PEAK_WINDOW = 1.0
-  private val STRAIGHTEN_CONSENSUS = 0.35
-  private val STRAIGHTEN_MIN_TOTAL = 0.5
-
   def frameSize(uprightWidth: Int, uprightHeight: Int, recipe: EditRecipe): (Int, Int) =
     if recipe.rotate == 90 || recipe.rotate == 270 then (uprightHeight, uprightWidth) else (uprightWidth, uprightHeight)
 
@@ -198,85 +189,23 @@ object EditRenderer:
     (hash(x0, y0) * (1 - fx) + hash(x0 + 1, y0) * fx) * (1 - fy) +
       (hash(x0, y0 + 1) * (1 - fx) + hash(x0 + 1, y0 + 1) * fx) * fy - 0.5
 
-  def outputSize(editedWidth: Int, editedHeight: Int, longEdge: Option[Int]): (Int, Int) =
-    val long = Math.max(editedWidth, editedHeight)
-    longEdge.filter(_ < long).fold((editedWidth, editedHeight)) {
-      edge =>
-        val short = Math.max(1, Math.round(Math.min(editedWidth, editedHeight).toDouble * edge / long).toInt)
-        if editedWidth >= editedHeight then (edge, short) else (short, edge)
-    }
-
-  final private class Owned(val mat: Mat, ours: Boolean):
-    def release(): Unit = if ours then mat.release()
-
-    def map(next: Mat => Mat): Owned =
-      val result =
-        try next(mat)
-        catch
-          case NonFatal(e) =>
-            release()
-            throw e
-      if result eq mat then this
-      else
-        release()
-        Owned(result, ours = true)
-
-  def render(original: Array[Byte], recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    val orientation = orientationOf(original)
-    val jpegUpright = ImageUtil.jpegSize(original).map(uprightSizeOf(_, orientation))
-    val reduction = jpegUpright.fold(1)(upright => reductionFor(frameScale(upright, recipe, longEdge)))
-    val stored = if reduction > 1 then ImageUtil.decodeReduced(original, reduction) else ImageUtil.decodeUnchanged(original)
-    val upright = jpegUpright.getOrElse(uprightSizeOf((stored.width, stored.height), orientation))
-    rendered(Owned(stored, ours = true), orientation, upright, recipe, longEdge)
-
-  def render(upright: Mat, recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    rendered(Owned(upright, ours = false), 1, (upright.width, upright.height), recipe, longEdge)
-
-  private def orientationOf(data: Array[Byte]): Int =
-    try ImageUtil.exifOrientation(data)
-    catch case _: ImageProcessingException | _: IOException => 1
-
-  private def uprightSizeOf(size: (Int, Int), orientation: Int): (Int, Int) =
-    if orientation >= 5 && orientation <= 8 then size.swap else size
-
-  private def frameScale(upright: (Int, Int), recipe: EditRecipe, longEdge: Option[Int]): Double =
-    val (editedWidth, editedHeight) = recipe.editedSize(upright._1, upright._2)
-    val (width, height) = outputSize(editedWidth, editedHeight, longEdge)
-    val (frameWidth, frameHeight) = frameSize(upright._1, upright._2, recipe)
-    val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
-    Math.min(width / (crop.w * frameWidth), height / (crop.h * frameHeight))
-
-  private def reductionFor(scale: Double): Int = List(8, 4, 2).find(k => scale * k <= 1).getOrElse(1)
-
-  private def rendered(stored: Owned, orientation: Int, upright: (Int, Int), recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    val refusal =
-      if !Set(CvType.CV_8U, CvType.CV_16U).contains(stored.mat.depth()) then
-        Some(s"An image of depth ${stored.mat.depth()} cannot be edited")
-      else if !Set(1, 3, 4).contains(stored.mat.channels()) then
-        Some(s"An image of ${stored.mat.channels()} channels cannot be edited")
-      else None
-    refusal.foreach {
-      why =>
-        stored.release()
-        throw ImageException(why)
-    }
-
-    val (editedWidth, editedHeight) = recipe.editedSize(upright._1, upright._2)
-    val (width, height) = outputSize(editedWidth, editedHeight, longEdge)
-    val frame = stored.map(turned(_, frameOrientation(orientation, recipe)))
-    val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
-    val shrink = Math.min(width / (crop.w * frame.mat.width), height / (crop.h * frame.mat.height))
-    val source = frame.map(shrunk(_, shrink))
-    val (frameWidth, frameHeight) = frameSize(upright._1, upright._2, recipe)
-
-    val maxValue = if source.mat.depth() == CvType.CV_16U then 65535.0 else 255.0
+  def render(original: Array[Byte], recipe: EditRecipe): Mat =
+    val orientation = frameOrientation(orientationOf(original), recipe)
+    val frame = turned(ImageUtil.decodeUnchanged(original), orientation)
+    val (frameWidth, frameHeight) = (frame.width, frame.height)
+    val (uprightWidth, uprightHeight) = frameSize(frameWidth, frameHeight, recipe)
+    val (width, height) = recipe.editedSize(uprightWidth, uprightHeight)
     val colors =
-      try warped(source.mat, frameWidth, frameHeight, recipe, width, height)
-      finally source.release()
+      try
+        requireEditable(frame)
+        warped(frame, recipe, width, height)
+      finally frame.release()
+    val maxValue = if colors.depth() == CvType.CV_16U then 65535.0 else 255.0
     val image =
       try floatBgra(colors, 1 / maxValue)
       finally colors.release()
     try
+      val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
       val warp = Warp(frameWidth, frameHeight, recipe)
       val (scaleX, scaleY) = (width / (crop.w * frameWidth), height / (crop.h * frameHeight))
       def covered(i: Int, j: Int): Boolean =
@@ -285,6 +214,16 @@ object EditRenderer:
       try finished(image, luminance, recipe)
       finally luminance.release()
     finally image.release()
+
+  private def orientationOf(data: Array[Byte]): Int =
+    try ImageUtil.exifOrientation(data)
+    catch case _: ImageProcessingException | _: IOException => 1
+
+  private def requireEditable(image: Mat): Unit =
+    if !Set(CvType.CV_8U, CvType.CV_16U).contains(image.depth()) then
+      throw ImageException(s"An image of depth ${image.depth()} cannot be edited")
+    if !Set(1, 3, 4).contains(image.channels()) then
+      throw ImageException(s"An image of ${image.channels()} channels cannot be edited")
 
   private def frameOrientation(orientation: Int, recipe: EditRecipe): Int =
     val probe = new Mat(2, 3, CvType.CV_8UC1)
@@ -315,24 +254,11 @@ object EditRenderer:
       }.get
     finally List(probe, upright, frame).foreach(_.release())
 
-  private def turned(image: Mat, code: Int): Mat = if code == 1 then image else ImageUtil.orient(image, code)
-
-  private def shrunk(image: Mat, scale: Double): Mat =
-    // `warpAffine` samples bilinearly, which skips source pixels when it shrinks an image to less than half.
-    if scale >= 0.5 then image
+  private def turned(image: Mat, code: Int): Mat =
+    if code == 1 then image
     else
-      val factor = 2 * scale
-      val result = new Mat()
-      filled(result) {
-        val size = new Size(
-          Math.max(1, Math.round(image.width * factor)).toDouble,
-          Math.max(1, Math.round(image.height * factor)).toDouble)
-        // OpenCV rounds the averages of an 8-bit image to 8 bits, losing their fractions.
-        if image.depth() == CvType.CV_8U then
-          image.convertTo(result, CvType.CV_16U, 257)
-          Imgproc.resize(result, result, size, 0, 0, Imgproc.INTER_AREA)
-        else Imgproc.resize(image, result, size, 0, 0, Imgproc.INTER_AREA)
-      }
+      try ImageUtil.orient(image, code)
+      finally image.release()
 
   private def floatBgra(image: Mat, scale: Double): Mat =
     val bgra = new Mat()
@@ -361,7 +287,8 @@ object EditRenderer:
   private def translation(x: Double, y: Double): Matrix = Array(1, 0, x, 0, 1, y, 0, 0, 1)
   private def scaling(x: Double, y: Double): Matrix = Array(x, 0, 0, 0, y, 0, 0, 0, 1)
 
-  private def warped(source: Mat, frameWidth: Double, frameHeight: Double, recipe: EditRecipe, width: Int, height: Int): Mat =
+  private def warped(frame: Mat, recipe: EditRecipe, width: Int, height: Int): Mat =
+    val (frameWidth, frameHeight) = (frame.width.toDouble, frame.height.toDouble)
     val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
     val (scaleX, scaleY) = (width / (crop.w * frameWidth), height / (crop.h * frameHeight))
     val theta = Math.toRadians(recipe.straighten)
@@ -374,7 +301,6 @@ object EditRenderer:
       translation(frameWidth / 2, frameHeight / 2),
       Array(cos, -sin, 0, sin, cos, 0, 0, 0, 1),
       translation(-frameWidth / 2, -frameHeight / 2),
-      scaling(frameWidth / source.width, frameHeight / source.height),
       translation(0.5, 0.5)
     ).reduce(times)
 
@@ -383,7 +309,7 @@ object EditRenderer:
       val matrix = new Mat(2, 3, CvType.CV_64F)
       try
         matrix.put(0, 0, transform.take(6)*)
-        Imgproc.warpAffine(source, output, matrix, new Size(width, height), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
+        Imgproc.warpAffine(frame, output, matrix, new Size(width, height), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
       finally matrix.release()
     }
 
@@ -484,65 +410,3 @@ object EditRenderer:
         }
       finally sharpenBlur.foreach(_.release())
     finally clarityBlur.foreach(_.release())
-
-  private def levelOf(leans: Seq[(Double, Double)]): Option[Double] =
-    val total = leans.map(_._2).sum
-    if total < STRAIGHTEN_MIN_TOTAL * STRAIGHTEN_LONG_EDGE then None
-    else
-      val bins = Math.round(2 * STRAIGHTEN_BAND / STRAIGHTEN_BIN).toInt + 1
-      val histogram = new Array[Double](bins)
-      leans.foreach((lean, weight) => histogram(Math.round((lean + STRAIGHTEN_BAND) / STRAIGHTEN_BIN).toInt) += weight)
-      val smoothed =
-        histogram.indices.map(i => (histogram(Math.max(0, i - 1)) + 2 * histogram(i) + histogram(Math.min(bins - 1, i + 1))) / 4)
-      val peak = smoothed.indices.maxBy(smoothed) * STRAIGHTEN_BIN - STRAIGHTEN_BAND
-      val near = leans.filter((lean, _) => Math.abs(lean - peak) <= STRAIGHTEN_PEAK_WINDOW)
-      val nearWeight = near.map(_._2).sum
-      if nearWeight < STRAIGHTEN_CONSENSUS * total then None
-      else
-        val lean = near.map((l, w) => l * w).sum / nearWeight
-        Some(Math.round(-lean * 10) / 10.0 + 0.0)
-
-  def autoStraightenAngle(original: Array[Byte], recipe: EditRecipe): Option[Double] =
-    val orientation = orientationOf(original)
-    val reduction = ImageUtil.jpegSize(original).fold(1) {
-      (width, height) => List(8, 4, 2).find(k => Math.max(width, height) / k >= STRAIGHTEN_LONG_EDGE).getOrElse(1)
-    }
-    val stored = if reduction > 1 then ImageUtil.decodeReduced(original, reduction) else ImageUtil.decodeUnchanged(original)
-    val frame = Owned(stored, ours = true)
-      .map(turned(_, frameOrientation(orientation, recipe)))
-      .map {
-        image =>
-          val scale = STRAIGHTEN_LONG_EDGE.toDouble / Math.max(image.width, image.height)
-          val small = new Mat()
-          filled(small) {
-            Imgproc.resize(image, small, new Size(), scale, scale, if scale < 1 then Imgproc.INTER_AREA else Imgproc.INTER_LINEAR)
-          }
-      }
-    val gray = new Mat()
-    val edges = new Mat()
-    val lines = new Mat()
-    try
-      frame.mat.channels() match
-        case 4 => Imgproc.cvtColor(frame.mat, gray, Imgproc.COLOR_BGRA2GRAY)
-        case 3 => Imgproc.cvtColor(frame.mat, gray, Imgproc.COLOR_BGR2GRAY)
-        case _ => frame.mat.copyTo(gray)
-      if gray.depth() == CvType.CV_16U then gray.convertTo(gray, CvType.CV_8U, 1.0 / 257)
-      Imgproc.GaussianBlur(gray, gray, new Size(3, 3), 0)
-      Imgproc.Canny(gray, edges, 50, 150)
-      val minLength = STRAIGHTEN_MIN_LINE * STRAIGHTEN_LONG_EDGE
-      Imgproc.HoughLinesP(edges, lines, 1, Math.PI / 720, 60, minLength, 6)
-
-      val leans = (0 until lines.rows).flatMap {
-        k =>
-          val Array(x1, y1, x2, y2) = lines.get(k, 0)
-          val length = Math.hypot(x2 - x1, y2 - y1)
-          val angle = Math.toDegrees(Math.atan2(y2 - y1, x2 - x1))
-          val lean = ((angle + 45) % 90 + 90) % 90 - 45
-          val plumb = Math.abs(Math.abs(((angle % 180) + 180) % 180) - 90) < 45
-          val weight = if plumb then length * STRAIGHTEN_VERTICAL_WEIGHT else length
-          Option.when(length > minLength && Math.abs(lean) <= STRAIGHTEN_BAND)((lean, weight))
-      }
-      levelOf(leans)
-    finally
-      frame.release()
-      List(gray, edges, lines).foreach(_.release())

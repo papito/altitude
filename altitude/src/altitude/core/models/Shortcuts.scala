@@ -56,7 +56,6 @@ object Shortcuts:
     val UNDO = "undo"
     val REDO = "redo"
     val CROP_GUIDE = "crop-guide"
-    val CROP_ORIENTATION = "crop-orientation"
     val KEEP_LEFT = "keep-left"
     val KEEP_RIGHT = "keep-right"
     val RECYCLE_LEFT = "recycle-left"
@@ -108,7 +107,8 @@ object Shortcuts:
     FixedShortcut(
       AssetDetail,
       "`Esc`",
-      "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."),
+      "Exits fullscreen, clears the selected face, ends Compare, goes back to the latest version, or closes Asset detail, one step per press."
+    ),
     Shortcut(Id.CROP_TOOL, EditPanel, "Opens or closes the Crop tool", "c"),
     Shortcut(Id.UNDO, EditPanel, "Undo", "mod z"),
     Shortcut(Id.REDO, EditPanel, "Redo", "mod shift z", alias = Some("mod y")),
@@ -118,7 +118,6 @@ object Shortcuts:
       "`Esc`",
       "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."),
     Shortcut(Id.CROP_GUIDE, CropTool, "Next crop guide", "o"),
-    Shortcut(Id.CROP_ORIENTATION, CropTool, "Switches crop orientation", "x"),
     FixedShortcut(CropTool, "`←` `→` `↑` `↓`", "Moves the crop by 1 pixel, or 10 with `Shift`"),
     FixedShortcut(
       Curation,

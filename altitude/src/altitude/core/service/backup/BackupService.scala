@@ -262,7 +262,7 @@ class BackupService(
       run.ended.success(()): Unit
 
   private def originalsByLibrary(): BackupWriter.Originals =
-    val originals = mutable.Map[String, mutable.Map[String, AssetDao.Original]]()
+    val originals = mutable.Map[String, mutable.Map[String, List[AssetDao.Original]]]()
     app.service.repository.forEachRepository {
       library =>
         if library.storage.contains(Storage.ThisServer) then originals(library.persistedId) = app.service.asset.getOriginals
@@ -277,7 +277,7 @@ class BackupService(
         s"${manifest.leftOutPreviews} Previews and Camera pictures left out, ${took.toSeconds} s")
     if written.missingFiles > 0 then
       logger.warn(
-        s"The originals of ${written.missingFiles} assets are missing in the Data directory, cannot be read or are not whole. " +
+        s"Originals that are missing in the Data directory, cannot be read or are not whole: ${written.missingFiles}. " +
           s"The Backup ${written.backup.name} lacks ${manifest.lackedOriginals} of them. " +
           s"Among the assets: ${missing.take(MISSING_IDS_LOGGED).mkString(", ")}")
 

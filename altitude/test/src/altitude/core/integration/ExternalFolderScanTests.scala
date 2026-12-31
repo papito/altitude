@@ -27,7 +27,6 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.models.AssetWithData
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
@@ -580,6 +579,35 @@ import altitude.core.util.Sha256
     memory(archive) shouldBe known + ("copy.jpg" -> (State.Indexed, 0))
     assetOf(copy).get.externalFolderId shouldBe archive.id
     assets.getById(kept.persistedId).isRecycled shouldBe true
+  }
+
+  test("A copy of an older version stays a duplicate while its asset is live") {
+
+    /**
+     * Setup:
+     *
+     * An asset of the Library that shows another file than the one it was imported from, and an External folder on a directory
+     * with a copy of the imported one.
+     *
+     * Assertions:
+     *
+     * The first scan that reads the copy finds a duplicate, and the next one leaves it alone. Once the asset is in the Trash, a
+     * scan imports the copy.
+     */
+    val dir = directory()
+    val copy = image(dir, "copy.png")
+    val kept = testContext.addFile("photo.png", Files.readAllBytes(copy))
+    testContext.addVersion(kept, IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    val archive = external(dir)
+
+    scanTwice(archive) shouldBe ScanResult.Scanned(1)
+    memory(archive) shouldBe Map("copy.png" -> (State.Duplicate, 0))
+    scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+    memory(archive) shouldBe Map("copy.png" -> (State.Duplicate, 0))
+
+    testApp.service.library.recycleAssets(Set(kept.persistedId)): Unit
+    scanAndSettle(archive) shouldBe ScanResult.Scanned(1)
+    memory(archive) shouldBe Map("copy.png" -> (State.Indexed, 0))
   }
 
   test("The next scan does not queue a file already in the pipeline") {
@@ -1484,7 +1512,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The same holds once an asset has an Edit, and when an External folder that has forgotten the files reads them again.
+     * The same holds when an External folder that has forgotten the files reads them again.
      */
     val dir = directory()
     val outside = directory("outside")
@@ -1513,9 +1541,6 @@ import altitude.core.util.Sha256
     memory(archive).values.groupMapReduce(_._1)(_ => 1)(_ + _) shouldBe
       Map(State.Indexed -> 3, State.Duplicate -> 1, State.Final -> 3, State.Parked -> 1)
 
-    val photo = allAssets.find(_.fileName == "one.png").get
-    testApp.service.assetEdit.save(photo.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), admin): Unit
-    testApp.service.editRender.render(photo.persistedId): Unit
     testApp.txManager.withTransaction(update("DELETE FROM external_file WHERE external_folder_id = ?", archive.persistedId))
     scanTwice(archive) shouldBe ScanResult.Scanned(8)
     contentsOf(dir) shouldBe before

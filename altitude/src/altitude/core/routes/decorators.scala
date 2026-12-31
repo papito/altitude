@@ -341,6 +341,10 @@ object decorators:
 
   def maySeeAsset(asset: Asset): Boolean = !RequestContext.isGuest || (!asset.isTriaged && !asset.isRecycled)
 
+  def maySeeOlderVersions: Boolean = RequestContext.account.value.exists(_.accountType != AccountType.Guest)
+
+  def mayChangeVersions: Boolean = App.altitude.isImportEnabled && RequestContext.holds(Permission.EditImages)
+
   def visibleOnly(asset: Asset): Asset =
     if maySeeAsset(asset) then asset
     else

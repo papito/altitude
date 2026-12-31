@@ -14,9 +14,10 @@ container=make-migration-$$
 work=$(mktemp -d)
 trap 'docker rm -fv "$container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 
-# ADD COLUMN puts a column last, so equal schemas can dump their columns in different orders
+# ADD COLUMN puts a column last, so equal schemas can dump their columns in different orders. SQLite quotes the name of a
+# renamed table, and then dumps it with IF NOT EXISTS
 normalize() {
-  perl -ne 'next if /^\\/; unless (/^INSERT/) { s/--.*//; tr/(),;"/\n/ } print' |
+  perl -ne 'next if /^\\/; unless (/^INSERT/) { s/--.*//; s/^(CREATE TABLE) IF NOT EXISTS "(\w+)"/$1 $2/; tr/(),;"/\n/ } print' |
     sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//' | { grep -v '^$' || true; } | LC_ALL=C sort
 }
 

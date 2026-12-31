@@ -103,16 +103,14 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
             map: (props) => ({
                 count: props.count,
                 assetId: props.assetId,
-                editRev: props.editRev,
-                contentKey: props.contentKey,
+                fileKey: props.fileKey,
                 representedCount: props.count,
             }),
             reduce: (accumulated, props) => {
                 accumulated.count += props.count
                 if (props.representedCount > accumulated.representedCount) {
                     accumulated.assetId = props.assetId
-                    accumulated.editRev = props.editRev
-                    accumulated.contentKey = props.contentKey
+                    accumulated.fileKey = props.fileKey
                     accumulated.representedCount = props.representedCount
                 }
             },
@@ -132,23 +130,21 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
                 const {
                     count,
                     assetId,
-                    editRev,
-                    contentKey,
+                    fileKey,
                     cluster,
                     cluster_id: clusterId,
                 } = feature.properties
                 const point = [lat, nearestCopyOf(lng, centerLng)]
 
                 if (count === 1) {
-                    addAssetPin({ point, assetId, editRev, contentKey, count })
+                    addAssetPin({ point, assetId, fileKey, count })
                     return
                 }
 
                 addAssetPin({
                     point,
                     assetId,
-                    editRev,
-                    contentKey,
+                    fileKey,
                     count,
                     onClick: () => {
                         if (cluster) {
@@ -196,17 +192,10 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         })
     }
 
-    function addAssetPin({
-        point,
-        assetId,
-        editRev,
-        contentKey,
-        count,
-        onClick,
-    }) {
+    function addAssetPin({ point, assetId, fileKey, count, onClick }) {
         const iconEl = document.createElement("div")
         const imgEl = document.createElement("img")
-        imgEl.src = previewUrl(repoId, assetId, editRev, contentKey)
+        imgEl.src = previewUrl(repoId, assetId, fileKey)
         imgEl.alt = ""
         imgEl.draggable = false
         iconEl.append(imgEl)
@@ -343,8 +332,7 @@ function cellFeature(cell) {
         properties: {
             count: cell.count,
             assetId: cell.assetId,
-            editRev: cell.editRev,
-            contentKey: cell.contentKey,
+            fileKey: cell.fileKey,
         },
     }
 }

@@ -40,7 +40,9 @@ How an operation writes:
 
 Six counters per Library, in `stats`: the number and the bytes of the assets that are sorted, in Triage and in the Trash.
 An asset counts from the completion of its import until it is marked for purging, in one bucket: the Trash if it is
-recycled, else Triage if it is triaged, else sorted. Bytes are those of the originals alone, External ones too.
+recycled, else Triage if it is triaged, else sorted. Bytes are those of the originals alone, External ones too: the
+files of all versions (`asset.stored_bytes`), a file that two versions share once. `size_bytes` is the size of the
+latest version alone, for a page that shows the asset, a sort by size and an export.
 
 - The buckets are spelled twice, in `StatsService.dimensionsOf` and in `StatDao.reconcile`, which repairs the stats at
   startup. Change both, and `StatDao.breakdown` where it changes which assets count. A repair, logged at WARN, means that
@@ -84,15 +86,16 @@ that a database snapshot taken within the hold shows as complete and not purge-p
 and those of its Faces until the hold ends. This rests on these rules:
 
 - `enqueue` is the one way into the queue.
-- The purge queue alone deletes the original of an asset whose import has completed.
+- The purge queue alone deletes the original of an asset whose import has completed, but for the file of a deleted version.
 - A replaced version of an asset's images goes through `AssetService.deleteImages`, which during a hold leaves it for the
   asset's purge. Never delete it when the hold ends: a file of an External folder that is put back as it was makes its
   former Preview current again.
 - Any other delete of such an asset's files comes after the commit, through `PurgePipelineService.onceReleased`, as
-  `PersonService.purgeLostFaceFiles` does for the image of a Face that is gone.
+  `PersonService.purgeLostFaceFiles` does for the image of a Face that is gone. By then the file may be in use again, so
+  `VersionService` looks at the versions anew.
 
 A Library on an Object store is not held, as no Backup has its files. What waits is in memory: a stop during a hold
-leaves the waiting Face images in the store with no row to them.
+leaves the waiting Face images in the store with no row to them. Files of versions have a mark (`asset.needs_cleanup`).
 
 ## Stacks
 
@@ -167,18 +170,16 @@ An op that writes nothing has no Permission and no `onMatching` twin. Each of it
 ### An export only reads
 
 `ExportService.contents` (picked assets) and `contentsMatching` (a search) read in one read-only transaction that takes
-no turn. No transaction is open while a file is rendered or sent.
+no turn. No transaction is open while a file is sent.
 
 - **The dialog, the check before the download and the download each read the contents anew**, from the same `scope`.
 - **What cannot be exported ends nothing.** The dialog counts the originals that the last scan could not read, but the
-  download tries every one. An archive's `NOT EXPORTED.txt` names those left out, cut short or exported without their
-  Edit (`ExportStreaming`).
+  download tries every one. An archive's `NOT EXPORTED.txt` names those left out or cut short (`ExportStreaming`).
 - **An outage of the Library's Object store does end it** (**Object stores**, `docs/runtime.md`): the dialog, the check
   and each download are a 503. Cut off an archive under way, never finish it: it would list every remaining file as lost.
 - **A folder's Export is a search** of that folder and every one below it, in the page's view. `fromFolder` changes only
   the archive's name and the dialog's choices.
-- Rendering an Edit: **An export's render** (`docs/image-edits.md`). External assets: **The original of an asset**
-  (`docs/external-folders.md`).
+- External assets: **The original of an asset** (`docs/external-folders.md`).
 
 ### A purge is held to its count
 
@@ -298,6 +299,8 @@ read (**History pages**, `docs/ui/pages.md`).
 
 - **Record in the service method that the request calls**, by `recording(describe)(change)`. It writes the entry in the
   transaction of the change, so that neither is there without the other. `describe` answers none where nothing changed.
+  Where a pipeline completes the change, as for a version, record in the completion: the request's thread has no
+  transaction of it.
 - **A `recording` inside another writes nothing**: one action is one entry, however many steps it has. So the outermost
   must tell what its steps did, as a folder's delete counts the assets that it trashed.
 - **Never record the server's own work.** An Import's thread carries the importer's account, so a bound account does not

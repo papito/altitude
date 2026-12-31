@@ -24,8 +24,10 @@ import scala.jdk.CollectionConverters.*
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.Asset
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
@@ -159,6 +161,16 @@ import altitude.core.util.Sha256
       settling()
       eventually(testContext.filesInFlight(watchFolder.persistedId, service) shouldBe settlings.size - n - 1)
     }
+  }
+
+  /** Deletes the asset's latest version for good, with its file, so that it shows the version before again */
+  private def deleteLatestVersion(latest: Asset, former: Asset): Unit = {
+    testApp.txManager.withTransaction {
+      update("DELETE FROM asset_version WHERE asset_id = ? AND version = ?", latest.persistedId, latest.version)
+      testApp.service.asset.updateById(latest.persistedId, Map(FieldConst.Asset.VERSION -> former.version)): Unit
+      testApp.service.asset.setOfFile(former): Unit
+    }
+    Files.delete(testContext.storedFile(latest))
   }
 
   test("A Watch folder keeps files accessible through an External folder's other path, even before that folder scans") {
@@ -1266,9 +1278,9 @@ import altitude.core.util.Sha256
      *
      * A Watch folder that deletes imported files, on a directory of copies that stands for a mount of a bucket, as the server
      * sees nothing in common there. It has an original of the Library, and of a Library that this server does not know an
-     * original, a Preview, an edited image and a Face image. It also has two files of a person's own: one named by an ID in a
-     * directory of another name, and one in a directory named by its first two letters, which begin no ID. A second Watch folder
-     * is on one of the directories that a store keeps its originals in.
+     * original, a Preview, the Preview of a later version and a Face image. It also has two files of a person's own: one named by
+     * an ID in a directory of another name, and one in a directory named by its first two letters, which begin no ID. A second
+     * Watch folder is on one of the directories that a store keeps its originals in.
      *
      * Assertions:
      *
@@ -1288,7 +1300,7 @@ import altitude.core.util.Sha256
     val foreign = List(
       (Const.DataStore.FILES, ".png", 44),
       (Const.DataStore.PREVIEW, ".webp", 48),
-      (Const.DataStore.DISPLAY, "-r2.webp", 52),
+      (Const.DataStore.PREVIEW, "-c0123456789abcdef.webp", 52),
       (Const.DataStore.FACES, "-display.png", 56)
     ).map { case (kind, suffix, size) => storedIn(foreignLibrary.resolve(kind), suffix, size) }
     val inPart = storedIn(directory("files"), suffix = ".png", size = 60)
@@ -1489,6 +1501,53 @@ import altitude.core.util.Sha256
     kept(file)
     scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
     recorded(watchFolder).map(_._2) shouldBe List.fill(2)(ImportOutcome.Imported)
+  }
+
+  test("Its source file is deleted only while a version holds the content") {
+
+    /**
+     * Setup:
+     *
+     * An asset with two versions, and a Watch folder that deletes imported files, on a directory with a copy of the file of each.
+     * An External folder has neither. When the copies settle, the stored file of the older version is missing. As the External
+     * folder's directory is listed for the copy of the latest version, that version is deleted.
+     *
+     * Assertions:
+     *
+     * Both copies stay, though the asset is there with the file of its latest version. Once the older version's file is back, the
+     * next scan deletes its copy. The other copy still stays, and is deleted only once it is imported again.
+     */
+    val (dir, shown) = (directory("watched"), directory("shown"))
+    textFile(shown, "notes.txt")
+    elsewhere(shown)
+    val (older, newer) = (image(dir, "1.png", size = 40), image(dir, "2.png", size = 44))
+    val imported = testContext.addFile("photo.png", Files.readAllBytes(older))
+    val latest = testContext.addVersion(imported, Files.readAllBytes(newer))
+    val watchFolder = watch(dir, deletesImported = true)
+    scanAndSettle(watchFolder)
+    val repository = testContext.repository
+    val away = directory("away").resolve("1.png")
+    Files.move(testContext.storedFile(imported), away)
+    val isDone = new AtomicBoolean(false)
+
+    settlingEach(
+      listing(_ => if (isDone.compareAndSet(false, true)) asAdmin(repository)(deleteLatestVersion(latest, former = imported))),
+      watchFolder
+    )(_ => ())
+
+    isDone.get shouldBe true
+    recorded(watchFolder).map(_._2) shouldBe List.fill(2)(ImportOutcome.Duplicate)
+    kept(older, newer)
+
+    Files.move(away, testContext.storedFile(imported))
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+    deleted(older)
+    kept(newer)
+    memory(watchFolder) shouldBe Map("1.png" -> (State.Handled, 0), "2.png" -> (State.Seen, 0))
+
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
+    recorded(watchFolder).last._2 shouldBe ImportOutcome.Imported
+    deleted(newer)
   }
 
   test("External folder listings delay deletion without delaying imports, and scans do not extend the wait") {

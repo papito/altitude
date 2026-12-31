@@ -34,7 +34,7 @@
 
         @if(anew > 0) {
         <p>
-            @if(anew == 1) {Replace the original for <strong>1 asset</strong>? The old image will be lost. Albums, Locations and the Edit will carry over.} else {Replace the originals for <strong>@Util.counted(anew, "asset")</strong>? The old images will be lost. Albums, Locations and Edits will carry over.}
+            @if(anew == 1) {Replace the original for <strong>1 asset</strong>? The old image will be lost. Albums and Locations will carry over.} else {Replace the originals for <strong>@Util.counted(anew, "asset")</strong>? The old images will be lost. Albums and Locations will carry over.}
         </p>
         @if(App.altitude.settings.library.has(Feature.People)) {
         <p>

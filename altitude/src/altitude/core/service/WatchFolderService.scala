@@ -48,6 +48,7 @@ import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportSource
 import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.NamedPath
+import altitude.core.models.OriginalFile
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.Repository
 import altitude.core.models.Settings
@@ -95,7 +96,7 @@ object WatchFolderService:
   private class Run(val watchFolder: WatchFolder, val files: List[Found], val foundAt: Map[String, Instant], val scan: ScanRun)
 
   private enum Settled:
-    case InLibrary(asset: Asset)
+    case InLibrary(file: OriginalFile)
     case Now(state: WatchFileState)
     case Failed, Untouched
 
@@ -700,7 +701,7 @@ class WatchFolderService(val app: Altitude):
         finally if !isHandedOver then inFlight.remove(key): Unit
     }
 
-  private def settle(flown: InFlight, asset: Asset, cause: Option[DropCause]): Option[Asset] =
+  private def settle(flown: InFlight, asset: Asset, cause: Option[DropCause]): Option[OriginalFile] =
     txManager.withTransaction {
       find(flown.watchFolderId).flatMap {
         watchFolder =>
@@ -751,7 +752,7 @@ class WatchFolderService(val app: Altitude):
             "whose original an External folder has and the Library does not keep. It is not deleted, and not read again until it " +
             "changes")
         Settled.Now(WatchFileState.Final)
-      case Some(existing) => Settled.InLibrary(existing)
+      case Some(existing) => app.service.asset.fileWithContent(existing, checksum).fold(Settled.Untouched)(Settled.InLibrary(_))
       case None => Settled.Untouched
 
   private def whenListed(key: String, flown: InFlight)(work: => Unit): Unit =
@@ -772,22 +773,22 @@ class WatchFolderService(val app: Altitude):
       isUnderWay = true
     finally if !isUnderWay then landed()
 
-  private def judge(flown: InFlight, asset: Asset)(isNoExternalFile: => Boolean): Unit =
-    if isStored(flown, asset) && isNoExternalFile then
-      txManager.asReadOnly(find(flown.watchFolderId).filter(_ => isInLibrary(asset))).foreach {
+  private def judge(flown: InFlight, original: OriginalFile)(isNoExternalFile: => Boolean): Unit =
+    if isStored(flown, original) && isNoExternalFile then
+      txManager.asReadOnly(find(flown.watchFolderId).filter(_ => isInLibrary(original))).foreach {
         watchFolder =>
           if watchFolder.deletesImported && !watchFolder.isPaused && !rounds.isStopping then
             record(flown, WatchFileState.Handled)
             deleteSource(watchFolder, flown.file)
       }
 
-  private def isInLibrary(asset: Asset): Boolean =
+  private def isInLibrary(original: OriginalFile): Boolean =
     try
-      app.service.asset.getById(asset.persistedId): Unit
+      app.service.asset.fileOf(app.service.asset.getById(original.assetId), original.fileKey): Unit
       true
     catch case _: NotFoundException => false
 
-  private def isStored(flown: InFlight, asset: Asset): Boolean =
+  private def isStored(flown: InFlight, original: OriginalFile): Boolean =
     def spared(what: String): Boolean =
       logger.warn(
         s"${flown.file.path} of Watch folder [${flown.watchFolderId}] $what. It is not deleted, and not read again " +
@@ -799,25 +800,25 @@ class WatchFolderService(val app: Altitude):
         spared("has the name and the directory of a file that Altitude stores: the Watch folder may read a store or a copy of it")
       else
         val store = app.service.fileStore
-        if store.isOriginal(asset, flown.file.path) then
-          spared(s"is the stored file of asset [${asset.persistedId}] itself, under another path")
+        if store.isOriginal(original, flown.file.path) then
+          spared(s"is the stored file of asset [${original.assetId}] itself, under another path")
         else
-          val size = Using.resource(store.openOriginal(asset))(_.size)
-          if size != asset.sizeBytes then keepUnstored(flown, asset, s"it has $size bytes instead of ${asset.sizeBytes}")
-          size == asset.sizeBytes
+          val size = Using.resource(store.openOriginal(original))(_.size)
+          if size != original.sizeBytes then keepUnstored(flown, original, s"it has $size bytes instead of ${original.sizeBytes}")
+          size == original.sizeBytes
     catch
       case _: NotFoundException =>
-        keepUnstored(flown, asset, "it is missing")
+        keepUnstored(flown, original, "it is missing")
         false
       case failure: StorageException =>
-        keepUnstored(flown, asset, failure.msg)
+        keepUnstored(flown, original, failure.msg)
         false
 
-  private def keepUnstored(flown: InFlight, asset: Asset, why: String): Unit =
+  private def keepUnstored(flown: InFlight, original: OriginalFile, why: String): Unit =
     val before = Option(keeping.put((flown.watchFolderId, flown.file.relPath), None))
     val message =
       s"${flown.file.path} of Watch folder [${flown.watchFolderId}] is kept for now, as the store does not have the " +
-        s"whole original of asset [${asset.persistedId}]: $why"
+        s"whole original of asset [${original.assetId}]: $why"
     if before.contains(None) then logger.debug(message) else logger.warn(message)
     if before.flatten.isDefined && !isKeeping(flown.watchFolderId) then tell(RequestContext.getRepository.persistedId)
 
@@ -825,7 +826,7 @@ class WatchFolderService(val app: Altitude):
     if isToGo(flown, checksum = None) && flown.file.isAsFound then
       val checksum = Sha256.hex(flown.file.path)
       whatCopyBecame(flown, checksum) match
-        case Settled.InLibrary(asset) => judge(flown, asset)(isToGo(flown, Some(checksum)))
+        case Settled.InLibrary(original) => judge(flown, original)(isToGo(flown, Some(checksum)))
         case Settled.Now(state) => record(flown, state)
         case Settled.Failed | Settled.Untouched => record(flown, WatchFileState.Seen)
 

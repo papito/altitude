@@ -34,6 +34,8 @@ object Api:
     val MAX_KEYWORD_LENGTH = 250
     val MAX_TEXT_LENGTH = 10000
     val MAX_URL_LENGTH = 2048
+    // An upload has its comment in its URL, percent-encoded. nginx refuses a request line of over 8 KB by default.
+    val MAX_VERSION_COMMENT_LENGTH = 500
     // SQLite stores a DECIMAL with a fraction as a double, which keeps no more digits exactly.
     val MAX_NUMBER_DIGITS = 15
 
@@ -150,7 +152,6 @@ object Api:
       val RECYCLED = "recycled"
       val SORTED = "sorted"
       val EXTERNAL = "external"
-      val CONTENT_KEY = "contentKey"
       val ORIGINAL_UNAVAILABLE = "originalUnavailable"
       val SHOWN_URL = "shownUrl"
 
@@ -183,21 +184,25 @@ object Api:
       val LEFT = "left"
 
     object Edit:
-      val BASE = "base"
       val RECIPE = "recipe"
-      val EDIT_VERSION = "editVersion"
-      val RENDERED_VERSION = "renderedVersion"
-      val REV = "rev"
-      val EDITED = "edited"
+      val EDITABLE = "editable"
+      val REFUSAL = "editRefusal"
+
+    object Version:
+      val VERSION = "version"
+      val FILE_KEY = "fileKey"
+      val SEEN_VERSION = "seenVersion"
+      val SEEN_FILE_KEY = "seenFileKey"
+      val COMMENT = "comment"
+      val FILE_NAME = "fileName"
+      val FILE_SIZE = "fileSize"
       val WIDTH = "width"
       val HEIGHT = "height"
       val UPRIGHT_WIDTH = "uprightWidth"
       val UPRIGHT_HEIGHT = "uprightHeight"
+      val LATEST_VERSION = "latestVersion"
+      val ORIGINAL_URL = "originalUrl"
       val STATE = "state"
-      val ANGLE = "angle"
-      val EDIT = "edit"
-      val EDITABLE = "editable"
-      val REFUSAL = "editRefusal"
 
     object Export:
       val FROM_FOLDER = "fromFolder"

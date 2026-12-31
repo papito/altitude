@@ -6,7 +6,6 @@ import scala.collection.mutable
 import scala.util.control.ControlThrowable
 
 import altitude.core.models.Asset
-import altitude.core.models.EditState
 import altitude.core.models.Feature
 import altitude.core.util.Util
 
@@ -34,6 +33,14 @@ case class IllegalOperationException(msg: String) extends IllegalArgumentExcepti
 class ParentFolderRefusedException(msg: String) extends IllegalOperationException(msg)
 
 class ContentImportedMeanwhileException extends IllegalOperationException(Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE)
+
+class VersionRefusedException(msg: String) extends IllegalOperationException(msg)
+
+class VersionUnderWayException extends VersionRefusedException(Const.Msg.Err.VERSION_UNDER_WAY)
+
+class VersionConflictException(val latest: Asset) extends VersionRefusedException(Const.Msg.Err.VERSION_CONFLICT)
+
+class ContentOfAnotherAssetException(val assetId: String) extends VersionRefusedException(Const.Msg.Err.VERSION_OF_ANOTHER_ASSET)
 
 class UndoGoneException extends IllegalOperationException(Const.Msg.Err.UNDO_GONE)
 
@@ -70,6 +77,7 @@ object NotFoundException:
     case CustomField extends Row("Custom field")
     case Library extends Row("Library")
     case Account extends Row("Account")
+    case Version extends Row("Version")
 
     def gone: String = s"$name no longer available."
 
@@ -149,9 +157,4 @@ case object MigrationStopped extends ControlThrowable("The server's stop ended t
 
 case class LibraryBusyException(msg: String) extends Exception(msg)
 
-case class BusyException(msg: String) extends Exception(msg)
-
 case class QueueRefusedException(msg: String) extends Exception(msg)
-
-case class EditConflictException(state: EditState)
-  extends Exception(s"The Edit's edit version is ${state.editVersion}, not the one the save was built on")

@@ -105,7 +105,7 @@ on, not in a sweep. Where two services would need each other, move what they sha
 | `src/altitude/core/service/` | Services. `scan/`: Watch folder and External folder scans. `filestore/`: each Library's files, on This server or an Object store. `AssetRules.scala`: Permissions that depend on the asset. |
 | `src/altitude/core/dao/` | DAO traits, shared statements in `jdbc/`, the engines' own in `postgres/` and `sqlite/`, typed tables and search in `sql/` |
 | `src/altitude/core/models/` | Models, with the registry of all Settings (`Settings.scala`) and the Edit (`EditRecipe.scala`) |
-| `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge, edit-render and preview queues; the import status and progress feeds |
+| `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge and preview queues; the import status and progress feeds |
 | `resources/` | `migrations/<engine>/all.sql`, the config defaults (`reference.conf`, `environment.conf`), logging |
 | `views/`, `static/` | Twirl templates (edit here, never the generated copies under `out/`), JS, CSS |
 | `test/` | Unit, SQLite, PostgreSQL, Controller and Object store suites. The client modules' tests are in the root `scripts/test-js/`. |

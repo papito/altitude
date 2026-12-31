@@ -1,5 +1,4 @@
 import { getModalOpenSource, ModalHost, openModal } from "../common/modal.js"
-import { parseEdit } from "../edit/edit-stage.js"
 import { fitBoxToKeys } from "../search-results/detail-keys.js"
 
 export function hydrateImageDetailFragment({
@@ -9,6 +8,8 @@ export function hydrateImageDetailFragment({
     detailFullscreen,
     editStage,
     editPanel,
+    detailVersions,
+    showOriginal,
 }) {
     if (fragmentEl.dataset.appImageDetailBound === "true") {
         return
@@ -32,6 +33,8 @@ export function hydrateImageDetailFragment({
     fitBoxToKeys()
     editStage.attach(fragmentEl)
     editPanel.attach(fragmentEl)
+    detailVersions.attach()
+    showOriginal.attach()
 
     coordinator.showMedia({
         openId,
@@ -43,10 +46,13 @@ export function hydrateImageDetailFragment({
         width: Number(fragmentEl.dataset.appImageDetailWidth),
         height: Number(fragmentEl.dataset.appImageDetailHeight),
         assetId: fragmentEl.dataset.appImageDetailAssetId,
-        edit: parseEdit(fragmentEl.dataset.appImageDetailEdit),
+        latestVersion: JSON.parse(
+            fragmentEl.dataset.appImageDetailLatestVersion ?? "null",
+        ),
         editable: fragmentEl.dataset.appImageDetailEditable === "true",
         editRefusal: fragmentEl.dataset.appImageDetailEditRefusal ?? null,
-        contentKey: fragmentEl.dataset.appImageDetailContentKey ?? null,
+        fileKey: fragmentEl.dataset.appImageDetailFileKey,
+        isExternal: fragmentEl.dataset.appImageDetailExternal === "true",
         isOriginalAway:
             fragmentEl.dataset.appImageDetailOriginalUnavailable === "true",
         stack: JSON.parse(fragmentEl.dataset.appImageDetailStack ?? "null"),

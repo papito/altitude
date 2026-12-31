@@ -250,6 +250,14 @@ abstract class ExternalFileDao(override val config: Config)
                 WHERE a.${FieldConst.REPO_ID} = $tableName.${FieldConst.REPO_ID}
                   AND a.${FieldConst.Asset.CHECKSUM} = $tableName.${F.CHECKSUM}
                   AND a.${FieldConst.Asset.IS_RECYCLED} = FALSE)
+         AND NOT EXISTS (
+               SELECT 1
+                 FROM asset_version v
+                 JOIN asset a ON a.${FieldConst.REPO_ID} = v.${FieldConst.REPO_ID}
+                             AND a.${FieldConst.ID} = v.${FieldConst.AssetVersion.ASSET_ID}
+                WHERE v.${FieldConst.REPO_ID} = $tableName.${FieldConst.REPO_ID}
+                  AND v.${FieldConst.AssetVersion.CHECKSUM} = $tableName.${F.CHECKSUM}
+                  AND a.${FieldConst.Asset.IS_RECYCLED} = FALSE)
     """
 
     updateByBySql(sql, List(ExternalFileState.Seen.dbValue, repositoryId, externalFolderId, ExternalFileState.Duplicate.dbValue))

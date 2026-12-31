@@ -6,7 +6,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite
 import org.scalatest.matchers.should.Matchers.shouldBe
 
-import altitude.core.models.AssetType
 import altitude.core.models.ExportedAsset
 import altitude.core.util.ExportLayout
 import altitude.core.util.ExportNames
@@ -68,8 +67,8 @@ import altitude.core.util.ExportNames
      *
      * Edge cases:
      *
-     * An asset whose format changed clashes by its new extension, not its old one. The name of the list of what was not exported
-     * is reserved at the top level only. A file does not take the name of a directory beside it.
+     * The name of the list of what was not exported is reserved at the top level only. A file does not take the name of a
+     * directory beside it.
      */
     val clashes = List(
       List("a.jpg", "a.jpg", "a.jpg") -> List("a.jpg", "a (2).jpg", "a (3).jpg"),
@@ -86,12 +85,6 @@ import altitude.core.util.ExportNames
         pathsOf(ExportLayout.Tree, names.map(asset(_, "Paris"))) shouldBe expected.map("Paris/" + _)
       }
     }
-
-    val scans = List(asset("scan.png"), asset("scan.tif"), asset("scan.tif"))
-    val names = ExportNames(scans, ExportLayout.Files)
-    names.pathOf(scans(0)) shouldBe "scan.png"
-    names.pathOf(scans(1), newExtension = Some("png")) shouldBe "scan (2).png"
-    names.pathOf(scans(2)) shouldBe "scan.tif"
 
     val listed = "not exported.txt"
     pathsOf(ExportLayout.Files, List(asset(listed))) shouldBe List("not exported (2).txt")
@@ -159,9 +152,7 @@ import altitude.core.util.ExportNames
     assetId = "",
     fileName = fileName,
     folderPath = folderPath.toList,
-    assetType = AssetType("image", "jpeg", "image/jpeg"),
     sizeBytes = 1,
-    isEdited = false,
     isExternal = false,
     isUnreadable = false
   )

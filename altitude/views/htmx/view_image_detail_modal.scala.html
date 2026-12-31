@@ -1,4 +1,6 @@
+@import altitude.core.Api
 @import altitude.core.App
+@import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.util.ImageMeasurement
@@ -8,7 +10,9 @@
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts
 @import altitude.core.models.Stack
-@(asset: Asset, edit: Option[String], editable: Boolean, editRefusal: Option[String], isOriginalUnavailable: Boolean, stack: Option[Stack])
+@import altitude.core.routes.decorators.mayChangeVersions
+@import altitude.core.routes.decorators.maySeeOlderVersions
+@(asset: Asset, latestVersion: Option[String], editable: Boolean, editRefusal: Option[String], isOriginalUnavailable: Boolean, stack: Option[Stack])
 
 @dockOption(side: String, label: String) = {
 <button type="button" data-app-detail-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
@@ -38,43 +42,59 @@
      data-app-image-detail-height="@{ asset.height }"
      data-app-image-detail-media-type="@{ asset.assetType.mediaType }"
      data-app-image-detail-asset-id="@{ asset.persistedId }"
-     @for(json <- edit) {data-app-image-detail-edit="@json"}
+     @for(json <- latestVersion) {data-app-image-detail-latest-version="@json"}
      data-app-image-detail-editable="@editable"
      @for(why <- editRefusal) {data-app-image-detail-edit-refusal="@why"}
-     @for(key <- asset.contentKey) {data-app-image-detail-content-key="@key"}
+     data-app-image-detail-file-key="@{asset.fileKey}"
+     @if(asset.isExternal) {data-app-image-detail-external="true"}
      @if(isOriginalUnavailable) {data-app-image-detail-original-unavailable="true"}
      @for(of <- stack) {data-app-image-detail-stack="@{ujson.write(of.toJson)}"}
      data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"
      data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
      data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}"
      data-detail-dock-side="right">
-    @if(RequestContext.holds(Permission.EditImages)) {
+    @if(mayChangeVersions) {
     @includes.html.edit_panel()
     <div id="editPanelDivider" class="divider vertical" role="separator" aria-controls="editPanel" aria-label="Edit panel size" tabindex="0"></div>
     }
-    <div id="imageDetailStage">
-        <img src="" alt="@{ asset.fileName }" hidden>
-        <canvas id="editCanvas" role="img" aria-label="@{ asset.fileName }" hidden></canvas>
-        @if(RequestContext.holds(Permission.EditImages)) {
-        <canvas id="editClipping" aria-hidden="true" hidden></canvas>
+    <div id="imageDetailStageArea">
+        <div id="imageDetailStage">
+            <img src="" alt="@{ asset.fileName }" hidden>
+            <canvas id="editCanvas" role="img" aria-label="@{ asset.fileName }" hidden></canvas>
+            @if(mayChangeVersions) {
+            <canvas id="editClipping" aria-hidden="true" hidden></canvas>
+            }
+            @* media-chrome binds these keys by default, and Asset detail has uses of its own for them *@
+            <media-controller hidden hotkeys="noarrowleft noarrowright nof nom">
+                <video slot="media" preload="metadata" playsinline></video>
+                <media-control-bar>
+                    <media-play-button></media-play-button>
+                    <media-mute-button></media-mute-button>
+                    <media-volume-range></media-volume-range>
+                    <media-time-range></media-time-range>
+                    <media-time-display showduration></media-time-display>
+                    <media-pip-button></media-pip-button>
+                    <media-fullscreen-button></media-fullscreen-button>
+                </media-control-bar>
+            </media-controller>
+            <div id="faceHighlights"></div>
+            <p id="originalUnavailable" class="notice warning" role="status" hidden>Original unavailable. Showing the Library’s copy, which may be smaller.</p>
+            @if(mayChangeVersions) {
+            @includes.html.edit_stage_tools()
+            }
+            @if(maySeeOlderVersions) {
+            @includes.html.stage_split("versionSplit", label = "Older and latest version") {
+            <img alt="">
+            <img alt="">
+            }
+            <div id="originalPicture" hidden><img alt="@{ asset.fileName }"></div>
+            }
+        </div>
+        @if(mayChangeVersions) {
+        @includes.html.edit_bar()
         }
-        @* media-chrome binds these keys by default, and Asset detail has uses of its own for them *@
-        <media-controller hidden hotkeys="noarrowleft noarrowright nof nom">
-            <video slot="media" preload="metadata" playsinline></video>
-            <media-control-bar>
-                <media-play-button></media-play-button>
-                <media-mute-button></media-mute-button>
-                <media-volume-range></media-volume-range>
-                <media-time-range></media-time-range>
-                <media-time-display showduration></media-time-display>
-                <media-pip-button></media-pip-button>
-                <media-fullscreen-button></media-fullscreen-button>
-            </media-control-bar>
-        </media-controller>
-        <div id="faceHighlights"></div>
-        <p id="originalUnavailable" class="notice warning" role="status" hidden>Original unavailable. Showing the Library’s copy, which may be smaller.</p>
-        @if(RequestContext.holds(Permission.EditImages)) {
-        @includes.html.edit_stage_tools()
+        @if(maySeeOlderVersions) {
+        @includes.html.version_bar(mayMakeLatest = mayChangeVersions && !asset.isRecycled)
         }
     </div>
 
@@ -100,6 +120,31 @@
     <button type="button" class="action-button primary" data-app-dialog-choice="save" autofocus>Save</button>
     }
     }
+    @if(mayChangeVersions) {
+    @choiceDialog("uploadVersionDialog", "Add a new version", "uploadVersionHint") {
+    <form id="uploadVersionForm">
+        <p id="uploadVersionHint">Your file becomes the latest version. The older versions are kept.</p>
+        <div>
+            <label for="uploadVersionFile">File</label>
+            <input type="file" id="uploadVersionFile" name="file" required autofocus aria-describedby="uploadVersionRefusal">
+            <div id="uploadVersionRefusal" class="error" role="alert" data-app-upload-refusal hidden><span></span> <a target="_blank" rel="noopener">Open that asset<span class="visually-hidden"> (opens in a new tab)</span></a></div>
+        </div>
+        <div>
+            <label for="uploadVersionComment">Comment (optional)</label>
+            <textarea id="uploadVersionComment" name="comment" rows="3" aria-describedby="uploadVersionCommentRefusal" data-max-length="@{Api.Constraints.MAX_VERSION_COMMENT_LENGTH}"></textarea>
+            <div id="uploadVersionCommentRefusal" class="error" role="alert" data-app-upload-comment-refusal hidden>@{Const.Msg.Err.VALUE_TOO_LONG.format(Api.Constraints.MAX_VERSION_COMMENT_LENGTH)}</div>
+        </div>
+        <p role="status" data-app-upload-state></p>
+        <div data-app-upload-progress hidden>
+            <progress aria-label="Upload progress"></progress>
+            <span data-app-upload-bytes></span>
+        </div>
+    </form>
+    } {
+    <button type="button" class="action-button" data-app-dialog-choice="stay" data-app-upload-cancel>Cancel</button>
+    <button type="submit" form="uploadVersionForm" class="action-button primary" data-app-upload-send>Upload</button>
+    }
+    }
     @if(RequestContext.holds(Permission.Organize, Permission.CurateOwn, Permission.CurateAll)) {
     @choiceDialog("unstackDialog", "Unstack all", "unstackMessage") {
     <p id="unstackMessage">Unstack all assets in this stack? Each will be shown on its own in the results. This can’t be undone.</p>
@@ -120,6 +165,6 @@
     }
 </div>
 <footer id="detailKeys" class="panel-keys" aria-label="Keys">
-    <p><span>@ShortcutHints.html(Shortcuts.Id.PREVIOUS_ASSET) @ShortcutHints.html(Shortcuts.Id.NEXT_ASSET) Previous/Next</span><span data-app-fullscreen-key>@ShortcutHints.html(Shortcuts.Id.FULLSCREEN) Fullscreen</span><span>@ShortcutHints.html(Shortcuts.Id.DETAIL_PANEL) Detail panel</span>@if(App.altitude.settings.library.has(Feature.People)) {<span>@ShortcutHints.html(Shortcuts.Id.FACE_HIGHLIGHTS) Face highlights</span>}<span>@ShortcutHints.html(Shortcuts.Id.PLAY) Play/Pause</span><span data-app-show-original-key hidden>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span></p>
+    <p><span>@ShortcutHints.html(Shortcuts.Id.PREVIOUS_ASSET) @ShortcutHints.html(Shortcuts.Id.NEXT_ASSET) Previous/Next</span><span data-app-fullscreen-key>@ShortcutHints.html(Shortcuts.Id.FULLSCREEN) Fullscreen</span><span>@ShortcutHints.html(Shortcuts.Id.DETAIL_PANEL) Detail panel</span>@if(App.altitude.settings.library.has(Feature.People)) {<span>@ShortcutHints.html(Shortcuts.Id.FACE_HIGHLIGHTS) Face highlights</span>}<span>@ShortcutHints.html(Shortcuts.Id.PLAY) Play/Pause</span>@if(maySeeOlderVersions) {<span data-app-show-original-key hidden>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span>}</p>
 </footer>
 }

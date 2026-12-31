@@ -285,6 +285,11 @@ class UserService(val app: Altitude) extends BaseService[User]:
       dao.getById(stored.persistedId)
     }
 
+  def namesOf(accountIds: Set[String]): Map[String, String] =
+    txManager.asReadOnly {
+      dao.getByIds(accountIds).map(account => account.persistedId -> account.name).toMap
+    }
+
   def accountTimes(accountId: String): UserService.AccountTimes =
     txManager.asReadOnly {
       val account = dao.getById(accountId)
@@ -341,6 +346,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
       val target = dao.lockById(accountId)
       refuseRemoval(actor, target)
 
+      app.DAO.asset.lockOfAccount(accountId)
       val moved = app.DAO.asset.reassignOwner(accountId, actorId)
       app.service.watchFolder.passOn(accountId, actorId)
       app.service.externalFolder.passOn(accountId, actorId)

@@ -1,6 +1,7 @@
 package altitude.core.models
 
 import java.time.LocalDateTime
+import java.util.Locale
 
 import altitude.core.FieldConst
 import altitude.core.util.JsonCodec
@@ -15,9 +16,13 @@ object Asset:
 
   private val QUARTER_TURN = "(?i)rotate (90|270) CW".r.unanchored
 
-  private val CONTENT_KEY_LENGTH = 16
+  private val FILE_KEY_LENGTH = 16
 
-  def contentKeyOf(checksum: String): String = checksum.take(CONTENT_KEY_LENGTH)
+  private val WITH_EXTENSION = """(?s)(.+)\.([^.]+)""".r
+
+  def fileKeyOf(checksum: String): String = checksum.take(FILE_KEY_LENGTH)
+
+  def keySuffix(fileKey: String): String = if fileKey.isEmpty then "" else s"-c$fileKey"
 
   def isStill(mediaType: String, durationMs: Option[Long]): Boolean = mediaType == "image" && durationMs.isEmpty
 
@@ -64,18 +69,37 @@ case class Asset(
     isFaceScanned: Option[Boolean] = None,
     sequenceId: Option[String] = None,
     stackPrimaryId: Option[String] = None,
-    editRev: Int = 0,
+    version: Int = 1,
+    fileKey: String = "",
+    storedBytes: Long = 0,
     needsPreview: Boolean = false,
     createdAt: Option[LocalDateTime] = None)
-  extends BaseModel:
+  extends BaseModel
+  with OriginalFile:
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]
 
-  lazy val toBrowserJson: ujson.Obj = toJson -- (FieldConst.Asset.ORIGINAL_OWNER, FieldConst.Asset.OWNER_USER_ID)
+  lazy val toBrowserJson: ujson.Obj = toJson -- (
+    FieldConst.Asset.ORIGINAL_OWNER,
+    FieldConst.Asset.OWNER_USER_ID,
+    FieldConst.Asset.VERSION,
+    FieldConst.Asset.STORED_BYTES)
+
+  def assetId: String = persistedId
+
+  def fileNameOf(file: OriginalFile): String =
+    val extension = file.assetType.fileExtension
+    fileName match
+      case _ if file.assetType == assetType => fileName
+      case Asset.WITH_EXTENSION(_, former) if file.assetType.hasExtension(former) => fileName
+      case Asset.WITH_EXTENSION(stem, former) if assetType.hasExtension(former) =>
+        val isUpperCase = former == former.toUpperCase(Locale.ROOT)
+        s"$stem.${if isUpperCase then extension.toUpperCase(Locale.ROOT) else extension}"
+      case _ => s"$fileName.$extension"
 
   def isExternal: Boolean = externalFolderId.isDefined
 
-  def contentKey: Option[String] = Option.when(isExternal)(Asset.contentKeyOf(checksum))
+  def keyedByContent: Asset = copy(fileKey = Asset.fileKeyOf(checksum))
 
   def uprightSize: (Int, Int) = upright((width, height))
 

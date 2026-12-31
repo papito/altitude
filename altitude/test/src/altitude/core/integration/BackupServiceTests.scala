@@ -1,6 +1,8 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
+import altitude.test.TestRawFiles
 import ch.qos.logback.classic.Level
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -155,7 +157,7 @@ import altitude.core.util.Util
     first shouldBe before
     val sharedBefore = contentsOf(shared)
 
-    testApp.service.fileStore.addImage(assets.head.persistedId, AssetImage.Preview(None), "new".getBytes)
+    testApp.service.fileStore.addImage(assets.head.persistedId, AssetImage.Preview(""), "new".getBytes)
     val third = imported()
     written(store, s"${testContext.repository.persistedId}/preview/ab/abc.webp.tmp", "unfinished".getBytes)
     val leftovers =
@@ -220,7 +222,7 @@ import altitude.core.util.Util
     val shared = destination.resolve(Backup.SHARED)
     val assets = List.fill(2)(imported())
     def replacePreview(data: String): Unit =
-      testApp.service.fileStore.addImage(assets.head.persistedId, AssetImage.Preview(None), data.getBytes)
+      testApp.service.fileStore.addImage(assets.head.persistedId, AssetImage.Preview(""), data.getBytes)
     def retain(keep: Int, made: Backup, isStopped: Boolean = false): Unit =
       BackupRetention.run(destination, made, keep, () => isStopped)
 
@@ -476,7 +478,7 @@ import altitude.core.util.Util
 
     if (unreadableFiles) {
       val foreign = List(store, library).map(dir => Files.createDirectory(dir.resolve("lost+found")))
-      val preview = testContext.storedImage(assets.last.persistedId, AssetImage.Preview(None))
+      val preview = testContext.storedImage(assets.last.persistedId, AssetImage.Preview(""))
       Files.isRegularFile(preview) shouldBe true
       withPermissions("---------", (unreadable :: preview :: foreign)*) {
         val warnings = LoggedLine.during(run().missingFiles shouldBe Some(3)).filter(_.level == Level.WARN).map(_.message)
@@ -573,6 +575,48 @@ import altitude.core.util.Util
     val held = contentOf(written.backup)
     held.keySet should contain(testContext.storedOriginal(sound))
     held shouldBe stored - testContext.storedName(Const.DataStore.PREVIEW, sound.persistedId, ".webp")
+  }
+
+  test("Every version's file is in the Backup") {
+
+    /**
+     * Setup:
+     *
+     * A raw file with three later versions: a PNG, a JPEG, and the PNG again, which shares its file with the second version. A
+     * backup leaves out nothing. Then the original of the raw file is damaged without a change of size, that of the JPEG is gone,
+     * and another backup leaves out Previews.
+     *
+     * Assertions:
+     *
+     * The first Backup has the original and the Preview of every version, and the Camera picture, and misses no original. The
+     * second misses the one that is gone, under the ID of its asset.
+     *
+     * Edge cases:
+     *
+     * The second leaves out only the Preview of the PNG, as the others could not be made again from what it holds.
+     */
+    val png = IntegrationTestUtil.generateRandomImagBytesBgr(120)
+    val raw = imported("dunes.nef", TestRawFiles.nef(1400))
+    val shared = testContext.addVersion(raw, png)
+    val jpeg = testContext.addVersion(shared, TestRawFiles.jpeg(700, 500))
+    val latest = testContext.addVersion(jpeg, png)
+    testContext.storedOriginal(latest) shouldBe testContext.storedOriginal(shared)
+
+    val whole = backedUp(directory("backups"), BackupFormat.Archive, List(latest))
+    whole shouldBe filesOf(storeOf(testApp.config))
+    whole should have size 7
+
+    val damaged = testContext.storedFile(raw)
+    Files.write(damaged, Files.readAllBytes(damaged).map(byte => (~byte).toByte))
+    Files.delete(testContext.storedFile(jpeg))
+    val originals = Map(testContext.repository.persistedId -> testApp.service.asset.getOriginals)
+    val written = new BackupWriter(testApp, directory("without-previews"))
+      .write(BackupWriter.Options(BackupFormat.Archive, leavesOutPreviews = true), originals, (_, _) => ())
+
+    (written.missingFiles, written.manifest.lackedOriginals, written.manifest.leftOutPreviews) shouldBe (1, 1, 1)
+    originals.values.flatMap(_.keys) shouldBe List(latest.persistedId)
+    contentOf(written.backup) shouldBe filesOf(storeOf(testApp.config)) -
+      testContext.storedName(Const.DataStore.PREVIEW, latest.persistedId, s"${testContext.keyed(latest)}.webp")
   }
 
   test("A Backup is whole if a Library is deleted while its database is copied") {

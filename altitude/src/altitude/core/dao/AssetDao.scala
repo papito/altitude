@@ -8,7 +8,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
-import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
 import altitude.core.models.QueuedSequence
@@ -21,16 +20,14 @@ object AssetDao:
 
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
-  case class Original(assetType: AssetType, sizeBytes: Long, sha256: Array[Byte])
+  case class Original(fileKey: String, assetType: AssetType, sizeBytes: Long, sha256: Array[Byte])
 
   case class Exportable(
       assetId: String,
       fileName: String,
       folderId: Option[String],
       externalFolderId: Option[String],
-      assetType: AssetType,
-      sizeBytes: Long,
-      isEdited: Boolean)
+      sizeBytes: Long)
 
   enum Standing:
     case Live
@@ -48,9 +45,7 @@ trait AssetDao extends BaseDao[Asset]:
 
   def getIncludingRecoverable(assetId: String): Asset
 
-  def isMarkedForPurging(id: String): Boolean
-
-  def getCurrentImages(assetId: String): Option[CurrentImages]
+  def getFileKey(assetId: String): Option[String]
 
   override def query(q: Query): QueryResult[Asset] =
     throw NotImplementedError("Can only directly query recycled and not recycled data sets")
@@ -106,7 +101,8 @@ trait AssetDao extends BaseDao[Asset]:
 
   def getPurgePending(among: Option[Set[String]] = None): List[Asset]
 
-  def getOriginals: mutable.Map[String, AssetDao.Original]
+  /** The files of all versions, by asset ID, each once if versions share it */
+  def getOriginals: mutable.Map[String, List[AssetDao.Original]]
 
   def lockUnpurged(assetId: String): Boolean
 
@@ -152,6 +148,10 @@ trait AssetDao extends BaseDao[Asset]:
 
   def clearNeedsPreview(assetId: String): Int
 
+  def getNeedingCleanup: List[String]
+
+  def setNeedsCleanup(assetId: String, needsCleanup: Boolean): Int
+
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]
 
   def standingOf(assetIds: Set[String]): Map[String, AssetDao.Standing]
@@ -165,6 +165,8 @@ trait AssetDao extends BaseDao[Asset]:
   def setFaceScanned(asset: Asset): Int
 
   def setOfFile(asset: Asset): Int
+
+  def setLatestVersion(asset: Asset): Int
 
   def getHistograms(assetIds: Set[String]): Map[String, Histogram]
 
@@ -213,6 +215,8 @@ trait AssetDao extends BaseDao[Asset]:
   def countOwnedBy(accountId: String): Int
 
   def deleteNext(after: String, limit: Int, hiddenInStacks: Boolean): Option[String]
+
+  def lockOfAccount(accountId: String): Unit
 
   def reassignOwner(fromAccountId: String, toAccountId: String): Int
 

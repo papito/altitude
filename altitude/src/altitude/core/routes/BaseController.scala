@@ -185,6 +185,17 @@ abstract class BaseController extends cask.Routes:
   def booleanOf(json: ujson.Obj, field: String): Boolean =
     json.value.get(field).exists(_.boolOpt.getOrElse(throw invalid(field, s"Expected $field, a boolean")))
 
+  def wholeNumberOf(json: ujson.Obj, field: String): Int =
+    json.value
+      .get(field)
+      .flatMap(_.numOpt)
+      .filter(n => n.isWhole && n >= 0 && n <= Int.MaxValue)
+      .map(_.toInt)
+      .getOrElse(throw invalid(field, C.Msg.Err.WHOLE_NUMBER.format(field)))
+
+  def textOf(json: ujson.Obj, field: String): String =
+    json.value.get(field).flatMap(_.strOpt).getOrElse(throw invalid(field, s"Expected $field, a text"))
+
   private def uuidIn(value: ujson.Value, field: String): String =
     value.strOpt.filter(Validators.isUuid).getOrElse(throw invalid(field, C.Msg.Err.VALUE_NOT_A_UUID))
 

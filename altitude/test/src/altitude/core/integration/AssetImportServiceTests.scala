@@ -615,7 +615,7 @@ import altitude.core.util.SearchQuery
     val file = AssetWithData(video, clip.path)
     testApp.service.asset.hasPictureOf(video, file) shouldBe true
 
-    testContext.makeUnreadable(testContext.storedImage(video.persistedId, AssetImage.Preview(None)))
+    testContext.makeUnreadable(testContext.storedImage(video.persistedId, AssetImage.Preview("")))
     intercept[StorageException](testApp.service.asset.hasPictureOf(video, file))
   }
 

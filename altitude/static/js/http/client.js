@@ -121,11 +121,14 @@ export function allowHttpStatuses(...statuses) {
     return (status) => isSuccess(status) || statuses.includes(status)
 }
 
-export function getHttpErrorMessage(error) {
+export function isRefusal(error) {
     const reason = error?.response?.data?.error
+    return typeof reason === "string" && reason !== ""
+}
 
-    if (typeof reason === "string" && reason) {
-        return reason
+export function getHttpErrorMessage(error) {
+    if (isRefusal(error)) {
+        return error.response.data.error
     }
 
     console.error(error)

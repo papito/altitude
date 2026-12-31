@@ -35,11 +35,13 @@ import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
+import altitude.core.models.AssetVersion
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldForm
 import altitude.core.models.CustomFieldType
+import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
@@ -58,6 +60,7 @@ import altitude.core.models.Person
 import altitude.core.models.Preset
 import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
+import altitude.core.models.SeenVersion
 import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.models.WatchFolderFile
@@ -202,7 +205,7 @@ object TestContext {
     "external_history",
     "external_history_file",
     "library_history",
-    "asset_edit",
+    "asset_version",
     "setting_override",
     "custom_field",
     "custom_field_preset",
@@ -508,6 +511,13 @@ class TestContext(val testApp: Altitude) {
   def storedAsset(assetId: String): Option[Asset] =
     testApp.service.asset.queryAll(new Query().add(FieldConst.ID -> assetId)).records.headOption
 
+  /** The asset's rows in `asset_version`, by number */
+  def storedVersions(assetId: String): List[AssetVersion] =
+    testApp.txManager
+      .asReadOnly(testApp.DAO.assetVersion.query(new Query().add(FieldConst.AssetVersion.ASSET_ID -> assetId)))
+      .records
+      .sortBy(_.version)
+
   /** Where the server's disk has the original that the context repository keeps of an asset; it need not exist */
   def storedFile(asset: Asset): Path = onDisk(storedOriginal(asset))
 
@@ -521,7 +531,10 @@ class TestContext(val testApp: Altitude) {
 
   /** [[storedName]] of the asset's original */
   def storedOriginal(asset: Asset): String =
-    storedName(C.DataStore.FILES, asset.persistedId, TestContext.ORIGINAL_SUFFIXES(asset.assetType.mime))
+    storedName(C.DataStore.FILES, asset.persistedId, keyed(asset) + TestContext.ORIGINAL_SUFFIXES(asset.assetType.mime))
+
+  /** What the names of the files that the asset shows have after its ID: nothing for the imported file's */
+  def keyed(asset: Asset): String = if (asset.fileKey.isEmpty) "" else s"-c${asset.fileKey}"
 
   /** What a file of the context repository is called in every kind of store */
   def storedName(kind: String, id: String, suffix: String = ""): String =
@@ -531,18 +544,13 @@ class TestContext(val testApp: Altitude) {
 
   /**
    * Every version of the asset's images that the store of the context repository has, and what a write has left: each as its kind
-   * and what its name has after the asset's ID, such as `preview.webp` or `display-r2.webp`
+   * and what its name has after the asset's ID, such as `preview.webp`, or the `display-r2.webp` of a saved Edit from before
+   * schema version 8
    */
   def storedImages(assetId: String): Set[String] =
-    Set(C.DataStore.PREVIEW, C.DataStore.DISPLAY, C.DataStore.CAMERA).flatMap {
+    Set(C.DataStore.PREVIEW, "display", C.DataStore.CAMERA).flatMap {
       kind => testApp.service.fileStore.namesOf(assetId, kind).map(name => kind + name.stripPrefix(assetId))
     }
-
-  /** The edited image of the kind that the asset's row says is current */
-  def editedImage(assetId: String, kind: String): Array[Byte] =
-    testApp.service.fileStore
-      .getImage(assetId, AssetImage.Edited(kind, testApp.service.asset.getById(assetId).editRev))
-      .data
 
   /** The checksum of the asset's original as the app reads it,wherever it is, or none while there is none to read */
   def originalChecksum(asset: Asset): Option[String] =
@@ -642,6 +650,23 @@ class TestContext(val testApp: Altitude) {
   /** Imports a file with this name and content, as [[addAsset]] does */
   def addFile(fileName: String, content: Array[Byte]): Asset =
     addAsset(testApp.service.intake.fileToAsset(fileName, testApp.service.staging.stage(content)))
+
+  /** Uploads a new version of the asset with this content, on top of its latest one; the asset as it is then */
+  def addVersion(asset: Asset, content: Array[Byte], comment: Option[String] = None): Asset = {
+    val seen = SeenVersion.of(testApp.service.asset.getById(asset.persistedId))
+    testApp.service.version
+      .addUpload(asset.persistedId, seen, testApp.service.staging.stage(content), comment)
+  }
+
+  /** Saves an Edit of the asset's latest version as a new one on top; the asset as it is then */
+  def addEdit(asset: Asset, recipe: EditRecipe): Asset =
+    testApp.service.version.addEdit(asset.persistedId, SeenVersion.of(storedAsset(asset.persistedId).get), recipe)
+
+  /** The names of all files that the store has of the asset's versions: `files.nef`, `preview-c1a2b3.webp` */
+  def storedFiles(assetId: String): Set[String] = {
+    val originals = testApp.service.fileStore.namesOf(assetId, C.DataStore.FILES)
+    originals.map(name => C.DataStore.FILES + name.stripPrefix(assetId)).toSet ++ storedImages(assetId)
+  }
 
   /** Stages a copy of the file to import and describes it */
   def convImportAsset2dataAsset(importAsset: ImportAsset): AssetWithData =

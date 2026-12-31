@@ -7,14 +7,17 @@ import altitude.test.TestRawFiles.Directory
 import altitude.test.TestRawFiles.fromFile
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.nio.file.Path
 import java.time.LocalDateTime
+import javax.imageio.ImageIO
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.NoCameraPictureException
+import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.GeoPoint
 import altitude.core.models.RawFormat
@@ -31,6 +34,10 @@ import altitude.core.util.RawFile.Detected
 
   private def typeOf(content: Array[Byte]): AssetType =
     fromFile(content)(new MetadataExtractionService().detectAssetType)
+
+  private def sizeOf(picture: Array[Byte]): (Int, Int) =
+    val image = ImageIO.read(ByteArrayInputStream(picture))
+    (image.getWidth, image.getHeight)
 
   test("Each covered raw format is recognized by its content") {
 
@@ -108,7 +115,7 @@ import altitude.core.util.RawFile.Detected
 
     val picture = RawFile.cameraPicture(TestRawFiles.raw(RawFormat.Dng, embedded.map(_ ++ new Array[Byte](50))*))
 
-    ImageUtil.jpegSize(picture) shouldBe Some((1600, 1200))
+    sizeOf(picture) shouldBe (1600, 1200)
     picture.takeRight(largest.length - 2) shouldBe largest.drop(2)
   }
 
@@ -143,24 +150,23 @@ import altitude.core.util.RawFile.Detected
       }
 
     for ((width, height) <- List((1280, 800), (800, 1280)))
-      ImageUtil.jpegSize(RawFile.cameraPicture(TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, height)))) shouldBe
-        Some((width, height))
+      sizeOf(RawFile.cameraPicture(TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, height)))) shouldBe (width, height)
   }
 
-  test("The Camera picture carries the raw file's orientation, capture date, camera and coordinates") {
+  test("The Camera picture carries the raw file's orientation, capture date, camera details and coordinates") {
 
     /**
      * Setup:
      *
-     * A TIFF-based raw file and an RW2 whose metadata has a quarter turn, a capture date, a camera and a place in the south-west.
-     * The JPEG inside has a color profile and an index of further images (MPF). The Camera picture of each is then put into a
-     * RAF, which keeps its metadata in its JPEG.
+     * A TIFF-based raw file and an RW2 whose metadata has a quarter turn, a capture date, a camera with its exposure and a place
+     * in the south-west. The JPEG inside has a color profile and an index of further images (MPF). The Camera picture of each is
+     * then put into a RAF, which keeps its metadata in its JPEG.
      *
      * Assertions:
      *
-     * The app reads the same date, camera and place from the Camera picture, and OpenCV decodes it upright. The color profile is
-     * kept and the index is not. The RAF gives the same Camera picture. The EXIF of the Camera picture can be copied to an edited
-     * export.
+     * The app reads the same date, camera, exposure and place from the Camera picture, and OpenCV decodes it upright. The color
+     * profile is kept and the index is not. The RAF gives the same Camera picture. The EXIF of the Camera picture can be copied
+     * to an edited export.
      *
      * Edge cases:
      *
@@ -175,7 +181,8 @@ import altitude.core.util.RawFile.Detected
       val picture = RawFile.cameraPicture(TestRawFiles.tiff(TestRawFiles.DETAILS, Seq(jpeg), header))
 
       val metadata = fromFile(picture)(new MetadataExtractionService().extract(_))
-      metadata.getFieldValues("Exif IFD0") should contain.allOf("Make" -> "NIKON CORPORATION", "Model" -> "NIKON Df")
+      metadata.getFieldValues("Exif IFD0") should contain("Make" -> "NIKON CORPORATION")
+      Asset.getPublicMetadata(metadata) shouldBe TestRawFiles.SHOWN_DETAILS
       CaptureDateResolver.resolve(CaptureDateInputs(metadata, "a.jpg"), LocalDateTime.now).map(_.at) shouldBe
         Some(LocalDateTime.of(2017, 5, 7, 14, 31, 0, 500_000_000))
       GeoLocationResolver.resolve(metadata) shouldBe Some(GeoPoint(-34.5, -58.5))

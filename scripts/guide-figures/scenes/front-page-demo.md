@@ -57,7 +57,7 @@ middle of what the step names.
 - When the Detail panel opens in step 4, the photo has the note, and its one person has no name.
 - After step 6, the photo’s one person is named Lydia.
 - After step 8, the photo has the Occasion Graduation, the Priority 8 and the note.
-- After step 13, the saved Edit of the photo crops a tenth from the left and a tenth from the top.
+- After step 13, the photo has a second version, a tenth less wide and a tenth less high than the first.
 - After step 14, the photo’s tile shows the cropped image, its File Name, Sophie’s Graduation and Central Park.
 - In step 16, the box touches the first six photos and no other, and the photos selected are those six.
 - In step 17, the dragged photo says that six are moving. Afterwards the first photo’s tile names The Family Cabin and no longer

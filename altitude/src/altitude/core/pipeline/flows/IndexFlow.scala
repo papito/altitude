@@ -16,5 +16,5 @@ object IndexFlow:
     stage("Indexing", parallelism = 1) {
       dataAsset =>
         debugInfo(s"\tPersisting and indexing asset ${dataAsset.asset.fileName}")
-        Left(dataAsset.copy(asset = app.service.intake.persistAndIndex(dataAsset.asset)))
+        Left(dataAsset.copy(asset = app.service.intake.persistAndIndex(dataAsset.asset, dataAsset.origin)))
     }

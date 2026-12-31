@@ -4,10 +4,13 @@ import altitude.test.IntegrationTestUtil
 import altitude.test.InterceptedHttp
 import altitude.test.TestContext
 import altitude.test.TestObjectStore
+import altitude.test.TestRawFiles
+import java.net.ConnectException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.scalatest.DoNotDiscover
@@ -35,16 +38,16 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
-import altitude.core.models.EditRecipe
 import altitude.core.models.Person
 import altitude.core.models.Repository
+import altitude.core.models.SeenVersion
 import altitude.core.models.Storage
 import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
-import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.Query
+import altitude.core.util.RawFile
 
 /** A Library on an Object store, beside one on the server's disk */
 @DoNotDiscover class ObjectStoreLibraryTests(override val testApp: Altitude) extends OnObjectStore {
@@ -126,31 +129,23 @@ import altitude.core.util.Query
     allOf(other.persistedId) shouldBe ofOther
   }
 
-  test("The files of an imported, edited and purged asset are on the Object store alone, and then gone") {
+  test("The files of an imported and purged asset are on the Object store alone, and then gone") {
 
     /**
      * Setup:
      *
-     * A photo with a Face, imported into a Library on an Object store, edited and rendered twice, and then moved to the Trash and
-     * purged.
+     * A photo with a Face, imported into a Library on an Object store, and then moved to the Trash and purged.
      *
      * Assertions:
      *
-     * After the renders the Object store has the original, the Preview, the edited images of the second revision and the image of
-     * the Face, and the server's disk has no file. The original reads back as it was imported. After the purge the Object store
-     * has nothing of the Library.
+     * After the import the Object store has the original, the Preview and the image of the Face, and the server's disk has no
+     * file. The original reads back as it was imported. After the purge the Object store has nothing of the Library.
      */
     val photo = IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg")
     val asset = testContext.addImportAsset(photo)
     val id = asset.persistedId
-    val recipe = EditRecipe.Identity.copy(exposure = 0.4)
-    for ((next, version) <- List(recipe, recipe.copy(temperature = 15)).zipWithIndex) {
-      testApp.service.assetEdit.save(id, version, next, testContext.user)
-      testApp.service.editRender.render(id) shouldBe Outcome.Rendered(version + 1, version + 1)
-    }
 
-    val edited = List("preview", "display").map(testContext.storedName(_, id, "-r2.webp"))
-    objects.toSet shouldBe filesOf(asset) ++ edited
+    objects.toSet shouldBe filesOf(asset)
     filesOnDisk shouldBe empty
     testContext.originalChecksum(asset) shouldBe Some(asset.checksum)
 
@@ -158,6 +153,86 @@ import altitude.core.util.Query
     testApp.service.purge.purgeSelectedAssets(Set(id)) shouldBe 1
     soon(testContext.storedAsset(id) shouldBe None)
     objects shouldBe empty
+  }
+
+  test("The files of an asset's versions are on the Object store under their keys, and then gone") {
+
+    /**
+     * Setup:
+     *
+     * A photo with a Face, imported into a Library on an Object store, on which a raw file with nobody in it is uploaded. The
+     * asset is moved to the Trash and purged.
+     *
+     * Assertions:
+     *
+     * The Object store has the files of the import under their plain names, but for the image of the Face, and the original, the
+     * Preview and the Camera picture of the raw file under its key. The asset reads those of the raw file. After the purge
+     * nothing of the Library is left.
+     */
+    val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
+    val id = imported.persistedId
+    val raw = TestRawFiles.nef(1400)
+    val ofImport = filesOf(imported).filterNot(_.contains("/faces/"))
+    val latest = testContext.addVersion(imported, raw)
+
+    objects.toSet shouldBe ofImport ++ Set(
+      testContext.storedOriginal(latest),
+      testContext.storedName("preview", id, s"${testContext.keyed(latest)}.webp"),
+      testContext.storedName("camera", id, s"${testContext.keyed(latest)}.jpg")
+    )
+    testContext.originalChecksum(latest) shouldBe Some(latest.checksum)
+    testApp.service.asset.readShown(latest)(_.readAllBytes()) shouldBe RawFile.cameraPicture(raw)
+
+    testApp.service.library.recycleAssets(Set(id))
+    testApp.service.purge.purgeSelectedAssets(Set(id)) shouldBe 1
+    soon(testContext.storedAsset(id) shouldBe None)
+    objects shouldBe empty
+  }
+
+  test("Add, share and delete a version's file") {
+
+    /**
+     * Setup:
+     *
+     * A photo in a Library on an Object store. A raw file is uploaded as its second version, the photo is made latest again, and
+     * then the raw file. The two latest versions are deleted, and then the raw file's own. The Object store goes out as its files
+     * are about to be deleted.
+     *
+     * Assertions:
+     *
+     * The Object store gets the raw file once, with its images. Making a version latest again adds nothing, and neither do the
+     * first two deletes take anything away, as a version still has each file. The last delete succeeds too, and leaves the raw
+     * file's three files for as long as the Object store is out. Then they are deleted, and only those of the photo are left.
+     */
+    val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val id = imported.persistedId
+    val versions = testApp.service.version
+    def seen = SeenVersion.of(testApp.service.asset.getById(id))
+    val ofPhoto = objects.toSet
+    val raw = TestRawFiles.nef(1400)
+
+    val latest = testContext.addVersion(imported, raw)
+    val ofBoth = objects.toSet
+    (ofBoth -- ofPhoto) should have size 3
+    testContext.originalChecksum(latest) shouldBe Some(latest.checksum)
+
+    for (version <- 1 to 2) versions.makeLatest(id, seen, version).checksum shouldBe List(imported, latest)(version - 1).checksum
+    for (_ <- 1 to 2) versions.deleteLatest(id, seen)
+    objects.toSet shouldBe ofBoth
+    filesOnDisk shouldBe empty
+
+    val isOut = new AtomicBoolean()
+    fileStores.answering {
+      request =>
+        if (request.method == SdkHttpMethod.DELETE) isOut.set(true)
+        if (isOut.get) throw new ConnectException("Cut off by the test") else None
+    } {
+      versions.deleteLatest(id, seen).checksum shouldBe imported.checksum
+      soon(isUnreachable() shouldBe true)
+    }
+    objects.toSet shouldBe ofBoth
+    fileStores.comeBack(testContext.repository)
+    soon(objects.toSet shouldBe ofPhoto)
   }
 
   test("A backup does not hold up the deletes of a Library on an Object store, whose files no Backup has") {
@@ -214,7 +289,7 @@ import altitude.core.util.Query
      */
     val library = testContext.repository
     val other = testContext.persistRepository()
-    val (id, preview) = (BaseDao.genId, AssetImage.Preview(None))
+    val (id, preview) = (BaseDao.genId, AssetImage.Preview(""))
     val good = s"""{"store": "${TestObjectStore.NAME}"}"""
     def add(byte: Byte): Unit = testApp.service.fileStore.addImage(id, preview, Array(byte))
     def stored: Seq[Byte] = testApp.service.fileStore.getImage(id, preview).data.toSeq
@@ -519,7 +594,7 @@ import altitude.core.util.Query
     Future(testContext.runImport(List(element)).head)
   }
 
-  /** What the Object store has of an asset of the context Library that was imported and not edited */
+  /** What the Object store has of an asset of the context Library that was imported */
   private def filesOf(asset: Asset): Set[String] = {
     val faces = testApp.service.person.getAllAssetFaces(asset.persistedId)
     faces should have size 1

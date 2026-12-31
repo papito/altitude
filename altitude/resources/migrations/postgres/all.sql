@@ -308,8 +308,11 @@ CREATE TABLE asset (
   siglip2_embedding vector(768),
   sequence_id CHAR(36) COLLATE "C",
   stack_primary_id CHAR(36) COLLATE "C",
-  edit_rev INT NOT NULL DEFAULT 0,
+  version INT NOT NULL DEFAULT 1,
+  file_key VARCHAR(16) COLLATE "C" NOT NULL DEFAULT '',
+  stored_bytes BIGINT NOT NULL,
   needs_preview BOOLEAN NOT NULL DEFAULT FALSE,
+  needs_cleanup BOOLEAN NOT NULL DEFAULT FALSE,
   CHECK (
     external_folder_id IS NULL
     OR (is_triaged = FALSE AND sequence_id IS NULL AND (is_recycled = FALSE OR is_purged = TRUE))
@@ -325,7 +328,7 @@ CREATE TABLE asset (
 ) INHERITS (_core) WITH (toast_tuple_target = 128);
 
 CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
-  filename, folder_id, is_triaged, is_recycled, edit_rev, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, version, is_pipeline_processed
   ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE UNIQUE INDEX asset_01 ON asset (repository_id, checksum) WHERE NOT is_recycled;
@@ -350,27 +353,36 @@ CREATE INDEX asset_stack ON asset (repository_id, stack_primary_id, is_recycled,
 CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 CREATE INDEX asset_owner ON asset (owner_user_id);
 CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview;
+CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup;
 CREATE INDEX asset_importer ON asset (((original_owner->>'id') COLLATE "C"));
 CREATE INDEX asset_describe ON asset USING hnsw ((siglip2_embedding::halfvec(768)) halfvec_cosine_ops);
 
-CREATE TABLE asset_edit (
+CREATE TABLE asset_version (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
-  asset_id CHAR(36) COLLATE "C" NOT NULL PRIMARY KEY,
-  recipe jsonb NOT NULL,
-  edit_version INT NOT NULL,
-  rendered_version INT,
-  last_rev INT NOT NULL DEFAULT 0,
-  is_edited BOOLEAN NOT NULL,
+  asset_id CHAR(36) COLLATE "C" NOT NULL,
+  version INT NOT NULL,
+  file_key VARCHAR(16) COLLATE "C" NOT NULL,
+  checksum CHAR(64) COLLATE "C" NOT NULL,
+  media_type VARCHAR(64) NOT NULL,
+  media_subtype VARCHAR(64) NOT NULL,
+  mime_type VARCHAR(64) NOT NULL,
+  filename TEXT NOT NULL,
+  size_bytes BIGINT NOT NULL,
   width INT NOT NULL,
   height INT NOT NULL,
-  updated_by_account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
+  source TEXT NOT NULL CHECK (source IN ('import', 'edit', 'upload', 'restored')),
+  restored_from INT,
+  comment TEXT,
+  created_by_account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
+  CHECK ((source = 'restored') = (restored_from IS NOT NULL)),
+  PRIMARY KEY (repository_id, asset_id, version),
   FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
 ) INHERITS (_core);
 
-CREATE TRIGGER asset_edit_updated_at BEFORE UPDATE ON asset_edit FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER asset_version_updated_at BEFORE UPDATE ON asset_version FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
-CREATE INDEX asset_edit_01 ON asset_edit (repository_id) WHERE rendered_version IS DISTINCT FROM edit_version;
-CREATE INDEX asset_edit_02 ON asset_edit (updated_by_account_id) WHERE updated_by_account_id IS NOT NULL;
+CREATE INDEX asset_version_01 ON asset_version (repository_id, checksum);
+CREATE INDEX asset_version_02 ON asset_version (created_by_account_id) WHERE created_by_account_id IS NOT NULL;
 
 CREATE SEQUENCE person_label;
 
