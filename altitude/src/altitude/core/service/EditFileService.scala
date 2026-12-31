@@ -4,6 +4,7 @@ import java.util.concurrent.Semaphore
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.util.Try
 import scala.util.control.NonFatal
 
 import altitude.core.{ Const => C }
@@ -11,8 +12,10 @@ import altitude.core.VersionRefusedException
 import altitude.core.models.Asset
 import altitude.core.models.EditRecipe
 import altitude.core.util.EditRenderer
+import altitude.core.util.ExifBlock
 import altitude.core.util.ExifCopy
 import altitude.core.util.ImageUtil
+import altitude.core.util.RawFile
 
 class EditFileService(assetService: AssetService, renderParallelism: Int):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -37,7 +40,7 @@ class EditFileService(assetService: AssetService, renderParallelism: Int):
       val isJpeg = (asset.isRaw || asset.assetType.mime == "image/jpeg") && image.channels == 3
       val encoded = if isJpeg then ImageUtil.encodeJpeg(image, C.Edit.JPEG_QUALITY) else ImageUtil.encodePng(image)
       ExifCopy
-        .withExif(encoded, original, image.width, image.height)
+        .withExif(encoded, exifSourceOf(asset, original), image.width, image.height)
         .fold(
           ex =>
             logger.warn(s"The EXIF of asset [${asset.persistedId}] could not be copied to its edited photo", ex)
@@ -45,3 +48,9 @@ class EditFileService(assetService: AssetService, renderParallelism: Int):
           ,
           identity)
     finally image.release()
+
+  private def exifSourceOf(asset: Asset, shown: Array[Byte]): Array[Byte] =
+    if !asset.isRaw then shown
+    else
+      Try(assetService.readOriginal(asset)(raw => ExifBlock.of(RawFile.metadataOf(raw, asset.sizeBytes))))
+        .getOrElse(shown)

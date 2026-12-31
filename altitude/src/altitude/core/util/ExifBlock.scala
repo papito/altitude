@@ -1,8 +1,13 @@
 package altitude.core.util
 
+import com.drew.lang.Rational
 import com.drew.metadata.Directory
 import com.drew.metadata.Metadata
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_DATETIME_ORIGINAL
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_EXPOSURE_TIME
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_FNUMBER
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_FOCAL_LENGTH
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_ISO_EQUIVALENT
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MODEL
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_ORIENTATION
@@ -40,20 +45,27 @@ object ExifBlock:
     val exif = tagsOf(metadata, classOf[ExifSubIFDDirectory])
     val gps = tagsOf(metadata, classOf[GpsDirectory])
 
-    val date = List(TAG_DATETIME_ORIGINAL, TAG_SUBSECOND_TIME_ORIGINAL).flatMap(text(exif, _))
+    val taken = List(
+      fraction(exif, TAG_EXPOSURE_TIME),
+      fraction(exif, TAG_FNUMBER),
+      iso(exif),
+      text(exif, TAG_DATETIME_ORIGINAL),
+      fraction(exif, TAG_FOCAL_LENGTH),
+      text(exif, TAG_SUBSECOND_TIME_ORIGINAL)
+    ).flatten
     val place =
       List(text(gps, TAG_LATITUDE_REF), angle(gps, TAG_LATITUDE), text(gps, TAG_LONGITUDE_REF), angle(gps, TAG_LONGITUDE)).flatten
 
     val exifAt = HEADER_SIZE
-    val exifIfd = ifd(exifAt, date)
+    val exifIfd = ifd(exifAt, taken)
     val gpsAt = exifAt + exifIfd.length
     val gpsIfd = ifd(gpsAt, place)
     val mainAt = gpsAt + gpsIfd.length
     val mainIfd = ifd(
       mainAt,
       List(TAG_MAKE, TAG_MODEL).flatMap(text(main, _)) ++
-        List(Entry(TAG_ORIENTATION, SHORT, 1, bytes(2)(_.putShort(orientation(main).toShort)))) ++
-        Option.when(date.nonEmpty)(Entry(TAG_EXIF_SUB_IFD_OFFSET, LONG, 1, bytes(4)(_.putInt(exifAt)))) ++
+        List(short(TAG_ORIENTATION, orientation(main))) ++
+        Option.when(taken.nonEmpty)(Entry(TAG_EXIF_SUB_IFD_OFFSET, LONG, 1, bytes(4)(_.putInt(exifAt)))) ++
         Option.when(place.nonEmpty)(Entry(TAG_GPS_INFO_OFFSET, LONG, 1, bytes(4)(_.putInt(gpsAt))))
     )
     bytes(HEADER_SIZE)(_.put("MM\u0000*".getBytes(US_ASCII)).putInt(mainAt)) ++ exifIfd ++ gpsIfd ++ mainIfd
@@ -67,6 +79,13 @@ object ExifBlock:
       .filter(value => value >= 1 && value <= 8)
       .fold(1)(_.intValue)
 
+  private def short(tag: Int, value: Int): Entry = Entry(tag, SHORT, 1, bytes(2)(_.putShort(value.toShort)))
+
+  private def iso(tags: Int => Option[Directory]): Option[Entry] =
+    tags(TAG_ISO_EQUIVALENT)
+      .flatMap(directory => Option(directory.getInteger(TAG_ISO_EQUIVALENT)))
+      .map(value => short(TAG_ISO_EQUIVALENT, value.intValue.min(0xffff)))
+
   private def text(tags: Int => Option[Directory], tag: Int): Option[Entry] =
     tags(tag).flatMap(directory => Option(directory.getStringValue(tag))).map {
       value =>
@@ -75,13 +94,16 @@ object ExifBlock:
     }
 
   private def angle(tags: Int => Option[Directory], tag: Int): Option[Entry] =
-    tags(tag).flatMap(directory => Option(directory.getRationalArray(tag))).filter(_.length == 3).map {
-      parts =>
-        val value = bytes(parts.length * 8) {
-          buffer => parts.foreach(part => buffer.putInt(part.getNumerator.toInt).putInt(part.getDenominator.toInt))
-        }
-        Entry(tag, RATIONAL, parts.length, value)
+    tags(tag).flatMap(directory => Option(directory.getRationalArray(tag))).filter(_.length == 3).map(rationals(tag, _*))
+
+  private def fraction(tags: Int => Option[Directory], tag: Int): Option[Entry] =
+    tags(tag).flatMap(directory => Option(directory.getRational(tag))).map(rationals(tag, _))
+
+  private def rationals(tag: Int, parts: Rational*): Entry =
+    val value = bytes(parts.length * 8) {
+      buffer => parts.foreach(part => buffer.putInt(part.getNumerator.toInt).putInt(part.getDenominator.toInt))
     }
+    Entry(tag, RATIONAL, parts.length, value)
 
   private def ifd(at: Int, entries: List[Entry]): Array[Byte] =
     if entries.isEmpty then Array.emptyByteArray

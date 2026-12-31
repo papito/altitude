@@ -6,11 +6,14 @@ import com.drew.imaging.jpeg.JpegSegmentReader
 import com.drew.imaging.jpeg.JpegSegmentType
 import com.drew.imaging.png.PngChunkReader
 import com.drew.imaging.png.PngChunkType
+import com.drew.imaging.riff.RiffHandler
+import com.drew.imaging.riff.RiffReader
 import com.drew.lang.SequentialByteArrayReader
 import com.drew.metadata.exif.ExifDirectoryBase._
 import com.drew.metadata.exif.ExifIFD0Directory
 import com.drew.metadata.exif.ExifThumbnailDirectory.TAG_THUMBNAIL_LENGTH
 import com.drew.metadata.exif.ExifThumbnailDirectory.TAG_THUMBNAIL_OFFSET
+import com.drew.metadata.webp.WebpDirectory
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -50,10 +53,27 @@ object ExifCopy:
     typeOf(file) match
       case FileType.Jpeg =>
         val segments = JpegSegmentReader.readSegments(reader, List(JpegSegmentType.APP1).asJava)
-        segments.getSegments(JpegSegmentType.APP1).asScala.find(_.startsWith(PREAMBLE)).map(_.drop(PREAMBLE.length))
+        segments.getSegments(JpegSegmentType.APP1).asScala.find(_.startsWith(PREAMBLE)).map(withoutPreamble)
       case FileType.Png => new PngChunkReader().extract(reader, Set(PngChunkType.eXIf).asJava).asScala.headOption.map(_.getBytes)
-      case FileType.Tiff => throw ImageException("The metadata of a TIFF cannot be copied")
+      case FileType.WebP =>
+        val chunk = ExifChunk()
+        RiffReader().processRiff(reader, chunk)
+        chunk.content.map(withoutPreamble)
+      // FileTypeDetector reports any little-endian TIFF whose first directory is at offset 8 as an ARW
+      case FileType.Tiff | FileType.Arw => Some(ExifBlock.of(RawFile.metadataOf(ByteArrayInputStream(file), file.length)))
       case _ => None
+
+  private def withoutPreamble(exif: Array[Byte]): Array[Byte] =
+    if exif.startsWith(PREAMBLE) then exif.drop(PREAMBLE.length) else exif
+
+  private class ExifChunk extends RiffHandler:
+    var content: Option[Array[Byte]] = None
+
+    override def shouldAcceptRiffIdentifier(identifier: String): Boolean = identifier == WebpDirectory.FORMAT
+    override def shouldAcceptChunk(kind: String): Boolean = kind == WebpDirectory.CHUNK_EXIF
+    override def shouldAcceptList(kind: String): Boolean = false
+    override def processChunk(kind: String, chunk: Array[Byte]): Unit = content = Some(chunk)
+    override def addError(message: String): Unit = ()
 
   private def opened(exif: Array[Byte]): ByteBuffer =
     val block = ByteBuffer.wrap(exif)

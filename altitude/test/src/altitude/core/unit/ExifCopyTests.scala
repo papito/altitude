@@ -1,6 +1,8 @@
 package altitude.core.unit
 
+import altitude.test.IntegrationTestUtil.webpWithExif
 import altitude.test.TestFocus
+import altitude.test.TestRawFiles
 import com.drew.imaging.ImageMetadataReader
 import com.drew.metadata.exif.ExifDirectoryBase
 import com.drew.metadata.exif.ExifIFD0Directory
@@ -19,7 +21,11 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
+import altitude.core.models.Asset
+import altitude.core.models.GeoPoint
+import altitude.core.service.MetadataExtractionService
 import altitude.core.util.ExifCopy
+import altitude.core.util.GeoLocationResolver
 import altitude.core.util.ImageUtil
 
 @DoNotDiscover class ExifCopyTests extends AnyFunSuite with TestFocus {
@@ -33,6 +39,7 @@ import altitude.core.util.ImageUtil
 
   private val jpeg = encoded(ImageUtil.encodeJpeg(_, quality = 95))
   private val png = encoded(ImageUtil.encodePng)
+  private val webp = encoded(ImageUtil.encodeWebp(_, quality = 90))
 
   private val PREAMBLE = "Exif\u0000\u0000".getBytes
   private val STRIP = "an uncompressed thumbnail".getBytes
@@ -79,14 +86,16 @@ import altitude.core.util.ImageUtil
     png.dropRight(12) ++ bigEndian(exif.length, bytes = 4) ++ typed ++ bigEndian(crc.getValue.toInt, bytes = 4) ++
       png.takeRight(12)
 
+  private def inWebp(exif: Array[Byte]): Array[Byte] = webpWithExif(webp, width = 5, height = 3, exif)
+
   test("The EXIF of an original goes into the edited photo, upright, as sRGB, with its new size and no thumbnail") {
 
     /**
      * Setup:
      *
-     * An EXIF block in either byte order, in a JPEG and in a PNG. It names a camera, an orientation that turns the image, a color
-     * space other than sRGB and the size of the original. It has a thumbnail that is no JPEG, and a JPEG preview that no entry
-     * points to.
+     * An EXIF block in either byte order, in a JPEG, a PNG and a WebP. It names a camera, an orientation that turns the image, a
+     * color space other than sRGB and the size of the original. It has a thumbnail that is no JPEG, and a JPEG preview that no
+     * entry points to.
      *
      * Assertions:
      *
@@ -95,12 +104,16 @@ import altitude.core.util.ImageUtil
      *
      * Edge cases:
      *
-     * An original with no EXIF leaves the edited photo as it is.
+     * An original with no EXIF leaves the edited photo as it is. The block of a WebP can begin as one in a JPEG does.
      */
     for {
       order <- List(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)
       exif = block(order)
-      (container, original) <- List("JPEG" -> inJpeg(exif), "PNG" -> inPng(exif))
+      (container, original) <- List(
+        "JPEG" -> inJpeg(exif),
+        "PNG" -> inPng(exif),
+        "WebP" -> inWebp(exif),
+        "WebP with the preamble of a JPEG" -> inWebp(PREAMBLE ++ exif))
       (format, edited) <- List("JPEG" -> jpeg, "PNG" -> png)
     } withClue(s"$order, $container to $format: ") {
       val copied = ExifCopy.withExif(edited, original, width = 5, height = 3).get
@@ -124,7 +137,37 @@ import altitude.core.util.ImageUtil
       image.release()
     }
 
-    List(jpeg, png).foreach(ExifCopy.withExif(jpeg, _, width = 5, height = 3).get shouldBe jpeg)
+    List(jpeg, png, webp).foreach(ExifCopy.withExif(jpeg, _, width = 5, height = 3).get shouldBe jpeg)
+  }
+
+  test("The camera details, date and place of a TIFF go into the edited photo, upright") {
+
+    /**
+     * Setup:
+     *
+     * TIFFs in either byte order that hold a camera with its exposure, a date, a place and an orientation that turns the image.
+     *
+     * Assertions:
+     *
+     * An edited JPEG and an edited PNG show the same details and the same place, and are upright.
+     *
+     * Edge cases:
+     *
+     * The first directory of a little-endian TIFF is at offset 8 or further on, which metadata-extractor takes for two formats.
+     */
+    for {
+      header <- List("II*\u0000\b\u0000\u0000\u0000", "II*\u0000\u0010".padTo(16, '\u0000'), "MM\u0000*\u0000\u0000\u0000\b")
+      (format, edited) <- List("JPEG" -> jpeg, "PNG" -> png)
+    } withClue(s"${header.toSeq} to $format: ") {
+      val tiff = TestRawFiles.tiff(TestRawFiles.DETAILS, header = header)
+
+      val copied = ExifCopy.withExif(edited, tiff, width = 5, height = 3).get
+
+      val metadata = TestRawFiles.fromFile(copied)(new MetadataExtractionService().extract(_))
+      Asset.getPublicMetadata(metadata) shouldBe TestRawFiles.SHOWN_DETAILS
+      GeoLocationResolver.resolve(metadata) shouldBe Some(GeoPoint(-34.5, -58.5))
+      ImageUtil.exifOrientation(copied) shouldBe 1
+    }
   }
 
   test("An EXIF block that cannot be read safely, or does not fit, is refused") {
@@ -133,7 +176,7 @@ import altitude.core.util.ImageUtil
      * Setup:
      *
      * EXIF blocks that end inside a directory, point outside themselves, point back to a directory already read or have no valid
-     * header. Another is larger than a segment of a JPEG can be. One original is a TIFF.
+     * header. Another is larger than a segment of a JPEG can be. One original is a TIFF that is cut off inside its header.
      *
      * Assertions:
      *
@@ -155,7 +198,7 @@ import altitude.core.util.ImageUtil
       "an Exif directory that is the first" -> inJpeg(block(order, exifAt = ifd0)),
       "no header" -> inJpeg("neither byte order".getBytes),
       "larger than a segment" -> inPng(large),
-      "a TIFF" -> block(order)
+      "a cut-off TIFF" -> block(order).take(6)
     )
     for ((what, original) <- refused) withClue(s"$what: ") {
       ExifCopy.withExif(jpeg, original, width = 5, height = 3).isFailure shouldBe true

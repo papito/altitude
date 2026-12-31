@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.IntegrationTestUtil.pngWithTextChunk
+import altitude.test.IntegrationTestUtil.webpWithExif
 import altitude.test.TestRawFiles
 import altitude.test.TestResources
 import altitude.test.TestVideos
@@ -9,6 +10,15 @@ import com.drew.imaging.ImageMetadataReader
 import com.drew.lang.GeoLocation
 import com.drew.metadata.Directory
 import com.drew.metadata.exif.ExifDirectoryBase
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_BITS_PER_SAMPLE
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_COMPRESSION
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_IMAGE_HEIGHT
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_IMAGE_WIDTH
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_ROWS_PER_STRIP
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_SAMPLES_PER_PIXEL
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_STRIP_BYTE_COUNTS
+import com.drew.metadata.exif.ExifDirectoryBase.TAG_STRIP_OFFSETS
 import com.drew.metadata.exif.ExifIFD0Directory
 import com.drew.metadata.exif.ExifSubIFDDirectory
 import com.drew.metadata.exif.GpsDirectory
@@ -87,6 +97,27 @@ import altitude.core.util.Sha256
   private val rawWithDetails: Array[Byte] =
     TestRawFiles.tiff(TestRawFiles.DETAILS, List(TestRawFiles.jpeg(1400, 900)), TestRawFiles.RW2_HEADER)
 
+  /** An upright, uncompressed TIFF with a Date Taken and coordinates */
+  private def tiffWithDetails(width: Int, height: Int): Array[Byte] = {
+    val pixels = Array.fill(width * height * 3)(120.toByte)
+    def tiff(pixelsAt: Int) = {
+      val image = Seq(
+        TAG_IMAGE_WIDTH -> width,
+        TAG_IMAGE_HEIGHT -> height,
+        TAG_BITS_PER_SAMPLE -> 8,
+        TAG_COMPRESSION -> 1,
+        TAG_PHOTOMETRIC_INTERPRETATION -> 2,
+        TAG_STRIP_OFFSETS -> pixelsAt,
+        TAG_SAMPLES_PER_PIXEL -> 3,
+        TAG_ROWS_PER_STRIP -> height,
+        TAG_STRIP_BYTE_COUNTS -> pixels.length
+      )
+      val details = TestRawFiles.DETAILS.entries.filterNot(_._1 == ExifDirectoryBase.TAG_ORIENTATION)
+      TestRawFiles.tiff(TestRawFiles.Directory((image ++ details).sortBy(_._1)*))
+    }
+    tiff(tiff(0).length) ++ pixels
+  }
+
   private def now(asset: Asset): Asset = testContext.storedAsset(asset.persistedId).get
   private def makeLatest(asset: Asset, version: Int): Asset =
     versions.makeLatest(asset.persistedId, SeenVersion.of(now(asset)), version)
@@ -114,8 +145,9 @@ import altitude.core.util.Sha256
   )
 
   private def exifSizeOf(data: Array[Byte]): Option[(Int, Int)] =
-    directoryOf(data, classOf[ExifSubIFDDirectory]).map(
-      exif => (exif.getInt(ExifDirectoryBase.TAG_EXIF_IMAGE_WIDTH), exif.getInt(ExifDirectoryBase.TAG_EXIF_IMAGE_HEIGHT)))
+    directoryOf(data, classOf[ExifSubIFDDirectory])
+      .filter(_.containsTag(ExifDirectoryBase.TAG_EXIF_IMAGE_WIDTH))
+      .map(exif => (exif.getInt(ExifDirectoryBase.TAG_EXIF_IMAGE_WIDTH), exif.getInt(ExifDirectoryBase.TAG_EXIF_IMAGE_HEIGHT)))
 
   /** The numbers of the asset's versions, each with how it was made and the version that it was restored from */
   private def historyOf(asset: Asset): List[(Int, VersionSource, Option[Int])] =
@@ -255,8 +287,9 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Imported images, each saved with a higher Exposure: a wide JPEG, a JPEG that its EXIF orientation turns a quarter, the same
-     * one also straightened, which leaves its corners transparent, a PNG and a GIF. Two more JPEGs are cropped: one with a
-     * camera, a date taken and a GPS position, and one with a thumbnail and a larger preview in its EXIF.
+     * one also straightened, which leaves its corners transparent, a PNG and a GIF. A WebP and a TIFF have a camera with its
+     * exposure, and the WebP is turned a quarter too. Two more JPEGs are cropped: one with a camera, a date taken and a GPS
+     * position, and one with a thumbnail and a larger preview in its EXIF.
      *
      * Assertions:
      *
@@ -264,8 +297,8 @@ import altitude.core.util.Sha256
      * first two are JPEGs, already upright as stored. The others are PNGs, and only the one with transparent corners has an alpha
      * plane.
      *
-     * Each has the camera, the date taken and the GPS position of its original, or none where that has none. Its metadata says
-     * that it is upright and gives its own size.
+     * Each has the camera, the date taken and the GPS position of its original, or none where that has none, and its asset shows
+     * the same camera details as before. Its metadata says that it is upright and gives its own size.
      *
      * Edge cases:
      *
@@ -276,6 +309,9 @@ import altitude.core.util.Sha256
     val wide = new Mat(300, 4000, CvType.CV_8UC3, new Scalar(90, 120, 150))
     val wideJpeg = ImageUtil.encodeJpeg(wide, quality = 95)
     wide.release()
+    val small = new Mat(80, 120, CvType.CV_8UC3, new Scalar(90, 120, 150))
+    val webp = webpWithExif(ImageUtil.encodeWebp(small, quality = 90), 120, 80, TestRawFiles.tiff(TestRawFiles.DETAILS))
+    small.release()
     def fixture(relPath: String): Array[Byte] = Files.readAllBytes(TestResources.importFile(relPath))
 
     val rows = List(
@@ -285,10 +321,13 @@ import altitude.core.util.Sha256
       ("previews.jpg", fixture("images/cactus.jpg"), cropped, "previews.jpg", (43, 54, 3)),
       ("straightened.jpg", fixture("images/exif/orientation-6.jpg"), straightened, "straightened.png", (724, 640, 4)),
       ("a.png", fixture("images/3.png"), brighter, "a.png", (128, 128, 3)),
-      ("a.gif", fixture("images/2.gif"), brighter, "a.png", (64, 64, 3))
+      ("a.gif", fixture("images/2.gif"), brighter, "a.png", (64, 64, 3)),
+      ("a.webp", webp, brighter, "a.png", (80, 120, 3)),
+      ("a.tif", tiffWithDetails(120, 80), brighter, "a.png", (120, 80, 3))
     )
     for ((fileName, original, recipe, expectedName, layout) <- rows) withClue(s"$fileName: ") {
-      val latest = testContext.addEdit(testContext.addFile(fileName, original), recipe)
+      val imported = testContext.addFile(fileName, original)
+      val latest = testContext.addEdit(imported, recipe)
       val data = contentOf(latest)
       val mimeType = if expectedName.endsWith("jpg") then "image/jpeg" else "image/png"
       (latest.version, latest.fileName, latest.assetType.mime) shouldBe (2, expectedName, mimeType)
@@ -301,6 +340,7 @@ import altitude.core.util.Sha256
       List(edited, before).foreach(_.release())
 
       takenOf(data) shouldBe takenOf(original)
+      latest.publicMetadata shouldBe imported.publicMetadata
       ImageUtil.exifOrientation(data) shouldBe 1
       exifSizeOf(data) shouldBe exifSizeOf(original).map(_ => (layout._1, layout._2))
       if mimeType == "image/jpeg" then data.sliding(3).count(_.sameElements(data.take(3))) shouldBe 1
@@ -313,21 +353,28 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A raw file with a camera, whose Camera picture is stored 1400 × 900 and turned a quarter. An Edit keeps the left half.
+     * A raw file with a camera and its exposure, whose Camera picture is stored 1400 × 900 and turned a quarter. An Edit keeps
+     * the left half.
      *
      * Assertions:
      *
-     * Version 2 is an upright JPEG of half the Camera picture, with the camera, and the name has its extension. The files of the
-     * raw original stay.
+     * Version 2 is an upright JPEG of half the Camera picture, with the same camera details, and the name has its extension. The
+     * files of the raw original stay.
+     *
+     * Edge cases:
+     *
+     * The stored Camera picture has nothing but the orientation in its EXIF.
      */
     val asset = testContext.addFile("photo.rw2", rawWithDetails)
+    val withoutDetails = RawFile.cameraPicture(TestRawFiles.portrait(TestRawFiles.jpeg(1400, 900)))
+    testApp.service.fileStore.addImage(asset.persistedId, AssetImage.Camera(""), withoutDetails)
     val before = filesOf(asset)
 
     val latest = testContext.addEdit(asset, EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1))))
 
     (latest.version, latest.fileName, latest.isRaw) shouldBe (2, "photo.jpg", false)
     (latest.width, latest.height, latest.uprightSize) shouldBe (450, 1400, (450, 1400))
-    latest.publicMetadata.deviceModel shouldBe Some("NIKON Df")
+    latest.publicMetadata shouldBe TestRawFiles.SHOWN_DETAILS
     filesOf(asset) shouldBe before ++ filesOf(contentOf(asset), "jpg")
   }
 
