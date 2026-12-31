@@ -1,5 +1,8 @@
 #firstUseGuide {
   container-type: inline-size;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 4fr) minmax(0, 3fr);
+  column-gap: var(--space-9);
   width: 100%;
   max-width: 87.5rem;
   margin: var(--space-9) auto;
@@ -7,6 +10,7 @@
 
 #firstUseGuide section {
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
@@ -37,12 +41,17 @@
 
 @container (width >= 52rem) {
   #firstUseGuide section {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 3fr);
+    grid-template-columns: subgrid;
     column-gap: var(--space-9);
   }
 
   #firstUseGuide .title {
     grid-column: 1;
+  }
+
+  #firstUseGuide .title > svg {
+    width: 0;
+    min-width: 100%;
   }
 }
 

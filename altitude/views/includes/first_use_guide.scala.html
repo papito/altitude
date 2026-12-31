@@ -19,13 +19,13 @@
 
 @places = @{
   if (!organizes) Nil
-  else List(Feature.Folders -> "a folder", Feature.Albums -> "an album", Feature.Locations -> "a Location").collect {
+  else List(Feature.Folders -> "a folder", Feature.Albums -> "an album", Feature.Locations -> "a location").collect {
     case (feature, name) if features.contains(feature) => name
   }
 }
 
 @todos = @{
-  List(Feature.Folders -> "a folder", Feature.Locations -> "a Location", Feature.People -> "a name for a face").collect {
+  List(Feature.Folders -> "a folder", Feature.Locations -> "a location", Feature.People -> "a name for a face").collect {
     case (feature, name) if features.contains(feature) => name
   } :+ "a date"
 }
@@ -213,8 +213,17 @@
     <li>Press @ShortcutHints.html(Shortcuts.Id.KEEP_LEFT) to keep the left photo or @ShortcutHints.html(Shortcuts.Id.KEEP_RIGHT) to keep the right one.</li>
     <li>Press @ShortcutHints.html(Shortcuts.Id.RESOLVE). The rest go to the Trash, where you can still get them back.</li>
     <li>You can keep multiple good shots from a set, or you can stack 'em into one (see below).</li>
-    <li>Auto-detection of curation sequences will apply Maximum Effort, but you can curate any selection in case the magic is taking a lunch break.</li>
+    <li>Curate any selection, in case the Magic of sequence auto-detection is taking a lunch break.</li>
   } { @curationPicture }
+  }
+  @if(places.nonEmpty) {
+    @section("Dragon Drop", s"Drag items onto ${anyOf(places)} in the explorer to put them there.", dragonCrane) {
+      <li>Drag items into folders, albums, locations, and custom field values to tag them quickly.</li>
+      <li>Drag any one item in a selection, and they all come along.</li>
+      @if(features.contains(Feature.People)) {<li>Drag a person into another person to merge, if they are the same person - unless you are being weird.</li>}
+      @if(RequestContext.recyclesIn(Const.Search.View.DEFAULT)) {<li>You can even drag a selection into the trash nav link to make quick work of it. Drakaris.</li>}
+      <li>Not supported in Netscape 4 or Internet Explorer 6.</li>
+    } { @dragPicture }
   }
   @section("Selecting", "Pick the items first, then choose what to do with all of them at once.") {
     <li>Click an empty spot and drag a box over the items you want.</li>
@@ -222,15 +231,6 @@
     <li>No empty spot nearby? Hold @ShortcutHints.hint("`Shift`") and start the box on an item.</li>
     <li>"Select -> All" will grab all of the items in a search, even if you can't see them all. Careful, Marie Kondo.</li>
   } { @selectPicture }
-  @if(places.nonEmpty) {
-    @section("Dragon Drop", s"Drag items onto ${anyOf(places)} in the explorer to put them there.", dragonCrane) {
-      <li>Drag items into folders, albums, locations, and custom field values to tag them quickly.</li>
-      <li>Drag any one item in a selection, and they all come along.</li>
-      @if(features.contains(Feature.People)) {<li>Drag a person into another person to merge, if they are the same person - unless you are being weird.</li>}
-      @if(RequestContext.recyclesIn(Const.Search.View.DEFAULT)) {<li>You can even drag a selection into the trash navigation link to make quick work of it. Drakaris.</li>}
-      <li>Not supported in Netscape 4 or Internet Explorer 6.</li>
-    } { @dragPicture }
-  }
   @if(offersStacks) {
   @section("Stacks", "Keep items that belong together as one. The results show one of them and tuck the rest behind it.") {
     <li>Select two or more items, then pick <b>Stack together</b> in the Actions menu.</li>
