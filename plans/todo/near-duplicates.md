@@ -86,7 +86,9 @@ Sources: the Trello card https://trello.com/c/KFbo41FY, with `measure.py` and `p
 |---|---|
 | Which copy is kept | The one with the most pixels, then the largest file. The user can pick another |
 | Which copies go | Only those that match the kept one directly |
-| Several sets | A checkbox on each set, and one button for the checked ones. No "Accept all" until the limits are tested on other photos |
+| Selecting sets | By a checkbox on each set, Shift-click or Shift-drag. Always whole sets, never single copies. No "Select all" |
+| Several sets | "Keep the marked copies", "Take all largest" and "Not duplicates" act on the selected sets only. No "Accept all" until the limits are tested on other photos |
+| "Take all largest" | Keeps the suggested copy of each selected set, also where the user marked another |
 | Out-of-date page | The request names the kept asset and those to trash. The server refuses if they no longer match |
 | Undo | One hour, like every other change. It also takes back what the merge added |
 | Permissions | Whoever may trash the copies may accept the set, and the merge comes with it |
@@ -177,7 +179,9 @@ After this group, pairs are found and stored. Nothing shows them.
 16. **Add the Duplicates page**, `/r/:repoId/duplicates`, with the boxes described under **Showing**. Follow the "As planned" preset of the playground with two changes: "Boxes that fill the row" and "Smaller copies look smaller".
     - Each copy shows its preview, file name, dimensions, file size and folder, or "Triage". Its preview opens the asset in a new tab.
     - "Keep" marks the suggested copy and can be moved to another. A copy that does not match the kept one directly is marked as staying.
-    - Each set has "Keep this one" and "Not duplicates". Checked sets have the same two actions in a bar.
+    - Each set has "Keep this one" and "Not duplicates". A bar has "Keep the marked copies", "Take all largest" and "Not duplicates" for the selected sets. With more than 100 selected, its buttons are disabled and it says why.
+    - Shift-click anywhere on a set, previews included, selects or unselects the whole set and opens nothing.
+    - Shift-drag adds every set that the box touches, and can start on a preview. Make `js/search-results/box-selection.js` reusable for this instead of copying it: it is tied to the results grid and the `selectedAssets` store.
     - After an action, the boxes go and the message offers Undo.
     - With Triage off, the page redirects to Browse.
 17. **Add the notices.** Triage summary: "There are 12 sets of possible duplicates." Browse: "There may be 12 sets of duplicates in your Library." The Browse notice shows over the whole of Browse, not over a narrowed search. Each loads on its own, so results never wait for the count, and `afterChange` reloads them.
