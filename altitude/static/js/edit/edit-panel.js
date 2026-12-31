@@ -5,7 +5,7 @@ import { createDock } from "../common/dock.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { getHttpErrorMessage, http, isRefusal } from "../http/client.js"
 import {
     flipped,
     resetSection,
@@ -455,9 +455,12 @@ export function createEditPanel({
             latest: latestVersion,
             save: (edit) => saveEdit(assetId, edit),
             onLatest: (latest) => announceLatestVersion({ assetId, latest }),
-            onConflict: ({ fileName }) =>
+            isRefusal,
+            onConflict: ({ fileName }, { mayBeSaved }) =>
                 showWarningSnackBar(
-                    `${fileName} was changed elsewhere, so your changes to it were dropped`,
+                    mayBeSaved
+                        ? `${fileName} has a newer version, which may be your last save. The changes in the Edit panel were dropped`
+                        : `${fileName} was changed elsewhere, so your changes to it were dropped`,
                 ),
             onFailure: (error, { fileName }) => {
                 const reason = getHttpErrorMessage(error)

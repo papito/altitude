@@ -283,7 +283,7 @@ export function editPanel() {
                 {
                     saved: `Saved as version ${this.version}`,
                     conflict:
-                        "The photo was changed elsewhere. Showing its latest version.",
+                        "The photo has a newer version, which is on show now.",
                 }[this.status] ?? ""
             )
         },

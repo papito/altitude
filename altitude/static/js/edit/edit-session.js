@@ -15,6 +15,7 @@ export function createEditSession({
     onLatest = () => {},
     onConflict = () => {},
     onFailure = () => {},
+    isRefusal = () => true,
 }) {
     let base = latest
     let recipe = normalize(null)
@@ -22,6 +23,7 @@ export function createEditSession({
     let future = []
     let status = SaveStatus.idle
     let otherChange = null
+    let mayBeSaved = false
     const listeners = new Set()
 
     function isSaving() {
@@ -99,11 +101,14 @@ export function createEditSession({
     }
 
     function startFrom(version, statusThere) {
+        const report = { mayBeSaved }
+        mayBeSaved = mayBeSaved && isSameVersion(version, base)
         base = version
         recipe = normalize(null)
         past = []
         future = []
         status = statusThere
+        return report
     }
 
     function cancel() {
@@ -125,6 +130,7 @@ export function createEditSession({
         try {
             answer = await save({ seen, recipe })
         } catch (error) {
+            mayBeSaved ||= !isRefusal(error)
             if (isSameVersion(base, seen)) {
                 status = SaveStatus.idle
                 onFailure(error, base)
@@ -137,12 +143,15 @@ export function createEditSession({
         const next = isSameVersion(base, seen) ? answer.latest : base
         const isNew = !isSameVersion(next, seen)
         const saved = isNew ? SaveStatus.saved : SaveStatus.idle
-        startFrom(next, answer.isConflict ? SaveStatus.conflict : saved)
+        const report = startFrom(
+            next,
+            answer.isConflict ? SaveStatus.conflict : saved,
+        )
         if (isNew) {
             onLatest(next)
         }
         if (answer.isConflict) {
-            onConflict(base)
+            onConflict(base, report)
         }
         notify()
     }
@@ -162,9 +171,12 @@ export function createEditSession({
         }
         const isDropping = pending() && !isSaving()
         const kept = isSaving() ? SaveStatus.saving : SaveStatus.idle
-        startFrom(version, isDropping ? SaveStatus.conflict : kept)
+        const report = startFrom(
+            version,
+            isDropping ? SaveStatus.conflict : kept,
+        )
         if (isDropping) {
-            onConflict(base)
+            onConflict(base, report)
         }
         notify()
     }

@@ -1769,11 +1769,11 @@ was read, the panel is read again, and the reason is one of these:
 **Status:**
 - In the Edit bar: "No edits pending" · "1 edit pending" · "{n} edits pending" · "Saving…". While another
   change of the asset runs: "Deleting version {n}…" · "Making version {n} the latest…" · "Uploading a new version…"
-- In the panel, once nothing is pending: "Saved as version {n}" · "The photo was changed elsewhere. Showing its latest
-  version."
+- In the panel, once nothing is pending: "Saved as version {n}" · "The photo has a newer version, which is on show now."
 
 **Snackbars:**
-- "{file} was changed elsewhere, so your changes to it were dropped", a warning, where a newer version exists.
+- "{file} was changed elsewhere, so your changes to it were dropped", a warning, where a newer version exists. If a save got
+  no answer before: "{file} has a newer version, which may be your last save. The changes in the Edit panel were dropped"
 - Errors, after which the changes stay: "Could not save the Edit: {error}" · "Your changes to {file} are kept in its Edit
   panel, but could not be saved: {error}", once that asset has been left
 

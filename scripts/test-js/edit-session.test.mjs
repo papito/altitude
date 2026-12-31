@@ -36,8 +36,10 @@ function started() {
             )
         },
         onLatest: (latest) => told.push(`version ${latest.version}`),
-        onConflict: () => told.push("conflict"),
+        onConflict: (_, { mayBeSaved }) =>
+            told.push(mayBeSaved ? "conflict, may be saved" : "conflict"),
         onFailure: (error) => told.push(error.message),
+        isRefusal: (error) => error.message === "refused",
     })
     const settle = async (act) => {
         act(waiting.shift())
@@ -212,9 +214,27 @@ test("Changes made on a version that is no longer the latest are dropped with a 
     session.done()
     session.moveTo(version(4))
     assert.deepEqual(told, ["conflict"])
-    await fail("offline")
+    await fail("refused")
     assert.deepEqual(told, ["conflict", "version 4", "conflict"])
     assert.equal(session.snapshot().version, 4)
+})
+
+test("After a save without an answer, a newer version is reported as one that may have the changes", async () => {
+    const { session, told, answer, fail } = started()
+    session.commit(exposure(0.5))
+    session.done()
+    await fail("offline")
+    session.done()
+    await fail("refused")
+    session.cancel()
+    session.commit(exposure(0.5))
+    session.done()
+    await answer({ latest: version(2), isConflict: true })
+    assert.deepEqual(told.slice(-1), ["conflict, may be saved"])
+
+    session.commit(exposure(0.5))
+    session.moveTo(version(3))
+    assert.deepEqual(told.slice(-1), ["conflict"])
 })
 
 test("An asset shown again while its Edit is saved never gets the Edit twice", async () => {
