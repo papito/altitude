@@ -2467,7 +2467,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Browse of an empty Library offers Import to those who can import") {
+  test("Browse of an empty Library offers Import and a guide to those who can use them") {
 
     /**
      * Setup:
@@ -2477,8 +2477,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Browse, on the grid and grouped by date, marks its empty state as that of an empty Library and links to the Import page.
-     * The Guest gets the mark without the link.
+     * Browse, on the grid and grouped by date, marks its empty state as that of an empty Library, links to the Import page and
+     * shows the first-use guide. The Guest gets the mark alone.
      *
      * Edge cases:
      *
@@ -2497,13 +2497,15 @@ import altitude.core.util.Util
         val folder = testApp.service.folder.add("Trips")
 
         val emptyLibrary = """id="emptyLibrary""""
-        val importLink = s"""<a href="${Urls.Page.imports(repoId)}">"""
+        val importLink = s"""href="${Urls.Page.imports(repoId)}""""
+        val guide = """id="firstUseGuide""""
 
         for (params <- gridShapes)
           withClue(params) {
             val page = htmlSearch(host, repoId, params).text()
             page should include(emptyLibrary)
             page should include(importLink)
+            page should include(guide)
           }
 
         val asGuest = requests
@@ -2511,6 +2513,7 @@ import altitude.core.util.Util
           .text()
         asGuest should include(emptyLibrary)
         (asGuest should not).include(importLink)
+        (asGuest should not).include(guide)
 
         def showsOrdinaryEmptyState(params: Map[String, String]): Unit =
           withClue(params) {

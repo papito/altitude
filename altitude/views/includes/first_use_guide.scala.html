@@ -1,0 +1,203 @@
+@import altitude.core.App
+@import altitude.core.Const
+@import altitude.core.RequestContext
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Feature
+@import altitude.core.models.Permission
+@import altitude.core.models.Shortcuts
+
+@()
+
+@features = @{ App.altitude.settings.library.features }
+@organizes = @{ RequestContext.holds(Permission.Organize) }
+@managesFields = @{ RequestContext.holds(Permission.ManageMetadata) }
+
+@offersTriage = @{ RequestContext.isMember && features.contains(Feature.Triage) }
+@offersCuration = @{ offersTriage && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) }
+@offersStacks = @{ organizes || offersCuration || RequestContext.curatesIn(Const.Search.View.DEFAULT) }
+@offersFields = @{ managesFields || App.altitude.service.customFieldValue.offersFields }
+
+@places = @{
+  if (!organizes) Nil
+  else List(Feature.Folders -> "a folder", Feature.Albums -> "an album", Feature.Locations -> "a Location").collect {
+    case (feature, name) if features.contains(feature) => name
+  }
+}
+
+@todos = @{
+  List(Feature.Folders -> "a folder", Feature.Locations -> "a Location", Feature.People -> "a name for a face").collect {
+    case (feature, name) if features.contains(feature) => name
+  } :+ "a date"
+}
+
+@anyOf(names: List[String]) = @{ if (names.sizeIs > 1) s"${names.init.mkString(", ")} or ${names.last}" else names.mkString }
+
+@section(name: String, lead: String)(steps: Html)(picture: Html) = {
+<section>
+  <h2>@name</h2>
+  <div class="words">
+    <p>@lead</p>
+    <ul>@steps</ul>
+  </div>
+  <svg viewBox="0 0 320 180" font-size="10" aria-hidden="true">@picture</svg>
+</section>
+}
+
+@photo(x: Int, y: Int, width: Int, height: Int, scene: String, color: String, isFaded: Boolean = false) = {
+<svg@if(isFaded) { class="faded"} x="@x" y="@y" width="@width" height="@height" viewBox="0 0 60 40" preserveAspectRatio="xMidYMid slice" style="--photo-color: var(--custom-field-@color)">
+  <rect class="sky" width="60" height="40"/>
+  <circle class="sun" cx="47" cy="9" r="3.5"/>
+  @scene match {
+    case "lake" => {<path class="far" d="M0 26 14 14l10 8 12-14 24 20v12H0z"/><path class="near" d="M0 30h60v10H0z"/>}
+    case "dunes" => {<path class="near" d="M0 24q16-12 32 0t28-3v19H0z"/><path class="far" d="M0 33q20-9 38 0t22-2v9H0z"/>}
+    case "city" => {<path class="far" d="M4 40V18h9v22zM16 40V9h10v31zM29 40V22h8v18zM40 40V14h12v26z"/><path class="near" d="M0 36h60v4H0z"/>}
+    case _ => {<circle class="near" cx="30" cy="17" r="8"/><path class="far" d="M14 40q2-14 16-14t16 14z"/>}
+  }
+</svg>
+}
+
+@pill(x: Int, y: Int, width: Int, height: Int, text: String, look: String) = {
+<rect class="@look" x="@x" y="@y" width="@width" height="@height"/>
+<text class="on-@look" x="@{x + width / 2.0}" y="@{y + height / 2.0 + 3.5}" text-anchor="middle">@text</text>
+}
+
+@value(y: Int, name: String, count: Int, isPicked: Boolean) = {
+<rect class="@if(isPicked) {accent} else {box}" x="14" y="@y" width="100" height="19"/>
+<text class="@if(isPicked) {on-accent}" x="22" y="@{y + 13}">@name</text>
+<text class="@if(isPicked) {on-accent} else {quiet}" x="106" y="@{y + 13}" text-anchor="end">@count</text>
+}
+
+@folder(y: Int, name: String) = {
+<path class="dim" d="M18 @{y}h5l2 2h7v8H18z"/>
+<text x="38" y="@{y + 8}">@name</text>
+}
+
+@triagePicture = {
+<text font-size="12" x="16" y="30">3 items in triage</text>
+@for(((scene, color, todo, look), i) <- List(("lake", "blue", "No folder", "warning"), ("face", "pink", "Unknown people", "error"), ("dunes", "orange", "No Location", "info")).zipWithIndex) {
+@photo(16 + i * 98, 46, 92, 74, scene, color)
+<rect class="box" x="@{16 + i * 98}" y="126" width="92" height="17"/>
+<circle class="@look" cx="@{25 + i * 98}" cy="134.5" r="3.2"/>
+<text font-size="8.8" x="@{33 + i * 98}" y="138">@todo</text>
+}
+@pill(188, 151, 116, 20, "Move out of Triage", "accent")
+}
+
+@curationPicture = {
+@photo(16, 16, 140, 104, "face", "green")
+<g class="second">@photo(164, 16, 140, 104, "face", "green")</g>
+<rect class="kept" x="16" y="16" width="140" height="104"/>
+@pill(24, 24, 40, 17, "Keep", "success")
+@pill(172, 24, 42, 17, "Blurry", "page")
+@for(i <- 0 to 4) {@photo(78 + i * 34, 132, 29, 34, "face", "green")}
+<rect class="kept" x="78" y="132" width="29" height="34"/>
+}
+
+@tick(x: Int, y: Int) = {
+<circle class="accent" cx="@x" cy="@y" r="7"/>
+<path class="tick" d="M@{x - 3} @{y}l2.2 2.4 4-4.6"/>
+}
+
+@selectPicture = {
+@photo(26, 16, 62, 44, "lake", "blue")@photo(98, 16, 62, 44, "dunes", "orange")@photo(170, 16, 62, 44, "city", "purple")@photo(242, 16, 62, 44, "lake", "teal")
+@photo(26, 70, 62, 44, "face", "pink")@photo(98, 70, 62, 44, "lake", "green")@photo(170, 70, 62, 44, "dunes", "teal")@photo(242, 70, 62, 44, "face", "blue")
+<g class="boxed">@tick(36, 26)@tick(108, 26)@tick(36, 80)@tick(108, 80)</g>
+<rect class="drop-target growing" x="14" y="8" width="128" height="96"/>
+<path class="pointer drawing" d="M142 104v15l4-3.6 2.8 6 2.6-1.2-2.7-5.8h5.3z"/>
+<rect class="drop-target" x="242" y="70" width="62" height="44"/>
+@tick(252, 80)
+@pill(40, 144, 76, 20, "Click + drag", "box")
+@pill(230, 144, 80, 20, "Shift + click", "box")
+}
+
+@stackPicture = {
+@for(((scene, color), i) <- List(("lake", "blue"), ("lake", "teal"), ("lake", "purple")).zipWithIndex) {
+@photo(24, 22 + i * 48, 62, 42, scene, color)
+<rect class="drop-target" x="24" y="@{22 + i * 48}" width="62" height="42"/>
+}
+<path class="rule" d="M104 90h42m-8-6 8 6-8 6"/>
+@for(((scene, color), i) <- List(("lake", "purple"), ("lake", "teal"), ("lake", "blue")).zipWithIndex) {
+<rect class="page" x="@{184 - i * 10}" y="@{16 + i * 12}" width="126" height="88"/>
+@photo(186 - i * 10, 18 + i * 12, 122, 84, scene, color)
+}
+<rect class="page" x="172" y="48" width="24" height="16"/>
+<text class="info" x="184" y="59.5" text-anchor="middle">3</text>
+@pill(183, 146, 88, 20, "Stack together", "accent")
+}
+
+@dragPicture = {
+<text class="quiet" x="16" y="28">Folders</text>
+<rect class="drop-target" x="10" y="58" width="104" height="24"/>
+@folder(43, "Lake Tahoe")@folder(69, "Family")@folder(95, "Work")
+<path class="rule" d="M124 0v180"/>
+@photo(138, 34, 50, 50, "lake", "blue")@photo(198, 34, 50, 50, "dunes", "orange")@photo(258, 34, 50, 50, "face", "pink")
+@photo(138, 94, 50, 50, "city", "purple")@photo(258, 94, 50, 50, "lake", "teal")
+<rect class="drop-edge" x="198" y="94" width="50" height="50"/>
+<g class="dragged">
+  @photo(78, 62, 42, 42, "dunes", "green")
+  <circle class="accent" cx="120" cy="62" r="8.5"/>
+  <text class="on-accent" x="120" y="65.6" text-anchor="middle">3</text>
+  <path class="pointer" d="M98 82v15l4-3.6 2.8 6 2.6-1.2-2.7-5.8h5.3z"/>
+</g>
+}
+
+@fieldsPicture = {
+<text class="quiet" x="16" y="30">Client</text>
+@value(37, "Nova", 24, isPicked = true)@value(60, "Orbit", 9, isPicked = false)
+<text class="quiet" x="16" y="100">Mood</text>
+@value(107, "Calm", 18, isPicked = false)@value(130, "Bold", 12, isPicked = true)
+<path class="rule" d="M124 0v180"/>
+@photo(138, 34, 50, 50, "lake", "blue", isFaded = true)@photo(198, 34, 50, 50, "city", "purple")@photo(258, 34, 50, 50, "dunes", "orange", isFaded = true)
+@photo(138, 94, 50, 50, "face", "pink", isFaded = true)@photo(198, 94, 50, 50, "lake", "teal")@photo(258, 94, 50, 50, "city", "green")
+}
+
+@if(offersTriage || offersStacks || offersFields) {
+<div id="firstUseGuide">
+  @if(offersTriage) {
+  @section("Triage", "New files wait here until you have checked them. Nothing gets lost in the big pile.") {
+    <li>Each item shows what it still lacks: @anyOf(todos).</li>
+    <li>Quickly find media that needs more tagging and bagging.</li>
+    <li>Find long-neglected duplicates - did you even check the prices on hard drives these days?</li>
+    <li>Select the best shots out of a burst with Curation (see below).</li>
+    @if(organizes) {<li>When they are ready, move them out of Triage.</li>}
+  } { @triagePicture }
+  }
+  @if(offersCuration) {
+  @section("Curation", "Took ten shots of the same moment? Compare them side by side and keep the best.") {
+    <li>In Triage, press <b>Curate all sequences</b>. Altitude has already grouped the lookalikes.</li>
+    <li>Press @ShortcutHints.html(Shortcuts.Id.KEEP_LEFT) to keep the left photo or @ShortcutHints.html(Shortcuts.Id.KEEP_RIGHT) to keep the right one.</li>
+    <li>Press @ShortcutHints.html(Shortcuts.Id.RESOLVE). The rest go to the Trash, where you can still get them back.</li>
+    <li>You can keep multiple good shots from a set, or you can stack 'em into one (see below).</li>
+    <li>Auto-detection of curation sequences will apply Maximum Effort, but you can curate any selection in case the magic is taking a lunch break.</li>
+  } { @curationPicture }
+  }
+  @section("Selecting", "Pick the items first, then choose what to do with all of them at once.") {
+    <li>Click an empty spot and drag a box over the items you want.</li>
+    <li>@ShortcutHints.hint("`Shift`+click") an item to add it, or to take it out again.</li>
+    <li>No empty spot nearby? Hold @ShortcutHints.hint("`Shift`") and start the box on an item.</li>
+  } { @selectPicture }
+  @if(places.nonEmpty) {
+    @section("Dragon drop", s"Drag items onto ${anyOf(places)} in the explorer to put them there.") {
+      <li>Drag items into folders, albums, locations, and custom field values to tag them quickly.</li>
+      <li>Drag any one item in a selection, and they all come along.</li>
+      @if(features.contains(Feature.People)) {<li>Drag a person into another person to merge, if they are the same person - unless you are being weird.</li>}
+      @if(RequestContext.recyclesIn(Const.Search.View.DEFAULT)) {<li>You can even drag a selection into the trash navigation link to make quick work of it. Drakaris.</li>}
+      <li>"Select -> All" will grab all of the items in a search, even if you can't see them all (the Marie Kondo mode).</li>
+    } { @dragPicture }
+  }
+  @if(offersStacks) {
+  @section("Stacks", "Keep items that belong together as one. The results show one of them and tuck the rest behind it.") {
+    <li>Select two or more items@if(features.contains(Feature.Folders)) { in the same folder}, then pick <b>Stack together</b> in the Actions menu.</li>
+    <li>What you do to a stack in the results happens to every item in it.</li>
+    <li>Open the stack to see them all in the Detail panel. <b>Make primary</b> puts another item on top.</li>
+  } { @stackPicture }
+  }
+  @if(offersFields) {
+  @section("Fields", "Add your own metadata - notes, keywords, true/false fields. Altitude does not assume what you need.") {
+    @if(managesFields) {<li>Add a field and its ready-made values on the Custom fields page.</li>}
+    @if(RequestContext.holds(Permission.EditMetadata)) {<li>Drag items onto a value in the Fields tab to give it to them.</li>}
+    <li>Click a value in the Explorer pane to search - drill down until you find what you are looking for.</li>
+  } { @fieldsPicture }
+  }
+</div>
+}

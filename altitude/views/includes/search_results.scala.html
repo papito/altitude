@@ -281,14 +281,19 @@
   <div id="assets" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
     @grid
     @if(isEmpty) {
-    <div id="emptyResults" role="status">
+    <div id="emptyResults"@if(!isLibraryEmpty) { role="status"}>
       @if(isLibraryEmpty) {
-      <div id="emptyLibrary" class="message">
+      <div id="emptyLibrary" class="message" role="status">
         <img src="/static/images/empty-library.png" alt="What’s up, poop face!">
         @if(offersImport) {
-        <a href="@Urls.Page.imports()">Import</a>
+        <h2 class="headline">Nobody reads anymore</h2>
+        <p>We have the attention span of a concussed Central Park squirrel - I know - but you are going to save yourself
+          a lot of time and agita if you at least skim the guide below. Altitude has many ways of taking away the clicking and the toil of
+          maintaining a large media library, but you need to at least be aware of them. The first thing to do is to <a id="importLink" href="@Urls.Page.imports()">add some media</a> on the Import screen.</p>
+          <p>Help and detailed guides are available in the Help navigation menu. Almost everything can be accessed via <a href="@Urls.Page.preferences()">shortcuts</a>, and they are fully customizable to vibe with your flow.</p>
         }
       </div>
+      @includes.html.first_use_guide()
       } else {
       <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to ghostCellCount) {<div></div>}</div>
       <div class="message">

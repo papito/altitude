@@ -1,0 +1,253 @@
+#firstUseGuide {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 87.5rem;
+  margin: var(--space-9) auto;
+}
+
+#firstUseGuide section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+  padding-block: var(--space-9);
+  border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.35);
+}
+
+#firstUseGuide section:last-child {
+  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.35);
+}
+
+#firstUseGuide h2 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--font-size-empty-state);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+@container (width >= 35rem) {
+  #firstUseGuide section {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+@container (width >= 52rem) {
+  #firstUseGuide section {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 3fr);
+    column-gap: var(--space-9);
+  }
+
+  #firstUseGuide h2 {
+    grid-column: 1;
+  }
+}
+
+#firstUseGuide .words {
+  display: grid;
+  gap: var(--space-5);
+  line-height: var(--line-height-text);
+}
+
+#firstUseGuide p {
+  margin: 0;
+  font-size: var(--font-size-large);
+  text-wrap: pretty;
+}
+
+#firstUseGuide ul {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0 0 0 var(--space-6);
+  color: var(--theme-neutral-3);
+}
+
+#firstUseGuide li::marker {
+  color: var(--theme-accent);
+}
+
+#firstUseGuide section > svg {
+  width: 100%;
+  border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);
+  border-radius: var(--radius-large);
+  background: var(--cell-background);
+}
+
+#firstUseGuide text {
+  fill: var(--theme-neutral-4);
+}
+
+#firstUseGuide text.quiet {
+  fill: var(--theme-neutral-3);
+}
+
+#firstUseGuide text.on-accent {
+  fill: var(--theme-on-accent);
+}
+
+#firstUseGuide text.on-success {
+  fill: var(--theme-neutral-2);
+}
+
+#firstUseGuide section > svg > rect {
+  rx: var(--radius);
+}
+
+#firstUseGuide .box {
+  fill: var(--theme-secondary);
+}
+
+#firstUseGuide .page {
+  fill: var(--theme-neutral-2);
+}
+
+#firstUseGuide .dim {
+  fill: hsl(from var(--theme-neutral-3) h s l / 0.35);
+}
+
+#firstUseGuide .accent {
+  fill: var(--theme-accent);
+}
+
+#firstUseGuide .success {
+  fill: var(--success-color);
+}
+
+#firstUseGuide .warning {
+  fill: var(--warning-color);
+}
+
+#firstUseGuide .error {
+  fill: var(--error-color);
+}
+
+#firstUseGuide .info {
+  fill: var(--info-color);
+}
+
+#firstUseGuide :is(.rule, .drop-edge) {
+  fill: none;
+  stroke: hsl(from var(--theme-neutral-3) h s l / 0.5);
+}
+
+#firstUseGuide .drop-edge {
+  stroke-dasharray: 5 4;
+}
+
+#firstUseGuide .drop-target {
+  fill: hsl(from var(--theme-accent) h s l / 0.18);
+  stroke: var(--theme-accent);
+}
+
+#firstUseGuide .kept {
+  fill: none;
+  stroke: var(--success-color);
+  stroke-width: 3;
+}
+
+#firstUseGuide .pointer {
+  fill: var(--theme-neutral-4);
+  stroke: var(--theme-neutral-2);
+}
+
+#firstUseGuide .tick {
+  fill: none;
+  stroke: var(--theme-on-accent);
+  stroke-width: 1.5;
+}
+
+#firstUseGuide .sky {
+  fill: color-mix(in oklab, var(--photo-color), var(--theme-neutral-2) 68%);
+}
+
+#firstUseGuide .sun {
+  fill: color-mix(in oklab, var(--custom-field-orange), var(--theme-neutral-1) 30%);
+}
+
+#firstUseGuide .far {
+  fill: color-mix(in oklab, var(--photo-color), var(--theme-neutral-2) 25%);
+}
+
+#firstUseGuide .near {
+  fill: color-mix(in oklab, var(--photo-color), var(--theme-neutral-4) 45%);
+}
+
+#firstUseGuide .faded {
+  opacity: 0.22;
+}
+
+#firstUseGuide .second {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #firstUseGuide .dragged {
+    animation: first-use-guide-drag 4.5s ease-in-out infinite;
+  }
+
+  #firstUseGuide .growing {
+    transform-box: fill-box;
+    animation: first-use-guide-grow 4.5s ease-in-out infinite;
+  }
+
+  #firstUseGuide .drawing {
+    animation: first-use-guide-draw 4.5s ease-in-out infinite;
+  }
+
+  #firstUseGuide .boxed {
+    animation: first-use-guide-tick 4.5s ease-in-out infinite;
+  }
+}
+
+@keyframes first-use-guide-grow {
+  0%, 15%, 100% {
+    transform: scale(0);
+  }
+
+  55%, 90% {
+    transform: none;
+  }
+}
+
+@keyframes first-use-guide-draw {
+  0%, 15%, 100% {
+    transform: translate(-128px, -96px);
+  }
+
+  55%, 90% {
+    transform: none;
+  }
+}
+
+@keyframes first-use-guide-tick {
+  0%, 55%, 100% {
+    opacity: 0;
+  }
+
+  60%, 90% {
+    opacity: 1;
+  }
+}
+
+@keyframes first-use-guide-drag {
+  0%, 15%, 100% {
+    transform: translate(92px, 34px);
+    opacity: 1;
+  }
+
+  55%, 85% {
+    transform: none;
+    opacity: 1;
+  }
+
+  93% {
+    transform: none;
+    opacity: 0;
+  }
+
+  94% {
+    transform: translate(92px, 34px);
+    opacity: 0;
+  }
+}

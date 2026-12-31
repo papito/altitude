@@ -35,14 +35,13 @@ html[data-dock-side="bottom"] main {
   grid-template-areas: "content" "gutter" "explorer";
 }
 
-:where(body.index) main:is(:has(> #content.trashbin), :not(:has(> #explorer))) {
+:where(body.index) main:is(:has(> #content.trashbin, #firstUseGuide), :not(:has(> #explorer))) {
   grid-template-columns: 1fr;
   grid-template-rows: 1fr;
   grid-template-areas: "content";
 }
 
-:where(body.index) main:has(> #content.trashbin) > #explorer,
-:where(body.index) main:has(> #content.trashbin) > #explorerDivider {
+:where(body.index) main:has(> #content.trashbin, #firstUseGuide) > :is(#explorer, #explorerDivider) {
   display: none;
 }
 

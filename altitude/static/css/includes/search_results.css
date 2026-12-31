@@ -213,12 +213,81 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   text-wrap: balance;
 }
 
-#emptyLibrary {
-  padding-top: calc(var(--space-6) * 2);
+#assets:has(#emptyLibrary) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#emptyResults #emptyLibrary {
+  gap: var(--space-8);
+  padding: calc(var(--space-6) * 2) 0 0;
+}
+
+#emptyLibrary h2 {
+  margin: 0;
+  font-size: var(--font-size-empty-state);
+  color: var(--theme-neutral-4);
+}
+
+#emptyLibrary p {
+  width: 100%;
+  max-width: 50rem;
+  text-align: start;
+  font-size: var(--font-size-large);
+  line-height: var(--line-height-text);
+  color: var(--theme-neutral-3);
+  text-wrap: pretty;
 }
 
 #emptyLibrary a {
-  color: var(--theme-neutral-3);
+  color: var(--theme-primary-text);
+}
+
+@property --link-to-orange {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --link-to-pink {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #emptyLibrary #importLink {
+    --link-teal-orange: color-mix(in srgb, var(--custom-field-teal), var(--custom-field-orange) var(--link-to-orange));
+    color: color-mix(in srgb, var(--link-teal-orange), var(--custom-field-pink) var(--link-to-pink));
+    text-shadow: 0 0 7px hsl(from currentColor h s l / 0.45);
+    animation: import-link 10.5s ease-in-out infinite;
+  }
+
+  #emptyLibrary #importLink:is(:hover, :focus-visible) {
+    animation-play-state: paused;
+  }
+}
+
+/* Not of the color itself: Chrome keeps a keyframe's light-dark() color when the theme changes */
+@keyframes import-link {
+  0%, 4.76%, 100% {
+    --link-to-orange: 0%;
+    --link-to-pink: 0%;
+  }
+
+  33.33%, 38.1% {
+    --link-to-orange: 100%;
+    --link-to-pink: 0%;
+  }
+
+  66.67% {
+    --link-to-orange: 100%;
+    --link-to-pink: 100%;
+  }
+
+  71.43% {
+    --link-to-orange: 0%;
+    --link-to-pink: 100%;
+  }
 }
 
 #emptyResults .more-results {

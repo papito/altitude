@@ -1489,12 +1489,56 @@ cell shows an hourglass over the image's grey tile.
 **Empty results**, over the grid:
 - Browse: "No assets here"
 - Browse of a Library with no assets, not even in Triage or the Trash: a picture that reads "What’s up, poop face!", with
-  the link "Import" for an account that can import
+  the headline "Nobody reads anymore", in capitals, and two paragraphs for an account that can import, then the
+  **First-use guide**:
+  - We have the attention span of a concussed Central Park squirrel - I know - but you are going to save yourself a lot
+    of time and agita if you at least skim the guide below. Altitude has many ways of taking away the clicking and the
+    toil of maintaining a large media library, but you need to at least be aware of them. The first thing to do is to
+    add some media on the Import screen. *("add some media" is a link)*
+  - Help and detailed guides are available in the Help navigation menu. Almost everything can be accessed via shortcuts,
+    and they are fully customizable to vibe with your flow. *("shortcuts" is a link to Preferences)*
 - Triage: "No triaged assets here"
 - The Trash: "Trash is empty", or "No matching assets in the Trash." where the results are narrowed
 
 Under it, where the same search finds something with the triaged items in, a link: "Show triaged items" in Browse, "Show
 all results (in new tab)" in Triage.
+
+**First-use guide**, under the picture of an empty Library. A section or step shows only where the account's Permissions and
+the Library's Features allow what it tells:
+- **Triage**: "New files wait here until you have checked them. Nothing gets lost in the big pile."
+  - Each item shows what it still lacks: a folder, a Location, a name for a face or a date. *(without those of a Feature
+    that is off)*
+  - Quickly find media that needs more tagging and bagging.
+  - Find long-neglected duplicates - did you even check the prices on hard drives these days?
+  - Select the best shots out of a burst with Curation (see below).
+  - When they are ready, move them out of Triage.
+- **Curation**: "Took ten shots of the same moment? Compare them side by side and keep the best."
+  - In Triage, press **Curate all sequences**. Altitude has already grouped the lookalikes.
+  - Press {Keep Left} to keep the left photo or {Keep Right} to keep the right one. *(the account's own keys)*
+  - Press {Resolve}. The rest go to the Trash, where you can still get them back.
+  - You can keep multiple good shots from a set, or you can stack 'em into one (see below).
+  - Auto-detection of curation sequences will apply Maximum Effort, but you can curate any selection in case the magic is
+    taking a lunch break.
+- **Selecting**: "Pick the items first, then choose what to do with all of them at once."
+  - Click an empty spot and drag a box over the items you want.
+  - Shift+click an item to add it, or to take it out again.
+  - No empty spot nearby? Hold Shift and start the box on an item.
+- **Dragon drop**: "Drag items onto a folder, an album or a Location in the explorer to put them there." *(without those of
+  a Feature that is off)*
+  - Drag items into folders, albums, locations, and custom field values to tag them quickly.
+  - Drag any one item in a selection, and they all come along.
+  - Drag a person into another person to merge, if they are the same person - unless you are being weird.
+  - You can even drag a selection into the trash navigation link to make quick work of it. Drakaris.
+  - "Select All" will grab all of the items in a search, even if you can't see them all (the Marie Kondo mode).
+- **Stacks**: "Keep items that belong together as one. The results show one of them and tuck the rest behind it."
+  - Select two or more items in the same folder, then pick **Stack together** in the Actions menu. *(without "in the same
+    folder" with Folders off)*
+  - What you do to a stack in the results happens to every item in it.
+  - Open the stack to see them all in the Detail panel. **Make primary** puts another item on top.
+- **Fields**: "Add your own metadata - notes, keywords, true/false fields. Altitude does not assume what you need."
+  - Add a field and its ready-made values on the Custom fields page.
+  - Drag items onto a value in the Fields tab to give it to them.
+  - Click a value in the Explorer pane to search - drill down until you find what you are looking for.
 
 **Describe search with no results**, under the results title:
 - Where another filter has a chip: "No matches with these filters."
