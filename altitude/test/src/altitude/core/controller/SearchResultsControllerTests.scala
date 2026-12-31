@@ -1253,9 +1253,9 @@ import altitude.core.util.Util
     )
     run(
       """INSERT INTO asset_version (repository_id, asset_id, version, file_key, checksum, media_type, media_subtype, mime_type,
-        |                           size_bytes, width, height, source, created_by_account_id, created_at)
+        |                           filename, size_bytes, width, height, source, created_by_account_id, created_at)
         |SELECT repository_id, id, version, file_key, checksum, media_type, media_subtype, mime_type,
-        |       size_bytes, width, height, 'import', owner_user_id, created_at
+        |       filename, size_bytes, width, height, 'import', owner_user_id, created_at
         |  FROM asset
         | WHERE repository_id = ? AND id LIKE 'seeded-%'""".stripMargin,
       repositoryId

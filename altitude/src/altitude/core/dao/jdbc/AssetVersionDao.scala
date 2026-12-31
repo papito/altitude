@@ -27,6 +27,7 @@ abstract class AssetVersionDao(override val config: Config) extends BaseDao[Asse
       fileKey = row.fileKey,
       checksum = row.checksum,
       assetType = AssetType(mediaType = row.mediaType, mediaSubtype = row.mediaSubtype, mime = row.mimeType),
+      fileName = row.filename,
       sizeBytes = row.sizeBytes,
       width = row.width,
       height = row.height,
@@ -48,6 +49,7 @@ abstract class AssetVersionDao(override val config: Config) extends BaseDao[Asse
         mediaSubtype = rec(FieldConst.AssetType.MEDIA_SUBTYPE).toString,
         mime = rec(FieldConst.AssetType.MIME_TYPE).toString
       ),
+      fileName = rec(V.FILENAME).toString,
       sizeBytes = getLongField(rec(V.SIZE_BYTES)).get,
       width = getIntField(rec(V.WIDTH)),
       height = getIntField(rec(V.HEIGHT)),
@@ -81,9 +83,10 @@ abstract class AssetVersionDao(override val config: Config) extends BaseDao[Asse
     val sql = s"""
       INSERT INTO $tableName (${FieldConst.REPO_ID}, ${V.ASSET_ID}, ${V.VERSION}, ${V.FILE_KEY}, ${V.CHECKSUM},
                               ${FieldConst.AssetType.MEDIA_TYPE}, ${FieldConst.AssetType.MEDIA_SUBTYPE},
-                              ${FieldConst.AssetType.MIME_TYPE}, ${V.SIZE_BYTES}, ${V.WIDTH}, ${V.HEIGHT}, ${V.SOURCE},
-                              ${V.RESTORED_FROM}, ${V.COMMENT}, ${V.CREATED_BY_ACCOUNT_ID}, ${FieldConst.CREATED_AT})
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              ${FieldConst.AssetType.MIME_TYPE}, ${V.FILENAME}, ${V.SIZE_BYTES}, ${V.WIDTH}, ${V.HEIGHT},
+                              ${V.SOURCE}, ${V.RESTORED_FROM}, ${V.COMMENT}, ${V.CREATED_BY_ACCOUNT_ID},
+                              ${FieldConst.CREATED_AT})
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       """
     val createdAt = Util.utcNow
     val values = List[Any](
@@ -95,6 +98,7 @@ abstract class AssetVersionDao(override val config: Config) extends BaseDao[Asse
       version.assetType.mediaType,
       version.assetType.mediaSubtype,
       version.assetType.mime,
+      version.fileName,
       version.sizeBytes,
       version.width,
       version.height,

@@ -438,9 +438,9 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * The new server has the rows of all versions, and all their originals but the damaged one. The list of the files left out
-     * says which version of the asset that is. Both assets wait for their Previews. The first start makes the images of every
-     * version whose original is there, with the bytes that they had, and only the raw file's asset goes on waiting. The second
-     * start makes the images of its first version too, and no asset waits.
+     * names that version, and by the name that the asset had with it. Both assets wait for their Previews. The first start makes
+     * the images of every version whose original is there, with the bytes that they had, and only the raw file's asset goes on
+     * waiting. The second start makes the images of its first version too, and no asset waits.
      */
     val first = imported("dunes.nef", TestRawFiles.nef(1400))
     val finished = testContext.addVersion(first, TestRawFiles.jpeg(700, 500))
@@ -466,7 +466,7 @@ import altitude.core.util.Sha256
           .linesIterator
           .filter(_.contains(lost))
           .toList
-          .loneElement should include("version 1")
+          .loneElement should include("dunes.nef (version 1")
         onDatabaseOf(server)(needingPreview()) shouldBe Set(latest, photo).map(_.persistedId)
 
         val restored = TestAltitudeApp.build(server)

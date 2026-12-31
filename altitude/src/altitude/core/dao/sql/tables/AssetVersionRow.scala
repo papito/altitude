@@ -12,6 +12,7 @@ case class AssetVersionRow[T[_]](
     mediaType: T[String],
     mediaSubtype: T[String],
     mimeType: T[String],
+    filename: T[String],
     sizeBytes: T[Long],
     width: T[Int],
     height: T[Int],

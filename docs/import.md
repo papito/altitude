@@ -144,6 +144,9 @@ its own.
   store delete what is left.
 - Versions can share a file, so ask `asset_version` whether one still uses it. An External asset has none there, so every
   keyed file of its counts as used: a refresh may have written it before its commit.
+- Each version keeps the file name that the asset had with it, and brings it back when it is made latest again or shown after a
+  delete. So the latest version always has the asset's name, and a rename (`AssetService.rename`) renames every version. An
+  extension comes from the type (`Asset.fileNameOf`) for a new file alone, and for versions of other types in a rename.
 - A Date Taken or coordinates that a version filled in are the asset's own from then on, and stay when it is deleted.
 
 ## Signed URLs

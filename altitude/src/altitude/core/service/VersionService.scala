@@ -267,11 +267,16 @@ class VersionService(
         val filesLeft: List[OriginalFile] = change match
           case _: VersionChange.DeleteLatest => versions.filter(_.version < stored.version)
           case _ => fresh :: versions
+        def nameOf(version: Int): String = versions.find(_.version == version).get.fileName
+        val fileName = change match
+          case VersionChange.MakeLatest(_, restoredFrom) => nameOf(restoredFrom)
+          case VersionChange.DeleteLatest(_, before) => nameOf(before)
+          case _ => stored.fileNameOf(fresh)
         val latest = assetService.setLatestVersion(
           fresh.copy(
             version = change.nextVersion,
             storedBytes = filesLeft.distinctBy(_.fileKey).map(_.sizeBytes).sum,
-            fileName = stored.fileNameOf(fresh),
+            fileName = fileName,
             originalCreatedAt = stored.originalCreatedAt.orElse(fresh.originalCreatedAt),
             originalCreatedAtSource =
               if stored.originalCreatedAt.isDefined then stored.originalCreatedAtSource else fresh.originalCreatedAtSource,

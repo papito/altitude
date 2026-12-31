@@ -369,6 +369,7 @@ CREATE TABLE asset_version (
   media_type VARCHAR(64) NOT NULL,
   media_subtype VARCHAR(64) NOT NULL,
   mime_type VARCHAR(64) NOT NULL,
+  filename TEXT NOT NULL,
   size_bytes BIGINT NOT NULL,
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,

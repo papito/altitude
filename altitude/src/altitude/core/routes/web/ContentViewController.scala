@@ -62,7 +62,7 @@ class ContentViewController extends cask.Routes:
         else
           val file = storedFile(asset, fileKey)
           val original = App.altitude.service.fileStore.openOriginal(file)
-          withContentHeaders(RangeStreaming.respond(original, file.assetType.mime, asset.fileNameOf(file), header("Range")))
+          withContentHeaders(RangeStreaming.respond(original, file.assetType.mime, file.fileName, header("Range")))
 
       case C.DataStore.FACE if featuresOff(List(Feature.People)).isDefined =>
         plainText(C.Msg.Err.FEATURE_OFF.format(Feature.People.label), 409)

@@ -88,7 +88,16 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
       if asset.isExternal then throw IllegalOperationException(C.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
       if asset.isRecycled then throw IllegalOperationException(s"Cannot rename an asset in the Trash: [$asset]")
-      renamed(assetId, newFilename)
+      renamed(assetId, newFilename): Unit
+
+      val latest = getById(assetId)
+      versionsOf(assetId).foreach {
+        version =>
+          val ofVersion = Map(FieldConst.AssetVersion.ASSET_ID -> assetId, FieldConst.AssetVersion.VERSION -> version.version)
+          app.DAO.assetVersion
+            .updateByQuery(new Query(ofVersion), Map(FieldConst.AssetVersion.FILENAME -> latest.fileNameOf(version))): Unit
+      }
+      latest
     }
 
   private[service] def renamed(

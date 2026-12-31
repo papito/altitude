@@ -178,14 +178,14 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * An imported "photo.jpg", and two raw files named "photo.nef". The contents of all three are read, and then an Edit of the
+     * An imported "photo.jpg", and two raw files named "photo.nrw". The contents of all three are read, and then an Edit of the
      * first raw file makes its version 2, a JPEG, and its version 1 is made latest again and edited once more.
      *
      * Assertions:
      *
      * The archive has each asset once, byte for byte: the edited raw file as its version 4, named ".jpg" and numbered beside the
      * other "photo.jpg", and the other raw file under its own name. Of its versions, the latest downloads under the asset's name,
-     * and an older one under its own extension with its number.
+     * and an older one under the name that it had, with its number.
      *
      * Edge cases:
      *
@@ -193,8 +193,8 @@ import altitude.core.util.SearchQuery
      */
     val (first, second) = (TestRawFiles.nef(1400), TestRawFiles.nef(1500))
     val jpeg = testContext.addFile("photo.jpg", TestRawFiles.jpeg(600, 400))
-    val raw = testContext.addFile("photo.nef", first)
-    val unedited = testContext.addFile("photo.nef", second)
+    val raw = testContext.addFile("photo.nrw", first)
+    val unedited = testContext.addFile("photo.nrw", second)
     val contents = contentsOf(jpeg, raw, unedited)
 
     def leftPart(width: Double) = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, width, 1)))
@@ -205,15 +205,15 @@ import altitude.core.util.SearchQuery
     unpacked(ArchiveFormat.Zip, Export(contents, ArchiveFormat.Zip).written) == List(
       "root/photo.jpg" -> bytesOf(jpeg),
       "root/photo (2).jpg" -> bytesOf(latest),
-      "root/photo.nef" -> second.toSeq) shouldBe true
+      "root/photo.nrw" -> second.toSeq) shouldBe true
 
     def downloaded(version: Int, fileKey: String): Option[(String, Seq[Byte])] =
       exports.file(raw.persistedId, Some(SeenVersion(version, fileKey))).map(file => file.fileName -> bytesOf(file))
     exports.file(raw.persistedId).value.fileName shouldBe "photo.jpg"
     List(raw, edited, restored, latest).map(asset => downloaded(asset.version, asset.fileKey)) == List(
-      Some("photo-v1.nef" -> first.toSeq),
+      Some("photo-v1.nrw" -> first.toSeq),
       Some("photo-v2.jpg" -> bytesOf(edited)),
-      Some("photo-v3.nef" -> first.toSeq),
+      Some("photo-v3.nrw" -> first.toSeq),
       Some("photo.jpg" -> bytesOf(latest))) shouldBe true
   }
 

@@ -84,7 +84,8 @@ object ServerRestore:
   private def completeVersions(schemaVersion: Int): String =
     val versions =
       if schemaVersion >= 8 then "asset_version"
-      else """(SELECT repository_id, id AS asset_id, 1 AS version, '' AS file_key, media_type, media_subtype, mime_type
+      else """(SELECT repository_id, id AS asset_id, 1 AS version, '' AS file_key, media_type, media_subtype, mime_type,
+                   filename
               FROM asset
              WHERE external_folder_id IS NULL)"""
     s"""$versions v JOIN asset a ON a.repository_id = v.repository_id AND a.id = v.asset_id
@@ -95,7 +96,7 @@ object ServerRestore:
           FROM ${completeVersions(schemaVersion)}"""
 
   private def namesOfVersions(schemaVersion: Int): String =
-    s"""SELECT r.name, a.filename, v.version, v.file_key
+    s"""SELECT r.name, v.filename, v.version, v.file_key
           FROM ${completeVersions(schemaVersion)}
           JOIN repository r ON r.id = a.repository_id
          WHERE v.repository_id = ? AND v.asset_id = ?

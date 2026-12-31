@@ -178,6 +178,7 @@ object FieldConst:
     val VERSION = "version"
     val FILE_KEY = "file_key"
     val CHECKSUM = "checksum"
+    val FILENAME = "filename"
     val SIZE_BYTES = "size_bytes"
     val WIDTH = "width"
     val HEIGHT = "height"

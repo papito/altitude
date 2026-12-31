@@ -132,6 +132,7 @@ CREATE TABLE asset_version (
   media_type VARCHAR(64) NOT NULL,
   media_subtype VARCHAR(64) NOT NULL,
   mime_type VARCHAR(64) NOT NULL,
+  filename TEXT NOT NULL,
   size_bytes BIGINT NOT NULL,
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,
@@ -152,11 +153,11 @@ CREATE TRIGGER asset_version_updated_at AFTER UPDATE ON asset_version BEGIN
 END;
 
 INSERT INTO asset_version (
-  repository_id, asset_id, version, file_key, checksum, media_type, media_subtype, mime_type, size_bytes, width, height, source,
-  created_by_account_id, created_at
+  repository_id, asset_id, version, file_key, checksum, media_type, media_subtype, mime_type, filename, size_bytes, width, height,
+  source, created_by_account_id, created_at
 )
-SELECT asset.repository_id, asset.id, 1, '', checksum, media_type, media_subtype, mime_type, size_bytes, width, height, 'import',
-       account.id, asset.created_at
+SELECT asset.repository_id, asset.id, 1, '', checksum, media_type, media_subtype, mime_type, filename, size_bytes, width,
+       height, 'import', account.id, asset.created_at
   FROM asset
        LEFT JOIN account ON account.id = json_extract(asset.original_owner, '$.id')
  WHERE asset.external_folder_id IS NULL;

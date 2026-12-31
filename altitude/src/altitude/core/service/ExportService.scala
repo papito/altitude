@@ -46,7 +46,7 @@ class ExportService(val app: Altitude):
       .map(
         older =>
           latest.copy(
-            fileName = ExportNames.ofVersion(latest.fileNameOf(older), older.version),
+            fileName = ExportNames.ofVersion(older.fileName, older.version),
             fileKey = older.fileKey,
             assetType = older.assetType))
 

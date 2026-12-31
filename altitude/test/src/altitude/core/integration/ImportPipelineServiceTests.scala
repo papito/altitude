@@ -1238,6 +1238,7 @@ import altitude.core.util.RawFile
           fileKey = "",
           checksum = asset.checksum,
           assetType = asset.assetType,
+          fileName = asset.fileName,
           sizeBytes = asset.sizeBytes,
           width = asset.width,
           height = asset.height,

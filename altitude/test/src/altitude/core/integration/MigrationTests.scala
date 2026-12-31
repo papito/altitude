@@ -385,10 +385,10 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Ann's asset and the second one each have one version: the imported file, with the facts and the import time of the asset,
-     * and under the plain name of an import. Ann made hers, and nobody is named for the other. All three assets are at version 1
-     * and count the bytes of their file, and their Date Updated is as it was. The two that had an Edit are marked for a cleanup
-     * of their files, which deletes its images.
+     * Ann's asset and the second one each have one version: the imported file, with the facts, the file name and the import time
+     * of the asset, and stored under the plain name of an import. Ann made hers, and nobody is named for the other. All three
+     * assets are at version 1 and count the bytes of their file, and their Date Updated is as it was. The two that had an Edit
+     * are marked for a cleanup of their files, which deletes its images.
      *
      * Edge cases:
      *
@@ -440,6 +440,7 @@ import altitude.core.util.SearchQuery
         "",
         ownSum,
         AssetType("image", "jpeg", "image/jpeg"),
+        "a.jpg",
         101,
         40,
         30,
@@ -453,6 +454,7 @@ import altitude.core.util.SearchQuery
         "",
         orphanSum,
         AssetType("video", "mp4", "video/mp4"),
+        "b.mp4",
         102,
         80,
         60,

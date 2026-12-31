@@ -550,33 +550,45 @@ import altitude.core.util.Sha256
     filesOf(asset) shouldBe Set("files.mp4", "preview.webp") ++ filesOf(video, "mp4")
   }
 
-  test("The file name gets the extension of the latest file, and keeps everything else") {
+  test("A new file gives the file name its extension, and an older version brings its own name back") {
 
     /**
      * Setup:
      *
-     * JPEGs of several names, each with a PNG uploaded on top, which is then deleted.
+     * JPEGs of several names, each with a PNG uploaded on top. That is deleted and uploaded again, and then version 1 is made the
+     * latest. Two more JPEGs are renamed, one before its PNG and one after it, and take the same steps.
      *
      * Assertions:
      *
-     * An extension of the file before is replaced in its letter case, so that `IMG.JPG` has its own name back after the delete.
+     * With the PNG on top, an extension of the file before is replaced in its letter case. After the delete, and as the latest
+     * again, version 1 has exactly the name that it was imported with, or was given before the PNG. A name given to the PNG
+     * stays, with the extension of a JPEG.
      *
      * Edge cases:
      *
      * What follows the last dot stays where it is no extension of the file before, and the new extension comes after it. A name
      * that has an extension of the new file already stays as it is.
      */
+    def named(imported: String, content: Array[Byte], first: Option[String] = None, second: Option[String] = None) = {
+      val asset = testContext.addFile(imported, content)
+      def withPng(size: Int) = {
+        val added = testContext.addVersion(asset, png(size))
+        second.fold(added)(assets.rename(asset.persistedId, _)).fileName
+      }
+      first.foreach(assets.rename(asset.persistedId, _))
+      (withPng(40), deleteLatest(asset).fileName, withPng(44), makeLatest(asset, version = 1).fileName)
+    }
     val names = List(
-      ("IMG.JPG", "IMG.PNG", "IMG.JPG"),
-      ("photo.jpeg", "photo.png", "photo.jpg"),
-      ("Trip 12.05", "Trip 12.05.png", "Trip 12.05.jpg"),
-      ("scan.png", "scan.png", "scan.jpg"),
-      ("untitled", "untitled.png", "untitled.jpg")
+      (("IMG.JPG", None, None), "IMG.PNG", "IMG.JPG"),
+      (("photo.jpeg", None, None), "photo.png", "photo.jpeg"),
+      (("Trip 12.05", None, None), "Trip 12.05.png", "Trip 12.05"),
+      (("scan.png", None, None), "scan.png", "scan.png"),
+      (("untitled", None, None), "untitled.png", "untitled"),
+      (("photo.jpeg", Some("beach.jpeg"), None), "beach.png", "beach.jpeg"),
+      (("photo.jpeg", None, Some("dunes.png")), "dunes.png", "dunes.jpg")
     )
-    for (((imported, withPng, afterDelete), n) <- names.zipWithIndex) {
-      val asset = testContext.addFile(imported, TestRawFiles.jpeg(100 + n, 90))
-      testContext.addVersion(asset, png(40 + n)).fileName shouldBe withPng
-      deleteLatest(asset).fileName shouldBe afterDelete
+    for ((((imported, first, second), withPng, back), n) <- names.zipWithIndex) withClue(s"$imported, $first, $second: ") {
+      named(imported, TestRawFiles.jpeg(100 + n, 90), first, second) shouldBe (withPng, back, withPng, back)
     }
   }
 
