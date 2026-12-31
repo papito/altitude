@@ -40,6 +40,8 @@ object TestSettings {
     Settings.CURATION_DARK_LUMINANCE -> "0.15",
     Settings.CURATION_BRIGHT_LUMINANCE -> "0.75",
     Settings.CURATION_LUMINANCE_GAP -> "0.1",
+    Settings.DUPLICATE_MAX_DIFFERENCE -> "4",
+    Settings.DUPLICATE_MATCH_RAW -> "false",
     Settings.SEARCH_DESCRIBE_MIN_PROBABILITY -> "0.00009",
     Settings.SEARCH_DESCRIBE_MAX_RESULTS -> "15000",
     Settings.SEARCH_DESCRIBE_WEAKER_MATCH_RATIO -> "0.75",

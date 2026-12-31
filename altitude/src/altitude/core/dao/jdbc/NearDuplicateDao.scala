@@ -1,0 +1,164 @@
+package altitude.core.dao.jdbc
+
+import com.typesafe.config.Config
+import scalasql.Sc
+import scalasql.Table
+
+import altitude.core.FieldConst
+import altitude.core.RequestContext
+import altitude.core.dao.NearDuplicateDao.Copy
+import altitude.core.dao.NearDuplicateDao.ShownPair
+import altitude.core.dao.sql.tables.NearDuplicatePairRow
+import altitude.core.models.Asset
+import altitude.core.models.AssetType
+import altitude.core.models.ExtractedMetadata
+import altitude.core.models.NearDuplicatePair
+import altitude.core.models.PerceptualHash
+import altitude.core.models.Picture
+import altitude.core.models.SceneEmbedding
+import altitude.core.models.SceneModel
+
+abstract class NearDuplicateDao(override val config: Config)
+  extends BaseDao[NearDuplicatePair]
+  with altitude.core.dao.NearDuplicateDao:
+
+  final override val tableName = "near_duplicate_pair"
+
+  final override type Row[T[_]] = NearDuplicatePairRow[T]
+  final override protected def table: Table[Row] = NearDuplicatePairRow
+
+  private val A = FieldConst.Asset
+  private val T = FieldConst.AssetType
+  private val P = FieldConst.NearDuplicatePair
+
+  private def repositoryId: String = RequestContext.getRepository.persistedId
+
+  override protected def toModel(row: NearDuplicatePairRow[Sc]): NearDuplicatePair =
+    NearDuplicatePair(row.assetId, row.otherAssetId, row.score, row.isDismissed)
+
+  override protected def makeModel(rec: Map[String, AnyRef]): NearDuplicatePair =
+    NearDuplicatePair(
+      assetId = rec(P.ASSET_ID).toString,
+      otherAssetId = rec(P.OTHER_ASSET_ID).toString,
+      score = getDoubleField(rec(P.SCORE)).get,
+      isDismissed = getBooleanField(rec(P.IS_DISMISSED))
+    )
+
+  private val ofAsset = s"${FieldConst.REPO_ID} = ? AND (${P.ASSET_ID} = ? OR ${P.OTHER_ASSET_ID} = ?)"
+
+  private def isStored(asset: String): String = s"$asset.${A.IS_PIPELINE_PROCESSED} = TRUE AND $asset.${A.IS_PURGED} = FALSE"
+
+  private def isLive(asset: String): String = s"${isStored(asset)} AND $asset.${A.IS_RECYCLED} = FALSE"
+
+  override def getWaiting: List[String] =
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${A.NEEDS_DUPLICATE_CHECK} = TRUE AND ${isLive("asset")}
+    ORDER BY ${FieldConst.ID}
+    """
+    manyBySqlQuery(sql, List(repositoryId)).map(_(FieldConst.ID).toString)
+
+  override def clearWaiting(assetId: String): Int =
+    val sql = s"UPDATE asset SET ${A.NEEDS_DUPLICATE_CHECK} = FALSE WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
+    updateByBySql(sql, List(repositoryId, assetId))
+
+  override def getCandidates: List[Picture] =
+    val orientation = jsonText(s"${A.EXTRACTED_METADATA}->'${ExtractedMetadata.EXIF_IFD0}'", ExtractedMetadata.ORIENTATION)
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${T.MEDIA_TYPE}, ${A.WIDTH}, ${A.HEIGHT}, ${A.DURATION_MS}, ${A.PERCEPTUAL_HASH},
+             $orientation AS orientation
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${isStored("asset")}
+         AND ${A.EXTERNAL_FOLDER_ID} IS NULL
+         AND ${T.MEDIA_TYPE} = 'image'
+         AND ${A.DURATION_MS} IS NULL
+         AND ${A.PERCEPTUAL_HASH} IS NOT NULL
+         AND ${A.DINOV2_EMBEDDING} IS NOT NULL
+    """
+    collectBySqlQuery(sql, List(repositoryId)) {
+      rec =>
+        val stored = (getIntField(rec(A.WIDTH)), getIntField(rec(A.HEIGHT)))
+        val (width, height) = Asset.upright(stored, Option(rec("orientation")).map(_.toString))
+        Some(
+          Picture(
+            assetId = rec(FieldConst.ID).toString,
+            mediaType = rec(T.MEDIA_TYPE).toString,
+            width = width,
+            height = height,
+            durationMs = getLongField(rec(A.DURATION_MS)),
+            perceptualHash = getLongField(rec(A.PERCEPTUAL_HASH)).map(PerceptualHash(_))
+          ))
+    }.kept
+
+  override def getEmbeddings(assetIds: Set[String]): Map[String, SceneEmbedding] =
+    if assetIds.isEmpty then return Map.empty
+
+    val column = SceneModel.Dinov2.column
+    val sql = s"SELECT ${FieldConst.ID}, $column FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet"
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).flatMap {
+      rec => getVectorField(rec(column)).map(rec(FieldConst.ID).toString -> _)
+    }.toMap
+
+  override def getDismissed(assetId: String): Set[String] =
+    val sql = s"""
+      SELECT ${P.ASSET_ID}, ${P.OTHER_ASSET_ID}
+        FROM $tableName
+       WHERE $ofAsset AND ${P.IS_DISMISSED} = TRUE
+    """
+    manyBySqlQuery(sql, List(repositoryId, assetId, assetId))
+      .flatMap(rec => List(rec(P.ASSET_ID).toString, rec(P.OTHER_ASSET_ID).toString))
+      .toSet - assetId
+
+  override def replacePairs(assetId: String, scores: Map[String, Double]): Unit =
+    val delete = s"DELETE FROM $tableName WHERE $ofAsset AND ${P.IS_DISMISSED} = FALSE"
+    updateByBySql(delete, List(repositoryId, assetId, assetId)): Unit
+
+    val insert = s"""
+      INSERT INTO $tableName (${FieldConst.REPO_ID}, ${P.ASSET_ID}, ${P.OTHER_ASSET_ID}, ${P.SCORE})
+           VALUES (?, ?, ?, ?)
+      ON CONFLICT (${P.ASSET_ID}, ${P.OTHER_ASSET_ID}) DO NOTHING
+    """
+    batchBySql(insert, scores.toList.map((otherId, score) => repositoryId :: List(assetId, otherId).sorted ::: List(score))): Unit
+
+  override def getShown(maxScore: Double): List[ShownPair] =
+    val sides = List("copy", "other")
+    val columns = List(FieldConst.ID, A.OWNER_USER_ID, A.IS_TRIAGED, T.MEDIA_TYPE, T.MEDIA_SUBTYPE, T.MIME_TYPE)
+    val selected = for side <- sides; column <- columns yield s"$side.$column AS ${side}_$column"
+    val isShown =
+      sides.map(side => s"${isLive(side)} AND $side.${A.EXTERNAL_FOLDER_ID} IS NULL AND $side.${A.NEEDS_DUPLICATE_CHECK} = FALSE")
+    val stacks = sides.map(side => s"COALESCE($side.${A.STACK_PRIMARY_ID}, $side.${FieldConst.ID})")
+    val sql = s"""
+      SELECT ${selected.mkString(", ")}
+        FROM $tableName pair
+        JOIN asset copy ON copy.${FieldConst.REPO_ID} = pair.${FieldConst.REPO_ID} AND copy.${FieldConst.ID} = pair.${P.ASSET_ID}
+        JOIN asset other
+          ON other.${FieldConst.REPO_ID} = pair.${FieldConst.REPO_ID} AND other.${FieldConst.ID} = pair.${P.OTHER_ASSET_ID}
+       WHERE pair.${FieldConst.REPO_ID} = ?
+         AND pair.${P.IS_DISMISSED} = FALSE
+         AND pair.${P.SCORE} <= ?
+         AND ${isShown.mkString(" AND ")}
+         AND ${stacks.mkString(" <> ")}
+    """
+    manyBySqlQuery(sql, List(repositoryId, maxScore)).map(rec => ShownPair(copyOf(rec, "copy"), copyOf(rec, "other")))
+
+  private def copyOf(rec: Map[String, AnyRef], side: String): Copy =
+    def text(column: String): String = rec(s"${side}_$column").toString
+    Copy(
+      assetId = text(FieldConst.ID),
+      ownerUserId = text(A.OWNER_USER_ID),
+      isTriaged = getBooleanField(rec(s"${side}_${A.IS_TRIAGED}")),
+      assetType = AssetType(text(T.MEDIA_TYPE), text(T.MEDIA_SUBTYPE), text(T.MIME_TYPE))
+    )
+
+  override def dismiss(assetIds: Set[String]): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${P.IS_DISMISSED} = TRUE
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${P.ASSET_ID} $inIdSet
+         AND ${P.OTHER_ASSET_ID} $inIdSet
+         AND ${P.IS_DISMISSED} = FALSE
+    """
+    updateByBySql(sql, List(repositoryId, idSet(assetIds), idSet(assetIds)))

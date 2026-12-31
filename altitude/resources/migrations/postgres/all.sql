@@ -129,6 +129,8 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('curation.dark_luminance', '0.15', '0.15'),
   ('curation.bright_luminance', '0.75', '0.75'),
   ('curation.luminance_gap', '0.1', '0.1'),
+  ('duplicate.max_difference', '4', '4'),
+  ('duplicate.match_raw', 'false', 'false'),
   ('search.describe.min_probability', '0.00009', '0.00009'),
   ('search.describe.max_results', '15000', '15000'),
   ('search.describe.weaker_match_ratio', '0.75', '0.75'),
@@ -313,6 +315,7 @@ CREATE TABLE asset (
   stored_bytes BIGINT NOT NULL,
   needs_preview BOOLEAN NOT NULL DEFAULT FALSE,
   needs_cleanup BOOLEAN NOT NULL DEFAULT FALSE,
+  needs_duplicate_check BOOLEAN NOT NULL DEFAULT TRUE,
   CHECK (
     external_folder_id IS NULL
     OR (is_triaged = FALSE AND sequence_id IS NULL AND (is_recycled = FALSE OR is_purged = TRUE))
@@ -354,6 +357,7 @@ CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_f
 CREATE INDEX asset_owner ON asset (owner_user_id);
 CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview;
 CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup;
+CREATE INDEX asset_needs_duplicate_check ON asset (repository_id, id) WHERE needs_duplicate_check;
 CREATE INDEX asset_importer ON asset (((original_owner->>'id') COLLATE "C"));
 CREATE INDEX asset_describe ON asset USING hnsw ((siglip2_embedding::halfvec(768)) halfvec_cosine_ops);
 
@@ -383,6 +387,23 @@ CREATE TRIGGER asset_version_updated_at BEFORE UPDATE ON asset_version FOR EACH 
 
 CREATE INDEX asset_version_01 ON asset_version (repository_id, checksum);
 CREATE INDEX asset_version_02 ON asset_version (created_by_account_id) WHERE created_by_account_id IS NOT NULL;
+
+CREATE TABLE near_duplicate_pair (
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  asset_id CHAR(36) COLLATE "C" NOT NULL,
+  other_asset_id CHAR(36) COLLATE "C" NOT NULL,
+  score DOUBLE PRECISION NOT NULL,
+  is_dismissed BOOLEAN NOT NULL DEFAULT FALSE,
+  CHECK (asset_id < other_asset_id),
+  PRIMARY KEY (asset_id, other_asset_id),
+  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, other_asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
+) INHERITS (_core);
+
+CREATE TRIGGER near_duplicate_pair_updated_at BEFORE UPDATE ON near_duplicate_pair FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX near_duplicate_pair_01 ON near_duplicate_pair (other_asset_id);
+CREATE INDEX near_duplicate_pair_02 ON near_duplicate_pair (repository_id);
 
 CREATE SEQUENCE person_label;
 

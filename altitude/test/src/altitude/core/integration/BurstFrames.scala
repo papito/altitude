@@ -6,6 +6,8 @@ import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
+import org.opencv.core.MatOfInt
+import org.opencv.core.Rect
 import org.opencv.core.Scalar
 import org.opencv.core.Size
 import org.opencv.imgcodecs.Imgcodecs
@@ -55,9 +57,14 @@ object BurstFrames {
 
   private lazy val base: Array[Byte] = Files.readAllBytes(IntegrationTestUtil.getImportAsset("images/2.jpg").path)
 
-  /** Frame `n`: the file itself for 0, else shifted `n` pixels each way and `6n` levels brighter; at `scale` of its size */
-  def frame(n: Int, scale: Double = 1.0): Array[Byte] =
-    if (n == 0 && scale == 1.0) base
+  private val DEFAULT_QUALITY = 95
+
+  /**
+   * Frame `n`: the file itself for 0, else shifted `n` pixels each way and `6n` levels brighter; at `scale` of its size, saved at
+   * the JPEG `quality`. `retouched` brightens one small square by 16 levels, which leaves the rest of the picture as it was.
+   */
+  def frame(n: Int, scale: Double = 1.0, quality: Int = DEFAULT_QUALITY, retouched: Boolean = false): Array[Byte] =
+    if (n == 0 && scale == 1.0 && quality == DEFAULT_QUALITY && !retouched) base
     else
       withDecoded(base) {
         image =>
@@ -68,8 +75,9 @@ object BurstFrames {
           try {
             Imgproc.warpAffine(image, shifted, shift, image.size(), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
             Core.add(shifted, new Scalar(6.0 * n, 6.0 * n, 6.0 * n), shifted)
+            if (retouched) retouch(shifted)
             if (scale != 1.0) Imgproc.resize(shifted, shifted, new Size(), scale, scale, Imgproc.INTER_AREA)
-            encode(shifted)
+            encode(shifted, quality)
           } finally List(shifted, shift).foreach(_.release())
       }
 
@@ -87,17 +95,25 @@ object BurstFrames {
         }
     }
 
+  private def retouch(image: Mat): Unit = {
+    val side = image.width() / 8
+    val square = image.submat(new Rect(image.width() / 4, image.height() / 4, side, side))
+    try Core.add(square, new Scalar(16, 16, 16), square)
+    finally square.release()
+  }
+
   private def withDecoded[A](bytes: Array[Byte])(f: Mat => A): A = {
     val image = Imgcodecs.imdecode(new MatOfByte(bytes*), Imgcodecs.IMREAD_COLOR)
     try f(image)
     finally image.release()
   }
 
-  private def encode(image: Mat): Array[Byte] = {
+  private def encode(image: Mat, quality: Int = DEFAULT_QUALITY): Array[Byte] = {
     val buffer = new MatOfByte()
+    val params = new MatOfInt(Imgcodecs.IMWRITE_JPEG_QUALITY, quality)
     try {
-      Imgcodecs.imencode(".jpg", image, buffer)
+      Imgcodecs.imencode(".jpg", image, buffer, params)
       buffer.toArray
-    } finally buffer.release()
+    } finally List(buffer, params).foreach(_.release())
   }
 }

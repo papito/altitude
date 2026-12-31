@@ -56,6 +56,7 @@ import altitude.core.dao.sql.tables._
       LocationRow -> DbApi.renderSql(LocationRow.select, Db.config, dialect),
       LocationAssetRow -> DbApi.renderSql(LocationAssetRow.select, Db.config, dialect),
       MigrationStepRow -> DbApi.renderSql(MigrationStepRow.select, Db.config, dialect),
+      NearDuplicatePairRow -> DbApi.renderSql(NearDuplicatePairRow.select, Db.config, dialect),
       PersonDistinctRow -> DbApi.renderSql(PersonDistinctRow.select, Db.config, dialect),
       PersonRow -> DbApi.renderSql(PersonRow.select, Db.config, dialect),
       RecoverableAssetRow -> DbApi.renderSql(RecoverableAssetRow.select, Db.config, dialect),

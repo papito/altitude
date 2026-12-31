@@ -856,6 +856,20 @@ shown itself. All of them, the Primary too, are the Stack's **members**.
 _Avoid_: Cover (a Person's), Main, Top, Key photo; Child, Duplicate for a hidden
 asset.
 
+**Duplicate set**:
+Photos in a Library that show the same picture at different sizes or
+compressions, offered so that one is kept.
+_Avoid_: Sequence (different shots of a scene), Stack (which a person makes),
+Duplicate for a file with identical content.
+
+**Copy**:
+A photo in a Duplicate set.
+_Avoid_: Version (of one asset), Frame.
+
+**Dismissed pair**:
+Two photos that a person said are not duplicates.
+_Avoid_: Ignored, Hidden.
+
 **Scene embedding**:
 A vector a vision model computes over a whole still image, describing its
 content and layout. Two Scene embeddings of one model compare by cosine
