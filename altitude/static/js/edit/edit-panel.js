@@ -169,7 +169,7 @@ export function createEditPanel({
         window.addEventListener("beforeunload", (event) => {
             if (
                 held() ||
-                [...sessions.values()].some((kept) => kept.hasUnsaved())
+                [...sessions.values()].some((kept) => !isAtRest(kept))
             ) {
                 event.preventDefault()
                 event.returnValue = ""
@@ -428,8 +428,12 @@ export function createEditPanel({
         }
     }
 
+    function isAtRest(kept) {
+        return !kept.hasUnsaved() && !kept.isLocked()
+    }
+
     function forgetIfSaved(kept) {
-        if (kept !== session && !kept.hasUnsaved() && !kept.isLocked()) {
+        if (kept !== session && isAtRest(kept)) {
             sessions.delete(kept.assetId)
         }
     }
