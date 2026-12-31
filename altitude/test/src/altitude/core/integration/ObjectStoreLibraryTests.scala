@@ -38,7 +38,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
-import altitude.core.models.EditRecipe
 import altitude.core.models.Person
 import altitude.core.models.Repository
 import altitude.core.models.SeenVersion
@@ -46,7 +45,6 @@ import altitude.core.models.Storage
 import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
-import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.Query
 import altitude.core.util.RawFile
@@ -131,31 +129,23 @@ import altitude.core.util.RawFile
     allOf(other.persistedId) shouldBe ofOther
   }
 
-  test("The files of an imported, edited and purged asset are on the Object store alone, and then gone") {
+  test("The files of an imported and purged asset are on the Object store alone, and then gone") {
 
     /**
      * Setup:
      *
-     * A photo with a Face, imported into a Library on an Object store, edited and rendered twice, and then moved to the Trash and
-     * purged.
+     * A photo with a Face, imported into a Library on an Object store, and then moved to the Trash and purged.
      *
      * Assertions:
      *
-     * After the renders the Object store has the original, the Preview, the edited images of the second revision and the image of
-     * the Face, and the server's disk has no file. The original reads back as it was imported. After the purge the Object store
-     * has nothing of the Library.
+     * After the import the Object store has the original, the Preview and the image of the Face, and the server's disk has no
+     * file. The original reads back as it was imported. After the purge the Object store has nothing of the Library.
      */
     val photo = IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg")
     val asset = testContext.addImportAsset(photo)
     val id = asset.persistedId
-    val recipe = EditRecipe.Identity.copy(exposure = 0.4)
-    for ((next, version) <- List(recipe, recipe.copy(temperature = 15)).zipWithIndex) {
-      testApp.service.assetEdit.save(id, version, next, testContext.user)
-      testApp.service.editRender.render(id) shouldBe Outcome.Rendered(version + 1, version + 1)
-    }
 
-    val edited = List("preview", "display").map(testContext.storedName(_, id, "-r2.webp"))
-    objects.toSet shouldBe filesOf(asset) ++ edited
+    objects.toSet shouldBe filesOf(asset)
     filesOnDisk shouldBe empty
     testContext.originalChecksum(asset) shouldBe Some(asset.checksum)
 
@@ -604,7 +594,7 @@ import altitude.core.util.RawFile
     Future(testContext.runImport(List(element)).head)
   }
 
-  /** What the Object store has of an asset of the context Library that was imported and not edited */
+  /** What the Object store has of an asset of the context Library that was imported */
   private def filesOf(asset: Asset): Set[String] = {
     val faces = testApp.service.person.getAllAssetFaces(asset.persistedId)
     faces should have size 1

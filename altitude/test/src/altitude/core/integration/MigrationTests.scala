@@ -380,14 +380,15 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A database with the frozen schema of version 1. It has an asset that Ann imported, an edited one whose importer's account
-     * is deleted, and one in an External folder. Then the app's own Migration.
+     * A database with the frozen schema of version 1. It has an asset that Ann imported, one whose importer's account is deleted,
+     * and one in an External folder. The last two have a saved Edit. Then the app's own Migration.
      *
      * Assertions:
      *
-     * Ann's asset and the edited one each have one version: the imported file, with the facts and the import time of the asset,
+     * Ann's asset and the second one each have one version: the imported file, with the facts and the import time of the asset,
      * and under the plain name of an import. Ann made hers, and nobody is named for the other. All three assets are at version 1
-     * and count the bytes of their file, and their Date Updated is as it was.
+     * and count the bytes of their file, and their Date Updated is as it was. The two that had an Edit are marked for a cleanup
+     * of their files, which deletes its images.
      *
      * Edge cases:
      *
@@ -419,6 +420,9 @@ import altitude.core.util.SearchQuery
                              ('$external', '$library', '$account', '$externalSum', 'image', 'png', 'image/png', 4, 3, 12,
                               '$archive', 'c.png', '1', 103, TRUE, 0, '${importedBy(account)}', '2024-01-02 03:04:05.678',
                               '2025-01-02 03:04:05.678')""")
+      for (edited <- List(orphan, external))
+        update(s"""INSERT INTO asset_edit (repository_id, asset_id, recipe, edit_version, is_edited, width, height)
+                        VALUES ('$library', '$edited', '{}', 1, TRUE, 4, 3)""")
     }
     def updatedAt = testApp.txManager.asReadOnly(query("SELECT id, updated_at FROM asset ORDER BY id"))
     val before = updatedAt
@@ -456,6 +460,7 @@ import altitude.core.util.SearchQuery
         createdAt = assets(orphan).createdAt)
     )
     updatedAt shouldBe before
+    testApp.txManager.asReadOnly(testApp.DAO.asset.getNeedingCleanup).toSet shouldBe Set(orphan, external)
   }
 
   test("An upgrade raises the Describe result limit to its new default unless an Admin has changed it") {

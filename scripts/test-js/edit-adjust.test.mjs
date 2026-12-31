@@ -176,10 +176,6 @@ test("Resetting one section preserves the other sections and the crop constraint
     assert.equal(geometry.rotate, 0)
     assert.equal(geometry.keepInside, false)
     assert.equal(geometry.exposure, 1)
-
-    const all = adjust.resetAll(edit, UPRIGHT)
-    assert.ok(isIdentity(all))
-    assert.equal(all.keepInside, false)
 })
 
 test("The Level tool aligns a drawn line to the nearest horizontal or vertical axis and ignores a click", () => {

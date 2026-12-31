@@ -105,8 +105,8 @@ import altitude.core.service.scan.ScanResult
      * Setup:
      *
      * An External folder with six assets and a directory that the server may not read, with a removal limit of 3. Three assets
-     * have their files deleted, two of them worked on: each is in an album and at a Location, has an Edit and the Faces of a
-     * named and an unnamed Person. A fourth, worked on too, has its file overwritten with another picture.
+     * have their files deleted, two of them worked on: each is in an album and at a Location, and has the Faces of a named and an
+     * unnamed Person. A fourth, worked on too, has its file overwritten with another picture.
      *
      * Assertions:
      *
@@ -142,13 +142,13 @@ import altitude.core.service.scan.ScanResult
         (detail.hold.assets, detail.hold.firstGone, detail.hold.changed, detail.hold.firstChanged) shouldBe
           (3, numbered(1 to 3).toList, 1, List("4.png"))
         (detail.reasons, detail.limit) shouldBe (List(HoldReason.AtLimit(removedLately = 0)), 3)
-        detail.changedWork shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, edited = 1, people = 1)
+        detail.changedWork shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, people = 1)
         externalFolders.workOf(archive.persistedId) shouldBe
-          AssetWork(assets = 6, inAlbums = 3, atLocations = 3, edited = 3, people = 3)
+          AssetWork(assets = 6, inAlbums = 3, atLocations = 3, people = 3)
       }
 
       val untouched = externalFolders.workOf(withImages(directory(), List("a.png")).persistedId)
-      (untouched, untouched.isNone) shouldBe (AssetWork(1, 0, 0, 0, 0), true)
+      (untouched, untouched.isNone) shouldBe (AssetWork(1, 0, 0, 0), true)
     }
   }
 
@@ -428,7 +428,7 @@ import altitude.core.service.scan.ScanResult
      *
      * An External folder with seven assets and a removal limit of 3. Four have their files overwritten: one with what another
      * asset has, one with a picture of its own, and two with one and the same new picture. All four were worked on, so each is in
-     * an album and at a Location, has an Edit and the Faces of a named and an unnamed Person.
+     * an album and at a Location, and has the Faces of a named and an unnamed Person.
      *
      * Assertions:
      *
@@ -447,7 +447,7 @@ import altitude.core.service.scan.ScanResult
 
       val detail = externalFolders.holdInDetail(archive.persistedId).get
       (detail.hold.changed, detail.hold.copies) shouldBe (4, 2)
-      detail.changedWork shouldBe AssetWork(assets = 2, inAlbums = 2, atLocations = 2, edited = 2, people = 2)
+      detail.changedWork shouldBe AssetWork(assets = 2, inAlbums = 2, atLocations = 2, people = 2)
     }
   }
 }

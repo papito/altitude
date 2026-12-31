@@ -16,6 +16,7 @@ import altitude.core.models.Face
 import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.OriginalFile
+import altitude.core.service.filestore.FileStoreService.FORMER_EDITED_IMAGES
 import altitude.core.service.filestore.FileStoreService.deleteEach
 import altitude.core.service.filestore.FileStoreService.fileKeyIn
 
@@ -48,13 +49,16 @@ object FileStoreService:
 
   def idIn(name: String): String = name.take(ID_LENGTH)
 
-  def fileKeyIn(name: String): String = name.drop(ID_LENGTH) match
-    case KEYED(fileKey) => fileKey
-    case _ => ""
+  def fileKeyIn(name: String): Option[String] = name.drop(ID_LENGTH) match
+    case KEYED(fileKey) => Some(fileKey)
+    case rest => Option.unless(rest.startsWith("-"))("")
 
   private val KEYED = """-c([0-9a-f]+)\..*""".r
 
   private val ID_LENGTH = 36
+
+  // Holds images of saved Edits on servers upgraded from a schema version before 8, until each asset's cleanup
+  private val FORMER_EDITED_IMAGES = "display"
 
 trait FileStoreService:
   final def addAsset(assetWithData: AssetWithData): Unit =
@@ -75,13 +79,13 @@ trait FileStoreService:
 
   def namesOf(assetId: String, kind: String): List[String]
 
-  final def purgeAssetById(id: String): Unit = deleteUnused(id, usedKeys = Set.empty)
+  final def purgeAssetById(id: String): Unit = deleteUnused(id, isUsed = Set.empty)
 
-  final def deleteUnused(assetId: String, usedKeys: Set[String]): Unit =
+  final def deleteUnused(assetId: String, isUsed: String => Boolean): Unit =
     outsideTransaction {
-      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.CAMERA, C.DataStore.DISPLAY)) {
+      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.CAMERA, FORMER_EDITED_IMAGES)) {
         kind =>
-          deleteEach(namesOf(assetId, kind).filterNot(name => usedKeys.contains(fileKeyIn(name)))) {
+          deleteEach(namesOf(assetId, kind).filterNot(name => fileKeyIn(name).exists(isUsed))) {
             name => delete(nameOf(kind, assetId, name.stripPrefix(assetId)))
           }
       }

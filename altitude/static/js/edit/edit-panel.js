@@ -5,10 +5,9 @@ import { createDock } from "../common/dock.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
-import { http } from "../http/client.js"
+import { getHttpErrorMessage, http } from "../http/client.js"
 import {
     flipped,
-    resetAll,
     resetSection,
     rotated,
     sliderDrag,
@@ -18,11 +17,12 @@ import {
 import { registerEditKeys } from "../common/edit-keys.js"
 import { Shortcut, shortcutText } from "../common/shortcuts.js"
 import { createCropTool } from "./crop-tool.js"
-import { createEditSession, isNewerEditState } from "./edit-session.js"
+import { createEditSession } from "./edit-session.js"
+import { uprightOf } from "./edit-stage.js"
+import { announceLatestVersion } from "../search-results/cell-version.js"
 import { askToLeave, LeaveChoice } from "../search-results/leave-dialog.js"
 import { editedSize } from "./geometry.js"
 import { isIdentity, normalize, sameRecipe } from "./recipe.js"
-import { refreshAfterRender, swapGridPreviews } from "./render-status.js"
 import { isRendererSupported } from "./renderer.js"
 
 export const DEFAULT_WIDTH_SHARE = 28
@@ -48,15 +48,7 @@ const SPLIT_START = 0.5
 const SPLIT_MARGIN = 0.02
 const SPLIT_KEY_STEP = 0.05
 
-const CONFLICT_MESSAGE =
-    "This photo was changed elsewhere; showing its latest Edit"
-const SAVE_FAILED_MESSAGE = "Could not save the Edit"
-const LOAD_FAILED_MESSAGE = "Could not read the Edit"
-const UNRENDERABLE_MESSAGE =
-    "Could not render the Edit of this photo, so it shows its original"
 const HELD_MESSAGE = "Save your changes to this photo?"
-const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
-const SAVE_SETTLE_MS = 1000
 
 const KEY_COMMIT_DELAY_MS = 400
 const CLICK_COMMIT_DELAY_MS = 300
@@ -67,12 +59,6 @@ let controller = null
 
 export function connectEditView(view) {
     return controller?.connect(view) ?? null
-}
-
-function uprightOf(state) {
-    return state?.uprightWidth > 0 && state?.uprightHeight > 0
-        ? { width: state.uprightWidth, height: state.uprightHeight }
-        : null
 }
 
 function nextFrame(fn) {
@@ -107,9 +93,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let clippingTimer = 0
     let clippingToken = 0
     let drawScheduled = false
-    const latestEdit = new Map()
-    const renderTokens = new Map()
-    let renderFollows = 0
     const views = new Set()
     let leaving = null
 
@@ -180,14 +163,13 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
         window.addEventListener("beforeunload", (event) => {
             if (
-                hasPending() ||
+                held() ||
                 [...sessions.values()].some((kept) => kept.hasUnsaved())
             ) {
                 event.preventDefault()
                 event.returnValue = ""
             }
         })
-        window.addEventListener("pageshow", reloadSessionsOnShow)
         let wasActive = false
         Alpine.effect(() => {
             const active = getActiveModalHost() === ModalHost.assetDetail
@@ -215,18 +197,14 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         bindSplit(fragmentEl)
     }
 
-    function showAsset({ assetId, mediaType, edit, editable, refusal }) {
+    function showAsset({ assetId, latestVersion, editable, refusal }) {
         if (subject && subject.assetId !== assetId) {
             leaveAsset()
         }
-        const known = latestEdit.get(assetId)
-        if (known && edit && !isNewerEditState(known, edit)) {
-            latestEdit.delete(assetId)
-        }
         const undrawable =
             subject?.assetId === assetId ? subject.undrawable : null
-        subject = { assetId, mediaType, edit, editable, refusal, undrawable }
-        upright = uprightOf(edit)
+        subject = { assetId, latestVersion, editable, refusal, undrawable }
+        upright = uprightOf(latestVersion)
         syncToggle()
         if (!panelEl()) {
             return
@@ -244,13 +222,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     function afterShown(assetId) {
         if (subject?.assetId !== assetId) {
             return
-        }
-        const known = latestEdit.get(assetId)
-        if (known && isNewerEditState(known, editStage.current()?.edit)) {
-            subject.edit = known
-            editStage.adoptEdit(assetId, known, {
-                present: !drawsAsset(assetId),
-            })
         }
         if (!open || !canEdit()) {
             return
@@ -291,7 +262,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     function leaveAsset() {
         done()
         closeStageTool()
-        session?.clearUndo()
         splitOn = false
         syncSplit()
         clippingBlink = false
@@ -388,10 +358,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                 .setEditing(true)
                 .then((shown) => shown && afterShown(assetId))
         } else {
-            const latest = subject && latestEdit.get(subject.assetId)
-            if (latest && isNewerEditState(latest, editStage.current()?.edit)) {
-                editStage.adoptEdit(subject.assetId, latest, { present: false })
-            }
             editStage.setEditing(false)
             stopSession()
         }
@@ -399,22 +365,20 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function startSession() {
-        const { assetId, edit } = subject
+        const { assetId, latestVersion } = subject
         if (session?.assetId === assetId) {
+            session.moveTo(latestVersion)
             return
         }
         stopSession()
-        session = sessions.get(assetId) ?? createSession(assetId, edit)
+        session = sessions.get(assetId) ?? createSession(assetId, latestVersion)
         sessions.set(assetId, session)
+        session.moveTo(latestVersion)
         const snapshot = session.snapshot()
         previewing = false
         working = snapshot.recipe
         sessionRecipe = snapshot.recipe
-        upright = upright ?? uprightOf(snapshot.state)
         unsubscribe = session.subscribe(onSessionChange)
-        if (!snapshot.busy) {
-            session.load()
-        }
     }
 
     function stopSession() {
@@ -426,138 +390,57 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         working = null
         sessionRecipe = null
         if (left) {
-            forgetWhenIdle(left.assetId)
+            forgetIfSaved(left)
         }
     }
 
-    function forgetWhenIdle(assetId) {
-        const kept = sessions.get(assetId)
-        if (
-            kept &&
-            kept !== session &&
-            !kept.isBusy() &&
-            !renderTokens.has(assetId)
-        ) {
-            sessions.delete(assetId)
+    function forgetIfSaved(kept) {
+        if (kept !== session && !kept.hasUnsaved()) {
+            sessions.delete(kept.assetId)
         }
     }
 
-    function createSession(assetId, edit) {
+    function createSession(assetId, latestVersion) {
         const created = createEditSession({
             assetId,
-            initial: edit,
-            api: apiFor(assetId),
-            onConflict: () => showWarningSnackBar(CONFLICT_MESSAGE),
-            onFailure: (error, kind) => {
-                const reading = kind === "load"
-                console.error(
-                    `Could not ${reading ? "read" : "save"} the Edit of ${assetId}`,
-                    error,
-                )
+            latest: latestVersion,
+            save: (edit) => saveEdit(assetId, edit),
+            onLatest: (latest) => announceLatestVersion({ assetId, latest }),
+            onConflict: ({ fileName }) =>
+                showWarningSnackBar(
+                    `${fileName} was changed elsewhere, so your changes to it were dropped`,
+                ),
+            onFailure: (error, { fileName }) => {
+                const reason = getHttpErrorMessage(error)
                 showErrorSnackBar(
-                    reading ? LOAD_FAILED_MESSAGE : SAVE_FAILED_MESSAGE,
+                    drawsAsset(assetId)
+                        ? `Could not save the Edit: ${reason}`
+                        : `Your changes to ${fileName} are kept in its Edit panel, but could not be saved: ${reason}`,
                 )
             },
-            onAdopted: (state) => adopted(assetId, state),
         })
-        created.subscribe((snapshot) => {
-            if (!snapshot.busy) {
-                forgetWhenIdle(assetId)
-            }
-        })
+        created.subscribe(() => forgetIfSaved(created))
         return created
     }
 
-    function apiFor(assetId) {
-        const url = `/api/edit/r/${context.getRepoId()}/asset/${assetId}`
-        const answer = (request) =>
-            request
-                .then((response) => response.data)
-                .catch((error) => {
-                    const state = error.response?.data?.state
-                    if (error.response?.status === 409 && state) {
-                        const conflict = new Error(
-                            error.response.data.error ?? "Conflict",
-                        )
-                        conflict.conflictState = state
-                        throw conflict
-                    }
-                    throw error
-                })
-        return {
-            load: () => answer(http.get(url)),
-            save: ({ base, recipe }) => answer(http.put(url, { base, recipe })),
-        }
-    }
-
-    function adopted(assetId, state) {
-        if (isNewerEditState(latestEdit.get(assetId) ?? state, state)) {
-            return
-        }
-        latestEdit.set(assetId, state)
-        if (subject?.assetId === assetId) {
-            subject.edit = state
-        }
-        editStage
-            .adoptEdit(assetId, state, { present: !drawsAsset(assetId) })
-            .then(() => drawsAsset(assetId) && refuseIfUndrawable(assetId))
-        followRender(assetId, state)
-    }
-
-    function followRender(assetId, state) {
-        const followed = renderTokens.get(assetId)
-        if (state.renderedVersion === state.editVersion) {
-            if (followed) {
-                renderTokens.delete(assetId)
-                forgetWhenIdle(assetId)
+    async function saveEdit(assetId, { seen, recipe }) {
+        try {
+            const response = await http.post(
+                `/api/version/r/${context.getRepoId()}/asset/${assetId}/edit`,
+                {
+                    seenVersion: seen.version,
+                    seenFileKey: seen.fileKey,
+                    recipe,
+                },
+            )
+            return { latest: response.data }
+        } catch (error) {
+            const newer = error.response?.data?.state
+            if (!newer) {
+                throw error
             }
-            swapGridPreviews({
-                repoId: context.getRepoId(),
-                assetId,
-                rev: state.rev,
-            })
-            return
+            return { latest: newer, isConflict: true }
         }
-        if (
-            state.editVersion === 0 ||
-            followed?.editVersion === state.editVersion
-        ) {
-            return
-        }
-        const token = ++renderFollows
-        renderTokens.set(assetId, { token, editVersion: state.editVersion })
-        refreshAfterRender({
-            repoId: context.getRepoId(),
-            assetId,
-            editVersion: state.editVersion,
-            isCancelled: () => renderTokens.get(assetId)?.token !== token,
-        })
-            .then((status) => {
-                if (!status || renderTokens.get(assetId)?.token !== token) {
-                    return
-                }
-                const rendered = {
-                    ...latestEdit.get(assetId),
-                    renderedVersion: status.renderedVersion,
-                    rev: status.rev,
-                }
-                latestEdit.set(assetId, rendered)
-                if (subject?.assetId === assetId) {
-                    subject.edit = rendered
-                    if (rendered.edited && rendered.rev === 0) {
-                        showErrorSnackBar(UNRENDERABLE_MESSAGE)
-                    }
-                }
-                editStage.adoptEdit(assetId, rendered, {
-                    present: !drawsAsset(assetId),
-                })
-            })
-            .finally(() => {
-                if (renderTokens.get(assetId)?.token === token) {
-                    renderTokens.delete(assetId)
-                    forgetWhenIdle(assetId)
-                }
-            })
     }
 
     function drawsAsset(assetId) {
@@ -568,9 +451,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         sessionSnapshot = snapshot
         if (snapshot.assetId !== subject?.assetId) {
             return
-        }
-        if (!upright) {
-            upright = uprightOf(snapshot.state)
         }
         if (!sameRecipe(snapshot.recipe, sessionRecipe)) {
             sessionRecipe = snapshot.recipe
@@ -625,7 +505,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             session &&
             working &&
             sessionSnapshot &&
-            (commitWaiting || !sameRecipe(working, sessionSnapshot.saved)),
+            (commitWaiting || !isIdentity(working)),
         )
     }
 
@@ -743,7 +623,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function changeable() {
-        return Boolean(working)
+        return Boolean(working) && !sessionSnapshot?.saving
     }
 
     function preview(recipe) {
@@ -800,7 +680,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         flip: (axis) => flipped(working, axis, upright),
         keepInside: (on) => withKeepInside(working, on, upright),
         resetSection: (id) => resetSection(working, id, upright),
-        resetAll: () => resetAll(working, upright),
     }
 
     function changeOf(kind, ...args) {
@@ -808,7 +687,9 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function dragOf(key) {
-        return working && upright ? sliderDrag(working, key, upright) : null
+        return changeable() && upright
+            ? sliderDrag(working, key, upright)
+            : null
     }
 
     function change(kind, ...args) {
@@ -845,10 +726,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function done() {
-        if (!session) {
+        if (!session || !changeable()) {
             return
         }
-        flushCommit()
+        if (commitWaiting || previewing) {
+            commit(working)
+        }
         const toolWasOnStage = isToolOnStage()
         closeStageTool()
         previewing = false
@@ -860,6 +743,9 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function cancel() {
+        if (!changeable()) {
+            return
+        }
         cancelWaitingCommit()
         closeStageTool()
         previewing = false
@@ -881,7 +767,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             toggleTool("level")
             return true
         }
-        if (held()) {
+        if (asksBeforeLeaving()) {
             if (!leaving) {
                 leaving = ask(HELD_MESSAGE)
                     .then((choice) => {
@@ -903,15 +789,15 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return false
     }
 
-    function hasPending() {
-        return held() || Boolean(session?.hasUnsaved())
+    function asksBeforeLeaving() {
+        return held() && changeable()
     }
 
     function beforeLeave() {
         if (leaving) {
             return Promise.resolve(false)
         }
-        if (!hasPending()) {
+        if (!asksBeforeLeaving()) {
             return Promise.resolve(true)
         }
         leaving = decideLeave().finally(() => (leaving = null))
@@ -919,30 +805,14 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     async function decideLeave() {
-        if (!held()) {
-            await Promise.race([
-                session.settled(),
-                new Promise((resolve) => setTimeout(resolve, SAVE_SETTLE_MS)),
-            ])
-            if (!hasPending()) {
-                return true
-            }
-        }
-        const holding = held()
-        const choice = await ask(holding ? HELD_MESSAGE : SAVE_PENDING_MESSAGE)
+        const choice = await ask(HELD_MESSAGE)
         if (choice === LeaveChoice.stay) {
             return false
         }
         if (choice === LeaveChoice.save) {
             done()
-        } else if (holding) {
-            cancel()
         } else {
-            cancelWaitingCommit()
-            session?.discard()
-            working = session?.snapshot().recipe ?? working
-            sessionRecipe = working
-            previewing = false
+            cancel()
         }
         return true
     }
@@ -954,12 +824,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             commitTimer = setTimeout(flushCommit, KEY_COMMIT_DELAY_MS)
         }
         return choice
-    }
-
-    function reloadSessionsOnShow(event) {
-        if (event.persisted) {
-            sessions.forEach((kept) => kept.load())
-        }
     }
 
     function cycleCropGuide() {
@@ -1066,6 +930,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             open && canEdit() && working && upright && session,
         )
         const heldCount = ready ? heldCountNow() : 0
+        const saving = ready && Boolean(state?.saving)
+        const isFree = ready && !saving
         const size = ready
             ? editedSize(upright.width, upright.height, working)
             : null
@@ -1074,12 +940,14 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             refusal: open ? refusalOf() : "",
             recipe: working,
             status: state?.status ?? "idle",
+            version: state?.version ?? null,
+            saving,
             heldCount,
             canUndo: ready && Boolean(state?.canUndo),
             canRedo: ready && Boolean(state?.canRedo),
-            canSplit: ready && !isToolOnStage(),
-            canCancel: ready && (heldCount > 0 || isToolOnStage()),
-            canReset: ready && !isIdentity(working),
+            canSplit: isFree && !isToolOnStage(),
+            canCancel: isFree && (heldCount > 0 || isToolOnStage()),
+            canSave: isFree && heldCount > 0,
             tool,
             cropGuide: cropTool.guideLabel(),
             cropSize: size ? `${size.width} × ${size.height} px` : "",
@@ -1126,7 +994,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             cycleCropGuide,
             toggleSplit,
             toggleClippingBlink,
-            recipe: () => working,
+            recipe: () => (changeable() ? working : null),
         }
     }
 
@@ -1142,7 +1010,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         undo,
         redo,
         beforeLeave,
-        hasUnsaved: hasPending,
-        isOpen: () => open,
+        hasUnsaved: asksBeforeLeaving,
+        keepsUnsavedOf: (assetId) =>
+            Boolean(sessions.get(assetId)?.hasUnsaved()),
     }
 }

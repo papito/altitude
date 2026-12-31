@@ -41,6 +41,7 @@ import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomField
 import altitude.core.models.CustomFieldForm
 import altitude.core.models.CustomFieldType
+import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
@@ -62,7 +63,6 @@ import altitude.core.models.SceneEmbedding
 import altitude.core.models.SeenVersion
 import altitude.core.models.Storage
 import altitude.core.models.User
-import altitude.core.models.VersionSource
 import altitude.core.models.WatchFolderFile
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
@@ -205,7 +205,6 @@ object TestContext {
     "external_history",
     "external_history_file",
     "library_history",
-    "asset_edit",
     "asset_version",
     "setting_override",
     "custom_field",
@@ -545,18 +544,13 @@ class TestContext(val testApp: Altitude) {
 
   /**
    * Every version of the asset's images that the store of the context repository has, and what a write has left: each as its kind
-   * and what its name has after the asset's ID, such as `preview.webp` or `display-r2.webp`
+   * and what its name has after the asset's ID, such as `preview.webp`, or the `display-r2.webp` of a saved Edit from before
+   * schema version 8
    */
   def storedImages(assetId: String): Set[String] =
-    Set(C.DataStore.PREVIEW, C.DataStore.DISPLAY, C.DataStore.CAMERA).flatMap {
+    Set(C.DataStore.PREVIEW, "display", C.DataStore.CAMERA).flatMap {
       kind => testApp.service.fileStore.namesOf(assetId, kind).map(name => kind + name.stripPrefix(assetId))
     }
-
-  /** The edited image of the kind that the asset's row says is current */
-  def editedImage(assetId: String, kind: String): Array[Byte] =
-    testApp.service.fileStore
-      .getImage(assetId, AssetImage.Edited(kind, testApp.service.asset.getById(assetId).editRev))
-      .data
 
   /** The checksum of the asset's original as the app reads it,wherever it is, or none while there is none to read */
   def originalChecksum(asset: Asset): Option[String] =
@@ -661,14 +655,17 @@ class TestContext(val testApp: Altitude) {
   def addVersion(asset: Asset, content: Array[Byte], comment: Option[String] = None): Asset = {
     val seen = SeenVersion.of(testApp.service.asset.getById(asset.persistedId))
     testApp.service.version
-      .add(asset.persistedId, seen, VersionSource.Upload, testApp.service.staging.stage(content), comment)
+      .addUpload(asset.persistedId, seen, testApp.service.staging.stage(content), comment)
   }
 
-  /** The names of all files that the store has of the asset's versions, but for edited images: `files.nef`, `preview-c1a2b3.webp` */
+  /** Saves an Edit of the asset's latest version as a new one on top; the asset as it is then */
+  def addEdit(asset: Asset, recipe: EditRecipe): Asset =
+    testApp.service.version.addEdit(asset.persistedId, SeenVersion.of(storedAsset(asset.persistedId).get), recipe)
+
+  /** The names of all files that the store has of the asset's versions: `files.nef`, `preview-c1a2b3.webp` */
   def storedFiles(assetId: String): Set[String] = {
     val originals = testApp.service.fileStore.namesOf(assetId, C.DataStore.FILES)
-    originals.map(name => C.DataStore.FILES + name.stripPrefix(assetId)).toSet ++
-      storedImages(assetId).filterNot(_.contains("-r"))
+    originals.map(name => C.DataStore.FILES + name.stripPrefix(assetId)).toSet ++ storedImages(assetId)
   }
 
   /** Stages a copy of the file to import and describes it */

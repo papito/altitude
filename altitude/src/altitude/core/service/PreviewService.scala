@@ -33,7 +33,6 @@ class PreviewService(
     assetDao: AssetDao,
     assetService: AssetService,
     versionService: VersionService,
-    editRenderService: EditRenderService,
     progressService: ProgressService,
     repositoryService: RepositoryService,
     fileStores: FileStores,
@@ -77,16 +76,14 @@ class PreviewService(
     try
       val asset = assetService.getById(assetId)
       val files = assetService.versionsOf(assetId).distinctBy(_.fileKey)
-      val failures = files.flatMap(file => Try(makeMissing(asset, file)).failed.toOption.map(file.fileKey -> _)).toMap
-
-      if (asset.editRev > 0 || asset.isRaw) && !failures.contains(asset.fileKey) then editRenderService.render(assetId): Unit
-      failures.values.headOption.foreach(throw _)
+      val failures = files.flatMap(file => Try(makeMissing(asset, file)).failed.toOption)
+      failures.headOption.foreach(throw _)
 
       val isThere = txManager.withTransaction(assetDao.clearNeedsPreview(assetId)) > 0
       if !isThere then
         val store = fileStores.of(RequestContext.getRepository)
         FileStoreService.deleteOrLog(
-          FileStoreService.deleteEach(files.flatMap(file => AssetImage.uneditedAt(file.fileKey)))(store.deleteImage(assetId, _)))
+          FileStoreService.deleteEach(files.flatMap(file => AssetImage.allOf(file.fileKey)))(store.deleteImage(assetId, _)))
     catch
       case _: NotFoundException => logger.debug(s"Asset [$assetId] is gone: its Preview is not made")
       case NonFatal(failure) =>

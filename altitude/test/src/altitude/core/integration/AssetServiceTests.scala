@@ -200,9 +200,9 @@ import altitude.core.util.Query
      * Assertions:
      *
      * The completion of an import stamps the asset, so every asset a search finds has a last update. A rename, a change of its
-     * metadata, a move to a folder, a sort out of Triage, a recycle, a restore and a render of its Edit stamp it too. The app's
-     * own bookkeeping does not: joining or leaving a Sequence, rewriting the importer record when the importer's account changes,
-     * and passing the asset to another owner.
+     * metadata, a move to a folder, a sort out of Triage, a recycle and a restore stamp it too. The app's own bookkeeping does
+     * not: joining or leaving a Sequence, rewriting the importer record when the importer's account changes, and passing the
+     * asset to another owner.
      *
      * Edge cases:
      *
@@ -254,8 +254,7 @@ import altitude.core.util.Query
       "a move" -> (() => testApp.service.library.moveAssetsToFolder(Set(id), folder.persistedId)),
       "a sort out of Triage" -> (() => testApp.service.triage.sortAssets(Set(id))),
       "a recycle" -> (() => testApp.service.library.recycleAssets(Set(id))),
-      "a restore" -> (() => testApp.service.library.restoreRecycledAssets(Set(id))),
-      "a rendered Edit" -> (() => testApp.service.asset.updateById(id, Map(FieldConst.Asset.EDIT_REV -> 1)))
+      "a restore" -> (() => testApp.service.library.restoreRecycledAssets(Set(id)))
     )
     for ((name, write) <- changes) withClue(s"$name: ")(isStampedBy(write()) shouldBe true)
   }

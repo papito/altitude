@@ -4,11 +4,9 @@ import com.typesafe.config.Config
 import java.time.LocalDate
 import java.time.LocalDateTime
 import scalasql.Sc
-import scalasql.core.Expr
 import scalasql.core.Queryable
 import scalasql.core.SqlStr
 import scalasql.core.TypeMapper
-import scalasql.query.Select
 
 import altitude.core.FieldConst
 import altitude.core.RequestContext
@@ -277,8 +275,8 @@ abstract class SearchDao(override val config: Config)
     if matchesNothing(query) then return Nil
     val statement = SearchQueries.mapCells(searchDialect, query, RequestContext.getRepository.persistedId, bbox, cellDegrees)
     val cells = Db
-      .read(dialect)(_.runSql[(Int, Double, Double, String, Int, String)](statement))
-      .map(MapCell(_, _, _, _, _, _))
+      .read(dialect)(_.runSql[(Int, Double, Double, String, String)](statement))
+      .map(MapCell(_, _, _, _, _))
       .toList
     logger.trace(s"Map cells of $cellDegrees degrees in $bbox: ${cells.length} cells over ${cells.map(_.count).sum} points")
     cells

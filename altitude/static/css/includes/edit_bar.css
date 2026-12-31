@@ -54,7 +54,7 @@
     box-shadow: none;
 }
 
-@container (width < 63.5rem) {
+@container (width < 58rem) {
     #editBar i + span {
         display: none;
     }

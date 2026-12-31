@@ -184,18 +184,7 @@ object Api:
       val LEFT = "left"
 
     object Edit:
-      val BASE = "base"
       val RECIPE = "recipe"
-      val EDIT_VERSION = "editVersion"
-      val RENDERED_VERSION = "renderedVersion"
-      val REV = "rev"
-      val EDITED = "edited"
-      val WIDTH = "width"
-      val HEIGHT = "height"
-      val UPRIGHT_WIDTH = "uprightWidth"
-      val UPRIGHT_HEIGHT = "uprightHeight"
-      val STATE = "state"
-      val EDIT = "edit"
       val EDITABLE = "editable"
       val REFUSAL = "editRefusal"
 
@@ -206,6 +195,13 @@ object Api:
       val SEEN_FILE_KEY = "seenFileKey"
       val COMMENT = "comment"
       val FILE_NAME = "fileName"
+      val FILE_SIZE = "fileSize"
+      val WIDTH = "width"
+      val HEIGHT = "height"
+      val UPRIGHT_WIDTH = "uprightWidth"
+      val UPRIGHT_HEIGHT = "uprightHeight"
+      val LATEST_VERSION = "latestVersion"
+      val STATE = "state"
 
     object Export:
       val FROM_FOLDER = "fromFolder"

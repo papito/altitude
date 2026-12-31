@@ -62,9 +62,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An imported asset with an album, a Location, a rendered Edit, Faces of two people and a value in a Custom field of each
-     * type, an External folder with an asset, and a Watch folder. The name of an account holds a tab, a line break and a
-     * backslash. A Backup of each format is restored into a new server.
+     * An imported asset with an album, a Location, Faces of two people and a value in a Custom field of each type, an External
+     * folder with an asset, and a Watch folder. The name of an account holds a tab, a line break and a backslash. A Backup of
+     * each format is restored into a new server.
      *
      * Assertions:
      *
@@ -88,7 +88,7 @@ import altitude.core.util.Sha256
     // The sessions are not restored
     val rows = rowsIn(testApp.config).updated("account_session", Nil)
     val schema = schemaOf(testApp.config)
-    List("person", "face", "asset_edit", "external_file", "import_watch_folder", "custom_field_value")
+    List("person", "face", "external_file", "import_watch_folder", "custom_field_value")
       .filter(rows(_).isEmpty) shouldBe empty
     val files = contentsOf(storeOf(testApp.config)).filter(_._2._2.isDefined)
 
@@ -473,7 +473,7 @@ import altitude.core.util.Sha256
         try {
           restored.service.preview.queueMissing()
           val imagesOfFirst =
-            AssetImage.uneditedAt("").map(image => testContext.storedName(image.kind, first.persistedId, image.suffix))
+            AssetImage.allOf("").map(image => testContext.storedName(image.kind, first.persistedId, image.suffix))
           eventually {
             filesOf(storeOf(server)) shouldBe files - lost -- imagesOfFirst
             restored.txManager.asReadOnly(needingPreview()) shouldBe Set(latest.persistedId)
@@ -494,16 +494,20 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An Incremental backup of two assets. The original of one is damaged there, and the Preview of the other. Its database is
-     * exchanged for one with the same assets and an older schema: that of version 1, and that of the version before this build's.
-     * Each is restored into a new server with the option to skip damaged files.
+     * An Incremental backup of two assets. The original of one is damaged there, and the Preview of the other, which has a saved
+     * Edit and its edited Preview. Its database is exchanged for one with the same assets and Edit and an older schema: that of
+     * version 1, and that of the version before this build's. Each is restored into a new server with the option to skip damaged
+     * files.
      *
      * Assertions:
      *
      * The new server is at the older version, for its first start to upgrade, and has every other file. The list of the files
-     * left out names the damaged original, and only the asset without its Preview waits for one.
+     * left out names the damaged original. Only the asset without its Preview waits for one, though its edited Preview is there.
      */
     val List(damaged, unseen) = List("beach.png", "dunes.png").map(imported(_)): @unchecked
+    Files.write(
+      testContext.storedImage(unseen.persistedId, AssetImage.Preview("")).resolveSibling(s"${unseen.persistedId}-r1.webp"),
+      Array[Byte](1))
     val destination = directory("backups")
     val files = backedUp(destination, BackupFormat.Incremental, List(damaged, unseen))
     val backup = Backup.allIn(destination).head.path
@@ -513,7 +517,7 @@ import altitude.core.util.Sha256
       damage(backup.resolve(file.storedAt).normalize)
 
     for (version <- List(1, testApp.schemaVersion - 1)) withClue(s"Schema version $version: ") {
-      val older = changed(backup)(putOlderDatabase(_, version, List(damaged, unseen)))
+      val older = changed(backup)(putOlderDatabase(_, version, List(damaged, unseen), edited = unseen))
       withNewServer {
         server =>
           restoring(server, older, skipDamaged = true)().run()
@@ -532,15 +536,15 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An asset with a rendered Edit, another whose original is lost, and a third in an External folder. Two Watch folders, one of
+     * An asset with work done on it, another whose original is lost, and a third in an External folder. Two Watch folders, one of
      * them paused by an Admin. The backups have a daily schedule, and one is made by hand and restored into a new server, on
      * which an instance is then started. The directory of the External folder is gone by then, as on another computer.
      *
      * Assertions:
      *
-     * The log tells of the one original that the Backup lacks. The Edit waits to be rendered. The instance's Watch folders are
-     * paused, the one that no Admin paused with a reason, and can be resumed. The schedule is off, no backup starts, and there is
-     * no last run. An account logs in with its password, and the token of a session on the original server is worth nothing.
+     * The log tells of the one original that the Backup lacks. The instance's Watch folders are paused, the one that no Admin
+     * paused with a reason, and can be resumed. The schedule is off, no backup starts, and there is no last run. An account logs
+     * in with its password, and the token of a session on the original server is worth nothing.
      *
      * Edge cases:
      *
@@ -571,9 +575,6 @@ import altitude.core.util.Sha256
           .filter(_.level == Level.WARN)
           .map(_.message)
         warnings.count(_.startsWith("1 original")) shouldBe 1
-        val waiting = onDatabaseOf(server)(query("SELECT edit_version, rendered_version FROM asset_edit"))
-        waiting should not be empty
-        waiting.map(_("rendered_version")).distinct shouldBe List(null)
 
         val restored = TestAltitudeApp.build(server)
         try {
@@ -655,8 +656,11 @@ import altitude.core.util.Sha256
       override protected def awaitDrive(): Unit = meanwhile
     }
 
-  /** Exchanges the database of an Incremental backup for one of an older schema version that has these assets and little else */
-  private def putOlderDatabase(backup: Path, version: Int, assets: List[Asset]): Unit = {
+  /**
+   * Exchanges the database of an Incremental backup for one of an older schema version that has these assets, a saved Edit and
+   * little else
+   */
+  private def putOlderDatabase(backup: Path, version: Int, assets: List[Asset], edited: Asset): Unit = {
     val engine = testApp.dataSourceType
     def script(path: String): String = new String(getClass.getResourceAsStream(path).readAllBytes(), UTF_8)
     val steps =
@@ -703,7 +707,17 @@ import altitude.core.util.Sha256
           "size_bytes" -> asset.sizeBytes,
           "is_pipeline_processed" -> 1,
           "original_owner" -> "{}"
-        ))
+        )) :+ ("asset_edit" -> List(
+      "repository_id" -> library.persistedId,
+      "asset_id" -> edited.persistedId,
+      "recipe" -> "{}",
+      "edit_version" -> 1,
+      "rendered_version" -> 1,
+      "last_rev" -> 1,
+      "is_edited" -> 1,
+      "width" -> 1,
+      "height" -> 1
+    ))
     def columnsOf(row: List[(String, Any)]): String = row.map(_._1).mkString("(", ", ", ")")
 
     val entries: List[(String, Array[Byte])] =

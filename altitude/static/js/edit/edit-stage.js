@@ -5,7 +5,7 @@ import {
     ModalHost,
     setAssetDetailSize,
 } from "../common/modal.js"
-import { displayUrl, isOriginalGone } from "../common/content-urls.js"
+import { isOriginalGone } from "../common/content-urls.js"
 import { setMediaSrcAndWait } from "../search-results/detail-navigator.js"
 import { editedSize, frameSize, outputSize } from "./geometry.js"
 import { isIdentity, normalize } from "./recipe.js"
@@ -23,34 +23,9 @@ const RESIZE_SETTLE_MS = 150
 
 export const Source = Object.freeze({
     original: "original",
-    display: "display",
     canvas: "canvas",
     preview: "preview",
 })
-
-export function parseEdit(json) {
-    if (!json) {
-        return null
-    }
-    try {
-        return JSON.parse(json)
-    } catch (error) {
-        console.error("The asset's Edit is not JSON", error)
-        return null
-    }
-}
-
-export function isEdited(edit) {
-    return Boolean(edit?.edited)
-}
-
-export function hasDisplayImage(edit) {
-    return (
-        isEdited(edit) &&
-        edit.renderedVersion === edit.editVersion &&
-        edit.rev > 0
-    )
-}
 
 function isTallInPreview(img) {
     const { naturalWidth: side } = img
@@ -65,13 +40,19 @@ function isTallInPreview(img) {
     return atTheSide === atTheTop ? null : atTheSide
 }
 
+export function uprightOf(version) {
+    return version?.uprightWidth > 0 && version?.uprightHeight > 0
+        ? { width: version.uprightWidth, height: version.uprightHeight }
+        : null
+}
+
 function regionOf(upright, recipe, { wholeFrame = false } = {}) {
     return wholeFrame
         ? frameSize(upright.width, upright.height, recipe)
         : editedSize(upright.width, upright.height, recipe)
 }
 
-export function createEditStage({ context, detailPanel }) {
+export function createEditStage({ detailPanel }) {
     let subject = null
     let originalToggled = false
     let originalHeld = false
@@ -130,11 +111,11 @@ export function createEditStage({ context, detailPanel }) {
 
     function showImage({
         assetId,
-        edit,
-        editable = false,
+        latestVersion = null,
         width,
         height,
         url,
+        originalUrl = null,
         previewUrl = null,
         isOriginalAway = false,
         isCurrent,
@@ -144,15 +125,15 @@ export function createEditStage({ context, detailPanel }) {
             live = null
             shown = null
             drawFailure = null
-            dropDecoded()
+            dropDecoded({ keepsDrawing: subject?.assetId === assetId })
         }
         subject = {
             assetId,
-            edit,
-            editable,
+            latestVersion,
             width,
             height,
             url,
+            originalUrl,
             previewUrl,
             isOriginalAway,
             isCurrent,
@@ -189,40 +170,19 @@ export function createEditStage({ context, detailPanel }) {
         })
     }
 
-    function recipeShown() {
-        return (
-            live?.recipe ??
-            (subject?.edit ? normalize(subject.edit.recipe) : null)
-        )
-    }
-
     function showsOriginal() {
-        return originalToggled || originalHeld
+        return canShowOriginal() && (originalToggled || originalHeld)
     }
 
     function sourceNow() {
-        const { edit, isOriginalAway } = subject
-        if (isOriginalAway) {
-            return hasDisplayImage(edit) && !showsOriginal()
-                ? Source.display
-                : Source.preview
+        if (subject.isOriginalAway) {
+            return Source.preview
         }
-        if (live || editing) {
-            return showsOriginal() && isEdited(edit)
-                ? Source.original
-                : Source.canvas
-        }
-        if (!isEdited(edit) || showsOriginal()) {
-            return Source.original
-        }
-        return hasDisplayImage(edit) ? Source.display : Source.canvas
+        return live || editing ? Source.canvas : Source.original
     }
 
     function serverUpright() {
-        const { edit } = subject
-        return edit?.uprightWidth > 0 && edit?.uprightHeight > 0
-            ? { width: edit.uprightWidth, height: edit.uprightHeight }
-            : null
+        return uprightOf(subject.latestVersion)
     }
 
     function storedUpright() {
@@ -264,28 +224,6 @@ export function createEditStage({ context, detailPanel }) {
 
         let source = sourceNow()
         let result = null
-        if (source === Source.display) {
-            try {
-                result = await showInImg(
-                    displayUrl(
-                        context.getRepoId(),
-                        subject.assetId,
-                        subject.edit.rev,
-                    ),
-                    current,
-                    { width: subject.edit.width, height: subject.edit.height },
-                )
-            } catch (error) {
-                if (!current()) {
-                    return false
-                }
-                console.warn(
-                    "The Display image did not load; the Edit is drawn from the original",
-                    error,
-                )
-                source = subject.isOriginalAway ? Source.preview : Source.canvas
-            }
-        }
         if (source === Source.canvas && current()) {
             try {
                 result = await showInCanvas(current)
@@ -302,8 +240,9 @@ export function createEditStage({ context, detailPanel }) {
             }
         }
         if (source === Source.original && current()) {
+            const url = showsOriginal() ? subject.originalUrl : subject.url
             try {
-                result = await showInImg(subject.url, current, storedUpright())
+                result = await showInImg(url, current, storedUpright())
             } catch (error) {
                 const isGone =
                     subject?.previewUrl && (await isOriginalGone(subject.url))
@@ -325,11 +264,9 @@ export function createEditStage({ context, detailPanel }) {
             return false
         }
 
-        const upright =
-            source === Source.display ? storedUpright() : result.upright
-        const recipe = showsNoEdit(source) ? null : result.recipe
+        const { upright, recipe = null } = result
         const options = source === Source.canvas ? (live?.options ?? {}) : {}
-        shown = { source, recipe, upright, behind: Boolean(result.behind) }
+        shown = { source, recipe, upright }
         setAssetDetailSize(result.size)
         detailPanel.setShownSize({
             ...upright,
@@ -358,11 +295,7 @@ export function createEditStage({ context, detailPanel }) {
             img.naturalWidth && img.naturalHeight
                 ? { width: img.naturalWidth, height: img.naturalHeight }
                 : fallback
-        return {
-            size,
-            upright: size,
-            recipe: subject.edit ? normalize(subject.edit.recipe) : null,
-        }
+        return { size, upright: size }
     }
 
     async function showPreview(current) {
@@ -376,7 +309,7 @@ export function createEditStage({ context, detailPanel }) {
             isTall !== null && isTall !== stored.height > stored.width
                 ? { width: stored.height, height: stored.width }
                 : stored
-        return { size, upright: size, recipe: null }
+        return { size, upright: size }
     }
 
     function showFailed() {
@@ -416,11 +349,13 @@ export function createEditStage({ context, detailPanel }) {
         return decoded.bitmap
     }
 
-    function dropDecoded() {
+    function dropDecoded({ keepsDrawing = false } = {}) {
         if (!decoded) {
             return
         }
-        renderer?.clearSource()
+        if (!keepsDrawing) {
+            renderer?.clearSource()
+        }
         decoded.bitmap.then((bitmap) => bitmap.close()).catch(() => {})
         decoded = null
     }
@@ -448,7 +383,7 @@ export function createEditStage({ context, detailPanel }) {
         const upright = { width: bitmap.width, height: bitmap.height }
         const fitFor = regionOf(
             upright,
-            recipeShown() ?? normalize(null),
+            live?.recipe ?? normalize(null),
             live?.options,
         )
         setAssetDetailSize(fitFor)
@@ -466,7 +401,7 @@ export function createEditStage({ context, detailPanel }) {
             return null
         }
 
-        const recipe = recipeShown() ?? normalize(null)
+        const recipe = live?.recipe ?? normalize(null)
         const options = live?.options ?? {}
         const region = regionOf(upright, recipe, options)
         setAssetDetailSize(region)
@@ -498,7 +433,7 @@ export function createEditStage({ context, detailPanel }) {
         if (output) {
             canvas.hidden = false
         }
-        return { size: region, recipe, upright, behind }
+        return { size: region, recipe, upright }
     }
 
     function isBehindImage(recipe, options) {
@@ -562,37 +497,26 @@ export function createEditStage({ context, detailPanel }) {
     }
 
     function syncControls() {
-        const edited = isEdited(subject?.edit)
-        const original = showsOriginal() || (shown && showsNoEdit(shown.source))
+        const offered = canShowOriginal()
         document
             .getElementById(NOTICE_ID)
             ?.toggleAttribute("hidden", !subject?.isOriginalAway)
         document
             .querySelectorAll(`[${Const.attributes.showOriginalToggle}]`)
             .forEach((buttonEl) => {
-                buttonEl.hidden = !edited
+                buttonEl.hidden = !offered
                 buttonEl.setAttribute(
                     "aria-pressed",
-                    String(edited && originalToggled),
+                    String(offered && originalToggled),
                 )
             })
         document
-            .querySelectorAll(`[${Const.attributes.editBadge}]`)
-            .forEach((badgeEl) => {
-                badgeEl.hidden = !edited
-                badgeEl.textContent = original ? "Original" : "Edited"
-            })
-        document
             .querySelectorAll(`[${Const.attributes.showOriginalKey}]`)
-            .forEach((keyEl) => (keyEl.hidden = !edited))
-    }
-
-    function showsNoEdit(source) {
-        return source === Source.original || source === Source.preview
+            .forEach((keyEl) => (keyEl.hidden = !offered))
     }
 
     function canShowOriginal() {
-        return Boolean(subject) && isEdited(subject.edit)
+        return Boolean(subject?.originalUrl)
     }
 
     function toggleShowOriginal() {
@@ -632,35 +556,15 @@ export function createEditStage({ context, detailPanel }) {
         return presentAgain()
     }
 
-    function adoptEdit(assetId, edit, { present = true } = {}) {
-        if (subject?.assetId !== assetId) {
-            return Promise.resolve(false)
-        }
-        const uprightLearned =
-            !serverUpright() &&
-            edit?.uprightWidth > 0 &&
-            shown?.source === Source.canvas
-        subject = { ...subject, edit }
-        if (!present && !uprightLearned) {
-            syncControls()
-            return Promise.resolve(true)
-        }
-        return presentAgain()
-    }
-
     function current() {
         return subject
             ? {
-                  assetId: subject.assetId,
-                  edit: subject.edit,
-                  editable: subject.editable,
                   source: shown?.source ?? null,
                   recipe: shown?.recipe ?? null,
                   upright: shown?.upright ?? null,
                   drawFailed: drawFailure !== null,
                   drawRefusal: drawFailure?.refusal ?? null,
                   showsOriginal: showsOriginal(),
-                  behindImage: shown?.behind ?? false,
               }
             : null
     }
@@ -694,7 +598,6 @@ export function createEditStage({ context, detailPanel }) {
         holdOriginal,
         setEditing,
         setLive,
-        adoptEdit,
         current,
         renderer: rendererOf,
         redraw,

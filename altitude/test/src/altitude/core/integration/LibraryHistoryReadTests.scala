@@ -9,6 +9,7 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
 import altitude.core.NotFoundException
+import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.ExternalHistoryEntry
@@ -232,6 +233,38 @@ import altitude.core.util.Util
     entries.collect { case HistoryListed.OfExternalFolder(entry, files) => entry.persistedId -> files.total } shouldBe
       List(deleted -> 0, paused -> 0, windowEnded -> 0, removed -> 3)
     history.people.map(account => (account.id, account.name)) shouldBe List(anna.id -> "Annabel", tomas.id -> "Tomas")
+  }
+
+  test("The entries of Edits that were saved and reverted before assets had versions are still read") {
+
+    /**
+     * Setup:
+     *
+     * A Library's history as an earlier schema version left it: an Edit was saved and then reverted, each with the control that
+     * changed and no number of a version.
+     *
+     * Assertions:
+     *
+     * The filter of edits reads both, with their changes. In the database each has the code that was stored then.
+     */
+    switchContextRepo(testContext.persistRepository())
+    def exposure(from: String, to: String): List[HistoryChange] =
+      List(HistoryChange(HistoryProperty.EditControl, Some("exposure"), HistoryValues.of(from), HistoryValues.of(to)))
+    val anna = Some(snapshot("Anna"))
+    val saved = own(0, HistoryAction.EditSaved, anna, changes = exposure("0", "0.4"))
+    val reverted = own(1, HistoryAction.EditReverted, anna, changes = exposure("0.4", "0"))
+
+    val page = history.page(LibraryHistoryFilter(kinds = Set(HistoryKind.Edits)))
+    page.entries.collect {
+      case listed: HistoryListed.OfLibrary => listed.entry.persistedId -> listed.entry.detail.changes
+    } shouldBe
+      List(reverted -> exposure("0.4", "0"), saved -> exposure("0", "0.4"))
+    testApp.txManager.asReadOnly {
+      query(
+        "SELECT action FROM library_history WHERE repository_id = ? ORDER BY created_at",
+        RequestContext.getRepository.persistedId)
+        .map(_("action"))
+    } shouldBe List("edit_saved", "edit_reverted")
   }
 
   test("Paging goes through both histories in order, with no entry missing or repeated, even for entries of the same moment") {

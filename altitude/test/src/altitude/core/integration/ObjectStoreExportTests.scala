@@ -17,27 +17,19 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.routes.ArchiveFormat
 import altitude.core.routes.RangeStreaming
-import altitude.core.service.ExportService.EditedFile
 import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ExportNames.NOT_EXPORTED
 
 /** Exports of a Library on an Object store */
 @DoNotDiscover class ObjectStoreExportTests(override val testApp: Altitude) extends OnObjectStore with ExportedArchives {
 
-  // Once an Object store is back, the app reads the originals that still need a face scan or a render. The assets below need
-  // neither, as such a read could notice a test's next outage before the export does.
+  // Once an Object store is back, the app reads the originals that still need a face scan. The assets below need none, as such a
+  // read could notice a test's next outage before the export does.
 
   private def added(name: String, original: Array[Byte]): Asset =
     val asset = testContext.insertAsset(testContext.makeAsset(filename = name).copy(isFaceScanned = Some(true)))
     testApp.service.fileStore.addAsset(AssetWithData(asset, testApp.service.staging.stage(original)))
     asset
-
-  /** An imported photo with an Edit */
-  private def edited(): Asset =
-    val photo = testContext.persistAsset()
-    edit(photo, brighter)
-    testApp.service.editRender.render(photo.persistedId)
-    photo
 
   private def readsOriginalOf(asset: Asset)(request: SdkHttpRequest): Boolean =
     request.method == SdkHttpMethod.GET && request.encodedPath.endsWith(testContext.storedOriginal(asset))
@@ -59,8 +51,8 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
      */
     val (large, small) = (content(3_000_000), content(1000))
     val video = added("1.mp4", large)
-    val photo = edited()
-    val EditedFile.Rendered(rendered, _, _) = testApp.service.exports.editedFile(photo.persistedId): @unchecked
+    val photo = testContext.addEdit(testContext.persistAsset(), brighter)
+    val rendered = testApp.service.asset.readOriginal(photo)(_.readAllBytes())
     val contents = contentsOf(video, added("2.jpg", small), added("3.jpg", Array.empty), photo)
 
     for (format <- ArchiveFormat.values) withClue(s"$format: ") {
@@ -91,8 +83,8 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
     /**
      * Setup:
      *
-     * An archive of two assets and an edited photo. The Object store goes out as one of the originals is read: the second, the
-     * one of the edited photo, which is the last, or the first in the middle of it.
+     * An archive of three assets. The Object store goes out as one of the originals is read: the second, the last, or the first
+     * in the middle of it.
      *
      * Assertions:
      *
@@ -106,13 +98,13 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
      */
     val first = added("1.mp4", content(200_000))
     val second = added("2.jpg", content(1000))
-    val photo = edited()
-    val contents = contentsOf(first, second, photo)
+    val last = added("3.jpg", content(1000))
+    val contents = contentsOf(first, second, last)
 
     def cutOff(): Nothing = throw new ConnectException("Cut off by the test")
     val cases = List[(String, Asset, () => HttpExecuteResponse, Int)](
       ("the second", second, () => cutOff(), 1),
-      ("the edited one", photo, () => cutOff(), 1),
+      ("the last", last, () => cutOff(), 1),
       // Near its end, as the zeros that a tar has for the rest could pass for the end of the archive
       ("in the middle", first, () => InterceptedHttp.breakingOff(content(199_500), 200_000), 3)
     )
@@ -152,30 +144,29 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
     /**
      * Setup:
      *
-     * Five assets in a Library that stays Reachable. The Object store asks for fewer requests as the second original and that of
-     * the edited third are read, and breaks off in the middle of the fourth.
+     * Four assets in a Library that stays Reachable. The Object store asks for fewer requests as the second original is read, and
+     * breaks off in the middle of the third.
      *
      * Assertions:
      *
-     * The archive is whole and has the first and the last, and the fourth as far as it came. Its list names the second and the
-     * edited one as not exported, and the fourth as incomplete. No photo is said to be exported without its Edit, and the
-     * connection stays open.
+     * The archive is whole and has the first and the last, and the third as far as it came. Its list names the second as not
+     * exported, and the third as incomplete. The connection stays open.
      */
     val (first, last, breaking) = (content(1000), content(2000), content(200_000))
-    val (refused, photo, broken) = (added("2.jpg", content(1000)), edited(), added("4.mp4", breaking))
-    val contents = contentsOf(added("1.jpg", first), refused, photo, broken, added("5.jpg", last))
+    val (refused, broken) = (added("2.jpg", content(1000)), added("3.mp4", breaking))
+    val contents = contentsOf(added("1.jpg", first), refused, broken, added("4.jpg", last))
     val arriving = 100_000
 
     for (format <- ArchiveFormat.values) withClue(s"$format: ") {
       val exporting = Export(contents, format)
       val files = fileStores.answering {
         request =>
-          if (List(refused, photo).exists(readsOriginalOf(_)(request))) Some(InterceptedHttp.refusal(503, "SlowDown"))
+          if (readsOriginalOf(refused)(request)) Some(InterceptedHttp.refusal(503, "SlowDown"))
           else
             Option.when(readsOriginalOf(broken)(request))(InterceptedHttp.breakingOff(breaking.take(arriving), breaking.length))
       }(unpacked(format, exporting.written))
 
-      files.map(_._1) shouldBe List("root/1.jpg", "root/4.mp4", "root/5.jpg", NOT_EXPORTED)
+      files.map(_._1) shouldBe List("root/1.jpg", "root/3.mp4", "root/4.jpg", NOT_EXPORTED)
       files.head._2 == first.toSeq shouldBe true
       files(1)._2.startsWith(breaking.take(arriving / 2)) shouldBe true
       files(2)._2 == last.toSeq shouldBe true
@@ -184,9 +175,8 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
 
       val list = noted(files)
       val (notExported, incomplete) = list.splitAt(list.indexOf("INCOMPLETE"))
-      notExported should (include("2.jpg").and(include(photo.fileName)))
-      incomplete should include("4.mp4")
-      list shouldNot include("WITHOUT EDITS")
+      notExported should include("2.jpg")
+      incomplete should include("3.mp4")
     }
     isUnreachable() shouldBe false
   }

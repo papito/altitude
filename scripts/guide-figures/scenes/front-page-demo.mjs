@@ -30,6 +30,7 @@ import {
     hideKeyLegends,
     imagesLoaded,
     intersects,
+    latestVersion,
     locationCount,
     locationRow,
     middleOf,
@@ -45,7 +46,6 @@ import {
     pickedIds,
     previewAt,
     previewsOf,
-    savedCrop,
     setFieldValues,
     showDetailAlone,
     showInTiles,
@@ -57,7 +57,7 @@ import {
     waitForPreviews,
 } from "../helpers.mjs"
 
-export const proseHash = "219afb5f467f"
+export const proseHash = "67f58be926ee"
 
 export const maxBytes = 3_000_000
 
@@ -234,14 +234,22 @@ export async function play(stage) {
     await stage.release()
     await rest()
 
+    const original = await latestVersion(page, assetId)
     await tap(editDoneButton(page))
     await editDoneButton(page).and(page.locator(":disabled")).waitFor()
-    const isCropped = (crop) =>
-        crop &&
-        [crop.x, crop.y].every((start) => Math.abs(start - 0.1) < 0.01) &&
-        [crop.w, crop.h].every((size) => Math.abs(size - 0.9) < 0.01)
-    const crop = await eventually(() => savedCrop(page, assetId), isCropped)
-    expect(isCropped(crop), `the saved crop is ${JSON.stringify(crop)}`)
+    const isCropped = (latest) =>
+        latest.version === original.version + 1 &&
+        ["uprightWidth", "uprightHeight"].every(
+            (side) => Math.abs(latest[side] / original[side] - 0.9) < 0.01,
+        )
+    const latest = await eventually(
+        () => latestVersion(page, assetId),
+        isCropped,
+    )
+    expect(
+        isCropped(latest),
+        `the latest version is ${JSON.stringify(latest)}`,
+    )
     await rest()
 
     await tap(closeDetailButton(page))
@@ -255,7 +263,7 @@ export async function play(stage) {
         (assetId) =>
             document
                 .querySelector(`#assets [data-asset-id="${assetId}"] img`)
-                .src.includes("rev"),
+                .src.includes("?c="),
         assetId,
     )
     await gridLoaded(page)

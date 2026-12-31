@@ -24,8 +24,8 @@ Triage: turning it off sorts everything in it.
 _Avoid_: Module, Option, Capability, Permission (what an account may do).
 
 **Storage**:
-Where a Library keeps its originals, Previews, Camera pictures, edited images and
-face images: This server, or an Object store. It is chosen when the Library is
+Where a Library keeps its originals, Previews, Camera pictures and face images:
+This server, or an Object store. It is chosen when the Library is
 created and does not change. An External asset's original is not in it.
 _Avoid_: Backend, Store, File store, Storage location in user-facing text.
 
@@ -112,12 +112,12 @@ _Avoid_: Date Taken when referring to import time.
 **Date Updated**:
 The date and time an asset itself was last changed: renamed, moved to a folder,
 sorted out of Triage, put in the Trash or taken out of it, brought back from
-being a Recoverable asset, its Date Taken shifted, its Edit rendered, or its
-values in a Custom field changed. An asset not changed since has the moment its
+being a Recoverable asset, its Date Taken shifted, its Latest version changed, or
+its values in a Custom field changed. An asset not changed since has the moment its
 import completed. Adding it to an album or a Location or naming a person in it
 is no change of the asset, nor is a change of its importer's account, of a
 Custom field or of a Preset.
-_Avoid_: Date Modified, Last edited (an Edit is one change among these).
+_Avoid_: Date Modified, Last edited (an edit is one change among these).
 
 **Import**:
 One delivery of files to a Library, kept as a record: one upload from a browser,
@@ -153,8 +153,8 @@ folder, which takes its files into the Library and is no folder of it.
 
 **External asset**:
 An asset whose original is a file of an External folder's directory, where it
-stays. What the Library itself holds of it can change (its albums, Locations,
-people and Edit); it is never moved, moved to Trash or renamed. It leaves the
+stays. What the Library itself holds of it can change (its albums, Locations
+and people); it is never moved, moved to Trash, renamed or edited. It leaves the
 Library when its file leaves the directory, though it can come back (Recoverable
 asset), and stays the asset it is when its file is rewritten there (Refresh).
 _Avoid_: Linked asset, Referenced asset, Remote asset, Read-only asset.
@@ -316,9 +316,8 @@ Preview, and Faces each pinned to a Frame time.
 _Avoid_: Movie, Clip, Film.
 
 **Preview**:
-The small still image standing for an asset in the grid and on the map. For a
-Video it is one of its Sampled frames. An edited asset's Preview shows its Edit,
-except in Curation, which shows the original's.
+The small still image standing for an asset in the grid and on the map. It is
+made of the Latest version, for a Video of one of its Sampled frames.
 _Avoid_: Thumbnail, Poster.
 
 **Raw original**:
@@ -462,7 +461,7 @@ much it left. The account that made the change is offered it for as long as the
 message lasts, and in the Library history for up to an hour, where an Admin is
 offered that of every account. The Edit panel and Curation each have an Undo of
 their own.
-_Avoid_: Revert (an Edit's), Restore (from the Trash), Rollback.
+_Avoid_: Revert, Restore (from the Trash), Rollback.
 
 **Move**:
 Putting an asset in a folder, which takes it out of the one it was in. Nothing
@@ -489,9 +488,9 @@ A copy of assets downloaded to the user's computer: the Selection, the one asset
 on show in Asset detail, or a folder with every folder below it, the root
 folder's being the whole Library. It is of Export files, all together, or an
 Export tree, which mirrors the Library's folders, with the assets of the root
-folder in one named "root". An edited asset is exported with its Edit, any other
-as its original. It changes nothing in the Library, needs no Permission, and
-takes nothing from the Trash.
+folder in one named "root". Each asset is exported as the file of its Latest
+version. It changes nothing in the Library, needs no Permission, and takes
+nothing from the Trash.
 _Avoid_: Backup, Save, Download alone (the button of the dialog and of Asset detail).
 
 **Recent destination**:
@@ -689,7 +688,7 @@ _Avoid_: Lightbox, Image detail, Viewer.
 
 **Detail panel**:
 One of Asset detail's two docked panels, with the Edit panel, holding the
-asset's People, its values in Custom fields and its Details.
+asset's People, its values in Custom fields, its Details and its Versions.
 _Avoid_: Metadata panel, Info panel, Sidebar.
 
 **Face highlight**:
@@ -699,15 +698,14 @@ _Avoid_: Bounding box, Face box, Tag in user-facing text.
 **Edit panel**:
 One of Asset detail's two docked panels, in which a user with Edit images
 changes a still image's Edit: its sections Crop & rotate, Light, Color and
-Effects, with Undo and Redo. Every change is held until Done saves them as one
-change of the Edit, or Cancel drops them.
+Effects, with Undo and Redo. Every change is held until Done saves them as a new
+Version, or Cancel drops them.
 
 **Edit**:
-A still image's adjustments, made in the Edit panel. The server keeps one Edit
-per asset, the one last saved. The original file is never written. An asset is
-edited when its Edit changes a pixel, and Reset All is a change to an Edit that
-changes nothing. It is not the Edit button beside a Filtered search's chips,
-which opens the Advanced search.
+A still image's adjustments, made in the Edit panel on the Latest version. Done
+renders them into a new Version, on which the controls start at zero again. No
+file is ever overwritten. It is not the Edit button beside a Filtered search's
+chips, which opens the Advanced search.
 _Avoid_: Recipe, Develop settings, Adjustment layer in user-facing text.
 
 **Version**:
@@ -734,15 +732,9 @@ The Edit panel's Level: a line drawn along something level or plumb
 sets Straighten so that the line becomes horizontal or vertical, whichever is
 nearer.
 
-**Display image**:
-The image Asset detail shows of an edited asset in place of its original: its
-Edit rendered by the server, at a limited size. Anyone who may see the asset
-sees it.
-_Avoid_: Rendition, Proxy, Thumbnail.
-
 **Show original**:
-How Asset detail shows an edited asset's untouched original, to every viewer,
-Guests included: while its key is held or its toggle is on.
+How Asset detail shows an asset's original in place of its Latest version: while
+its key is held or its toggle is on.
 
 **View settings**:
 Which details the grid shows under each asset, chosen per browser tab in the

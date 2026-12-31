@@ -14,6 +14,7 @@ import {
     describeInMediaSession,
     unloadVideo,
 } from "../common/video-playback.js"
+import { announceLatestVersion, isVersionInGrid } from "./cell-version.js"
 import { assetIdOf, cellsOf, thumbnailOf } from "./cells.js"
 import { loadNextPage } from "./infinite-scroll.js"
 import { hiddenBy } from "./stack-badges.js"
@@ -28,6 +29,15 @@ import {
 } from "../common/content-urls.js"
 
 const LOOP_MAX_DURATION_SECONDS = 10
+
+function showVersionNumber({ version = 1 }) {
+    document
+        .querySelectorAll(`[${Const.attributes.versionBadge}]`)
+        .forEach((badgeEl) => {
+            badgeEl.hidden = version === 1
+            badgeEl.textContent = `Version ${version}`
+        })
+}
 
 const pendingMediaLoads = new WeakMap()
 
@@ -103,6 +113,8 @@ export function createSearchDetailCoordinator({
     let imageRequestToken = 0
     let playbackFailures = null
     let failed = null
+    let shown = null
+    let reading = null
 
     function isAssetDetailActive() {
         return getActiveModalHost() === ModalHost.assetDetail
@@ -235,7 +247,7 @@ export function createSearchDetailCoordinator({
             width,
             height,
             assetId,
-            edit = null,
+            latestVersion = null,
             editable = false,
             editRefusal = null,
             fileKey = "",
@@ -251,17 +263,21 @@ export function createSearchDetailCoordinator({
 
         const isVideo = mediaType === "video" && !isOriginalAway
         const mediaEl = isVideo ? videoEl : imgEl
-        const unedited = previewUrl(context.getRepoId(), assetId, 0, fileKey)
+        const preview = previewUrl(context.getRepoId(), assetId, fileKey)
         const playerEl = videoEl.closest("media-controller")
         const shownEl = isVideo ? playerEl : imgEl
         const isCurrent = () => isCurrentImageRequest({ token, openId })
+        if (latestVersion && !isVersionInGrid({ assetId, fileKey })) {
+            announceLatestVersion({ assetId, latest: latestVersion })
+        }
+        shown = { media, isCurrent }
 
+        showVersionNumber(latestVersion ?? {})
         detailPanel.showAsset({ assetId, isCurrent })
         detailStack.show({ assetId, stack })
         editPanel.showAsset({
             assetId,
-            mediaType,
-            edit,
+            latestVersion,
             editable,
             refusal: editRefusal,
         })
@@ -300,12 +316,11 @@ export function createSearchDetailCoordinator({
             } else if (
                 !(await editStage.showImage({
                     assetId,
-                    edit,
-                    editable,
+                    latestVersion,
                     width,
                     height,
                     url,
-                    previewUrl: isExternal ? unedited : null,
+                    previewUrl: isExternal ? preview : null,
                     isOriginalAway,
                     isCurrent,
                 }))
@@ -335,7 +350,7 @@ export function createSearchDetailCoordinator({
                 describeInMediaSession({
                     videoEl,
                     title,
-                    artworkUrl: unedited,
+                    artworkUrl: preview,
                     play: () => playShownVideo({ videoEl, isCurrent }),
                     previous: currentCell && handleShowPrevious,
                     next: currentCell && handleShowNext,
@@ -379,6 +394,28 @@ export function createSearchDetailCoordinator({
         failed = null
     }
 
+    function showLatestVersion({ assetId, latest }) {
+        if (reading?.assetId === assetId && isCurrentImageRequest(reading)) {
+            reading.again()
+            return
+        }
+        if (shown?.media.assetId !== assetId || !shown.isCurrent()) {
+            return
+        }
+        showMedia({
+            ...shown.media,
+            url: latest.shownUrl,
+            title: latest.fileName,
+            width: latest.width,
+            height: latest.height,
+            fileKey: latest.fileKey,
+            latestVersion: latest,
+            cellEl: currentCell,
+            token: undefined,
+        })
+        detailPanel.reload()
+    }
+
     async function showWithoutOriginal(media, isCurrent) {
         if (!media.isExternal || !(await isOriginalGone(media.url))) {
             return false
@@ -418,6 +455,12 @@ export function createSearchDetailCoordinator({
         })
         detailStack.show({ assetId, stack: stackAround(assetId) })
 
+        reading = {
+            assetId,
+            token,
+            openId,
+            again: () => loadAssetDetail(assetId, cellEl, { entersAtEnd }),
+        }
         let assetData
         try {
             const response = await http.get(
@@ -429,6 +472,7 @@ export function createSearchDetailCoordinator({
                 return
             }
 
+            reading = null
             console.error("Error loading asset detail", error)
             Alpine.store(Const.state.imageDetailLoading).value = false
             showErrorSnackBar("Could not load the asset")
@@ -439,6 +483,7 @@ export function createSearchDetailCoordinator({
             return
         }
 
+        reading = null
         const stack = assetData.stack ?? null
         if (entersAtEnd && stack) {
             detailStack.show({ assetId, stack })
@@ -456,7 +501,7 @@ export function createSearchDetailCoordinator({
             width: assetData.width,
             height: assetData.height,
             assetId,
-            edit: assetData.edit ?? null,
+            latestVersion: assetData.latestVersion ?? null,
             editable: assetData.editable === true,
             editRefusal: assetData.editRefusal ?? null,
             fileKey: assetData.file_key,
@@ -504,6 +549,7 @@ export function createSearchDetailCoordinator({
         showMember,
         showMedia,
         showMediaAgain,
+        showLatestVersion,
         loadAssetDetail,
         togglePlayback,
     }

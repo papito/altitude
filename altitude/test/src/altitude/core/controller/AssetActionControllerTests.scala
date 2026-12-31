@@ -1,5 +1,6 @@
 package altitude.core.controller
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.Markup.valuesOf
 import java.net.HttpCookie
 import java.nio.file.Files
@@ -21,7 +22,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomFieldType
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
 import altitude.core.models.Feature
@@ -665,19 +665,18 @@ import altitude.core.util.ImageMeasurement
   private def htmlUnescaped(value: String): String =
     value.replace("&quot;", "\"").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
-  test("Asset detail exposes the Edit and whether the account can edit it in JSON and HTML") {
+  test("Asset detail says whether the account can edit the asset in JSON and HTML") {
 
     /**
      * Setup:
      *
-     * A Library with an image whose Edit is saved once (Exposure +0.4) and rendered, an image never edited, and an image in the
-     * trash; a User with every Permission and a User with all but Edit images, each logged in.
+     * A Library with an image and an image in the trash; a User with every Permission and a User with all but Edit images, each
+     * logged in.
      *
      * Assertions:
      *
-     * For the first User, the edited image's JSON carries `edit` (version 1, rendered as revision 1, its size, its upright size
-     * and its recipe) and `editable` true with no `editRefusal`. The fragment carries the same Edit, `editable`, and the
-     * measurement's clipping levels and box. The unedited image has no `edit` and is editable.
+     * For the first User, the image's JSON carries `editable` true with no `editRefusal`. So does the fragment, with the
+     * measurement's clipping levels and box.
      *
      * Edge cases:
      *
@@ -687,12 +686,7 @@ import altitude.core.util.ImageMeasurement
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
     login()
-    val edited = testContext.persistAsset()
-    val recipe = EditRecipe.Identity.copy(exposure = 0.4)
-    testApp.service.assetEdit.save(edited.persistedId, 0, recipe, testContext.user)
-    // Rendered now, so the render the save queued cannot change the answer while the test reads it
-    testApp.service.editRender.render(edited.persistedId)
-    val untouched = testContext.persistAsset()
+    val asset = testContext.persistAsset()
     val recycled = testContext.persistAsset()
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
@@ -714,32 +708,15 @@ import altitude.core.util.ImageMeasurement
         def attribute(html: String, name: String): Option[String] =
           s"""data-app-image-detail-$name="([^"]*)"""".r.findFirstMatchIn(html).map(m => htmlUnescaped(m.group(1)))
 
-        val json = ujson.read(detail(edited, asJson = true))
+        val json = ujson.read(detail(asset, asJson = true))
         json("editable").bool shouldBe true
         json.obj.contains("editRefusal") shouldBe false
-        json("edit") shouldBe ujson.Obj(
-          "editVersion" -> 1,
-          "renderedVersion" -> 1,
-          "rev" -> 1,
-          "edited" -> true,
-          "width" -> edited.width,
-          "height" -> edited.height,
-          "uprightWidth" -> edited.width,
-          "uprightHeight" -> edited.height,
-          "recipe" -> recipe.toJson
-        )
-        val fragment = detail(edited, asJson = false)
+        val fragment = detail(asset, asJson = false)
         attribute(fragment, "editable") shouldBe Some("true")
-        attribute(fragment, "edit").map(ujson.read(_)) shouldBe Some(json("edit"))
         attribute(fragment, "edit-refusal") shouldBe None
         fragment should include(s"""data-clipped-level="${ImageMeasurement.CLIPPED_LEVEL}"""")
         fragment should include(s"""data-crushed-level="${ImageMeasurement.CRUSHED_LEVEL}"""")
         fragment should include(s"""data-measurement-box="${ImageMeasurement.MEASUREMENT_BOX_SIZE}"""")
-
-        val untouchedJson = ujson.read(detail(untouched, asJson = true)).obj
-        untouchedJson.contains("edit") shouldBe false
-        untouchedJson("editable").bool shouldBe true
-        attribute(detail(untouched, asJson = false), "edit") shouldBe None
 
         val recycledJson = ujson.read(detail(recycled, asJson = true))
         recycledJson("editable").bool shouldBe false
@@ -752,9 +729,66 @@ import altitude.core.util.ImageMeasurement
         val withoutJson = ujson.read(detail(recycled, asJson = true, cookies)).obj
         withoutJson("editable").bool shouldBe false
         withoutJson.contains("editRefusal") shouldBe false
-        ujson.read(detail(edited, asJson = true, cookies))("editable").bool shouldBe false
-        attribute(detail(edited, asJson = false, cookies), "editable") shouldBe Some("false")
+        ujson.read(detail(asset, asJson = true, cookies))("editable").bool shouldBe false
+        attribute(detail(asset, asJson = false, cookies), "editable") shouldBe Some("false")
         attribute(detail(recycled, asJson = false, cookies), "edit-refusal") shouldBe None
+    }
+  }
+
+  test("Asset detail describes the latest version, and has no Edit panel with Import off") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an image that has two versions. A User with every Permission and a User with none, each logged in.
+     *
+     * Assertions:
+     *
+     * Both Users get the latest version's number, key and upright size in the JSON and in the fragment. Only the first can edit
+     * it.
+     *
+     * Edge cases:
+     *
+     * With Import off the first User gets no Edit panel, and no reason for it.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val asset = testContext.addFile("photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(44))
+    val latest = testContext.addVersion(asset, IntegrationTestUtil.generateRandomImagBytesBgr(48))
+
+    withServer(App) {
+      host =>
+        def detail(cookies: Map[String, HttpCookie], accept: String): String =
+          requests
+            .get(
+              s"$host/htmx/asset/r/$repoId/modals/asset-detail/${asset.persistedId}",
+              headers = Map("Accept" -> accept),
+              cookies = cookies)
+            .text()
+        def jsonOf(cookies: Map[String, HttpCookie]) = ujson.read(detail(cookies, "application/json")).obj
+        def fragmentOf(cookies: Map[String, HttpCookie]) = detail(cookies, "text/html")
+
+        val member = sessionOf(host, library, AccountType.User, Permissions.none)
+        for ((cookies, isEditor) <- List(testContext.cookies -> true, member -> false)) withClue(s"editor $isEditor: ") {
+          val json = jsonOf(cookies)
+          val version = json("latestVersion")
+          (version("version").num, version("fileKey").str) shouldBe (2, latest.fileKey)
+          (version("uprightWidth").num, version("uprightHeight").num) shouldBe (48, 48)
+          json("editable").bool shouldBe isEditor
+          val fragment = fragmentOf(cookies)
+          """data-app-image-detail-latest-version="([^"]*)"""".r
+            .findFirstMatchIn(fragment)
+            .map(found => ujson.read(htmlUnescaped(found.group(1)))) shouldBe Some(version)
+          fragment.contains("id=\"editPanel\"") shouldBe isEditor
+        }
+
+        App.altitude.isImportEnabled = false
+        try {
+          val json = jsonOf(testContext.cookies)
+          (json("editable").bool, json.contains("editRefusal")) shouldBe (false, false)
+          (fragmentOf(testContext.cookies) should not).include("id=\"editPanel\"")
+        } finally App.altitude.isImportEnabled = true
     }
   }
 
@@ -813,32 +847,30 @@ import altitude.core.util.ImageMeasurement
     /**
      * Setup:
      *
-     * A Library with an asset of its own and the External folder "Archive" with three: an image, an image with an Edit that is
-     * rendered, and a Video. The directory is moved away, as if its drive were unmounted, and then put back; no scan runs. A User
-     * with every Permission and a Guest, each logged in.
+     * A Library with an asset of its own and the External folder "Archive" with two: an image and a Video. The directory is moved
+     * away, as if its drive were unmounted, and then put back; no scan runs. A User with every Permission and a Guest, each
+     * logged in.
      *
      * Assertions:
      *
-     * While the directory is away, the detail of each of the three says that its original is unavailable, as JSON and in the
-     * fragment, also to the Guest. No image can be edited then, and the User is told why: the original is unavailable. The Edit
-     * still shows its revision, the Preview is still served, and the original is a 404. While the directory is there, before and
-     * after, none of this applies, though no scan has found it back.
+     * While the directory is away, the detail of both says that its original is unavailable, as JSON and in the fragment, also to
+     * the Guest. The Preview is still served, and the original is a 404. While the directory is there, before and after, none of
+     * this applies, though no scan has found it back. No External image can be edited, whether or not its original is there, and
+     * the User is told why.
      *
      * Edge cases:
      *
-     * An Edit of a Video is refused because it is a Video, whether or not its original is there. None of this applies to the
-     * Library's own asset. Neither account is told where the directory is. Even if the scans marked the External folder
-     * unavailable, the detail says so only while its directory is really away.
+     * An Edit of a Video is refused because it is a Video. None of this applies to the Library's own asset. Neither account is
+     * told where the directory is. Even if the scans marked the External folder unavailable, the detail says so only while its
+     * directory is really away.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
     login()
     val own = testContext.persistAsset()
     val archive = addExternalFolder("Archive")
-    val List(plain, edited, clip) = addExternalAssets(archive, 3): @unchecked
+    val List(plain, clip) = addExternalAssets(archive, 2): @unchecked
     testContext.setAssetType(clip.persistedId, AssetType("video", "mp4", "video/mp4"))
-    testApp.service.assetEdit.save(edited.persistedId, 0, EditRecipe.Identity.copy(exposure = 0.4), testContext.user)
-    testApp.service.editRender.render(edited.persistedId)
     testApp.txManager.withTransaction {
       testApp.DAO.externalFolder.setStatusReason(archive.persistedId, archive.path, Some("the drive is away")) shouldBe 1
     }
@@ -866,31 +898,29 @@ import altitude.core.util.ImageMeasurement
           attribute("original-unavailable") shouldBe Option.when(isUnavailable)("true")
           attribute("edit-refusal") shouldBe refusal
           attribute("editable") shouldBe Some(json("editable").bool.toString)
-          json.get("edit").map(_("rev").num) shouldBe Option.when(asset == edited)(1)
           if (asGuest) (json("editable").bool, refusal) shouldBe (false, None)
           else json("editable").bool shouldBe refusal.isEmpty
           (isUnavailable, refusal)
         }
 
         def contents(asset: Asset): List[Int] =
-          List(Urls.Content.preview, Urls.Content.original).map(url => get(url(asset), asGuest = true).statusCode)
+          List(Urls.Content.preview(asset), Urls.Content.original(asset)).map(get(_, asGuest = true).statusCode)
 
         def isThere(): Unit = {
-          for (asset <- List(own, plain, edited)) detailOf(asset) shouldBe (false, None)
+          detailOf(own) shouldBe (false, None)
+          detailOf(plain) shouldBe (false, Some(Const.Msg.Err.EDIT_EXTERNAL))
           detailOf(clip) shouldBe (false, Some(Const.Msg.Err.EDIT_NOT_STILL))
-          for (asset <- List(own, plain, edited, clip)) detailOf(asset, asGuest = true) shouldBe (false, None)
+          for (asset <- List(own, plain, clip)) detailOf(asset, asGuest = true) shouldBe (false, None)
           contents(plain) shouldBe List(200, 200)
         }
 
         isThere()
         Files.move(directory, unmounted)
         try {
-          for (asset <- List(plain, edited)) withClue(s"$asset: ") {
-            detailOf(asset) shouldBe (true, Some(Const.Msg.Err.ORIGINAL_UNAVAILABLE))
-          }
+          detailOf(plain) shouldBe (true, Some(Const.Msg.Err.EDIT_EXTERNAL))
           detailOf(clip) shouldBe (true, Some(Const.Msg.Err.EDIT_NOT_STILL))
           detailOf(own) shouldBe (false, None)
-          for (asset <- List(own, plain, edited, clip)) detailOf(asset, asGuest = true) shouldBe (asset != own, None)
+          for (asset <- List(own, plain, clip)) detailOf(asset, asGuest = true) shouldBe (asset != own, None)
           contents(plain) shouldBe List(200, 404)
         } finally Files.move(unmounted, directory)
         isThere()

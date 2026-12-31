@@ -503,9 +503,6 @@ import altitude.core.util.Sha256
       fx =>
         List(
           Probe(404, path = Map("dataType" -> Const.DataStore.PREVIEW, "itemId" -> fx.asset)),
-          // The edited images, at the revision the asset's Edit is rendered at
-          Probe(404, path = Map("dataType" -> Const.DataStore.PREVIEW, "itemId" -> fx.asset), query = Map("v" -> "1")),
-          Probe(404, path = Map("dataType" -> Const.DataStore.DISPLAY, "itemId" -> fx.asset), query = Map("v" -> "1")),
           Probe(404, path = Map("dataType" -> Const.DataStore.FILE, "itemId" -> fx.asset)),
           Probe(404, path = Map("dataType" -> Const.DataStore.FACE, "itemId" -> fx.face))
         )
@@ -569,22 +566,21 @@ import altitude.core.util.Sha256
       fx => List(Probe(404, path = Map("assetId" -> fx.asset)), Probe(404, path = Map("assetId" -> fx.asset), json = true))
     },
     probed(GET, "/htmx/asset/r/:repoId/detail-panel/:assetId")(fx => List(Probe(404, path = Map("assetId" -> fx.asset)))),
-    // The Edit
-    probed(GET, "/api/edit/r/:repoId/asset/:assetId")(fx => List(Probe(404, path = Map("assetId" -> fx.asset))))
-      .needs(Permission.EditImages),
-    probed(PUT, "/api/edit/r/:repoId/asset/:assetId") {
+    // Versions
+    probed(POST, "/api/version/r/:repoId/asset/:assetId") {
+      fx => List(Probe(404, path = Map("assetId" -> fx.asset), query = Map("seenVersion" -> "1", "seenFileKey" -> "")))
+    }.needs(Permission.EditImages),
+    probed(POST, "/api/version/r/:repoId/asset/:assetId/edit") {
       fx =>
         List(
           Probe(
             404,
             path = Map("assetId" -> fx.asset),
-            body = json(Api.Field.Edit.BASE -> 1, Api.Field.Edit.RECIPE -> EditRecipe.Identity.copy(contrast = 10).toJson)))
-    }.needs(Permission.EditImages),
-    probed(GET, "/api/edit/r/:repoId/asset/:assetId/status")(fx => List(Probe(404, path = Map("assetId" -> fx.asset))))
-      .needs(Permission.EditImages),
-    // Versions
-    probed(POST, "/api/version/r/:repoId/asset/:assetId") {
-      fx => List(Probe(404, path = Map("assetId" -> fx.asset), query = Map("seenVersion" -> "1", "seenFileKey" -> "")))
+            body = json(
+              Api.Field.Version.SEEN_VERSION -> 1,
+              Api.Field.Version.SEEN_FILE_KEY -> "",
+              Api.Field.Edit.RECIPE -> EditRecipe.Identity.copy(contrast = 10).toJson)
+          ))
     }.needs(Permission.EditImages),
     probed(PUT, "/api/version/r/:repoId/asset/:assetId/latest") {
       fx =>
@@ -1806,9 +1802,6 @@ import altitude.core.util.Sha256
     testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
     val person = testApp.service.person.addPerson(Person(name = Some(s"$MARK Eve")))
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(2), withFiles = true)
-    testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
-    // Rendered now, so the render the save queued finds nothing to write while the probes compare the rows
-    testApp.service.editRender.render(asset.persistedId)
     val frames = List.fill(2)(testContext.insertAsset(testContext.makeAsset(repository = Some(theirs), isTriaged = true)))
     val sequence = UUID.randomUUID.toString
     testContext.setAssetSequence(frames, sequence)
@@ -1929,16 +1922,13 @@ import altitude.core.util.Sha256
   }
 
   /**
-   * Two Recoverable assets of an External folder of the context repository, as a removal leaves them, the first with a rendered
-   * Edit and a Face of a Person with its crop. In the probes of `fx` to the context repository, their IDs replace those of the
-   * other repository's asset, recycled asset and frames, and the Face replaces its Face; the other IDs are unknown ones. The Edit
-   * is `user`'s.
+   * Two Recoverable assets of an External folder of the context repository, as a removal leaves them, the first with a Face of a
+   * Person with its crop. In the probes of `fx` to the context repository, their IDs replace those of the other repository's
+   * asset, recycled asset and frames, and the Face replaces its Face; the other IDs are unknown ones.
    */
-  private def recoverableIn(fx: Fixtures, user: User): Fixtures = {
+  private def recoverableIn(fx: Fixtures): Fixtures = {
     val externalFolder = addExternalFolder("Archive")
     val List(first, second) = List.fill(2)(addExternalAsset(externalFolder)): @unchecked
-    testApp.service.assetEdit.save(first.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), user)
-    testApp.service.editRender.render(first.persistedId)
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, first, TestContext.unitVector(3), withFiles = true)
     // Paused, so that no scan of the server's finds the files again while the probes compare the rows
@@ -1962,21 +1952,20 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * A logged-in User holding every Permission in their repository, as above, which also holds two Recoverable assets of an
-     * External folder, the first with a rendered Edit and a Face with its crop.
+     * External folder, the first with a Face with its crop.
      *
      * Assertions:
      *
      * Every probe sends the Recoverable assets' IDs where it sends an asset's, and the Face's where it sends a Face's, and is
-     * answered with the table's status, as it is for IDs that do not exist: Asset detail, its Preview, edited images, original
-     * and Face crop, its Edit, its Faces, its restore. No answer carries the first one's file name, or an ID of either that the
-     * request did not send, and no row of the repository changes.
+     * answered with the table's status, as it is for IDs that do not exist: Asset detail, its Preview, original and Face crop,
+     * its versions, its Faces, its restore. No answer carries the first one's file name, or an ID of either that the request did
+     * not send, and no row of the repository changes.
      */
     val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
-    val user = testContext.user
 
     withServer(App) {
       host =>
-        val fx = recoverableIn(fixtures(mine), user)
+        val fx = recoverableIn(fixtures(mine))
         val recoverableIds = (fx.asset :: fx.face :: fx.frames).distinct
         val before = testContext.rowsOf(fx.mine)
 

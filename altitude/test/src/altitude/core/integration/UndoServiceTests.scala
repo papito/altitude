@@ -436,7 +436,8 @@ import altitude.core.util.SearchQuery
 
   /** Those of the [[rows]] that name the asset; none once it is marked for purging, as the purge deletes them in its own time */
   private def rowsNaming(asset: Asset): List[String] =
-    if (testApp.txManager.asReadOnly(testApp.DAO.asset.isMarkedForPurging(asset.persistedId))) Nil
+    val marked = testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE id = ? AND is_purged = TRUE", asset.persistedId))
+    if (marked.nonEmpty) Nil
     else rows.values.flatten.filter(_.contains(asset.persistedId)).toList.sorted
 
   test("Undo puts the Library back as it was before the change") {

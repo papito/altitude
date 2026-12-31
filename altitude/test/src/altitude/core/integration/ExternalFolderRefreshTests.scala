@@ -42,8 +42,6 @@ import altitude.core.models.AssetImage
 import altitude.core.models.AssetRefresh
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
-import altitude.core.models.EditCrop
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
@@ -59,8 +57,6 @@ import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
-import altitude.core.service.EditRenderService
-import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
@@ -74,10 +70,7 @@ import altitude.core.util.Sha256
   with ExternalDirectories {
 
   private def people = testApp.service.person
-  private def edits = testApp.service.assetEdit
   private def library = testApp.service.library
-  private val darker = EditRecipe.Identity.copy(exposure = -1)
-  private val leftHalf = EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1)), cropFitted = false)
 
   private def fixture(relPath: String): Array[Byte] = Files.readAllBytes(TestResources.importFile(relPath))
 
@@ -146,7 +139,6 @@ import altitude.core.util.Sha256
       "external_folder_id",
       "filename",
       "filename_sort",
-      "edit_rev",
       "created_at",
       "updated_at"
     )
@@ -181,15 +173,6 @@ import altitude.core.util.Sha256
 
   private def now(asset: Asset): Asset = assets.getById(asset.persistedId)
 
-  private def editRow(asset: Asset): Map[String, Any] =
-    testApp.txManager.asReadOnly(query("SELECT * FROM asset_edit WHERE asset_id = ?", asset.persistedId)).head
-
-  private def rendered(asset: Asset): Unit =
-    eventually {
-      val state = edits.status(asset.persistedId)
-      state.renderedVersion shouldBe Some(state.editVersion)
-    }
-
   test("Refreshing after a metadata-only rewrite preserves the asset, Faces and Library metadata") {
 
     /**
@@ -207,8 +190,7 @@ import altitude.core.util.Sha256
      * and that file is served as the original. The dimensions, the hash and the Preview are unchanged.
      *
      * All that is not read from the file is unchanged: the ID, the name, the folder, the owner, the albums, the Locations, the
-     * words it is found by, the Edit, and every Face with its person, its cover and its files. The stats count the new bytes. The
-     * edited images are rendered again, under a new revision.
+     * words it is found by, and every Face with its person, its cover and its files. The stats count the new bytes.
      *
      * Edge cases:
      *
@@ -227,11 +209,9 @@ import altitude.core.util.Sha256
         .addTestFace(people.addPerson(Person()), before, TestContext.unitVector(Random.nextInt()), withFiles = true)): @unchecked
     people.moveFace(mistaken.persistedId, FaceTarget.Unknown)
     people.moveFace(moved.persistedId, FaceTarget.Named("Somebody else"))
-    rendered(before)
     val (work, words) = (workOf(before.persistedId), searchWordsOf(before.persistedId))
     val facesBefore =
       people.getAssetFacesWithPeople(before.persistedId).map((face, person) => (face.persistedId, person.persistedId)).toSet
-    val (edited, revision) = (editRow(before), now(before).editRev)
     val (shown, ofFileBefore, bytes) = (preview(before), ofFile(before), storedStats(Stats.SORTED_BYTES))
     before.originalCreatedAt shouldBe None
 
@@ -281,11 +261,6 @@ import altitude.core.util.Sha256
       case (latitude, longitude) => (place.latitude.get > 0, latitude < 0, longitude < 0) shouldBe (true, true, true)
     }
     (now(place).width, now(place).perceptualHash) shouldBe (place.width, place.perceptualHash)
-
-    rendered(before)
-    now(before).editRev should be > revision
-    for (column <- List("recipe", "edit_version", "width", "height"))
-      editRow(before)(column).toString shouldBe edited(column).toString
 
     for (path <- List("Trips/portrait.png", "place.jpg")) {
       val file = fileAt(archive, path)
@@ -545,63 +520,46 @@ import altitude.core.util.Sha256
     now(shifted).originalCreatedAtSource shouldBe Some(CaptureDateSource.Shifted)
   }
 
-  test("Refreshing preserves the saved Edit and recalculates its size for the new image") {
+  test("Refreshing follows a file that becomes a Video and then a still image again") {
 
     /**
      * Setup:
      *
-     * An External folder with a picture of which an Edit keeps the left half. Its file is rewritten with a picture of another
-     * size that its metadata rotates by 90 degrees, then with a Video, and then with a still picture again.
+     * An External folder with a picture. Its file is rewritten with a Video, and then with a still picture again.
      *
      * Assertions:
      *
-     * The Edit is the same each time. Its size is half of the picture as shown, and it is rendered again. While the file is a
-     * Video the asset shows the original, as an Edit of it cannot be rendered, and is like any Video: it has a length and its
-     * Preview, and cannot be edited.
+     * While the file is a Video the asset is like any Video: it has a length and no hash. Then it is a still image like any
+     * other. Each time the store has the Preview of the file as it is now, and no other.
      */
     val (dir, archive) = archiveOf("photo.jpg" -> fixture("images/1.jpg"))
     val asset = assetAt(archive, "photo.jpg")
-    edits.save(asset.persistedId, 0, leftHalf, admin)
-    rendered(asset)
-    val revision = now(asset).editRev
+    def shown = (now(asset).assetType.mediaType, now(asset).durationMs.isDefined, now(asset).perceptualHash.isDefined)
 
-    written(dir, "photo.jpg", fixture("images/exif/orientation-6.jpg"))
-    refreshed(dir, archive)
-    rendered(asset)
-    val turned = edits.get(asset.persistedId)
-    (turned.recipe, turned.editVersion) shouldBe (leftHalf, 1)
-    turned.upright shouldBe Some((now(asset).height, now(asset).width))
-    (turned.width, turned.height) shouldBe (Some(Math.round(now(asset).height / 2.0).toInt), Some(now(asset).width))
-    now(asset).editRev should be > revision
-
-    written(dir, "photo.jpg", Files.readAllBytes(TestVideos.oneFace))
-    refreshed(dir, archive)
-    rendered(asset)
-    (now(asset).assetType.mediaType, now(asset).editRev, now(asset).durationMs.isDefined) shouldBe ("video", 0, true)
-    now(asset).perceptualHash shouldBe None
-    edits.get(asset.persistedId).recipe shouldBe leftHalf
-
-    written(dir, "photo.jpg", fixture("images/2.jpg"))
-    refreshed(dir, archive)
-    rendered(asset)
-    now(asset).editRev should be > turned.rev
-    edits.get(asset.persistedId).width shouldBe Some(Math.round(now(asset).width / 2.0).toInt)
+    for (
+      (content, expected) <- List(
+        Files.readAllBytes(TestVideos.oneFace) -> ("video", true, false),
+        fixture("images/2.jpg") -> ("image", false, true))
+    ) {
+      written(dir, "photo.jpg", content)
+      refreshed(dir, archive)
+      shown shouldBe expected
+      testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(now(asset).checksum))
+    }
   }
 
-  test("Refreshing a raw file replaces its Camera picture and recalculates the size of its Edit") {
+  test("Refreshing a raw file replaces its Camera picture") {
 
     /**
      * Setup:
      *
      * An External folder with a raw file, shot in portrait. It is rewritten with another raw file, and the database refuses the
-     * last write of the first refresh. The file is then rewritten with a JPEG, of which an Edit keeps the left half, and finally
-     * put back as it was at first.
+     * last write of the first refresh. The file is then rewritten with a JPEG, and finally put back as it was at first.
      *
      * Assertions:
      *
      * After the refused refresh the store has only the Preview and the Camera picture of the first raw file, and after the next
-     * one only those of the second. The JPEG has a Preview and no Camera picture. The first raw file gets both images again, and
-     * the size of the Edit is calculated from its Camera picture as shown upright.
+     * one only those of the second. The JPEG has a Preview and no Camera picture. The first raw file gets both images again.
      */
     val List(first, second) = List(1400, 1500).map(width => TestRawFiles.portrait(TestRawFiles.jpeg(width, 900))): @unchecked
     val (dir, archive) = archiveOf("photo.rw2" -> first)
@@ -623,15 +581,10 @@ import altitude.core.util.Sha256
     written(dir, "photo.rw2", jpeg)
     refreshed(dir, archive)
     images shouldBe Set(previewOf(Sha256.hex(jpeg)))
-    edits.save(asset.persistedId, 0, leftHalf, admin)
-    rendered(asset)
 
     written(dir, "photo.rw2", first)
     refreshed(dir, archive)
-    rendered(asset)
-    images.filter(_.contains("-c")) shouldBe imagesOf(Sha256.hex(first))
-    val edit = edits.get(asset.persistedId)
-    (edit.width, edit.height) shouldBe (Some(450), Some(1400))
+    images shouldBe imagesOf(Sha256.hex(first))
   }
 
   test("A file rewritten and put back during a backup keeps its Preview") {
@@ -745,9 +698,8 @@ import altitude.core.util.Sha256
 
   /** Hands on the transaction of the completion of a refresh ([[readyToComplete]]), for a test to run it in one of its own */
   private def completing(element: AssetWithData)(test: (() => Unit) => Unit): Unit = {
-    val upright = Some(assets.uprightSize(element))
     testApp.service.faceRecognition.withImages(element.asset.persistedId, element.detectedFaces.get) {
-      faces => test(() => testApp.service.externalAsset.recordRefresh(element, upright, Some(faces)): Unit)
+      faces => test(() => testApp.service.externalAsset.recordRefresh(element, Some(faces)): Unit)
     }
   }
 
@@ -870,14 +822,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External asset that shows edited images of revision 1. The store also has the Preview and the Camera picture of its
-     * content and of another content, and edited images of revision 2. A transaction that has the asset show those is held open
-     * until a discard of all these images waits for it, as where a server that has lost the answer to a commit discards what it
-     * wrote.
+     * An External asset. The store has the Preview and the Camera picture of its content and of another content. A transaction
+     * that has the asset show the other one is held open until a discard of all these images waits for it, as where a server that
+     * has lost the answer to a commit discards what it wrote.
      *
      * Assertions:
      *
-     * The Preview and the Camera picture of the asset's content and the images of revision 2 stay. The others are deleted.
+     * The Preview and the Camera picture of the content that the asset shows then stay. The others are deleted.
      *
      * Edge cases:
      *
@@ -885,20 +836,18 @@ import altitude.core.util.Sha256
      */
     val (_, archive) = archiveOf("picture.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(60))
     val asset = assetAt(archive, "picture.png")
-    val unedited = List(asset.fileKey, "0123456789abcdef").flatMap(AssetImage.uneditedAt)
-    val images = unedited ++ List(1, 2).flatMap(AssetImage.editedAt)
+    val next = "0123456789abcdef"
+    val images = List(asset.fileKey, next).flatMap(AssetImage.allOf)
     def addImages(id: String): Unit = images.foreach(testApp.service.fileStore.addImage(id, _, Array[Byte](1)))
-    def show(rev: Int): Unit = assets.updateById(asset.persistedId, Map(FieldConst.Asset.EDIT_REV -> rev)): Unit
-    val current = imagesOf(asset.checksum) ++ Set("preview-r2.webp", "display-r2.webp")
     addImages(asset.persistedId)
-    show(1)
 
-    contendOutside(show(2))(assets.discardImages(asset.persistedId, images))
-    testContext.storedImages(asset.persistedId) shouldBe current
+    contendOutside(assets.updateById(asset.persistedId, Map(FieldConst.Asset.FILE_KEY -> next)): Unit)(
+      assets.discardImages(asset.persistedId, images))
+    testContext.storedImages(asset.persistedId) shouldBe imagesOf(next)
 
     testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
     assets.discardImages(asset.persistedId, images)
-    testContext.storedImages(asset.persistedId) shouldBe current
+    testContext.storedImages(asset.persistedId) shouldBe imagesOf(next)
 
     val unknown = BaseDao.genId
     addImages(unknown)
@@ -1144,182 +1093,6 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An Edit renders only after the asset has been refreshed to match its current original") {
-
-    /**
-     * Setup:
-     *
-     * An External folder with a picture, whose file is rewritten with another one. An Edit of the asset is saved before a scan
-     * finds that. The file is then put back as it was and scanned. Last, the file is rewritten again and the asset refreshed
-     * while another Edit is rendered, between its reading of the original and its write. Only the renders that the test asks for
-     * run.
-     *
-     * Assertions:
-     *
-     * The first render stores nothing, and leaves the Edit still to render. A scan that finds the original as it was has it
-     * rendered. The render that the refresh overtook stores nothing either, and the next one is of the new picture: its edited
-     * image has the new shape.
-     */
-    val renders = testApp.service.editRender
-    val (dir, archive) = archiveOf("photo.png" -> portrait("woman-in-park", scale = 0.2))
-    val asset = assetAt(archive, "photo.png")
-    val path = dir.resolve("photo.png")
-    val before = Files.readAllBytes(path)
-    def isToRender = edits.status(asset.persistedId).renderedVersion.isEmpty
-    def shape: (Int, Int) = {
-      val image = IntegrationTestUtil.decodePreview(testContext.editedImage(asset.persistedId, Const.DataStore.DISPLAY))
-      try (image.cols, image.rows)
-      finally image.release()
-    }
-
-    renders.debounce = DurationInt(1).hour
-    try {
-      written(dir, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
-      edits.save(asset.persistedId, 0, darker, admin)
-      renders.render(asset.persistedId) shouldBe Outcome.Waiting
-      (isToRender, now(asset).editRev) shouldBe (true, 0)
-
-      written(dir, "photo.png", before)
-      scanAndSettle(archive)
-      renders.debounce = EditRenderService.DEBOUNCE
-      scanAndSettle(archive)
-      rendered(asset)
-      (now(asset).checksum, now(asset).editRev, shape) shouldBe (asset.checksum, 1, (asset.width, asset.height))
-
-      renders.debounce = DurationInt(1).hour
-      edits.save(asset.persistedId, 1, darker.copy(contrast = 10), admin)
-      renders.render(
-        asset.persistedId,
-        beforeWrite = () => {
-          written(dir, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
-          refreshed(dir, archive)
-        }) shouldBe Outcome.Discarded
-      (isToRender, now(asset).editRev) shouldBe (true, 1)
-      renders.render(asset.persistedId) shouldBe Outcome.Rendered(2, 3)
-      shape shouldBe (90, 90)
-    } finally renders.debounce = EditRenderService.DEBOUNCE
-  }
-
-  test("An Edit of a raw file can be saved and rendered while the drive is away, but is never rendered from other content") {
-
-    /**
-     * Setup:
-     *
-     * An External folder with a raw file, shot in portrait. While the drive with the directory is away, an Edit that keeps the
-     * left half is saved and rendered. With the drive back, another Edit is saved. As its render is about to read the Camera
-     * picture, the file is rewritten and the asset refreshed. If that render reached its write, the test would first put the file
-     * back, so that the asset would have its first content again. Only the renders that the test asks for run.
-     *
-     * Assertions:
-     *
-     * While the drive is away, the Edit is saved with the upright size and rendered. The render that finds the new Camera picture
-     * waits and stores nothing. The next one is made from the new content and has its shape.
-     */
-    val renders = testApp.service.editRender
-    val List(first, second) = List(1400, 1500).map(width => TestRawFiles.portrait(TestRawFiles.jpeg(width, 900))): @unchecked
-    val (dir, archive) = archiveOf("photo.rw2" -> first)
-    val asset = assetAt(archive, "photo.rw2")
-    def replacedBy(content: Array[Byte]): Unit = {
-      written(dir, "photo.rw2", content)
-      refreshed(dir, archive)
-    }
-    def height: Int = {
-      val image = IntegrationTestUtil.decodePreview(testContext.editedImage(asset.persistedId, Const.DataStore.DISPLAY))
-      try image.rows
-      finally image.release()
-    }
-
-    renders.debounce = DurationInt(1).hour
-    try {
-      val away = Files.move(dir, dir.resolveSibling(s"away-${UUID.randomUUID}"))
-      try {
-        edits.save(asset.persistedId, 0, leftHalf, admin).upright shouldBe Some((900, 1400))
-        renders.render(asset.persistedId) shouldBe Outcome.Rendered(1, 1)
-        height shouldBe 1400
-      } finally Files.move(away, dir)
-
-      edits.save(asset.persistedId, 1, leftHalf.copy(exposure = 1), admin)
-      assets.beforeImageRead = _ => {
-        assets.beforeImageRead = _ => ()
-        replacedBy(second)
-      }
-      renders.render(asset.persistedId, beforeWrite = () => replacedBy(first)) shouldBe Outcome.Waiting
-      (edits.status(asset.persistedId).renderedVersion, now(asset).editRev) shouldBe (None, 1)
-      renders.render(asset.persistedId) should matchPattern { case Outcome.Rendered(2, _) => }
-      height shouldBe 1500
-    } finally {
-      assets.beforeImageRead = _ => ()
-      renders.debounce = EditRenderService.DEBOUNCE
-    }
-  }
-
-  test("Rendering waits for an unavailable original while the asset retains the last rendered result") {
-
-    /**
-     * Setup:
-     *
-     * An External folder with a picture that has an Edit, rendered, and then another one, saved and not rendered when the server
-     * stops. At the next start, which queues such Edits for rendering, the drive with the directory is away, or only the file is,
-     * or the server may not read it. A scan later it is back as it was, and no file has changed.
-     *
-     * Assertions:
-     *
-     * Meanwhile the Edit is still to be rendered, and the asset keeps its edited images. The first scan that finds the original
-     * has the Edit rendered, without another save.
-     *
-     * Edge cases:
-     *
-     * The scan in between requests no render where it has not found the file as it was. Where the file is there, the scan cannot
-     * tell that the server may not read it, so it requests a render, and the Edit goes on waiting. That case needs POSIX
-     * permissions and a server that is not root (`unreadableFiles`), and is left out elsewhere.
-     */
-    val renders = testApp.service.editRender
-    val kinds = List("the drive is away", "the file is away") ++ Option.when(unreadableFiles)("the file may not be read")
-    for (kind <- kinds) withClue(s"$kind: ") {
-      // New content each time, as the Library has one asset for each
-      val (dir, archive) = archiveOf("photo.png" -> retagged(portrait("woman-in-park", scale = 0.2), kind))
-      val asset = assetAt(archive, "photo.png")
-      val file = dir.resolve("photo.png")
-      val (driveAway, fileAway) = (dir.resolveSibling(s"away-${UUID.randomUUID}"), directory().resolve("photo.png"))
-      def setAway(isAway: Boolean): Unit = kind match {
-        case "the drive is away" => if (isAway) Files.move(dir, driveAway): Unit else Files.move(driveAway, dir): Unit
-        case "the file is away" => if (isAway) Files.move(file, fileAway): Unit else Files.move(fileAway, file): Unit
-        case _ =>
-          Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(if (isAway) "---------" else "rw-r--r--")): Unit
-      }
-      def shown = testContext.editedImage(asset.persistedId, Const.DataStore.PREVIEW).toSeq
-
-      try {
-        renders.debounce = DurationInt(50).millis
-        edits.save(asset.persistedId, 0, darker, admin)
-        rendered(asset)
-        val before = shown
-        renders.debounce = DurationInt(1).hour
-        edits.save(asset.persistedId, 1, darker.copy(contrast = 10), admin)
-        setAway(true)
-        LoggedLine.capturing {
-          lines =>
-            def waits = lines().count(_.message == s"Edit of asset [${asset.persistedId}]: Waiting")
-            renders.requeuePendingRenders()
-            eventually(waits shouldBe 1)
-            renders.debounce = DurationInt(50).millis
-            scanAndSettle(archive)
-            // Long enough for a render that the scan queues to have run
-            Thread.sleep(500)
-            waits shouldBe (if (kind == "the file may not be read") 2 else 1)
-        }
-        edits.status(asset.persistedId).renderedVersion shouldBe Some(1)
-        (now(asset).editRev, shown) shouldBe (1, before)
-
-        setAway(false)
-        scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
-        rendered(asset)
-        now(asset).editRev shouldBe 2
-        shown should not be before
-      } finally renders.debounce = EditRenderService.DEBOUNCE
-    }
-  }
-
   test("A line break in a file name cannot start a new log line") {
 
     /**
@@ -1537,28 +1310,27 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Refresh serializes with Edit saves, Face corrections, recycling and External folder removal") {
+  test("Refresh serializes with Face corrections, recycling and External folder removal") {
 
     /**
      * Setup:
      *
      * On PostgreSQL, an External folder with a portrait of a person who has a name and is on an asset of the Library's own too.
      * The file is rewritten with a portrait of theirs at another size, and the refresh is ready to complete. Its transaction is
-     * held open by one other operation or holds it up: the save of an Edit, a Face of the asset that is given to somebody else,
-     * the recycle of the Library's own asset, or the removal of the External folder with its assets.
+     * held open by one other operation or holds it up: a Face of the asset that is given to somebody else, the recycle of the
+     * Library's own asset, or the removal of the External folder with its assets.
      *
      * Assertions:
      *
      * Both go through in either order, with no deadlock, or the refresh finds the asset gone and changes nothing.
      *
-     *   - The Edit is of the new picture: its size is that of the Edit on it, and it is not rendered from the old one.
      *   - The asset has one Face. It is of the person it was given to where that came first. Where the refresh did, the Face that
      *     was to be given away is gone, and the correction says so.
      *   - The person is left with one asset, the External one.
      *   - Once the deleted External folder is purged now, no asset and no Face is left, nor any memory of the file.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
-    for (kind <- List("edit", "correction", "recycle", "removal"); isRefreshFirst <- List(true, false))
+    for (kind <- List("correction", "recycle", "removal"); isRefreshFirst <- List(true, false))
       withClue(s"$kind, refresh first: $isRefreshFirst: ") {
         // A new Library, where nobody has a Face from another round
         switchContextRepo(addLibrary())
@@ -1577,7 +1349,6 @@ import altitude.core.util.Sha256
           try complete()
           catch { case _: FileChangedException | _: ExternalFolderClosedException => refreshDropped = true }
         def other(): Unit = kind match {
-          case "edit" => edits.save(asset.persistedId, 0, leftHalf, admin): Unit
           case "correction" =>
             try people.moveFace(former.persistedId, FaceTarget.Named("Gemma")): Unit
             catch { case _: NotFoundException => correctionRefused = true }
@@ -1599,11 +1370,6 @@ import altitude.core.util.Sha256
           now(asset).checksum shouldBe element.asset.checksum
           val owner = personOf(faceOf(asset))
           kind match {
-            case "edit" =>
-              edits.get(asset.persistedId).width shouldBe Some(Math.round(element.asset.width / 2.0).toInt)
-              editRow(asset)("height") shouldBe element.asset.height
-              rendered(asset)
-              now(asset).editRev should be > 0
             case "correction" =>
               correctionRefused shouldBe isRefreshFirst
               owner.name shouldBe Some(if (isRefreshFirst) alice.name.get else "Gemma")

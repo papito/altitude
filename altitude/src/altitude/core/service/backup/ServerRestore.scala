@@ -154,7 +154,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
                 "Their Library entries were restored without the files.")
           if leftOut > 0 then
             logger.warn(s"Photos and videos left out because they are missing or damaged in the Backup: $originals. Their assets are in the " +
-              s"Libraries, but these files cannot be opened. Other files left out, such as Previews, edited images and face images: $others. " +
+              s"Libraries, but these files cannot be opened. Other files left out, such as Previews and face images: $others. " +
               s"The full list is in $leftOutList. If you still have any of the photos or videos, read there how to put them back " +
               "before you start Altitude")
       }
@@ -462,7 +462,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     val files = originals ++ others
     damaged(
       "some of its files are missing, cannot be read, or have changed since it was made. Photos and videos: " +
-        s"${originals.size}. Other files, such as Previews, edited images and face images: ${others.size}. The first of them: " +
+        s"${originals.size}. Other files, such as Previews and face images: ${others.size}. The first of them: " +
         firstOf(files.map(_.path), DAMAGED_NAMED),
       files,
       advice = s"Rerun with $SKIP_DAMAGED to restore the remaining files and list what was skipped."
@@ -486,7 +486,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
                   .map(row => (row.getString(1), row.getString(2), row.getInt(3), row.getString(4)))
                   .toList
             }
-            versions.find(_._4 == FileStoreService.fileKeyIn(parts.last)).map {
+            versions.find(version => FileStoreService.fileKeyIn(parts.last).contains(version._4)).map {
               case shown @ (library, filename, version, _) =>
                 (library, if shown == versions.head then filename else s"$filename (version $version, not the latest)")
             }
@@ -502,16 +502,16 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       s"Files that the Server restore left out because they are missing or damaged in the Backup $backup",
       "",
       "Before starting Altitude, copy any unchanged originals to their listed paths under the Data directory to retain their " +
-        "albums, edits and people.",
+        "albums and people.",
       "Do not import it instead: it would be refused as a duplicate, and a Watch folder that deletes imported files would delete it.",
       "",
       s"Photos and videos: ${originals.size}",
       "Their assets are in the Libraries, but cannot be opened. Where a version is named, only that version cannot be opened."
     ) ++ originals ++ List(
       "",
-      s"Other files, such as Previews, edited images and face images: ${others.size}",
-      "After it starts, Altitude makes missing Previews and edited images again from their originals. Missing face images and " +
-        "Previews of External assets stay missing."
+      s"Other files, such as Previews and face images: ${others.size}",
+      "After it starts, Altitude makes missing Previews again from their originals. Missing face images and Previews of External " +
+        "assets stay missing."
     ) ++ others
     onDisk(Backup.writing(leftOutList)(_.write(lines.mkString("", "\n", "\n").getBytes(UTF_8))))
     originals.size
@@ -590,7 +590,6 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         statement.executeUpdate("""UPDATE backup
               SET schedule_kind = 'off', is_restored = TRUE, last_started_at = NULL, last_ended_at = NULL, last_outcome = NULL,
                   last_error = NULL, last_missing_files = NULL""")
-        statement.executeUpdate("UPDATE asset_edit SET rendered_version = NULL WHERE rendered_version IS NOT NULL")
         statement.executeUpdate("DELETE FROM account_session")
         statement.executeUpdate("UPDATE system SET server_id = NULL")
     }: Unit

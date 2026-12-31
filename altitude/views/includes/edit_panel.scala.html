@@ -43,7 +43,7 @@
         <p class="edit-refusal" x-show="refusal" x-text="refusal"></p>
         @includes.html.histogram(paths = "histogram", crushed = "crushedLabel", blown = "blownLabel", shows = "ready")
 
-        <div class="edit-sections" x-show="ready">
+        <div class="edit-sections" x-show="ready" x-bind:inert="saving">
             <div role="tablist" aria-label="Edit sections" x-on:keydown="tabKey($event)">
                 <template x-for="section in sections" x-bind:key="section.id">
                     <button type="button"
@@ -115,5 +115,5 @@
         </div>
     </div>
 
-    <p class="edit-status" x-bind:data-status="status" x-text="statusText()" role="status"></p>
+    <p class="edit-status" x-text="statusText()" role="status"></p>
 </aside>

@@ -19,7 +19,6 @@ import altitude.core.Altitude
 import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.routes.ArchiveFormat
-import altitude.core.service.ExportService.EditedFile
 import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ExportNames.NOT_EXPORTED
 
@@ -44,7 +43,7 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
      * Assertions:
      *
      * A zip and a tar each hold every file at its path, in the order of the contents, and nothing else. The edited photo is its
-     * rendered file and any other is its original. The archive has its format's end, every original is closed, and the client's
+     * latest version and any other is its original. The archive has its format's end, every original is closed, and the client's
      * connection is left open.
      *
      * Edge cases:
@@ -55,9 +54,8 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
     val paris = testApp.service.folder.add("Été à Paris", parentId = travel.id)
     val longName = "é" * 120 + ".jpg"
     val (ofRoot, ofTravel, ofParis) = (content(1000), content(200_000), content(70_000))
-    val edited = testContext.persistAsset(folder = Some(paris))
-    edit(edited, brighter)
-    val EditedFile.Rendered(rendered, _, _) = testApp.service.exports.editedFile(edited.persistedId): @unchecked
+    val edited = testContext.addEdit(testContext.persistAsset(folder = Some(paris)), brighter)
+    val rendered = Files.readAllBytes(fileOf(edited))
     val contents = contentsOf(
       added("top.jpg", ofRoot),
       added("map.mp4", ofTravel, in = Some(travel)),
@@ -80,24 +78,22 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
         (exported, expected) => exported == expected.toSeq shouldBe true
       }
       isWhole(format, archive) shouldBe true
-      exporting.originals.map(_.isOpen).toList shouldBe List.fill(4)(false)
+      exporting.originals.map(_.isOpen).toList shouldBe List.fill(5)(false)
       exporting.disconnects shouldBe 0
     }
   }
 
-  test("What cannot be exported is left out and named, as is a photo exported without its Edit") {
+  test("What cannot be exported is left out and named") {
 
     /**
      * Setup:
      *
-     * The contents of five assets, read before the originals of two are deleted, one of them edited and one with a line break in
-     * its name, and before a third is purged. The fourth is an edited photo whose original no decoder reads any more. The last is
-     * as it was.
+     * The contents of four assets, read before the originals of two are deleted, one of them with a line break in its name, and
+     * before a third is purged. The last is as it was.
      *
      * Assertions:
      *
-     * The archive holds the last two, both as their originals, and then the list. That names the three that are missing under one
-     * heading and the photo without its Edit under another. The good one is not named.
+     * The archive holds the last one and then the list. That names the three that are missing, and not the good one.
      *
      * Edge cases:
      *
@@ -105,28 +101,24 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
      * that name. With nothing to say there is no list.
      */
     val folder = testApp.service.folder.add("Travel")
-    val editedAndGone = testContext.persistAsset(folder = Some(folder))
-    val corrupt = testContext.persistAsset(folder = Some(folder))
-    List(editedAndGone, corrupt).foreach(edit(_, brighter))
-    val gone = added("a\nb.jpg", content(10))
+    val gone = added("gone.jpg", content(10), in = Some(folder))
+    val goneInRoot = added("a\nb.jpg", content(10))
     val purged = added("same.jpg", content(10), in = Some(folder))
     val good = added("same.jpg", content(1000), in = Some(folder))
-    val contents = contentsOf(editedAndGone, gone, purged, corrupt, good)
+    val contents = contentsOf(gone, goneInRoot, purged, good)
 
-    List(editedAndGone, gone).foreach(asset => Files.delete(fileOf(asset)))
-    Files.write(fileOf(corrupt), content(500))
+    List(gone, goneInRoot).foreach(asset => Files.delete(fileOf(asset)))
     testApp.txManager.withTransaction(testApp.DAO.asset.deleteById(purged.persistedId))
 
     for (format <- ArchiveFormat.values) withClue(s"$format: ") {
       val files = unpacked(format, Export(contents, format).written)
-      files.map(_._1) shouldBe List(s"Travel/${corrupt.fileName}", "Travel/same.jpg", NOT_EXPORTED)
-      files.take(2).map(_._2) shouldBe List(corrupt, good).map(asset => Files.readAllBytes(fileOf(asset)).toSeq)
+      files.map(_._1) shouldBe List("Travel/same.jpg", NOT_EXPORTED)
+      files.head._2 shouldBe Files.readAllBytes(fileOf(good)).toSeq
 
       val lines = noted(files).linesIterator.toList
       def lineOf(name: String): Int = lines.indexWhere(_.startsWith(name))
-      val missing = List(s"Travel/${editedAndGone.fileName}", "a\\u000ab.jpg", "Travel/same.jpg").map(lineOf)
+      val missing = List("Travel/gone.jpg", "a\\u000ab.jpg", "Travel/same.jpg").map(lineOf)
       missing shouldBe (missing.head until missing.head + 3).toList
-      lineOf(s"Travel/${corrupt.fileName}") should be > missing.last + 1
       lines.count(_.contains("same.jpg")) shouldBe 1
 
       unpacked(format, Export(contentsOf(good), format).written).map(_._1) shouldBe List("Travel/same.jpg")

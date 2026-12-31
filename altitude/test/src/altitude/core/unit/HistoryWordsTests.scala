@@ -65,7 +65,8 @@ import altitude.core.routes.web.partial.HistoryWords
      * Edge cases:
      *
      * With no names, assets, changes or numbers each action still has a sentence, with no gap where they would be. Of 30 names a
-     * sentence has the first ones and the number of the others. The sentence of a version made latest again has both its numbers.
+     * sentence has the first ones and the number of the others. The sentence of a version made latest again has both its numbers,
+     * and that of an Edit the version it became, if any.
      */
     val (one, two) = ("<b>One</b> & co", "Two")
     val pairs = Set(
@@ -149,6 +150,10 @@ import altitude.core.routes.web.partial.HistoryWords
     val madeLatest = HistoryDetail(numbers = HistoryNumbers(version = Some(7), restoredFrom = Some(3)), files = List(one))
     val restored = sentence(entryOf(VersionMadeLatest, madeLatest, Some(1)))
     for (part <- List("version 3", "version 7", one)) restored should include(part)
+
+    val saved = HistoryDetail(numbers = HistoryNumbers(version = Some(7)), files = List(one))
+    for (part <- List("version 7", one)) sentence(entryOf(EditSaved, saved, Some(1))) should include(part)
+    (sentence(entryOf(EditSaved, HistoryDetail(files = List(one)), Some(1))) should not).include("version")
 
     for (kind <- ExternalHistoryKind.values) withClue(s"$kind: ") {
       val entry = ExternalHistoryEntry(Some("entry"), "nas", one, "/nas", kind, createdAt = Some(day))

@@ -26,6 +26,12 @@ object AssetRules:
     if !RequestContext.holds(Permission.EditImages) then
       throw ForbiddenException(C.Msg.Err.FORBIDDEN_PERMISSION.format(Permission.EditImages.label))
 
+  def whyNotEditable(asset: Asset): Option[String] =
+    if !asset.isStillImage then Some(C.Msg.Err.EDIT_NOT_STILL)
+    else if asset.isRecycled then Some(C.Msg.Err.EDIT_RECYCLED)
+    else if asset.isExternal then Some(C.Msg.Err.EDIT_EXTERNAL)
+    else None
+
   def mayCurateAndRecycle(asset: Asset): Boolean =
     val permissions = RequestContext.permissions.value
     permissions.mayCurate(asset, accountId) && permissions.mayRecycle(asset, accountId)

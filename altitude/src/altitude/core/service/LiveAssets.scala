@@ -48,8 +48,7 @@ class LiveAssets(
     statsService: StatsService,
     personService: PersonService,
     albumService: AlbumService,
-    locationService: LocationService,
-    editRenderService: EditRenderService):
+    locationService: LocationService):
   import LiveAssets.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -111,7 +110,6 @@ class LiveAssets(
         onceCommitted("give back the covers on the Faces of assets that came back, which are live all the same", assetIds) {
           personService.restoreCovers(assetIds, covers)
         }
-        if isRecoverable then txManager.afterCommit(editRenderService.enqueueUnrendered(assetIds))
         Rejoined(back, stayed)
     }
 

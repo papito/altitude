@@ -51,7 +51,6 @@ class MapController extends BaseController:
                 "latitude" -> cell.latitude,
                 "longitude" -> cell.longitude,
                 "assetId" -> cell.assetId,
-                "editRev" -> cell.editRev,
                 "fileKey" -> cell.fileKey
               ))),
         "locations" -> ujson.Arr.from(

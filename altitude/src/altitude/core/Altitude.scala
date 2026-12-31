@@ -35,14 +35,13 @@ import altitude.core.pipeline.RenderPool
 import altitude.core.pipeline.flows.ChangeVersionFlow
 import altitude.core.service.AccountChanges
 import altitude.core.service.AlbumService
-import altitude.core.service.AssetEditService
 import altitude.core.service.AssetService
 import altitude.core.service.AuditService
 import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
 import altitude.core.service.CustomFieldService
 import altitude.core.service.CustomFieldValueService
-import altitude.core.service.EditRenderService
+import altitude.core.service.EditFileService
 import altitude.core.service.ExportService
 import altitude.core.service.ExternalAssetService
 import altitude.core.service.ExternalFolderService
@@ -243,8 +242,6 @@ class Altitude(
     val staging: StagingService = StagingService(app)
     val search: SearchService = SearchService(app)
     val asset: AssetService = AssetService(app)
-    val assetEdit: AssetEditService = AssetEditService(app)
-    val editRender: EditRenderService = EditRenderService(app)
     val folder: FolderService = FolderService(app)
     val libraryHistory: LibraryHistoryService =
       LibraryHistoryService(
@@ -270,6 +267,7 @@ class Altitude(
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
     val externalFolder: ExternalFolderService = ExternalFolderService(app)
+    val editFile: EditFileService = EditFileService(asset, renderParallelism)
     val exports: ExportService = ExportService(app)
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
     val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
@@ -283,7 +281,7 @@ class Altitude(
     val fileStores: FileStores = newFileStores(app)
 
     val liveAssets: LiveAssets =
-      LiveAssets(txManager, DAO.asset, DAO.assetVersion, DAO.externalFile, asset, stats, person, album, location, editRender)
+      LiveAssets(txManager, DAO.asset, DAO.assetVersion, DAO.externalFile, asset, stats, person, album, location)
     val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
     val customField: CustomFieldService =
       CustomFieldService(txManager, DAO.asset, DAO.customField, DAO.customFieldValue, search, fieldValueIndex, libraryHistory)
@@ -325,7 +323,6 @@ class Altitude(
       asset,
       stats,
       person,
-      editRender,
       purgePipeline,
       fileStores,
       backup,
@@ -341,7 +338,6 @@ class Altitude(
       asset,
       search,
       stats,
-      assetEdit,
       faceRecognition,
       faceScan)
     val intake: IntakeService = IntakeService(
@@ -375,7 +371,7 @@ class Altitude(
       person,
       faceRecognition,
       faceScan,
-      assetEdit,
+      editFile,
       libraryHistory,
       fileStores,
       purgePipeline,
@@ -385,7 +381,7 @@ class Altitude(
       LibraryRemovalService(txManager, DAO.repository, DAO.asset, DAO.watchFolder, fileStores, purgePipeline, actorSystem)
     val sqlDebug: SqlDebugService = SqlDebugService(txManager, DAO.sqlDebug, sqlExplainer)
     val preview: PreviewService =
-      PreviewService(txManager, DAO.asset, asset, version, editRender, progress, repository, fileStores, renderPool)
+      PreviewService(txManager, DAO.asset, asset, version, progress, repository, fileStores, renderPool)
 
     def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)
   }
@@ -411,7 +407,6 @@ class Altitude(
   List[String => Unit](
     service.purge.requeuePurgePending(_),
     service.version.startDeletingUnusedFiles(_),
-    service.editRender.requeuePendingRenders(_),
     service.watchFolder.scanLibrary(_),
     service.externalFolder.scanLibrary(_),
     service.faceScan.start(_)
@@ -462,9 +457,7 @@ class Altitude(
     service.importPipeline.shutdown()
     others.foreach(_.join())
     service.purgePipeline.shutdown()
-    val makingPreviews = Thread.ofVirtual().start(() => service.preview.shutdown())
-    service.editRender.shutdown()
-    makingPreviews.join()
+    service.preview.shutdown()
     service.fileStores.close()
     sceneEmbedder.close()
     describeEmbedder.close()

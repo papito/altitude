@@ -1,7 +1,9 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.Markup.valuesOf
 import altitude.test.TestRawFiles
+import java.net.HttpCookie
 import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
@@ -22,6 +24,7 @@ import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
+import altitude.core.models.EditRecipe
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.SeenVersion
@@ -32,6 +35,8 @@ import altitude.core.util.RawFile
 @DoNotDiscover class VersionControllerTests extends ControllerTestCore {
 
   private val UNKNOWN_KEY = "0123456789abcdef"
+
+  private val brighter = EditRecipe.Identity.copy(exposure = 0.4)
 
   /** A sorted asset with three versions, with the content of each: an imported raw file, a JPEG on top, and another raw file */
   private def withThreeVersions(): List[(Asset, Array[Byte])] = {
@@ -98,10 +103,17 @@ import altitude.core.util.RawFile
       host + urlOf(Urls.Version.comment(_), asset),
       ujson.Obj("version" -> of.version, "fileKey" -> of.fileKey, "comment" -> comment))
 
-  /** Each of the three routes that change the latest version, asked by whoever saw `seen` */
+  private def saveEdit(host: String, asset: Asset, seen: SeenVersion, recipe: EditRecipe = brighter): requests.Response =
+    send(
+      "POST",
+      host + urlOf(Urls.Version.edit(_), asset),
+      ujson.Obj("seenVersion" -> seen.version, "seenFileKey" -> seen.fileKey, "recipe" -> recipe.toJson))
+
+  /** Each of the four routes that change the latest version, asked by whoever saw `seen` */
   private def changes(host: String, asset: Asset, seen: SeenVersion): Map[String, () => requests.Response] =
     Map(
       "upload" -> (() => upload(host, asset, seen, png(60))),
+      "edit" -> (() => saveEdit(host, asset, seen)),
       "make latest" -> (() => makeLatest(host, asset, seen, version = 1)),
       "delete" -> (() => deleteLatest(host, asset, seen))
     )
@@ -112,6 +124,9 @@ import altitude.core.util.RawFile
 
   /** What a success or a conflict tells of the latest version */
   private def seenIn(state: ujson.Value): SeenVersion = SeenVersion(state("version").num.toInt, state("fileKey").str)
+
+  private def panelUrl(asset: Asset): String =
+    s"/htmx/asset/r/${testContext.repositories.head.persistedId}/detail-panel/${asset.persistedId}"
 
   private def contentPath(repoId: String, kind: String, assetId: String): String =
     s"/${Const.DataStore.CONTENT}/r/$repoId/$kind/$assetId"
@@ -232,6 +247,113 @@ import altitude.core.util.RawFile
     }
   }
 
+  test("Asset detail shows a Guest no sign of older versions") {
+
+    /**
+     * Setup:
+     *
+     * An asset with three versions, one of them with a comment. A Guest and a User open Asset detail as a page fragment and as
+     * JSON, and its Detail panel.
+     *
+     * Assertions:
+     *
+     * No answer to the Guest speaks of a version, or has the comment or the key of an older one.
+     *
+     * Edge cases:
+     *
+     * Each answer to the User does speak of versions.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    testApp.service.triage.sortAssets(Set(asset.persistedId))
+    val older = testContext.addVersion(asset, png(44), Some("Brighter"))
+    testContext.addVersion(asset, png(48)): Unit
+
+    withServer(App) {
+      host =>
+        def answersTo(accountType: AccountType): List[String] = {
+          val cookies = sessionOf(host, library, accountType, Permissions.none)
+          val detail = urlOf(Urls.AssetDetail.modal(_), asset)
+          for ((url, accept) <- List(detail -> "text/html", detail -> "application/json", panelUrl(asset) -> "text/html"))
+            yield requests.get(host + url, headers = Map("Accept" -> accept), cookies = cookies).text()
+        }
+
+        for (answer <- answersTo(AccountType.Guest); sign <- List("version", "brighter", older.fileKey))
+          (answer.toLowerCase should not).include(sign)
+        for (answer <- answersTo(AccountType.User)) answer.toLowerCase should include("version")
+    }
+  }
+
+  test("The Detail panel lists the versions, and offers to delete the latest to whoever may") {
+
+    /**
+     * Setup:
+     *
+     * An asset with three versions, the last one an older version made latest again. The second has a comment with markup in it,
+     * and was made by an account that is then deleted. Two more assets: one with a single version and an External one.
+     *
+     * Assertions:
+     *
+     * The versions are listed newest first, each with its number, its key and its own Preview, the comment as it was typed and
+     * whoever made it. With Edit images, the latest one alone can be deleted.
+     *
+     * Edge cases:
+     *
+     * The versions of a deleted account stay, without its name. A single version is listed and cannot be deleted. An External
+     * asset has no list. Without Edit images, with Import off and in the Trash the versions are listed, and none can be deleted.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val single = testContext.addFile("single.png", png(52))
+    val external = addExternalAsset(addExternalFolder("Archive"))
+    val leaver = testContext.persistUser(Some(testContext.makeUser().copy(name = "Leaver")))
+    testContext.grant(leaver, library, Permissions.of(Permission.EditImages))
+    val second = RequestContext.account.withValue(Some(leaver)) {
+      testContext.addVersion(asset, png(44), Some("Less <b>noise</b>"))
+    }
+    testApp.service.version.makeLatest(asset.persistedId, SeenVersion.of(second), version = 1): Unit
+
+    withServer(App) {
+      host =>
+        val editor = sessionOf(host, library, AccountType.User, Permissions.of(Permission.EditImages))
+        val viewer = sessionOf(host, library, AccountType.User, Permissions.none)
+        def panelOf(asset: Asset, cookies: Map[String, HttpCookie] = editor): String =
+          requests.get(host + panelUrl(asset), cookies = cookies).text()
+        def listed(panel: String): List[String] = valuesOf(panel, "data-app-version")
+        def deletable(panel: String): List[String] = valuesOf(panel, "data-app-delete-version")
+
+        val panel = panelOf(asset)
+        listed(panel) shouldBe List("3", "2", "1")
+        val keys = List("", second.fileKey, "")
+        valuesOf(panel, "data-file-key") shouldBe keys
+        val preview = contentPath(library.persistedId, Const.DataStore.PREVIEW, asset.persistedId)
+        valuesOf(panel, "src") shouldBe keys.map(key => if (key.isEmpty) preview else s"$preview?c=$key")
+        panel should include("Less &lt;b&gt;noise&lt;/b&gt;")
+        panel should include("Leaver")
+        deletable(panel) shouldBe List("3")
+
+        listed(panelOf(single)) shouldBe List("1")
+        listed(panelOf(external)) shouldBe Nil
+        App.altitude.isImportEnabled = false
+        val withImportOff =
+          try panelOf(asset)
+          finally App.altitude.isImportEnabled = true
+        testApp.service.user.delete(testContext.persistAdmin().persistedId, leaver.persistedId): Unit
+        val afterLeaving = panelOf(asset)
+        listed(afterLeaving) shouldBe List("3", "2", "1")
+        (afterLeaving should not).include("Leaver")
+        testApp.service.library.recycleAssets(Set(asset.persistedId)): Unit
+
+        for (withoutDelete <- List(withImportOff, panelOf(asset), panelOf(asset, viewer))) {
+          listed(withoutDelete) shouldBe List("3", "2", "1")
+          deletable(withoutDelete) shouldBe Nil
+        }
+        deletable(panelOf(single)) shouldBe Nil
+    }
+  }
+
   test("Every place that shows an asset shows its latest version") {
 
     /**
@@ -243,6 +365,10 @@ import altitude.core.util.RawFile
      *
      * Every image of the two in the grid, Asset detail, the Detail panel, Curation's queue and its set is asked for by the key of
      * the latest version. The map's cells and Asset detail as JSON name that key.
+     *
+     * Edge cases:
+     *
+     * The Detail panel's list of versions alone has the first version's Preview too, which is asked for by no key.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -267,12 +393,12 @@ import altitude.core.util.RawFile
         val pages = List(
           s"/htmx/search/r/$repoId?triaged=true" -> assets,
           s"/htmx/curation/r/$repoId/sequence/$sequenceId" -> assets,
-          s"/htmx/asset/r/$repoId/detail-panel/${assets.head.persistedId}" -> assets
+          panelUrl(assets.head) -> (assets.head.copy(fileKey = "") :: assets)
         ) ++ assets.map(asset => detailOf(asset) -> List(asset))
-        val image = s"/content/r/$repoId/(?:file|preview|camera)/([0-9a-f-]{36})([^\"]*)".r
+        val image = s"/content/r/$repoId/(?:file|preview|camera)/([0-9a-f-]{36})([^\"]*?)(?:\"|&quot;)".r
         for ((page, shown) <- pages) withClue(s"$page: ") {
           image.findAllMatchIn(get(page)).map(found => found.group(1) -> found.group(2)).toSet shouldBe
-            shown.map(asset => asset.persistedId -> s"?c=${asset.fileKey}").toSet
+            shown.map(asset => asset.persistedId -> (if (asset.fileKey.isEmpty) "" else s"?c=${asset.fileKey}")).toSet
         }
         val covers = image.findAllMatchIn(get(s"/htmx/curation/r/$repoId/queue")).toList
         covers.map(cover => cover.group(2)) shouldBe covers.map(cover => s"?c=${keys(cover.group(1))}")
@@ -324,6 +450,83 @@ import altitude.core.util.RawFile
       (VersionSource.Upload, Some("Weißer Rand\n& 空 +1 %")),
       (VersionSource.Upload, None))
     stagedFiles shouldBe staged
+  }
+
+  test("An Edit is saved as the latest version, and one that changes nothing leaves the version as it is") {
+
+    /**
+     * Setup:
+     *
+     * A raw file and an External asset. The raw file gets an Edit that changes nothing, and then one that makes it brighter.
+     *
+     * Assertions:
+     *
+     * The first answers with the version that is there, and no other is made. The second answers with version 2, a JPEG.
+     *
+     * Edge cases:
+     *
+     * An Edit of the External asset is refused, also one that changes nothing. So is a request with no Edit, or with a value out
+     * of range.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
+    val external = addExternalAsset(addExternalFolder("Archive"))
+    val seen = SeenVersion.of(asset)
+
+    withServer(App) {
+      host =>
+        val unchanged = saveEdit(host, asset, seen, EditRecipe.Identity.copy(keepInside = false))
+        unchanged.statusCode shouldBe 200
+        seenIn(ujson.read(unchanged.text())) shouldBe seen
+        testContext.storedVersions(asset.persistedId) should have size 1
+
+        val edited = saveEdit(host, asset, seen)
+        edited.statusCode shouldBe 200
+        val state = ujson.read(edited.text())
+        seenIn(state) shouldBe SeenVersion.of(now(asset))
+        (state("version").num, state("fileName").str) shouldBe (2, "photo.jpg")
+
+        for (recipe <- List(brighter, EditRecipe.Identity))
+          refusalOf(saveEdit(host, external, SeenVersion.of(external), recipe)) shouldBe (400, Err.VERSION_EXTERNAL)
+        val withoutEdit = ujson.Obj("seenVersion" -> 2, "seenFileKey" -> state("fileKey").str)
+        send("POST", host + urlOf(Urls.Version.edit(_), asset), withoutEdit).statusCode shouldBe 400
+        saveEdit(host, asset, seenIn(state), EditRecipe.Identity.copy(exposure = 1000)).statusCode shouldBe 400
+    }
+    now(asset).version shouldBe 2
+  }
+
+  test("A second Edit is a 409 while the first still waits for its render") {
+
+    /**
+     * Setup:
+     *
+     * An image. The test takes every slot for renders, so that an Edit of the image waits, and saves the Edit a second time.
+     *
+     * Assertions:
+     *
+     * The second is a 409 at once, though no slot is free. The first succeeds as soon as there is one.
+     */
+    testContext.persistRepository(): Unit
+    login()
+    val asset = testContext.addFile("photo.png", png(40))
+    val seen = SeenVersion.of(asset)
+    val slots = App.altitude.service.editFile.renderSlots
+    val first = AtomicReference[Option[Int]](None)
+
+    withServer(App) {
+      host =>
+        val taken = slots.drainPermits()
+        val waiting = Thread(() => first.set(Some(saveEdit(host, asset, seen).statusCode)))
+        try
+          waiting.start()
+          eventually(slots.getQueueLength shouldBe 1)
+          refusalOf(saveEdit(host, asset, seen)) shouldBe (409, Err.VERSION_UNDER_WAY)
+        finally slots.release(taken)
+        waiting.join(60000)
+    }
+    first.get shouldBe Some(200)
+    now(asset).version shouldBe 2
   }
 
   test("An older version is made latest again, and the latest one deleted") {
@@ -515,8 +718,10 @@ import altitude.core.util.RawFile
     }
     meanwhile.get shouldBe Map(
       "upload" -> (409, Err.VERSION_UNDER_WAY),
+      "edit" -> (409, Err.VERSION_UNDER_WAY),
       "make latest" -> (409, Err.VERSION_UNDER_WAY),
-      "delete" -> (409, Err.VERSION_UNDER_WAY))
+      "delete" -> (409, Err.VERSION_UNDER_WAY)
+    )
     now(asset).version shouldBe 3
   }
 
@@ -640,7 +845,8 @@ import altitude.core.util.RawFile
      *
      * Assertions:
      *
-     * An upload, a version made latest again and a delete are each a 404, and the asset stays as it was. A comment is saved.
+     * An upload, an Edit, a version made latest again and a delete are each a 404, and the asset stays as it was. A comment is
+     * saved.
      */
     testContext.persistRepository(): Unit
     login()

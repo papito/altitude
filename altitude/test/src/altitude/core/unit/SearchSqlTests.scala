@@ -1349,8 +1349,8 @@ import altitude.core.util.TriageSubset
      *
      * The plotted points are the union of the assets' own points in the box and, for an asset without one, the pins in the box of
      * its Locations, both branches carrying the search's filters, for the asset and for the primary of its Stack. One window pass
-     * over the gridded points counts and averages each cell and picks its newest asset, undated last, read with its Edit revision
-     * and its file key. No null ordering is spelled out and every placeholder is bound.
+     * over the gridded points counts and averages each cell and picks its newest asset, undated last, read with its file key. No
+     * null ordering is spelled out and every placeholder is bound.
      */
     for ((engine, dialect) <- engines) withClue(engine) {
       val query = new SearchQuery(params = Map("is_recycled" -> false), locationIds = Set("l1"))
@@ -1375,7 +1375,7 @@ import altitude.core.util.TriageSubset
         text.contains("WINDOW w AS (PARTITION BY cell_x, cell_y)") shouldBe true
         // The cell's asset is read within the repository
         text.contains(
-          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev, asset.file_key FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
+          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.file_key FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
         text.contains("NULLS FIRST") shouldBe false
         text.contains("NULLS LAST") shouldBe false
         text.count(_ == '?') shouldBe binds(statement)

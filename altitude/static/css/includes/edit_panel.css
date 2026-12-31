@@ -46,6 +46,10 @@
     gap: var(--space-7);
 }
 
+#editPanel .edit-sections[inert] {
+    opacity: 0.5;
+}
+
 #editPanel [role="tablist"] {
     flex-wrap: wrap;
     padding: 0;
@@ -172,10 +176,6 @@
     border-top: var(--border-hairline) var(--panel-border-color);
     color: var(--theme-neutral-3);
     font-size: var(--font-size-small);
-
-    &[data-status="failed"] {
-        color: var(--error-color);
-    }
 
     &:empty {
         padding: 0;

@@ -8,7 +8,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
-import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
 import altitude.core.models.QueuedSequence
@@ -28,9 +27,7 @@ object AssetDao:
       fileName: String,
       folderId: Option[String],
       externalFolderId: Option[String],
-      assetType: AssetType,
-      sizeBytes: Long,
-      isEdited: Boolean)
+      sizeBytes: Long)
 
   enum Standing:
     case Live
@@ -48,9 +45,7 @@ trait AssetDao extends BaseDao[Asset]:
 
   def getIncludingRecoverable(assetId: String): Asset
 
-  def isMarkedForPurging(id: String): Boolean
-
-  def getCurrentImages(assetId: String): Option[CurrentImages]
+  def getFileKey(assetId: String): Option[String]
 
   override def query(q: Query): QueryResult[Asset] =
     throw NotImplementedError("Can only directly query recycled and not recycled data sets")

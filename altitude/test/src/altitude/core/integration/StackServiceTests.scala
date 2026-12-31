@@ -17,7 +17,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.Stack
 
 /** How Stacks are made, changed and ended (`StackService`). What a search shows of them is in `StackSearchTests`. */
-@DoNotDiscover class StackServiceTests(override val testApp: Altitude) extends Stacks with EditedAssets {
+@DoNotDiscover class StackServiceTests(override val testApp: Altitude) extends Stacks {
   private def service = testApp.service.stack
 
   private def insert(n: Int, folder: Option[Folder] = None, isTriaged: Boolean = false): List[Asset] =

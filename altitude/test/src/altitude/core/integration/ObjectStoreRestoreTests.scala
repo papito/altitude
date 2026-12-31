@@ -13,7 +13,6 @@ import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.BackupOutcome
-import altitude.core.models.EditRecipe
 import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupService
 import altitude.core.service.backup.ServerRestore
@@ -29,17 +28,16 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A Library on the Object store with four assets as a backup runs: one with a rendered Edit, one marked for purging, one
-     * whose import is unfinished, and one with nothing special. The original server completes that import after the backup. The
-     * Backup is restored into a new server with the same Object store, on which the startup tasks that use files run.
+     * A Library on the Object store with three assets as a backup runs: one marked for purging, one whose import is unfinished,
+     * and one with nothing special. The original server completes that import after the backup. The Backup is restored into a new
+     * server with the same Object store, on which the startup tasks that use files run.
      *
      * Assertions:
      *
      * The Backup misses no original, and the restore names the Library in the log. The restored server has an ID of its own. It
      * finds the Library Unreachable, as another server uses its files, and the bucket stays as it was, while the original server
-     * still reads from it. Once the restored server takes the Library over, it renders the Edit again and purges the marked
-     * asset. The original server finds that at its next check, and uses the files no more, until it takes the Library over in
-     * turn: it then renders its Edit again too, as the restored server has replaced the edited images.
+     * still reads from it. Once the restored server takes the Library over, it purges the marked asset. The original server finds
+     * that at its next check, and uses the files no more, until it takes the Library over in turn.
      *
      * Edge cases:
      *
@@ -48,9 +46,7 @@ import altitude.core.util.Query
      * discarded with its files.
      */
     val library = testContext.repository
-    val List(edited, marked, unfinished, plain) = List.fill(4)(imported()): @unchecked
-    testApp.service.assetEdit.save(edited.persistedId, 0, EditRecipe.Identity.copy(exposure = 0.4), admin)
-    soon(testContext.storedAsset(edited.persistedId).map(_.editRev) shouldBe Some(1))
+    val List(marked, unfinished, plain) = List.fill(3)(imported()): @unchecked
     def set(asset: Asset, columns: String): Unit =
       testApp.txManager.withTransaction(update(s"UPDATE asset SET $columns WHERE id = ?", asset.persistedId))
     set(marked, "is_recycled = TRUE, is_purged = TRUE")
@@ -68,9 +64,6 @@ import altitude.core.util.Query
 
     val before = allOf(library.persistedId).toSet
     def filesOf(asset: Asset): Set[String] = before.filter(_.contains(asset.persistedId))
-    def editedImages(rev: Int): Set[String] =
-      AssetImage.editedAt(rev).map(image => testContext.storedName(image.kind, edited.persistedId, image.suffix)).toSet
-    editedImages(1).subsetOf(before) shouldBe true
 
     withNewServer {
       server =>
@@ -84,7 +77,6 @@ import altitude.core.util.Query
           restoredStores.start()
           restored.service.purge.pruneDanglingAssets()
           restored.service.purge.requeuePurgePending()
-          restored.service.editRender.requeuePendingRenders()
 
           soon(restoredStores.stateOf(library) should not be StorageState.NotChecked)
           // Nothing signals that a delete does not happen; one that is due is over well within this
@@ -92,12 +84,12 @@ import altitude.core.util.Query
           allOf(library.persistedId).toSet shouldBe before
           restoredStores.stateOf(library) should matchPattern { case StorageState.Unreachable(Reason.OtherServer, _) => }
           restored.service.system.serverId should not be testApp.service.system.serverId
-          testApp.service.fileStore.getImage(edited.persistedId, AssetImage.editedAt(1).head)
+          testApp.service.fileStore.getImage(plain.persistedId, AssetImage.Preview(""))
           restored.service.asset.queryAll(new Query()).records.map(_.persistedId) should not contain unfinished.persistedId
           restored.service.asset.getPurgePending().map(_.persistedId) shouldBe List(marked.persistedId)
 
           restoredStores.takeOver(library)
-          soon(allOf(library.persistedId).toSet shouldBe before -- editedImages(1) -- filesOf(marked) ++ editedImages(2))
+          soon(allOf(library.persistedId).toSet shouldBe before -- filesOf(marked))
           filesOf(unfinished) should not be empty
 
           restored.txManager.withTransaction(
@@ -106,7 +98,7 @@ import altitude.core.util.Query
           allOf(library.persistedId).filter(_.contains(plain.persistedId)) shouldBe empty
 
           fileStores.whileOut {
-            intercept[ObjectStoreException](testApp.service.fileStore.openOriginal(edited))
+            intercept[ObjectStoreException](testApp.service.fileStore.openOriginal(plain))
             soon(isUnreachable() shouldBe true)
           }
           soon {
@@ -117,12 +109,6 @@ import altitude.core.util.Query
     }
 
     fileStores.takeOver(library)
-    soon {
-      val rev = testContext.storedAsset(edited.persistedId).map(_.editRev).get
-      allOf(library.persistedId)
-        .filter(name => List("/preview/", "/display/").exists(name.contains) && name.contains("-r"))
-        .toSet shouldBe
-        editedImages(rev)
-    }
+    fileStores.stateOf(library) shouldBe StorageState.Reachable
   }
 }

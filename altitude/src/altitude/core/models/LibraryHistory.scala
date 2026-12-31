@@ -320,6 +320,18 @@ object HistoryChange:
       if from != to
     yield HistoryChange(property, from = changedFirst(from, to), to = changedFirst(to, from))
 
+  def ofEdit(applied: EditRecipe): List[HistoryChange] =
+    def valuesOf(json: ujson.Value): HistoryValues = json match
+      case ujson.Null => HistoryValues()
+      case ujson.Str(text) => HistoryValues.of(text)
+      case value => HistoryValues.of(value.render())
+
+    val before = EditRecipe.Identity.toJson
+    for
+      (control, value) <- applied.toJson.value.toList
+      if control != "cropFitted" && value != before(control)
+    yield HistoryChange(HistoryProperty.EditControl, Some(control), valuesOf(before(control)), valuesOf(value))
+
   private def changedFirst(values: List[String], others: List[String]): HistoryValues =
     val (kept, changed) =
       if values.size > HistoryValues.MAX_VALUES then values.partition(others.toSet) else (Nil, values)

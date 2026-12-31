@@ -25,12 +25,7 @@ final class RenderPool(
     val shutdownTimeout: () => FiniteDuration,
     val restartOnFailure: Boolean)
 
-class RenderQueue(
-    pool: RenderPool,
-    name: String,
-    describe: String => String,
-    work: String => Unit,
-    whenFailed: () => Unit = () => ()):
+class RenderQueue(pool: RenderPool, name: String, describe: String => String, work: String => Unit, whenFailed: () => Unit):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private given system: ActorSystem[?] = pool.system
@@ -53,7 +48,7 @@ class RenderQueue(
     whenFailed = whenFailed
   )
 
-  export queue.{ offer, offerAll }
+  export queue.offerAll
 
   def stop(): Unit =
     queue.stop()

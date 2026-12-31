@@ -543,7 +543,7 @@ object Settings:
       PIPELINE_SHUTDOWN_TIMEOUT,
       Operations,
       "Pipeline shutdown timeout (seconds)",
-      "Time for imports, purges and Edit renders each to finish at shutdown. Allow three times this plus 30 seconds in " +
+      "Time for imports, purges and Previews each to finish at shutdown. Allow three times this plus 30 seconds in " +
         "your container or service manager. Unfinished imports are lost.",
       Integer(1),
       scope = Server

@@ -145,13 +145,6 @@ export function resetSection(recipe, sectionId, upright) {
     return sectionId === "cropRotate" ? refit(reset, upright) : normalize(reset)
 }
 
-export function resetAll(recipe, upright) {
-    return SECTIONS.reduce(
-        (edit, section) => resetSection(edit, section.id, upright),
-        normalize(recipe),
-    )
-}
-
 export function levelStraighten(straighten, dx, dy) {
     if (Math.hypot(dx, dy) < LEVEL_MIN_LENGTH) {
         return null

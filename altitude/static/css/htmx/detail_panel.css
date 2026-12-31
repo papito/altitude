@@ -144,6 +144,40 @@
     color: var(--theme-neutral-3);
 }
 
+.detail-panel .versions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    row-gap: var(--space-5);
+}
+
+.detail-panel .versions li {
+    display: grid;
+    grid-template-columns: 4rem minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: var(--space-5);
+}
+
+.detail-panel .versions img {
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    object-fit: contain;
+    border-radius: var(--radius);
+    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+}
+
+.detail-panel .versions .name {
+    font-size: var(--font-size-base);
+}
+
+.detail-panel .versions p {
+    grid-column: 2 / -1;
+    margin: var(--space-3) 0 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
 .detail-panel .search-panel {
     width: auto;
     padding: 0;

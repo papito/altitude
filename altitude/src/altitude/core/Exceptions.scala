@@ -6,7 +6,6 @@ import scala.collection.mutable
 import scala.util.control.ControlThrowable
 
 import altitude.core.models.Asset
-import altitude.core.models.EditState
 import altitude.core.models.Feature
 import altitude.core.util.Util
 
@@ -159,6 +158,3 @@ case object MigrationStopped extends ControlThrowable("The server's stop ended t
 case class LibraryBusyException(msg: String) extends Exception(msg)
 
 case class QueueRefusedException(msg: String) extends Exception(msg)
-
-case class EditConflictException(state: EditState)
-  extends Exception(s"The Edit's edit version is ${state.editVersion}, not the one the save was built on")

@@ -69,7 +69,6 @@ case class Asset(
     isFaceScanned: Option[Boolean] = None,
     sequenceId: Option[String] = None,
     stackPrimaryId: Option[String] = None,
-    editRev: Int = 0,
     version: Int = 1,
     fileKey: String = "",
     storedBytes: Long = 0,

@@ -52,11 +52,7 @@ import altitude.core.util.SearchQuery
 import altitude.core.util.SortKey
 
 /** The Library history: which changes write an entry, and what it says */
-@DoNotDiscover class LibraryHistoryTests(override val testApp: Altitude)
-  extends Stacks
-  with CustomFields
-  with WholeSearches
-  with EditedAssets {
+@DoNotDiscover class LibraryHistoryTests(override val testApp: Altitude) extends Stacks with CustomFields with WholeSearches {
 
   private def history = testApp.service.libraryHistory
   private def library = testApp.service.library
@@ -432,10 +428,6 @@ import altitude.core.util.SortKey
     }
     val calmAndWild = countedIn(Some("Calm") -> 1, Some("Wild") -> 1)
 
-    def control(name: String, from: Option[String], to: Option[String]): HistoryChange =
-      HistoryChange(HistoryProperty.EditControl, Some(name), HistoryValues.of(from.toSeq*), HistoryValues.of(to.toSeq*))
-    val cropped = brighter.copy(crop = Some(EditCrop(0.25, 0, 0.5, 1)), cropFitted = false, contrast = 20)
-
     List(
       Recorded(
         HistoryAction.FieldValueSet,
@@ -487,34 +479,6 @@ import altitude.core.util.SortKey
             List(valued.mood),
             Some(Seq(valued.asset)),
             List(edited(valued.mood, calmAndWild, countedIn(None -> 1))))
-        }
-      ),
-      Recorded(
-        HistoryAction.EditSaved,
-        "over another, with a crop",
-        () => {
-          val photo = testContext.persistAsset()
-          edit(photo, brighter)
-          Act(
-            () => edit(photo, cropped, base = 1),
-            assets = Some(Seq(photo)),
-            changes = List(
-              control("crop", None, Some("""{"x":0.25,"y":0,"w":0.5,"h":1}""")),
-              control("contrast", Some("0"), Some("20"))
-            )
-          )
-        }
-      ),
-      Recorded(
-        HistoryAction.EditReverted,
-        "to the original",
-        () => {
-          val photo = testContext.persistAsset()
-          edit(photo, brighter)
-          Act(
-            () => edit(photo, EditRecipe.Identity, base = 1),
-            assets = Some(Seq(photo)),
-            changes = List(control("exposure", Some("0.4"), Some("0"))))
         }
       ),
       Recorded(
@@ -602,7 +566,28 @@ import altitude.core.util.SortKey
       val seen: SeenVersion = SeenVersion.of(latest)
     }
 
+    def used(control: String, from: Option[String], to: String): HistoryChange =
+      HistoryChange(HistoryProperty.EditControl, Some(control), HistoryValues.of(from.toSeq*), HistoryValues.of(to))
+    val cropped =
+      EditRecipe.Identity.copy(exposure = 0.4, rotate = 90, crop = Some(EditCrop(0.25, 0, 0.5, 1)), cropFitted = false)
+
     List(
+      Recorded(
+        HistoryAction.EditSaved,
+        "as a version, with the controls used",
+        () => {
+          val photo = new Versioned
+          Act(
+            () => testContext.addEdit(photo.latest, cropped),
+            assets = Some(Seq(photo.latest)),
+            changes = List(
+              used("rotate", Some("0"), "90"),
+              used("crop", None, """{"x":0.25,"y":0,"w":0.5,"h":1}"""),
+              used("exposure", Some("0"), "0.4")),
+            numbers = ofVersion(3)
+          )
+        }
+      ),
       Recorded(
         HistoryAction.VersionUploaded,
         "with a comment",
@@ -1536,11 +1521,13 @@ import altitude.core.util.SortKey
      * the three ways, with the files that it did not import counted by outcome; a scan's names no person, but the folder.
      *
      * Two actions are in tests of their own: the removal of a Face's match, as the name of the new Person is known only after it,
-     * and the takeover of a Library's files, which needs an Object store.
+     * and the takeover of a Library's files, which needs an Object store. The revert of an Edit is only in entries from before
+     * schema version 8.
      */
     val actions =
       ofAssets ++ ofDetails ++ ofVersions ++ ofAlbumsAndLocations ++ ofFolders ++ ofPeople ++ ofSetup ++ ofImports ++ ofUndos
-    HistoryAction.values.toSet -- actions.map(_.action) shouldBe Set(HistoryAction.FaceMatchRemoved, HistoryAction.FilesTakenOver)
+    HistoryAction.values.toSet -- actions.map(_.action) shouldBe
+      Set(HistoryAction.FaceMatchRemoved, HistoryAction.FilesTakenOver, HistoryAction.EditReverted)
 
     for (Recorded(action, how, act) <- actions)
       withClue(s"$action, $how: ") {
@@ -1729,9 +1716,7 @@ import altitude.core.util.SortKey
     insertDuplicateOf(trashed)
     val stack = List.fill(2)(testContext.insertAssetIn(inbox))
     stacked(stack*)
-    val List(edited, unedited) = List.fill(2)(testContext.persistAsset()): @unchecked
-    edit(edited, brighter)
-    val commented = testContext.addVersion(unedited, generateRandomImagBytesBgr(), Some("Brighter"))
+    val commented = testContext.addVersion(testContext.persistAsset(), generateRandomImagBytesBgr(), Some("Brighter"))
     val List(anna, ben, hidden, discarded, merged) =
       List("Anna", "Ben", "Hidden", "Discarded", "Merged").map(name => addPerson(Some(name))): @unchecked
     val cover = face(anna, asset)
@@ -1771,9 +1756,9 @@ import altitude.core.util.SortKey
       ("set of a value", () => values.addToOne(asset.persistedId, client, "acme")),
       ("removal of a value", () => values.removeFromOne(asset.persistedId, client, "Berg")),
       ("clear of a field", () => values.clearOne(stack.head.persistedId, client)),
-      ("save of the same Edit", () => edit(edited, brighter, base = 1)),
-      ("save of a setting of the Crop tool", () => edit(edited, brighter.copy(keepInside = false), base = 1)),
-      ("revert of an asset without an Edit", () => edit(unedited, EditRecipe.Identity)),
+      (
+        "Edit of a setting of the Crop tool alone",
+        () => testContext.addEdit(commented, EditRecipe.Identity.copy(keepInside = false))),
       (
         "comment of a version as it is",
         () => versions.setComment(commented.persistedId, SeenVersion.of(commented), Some("Brighter"))),

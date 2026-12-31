@@ -4,15 +4,18 @@ ALTER TABLE asset
   ADD COLUMN stored_bytes BIGINT,
   ADD COLUMN needs_cleanup BOOLEAN NOT NULL DEFAULT FALSE;
 UPDATE asset
-   SET stored_bytes = size_bytes, file_key = CASE WHEN external_folder_id IS NULL THEN '' ELSE LEFT(checksum, 16) END;
+   SET stored_bytes = size_bytes, file_key = CASE WHEN external_folder_id IS NULL THEN '' ELSE LEFT(checksum, 16) END,
+       needs_cleanup = id IN (SELECT asset_id FROM asset_edit);
 ALTER TABLE asset ALTER COLUMN stored_bytes SET NOT NULL;
+DROP TABLE asset_edit;
 
 CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup;
 
 DROP TRIGGER asset_updated_at ON asset;
 CREATE TRIGGER asset_updated_at BEFORE UPDATE OF
-  filename, folder_id, is_triaged, is_recycled, edit_rev, version, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, version, is_pipeline_processed
   ON asset FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+ALTER TABLE asset DROP COLUMN edit_rev;
 
 CREATE TABLE asset_version (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,

@@ -8,7 +8,8 @@
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts
 @import altitude.core.models.Stack
-@(asset: Asset, edit: Option[String], editable: Boolean, editRefusal: Option[String], isOriginalUnavailable: Boolean, stack: Option[Stack])
+@import altitude.core.routes.decorators.mayChangeVersions
+@(asset: Asset, latestVersion: Option[String], editable: Boolean, editRefusal: Option[String], isOriginalUnavailable: Boolean, stack: Option[Stack])
 
 @dockOption(side: String, label: String) = {
 <button type="button" data-app-detail-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
@@ -38,7 +39,7 @@
      data-app-image-detail-height="@{ asset.height }"
      data-app-image-detail-media-type="@{ asset.assetType.mediaType }"
      data-app-image-detail-asset-id="@{ asset.persistedId }"
-     @for(json <- edit) {data-app-image-detail-edit="@json"}
+     @for(json <- latestVersion) {data-app-image-detail-latest-version="@json"}
      data-app-image-detail-editable="@editable"
      @for(why <- editRefusal) {data-app-image-detail-edit-refusal="@why"}
      data-app-image-detail-file-key="@{asset.fileKey}"
@@ -49,7 +50,7 @@
      data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
      data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}"
      data-detail-dock-side="right">
-    @if(RequestContext.holds(Permission.EditImages)) {
+    @if(mayChangeVersions) {
     @includes.html.edit_panel()
     <div id="editPanelDivider" class="divider vertical" role="separator" aria-controls="editPanel" aria-label="Edit panel size" tabindex="0"></div>
     }
@@ -57,7 +58,7 @@
         <div id="imageDetailStage">
             <img src="" alt="@{ asset.fileName }" hidden>
             <canvas id="editCanvas" role="img" aria-label="@{ asset.fileName }" hidden></canvas>
-            @if(RequestContext.holds(Permission.EditImages)) {
+            @if(mayChangeVersions) {
             <canvas id="editClipping" aria-hidden="true" hidden></canvas>
             }
             @* media-chrome binds these keys by default, and Asset detail has uses of its own for them *@
@@ -75,11 +76,11 @@
             </media-controller>
             <div id="faceHighlights"></div>
             <p id="originalUnavailable" class="notice warning" role="status" hidden>Original unavailable. Showing the Library’s copy, which may be smaller.</p>
-            @if(RequestContext.holds(Permission.EditImages)) {
+            @if(mayChangeVersions) {
             @includes.html.edit_stage_tools()
             }
         </div>
-        @if(RequestContext.holds(Permission.EditImages)) {
+        @if(mayChangeVersions) {
         @includes.html.edit_bar()
         }
     </div>
@@ -97,13 +98,21 @@
         </header>
         <div id="detailPanelContent"></div>
     </aside>
-    @if(RequestContext.holds(Permission.EditImages, Permission.EditMetadata)) {
+    @if(mayChangeVersions || RequestContext.holds(Permission.EditMetadata)) {
     @choiceDialog("detailLeaveDialog", "Unsaved changes", "detailLeaveMessage") {
     <p id="detailLeaveMessage" data-app-detail-leave-message></p>
     } {
     <button type="button" class="action-button" data-app-dialog-choice="stay">Keep editing</button>
     <button type="button" class="action-button error" data-app-dialog-choice="discard">Discard</button>
     <button type="button" class="action-button primary" data-app-dialog-choice="save" autofocus>Save</button>
+    }
+    }
+    @if(mayChangeVersions) {
+    @choiceDialog("deleteVersionDialog", "Delete version", "deleteVersionMessage") {
+    <p id="deleteVersionMessage" data-app-delete-version-message></p>
+    } {
+    <button type="button" class="action-button" data-app-dialog-choice="stay">Cancel</button>
+    <button type="button" class="action-button error" data-app-dialog-choice="delete">Delete</button>
     }
     }
     @if(RequestContext.holds(Permission.Organize, Permission.CurateOwn, Permission.CurateAll)) {

@@ -7,7 +7,8 @@ const SHOWN = [
     "canRedo",
     "canSplit",
     "canCancel",
-    "canReset",
+    "canSave",
+    "saving",
     "heldCount",
     "cropGuide",
     "cropSize",
@@ -34,6 +35,9 @@ export function editBar() {
         },
 
         heldText() {
+            if (this.saving) {
+                return "Saving…"
+            }
             if (!this.heldCount) {
                 return "No edits pending"
             }
@@ -58,10 +62,6 @@ export function editBar() {
 
         cancel() {
             panel?.cancel()
-        },
-
-        resetAll() {
-            panel?.change("resetAll")
         },
 
         done() {

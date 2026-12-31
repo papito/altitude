@@ -326,8 +326,8 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             }
 
             if (isContentDue) {
-                showContent(hostEl, response.data)
                 isContentDue = false
+                showContent(hostEl, response.data)
             } else {
                 showLines(response.data)
             }
@@ -605,7 +605,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     }
 
     function drawHighlights() {
-        if (!shownSize || !highlightsShown) {
+        if (!shownSize || !highlightsShown || isContentDue) {
             highlights.clear()
             return
         }

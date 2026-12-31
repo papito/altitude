@@ -292,7 +292,6 @@ CREATE TABLE asset (
   perceptual_hash BIGINT,
   sequence_id CHAR(36),
   stack_primary_id CHAR(36),
-  edit_rev INTEGER NOT NULL DEFAULT 0,
   version INTEGER NOT NULL DEFAULT 1,
   file_key VARCHAR(16) NOT NULL DEFAULT '',
   stored_bytes BIGINT NOT NULL,
@@ -325,7 +324,7 @@ CREATE TABLE asset (
 );
 
 CREATE TRIGGER asset_updated_at AFTER UPDATE OF
-  filename, folder_id, is_triaged, is_recycled, edit_rev, version, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, version, is_pipeline_processed
 ON asset BEGIN
   UPDATE asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;
@@ -391,30 +390,6 @@ END;
 
 CREATE INDEX asset_version_01 ON asset_version (repository_id, checksum);
 CREATE INDEX asset_version_02 ON asset_version (created_by_account_id) WHERE created_by_account_id IS NOT NULL;
-
-CREATE TABLE asset_edit (
-  repository_id CHAR(36) NOT NULL,
-  asset_id CHAR(36) NOT NULL PRIMARY KEY,
-  recipe TEXT NOT NULL,
-  edit_version INTEGER NOT NULL,
-  rendered_version INTEGER,
-  last_rev INTEGER NOT NULL DEFAULT 0,
-  is_edited BOOLEAN NOT NULL,
-  width INTEGER NOT NULL,
-  height INTEGER NOT NULL,
-  updated_by_account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
-  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
-  updated_at DATETIME DEFAULT NULL,
-  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
-  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
-);
-
-CREATE TRIGGER asset_edit_updated_at AFTER UPDATE ON asset_edit BEGIN
-  UPDATE asset_edit SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
-END;
-
-CREATE INDEX asset_edit_01 ON asset_edit (repository_id) WHERE rendered_version IS NOT edit_version;
-CREATE INDEX asset_edit_02 ON asset_edit (updated_by_account_id) WHERE updated_by_account_id IS NOT NULL;
 
 CREATE TABLE person_label (
   id INTEGER PRIMARY KEY AUTOINCREMENT

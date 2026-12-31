@@ -29,7 +29,6 @@ import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.CountedAssets
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
@@ -113,8 +112,8 @@ import altitude.core.util.Util
      * can be looked up by its ID. A folder of its name can be added.
      *
      * Each of its assets is a Recoverable asset, removed when the External folder was, with its file's place as the External
-     * folder remembers it; that memory is unchanged. The asset keeps a record of its album and Location, its Faces, its Edit and
-     * the files of the store, and the covers of the people on it have moved off it.
+     * folder remembers it; that memory is unchanged. The asset keeps a record of its album and Location, its Faces and the files
+     * of the store, and the covers of the people on it have moved off it.
      *
      * Once it is purged now and the purge is done, no row of it is left. The Person stays with one Face. Its Imports stay in the
      * history under its name, with the path they went to. Every file and directory is as it was.
@@ -858,13 +857,7 @@ import altitude.core.util.Util
       val portrait = assetAt(archive, "People/woman-on-grass.jpg")
       people.getAllAssetFaces(portrait.persistedId) should have size 1
 
-      after("worked on", scans = 1)(()) {
-        workOn(portrait)
-        eventually {
-          val state = testApp.service.assetEdit.status(portrait.persistedId)
-          state.renderedVersion shouldBe Some(state.editVersion)
-        }
-      }
+      after("worked on", scans = 1)(())(workOn(portrait))
       after("rewritten") {
         image(dir, "2.png", size = 70)
         val tagged = dir.resolve("3.png")

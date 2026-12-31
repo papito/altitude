@@ -64,7 +64,6 @@ class ExternalScan(
           watchers.follow(run)
           for
             files <- moves.follow(run)
-            _ <- Future(run.scan.asOwner(app.service.editRender.enqueueWaiting(id)))
             result <- run.scan.offerAll(files)(take(run, _))(refused = importFileId => inFlight.remove(importFileId): Unit)
             _ = returns.tell(run)
             rewritten <- Future(run.scan.asOwner(removals.conclude(run)))

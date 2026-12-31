@@ -16,8 +16,7 @@ folders share: **Shared by every scanned directory** (`docs/watch-folders.md`).
   source files on the word of this memory (**Deletion**, `docs/watch-folders.md`).
 - **Put a new reason to hold files into `Losses.reasonsToAsk`**, with a `HoldReason`. A rule elsewhere makes the dialog
   say that nothing holds, and an Admin removes on that.
-- **Read an original through `AssetService.openOriginal` or `readOriginal`**, never by a path, and ask `isOfItsOriginal`
-  before you store what was made of it.
+- **Read an original through `AssetService.openOriginal` or `readOriginal`**, never by a path.
 - **Ask `requireManaged` of each folder that a new write names, `requireDestination` of one that takes assets or
   files.** Leave External folders out of a new list of destinations.
 - **After reading files, ask again before you write**, under the tree's turn or the row lock (`requireOpenFor`,
@@ -56,8 +55,6 @@ cannot hold thousands of IDs.
 - `ORIGINAL_UNAVAILABLE` is no fault of the asset, as the drive may come back: have the work wait. A stored original's
   `StorageException` is neither missing nor undecodable: catch it apart and record nothing about the asset.
 - `isOriginalUnavailable` asks the disk. For a page of assets use `ExternalFolderService.unreadable`.
-- An Export leaves the Edit off a rewritten, not yet refreshed file, as it was made on the old content. A raw asset
-  keeps it, as that needs only the Camera picture.
 
 ## Scans
 
@@ -76,9 +73,8 @@ cannot hold thousands of IDs.
 
 ## A file that was rewritten
 
-- A refresh keeps all that the Library itself holds, a shifted Date Taken included. The Edit keeps its recipe and is
-  rendered again. Faces stay, with people and corrections, only for a still image with the same picture; otherwise, and
-  for every Video, they are detected anew.
+- A refresh keeps all that the Library itself holds, a shifted Date Taken included. Faces stay, with people and
+  corrections, only for a still image with the same picture; otherwise, and for every Video, they are detected anew.
 - The same picture, as after new tags, is refreshed unasked. Another picture may mean another volume at the path, and a
   refresh loses the old content that tells the right file, so it waits while anything is held or in doubt.
 - Read a file that may be a moved original at once, without its rest: a later rewrite would hide the move.

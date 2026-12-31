@@ -410,7 +410,6 @@ class ObjectStoreService(
         false
       catch
         case failure: ObjectStoreException if failure.reason == Reason.OtherServer =>
-          app.service.assetEdit.renderAllAgain(libraryId)
           mark(markerOf(libraryId), libraryId)
           true
     }

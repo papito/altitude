@@ -28,8 +28,7 @@ class ExportNames(contents: Seq[ExportedAsset], layout: ExportLayout):
       }
       directories.updated(Nil, top.directory(ROOT))
 
-  def pathOf(asset: ExportedAsset, newExtension: Option[String] = None): String =
-    directoryOf(asset.folderPath).file(asset.fileName, newExtension)
+  def pathOf(asset: ExportedAsset): String = directoryOf(asset.folderPath).file(asset.fileName)
 
 object ExportNames:
   val NOT_EXPORTED = "NOT EXPORTED.txt"
@@ -42,21 +41,26 @@ object ExportNames:
   def archiveName(name: String, date: Option[LocalDate], extension: String): String =
     safe(s"${(name +: date.toList).mkString(" ")}.$extension")
 
-  private def safe(name: String): String =
+  def ofVersion(fileName: String, version: Int): String =
+    val (base, extension) = split(fileName)
+    s"$base-v$version$extension"
+
+  def safe(name: String): String =
     val allowed = name.replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}\\x{80}-\\x{9f}]", "_").replaceFirst(DEVICE, "_")
     if allowed.isEmpty then "_" else allowed.replaceFirst("[. ]\\z", "_")
+
+  private def split(fileName: String): (String, String) = fileName.lastIndexOf('.') match
+    case dot if dot > 0 => fileName.splitAt(dot)
+    case _ => (fileName, "")
 
   private class Directory(prefix: String):
     private val lastNumbers = mutable.Map.empty[String, Int]
 
     def directory(name: String): Directory = Directory(take(safe(name), "") + RelPath.SEPARATOR)
 
-    def file(name: String, newExtension: Option[String] = None): String =
-      val safeName = safe(name)
-      val (base, extension) = safeName.lastIndexOf('.') match
-        case dot if dot > 0 => safeName.splitAt(dot)
-        case _ => (safeName, "")
-      take(base, newExtension.fold(extension)("." + _))
+    def file(name: String): String =
+      val (base, extension) = split(safe(name))
+      take(base, extension)
 
     private def take(base: String, extension: String): String =
       val key = NameKey.of(base + extension)

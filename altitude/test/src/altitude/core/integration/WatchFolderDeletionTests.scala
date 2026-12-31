@@ -1278,9 +1278,9 @@ import altitude.core.util.Sha256
      *
      * A Watch folder that deletes imported files, on a directory of copies that stands for a mount of a bucket, as the server
      * sees nothing in common there. It has an original of the Library, and of a Library that this server does not know an
-     * original, a Preview, an edited image and a Face image. It also has two files of a person's own: one named by an ID in a
-     * directory of another name, and one in a directory named by its first two letters, which begin no ID. A second Watch folder
-     * is on one of the directories that a store keeps its originals in.
+     * original, a Preview, the Preview of a later version and a Face image. It also has two files of a person's own: one named by
+     * an ID in a directory of another name, and one in a directory named by its first two letters, which begin no ID. A second
+     * Watch folder is on one of the directories that a store keeps its originals in.
      *
      * Assertions:
      *
@@ -1300,7 +1300,7 @@ import altitude.core.util.Sha256
     val foreign = List(
       (Const.DataStore.FILES, ".png", 44),
       (Const.DataStore.PREVIEW, ".webp", 48),
-      (Const.DataStore.DISPLAY, "-r2.webp", 52),
+      (Const.DataStore.PREVIEW, "-c0123456789abcdef.webp", 52),
       (Const.DataStore.FACES, "-display.png", 56)
     ).map { case (kind, suffix, size) => storedIn(foreignLibrary.resolve(kind), suffix, size) }
     val inPart = storedIn(directory("files"), suffix = ".png", size = 60)

@@ -170,18 +170,16 @@ An op that writes nothing has no Permission and no `onMatching` twin. Each of it
 ### An export only reads
 
 `ExportService.contents` (picked assets) and `contentsMatching` (a search) read in one read-only transaction that takes
-no turn. No transaction is open while a file is rendered or sent.
+no turn. No transaction is open while a file is sent.
 
 - **The dialog, the check before the download and the download each read the contents anew**, from the same `scope`.
 - **What cannot be exported ends nothing.** The dialog counts the originals that the last scan could not read, but the
-  download tries every one. An archive's `NOT EXPORTED.txt` names those left out, cut short or exported without their
-  Edit (`ExportStreaming`).
+  download tries every one. An archive's `NOT EXPORTED.txt` names those left out or cut short (`ExportStreaming`).
 - **An outage of the Library's Object store does end it** (**Object stores**, `docs/runtime.md`): the dialog, the check
   and each download are a 503. Cut off an archive under way, never finish it: it would list every remaining file as lost.
 - **A folder's Export is a search** of that folder and every one below it, in the page's view. `fromFolder` changes only
   the archive's name and the dialog's choices.
-- Rendering an Edit: **An export's render** (`docs/image-edits.md`). External assets: **The original of an asset**
-  (`docs/external-folders.md`).
+- External assets: **The original of an asset** (`docs/external-folders.md`).
 
 ### A purge is held to its count
 

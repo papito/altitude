@@ -24,14 +24,6 @@ let shownTab = SECTIONS[0].id
 const CURVE_HIT_RADIUS = 12
 const CURVE_POINT_RADIUS = 4.5
 
-const STATUS_TEXT = {
-    idle: "",
-    saving: "Saving…",
-    saved: "Saved · the original is untouched",
-    failed: "Could not save",
-    conflict: "Another save came first. Showing the latest Edit.",
-}
-
 const RANGE_KEYS = [
     "ArrowLeft",
     "ArrowRight",
@@ -62,6 +54,8 @@ export function editPanel() {
         refusal: "",
         recipe: defaults(),
         status: "idle",
+        version: null,
+        saving: false,
         heldCount: 0,
         tool: null,
         clippingBlink: false,
@@ -110,6 +104,8 @@ export function editPanel() {
                 "ready",
                 "refusal",
                 "status",
+                "version",
+                "saving",
                 "heldCount",
                 "tool",
                 "clippingBlink",
@@ -117,6 +113,10 @@ export function editPanel() {
                 if (this[key] !== snapshot[key]) {
                     this[key] = snapshot[key]
                 }
+            }
+            if (snapshot.saving) {
+                slideDrag = null
+                curveDrag = null
             }
             // An equal but new object would make Alpine rewrite the number
             // field being typed in
@@ -206,6 +206,7 @@ export function editPanel() {
 
         slide(key, event) {
             if (!panel?.recipe()) {
+                event.target.value = this.sliderValue(key)
                 return
             }
             if (slideDrag?.key !== key) {
@@ -275,7 +276,16 @@ export function editPanel() {
         },
 
         statusText() {
-            return this.heldCount ? "" : (STATUS_TEXT[this.status] ?? "")
+            if (this.heldCount) {
+                return ""
+            }
+            return (
+                {
+                    saved: `Saved as version ${this.version}`,
+                    conflict:
+                        "The photo was changed elsewhere. Showing its latest version.",
+                }[this.status] ?? ""
+            )
         },
 
         toggleClippingBlink() {

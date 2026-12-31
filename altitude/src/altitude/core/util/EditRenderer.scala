@@ -189,85 +189,23 @@ object EditRenderer:
     (hash(x0, y0) * (1 - fx) + hash(x0 + 1, y0) * fx) * (1 - fy) +
       (hash(x0, y0 + 1) * (1 - fx) + hash(x0 + 1, y0 + 1) * fx) * fy - 0.5
 
-  def outputSize(editedWidth: Int, editedHeight: Int, longEdge: Option[Int]): (Int, Int) =
-    val long = Math.max(editedWidth, editedHeight)
-    longEdge.filter(_ < long).fold((editedWidth, editedHeight)) {
-      edge =>
-        val short = Math.max(1, Math.round(Math.min(editedWidth, editedHeight).toDouble * edge / long).toInt)
-        if editedWidth >= editedHeight then (edge, short) else (short, edge)
-    }
-
-  final private class Owned(val mat: Mat, ours: Boolean):
-    def release(): Unit = if ours then mat.release()
-
-    def map(next: Mat => Mat): Owned =
-      val result =
-        try next(mat)
-        catch
-          case NonFatal(e) =>
-            release()
-            throw e
-      if result eq mat then this
-      else
-        release()
-        Owned(result, ours = true)
-
-  def render(original: Array[Byte], recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    val orientation = orientationOf(original)
-    val jpegUpright = ImageUtil.jpegSize(original).map(uprightSizeOf(_, orientation))
-    val reduction = jpegUpright.fold(1)(upright => reductionFor(frameScale(upright, recipe, longEdge)))
-    val stored = if reduction > 1 then ImageUtil.decodeReduced(original, reduction) else ImageUtil.decodeUnchanged(original)
-    val upright = jpegUpright.getOrElse(uprightSizeOf((stored.width, stored.height), orientation))
-    rendered(Owned(stored, ours = true), orientation, upright, recipe, longEdge)
-
-  def render(upright: Mat, recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    rendered(Owned(upright, ours = false), 1, (upright.width, upright.height), recipe, longEdge)
-
-  private def orientationOf(data: Array[Byte]): Int =
-    try ImageUtil.exifOrientation(data)
-    catch case _: ImageProcessingException | _: IOException => 1
-
-  private def uprightSizeOf(size: (Int, Int), orientation: Int): (Int, Int) =
-    if orientation >= 5 && orientation <= 8 then size.swap else size
-
-  private def frameScale(upright: (Int, Int), recipe: EditRecipe, longEdge: Option[Int]): Double =
-    val (editedWidth, editedHeight) = recipe.editedSize(upright._1, upright._2)
-    val (width, height) = outputSize(editedWidth, editedHeight, longEdge)
-    val (frameWidth, frameHeight) = frameSize(upright._1, upright._2, recipe)
-    val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
-    Math.min(width / (crop.w * frameWidth), height / (crop.h * frameHeight))
-
-  private def reductionFor(scale: Double): Int = List(8, 4, 2).find(k => scale * k <= 1).getOrElse(1)
-
-  private def rendered(stored: Owned, orientation: Int, upright: (Int, Int), recipe: EditRecipe, longEdge: Option[Int]): Mat =
-    val refusal =
-      if !Set(CvType.CV_8U, CvType.CV_16U).contains(stored.mat.depth()) then
-        Some(s"An image of depth ${stored.mat.depth()} cannot be edited")
-      else if !Set(1, 3, 4).contains(stored.mat.channels()) then
-        Some(s"An image of ${stored.mat.channels()} channels cannot be edited")
-      else None
-    refusal.foreach {
-      why =>
-        stored.release()
-        throw ImageException(why)
-    }
-
-    val (editedWidth, editedHeight) = recipe.editedSize(upright._1, upright._2)
-    val (width, height) = outputSize(editedWidth, editedHeight, longEdge)
-    val frame = stored.map(turned(_, frameOrientation(orientation, recipe)))
-    val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
-    val shrink = Math.min(width / (crop.w * frame.mat.width), height / (crop.h * frame.mat.height))
-    val source = frame.map(shrunk(_, shrink))
-    val (frameWidth, frameHeight) = frameSize(upright._1, upright._2, recipe)
-
-    val maxValue = if source.mat.depth() == CvType.CV_16U then 65535.0 else 255.0
+  def render(original: Array[Byte], recipe: EditRecipe): Mat =
+    val orientation = frameOrientation(orientationOf(original), recipe)
+    val frame = turned(ImageUtil.decodeUnchanged(original), orientation)
+    val (frameWidth, frameHeight) = (frame.width, frame.height)
+    val (uprightWidth, uprightHeight) = frameSize(frameWidth, frameHeight, recipe)
+    val (width, height) = recipe.editedSize(uprightWidth, uprightHeight)
     val colors =
-      try warped(source.mat, frameWidth, frameHeight, recipe, width, height)
-      finally source.release()
+      try
+        requireEditable(frame)
+        warped(frame, recipe, width, height)
+      finally frame.release()
+    val maxValue = if colors.depth() == CvType.CV_16U then 65535.0 else 255.0
     val image =
       try floatBgra(colors, 1 / maxValue)
       finally colors.release()
     try
+      val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
       val warp = Warp(frameWidth, frameHeight, recipe)
       val (scaleX, scaleY) = (width / (crop.w * frameWidth), height / (crop.h * frameHeight))
       def covered(i: Int, j: Int): Boolean =
@@ -276,6 +214,16 @@ object EditRenderer:
       try finished(image, luminance, recipe)
       finally luminance.release()
     finally image.release()
+
+  private def orientationOf(data: Array[Byte]): Int =
+    try ImageUtil.exifOrientation(data)
+    catch case _: ImageProcessingException | _: IOException => 1
+
+  private def requireEditable(image: Mat): Unit =
+    if !Set(CvType.CV_8U, CvType.CV_16U).contains(image.depth()) then
+      throw ImageException(s"An image of depth ${image.depth()} cannot be edited")
+    if !Set(1, 3, 4).contains(image.channels()) then
+      throw ImageException(s"An image of ${image.channels()} channels cannot be edited")
 
   private def frameOrientation(orientation: Int, recipe: EditRecipe): Int =
     val probe = new Mat(2, 3, CvType.CV_8UC1)
@@ -306,24 +254,11 @@ object EditRenderer:
       }.get
     finally List(probe, upright, frame).foreach(_.release())
 
-  private def turned(image: Mat, code: Int): Mat = if code == 1 then image else ImageUtil.orient(image, code)
-
-  private def shrunk(image: Mat, scale: Double): Mat =
-    // `warpAffine` samples bilinearly, which skips source pixels when it shrinks an image to less than half.
-    if scale >= 0.5 then image
+  private def turned(image: Mat, code: Int): Mat =
+    if code == 1 then image
     else
-      val factor = 2 * scale
-      val result = new Mat()
-      filled(result) {
-        val size = new Size(
-          Math.max(1, Math.round(image.width * factor)).toDouble,
-          Math.max(1, Math.round(image.height * factor)).toDouble)
-        // OpenCV rounds the averages of an 8-bit image to 8 bits, losing their fractions.
-        if image.depth() == CvType.CV_8U then
-          image.convertTo(result, CvType.CV_16U, 257)
-          Imgproc.resize(result, result, size, 0, 0, Imgproc.INTER_AREA)
-        else Imgproc.resize(image, result, size, 0, 0, Imgproc.INTER_AREA)
-      }
+      try ImageUtil.orient(image, code)
+      finally image.release()
 
   private def floatBgra(image: Mat, scale: Double): Mat =
     val bgra = new Mat()
@@ -352,7 +287,8 @@ object EditRenderer:
   private def translation(x: Double, y: Double): Matrix = Array(1, 0, x, 0, 1, y, 0, 0, 1)
   private def scaling(x: Double, y: Double): Matrix = Array(x, 0, 0, 0, y, 0, 0, 0, 1)
 
-  private def warped(source: Mat, frameWidth: Double, frameHeight: Double, recipe: EditRecipe, width: Int, height: Int): Mat =
+  private def warped(frame: Mat, recipe: EditRecipe, width: Int, height: Int): Mat =
+    val (frameWidth, frameHeight) = (frame.width.toDouble, frame.height.toDouble)
     val crop = recipe.crop.getOrElse(EditCrop(0, 0, 1, 1))
     val (scaleX, scaleY) = (width / (crop.w * frameWidth), height / (crop.h * frameHeight))
     val theta = Math.toRadians(recipe.straighten)
@@ -365,7 +301,6 @@ object EditRenderer:
       translation(frameWidth / 2, frameHeight / 2),
       Array(cos, -sin, 0, sin, cos, 0, 0, 0, 1),
       translation(-frameWidth / 2, -frameHeight / 2),
-      scaling(frameWidth / source.width, frameHeight / source.height),
       translation(0.5, 0.5)
     ).reduce(times)
 
@@ -374,7 +309,7 @@ object EditRenderer:
       val matrix = new Mat(2, 3, CvType.CV_64F)
       try
         matrix.put(0, 0, transform.take(6)*)
-        Imgproc.warpAffine(source, output, matrix, new Size(width, height), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
+        Imgproc.warpAffine(frame, output, matrix, new Size(width, height), Imgproc.INTER_LINEAR, Core.BORDER_REPLICATE)
       finally matrix.release()
     }
 

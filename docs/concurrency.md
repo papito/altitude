@@ -19,9 +19,9 @@ has one writer, so the lock helpers do nothing there.
 1. Turns (`advisoryLock`): `lockPaths`, `lockSequences`, `lockTree`, then names.
 2. Accounts, then their sessions. An account write takes the active Admins, then its target. A transaction that locks
    other rows and stores a reference to an account share-locks that account before its first write.
-3. Assets, in one pass, a primary with those it hides. An asset's Edit and its versions come anywhere after it: lock the
-   asset before you write either. The delete of an account empties a column of the versions that it made, so it locks their
-   assets with those it owned (`lockOfAccount`).
+3. Assets, in one pass, a primary with those it hides. An asset's versions come anywhere after it: lock the asset before
+   you write one. The delete of an account empties a column of the versions that it made, so it locks their assets with
+   those it owned (`lockOfAccount`).
 4. Stat rows, by dimension name.
 5. People, then their Faces, then `person_distinct` by `person_id` and `other_person_id`.
 6. Albums, then Locations, share-locked or locked for a delete. Then memberships, by album, then

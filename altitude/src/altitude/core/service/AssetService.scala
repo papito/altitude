@@ -1,6 +1,5 @@
 package altitude.core.service
 
-import com.drew.imaging.ImageProcessingException
 import com.drew.imaging.webp.WebpMetadataReader
 import com.drew.metadata.webp.WebpDirectory
 import java.io.ByteArrayInputStream
@@ -34,7 +33,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetVersion
 import altitude.core.models.AssetWithData
-import altitude.core.models.CurrentImages
 import altitude.core.models.DetailPanelData
 import altitude.core.models.DetectedFaces
 import altitude.core.models.Feature
@@ -283,20 +281,6 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       app.service.fileStore.addImage(asset.persistedId, AssetImage.Preview(asset.fileKey), previewData)
     else logger.trace(s"No preview for asset [${asset.persistedId}] of media type [${asset.assetType.mediaType}]")
 
-  def uprightSize(asset: Asset): (Int, Int) = readShown(asset)(uprightSize(asset, _))
-
-  def uprightSize(dataAsset: AssetWithData): (Int, Int) =
-    uprightSize(dataAsset.asset, ByteArrayInputStream(dataAsset.bytes))
-
-  private def uprightSize(asset: Asset, original: InputStream): (Int, Int) =
-    val orientation =
-      try ImageUtil.exifOrientation(original)
-      catch
-        case ex @ (_: ImageProcessingException | _: IOException) =>
-          logger.warn(s"Cannot read the metadata of the original of $asset, taking it as upright: ${ex.getMessage}")
-          1
-    if orientation >= 5 && orientation <= 8 then (asset.height, asset.width) else (asset.width, asset.height)
-
   def openOriginal(asset: Asset): OpenOriginal =
     val assetId = asset.persistedId
     if asset.isExternal then
@@ -329,8 +313,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   private def withoutOriginal(asset: Asset): IllegalOperationException =
     IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
 
-  private def cameraPictureOf(asset: Asset): (MimedPreviewData, String) =
-    try getKeyedImage(asset.persistedId, AssetImage.Camera(_))
+  private def cameraPictureOf(asset: Asset): MimedPreviewData =
+    try getKeyedImage(asset.persistedId, AssetImage.Camera(_))._1
     catch case _: NotFoundException => throw withoutOriginal(asset)
 
   @throws[IllegalOperationException]
@@ -338,31 +322,17 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def readOriginal[A](asset: Asset)(read: InputStream => A): A =
     Using.resource(requireOriginal(asset))(open => Using.resource(open.stream(0, open.size))(read))
 
-  def isOfItsOriginal(asset: Asset): Boolean =
-    !asset.isExternal || app.service.externalFolder.contentOf(asset.persistedId).contains(asset.checksum)
-
   def readShown[A](asset: Asset)(read: InputStream => A): A =
-    if asset.isRaw then read(ByteArrayInputStream(cameraPictureOf(asset)._1.data)) else readOriginal(asset)(read)
-
-  def bytesToEdit(asset: Asset): Option[Array[Byte]] =
-    if asset.isRaw then
-      val (picture, fileKey) = cameraPictureOf(asset)
-      Option.when(fileKey == asset.fileKey)(picture.data)
-    else
-      val original = readOriginal(asset)(_.readAllBytes())
-      // Checked after the read, as another program can rewrite an External asset's file during it
-      Option.when(isOfItsOriginal(asset))(original)
+    if asset.isRaw then read(ByteArrayInputStream(cameraPictureOf(asset).data)) else readOriginal(asset)(read)
 
   def getPreview(assetId: String): MimedPreviewData = getKeyedImage(assetId, AssetImage.Preview(_))._1
 
   def getKeyedImage(assetId: String, imageOf: String => AssetImage): (MimedPreviewData, String) =
-    ofCurrentImages(assetId)(current => (app.service.fileStore.getImage(assetId, imageOf(current.fileKey)), current.fileKey))
-
-  private[service] def ofCurrentImages[A](assetId: String)(read: CurrentImages => A): A =
-    def current: CurrentImages =
+    def current: String =
       txManager
-        .asReadOnly(dao.getCurrentImages(assetId))
+        .asReadOnly(dao.getFileKey(assetId))
         .getOrElse(throw NotFoundException.ofRow(NotFoundException.Row.Asset, s"Asset [$assetId] not found"))
+    def read(fileKey: String) = (app.service.fileStore.getImage(assetId, imageOf(fileKey)), fileKey)
     val first = current
     beforeImageRead(assetId)
     try read(first)
@@ -378,9 +348,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       val current = txManager.withTransaction {
         // A commit whose answer was lost can still be under way: without the wait for it, images it makes current are deleted
         dao.lockUnpurged(assetId): Unit
-        dao.getCurrentImages(assetId)
+        dao.getFileKey(assetId)
       }
-      deleteImages(assetId, images.filterNot(image => current.exists(_.has(image))))
+      deleteImages(assetId, images.filterNot(image => current.contains(image.fileKey)))
     catch case NonFatal(e) => logger.error(s"Images of asset [$assetId] that are not used may be left in the store", e)
 
   def deleteImages(assetId: String, images: List[AssetImage]): Unit =
@@ -391,13 +361,6 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     txManager.asReadOnly {
       dao.standingOf(Set(id)).get(id).exists(_.isInstanceOf[Standing.Recoverable])
     }
-
-  def requireNotMarkedForPurging(id: String): Unit =
-    if txManager.asReadOnly(dao.isMarkedForPurging(id)) then
-      throw NotFoundException.ofRow(
-        NotFoundException.Row.Asset,
-        s"Asset [$id] not found: it is marked for purging"
-      )
 
   def requireAssets(assetIds: Set[String]): Unit =
     val unknown = assetIds -- txManager.asReadOnly(dao.getByIds(assetIds)).map(_.persistedId)

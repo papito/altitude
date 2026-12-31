@@ -6,8 +6,6 @@ import java.nio.file.Files
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.concurrent.duration.DurationInt
-
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
@@ -17,7 +15,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetWork
 import altitude.core.models.BatchCounts
 import altitude.core.models.CountedAssets
-import altitude.core.models.EditRecipe
 import altitude.core.models.Face
 import altitude.core.models.Folder
 import altitude.core.models.Person
@@ -25,7 +22,6 @@ import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
-import altitude.core.service.EditRenderService
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.BoundingBox
 import altitude.core.util.GroupBy
@@ -206,15 +202,10 @@ import altitude.core.util.SortDirection
     ) ++ GroupBy.values.map(by => Shows(s"Browse grouped by $by")(() => grouped(by))) // A new grouping too
   }
 
-  /** Every read by the ID of an asset that could show a Recoverable asset, its Preview, Edit and Faces included */
+  /** Every read by the ID of an asset that could show a Recoverable asset, its Faces included */
   private val byId: List[ById] = List(
     ById("the asset")(held => assets.getById(held.id)),
     ById("its Asset detail")(held => assets.detailOf(held.id)),
-    ById("its Edit")(held => testApp.service.assetEdit.get(held.id)),
-    ById("its Edit's status")(held => testApp.service.assetEdit.status(held.id)),
-    ById("its Display image")(held => testApp.service.assetEdit.editedImage(held.id, 1, Const.DataStore.DISPLAY)),
-    ById("its edited Preview")(held => testApp.service.assetEdit.editedImage(held.id, 1, Const.DataStore.PREVIEW)),
-    ById("its Preview")(held => assets.requireNotMarkedForPurging(held.id)),
     ById("its Face, and so its Face's crop")(held => people.getFaceById(held.face)),
     ById("the people suggested for its Face")(held => people.assignablePeople(Some(held.face))),
     ById("a restore of it")(held => library.restoreRecycledAssets(Set(held.id)))
@@ -226,9 +217,9 @@ import altitude.core.util.SortDirection
      * Setup:
      *
      * An External folder with three images in directories of their own. Each asset is in an album and a Location of its own, has
-     * an Edit that is rendered and a Face of a named and of an unnamed Person who are on no other asset, and is on the map at a
-     * place of its own. Beside them an asset of the Library's own is in the Trash. Then the file of one is deleted and two scans
-     * remove its asset, which is a Recoverable asset.
+     * a Face of a named and of an unnamed Person who are on no other asset, and is on the map at a place of its own. Beside them
+     * an asset of the Library's own is in the Trash. Then the file of one is deleted and two scans remove its asset, which is a
+     * Recoverable asset.
      *
      * Assertions:
      *
@@ -237,8 +228,8 @@ import altitude.core.util.SortDirection
      * album, Location, Person or a word of its name, the map's cells, Locations and bounds, the counts of the folder tree, the
      * albums, the Locations and the People tab, the options a search offers, the people's covers, the Faces a cover is chosen
      * among, and the values in Custom fields. Each read by its ID refuses it as unknown (`NotFoundException`): the asset, its
-     * Asset detail, its Edit and that Edit's status, its edited images, its Preview, its Face and its Face's crop, the people
-     * suggested for that Face, and a restore of it; while the other two are still found.
+     * Asset detail, its Face and its Face's crop, the people suggested for that Face, and a restore of it; while the other two
+     * are still found.
      *
      * Edge cases:
      *
@@ -256,8 +247,6 @@ import altitude.core.util.SortDirection
       val asset = assetAt(archive, path)
       workOn(asset)
       testContext.setAssetCoordinates(asset.persistedId, latitude, longitude)
-      // Rendered now, so that its edited images are there to ask for
-      testApp.service.editRender.render(asset.persistedId): Unit
       val (face, person) = people.getAssetFacesWithPeople(asset.persistedId).find(_._2.isNamed).get
       Held(
         assets.getById(asset.persistedId),
@@ -306,16 +295,16 @@ import altitude.core.util.SortDirection
     /**
      * Setup:
      *
-     * An External folder with three assets, two of them in an album and a Location of their own each, with an Edit and the Faces
-     * of a named and an unnamed Person. The file of one of those two is deleted and two scans remove its asset, which is a
-     * Recoverable asset. Then the album of the Recoverable asset is deleted, and the delete is undone.
+     * An External folder with three assets, two of them in an album and a Location of their own each, with the Faces of a named
+     * and an unnamed Person. The file of one of those two is deleted and two scans remove its asset, which is a Recoverable
+     * asset. Then the album of the Recoverable asset is deleted, and the delete is undone.
      *
      * Assertions:
      *
-     * Before the removal the Delete dialog of the External folder counts the three assets, two in an album, two at a Location,
-     * two edited and two named people. After it, the dialog counts the two live assets and the work on one of them. The
-     * confirmation of a purge of the Recoverable asset counts the asset, in the album and at the Location it was in, though it is
-     * in neither any more, edited and with its named Person; with the other two, that is all that was counted before the removal.
+     * Before the removal the Delete dialog of the External folder counts the three assets, two in an album, two at a Location and
+     * two named people. After it, the dialog counts the two live assets and the work on one of them. The confirmation of a purge
+     * of the Recoverable asset counts the asset, in the album and at the Location it was in, though it is in neither any more,
+     * and with its named Person; with the other two, that is all that was counted before the removal.
      *
      * Edge cases:
      *
@@ -329,21 +318,21 @@ import altitude.core.util.SortDirection
     def workOfAssets(assetIds: String*): AssetWork = testApp.txManager.asReadOnly(testApp.DAO.asset.getWork(assetIds.toSet))
     def deleteDialog: AssetWork = externalFolders.workOf(archive.persistedId)
 
-    deleteDialog shouldBe AssetWork(assets = 3, inAlbums = 2, atLocations = 2, edited = 2, people = 2)
+    deleteDialog shouldBe AssetWork(assets = 3, inAlbums = 2, atLocations = 2, people = 2)
 
     Files.delete(dir.resolve("2.png"))
     scanTwice(archive)
     recoverable shouldBe Set(gone.persistedId)
 
-    deleteDialog shouldBe AssetWork(assets = 2, inAlbums = 1, atLocations = 1, edited = 1, people = 1)
-    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, edited = 1, people = 1)
+    deleteDialog shouldBe AssetWork(assets = 2, inAlbums = 1, atLocations = 1, people = 1)
+    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, people = 1)
     workOfAssets(gone.persistedId, kept.persistedId, plain.persistedId) shouldBe
-      AssetWork(assets = 3, inAlbums = 2, atLocations = 2, edited = 2, people = 2)
+      AssetWork(assets = 3, inAlbums = 2, atLocations = 2, people = 2)
 
     val deletion = testApp.service.album.delete(goneAlbum)
-    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 0, atLocations = 1, edited = 1, people = 1)
+    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 0, atLocations = 1, people = 1)
     testApp.service.album.undoDelete(deletion.album, deletion.assetIds) shouldBe (Set(gone.persistedId), true)
-    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, edited = 1, people = 1)
+    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, people = 1)
   }
 
   test("Startup requeues pending purges and skips Recoverable assets") {
@@ -383,34 +372,29 @@ import altitude.core.util.SortDirection
     lines.filter(line => line.level == Level.WARN && line.message.contains(gone.persistedId)) shouldBe empty
   }
 
-  test("A Recoverable asset handed to the purge queue keeps its row, Preview, edited images, Face images and covers") {
+  test("A Recoverable asset handed to the purge queue keeps its row, Preview, Face images and covers") {
 
     /**
      * Setup:
      *
-     * An External folder with five assets. Two of them have a rendered Edit and the Faces of a named and an unnamed Person, whose
-     * only Faces and covers they are. The file of the first is deleted and two scans remove its asset: the covers move off its
-     * Faces, each move kept. Then the file of the second is deleted and two scans remove its asset while the database refuses to
-     * change the named Person's cover, as a failure leaves it: both covers stay on its Faces, and no move is kept. Both
-     * Recoverable assets are handed straight to the purge queue, as no caller does, and then an asset of the Library's own goes
-     * through the queue after them.
+     * An External folder with five assets. Two of them have the Faces of a named and an unnamed Person, whose only Faces and
+     * covers they are. The file of the first is deleted and two scans remove its asset: the covers move off its Faces, each move
+     * kept. Then the file of the second is deleted and two scans remove its asset while the database refuses to change the named
+     * Person's cover, as a failure leaves it: both covers stay on its Faces, and no move is kept. Both Recoverable assets are
+     * handed straight to the purge queue, as no caller does, and then an asset of the Library's own goes through the queue after
+     * them.
      *
      * Assertions:
      *
-     * The queue drops each before anything of it goes, with a line at WARN. Each is still a Recoverable asset with its Faces and
-     * Edit, and the store still has its Preview, its edited Preview and Display image, and the image of each of its Faces. No
-     * cover moves: the people of the first asset still have none, with their moves kept, and those of the second still have their
-     * Faces on it, with no move kept.
+     * The queue drops each before anything of it goes, with a line at WARN. Each is still a Recoverable asset with its Faces, and
+     * the store still has its Preview and the image of each of its Faces. No cover moves: the people of the first asset still
+     * have none, with their moves kept, and those of the second still have their Faces on it, with no move kept.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))
     val removed = numbered(1 to 2).map(assetAt(archive, _)).toList
     val List(moved, left) = removed: @unchecked
-    for (asset <- removed) {
-      workOn(asset)
-      // Rendered now, so that its edited images are in the store
-      testApp.service.editRender.render(asset.persistedId): Unit
-    }
+    removed.foreach(workOn)
     val facesOf = removed.map(asset => asset.persistedId -> people.getAssetFacesWithPeople(asset.persistedId)).toMap
     val everyone = facesOf.values.flatten.map(_._2.persistedId).toList
 
@@ -526,116 +510,106 @@ import altitude.core.util.SortDirection
     /**
      * Setup:
      *
-     * An External folder with two images in directories of their own, each with an album, a Location, an Edit and the Faces of a
-     * named and of an unnamed Person who are on no other asset. The first one's Edit is rendered and then reverted to the
-     * original, which is not rendered yet. Its file is deleted and two scans remove its asset, which is a Recoverable asset.
-     * Beside it are a folder, an album and a Location of the Library's own.
+     * An External folder with two images in directories of their own, each with an album, a Location and the Faces of a named and
+     * of an unnamed Person who are on no other asset. The first one's file is deleted and two scans remove its asset, which is a
+     * Recoverable asset. Beside it are a folder, an album and a Location of the Library's own.
      *
      * Assertions:
      *
      * Each write that names the asset or one of its Faces refuses it as unknown (`NotFoundException`): a restore from the Trash,
-     * a rename, an Edit, a Curation resolve; its Face moved to another Person, removed or made a cover, and the Person of its
-     * unnamed Face named or merged into a named one; a value given to it, one taken from it and its Custom field cleared. Each
-     * write whose set could include it leaves it out, and returns what it does when there is nothing to write: a Move, out of the
-     * Trash too and into a new folder, a recycle, a sort, a purge, the Trash emptied, a restore and a purge of the Trash's
-     * search, an add to an album and to a Location and a removal from those it was in, a Curation recycling, a removal and a
-     * placement of its External folder's assets, and the render of its Edit, which finds no asset to store it for. After each, no
-     * row that names the asset, its Faces or their people has changed or been added, and the stats are unchanged.
+     * a rename, an upload of a version, a Curation resolve; its Face moved to another Person, removed or made a cover, and the
+     * Person of its unnamed Face named or merged into a named one; a value given to it, one taken from it and its Custom field
+     * cleared. Each write whose set could include it leaves it out, and returns what it does when there is nothing to write: a
+     * Move, out of the Trash too and into a new folder, a recycle, a sort, a purge, the Trash emptied, a restore and a purge of
+     * the Trash's search, an add to an album and to a Location and a removal from those it was in, a Curation recycling, and a
+     * removal and a placement of its External folder's assets. After each, no row that names the asset, its Faces or their people
+     * has changed or been added, and the stats are unchanged.
      */
-    val renders = testApp.service.editRender
-    // No render of the queue's writes between two reads of the rows: the test renders what it needs itself
-    renders.debounce = 1.hour
-    try {
-      val dir = directory()
-      val archive = withImages(dir, List("Ferries/ferry.png", "Trams/tram.png"))
-      val List(gone, kept) = List("Ferries/ferry.png", "Trams/tram.png").map(assetAt(archive, _)): @unchecked
-      List(gone, kept).foreach(workOn)
-      val id = gone.persistedId
-      renders.render(id): Unit
-      // Revert to original, rendered once the asset is a Recoverable one
-      testApp.service.assetEdit.save(id, 1, EditRecipe.Identity, admin): Unit
-      val faces = people.getAssetFacesWithPeople(id)
-      val Some((named, namedPerson)) = faces.find(_._2.isNamed): @unchecked
-      val Some((unnamed, unnamedPerson)) = faces.find(!_._2.isNamed): @unchecked
-      val Some((_, other)) = people.getAssetFacesWithPeople(kept.persistedId).find(_._2.isNamed): @unchecked
-      val album = testApp.service.album.getAlbumsOfAsset(id).head.persistedId
-      val location = testApp.service.location.getLocationOfAsset(id).get.persistedId
-      val values = testApp.service.customFieldValue
-      val client = values.getValues(Set(id))(id).find(!_.field.hasPresets).get
+    val dir = directory()
+    val archive = withImages(dir, List("Ferries/ferry.png", "Trams/tram.png"))
+    val List(gone, kept) = List("Ferries/ferry.png", "Trams/tram.png").map(assetAt(archive, _)): @unchecked
+    List(gone, kept).foreach(workOn)
+    val id = gone.persistedId
+    val faces = people.getAssetFacesWithPeople(id)
+    val Some((named, namedPerson)) = faces.find(_._2.isNamed): @unchecked
+    val Some((unnamed, unnamedPerson)) = faces.find(!_._2.isNamed): @unchecked
+    val Some((_, other)) = people.getAssetFacesWithPeople(kept.persistedId).find(_._2.isNamed): @unchecked
+    val album = testApp.service.album.getAlbumsOfAsset(id).head.persistedId
+    val location = testApp.service.location.getLocationOfAsset(id).get.persistedId
+    val values = testApp.service.customFieldValue
+    val client = values.getValues(Set(id))(id).find(!_.field.hasPresets).get
 
-      Files.delete(dir.resolve("Ferries/ferry.png"))
-      scanTwice(archive)
-      recoverable shouldBe Set(id)
+    Files.delete(dir.resolve("Ferries/ferry.png"))
+    scanTwice(archive)
+    recoverable shouldBe Set(id)
 
-      val ids = Set(id)
-      val curation = testApp.service.curation
-      val trips = testApp.service.folder.add("Trips")
-      val ownAlbum = testApp.service.album.add("Trips")
-      val ownLocation = testApp.service.location.addLocation("Lisbon", 38.72, -9.14)
-      val none = BatchCounts(taken = 0)
-      import Handles.*
-      val writes = List(
-        Write("a restore from the Trash", Refuses)(() => library.restoreRecycledAssets(ids)),
-        Write("a rename", Refuses)(() => assets.rename(id, "renamed.png")),
-        Write("an Edit", Refuses)(() => testApp.service.assetEdit.save(id, 2, EditRecipe.Identity.copy(exposure = 2), admin)),
-        Write("a Curation resolve", Refuses)(() => curation.resolve(ids, Set.empty, None)),
-        Write("its Face moved to another Person", Refuses) {
-          () => people.moveFace(named.persistedId, FaceTarget.ExistingPerson(other.persistedId))
-        },
-        Write("its Face match removed", Refuses)(() => people.moveFace(named.persistedId, FaceTarget.Unknown)),
-        Write("its Face made a cover", Refuses)(() => people.setFaceAsCover(namedPerson.persistedId, named.persistedId)),
-        Write("the Person of its unnamed Face named", Refuses) {
-          () => people.nameFacePerson(unnamed.persistedId, unnamedPerson.persistedId, "Somebody")
-        },
-        Write("the Person of its unnamed Face merged", Refuses) {
-          () => people.mergeFacePerson(unnamed.persistedId, unnamedPerson.persistedId, other.persistedId)
-        },
-        Write("a value in a Custom field", Refuses)(() => values.add(ids, client.field.persistedId, Seq("Zenith"))),
-        Write("a value taken from it", Refuses)(() => values.remove(ids, client.field.persistedId, "Acme")),
-        Write("its Custom field cleared", Refuses)(() => values.clear(ids, client.field.persistedId)),
-        Write("a Move", LeavesOut(none))(() => library.moveAssetsToFolder(ids, trips.persistedId).counts),
-        Write("a Move out of the Trash", LeavesOut(none)) {
-          () => library.moveAssetsToFolder(ids, trips.persistedId, isRecycled = Some(true)).counts
-        },
-        Write("a Move into a new folder", LeavesOut(none)) {
-          () => library.moveAssetsToNewFolder(ids, "New", trips.persistedId, fromTriage = false, isRecycled = None)._2.counts
-        },
-        Write("a recycle", LeavesOut(none))(() => library.recycleAssets(ids).counts),
-        Write("a sort out of Triage", LeavesOut(0))(() => testApp.service.triage.sortAssets(ids).numOfAssets),
-        Write("a purge", LeavesOut(0))(() => testApp.service.purge.purgeSelectedAssets(ids)),
-        Write("the Trash emptied", LeavesOut(()))(() => testApp.service.purge.purgeRecycleBin()),
-        Write("a restore of the Trash's search", LeavesOut(none))(() => library.restoreMatching(trash, None)),
-        Write("a purge of the Trash's search", LeavesOut(0))(
-          () => testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound)),
-        Write("an add to an album", LeavesOut(Set.empty[String]))(
-          () => testApp.service.album.addAssets(ownAlbum.persistedId, ids).assetIds),
-        Write("a removal from the album it was in", LeavesOut(Set.empty[String]))(
-          () => testApp.service.album.removeAssets(album, ids).assetIds),
-        Write("an add to a Location", LeavesOut(Set.empty[String]))(
-          () => testApp.service.location.setLocation(ownLocation.persistedId, ids).assetIds),
-        Write("a removal from the Location it was in", LeavesOut(Set.empty[String]))(
-          () => testApp.service.location.removeAssets(location, ids).assetIds),
-        Write("a Curation recycling", LeavesOut(Set.empty[String]))(() => curation.recycle(ids).recycled),
-        Write("a removal of its External folder's assets", LeavesOut(0)) {
-          () => testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(ids)(_ => ())
-        },
-        Write("a placement of its External folder's assets", LeavesOut(())) {
-          () => testApp.service.externalAsset.placeExternalAssets(archive, Map(id -> "Trams/ferry.png"), Set(List("Trams")))
-        },
-        Write("the render of its Edit", LeavesOut(EditRenderService.Outcome.Gone))(() => renders.render(id))
-      )
-
-      val itsIds = Set(id) ++ faces.flatMap((face, person) => List(face.persistedId, person.persistedId))
-      val before = rowsNaming(itsIds)
-      for (write <- writes) withClue(s"${write.name}: ") {
-        write.handles match {
-          case Refuses => a[NotFoundException] should be thrownBy write.write()
-          case LeavesOut(answer) => write.write() shouldBe answer
-        }
-        rowsNaming(itsIds) shouldBe before
+    val ids = Set(id)
+    val curation = testApp.service.curation
+    val trips = testApp.service.folder.add("Trips")
+    val ownAlbum = testApp.service.album.add("Trips")
+    val ownLocation = testApp.service.location.addLocation("Lisbon", 38.72, -9.14)
+    val none = BatchCounts(taken = 0)
+    import Handles.*
+    val writes = List(
+      Write("a restore from the Trash", Refuses)(() => library.restoreRecycledAssets(ids)),
+      Write("a rename", Refuses)(() => assets.rename(id, "renamed.png")),
+      Write("an upload of a version", Refuses)(() => testContext.addVersion(gone, Array[Byte](1))),
+      Write("a Curation resolve", Refuses)(() => curation.resolve(ids, Set.empty, None)),
+      Write("its Face moved to another Person", Refuses) {
+        () => people.moveFace(named.persistedId, FaceTarget.ExistingPerson(other.persistedId))
+      },
+      Write("its Face match removed", Refuses)(() => people.moveFace(named.persistedId, FaceTarget.Unknown)),
+      Write("its Face made a cover", Refuses)(() => people.setFaceAsCover(namedPerson.persistedId, named.persistedId)),
+      Write("the Person of its unnamed Face named", Refuses) {
+        () => people.nameFacePerson(unnamed.persistedId, unnamedPerson.persistedId, "Somebody")
+      },
+      Write("the Person of its unnamed Face merged", Refuses) {
+        () => people.mergeFacePerson(unnamed.persistedId, unnamedPerson.persistedId, other.persistedId)
+      },
+      Write("a value in a Custom field", Refuses)(() => values.add(ids, client.field.persistedId, Seq("Zenith"))),
+      Write("a value taken from it", Refuses)(() => values.remove(ids, client.field.persistedId, "Acme")),
+      Write("its Custom field cleared", Refuses)(() => values.clear(ids, client.field.persistedId)),
+      Write("a Move", LeavesOut(none))(() => library.moveAssetsToFolder(ids, trips.persistedId).counts),
+      Write("a Move out of the Trash", LeavesOut(none)) {
+        () => library.moveAssetsToFolder(ids, trips.persistedId, isRecycled = Some(true)).counts
+      },
+      Write("a Move into a new folder", LeavesOut(none)) {
+        () => library.moveAssetsToNewFolder(ids, "New", trips.persistedId, fromTriage = false, isRecycled = None)._2.counts
+      },
+      Write("a recycle", LeavesOut(none))(() => library.recycleAssets(ids).counts),
+      Write("a sort out of Triage", LeavesOut(0))(() => testApp.service.triage.sortAssets(ids).numOfAssets),
+      Write("a purge", LeavesOut(0))(() => testApp.service.purge.purgeSelectedAssets(ids)),
+      Write("the Trash emptied", LeavesOut(()))(() => testApp.service.purge.purgeRecycleBin()),
+      Write("a restore of the Trash's search", LeavesOut(none))(() => library.restoreMatching(trash, None)),
+      Write("a purge of the Trash's search", LeavesOut(0))(
+        () => testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound)),
+      Write("an add to an album", LeavesOut(Set.empty[String]))(
+        () => testApp.service.album.addAssets(ownAlbum.persistedId, ids).assetIds),
+      Write("a removal from the album it was in", LeavesOut(Set.empty[String]))(
+        () => testApp.service.album.removeAssets(album, ids).assetIds),
+      Write("an add to a Location", LeavesOut(Set.empty[String]))(
+        () => testApp.service.location.setLocation(ownLocation.persistedId, ids).assetIds),
+      Write("a removal from the Location it was in", LeavesOut(Set.empty[String]))(
+        () => testApp.service.location.removeAssets(location, ids).assetIds),
+      Write("a Curation recycling", LeavesOut(Set.empty[String]))(() => curation.recycle(ids).recycled),
+      Write("a removal of its External folder's assets", LeavesOut(0)) {
+        () => testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(ids)(_ => ())
+      },
+      Write("a placement of its External folder's assets", LeavesOut(())) {
+        () => testApp.service.externalAsset.placeExternalAssets(archive, Map(id -> "Trams/ferry.png"), Set(List("Trams")))
       }
-      keptOf(id).isRecoverable shouldBe true
-    } finally renders.debounce = EditRenderService.DEBOUNCE
+    )
+
+    val itsIds = Set(id) ++ faces.flatMap((face, person) => List(face.persistedId, person.persistedId))
+    val before = rowsNaming(itsIds)
+    for (write <- writes) withClue(s"${write.name}: ") {
+      write.handles match {
+        case Refuses => a[NotFoundException] should be thrownBy write.write()
+        case LeavesOut(answer) => write.write() shouldBe answer
+      }
+      rowsNaming(itsIds) shouldBe before
+    }
+    keptOf(id).isRecoverable shouldBe true
   }
 
   test("Renaming or deleting an importer updates Recoverable and live assets alike") {

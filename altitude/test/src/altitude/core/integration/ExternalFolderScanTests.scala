@@ -27,7 +27,6 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.models.AssetWithData
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.ExternalFolderStatus
@@ -1513,7 +1512,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The same holds once an asset has an Edit, and when an External folder that has forgotten the files reads them again.
+     * The same holds when an External folder that has forgotten the files reads them again.
      */
     val dir = directory()
     val outside = directory("outside")
@@ -1542,9 +1541,6 @@ import altitude.core.util.Sha256
     memory(archive).values.groupMapReduce(_._1)(_ => 1)(_ + _) shouldBe
       Map(State.Indexed -> 3, State.Duplicate -> 1, State.Final -> 3, State.Parked -> 1)
 
-    val photo = allAssets.find(_.fileName == "one.png").get
-    testApp.service.assetEdit.save(photo.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), admin): Unit
-    testApp.service.editRender.render(photo.persistedId): Unit
     testApp.txManager.withTransaction(update("DELETE FROM external_file WHERE external_folder_id = ?", archive.persistedId))
     scanTwice(archive) shouldBe ScanResult.Scanned(8)
     contentsOf(dir) shouldBe before

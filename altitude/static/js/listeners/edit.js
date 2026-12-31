@@ -1,4 +1,5 @@
 import { Const } from "../constants.js"
+import { showVersionInGrid } from "../search-results/cell-version.js"
 
 export function registerEditListeners(app) {
     const on = (event, handler) =>
@@ -13,4 +14,13 @@ export function registerEditListeners(app) {
     on("editDone", () => app.editPanel.done())
     on("undoEdit", () => app.editPanel.undo())
     on("redoEdit", () => app.editPanel.redo())
+    on("latestVersionChanged", ({ detail: { assetId, latest } }) => {
+        showVersionInGrid({
+            repoId: app.context.getRepoId(),
+            assetId,
+            latest,
+        })
+        app.searchDetailCoordinator.showLatestVersion({ assetId, latest })
+        app.dispatch(Const.events.peopleChanged)
+    })
 }

@@ -32,7 +32,6 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
@@ -788,10 +787,9 @@ import altitude.core.util.Util
     }
   }
 
-  /** Puts the asset in an album, gives it an Edit, and a Face of a named Person */
+  /** Puts the asset in an album, and gives it a Face of a named Person */
   private def workOn(asset: Asset): Unit = {
     testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID}", Set(asset.persistedId))
-    testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     val person = testApp.service.person.addPerson(Person(name = Some(s"Person ${UUID.randomUUID}")))
     testContext.addTestFace(person, asset, TestContext.unitVector(asset.persistedId.hashCode)): Unit
   }
@@ -802,8 +800,8 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin logged in to a Library with the External folder "Archive", on a directory with eight images, and a removal limit
-     * of 3 files. The files of four assets are deleted, one of which is in an album, is edited and has a named Person on it, and
-     * the scans put them on hold.
+     * of 3 files. The files of four assets are deleted, one of which is in an album and has a named Person on it, and the scans
+     * put them on hold.
      *
      * Assertions:
      *
@@ -1069,7 +1067,7 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin logged in to a Library with the External folder "Archive", on a directory with three images. One of its assets is
-     * in an album, is edited and has a named Person on it.
+     * in an album and has a named Person on it.
      *
      * Assertions:
      *
@@ -1256,10 +1254,10 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin logged in to a Library with the External folders "Archive", on a directory with five images, and "Other", and a
-     * removal limit of 10 files. The files of two assets are deleted, one of which is in an album, is edited and has a named
-     * Person on it, and the scans remove the assets, which become Recoverable. Archive was paused a minute before the removal,
-     * and after it Other was paused and Archive resumed. The History dialog opened from Archive shows the whole Library's
-     * removals, pauses and Purges now from yesterday to today.
+     * removal limit of 10 files. The files of two assets are deleted, one of which is in an album and has a named Person on it,
+     * and the scans remove the assets, which become Recoverable. Archive was paused a minute before the removal, and after it
+     * Other was paused and Archive resumed. The History dialog opened from Archive shows the whole Library's removals, pauses and
+     * Purges now from yesterday to today.
      *
      * Assertions:
      *
@@ -1670,7 +1668,7 @@ import altitude.core.util.Util
         asked.text() should include(s"""data-app-dialog-return-focus="#folderMenuCtrl-${home.folderId}"""")
         (asked.text() should not).include("autofocus")
         textOf(asked) should include("Restore Archive, deleted on")
-        textOf(asked) should include(", with its 3 assets and their albums, Locations, Edits and Faces?")
+        textOf(asked) should include(", with its 3 assets and their albums, Locations and Faces?")
         (textOf(asked) should not).include("A scan follows")
         (textOf(asked) should not).include("It can be restored until")
         Markup.hiddenFieldsOf(asked.text()) shouldBe
@@ -1708,9 +1706,9 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An Admin logged in to a Library with the External folder "Archive" of two images, one of which is in an album, is edited
-     * and has a named Person on it, deleted. Then another External folder, "Other", is added at its path, whose History dialog
-     * shows the whole Library's history.
+     * An Admin logged in to a Library with the External folder "Archive" of two images, one of which is in an album and has a
+     * named Person on it, deleted. Then another External folder, "Other", is added at its path, whose History dialog shows the
+     * whole Library's history.
      *
      * Assertions:
      *

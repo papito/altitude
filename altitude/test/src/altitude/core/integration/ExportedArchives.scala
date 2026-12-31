@@ -4,13 +4,13 @@ import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
-import org.scalatest.matchers.should.Matchers.*
 
 import scala.collection.mutable
 import scala.util.Random
 
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.EditRecipe
 import altitude.core.models.ExportedAsset
 import altitude.core.routes.ArchiveFormat
 import altitude.core.routes.ExportStreaming
@@ -19,7 +19,9 @@ import altitude.core.util.ExportLayout
 import altitude.core.util.ExportNames.NOT_EXPORTED
 
 /** For a suite that writes the archives of an Export: the export, its client, and what the archive says */
-trait ExportedArchives extends EditedAssets {
+trait ExportedArchives extends IntegrationTestCore {
+
+  protected val brighter: EditRecipe = EditRecipe.Identity.copy(exposure = 0.4)
 
   /** Bytes with no run of zeros, which could pass for the end of a tar */
   protected def content(size: Int): Array[Byte] = Array.fill(size)((1 + Random.nextInt(255)).toByte)
@@ -57,8 +59,8 @@ trait ExportedArchives extends EditedAssets {
 
     private val streaming =
       new ExportStreaming(testApp, contents, ExportLayout.Tree, format, () => disconnects += 1):
-        override protected def openOriginal(assetId: String): OpenOriginal =
-          val original = WatchedOriginal(open(assetId, super.openOriginal(assetId)))
+        override protected def openOriginal(asset: Asset): OpenOriginal =
+          val original = WatchedOriginal(open(asset.persistedId, super.openOriginal(asset)))
           originals += original
           original
 

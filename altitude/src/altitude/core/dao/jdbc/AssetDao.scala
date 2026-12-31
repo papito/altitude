@@ -22,7 +22,6 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
-import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Histogram
@@ -82,7 +81,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       perceptualHash = row.perceptualHash.map(PerceptualHash(_)),
       sequenceId = row.sequenceId,
       stackPrimaryId = row.stackPrimaryId,
-      editRev = row.editRev,
       version = row.version,
       fileKey = row.fileKey,
       storedBytes = row.storedBytes,
@@ -134,7 +132,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         siglip2 = rec.get(SceneModel.Siglip2.column).flatMap(getVectorField)),
       sequenceId = Option(rec(FieldConst.Asset.SEQUENCE_ID)).map(_.toString),
       stackPrimaryId = Option(rec(FieldConst.Asset.STACK_PRIMARY_ID)).map(_.toString),
-      editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)),
       version = getIntField(rec(FieldConst.Asset.VERSION)),
       fileKey = rec(FieldConst.Asset.FILE_KEY).toString,
       storedBytes = getLongField(rec(FieldConst.Asset.STORED_BYTES)).get,
@@ -164,25 +161,14 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def getIncludingRecoverable(assetId: String): Asset = super.getById(assetId)
 
-  override def isMarkedForPurging(id: String): Boolean =
+  override def getFileKey(assetId: String): Option[String] =
     val sql = s"""
-      SELECT 1 AS found
-        FROM asset
-       WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.ID} = ?
-         AND ${FieldConst.Asset.IS_PURGED} = TRUE
-    """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).nonEmpty
-
-  override def getCurrentImages(assetId: String): Option[CurrentImages] =
-    val sql = s"""
-      SELECT ${FieldConst.Asset.FILE_KEY}, ${FieldConst.Asset.EDIT_REV}
+      SELECT ${FieldConst.Asset.FILE_KEY}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
     """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption.map {
-      rec => CurrentImages(rec(FieldConst.Asset.FILE_KEY).toString, getIntField(rec(FieldConst.Asset.EDIT_REV)))
-    }
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption
+      .map(_(FieldConst.Asset.FILE_KEY).toString)
 
   override def add(asset: Asset): Asset =
     val sql = s"""
@@ -720,12 +706,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     (counts.getOrElse(true, 0), counts.getOrElse(false, 0))
 
   override def getWork(assetIds: Set[String]): AssetWork =
-    if assetIds.isEmpty then return AssetWork(0, 0, 0, 0, 0)
+    if assetIds.isEmpty then return AssetWork(0, 0, 0, 0)
 
     val F = FieldConst.Face
     val (named, isNamed) = ("person p", s"p.${FieldConst.ID} = t.${F.PERSON_ID} AND p.${FieldConst.Person.IS_NAMED} = TRUE")
-    def countOf(column: String, table: String, where: String = "TRUE") =
-      s"(SELECT COUNT(DISTINCT t.$column) FROM $table t WHERE t.${FieldConst.REPO_ID} = ? AND t.asset_id $inIdSet AND $where)"
     def membersOf(table: String, kept: String) = s"""
       (SELECT COUNT(*) FROM (
          SELECT asset_id FROM $table WHERE ${FieldConst.REPO_ID} = ? AND asset_id $inIdSet
@@ -735,13 +719,14 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql = s"""
       SELECT ${membersOf("album_asset", FieldConst.RecoverableMembership.ALBUM_ID)} AS in_albums,
              ${membersOf("location_asset", FieldConst.RecoverableMembership.LOCATION_ID)} AS at_locations,
-             ${countOf("asset_id", "asset_edit", s"t.${FieldConst.AssetEdit.IS_EDITED} = TRUE")} AS edited,
-             ${countOf(F.PERSON_ID, "face", s"EXISTS (SELECT 1 FROM $named WHERE $isNamed)")} AS people
+             (SELECT COUNT(DISTINCT t.${F.PERSON_ID})
+                FROM face t
+               WHERE t.${FieldConst.REPO_ID} = ? AND t.asset_id $inIdSet AND EXISTS (SELECT 1 FROM $named WHERE $isNamed)) AS people
     """
     val values = List(RequestContext.getRepository.persistedId, idSet(assetIds))
-    val rec = executeAndGetOne(sql, List.fill(6)(values).flatten)
+    val rec = executeAndGetOne(sql, List.fill(5)(values).flatten)
     def count(column: String): Int = getIntField(rec(column))
-    AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("edited"), count("people"))
+    AssetWork(assetIds.size, count("in_albums"), count("at_locations"), count("people"))
 
   private def shareLockGroups(albumIds: String, locationIds: String, values: List[Any]): Unit =
     if forKeyShare.nonEmpty then
@@ -825,13 +810,11 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if assetIds.isEmpty then return List.empty
 
     val A = FieldConst.Asset
-    val T = FieldConst.AssetType
     val (picked, pickedValues) = withStacks(assetIds)
     val selection = if withTriaged then picked else s"$picked AND ${A.IS_TRIAGED} = FALSE"
     val (condition, values) = changeable((selection, pickedValues), isRecycled = Some(false), triagedOnly = false)
     val sql = s"""
-      SELECT ${FieldConst.ID}, ${A.FILENAME}, ${A.FOLDER_ID}, ${A.EXTERNAL_FOLDER_ID}, ${T.MEDIA_TYPE}, ${T.MEDIA_SUBTYPE},
-             ${T.MIME_TYPE}, ${A.SIZE_BYTES}, ${A.EDIT_REV}
+      SELECT ${FieldConst.ID}, ${A.FILENAME}, ${A.FOLDER_ID}, ${A.EXTERNAL_FOLDER_ID}, ${A.SIZE_BYTES}
         FROM asset
        WHERE $condition
     ORDER BY ${A.FILENAME_SORT}, ${FieldConst.ID}
@@ -844,9 +827,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
             fileName = rec(A.FILENAME).toString,
             folderId = Option(rec(A.FOLDER_ID)).map(_.toString),
             externalFolderId = Option(rec(A.EXTERNAL_FOLDER_ID)).map(_.toString),
-            assetType = assetTypeOf(rec),
-            sizeBytes = getLongField(rec(A.SIZE_BYTES)).get,
-            isEdited = getIntField(rec(A.EDIT_REV)) > 0
+            sizeBytes = getLongField(rec(A.SIZE_BYTES)).get
           ))
     }.kept
 

@@ -247,12 +247,10 @@ From Tools › Export in the selection toolbar, and from Export in a folder's �
 >
 > This includes {h} assets hidden in stacks.
 >
-> {x} edited photos will include their edits.
->
 > {y} assets can’t be read right now and will be left out.
 
-The count and the size leave out the assets that cannot be read. For one: "1 edited photo will include its edits." and
-"1 asset can’t be read right now and will be left out."
+The count and the size leave out the assets that cannot be read. For one: "1 asset can’t be
+read right now and will be left out."
 
 - Nothing to export: "There is nothing to export."
 - No original can be read: "This asset can’t be read right now." · "None of these assets can be read right now."
@@ -277,7 +275,7 @@ The count and the size leave out the assets that cannot be read. For one: "1 edi
 
 ### Export: `NOT EXPORTED.txt`
 
-The last file of an archive, at its top level, only where an asset was left out, is incomplete or lost its Edit. After the
+The last file of an archive, at its top level, only where an asset was left out or is incomplete. After the
 first line come the parts that apply, in this order, with one line per file.
 
 > Exported from the Library "{library}" on {year-month-day}.
@@ -299,12 +297,7 @@ The reasons:
 >
 > {folder path}/{name}
 
-> EXPORTED WITHOUT EDITS
-> The Edits of these photos could not be applied, so their originals were exported instead:
->
-> {folder path}/{name}
-
-In the last two parts, ` (in this export: {path})` follows a file whose path in the export differs from its path in the Library.
+In the last part, ` (in this export: {path})` follows a file whose path in the export differs from its path in the Library.
 
 ### Move to folder (the Actions menu)
 
@@ -560,7 +553,6 @@ Asset detail is left, or one of its panels closed, with an Edit not saved or som
 and not saved. **Buttons:** Keep editing · Discard · Save.
 
 - Changes held, not yet saved: "Save your changes to this photo?"
-- A save still on its way after a second: "Save the last change to this photo?"
 - Something typed in the Fields, naming every such field: "You have unsaved changes in “{field}”, “{field}”. Save or discard
   them?"
 
@@ -1190,7 +1182,7 @@ Accept … changed files… in the External folder dialog. **Title:** Accept {n}
 
 With several assets, named people, copies and gone files:
 
-> Replace the originals for **{n} assets**? The old images will be lost. Albums, Locations and Edits will carry over.
+> Replace the originals for **{n} assets**? The old images will be lost. Albums and Locations will carry over.
 >
 > Face detection will run again. These assets tag {x} named people, and manual face corrections will be lost.
 >
@@ -1200,7 +1192,7 @@ With several assets, named people, copies and gone files:
 
 1 asset:
 
-> Replace the original for **1 asset**? The old image will be lost. Albums, Locations and the Edit will carry over.
+> Replace the original for **1 asset**? The old image will be lost. Albums and Locations will carry over.
 >
 > Face detection will run again. This asset tags 1 named person, and manual face corrections will be lost.
 
@@ -1257,9 +1249,9 @@ restored. **Title:** Purge now. **Buttons:** Cancel · Purge {name} now.
 "Restore…" on the entry of the deletion in the External folder history, under "All". It opens in place of the History
 dialog. **Title:** Restore {name}. **Buttons:** Cancel · Restore.
 
-- Several assets: "Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations, Edits
-  and Faces?"
-- 1 asset: "Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations, Edit and Faces?"
+- Several assets: "Restore **{name}**, deleted on **{date}**, with its **{n} assets** and their albums, Locations and
+  Faces?"
+- 1 asset: "Restore **{name}**, deleted on **{date}**, with its **1 asset** and its albums, Locations and Faces?"
 - No assets: "Restore **{name}**, deleted on **{date}**?"
 - Paused by an Admin, added: "Scanning will stay paused. Select Resume to scan again."
 
@@ -1483,7 +1475,7 @@ is expected after a Server restore." and the button "Use files on this server…
   the Library’s files", with an "Open".
 - Where the Object store fails: "The files can’t be used yet: {cause}."
 
-**A Preview still to be made after a Server restore**, edited or not, to screen readers: "The Preview is not ready yet". The
+**A Preview still to be made after a Server restore**, to screen readers: "The Preview is not ready yet". The
 cell shows an hourglass over the image's grey tile.
 
 **Empty results**, over the grid:
@@ -1635,10 +1627,13 @@ reads "Asset not found".
 **Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
 video"
 
+**The number of the latest version**, after the file name, where there is more than one: "Version {n}". A Guest does not
+see it.
+
 **Download**, a toolbar button that is not shown in the Trash, asks nothing and is refused as **Export** is.
 
 **The key legend**, each after its keys: "Previous/Next" · "Fullscreen" · "Detail panel" · "Face highlights" ·
-"Play/Pause", and on an edited asset "Original (hold)".
+"Play/Pause", and where Show original is offered "Original (hold)".
 
 ### Detail panel
 
@@ -1756,24 +1751,40 @@ was read, the panel is read again, and the reason is one of these:
 **Why an asset cannot be edited**, in the panel, in the Edit toggle's tooltip, and as a warning on E:
 - Only a still image can be edited
 - An asset in the trash cannot be edited
+- An External asset cannot be edited
 - The original of this asset is unavailable
 - Editing requires WebGL2.
 - The browser could not decode this image
 - This browser displays the photo at a different orientation. Editing is unavailable.
 
 **Status:**
-- The held changes, in the Edit bar: "No edits pending" · "1 edit pending" · "{n} edits pending"
-- The save, in the panel once nothing is held: "Saving…" · "Saved · the original is untouched" · "Could not save" · "Another save came first. Showing the
-  latest Edit."
+- In the Edit bar: "No edits pending" · "1 edit pending" · "{n} edits pending" · "Saving…"
+- In the panel, once nothing is pending: "Saved as version {n}" · "The photo was changed elsewhere. Showing its latest
+  version."
 
 **Snackbars:**
-- "This photo was changed elsewhere; showing its latest Edit", a warning, where another save came first.
-- Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not render the Edit of this photo, so it shows its
-  original", once a saved Edit's render stored no edited images
+- "{file} was changed elsewhere, so your changes to it were dropped", a warning, where a newer version exists.
+- Errors, after which the changes stay: "Could not save the Edit: {error}" · "Your changes to {file} are kept in its Edit
+  panel, but could not be saved: {error}", once that asset has been left
 
 ### Versions
 
-**Refused**, for an upload, Make latest and Delete; nothing changes:
+**In the Detail panel**, for an asset that is not External. A Guest does not see it. For each version, newest first:
+"Version {n}", with "Latest" on the latest where there is more than one. Below it "{how} · {who}" and "{time} · {size}",
+then its comment. `{how}` is "Imported" · "Edited" · "Uploaded" · "Version {n} made latest again". `{who}` is the account's
+name, or "Deleted account". **Button**, on the latest but for version 1: Delete.
+
+**Delete** asks first. **Title:** Delete version
+
+> Delete version {n}? Version {n} will be the latest again. This can’t be undone.
+
+**Buttons:** Cancel · Delete
+
+**Snackbars:** "Version {n} deleted" · "Could not delete version {n}: {error}", a warning where the reason is one of the
+first two below · "Version {n} was not deleted, so your changes to this photo are kept", a warning, while an Edit is
+being saved or after its save has failed.
+
+**Refused**, for an Edit, an upload, Make latest and Delete; nothing changes:
 - The latest version has changed since you opened this asset.
 - This asset is being changed. Try again shortly.
 - An External asset has no versions.
@@ -1782,6 +1793,12 @@ was read, the panel is read again, and the reason is one of these:
 - The latest version already has this file. *(an upload or Make latest)*
 - Version 1 can’t be deleted.
 - Version no longer available. *(Make latest, or a comment)*
+
+**Refused, for an Edit:**
+- Only a still image can be edited
+- The original file of this asset is missing
+- This photo can’t be rendered with the Edit.
+- Another asset already has this file. *(the edited photo is byte for byte that asset's file)*
 
 **Refused, for the file of an upload:**
 - Another asset already has this file.
@@ -2215,7 +2232,7 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
   Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack
 - Details: Shifted the created date of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
   {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
-  {name} on {file} · Cleared field {name} on {file} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of
+  {name} on {file} · Cleared field {name} on {file} · Edited {file}, as version {n} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of
   {file} · Made version {n} of {file} the latest, as version {n} · Deleted version {n} of {file} · Changed the comment of
   version {n} of {file}
 - Albums and Locations: Added {assets} to album {name} · Removed {assets} from album {name} · Set the Location of {assets} to
@@ -2392,10 +2409,10 @@ and is left out where it says nothing.
 - {n} originals were missing or damaged on the source server. Their Library entries were restored without the files.
   For one, use "1 original was missing …".
 - In `server-restore-left-out.txt`: "Before starting Altitude, copy any unchanged originals to their listed paths under the
-  Data directory to retain their albums, edits and people." · "Their assets are in the Libraries, but cannot be opened. Where a
-  version is named, only that version cannot be opened." · "After it starts, Altitude makes missing Previews and edited images
-  again from their originals. Missing face images and Previews of External assets stay missing." An older version is listed as
-  "{file name} (version {n}, not the latest)".
+  Data directory to retain their albums and people." · "Their assets are in the Libraries, but cannot be opened. Where a
+  version is named, only that version cannot be opened." · "After it starts, Altitude makes missing Previews again from their
+  originals. Missing face images and Previews of External assets stay missing." An older version is listed as "{file name}
+  (version {n}, not the latest)".
 
 ### User Preferences
 

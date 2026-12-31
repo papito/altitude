@@ -18,16 +18,17 @@ import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.ExportedAsset
 import altitude.core.models.Feature
+import altitude.core.models.SeenVersion
 import altitude.core.routes.ArchiveFormat
 import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.ExportStreaming
 import altitude.core.routes.RangeStreaming
 import altitude.core.routes.decorators.formPost
+import altitude.core.routes.decorators.maySeeOlderVersions
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
-import altitude.core.service.ExportService.EditedFile
 import altitude.core.util.BatchOp
 import altitude.core.util.ExportLayout
 import altitude.core.util.ExportNames
@@ -86,33 +87,33 @@ class ExportController extends BaseController:
 
   @requireLogin()
   @cask.get(Urls.Export.file.path)
-  def file(repoId: String, assetId: String)(using request: Request): Response.Raw =
+  def file(repoId: String, assetId: String, version: Option[Int] = None, c: String = "")(using request: Request): Response.Raw =
     answeringFile {
       def notFound(why: String): NotFoundException =
-        logger.debug(s"The file of asset [$assetId] is not exported: $why")
+        logger.debug(s"The file of asset [$assetId], version [${version.getOrElse("latest")}], is not exported: $why")
         NotFoundException.ofRow(NotFoundException.Row.Asset, s"Asset [$assetId] has no file to export")
 
+      if version.isDefined && !maySeeOlderVersions then throw notFound("a Guest sees no version's number")
       val asset = App.altitude.service.exports
-        .contents(Set(BaseController.uuid(assetId)))
-        .find(_.assetId == assetId)
+        .file(BaseController.uuid(assetId), version.map(SeenVersion(_, c)))
         .getOrElse(throw notFound("the account sees none in the Library"))
       refuseUnreachable()
-      def nameOf(newExtension: Option[String]): String = ExportNames(List(asset), ExportLayout.Files).pathOf(asset, newExtension)
 
       val response: Response.Raw =
         try
-          App.altitude.service.exports.editedFile(assetId) match
-            case EditedFile.Rendered(data, mimeType, newExtension) =>
-              cask.Response(data, headers = Seq("Content-Type" -> mimeType, dispositionOf(nameOf(newExtension))))
-            case _ =>
-              val original = App.altitude.service.asset.requireOriginal(App.altitude.service.asset.getById(assetId))
-              // With no `ETag` sent, a browser that resumes a download by range could join parts of two versions of the file
-              RangeStreaming.respond(original, asset.assetType.mime, nameOf(None), rangeHeader = None, asAttachment = true)
+          val original = App.altitude.service.asset.requireOriginal(asset)
+          // With no `ETag` sent, a browser that resumes a download by range could join parts of two versions of the file
+          RangeStreaming.respond(
+            original,
+            asset.assetType.mime,
+            ExportNames.safe(asset.fileName),
+            rangeHeader = None,
+            asAttachment = true)
         catch
           case failure: ObjectStoreException => throw failure
           case unreadable: (IllegalOperationException | StorageException) => throw notFound(Util.printable(unreadable))
 
-      logger.debug(s"Exporting the file of asset [$assetId]")
+      logger.debug(s"Exporting the file of asset [$assetId], version [${version.getOrElse("latest")}]")
       response.copy(headers = response.headers ++ DOWNLOAD_HEADERS)
     }
 

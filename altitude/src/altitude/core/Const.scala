@@ -60,10 +60,7 @@ object Const:
     val MAX_FORMER_CHARACTERS = 20_000_000L
 
   object Edit:
-    val DISPLAY_LONG_EDGE = 3840
-    val DISPLAY_WEBP_QUALITY = 90
-    val EXPORT_JPEG_QUALITY = 95
-    val RENDER_DEBOUNCE_MS = 1500
+    val JPEG_QUALITY = 95
 
   object Export:
     val MAX_SEPARATE_FILES = 25
@@ -268,7 +265,6 @@ object Const:
   object DataStore:
     val CONTENT = "content"
     val PREVIEW = "preview"
-    val DISPLAY = "display"
     val CAMERA = "camera"
     val FILE = "file"
     val FILES = "files"
@@ -463,10 +459,11 @@ object Const:
       val COVER_FACE_NOT_THEIRS = "This face belongs to someone else."
       val COVER_FACE_IN_TRASH = "The face is on an asset in the Trash"
       val EDIT_NOT_STILL = "Only a still image can be edited"
+      val EDIT_UNRENDERABLE = "This photo can’t be rendered with the Edit."
       val EDIT_RECYCLED = "An asset in the trash cannot be edited"
+      val EDIT_EXTERNAL = "An External asset cannot be edited"
       val ORIGINAL_MISSING = "The original file of this asset is missing"
       val ORIGINAL_UNAVAILABLE = "The original of this asset is unavailable"
-      val EDIT_CONFLICT = "This photo was changed elsewhere"
       val VERSION_UNDER_WAY = "This asset is being changed. Try again shortly."
       val VERSION_CONFLICT = "The latest version has changed since you opened this asset."
       val VERSION_EXTERNAL = "An External asset has no versions."
@@ -476,8 +473,6 @@ object Const:
       val VERSION_OF_ANOTHER_ASSET = "Another asset already has this file."
       val VERSION_IS_LATEST = "The latest version already has this file."
       val VERSION_ONE_STAYS = "Version 1 can’t be deleted."
-      val REVISION_NOT_A_NUMBER = "The revision must be a whole number"
-      val REVISION_REQUIRED = "A Display image is asked for by its revision"
       val WHOLE_NUMBER = "%s must be a whole number, 0 or more"
       val EDIT_RECIPE_REQUIRED = "recipe must be the Edit"
       val PARENT_FOLDER_NOT_FOUND = "The parent folder does not exist"

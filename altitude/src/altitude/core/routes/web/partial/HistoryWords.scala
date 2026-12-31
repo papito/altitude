@@ -155,6 +155,7 @@ object HistoryWords:
     def file: Html = entry.detail.files match
       case List(only) if entry.assets.contains(1) => name(only)
       case _ => assets
+    def asVersion: String = entry.detail.numbers.version.fold("")(number => s", as version $number")
     def version(number: Option[Int]): String = number.fold("a version")(number => s"version $number")
 
     entry.action match
@@ -192,12 +193,11 @@ object HistoryWords:
           case _ => html"a value"
         html"Removed $removed from ${one("field")} on $file"
       case HistoryAction.FieldCleared => html"Cleared ${one("field")} on $file"
-      case HistoryAction.EditSaved => html"Edited $file"
+      case HistoryAction.EditSaved => html"Edited $file$asVersion"
       case HistoryAction.EditReverted => html"Reverted $file to the original"
       case HistoryAction.VersionUploaded => html"Uploaded ${version(entry.detail.numbers.version)} of $file"
       case HistoryAction.VersionMadeLatest =>
-        val number = entry.detail.numbers.version.fold("")(number => s", as version $number")
-        html"Made ${version(entry.detail.numbers.restoredFrom)} of $file the latest$number"
+        html"Made ${version(entry.detail.numbers.restoredFrom)} of $file the latest$asVersion"
       case HistoryAction.VersionDeleted => html"Deleted ${version(entry.detail.numbers.version)} of $file"
       case HistoryAction.VersionCommentChanged =>
         html"Changed the comment of ${version(entry.detail.numbers.version)} of $file"

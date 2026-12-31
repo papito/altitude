@@ -6,7 +6,6 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -30,15 +29,12 @@ import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.ExternalFolderClosedException
 import altitude.core.FileChangedException
-import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.QueueRefusedException
 import altitude.core.RequestContext
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.ValidationException
 import altitude.core.models.Asset
-import altitude.core.models.AssetEdit
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
@@ -54,7 +50,6 @@ import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
-import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
@@ -75,9 +70,7 @@ import altitude.core.util.Util
   private def imports = testApp.service.imports
   private def library = testApp.service.library
   private def folders = testApp.service.folder
-  private def edits = testApp.service.assetEdit
   private val E = Const.Msg.Err
-  private val brighter = EditRecipe.Identity.copy(exposure = 1)
 
   /** An External folder of the context repository on the directory, added by the context account */
   private def external(dir: Path, name: String = "Archive"): ExternalFolder =
@@ -266,7 +259,7 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe before
   }
 
-  test("Operations after import read an External asset's original without modifying it") {
+  test("A recycle and a removal of an External asset leave its original and its Preview") {
 
     /**
      * Setup:
@@ -275,9 +268,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Its Edit is saved, its edited images are rendered from the file and stored in the Library's store. The asset is then
-     * removed, as when its file is gone, and kept as a Recoverable asset: its Preview and its edited images stay in the store.
-     * The directory never changes and still has the photo.
+     * A recycle leaves the asset out. The asset is then removed, as when its file is gone, and kept as a Recoverable asset: its
+     * Preview stays in the store. The directory never changes and still has the photo.
      */
     val dir = directory()
     Files.copy(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg").path, dir.resolve("me.jpg"))
@@ -285,12 +277,8 @@ import altitude.core.util.Util
     val before = aged(dir)
     val archive = external(dir)
     val photo = imported(archive, "me.jpg")
-    val images = Set(s"preview-c${photo.fileKey}.webp", "preview-r1.webp", "display-r1.webp")
-
-    edits.save(photo.persistedId, 0, brighter, admin).width should not be empty
-    testApp.service.editRender.render(photo.persistedId) shouldBe Outcome.Rendered(1, 1)
+    val images = Set(s"preview-c${photo.fileKey}.webp")
     testContext.storedImages(photo.persistedId) shouldBe images
-    contentsOf(dir) shouldBe before
 
     // The only way an External asset leaves the Library: a user's recycle skips it
     library.recycleAssets(Set(photo.persistedId)).recycled shouldBe empty
@@ -813,40 +801,6 @@ import altitude.core.util.Util
 
     externalFolders.remove(archive.persistedId) shouldBe 2
     externalFolders.hasOriginal(tram) shouldBe false
-  }
-
-  test("An unavailable External original blocks new edits and defers rendering the saved Edit") {
-
-    /**
-     * Setup:
-     *
-     * An External asset with a saved Edit that is not rendered yet. Its directory is then gone, as an unmounted volume's is.
-     *
-     * Assertions:
-     *
-     * A save is refused, as the original is unavailable, and the Edit is returned without a size. Its render waits, and the Edit
-     * still counts as not rendered. With the directory back, a save is accepted, with the original's size, and rendered.
-     */
-    val dir = directory()
-    image(dir, "tram.png", size = 60)
-    val archive = external(dir)
-    val tram = imported(archive, "tram.png")
-    testApp.txManager.withTransaction {
-      testApp.DAO.assetEdit
-        .insert(AssetEdit(tram.persistedId, brighter, 1, isEdited = true, width = 60, height = 60), admin.persistedId)
-    }
-    val unmounted = dir.resolveSibling(s"${dir.getFileName}-unmounted")
-    Files.move(dir, unmounted)
-
-    intercept[IllegalOperationException](edits.save(tram.persistedId, 1, brighter.copy(exposure = 2), admin)).msg shouldBe
-      E.ORIGINAL_UNAVAILABLE
-    edits.get(tram.persistedId).upright shouldBe None
-    testApp.service.editRender.render(tram.persistedId) shouldBe Outcome.Waiting
-    edits.status(tram.persistedId).renderedVersion shouldBe None
-
-    Files.move(unmounted, dir)
-    edits.save(tram.persistedId, 1, brighter.copy(exposure = 2), admin).upright shouldBe Some((60, 60))
-    testApp.service.editRender.render(tram.persistedId) should matchPattern { case _: Outcome.Rendered => }
   }
 
   test("A Watch folder recognizes an External original and leaves it intact even through an alternate path") {

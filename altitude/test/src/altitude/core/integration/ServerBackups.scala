@@ -123,7 +123,6 @@ trait ServerBackups extends ExternalDirectories {
   private val RESTORED_COLUMNS = Map(
     "backup" -> Set("is_restored", "schedule_kind", "updated_at"),
     "import_watch_folder" -> Set("is_paused", "status_reason", "updated_at"),
-    "asset_edit" -> Set("rendered_version", "updated_at"),
     "system" -> Set("server_id", "updated_at")
   )
 
@@ -148,15 +147,10 @@ trait ServerBackups extends ExternalDirectories {
     }
   }
 
-  /** An imported asset with all that the Library can hold for one ([[workOn]]), whose Edit is rendered */
+  /** An imported asset with all that the Library can hold for one ([[workOn]]) */
   protected def workedOn(): Asset = {
     val asset = imported()
     workOn(asset)
-    eventually {
-      testApp.txManager.asReadOnly {
-        query("SELECT 1 AS n FROM asset_edit WHERE asset_id = ? AND rendered_version = edit_version", asset.persistedId)
-      } should have size 1
-    }
     asset
   }
 

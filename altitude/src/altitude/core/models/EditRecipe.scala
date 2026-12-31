@@ -1,9 +1,6 @@
 package altitude.core.models
 
-import scala.util.Try
-
 import altitude.core.ValidationException
-import altitude.core.util.JsonCodec
 
 final case class EditCrop(x: Double, y: Double, w: Double, h: Double)
 
@@ -48,12 +45,6 @@ object EditRecipe:
   private val KEYS: List[String] = "version" :: Identity.productElementNames.toList
 
   private val CROP_KEYS = List("x", "y", "w", "h")
-
-  given JsonCodec.ReadWriter[EditRecipe] = JsonCodec.readwriter[ujson.Value].bimap(_.toJson, json => parse(json))
-
-  def parse(text: String): EditRecipe =
-    val json = Try(ujson.read(text)).getOrElse(invalid("The Edit is not JSON"))
-    parse(json)
 
   def parse(json: ujson.Value): EditRecipe =
     val obj = json.objOpt.getOrElse(invalid("The Edit is not a JSON object"))
@@ -163,12 +154,7 @@ final case class EditRecipe(
     vignette: Int = 0,
     grain: Int = 0):
 
-  def isIdentity: Boolean = looksLike(EditRecipe.Identity)
-
-  def looksLike(other: EditRecipe): Boolean = withoutCropToolSettings == other.withoutCropToolSettings
-
-  private def withoutCropToolSettings: EditRecipe =
-    copy(keepInside = true, cropFitted = true)
+  def isIdentity: Boolean = copy(keepInside = true, cropFitted = true) == EditRecipe.Identity
 
   def editedSize(uprightWidth: Int, uprightHeight: Int): (Int, Int) =
     val (frameWidth, frameHeight) =

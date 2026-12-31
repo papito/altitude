@@ -109,8 +109,8 @@ always Reachable. Only a check changes the state: it looks for the Library's mar
 - **Send every request for a Library's files through `ObjectStoreService.call`**, which asks the state first and tells
   it of a failure. Only the check, the creation of a Library and a takeover go past it. Any other request that did so
   could write to a bucket that is not the Library's.
-- **A listener of `FileStores.onChange` only queues work**, as `Altitude` does for a Library's purges, Edit renders,
-  scans and missed faces once it is Reachable. It runs on the thread of the check and must not use the files.
+- **A listener of `FileStores.onChange` only queues work**, as `Altitude` does for a Library's purges, unused files of
+  versions, scans and missed faces once it is Reachable. It runs on the thread of the check and must not use the files.
 - **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins. A Library that is not
   checked yet passes.
 - **Before work passes over a file that it cannot read, call `FileStores.requireStillReachable`.** It waits for the
@@ -125,9 +125,9 @@ always Reachable. Only a check changes the state: it looks for the Library's mar
 
 **Which server uses a Library's files.** The marker also names one server (`SystemService.serverId`), as two servers on
 copies of one database would delete each other's files. A restored server gets a new ID (`ServerRestore.adapt`) and
-finds the Library Unreachable (`Reason.OtherServer`) until an Admin has it take the files over (`FileStores.takeOver`),
-which also renders every Edit again. The original server notices only at its next failed request or start, so it has to
-be stopped first. A copy of the volumes keeps the ID, so the marker cannot tell it from the original.
+finds the Library Unreachable (`Reason.OtherServer`) until an Admin has it take the files over (`FileStores.takeOver`).
+The original server notices only at its next failed request or start, so it has to be stopped first. A copy of the
+volumes keeps the ID, so the marker cannot tell it from the original.
 
 ## Settings
 
@@ -259,7 +259,7 @@ Order in `cleanup`:
 - The checks of the Object stores stop first, so no drain waits for a Library to be Reachable.
 - The backup stops before the purge queue drains, as a backup under way holds that queue.
 - Then three drains, one after another: (1) import, refresh and face scans side by side, as they share a dispatcher;
-  (2) purge; (3) Edit renders and Previews side by side, for the same reason.
+  (2) purge; (3) Previews.
 
 **The time a stop may take** is the Pipeline shutdown timeout Setting for each of the three drains, plus 30 seconds for
 the rest: 120 seconds by default. `ServerShutdown.STOP_PHASE_TIMEOUT` caps the cleanup at 10 minutes. These change

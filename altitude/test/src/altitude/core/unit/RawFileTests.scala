@@ -7,9 +7,11 @@ import altitude.test.TestRawFiles.Directory
 import altitude.test.TestRawFiles.fromFile
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_MAKE
 import com.drew.metadata.exif.ExifDirectoryBase.TAG_PHOTOMETRIC_INTERPRETATION
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.nio.file.Path
 import java.time.LocalDateTime
+import javax.imageio.ImageIO
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
@@ -31,6 +33,10 @@ import altitude.core.util.RawFile.Detected
 
   private def typeOf(content: Array[Byte]): AssetType =
     fromFile(content)(new MetadataExtractionService().detectAssetType)
+
+  private def sizeOf(picture: Array[Byte]): (Int, Int) =
+    val image = ImageIO.read(ByteArrayInputStream(picture))
+    (image.getWidth, image.getHeight)
 
   test("Each covered raw format is recognized by its content") {
 
@@ -108,7 +114,7 @@ import altitude.core.util.RawFile.Detected
 
     val picture = RawFile.cameraPicture(TestRawFiles.raw(RawFormat.Dng, embedded.map(_ ++ new Array[Byte](50))*))
 
-    ImageUtil.jpegSize(picture) shouldBe Some((1600, 1200))
+    sizeOf(picture) shouldBe (1600, 1200)
     picture.takeRight(largest.length - 2) shouldBe largest.drop(2)
   }
 
@@ -143,8 +149,7 @@ import altitude.core.util.RawFile.Detected
       }
 
     for ((width, height) <- List((1280, 800), (800, 1280)))
-      ImageUtil.jpegSize(RawFile.cameraPicture(TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, height)))) shouldBe
-        Some((width, height))
+      sizeOf(RawFile.cameraPicture(TestRawFiles.raw(RawFormat.Nef, TestRawFiles.jpeg(width, height)))) shouldBe (width, height)
   }
 
   test("The Camera picture carries the raw file's orientation, capture date, camera and coordinates") {

@@ -59,10 +59,9 @@ import altitude.core.util.Util
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), an
-   * imported image with a saved Edit, a version of the asset, a stat of its own, an override of a Setting, and a Custom field
-   * with a Preset ([[customField]]) and values on the asset ([[customFieldValues]]). The context is the first repository again
-   * when it returns.
+   * an entry of its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a version
+   * of the asset, a stat of its own, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on
+   * the asset ([[customFieldValues]]). The context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -87,11 +86,6 @@ import altitude.core.util.Util
     val libraryEntry = libraryHistoryEntry()
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
     testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(isolationSetting -> "0.5")))
-    // Imported, as an Edit reads the original's orientation
-    val edited = testContext.persistAsset(repository = Some(second))
-    testApp.service.assetEdit.save(edited.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
-    // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
-    testApp.service.editRender.render(edited.persistedId)
     val field = customField("theirs")
     customFieldValues(field, asset)
 
@@ -167,11 +161,6 @@ import altitude.core.util.Util
         FieldConst.ID -> libraryEntry.persistedId,
         FieldConst.LibraryHistory.ACTION -> "changed"),
       ScopedRow("stats", testApp.DAO.stats, FieldConst.Stat.DIMENSION -> isolationDimension, FieldConst.Stat.DIM_VAL -> 7L),
-      ScopedRow(
-        "asset_edit",
-        testApp.DAO.assetEdit,
-        FieldConst.AssetEdit.ASSET_ID -> edited.persistedId,
-        FieldConst.AssetEdit.LAST_REV -> 5),
       ScopedRow(
         "asset_version",
         testApp.DAO.assetVersion,
@@ -633,7 +622,7 @@ import altitude.core.util.Util
       files.rereadFreed(id) shouldBe 0
       files.rereadFailed(id) shouldBe 0
       files.countsOf(id).byState shouldBe empty
-      testApp.DAO.asset.getWork(Set(file.assetId.get)) shouldBe AssetWork(1, 0, 0, 0, 0)
+      testApp.DAO.asset.getWork(Set(file.assetId.get)) shouldBe AssetWork(1, 0, 0, 0)
       files.failed(id, file.relPath, file.sizeBytes, file.modifiedAt, maxAttempts = 1) shouldBe 0
       files.setState(id, file.relPath, file.sizeBytes, file.modifiedAt, ExternalFileState.Duplicate, checksum = None) shouldBe 0
       testApp.DAO.externalFolder.scanned(id, Util.utcNow, Some("changed"), Some("changed")) shouldBe 0
@@ -1050,28 +1039,24 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
-  test("Another Library's asset cannot be refreshed or queued for rendering and loses no Face") {
+  test("Another Library's asset cannot be refreshed and loses no Face") {
 
     /**
      * Setup:
      *
-     * Two repositories, the second holding an asset with a Face and one with a rendered Edit.
+     * Two repositories, the second holding an asset with a Face.
      *
      * Assertions:
      *
-     * From the first repository, what is read from a file is not written to the second repository's asset, which is not found;
-     * its Faces are not deleted, and its Edit is not queued for rendering. Every row of the second repository is as it was.
+     * From the first repository, what is read from a file is not written to the second repository's asset, which is not found,
+     * and its Faces are not deleted. Every row of the second repository is as it was.
      */
     val repos = twoRepositories()
-    val (asset, edited) = RequestContext.repository.withValue(Some(repos.second)) {
-      val edited = testApp.service.asset.queryAll(new Query()).records.find(_.editRev > 0).get
-      (testApp.service.asset.getById(idOf(repos, "asset")), edited)
-    }
+    val asset = RequestContext.repository.withValue(Some(repos.second))(testApp.service.asset.getById(idOf(repos, "asset")))
     val before = testContext.rowsOf(repos.second)
 
     testApp.txManager.withTransaction {
       testApp.DAO.asset.setOfFile(asset.copy(checksum = "changed")) shouldBe 0
-      testApp.DAO.assetEdit.setToRender(edited.persistedId, Some((1, 1))) shouldBe 0
       testApp.service.person.deleteAssetFaces(asset.persistedId) shouldBe empty
     }
     intercept[NotFoundException](testApp.service.asset.setOfFile(asset.copy(checksum = "changed")))
@@ -1098,12 +1083,11 @@ import altitude.core.util.Util
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch folder and
    * an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]), an entry of
-   * its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a saved Edit and a
-   * version of the asset, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on the asset
+   * its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a version of the
+   * asset, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on the asset
    * ([[customFieldValues]]). Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
-    // Imported, as an Edit reads the original's orientation
     val asset = testContext.persistAsset(repository = Some(repos.first))
     val folder = testApp.service.folder.add("mine")
     val album = testApp.service.album.add("mine")
@@ -1120,9 +1104,6 @@ import altitude.core.util.Util
     recoverableAsset(repos.first, externalFolder, album, location, person, face)
     val entry = historyEntry(externalFolder)
     val libraryEntry = libraryHistoryEntry()
-    testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
-    // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
-    testApp.service.editRender.render(asset.persistedId)
     testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(Settings.FACE_RECOGNITION_MATCH_COUNT -> "3")))
     val field = customField("mine")
     customFieldValues(field, asset)
@@ -1218,8 +1199,7 @@ import altitude.core.util.Util
     foreignKey("UPDATE external_file SET asset_id = ? WHERE id = ?", theirAsset, mine("external_file"))
     for (table <- List("external_closed_directory", "external_removal"))
       foreignKey(s"UPDATE $table SET external_folder_id = ? WHERE repository_id = ?", idOf(repos, "external_folder"), first)
-    for (table <- List("asset_edit", "asset_version"))
-      foreignKey(s"UPDATE $table SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
+    foreignKey("UPDATE asset_version SET asset_id = ? WHERE asset_id = ?", theirAsset, mine("asset"))
     foreignKey(
       "UPDATE custom_field_preset SET field_id = ? WHERE field_id = ?",
       idOf(repos, "custom_field"),

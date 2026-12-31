@@ -7,7 +7,6 @@ import com.drew.metadata.exif.ExifIFD0Directory
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
 import java.io.ByteArrayInputStream
-import java.io.InputStream
 import java.io.IOException
 import javax.imageio.ImageIO
 import javax.imageio.ImageReader
@@ -85,8 +84,6 @@ object ImageUtil:
 
   def exifOrientation(data: Array[Byte]): Int = orientationOf(ImageMetadataReader.readMetadata(new ByteArrayInputStream(data)))
 
-  def exifOrientation(file: InputStream): Int = orientationOf(ImageMetadataReader.readMetadata(file))
-
   private def orientationOf(metadata: Metadata): Int =
     val exifDirectory = metadata.getFirstDirectoryOfType(classOf[ExifIFD0Directory])
     try exifDirectory.getInt(ExifDirectoryBase.TAG_ORIENTATION)
@@ -96,34 +93,6 @@ object ImageUtil:
     val image = decodeUnchanged(data)
     try makeImageThumbnail(image, exifOrientation(data), previewBoxSize)
     finally image.release()
-
-  def jpegSize(data: Array[Byte]): Option[(Int, Int)] =
-    if data.length < 3 || (data(0) & 0xff) != 0xff || (data(1) & 0xff) != 0xd8 || (data(2) & 0xff) != 0xff then return None
-    val input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))
-    try
-      val readers = ImageIO.getImageReaders(input)
-      Option.when(readers.hasNext)(readers.next()).flatMap {
-        reader =>
-          try
-            reader.setInput(input)
-            Some((reader.getWidth(0), reader.getHeight(0)))
-          catch case _: IOException => None
-          finally reader.dispose()
-      }
-    finally input.close()
-
-  def decodeReduced(data: Array[Byte], reduction: Int): Mat =
-    val flag = reduction match
-      case 2 => Imgcodecs.IMREAD_REDUCED_COLOR_2
-      case 4 => Imgcodecs.IMREAD_REDUCED_COLOR_4
-      case 8 => Imgcodecs.IMREAD_REDUCED_COLOR_8
-      case _ => throw IllegalArgumentException(s"No reduced decode by [$reduction]")
-    val bytes = new MatOfByte(data*)
-    try
-      val image = Imgcodecs.imdecode(bytes, flag | Imgcodecs.IMREAD_IGNORE_ORIENTATION)
-      if image.empty() then throw ImageException("OpenCV cannot decode the JPEG")
-      image
-    finally bytes.release()
 
   def decodeUnchanged(data: Array[Byte]): Mat =
     decode(data, Imgcodecs.IMREAD_UNCHANGED | Imgcodecs.IMREAD_IGNORE_ORIENTATION, keepAlpha = true)

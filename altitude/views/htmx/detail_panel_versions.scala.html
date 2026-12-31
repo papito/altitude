@@ -1,0 +1,36 @@
+@import altitude.core.Urls
+@import altitude.core.models.Asset
+@import altitude.core.models.ListedVersion
+@import altitude.core.models.VersionSource
+@import altitude.core.routes.decorators.mayChangeVersions
+@import altitude.core.util.Util
+
+@(asset: Asset, versions: List[ListedVersion])
+
+@latest = @{ versions.head.version.version }
+@isDeletable = @{ latest > 1 && !asset.isRecycled && mayChangeVersions }
+
+<section id="detailPanelVersions" class="detail-section" data-app-asset-id="@{asset.persistedId}">
+    <header>
+        <h3>Versions</h3>
+    </header>
+    <ul class="versions">
+        @for(ListedVersion(version, createdBy) <- versions) {
+        <li tabindex="-1" data-app-version="@{version.version}" data-file-key="@{version.fileKey}">
+            <img src="@{Urls.Content.preview(version.assetId, version.fileKey)}" alt="" loading="lazy">
+            <div>
+                <span class="name">Version @{version.version}</span>@if(version.version == latest && latest > 1) { <span class="version-badge">Latest</span>}
+                <span class="under">@{version.source match {
+                    case VersionSource.Import => "Imported"
+                    case VersionSource.Edit => "Edited"
+                    case VersionSource.Upload => "Uploaded"
+                    case VersionSource.Restored => s"Version ${version.restoredFrom.get} made latest again"
+                }} · <bdi>@{createdBy.getOrElse("Deleted account")}</bdi></span>
+                <span class="under">@includes.html.local_time(Util.instantOf(version.createdAt.get), withTime = true) · @{Util.humanReadableByteCount(version.sizeBytes)}</span>
+            </div>
+            @if(version.version == latest && isDeletable) {<button type="button" class="action-button small" data-app-delete-version="@{version.version}">Delete<span class="visually-hidden"> version @{version.version}</span></button>}
+            @for(comment <- version.comment) {<p dir="auto">@comment</p>}
+        </li>
+        }
+    </ul>
+</section>

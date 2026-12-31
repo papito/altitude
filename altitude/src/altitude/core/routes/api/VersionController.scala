@@ -5,15 +5,17 @@ import cask.Response
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.ContentOfAnotherAssetException
 import altitude.core.Urls
+import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.VersionConflictException
 import altitude.core.VersionUnderWayException
 import altitude.core.models.Asset
+import altitude.core.models.EditRecipe
 import altitude.core.models.Permission
 import altitude.core.models.SeenVersion
-import altitude.core.models.VersionSource
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
@@ -27,14 +29,17 @@ object VersionController:
       .filter(_.nonEmpty)
       .map(Validators.validText(_, fields.COMMENT, Api.Constraints.MAX_VERSION_COMMENT_LENGTH))
 
-  private def latestVersionJson(asset: Asset): ujson.Obj =
+  def latestVersionJson(asset: Asset): ujson.Obj =
     val (uprightWidth, uprightHeight) = asset.uprightSize
     ujson.Obj(
       fields.VERSION -> asset.version,
       fields.FILE_KEY -> asset.fileKey,
       fields.FILE_NAME -> asset.fileName,
-      Api.Field.Edit.UPRIGHT_WIDTH -> uprightWidth,
-      Api.Field.Edit.UPRIGHT_HEIGHT -> uprightHeight,
+      fields.FILE_SIZE -> Util.humanReadableByteCount(asset.sizeBytes),
+      fields.WIDTH -> asset.width,
+      fields.HEIGHT -> asset.height,
+      fields.UPRIGHT_WIDTH -> uprightWidth,
+      fields.UPRIGHT_HEIGHT -> uprightHeight,
       Api.Field.Asset.SHOWN_URL -> Urls.Content.shown(asset)
     )
 
@@ -53,7 +58,17 @@ class VersionController extends BaseController:
       val validComment = VersionController.commentIn(comment)
       versions.requireAddable(id, seen)
 
-      versions.add(id, seen, VersionSource.Upload, App.altitude.service.staging.stage(request.data), validComment)
+      versions.addUpload(id, seen, App.altitude.service.staging.stage(request.data), validComment)
+    }
+
+  @requireLogin()
+  @requirePermission(Permission.EditImages)
+  @cask.post(Urls.Version.edit.path)
+  def saveEdit(repoId: String, assetId: String)(using request: Request): Response[String] =
+    answeringChange {
+      val body = unscrubbedJson.get
+      val recipe = body.obj.getOrElse(Api.Field.Edit.RECIPE, throw ValidationException(Const.Msg.Err.EDIT_RECIPE_REQUIRED))
+      versions.addEdit(BaseController.uuid(assetId), seenIn(body), EditRecipe.parse(recipe))
     }
 
   @requireLogin()
@@ -80,7 +95,7 @@ class VersionController extends BaseController:
       catch
         case ex: VersionConflictException =>
           val state = VersionController.latestVersionJson(ex.latest)
-          jsonResponse(ujson.Obj(Api.Field.ERROR -> ex.getMessage, Api.Field.Edit.STATE -> state), 409)
+          jsonResponse(ujson.Obj(Api.Field.ERROR -> ex.getMessage, fields.STATE -> state), 409)
         case ex: VersionUnderWayException => jsonError(ex.getMessage, 409)
         case ex: ContentOfAnotherAssetException =>
           jsonResponse(ujson.Obj(Api.Field.ERROR -> ex.getMessage, Api.Field.ASSET_ID -> ex.assetId), 400)

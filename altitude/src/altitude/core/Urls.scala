@@ -68,11 +68,9 @@ object Urls:
   object Content:
     val item: OfTwo = OfTwo("/content/r/:repoId/:dataType/:itemId")
 
-    def preview(asset: Asset): String =
-      if asset.editRev > 0 then withQuery(item(Const.DataStore.PREVIEW, asset.persistedId), "v" -> asset.editRev.toString)
-      else uneditedPreview(asset.persistedId, asset.fileKey)
+    def preview(asset: Asset): String = preview(asset.persistedId, asset.fileKey)
 
-    def uneditedPreview(assetId: String, fileKey: String): String = keyed(Const.DataStore.PREVIEW, assetId, fileKey)
+    def preview(assetId: String, fileKey: String): String = keyed(Const.DataStore.PREVIEW, assetId, fileKey)
 
     def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset.persistedId, asset.fileKey)
 
@@ -188,6 +186,7 @@ object Urls:
 
   object Version:
     val add: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId")
+    val edit: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/edit")
     val latest: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/latest")
     val comment: OfItem = OfItem("/api/version/r/:repoId/asset/:assetId/comment")
 

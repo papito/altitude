@@ -4,15 +4,17 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
 
 ## Do
 
-- **Save an Edit by Done alone.** A control shows and holds its change through the coordinator, `js/edit/edit-panel.js`,
-  and nothing else sends one to the server (**The Edit session**).
+- **Save an Edit by Done alone**, as a new Version. A control shows and holds its change through the coordinator,
+  `js/edit/edit-panel.js`, and nothing else sends one to the server (**The Edit session**).
+- **Announce every change of the latest version by `latestVersionChanged`** (`announceLatestVersion`), with the server's
+  answer. The grid's cells and Asset detail follow it. An asset read again announces it where its cell is behind.
 - **Ask `detailLeave.beforeLeave()` before anything takes the asset away**, and a panel's own `beforeLeave()` before
   that panel closes. Stay where it answers false (**The warning**).
 - **After every `await`, check that the work is still wanted**: a step, a close or a later drawing may have overtaken
-  it. A load asks its `isCurrent`, the stage its presentation token, an Edit's state `isNewerEditState`.
+  it. A load asks its `isCurrent`, the stage its presentation token.
 - **Never size or place anything by the asset's stored `width` and `height`**, which are read before the EXIF
-  orientation. Take the shown element's natural size, or the Edit's `uprightWidth` and `uprightHeight`. The stored size
-  is a last resort.
+  orientation. Take the shown element's natural size, or the latest version's `uprightWidth` and `uprightHeight`. The
+  stored size is a last resort.
 - **Step by the grid's cells**, and keep no list of the results beside it.
 - **Leave the grid alone while Asset detail shows what a correction, a Stack change, a set Location or an album change
   touched**, since stepping starts from its cells (**The grid after a correction**).
@@ -47,11 +49,10 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
 ### An original that is away
 
 Only an External asset's original can be away (**The original of an asset**, `docs/external-folders.md`). Asset detail
-then shows the Preview, a Video's too, or an edited asset's Display image, under a notice, and asks nothing of the
-original.
+then shows the Preview, a Video's too, under a notice, and asks nothing of the original.
 
 - **No message to a viewer says where the original is or why it is away.**
-- A raw asset never counts as away: it is shown and edited from its Camera picture.
+- A raw asset never counts as away: it is shown from its Camera picture.
 - An original can go while Asset detail is open. Fall back to the Preview only once the server has answered 404 for it
   (`isOriginalGone`). Any other failure is an error.
 - `failed-images.js` skips the stage. After a 503 (`isOutOfReach`) the navigator shows the asset again
@@ -59,8 +60,9 @@ original.
 
 ## Detail panel
 
-The asset's Stack and Curation set, People, Fields and Details. `js/search-results/detail-panel.js` owns the panel, the
-selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every correction's request.
+The asset's Stack and Curation set, People, Fields, Details and Versions. `js/search-results/detail-panel.js` owns the
+panel, the selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every correction's
+request.
 
 - The sections load only while the panel is open or the Face highlights, which read the People rows, are on
   (`wantsFragment`).
@@ -107,6 +109,15 @@ even a Stack's primary. The saves of one field take turns, and its input stays t
   what is typed (`keepTyped`).
 - Link a URL by `FieldValue.href` alone, the address as the server validated it, never by the typed text.
 
+### The Versions section
+
+`htmx/detail_panel_versions` and `js/search-results/detail-versions.js`. The section is there where `maySeeOlderVersions`
+holds, its Delete where `mayChangeVersions` does.
+
+- Delete names the version of the pressed row, not the one on the stage, so that a stale section is refused with a 409.
+- It asks the Edit panel's `beforeLeave()` first, as a delete drops the held changes. After Save nothing is deleted: the
+  save makes a newer version. The same holds for changes whose save is under way or has failed (`keepsUnsavedOf`).
+
 ### The grid after a correction
 
 The results follow a correction only where it concerns the **viewed Person** (`searchParams.viewedPersonId()`, none for
@@ -132,8 +143,8 @@ Both panels are docks of `js/common/dock.js`, laid out by `view_image_detail_mod
 
 ## Edit panel
 
-The panel, its divider and the stage tools are in the fragment only for a holder of Edit images. `#editCanvas` is there
-for every viewer, since the stage draws an edited asset whose render is pending.
+The panel, its divider, the Edit bar and the stage tools are in the fragment only where `mayChangeVersions` holds: for
+Edit images, with Import on. An External asset has them with the reason that it cannot be edited.
 
 - The `editPanel` Alpine component holds the controls alone: the coordinator pushes a snapshot into it (`sync`), and it
   asks the coordinator for every change. Keep the Edit and the sessions out of Alpine's reactive object.
@@ -154,19 +165,23 @@ for every viewer, since the stage draws an edited asset whose render is pending.
 
 ### The Edit session
 
-- Every change, Undo, Redo and Reset All too, is shown at once and held. Done saves the Edit on show as one
-  change and one step of Undo. Cancel shows the saved Edit again.
-- Saves run one at a time, and waiting ones collapse into one. A 409 or a failed save drops the waiting save, the held
-  changes and Undo/Redo, and adopts the server's state. A failed read changes nothing shown, and a waiting
-  save is still sent.
-- A session still saving as its asset leaves the screen finishes in the background, and stepping back picks it up.
-- An Edit's state arrives in any order from Asset detail's own read, a session's answers and `render-status.js`. The
-  newest goes to the stage even with the panel closed, and once it is rendered the asset's cells get the new Preview.
+- The controls start at zero on the latest version. Every change, Undo and Redo too, is shown at once and held. Done
+  sends the Edit with the version it was made on. Cancel drops all changes.
+- **While a Done is saved, nothing can be changed**: a second Done would apply the first changes twice. The session
+  refuses every change, `changeable` stops a control's preview, and the panel is `inert`. A control that keeps state of
+  its own during a drag drops it then, or the drag goes on from the former picture.
+- After a success the new version is the base, with no Undo steps. The former drawing stays until the new picture can
+  replace it (`keepsDrawing`), or the stage flashes.
+- After a failure the changes stay, with Undo. They are dropped, with a message, only where the latest version is no
+  longer the one they were made on.
+- Leaving an asset does not wait for its save. The session is kept while it has something unsaved, so stepping back finds
+  the save under way, or the changes that failed. The message of a failure elsewhere names the file.
+- An asset may be read again before its save is answered, and already have the new version. `moveTo` then takes the Edit
+  off, or it would show twice.
 
 ### The warning
 
-Both panels ask with one dialog (`js/search-results/leave-dialog.js`), about held changes, unsaved text in the Fields,
-or a save not answered within a second.
+Both panels ask with one dialog (`js/search-results/leave-dialog.js`), about held changes or unsaved text in the Fields.
 
 - Keep the Detail panel first in `detail-leave.js`'s `panels`: it has to know at once that the press on its way leaves
   the asset, or a Text field saves itself.
@@ -181,8 +196,8 @@ or a save not answered within a second.
 `js/edit/edit-stage.js` shows every still image, with or without the panel (`Source`, `sourceNow`).
 
 - Whatever changes what the stage shows gives the upright size and the Edit to `detailPanel.setShownSize`, or the
-  Dimensions row and Face highlights are wrong. Change a still through `showImage`, `setLive`, `setEditing` or
-  `adoptEdit`, which do.
+  Dimensions row and Face highlights are wrong. Change a still through `showImage`, `setLive` or
+  `setEditing`, which do.
 - With the panel open and no change made, the canvas draws behind the original's `<img>` (`isBehindImage`). Hide it by
   `visibility`, so that it keeps its box: the Histogram and Clipping blink still read it.
 - What lies over the media shares its one grid cell and joins the rule in `view_image_detail_modal.css` that sizes the

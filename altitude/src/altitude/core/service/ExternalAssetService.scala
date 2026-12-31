@@ -34,7 +34,6 @@ class ExternalAssetService(
     assetService: AssetService,
     searchService: SearchService,
     statsService: StatsService,
-    assetEditService: AssetEditService,
     faceRecognitionService: FaceRecognitionService,
     faceScanService: FaceScanService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -130,13 +129,12 @@ class ExternalAssetService(
   def completeRefresh(dataAsset: AssetWithData): Asset =
     val file = refreshOf(dataAsset)
     externalFolderService.requireAsRead(file)
-    val upright = Option.when(dataAsset.asset.isStillImage)(assetService.uprightSize(dataAsset))
-    faceRecognitionService.withDetected(dataAsset)(recordRefresh(dataAsset, upright, _))
+    faceRecognitionService.withDetected(dataAsset)(recordRefresh(dataAsset, _))
 
   private def refreshOf(dataAsset: AssetWithData): ImportOrigin.Source.External =
     dataAsset.refresh.flatMap(_.external).getOrElse(throw IllegalStateException(s"No refresh: $dataAsset"))
 
-  private[core] def recordRefresh(dataAsset: AssetWithData, upright: Option[(Int, Int)], faces: Option[List[Face]]): Asset =
+  private[core] def recordRefresh(dataAsset: AssetWithData, faces: Option[List[Face]]): Asset =
     val file = refreshOf(dataAsset)
     val fresh = dataAsset.asset.copy(storedBytes = dataAsset.asset.sizeBytes)
     val assetId = fresh.persistedId
@@ -150,10 +148,9 @@ class ExternalAssetService(
         else fresh)
       statsService.transition(before = List(stored), after = List(refreshed))
       faces.foreach(faceRecognitionService.replaceFaces(refreshed, _))
-      assetEditService.originalReplaced(assetId, upright)
       externalFolderService.setRefreshed(file, fresh)
       txManager.afterCommit(faceScanService.startFor(fresh))
       if stored.fileKey != refreshed.fileKey then
-        txManager.afterCommit(assetService.deleteImages(assetId, AssetImage.uneditedAt(stored.fileKey)))
+        txManager.afterCommit(assetService.deleteImages(assetId, AssetImage.allOf(stored.fileKey)))
       refreshed
     }

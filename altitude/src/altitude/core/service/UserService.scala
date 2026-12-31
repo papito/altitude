@@ -285,6 +285,11 @@ class UserService(val app: Altitude) extends BaseService[User]:
       dao.getById(stored.persistedId)
     }
 
+  def namesOf(accountIds: Set[String]): Map[String, String] =
+    txManager.asReadOnly {
+      dao.getByIds(accountIds).map(account => account.persistedId -> account.name).toMap
+    }
+
   def accountTimes(accountId: String): UserService.AccountTimes =
     txManager.asReadOnly {
       val account = dao.getById(accountId)

@@ -1,5 +1,6 @@
 package altitude.core.service
 
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.Logger
@@ -28,12 +29,14 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetRefresh
 import altitude.core.models.AssetVersion
 import altitude.core.models.AssetWithData
+import altitude.core.models.EditRecipe
 import altitude.core.models.Face
 import altitude.core.models.HistoryAction
 import altitude.core.models.HistoryChange
 import altitude.core.models.HistoryNumbers
 import altitude.core.models.HistoryProperty
 import altitude.core.models.LibraryHistoryEntry
+import altitude.core.models.ListedVersion
 import altitude.core.models.OriginalFile
 import altitude.core.models.Repository
 import altitude.core.models.SeenVersion
@@ -44,6 +47,7 @@ import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.service.filestore.FileStores
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Query
+import altitude.core.util.Sha256
 
 class VersionService(
     txManager: TransactionManager,
@@ -61,7 +65,7 @@ class VersionService(
     personService: PersonService,
     faceRecognitionService: FaceRecognitionService,
     faceScanService: FaceScanService,
-    assetEditService: AssetEditService,
+    editFileService: EditFileService,
     history: LibraryHistoryService,
     fileStores: FileStores,
     purgePipeline: PurgePipelineService,
@@ -72,17 +76,33 @@ class VersionService(
 
   @volatile private[core] var beforeCompletion: String => Unit = _ => ()
 
-  def add(assetId: String, seen: SeenVersion, source: VersionSource, file: Path, comment: Option[String] = None): Asset =
+  def newestFirst(assetId: String): List[ListedVersion] =
+    txManager.asReadOnly {
+      val versions = assetService.versionsOf(assetId).sortBy(-_.version)
+      val names = userService.namesOf(versions.flatMap(_.createdByAccountId).toSet)
+      versions.map(version => ListedVersion(version, version.createdByAccountId.flatMap(names.get)))
+    }
+
+  def addEdit(assetId: String, seen: SeenVersion, recipe: EditRecipe): Asset =
+    if recipe.isIdentity then
+      val latest = assetService.getById(assetId)
+      requireAsSeen(latest, seen)
+      latest
+    else
+      val file = stagingService.freshPath()
+      try
+        changeLatest(assetId, seen) {
+          former =>
+            if !former.isStillImage then throw VersionRefusedException(C.Msg.Err.EDIT_NOT_STILL)
+            fileStores.refuseUnreachable(RequestContext.getRepository)
+            Files.write(file, editFileService.edited(former, recipe))
+            Option.when(Sha256.hex(file) != former.checksum)(toShowFile(file, VersionChange.Edit(former, recipe)))
+        }
+      finally stagingService.discard(file)
+
+  def addUpload(assetId: String, seen: SeenVersion, file: Path, comment: Option[String] = None): Asset =
     try
-      changeLatest(assetId, seen) {
-        former =>
-          val described = intakeService.fileToAsset(former.fileName, file)
-          val checksum = described.asset.checksum
-          requireNew(former, checksum)
-          holderOf(checksum, besides = assetId).foreach(holder => throw ContentOfAnotherAssetException(holder))
-          val stored = assetService.fileWithContent(former, checksum)
-          toShow(described, VersionChange.Add(former, source, comment = comment), stored)
-      }
+      changeLatest(assetId, seen)(former => Some(toShowFile(file, VersionChange.Upload(former, comment))))
     finally stagingService.discard(file)
 
   def makeLatest(assetId: String, seen: SeenVersion, version: Int): Asset =
@@ -90,7 +110,7 @@ class VersionService(
       former =>
         val older = versionOf(assetId, version)
         requireNew(former, older.checksum)
-        toShowAgain(older, VersionChange.Add(former, VersionSource.Restored, restoredFrom = Some(version)))
+        Some(toShowAgain(older, VersionChange.MakeLatest(former, version)))
     }
 
   def deleteLatest(assetId: String, seen: SeenVersion): Asset =
@@ -98,7 +118,7 @@ class VersionService(
       former =>
         if former.version == 1 then throw VersionRefusedException(C.Msg.Err.VERSION_ONE_STAYS)
         val before = assetService.versionsOf(assetId).filter(_.version < former.version).maxBy(_.version)
-        toShowAgain(before, VersionChange.DeleteLatest(former, before.version))
+        Some(toShowAgain(before, VersionChange.DeleteLatest(former, before.version)))
     }
 
   def requireAddable(assetId: String, seen: SeenVersion): Unit =
@@ -108,7 +128,8 @@ class VersionService(
 
   def setComment(assetId: String, of: SeenVersion, comment: Option[String]): Unit =
     history.recording[Option[AssetVersion]](
-      _.map(former => entryOf(HistoryAction.VersionCommentChanged, assetId, of.version, from = former.comment, to = comment))) {
+      _.map(
+        former => entryOf(HistoryAction.VersionCommentChanged, assetId, of.version, commentChanged(former.comment, comment)))) {
       val asset = assetDao.lockCompleted(Set(assetId)).headOption.getOrElse(throw BaseDao.notFound(assetDao.tableName, assetId))
       requireChangeable(asset)
       val former = versionOf(assetId, of.version, Some(of.fileKey))
@@ -134,6 +155,14 @@ class VersionService(
   private def rowOf(assetId: String, version: Int): Query =
     new Query(Map(FieldConst.AssetVersion.ASSET_ID -> assetId, FieldConst.AssetVersion.VERSION -> version))
 
+  private def toShowFile(file: Path, change: VersionChange): AssetWithData =
+    val former = change.former
+    val described = intakeService.fileToAsset(former.fileName, file)
+    val checksum = described.asset.checksum
+    requireNew(former, checksum)
+    holderOf(checksum, besides = former.persistedId).foreach(holder => throw ContentOfAnotherAssetException(holder))
+    toShow(described, change, stored = assetService.fileWithContent(former, checksum))
+
   private def toShowAgain(older: AssetVersion, change: VersionChange): AssetWithData =
     val former = change.former
     val file = assetService.readOriginal(former.copy(fileKey = older.fileKey, assetType = older.assetType))(stagingService.stage)
@@ -149,13 +178,15 @@ class VersionService(
       refresh = Some(AssetRefresh.OfVersion(change, isStored = stored.isDefined))
     )
 
-  private def changeLatest(assetId: String, seen: SeenVersion)(describe: Asset => AssetWithData): Asset =
+  private def changeLatest(assetId: String, seen: SeenVersion)(describe: Asset => Option[AssetWithData]): Asset =
     val outcome = inTurn(assetId) {
       val former = assetService.getById(assetId)
       requireAsSeen(former, seen)
-      val dataAsset = describe(former)
-      try Try(runPipeline(dataAsset))
-      finally dataAsset.ownFile.foreach(stagingService.discard)
+      describe(former).fold(Try(former)) {
+        dataAsset =>
+          try Try(runPipeline(dataAsset))
+          finally dataAsset.ownFile.foreach(stagingService.discard)
+      }
     }.getOrElse(throw VersionUnderWayException())
     deleteUnusedFiles(assetId)
     outcome.get
@@ -219,7 +250,7 @@ class VersionService(
     txManager.withTransactionRetryingDeadlocks(
       s"The change of the latest version of asset [$assetId]",
       IntakeService.COMPLETION_ATTEMPTS) {
-      history.recordingWith[Asset, List[AssetVersion]]((latest, versions) => entryOf(change, latest, versions)) {
+      history.recordingWith[Asset, List[AssetVersion]]((latest, versions) => Some(entryOf(change, latest, versions))) {
         folderService.lockTree()
         val account = userService.lockActor(RequestContext.getAccount.persistedId)
         val stored = assetDao
@@ -230,8 +261,8 @@ class VersionService(
 
         val versions = assetService.versionsOf(assetId)
         val filesLeft: List[OriginalFile] = change match
-          case _: VersionChange.Add => fresh :: versions
           case _: VersionChange.DeleteLatest => versions.filter(_.version < stored.version)
+          case _ => fresh :: versions
         val latest = assetService.setLatestVersion(
           fresh.copy(
             version = change.nextVersion,
@@ -246,11 +277,13 @@ class VersionService(
         statsService.transition(before = List(stored), after = List(latest))
         faces.foreach(faceRecognitionService.replaceFaces(latest, _))
         if latest.fileName != stored.fileName then searchService.indexAsset(assetId)
-        assetEditService.originalReplaced(assetId, Option.when(latest.isStillImage)(latest.uprightSize))
+        def added(source: VersionSource): AssetVersion = AssetVersion.of(latest, source, account.id)
         change match
-          case VersionChange.Add(_, source, restoredFrom, comment) =>
-            assetVersionDao.add(
-              AssetVersion.of(latest, source, account.id).copy(restoredFrom = restoredFrom, comment = comment)): Unit
+          case _: VersionChange.Edit => assetVersionDao.add(added(VersionSource.Edit)): Unit
+          case VersionChange.Upload(_, comment) =>
+            assetVersionDao.add(added(VersionSource.Upload).copy(comment = comment)): Unit
+          case VersionChange.MakeLatest(_, restoredFrom) =>
+            assetVersionDao.add(added(VersionSource.Restored).copy(restoredFrom = Some(restoredFrom))): Unit
           case _: VersionChange.DeleteLatest =>
             assetVersionDao.deleteByQuery(rowOf(assetId, stored.version)): Unit
         txManager.afterCommit {
@@ -262,31 +295,33 @@ class VersionService(
       }
     }
 
-  private def entryOf(change: VersionChange, latest: Asset, versions: List[AssetVersion]): Option[LibraryHistoryEntry] =
+  private def entryOf(change: VersionChange, latest: Asset, versions: List[AssetVersion]): LibraryHistoryEntry =
     val assetId = latest.persistedId
     change match
-      case VersionChange.Add(_, VersionSource.Upload, _, comment) =>
-        Some(entryOf(HistoryAction.VersionUploaded, assetId, latest.version, to = comment))
-      case VersionChange.Add(_, VersionSource.Restored, restoredFrom, _) =>
-        Some(entryOf(HistoryAction.VersionMadeLatest, assetId, latest.version, restoredFrom))
-      case _: VersionChange.Add => None
+      case VersionChange.Edit(_, recipe) =>
+        entryOf(HistoryAction.EditSaved, assetId, latest.version, HistoryChange.ofEdit(recipe))
+      case VersionChange.Upload(_, comment) =>
+        entryOf(HistoryAction.VersionUploaded, assetId, latest.version, commentChanged(from = None, to = comment))
+      case VersionChange.MakeLatest(_, restoredFrom) =>
+        entryOf(HistoryAction.VersionMadeLatest, assetId, latest.version, restoredFrom = Some(restoredFrom))
       case VersionChange.DeleteLatest(former, _) =>
         val comment = versions.find(_.version == former.version).flatMap(_.comment)
-        Some(entryOf(HistoryAction.VersionDeleted, assetId, former.version, from = comment))
+        entryOf(HistoryAction.VersionDeleted, assetId, former.version, commentChanged(from = comment, to = None))
+
+  private def commentChanged(from: Option[String], to: Option[String]): List[HistoryChange] =
+    HistoryChange.between(Map(HistoryProperty.Comment -> from.toList), Map(HistoryProperty.Comment -> to.toList))
 
   private def entryOf(
       action: HistoryAction,
       assetId: String,
       version: Int,
-      restoredFrom: Option[Int] = None,
-      from: Option[String] = None,
-      to: Option[String] = None): LibraryHistoryEntry =
+      changes: List[HistoryChange] = Nil,
+      restoredFrom: Option[Int] = None): LibraryHistoryEntry =
     history.entryFor(
       action,
       Set(assetId),
-      changes = HistoryChange.between(Map(HistoryProperty.Comment -> from.toList), Map(HistoryProperty.Comment -> to.toList)),
-      numbers = HistoryNumbers(version = Some(version), restoredFrom = restoredFrom)
-    )
+      changes = changes,
+      numbers = HistoryNumbers(version = Some(version), restoredFrom = restoredFrom))
 
   def deleteUnusedFiles(): Unit = repositoryService.forEachRepositoryOrLog("Deleting files that no version uses")(deleteUnusedOf)
 
@@ -303,12 +338,14 @@ class VersionService(
   private def deleteUnusedFiles(assetId: String): Unit = purgePipeline.onceReleased {
     inTurn(assetId) {
       try
-        val used = txManager.withTransaction {
+        val isUsed: String => Boolean = txManager.withTransaction {
           // A commit whose answer was lost can still be under way, and makes the files that it names used ones
           assetDao.lockInAnyState(Set(assetId))
-          assetService.versionsOf(assetId).map(_.fileKey).toSet ++ assetDao.getCurrentImages(assetId).map(_.fileKey)
+          val ofVersions = assetService.versionsOf(assetId).map(_.fileKey).toSet
+          val isExternal = ofVersions.isEmpty && assetDao.getFileKey(assetId).isDefined
+          if isExternal then _ => true else ofVersions
         }
-        fileStores.of(RequestContext.getRepository).deleteUnused(assetId, used)
+        fileStores.of(RequestContext.getRepository).deleteUnused(assetId, isUsed)
         txManager.withTransaction(assetDao.setNeedsCleanup(assetId, false)): Unit
       catch
         case NonFatal(e) =>

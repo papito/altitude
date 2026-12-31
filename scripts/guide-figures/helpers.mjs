@@ -614,13 +614,15 @@ export function editDoneButton(page) {
     return page.locator(EDIT_BAR).getByRole("button", { name: /^Done/ })
 }
 
-export function savedCrop(page, assetId) {
+export function latestVersion(page, assetId) {
     return page.evaluate(
         async (path) => {
-            const response = await fetch(path)
-            return (await response.json()).recipe.crop
+            const response = await fetch(path, {
+                headers: { Accept: "application/json" },
+            })
+            return (await response.json()).latestVersion
         },
-        `/api/edit/r/${libraryOf(page)}/asset/${assetId}`,
+        `/htmx/asset/r/${libraryOf(page)}/modals/asset-detail/${assetId}`,
     )
 }
 

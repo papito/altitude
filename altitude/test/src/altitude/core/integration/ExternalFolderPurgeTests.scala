@@ -454,19 +454,18 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For each target, an External folder with five images, the first in an album and at a Location, with a rendered Edit and the
-     * Faces of a named and an unnamed Person. The files of the first two are deleted and two scans remove their assets, which are
-     * Recoverable assets now, and no time passes. Purge now is confirmed and requested for the first asset; for the first three,
-     * the third a live asset; or for the External folder once it is deleted, which keeps its live assets as Recoverable assets
-     * too, so that all five are purged.
+     * For each target, an External folder with five images, the first in an album and at a Location, with the Faces of a named
+     * and an unnamed Person. The files of the first two are deleted and two scans remove their assets, which are Recoverable
+     * assets now, and no time passes. Purge now is confirmed and requested for the first asset; for the first three, the third a
+     * live asset; or for the External folder once it is deleted, which keeps its live assets as Recoverable assets too, so that
+     * all five are purged.
      *
      * Assertions:
      *
      * The confirmation counts the assets that Purge now then purges, and Purge now returns their IDs. Once it commits they are no
      * longer Recoverable assets and have no row of where their files were, and the log names the Admin, the External folder and
-     * the count. Once the purge queue has taken them no row of them is left, nor their Preview, edited images and Face images. A
-     * Recoverable asset that it does not name stays one, and the live asset stays as it was. The deleted External folder is
-     * deleted too.
+     * the count. Once the purge queue has taken them no row of them is left, nor their Preview and Face images. A Recoverable
+     * asset that it does not name stays one, and the live asset stays as it was. The deleted External folder is deleted too.
      */
     val by = s"Account [${admin.persistedId}] purged now"
     for (name <- List("one asset", "a set", "a deleted External folder")) withClue(s"$name: ") {
@@ -476,7 +475,6 @@ import altitude.core.util.Sha256
       val five = numbered(1 to 5).map(assetAt(archive, _)).toSet
       val List(first, second, live) = numbered(1 to 3).map(assetAt(archive, _)).toList: @unchecked
       workOn(first)
-      testApp.service.editRender.render(first.persistedId): Unit
       val faceIds = people.getAssetFacesWithPeople(first.persistedId).map(_._1.persistedId)
       for (path <- numbered(1 to 2)) Files.delete(dir.resolve(path))
       scanTwice(archive)
@@ -505,8 +503,8 @@ import altitude.core.util.Sha256
 
       afterThePurgeQueue()
       taken.filterNot(isPurged) shouldBe empty
-      missingFiles(first.persistedId, faceIds) should have size (3 + faceIds.size)
-      rowsMadeOf(first.persistedId) shouldBe List(0, 0, 0)
+      missingFiles(first.persistedId, faceIds) should have size (1 + faceIds.size)
+      rowsMadeOf(first.persistedId) shouldBe List(0, 0)
       if (!taken.contains(second)) keptOf(second.persistedId).isRecoverable shouldBe true
       if (name == "a deleted External folder") eventually(exists(archive) shouldBe false)
       else assets.getById(live.persistedId).isRecycled shouldBe false
@@ -630,19 +628,19 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with five images, the first in an album and at a Location, with an Edit and the Faces of a named and an
-     * unnamed Person. Its file is deleted and two scans remove its asset; then the second's file is, and two scans remove its
-     * asset too. Purge now is confirmed for the two, and for the first alone. Purge now of the two is requested with the
-     * confirmation of the first alone. Then the second's file comes back and the next scans bring its asset back, and Purge now
-     * of the two is requested with the confirmation of both. Then it is confirmed again, and requested with that confirmation.
+     * An External folder with five images, the first in an album and at a Location, with the Faces of a named and an unnamed
+     * Person. Its file is deleted and two scans remove its asset; then the second's file is, and two scans remove its asset too.
+     * Purge now is confirmed for the two, and for the first alone. Purge now of the two is requested with the confirmation of the
+     * first alone. Then the second's file comes back and the next scans bring its asset back, and Purge now of the two is
+     * requested with the confirmation of both. Then it is confirmed again, and requested with that confirmation.
      *
      * Assertions:
      *
-     * The confirmation of the two counts two assets, with one named Person on them. It counts one as edited and as in an album
-     * and at a Location, though a Recoverable asset is in neither, and says that they can come back until the window of the
-     * second removed ends. Purge now is refused where the assets would be more or fewer than those confirmed, and nothing is
-     * purged: the first is a Recoverable asset with all that was kept of it. The new confirmation is of the first asset alone,
-     * which can come back until its own window ends, and Purge now purges it.
+     * The confirmation of the two counts two assets, with one named Person on them. It counts one as in an album and at a
+     * Location, though a Recoverable asset is in neither, and says that they can come back until the window of the second removed
+     * ends. Purge now is refused where the assets would be more or fewer than those confirmed, and nothing is purged: the first
+     * is a Recoverable asset with all that was kept of it. The new confirmation is of the first asset alone, which can come back
+     * until its own window ends, and Purge now purges it.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))
@@ -659,7 +657,7 @@ import altitude.core.util.Sha256
       intercept[IllegalOperationException](externalFolders.purgeNow(both, shown)).getMessage shouldBe E.PURGE_NOW_CHANGED
 
     val ofBoth = externalFolders.toPurgeNow(both)
-    (ofBoth.work, ofBoth.until) shouldBe (AssetWork(2, 1, 1, 1, 1), Some(windowEndOf(second)))
+    (ofBoth.work, ofBoth.until) shouldBe (AssetWork(2, 1, 1, 1), Some(windowEndOf(second)))
     val kept = keptOf(first.persistedId)
     kept.memberships should have size 2
 
@@ -671,7 +669,7 @@ import altitude.core.util.Sha256
     keptOf(first.persistedId) shouldBe kept
 
     val anew = externalFolders.toPurgeNow(both)
-    (anew.work, anew.until) shouldBe (AssetWork(1, 1, 1, 1, 1), Some(windowEndOf(first)))
+    (anew.work, anew.until) shouldBe (AssetWork(1, 1, 1, 1), Some(windowEndOf(first)))
     externalFolders.purgeNow(both, anew.bound) shouldBe Set(first.persistedId)
     purged(first)
   }

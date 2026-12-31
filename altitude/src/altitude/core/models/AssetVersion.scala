@@ -44,3 +44,5 @@ case class AssetVersion(
   extends BaseModel
   with NoId
   with OriginalFile
+
+case class ListedVersion(version: AssetVersion, createdBy: Option[String])

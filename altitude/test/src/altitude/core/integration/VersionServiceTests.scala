@@ -5,7 +5,15 @@ import altitude.test.IntegrationTestUtil.pngWithTextChunk
 import altitude.test.TestRawFiles
 import altitude.test.TestResources
 import altitude.test.TestVideos
+import com.drew.imaging.ImageMetadataReader
+import com.drew.lang.GeoLocation
+import com.drew.metadata.Directory
+import com.drew.metadata.exif.ExifDirectoryBase
+import com.drew.metadata.exif.ExifIFD0Directory
+import com.drew.metadata.exif.ExifSubIFDDirectory
+import com.drew.metadata.exif.GpsDirectory
 import java.io.ByteArrayInputStream
+import java.net.URLConnection
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
@@ -15,8 +23,12 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
 import org.opencv.core.Rect
+import org.opencv.core.Scalar
 import org.opencv.imgcodecs.Imgcodecs
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
@@ -31,11 +43,15 @@ import altitude.core.Const
 import altitude.core.Const.Msg.Err
 import altitude.core.ContentOfAnotherAssetException
 import altitude.core.ForbiddenException
+import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
 import altitude.core.VersionRefusedException
 import altitude.core.VersionUnderWayException
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.EditCrop
+import altitude.core.models.EditRecipe
 import altitude.core.models.Face
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
@@ -44,11 +60,15 @@ import altitude.core.models.SeenVersion
 import altitude.core.models.Stats
 import altitude.core.models.VersionSource
 import altitude.core.service.PersonService.FaceTarget
+import altitude.core.util.EditRenderer
+import altitude.core.util.ImageUtil
 import altitude.core.util.RawFile
 import altitude.core.util.Sha256
 
 /** How the latest version of an asset changes: by a new file on top, an older version made latest again, and a delete */
-@DoNotDiscover class VersionServiceTests(override val testApp: Altitude) extends IntegrationTestCore with ExternalDirectories {
+@DoNotDiscover class VersionServiceTests(override val testApp: Altitude) extends ExternalDirectories {
+
+  private val brighter = EditRecipe.Identity.copy(exposure = 0.4)
 
   private def versions = testApp.service.version
   private def people = testApp.service.person
@@ -81,6 +101,21 @@ import altitude.core.util.Sha256
     val key = s"-c${Asset.fileKeyOf(sha256(content))}"
     Set(s"files$key.$extension", s"preview$key.webp") ++ Option.when(extension == "rw2")(s"camera$key.jpg")
   }
+
+  private def directoryOf[D <: Directory](data: Array[Byte], kind: Class[D]): Option[D] =
+    Option(ImageMetadataReader.readMetadata(new ByteArrayInputStream(data)).getFirstDirectoryOfType(kind))
+
+  /** The camera, the date taken and the position in an image's EXIF */
+  private def takenOf(data: Array[Byte]): (Option[String], Option[String], Option[GeoLocation]) = (
+    directoryOf(data, classOf[ExifIFD0Directory]).flatMap(exif => Option(exif.getString(ExifDirectoryBase.TAG_MODEL))),
+    directoryOf(data, classOf[ExifSubIFDDirectory]).flatMap(
+      exif => Option(exif.getString(ExifDirectoryBase.TAG_DATETIME_ORIGINAL))),
+    directoryOf(data, classOf[GpsDirectory]).flatMap(gps => Option(gps.getGeoLocation))
+  )
+
+  private def exifSizeOf(data: Array[Byte]): Option[(Int, Int)] =
+    directoryOf(data, classOf[ExifSubIFDDirectory]).map(
+      exif => (exif.getInt(ExifDirectoryBase.TAG_EXIF_IMAGE_WIDTH), exif.getInt(ExifDirectoryBase.TAG_EXIF_IMAGE_HEIGHT)))
 
   /** The numbers of the asset's versions, each with how it was made and the version that it was restored from */
   private def historyOf(asset: Asset): List[(Int, VersionSource, Option[Int])] =
@@ -161,6 +196,139 @@ import altitude.core.util.Sha256
       thread.join(THREAD_WAIT_SECONDS * 1000L)
     }
     ended.get.get
+  }
+
+  test("An edit becomes the latest version: the asset's facts, files, stats and history") {
+
+    /**
+     * Setup:
+     *
+     * An imported JPEG with a Date Taken, stored 640 × 724 and turned a quarter by its EXIF orientation. An Edit turns it by a
+     * quarter more, keeps the left half and makes it brighter. A second Edit straightens the result and leaves its corners
+     * uncovered.
+     *
+     * Assertions:
+     *
+     * Version 2 is a JPEG of the size of the crop that looks as the Edit does on the original, and is not turned again. The asset
+     * keeps its name and its Date Taken. Version 3 starts from version 2 and is a PNG, as a JPEG can't hold the transparent
+     * corners, and the name has its extension. All versions are listed with their files, and the stats count one asset with the
+     * bytes of all three.
+     */
+    val content = Files.readAllBytes(TestResources.importFile("images/exif/orientation-6.jpg"))
+    val asset = testContext.addFile("photo.jpg", content)
+    val taken = LocalDateTime.of(2020, 1, 2, 3, 4, 5)
+    testContext.setAssetDates(asset.persistedId, Some(taken), OffsetDateTime.now)
+    asset.uprightSize shouldBe (724, 640)
+
+    val halved = brighter.copy(rotate = 90, crop = Some(EditCrop(0, 0, 0.5, 1)))
+    val second = testContext.addEdit(asset, halved)
+
+    second shouldBe assets.getById(asset.persistedId)
+    (second.version, second.fileName, second.assetType) shouldBe (2, "photo.jpg", asset.assetType)
+    (second.width, second.height, second.uprightSize) shouldBe (320, 724, (320, 724))
+    second.originalCreatedAt shouldBe Some(taken)
+    val edited = contentOf(asset)
+    val (expected, shown) = (EditRenderer.render(content, halved), ImageUtil.matFromBytes(edited))
+    ImageUtil.dropOpaqueAlpha(expected)
+    Core.norm(expected, shown, Core.NORM_L1) / (320 * 724 * 3) should be < 2.0
+    List(expected, shown).foreach(_.release())
+
+    val third = testContext.addEdit(asset, EditRecipe.Identity.copy(straighten = 10, keepInside = false))
+
+    (third.version, third.fileName, third.width, third.height) shouldBe (3, "photo.png", 320, 724)
+    val straightened = contentOf(asset)
+    val corners = ImageUtil.decodeUnchanged(straightened)
+    corners.get(0, 0)(3) shouldBe 0.0
+    corners.release()
+
+    historyOf(asset) shouldBe
+      List((1, VersionSource.Import, None), (2, VersionSource.Edit, None), (3, VersionSource.Edit, None))
+    testContext.storedVersions(asset.persistedId).last.createdByAccountId shouldBe RequestContext.getAccount.id
+    filesOf(asset) shouldBe Set("files.jpg", "preview.webp") ++ filesOf(edited, "jpg") ++ filesOf(straightened, "png")
+    third.storedBytes shouldBe List(content, edited, straightened).map(_.length).sum
+    (storedStats(Stats.TRIAGE_ASSETS), storedStats(Stats.TRIAGE_BYTES)) shouldBe (1L, third.storedBytes)
+  }
+
+  test("An Edit is stored at full size as a JPEG for an opaque JPEG and as a PNG otherwise, with the details of its original") {
+
+    /**
+     * Setup:
+     *
+     * Imported images, each saved with a higher Exposure: a wide JPEG, a JPEG that its EXIF orientation turns a quarter, the same
+     * one also straightened, which leaves its corners transparent, a PNG and a GIF. Two more JPEGs are cropped: one with a
+     * camera, a date taken and a GPS position, and one with a thumbnail and a larger preview in its EXIF.
+     *
+     * Assertions:
+     *
+     * Each new version has the edited size, is brighter than its original, and has the type and the file name of its format. The
+     * first two are JPEGs, already upright as stored. The others are PNGs, and only the one with transparent corners has an alpha
+     * plane.
+     *
+     * Each has the camera, the date taken and the GPS position of its original, or none where that has none. Its metadata says
+     * that it is upright and gives its own size.
+     *
+     * Edge cases:
+     *
+     * No JPEG has a smaller picture in it, which would show what was cropped out.
+     */
+    val cropped = brighter.copy(crop = Some(EditCrop(0, 0, 0.9, 0.9)))
+    val straightened = brighter.copy(straighten = 10, keepInside = false)
+    val wide = new Mat(300, 4000, CvType.CV_8UC3, new Scalar(90, 120, 150))
+    val wideJpeg = ImageUtil.encodeJpeg(wide, quality = 95)
+    wide.release()
+    def fixture(relPath: String): Array[Byte] = Files.readAllBytes(TestResources.importFile(relPath))
+
+    val rows = List(
+      ("wide.jpg", wideJpeg, brighter, "wide.jpg", (4000, 300, 3)),
+      ("turned.jpg", fixture("images/exif/orientation-6.jpg"), brighter, "turned.jpg", (724, 640, 3)),
+      ("positioned.jpg", fixture("images/exif/gps-south-west.jpg"), cropped, "positioned.jpg", (9, 7, 3)),
+      ("previews.jpg", fixture("images/cactus.jpg"), cropped, "previews.jpg", (43, 54, 3)),
+      ("straightened.jpg", fixture("images/exif/orientation-6.jpg"), straightened, "straightened.png", (724, 640, 4)),
+      ("a.png", fixture("images/3.png"), brighter, "a.png", (128, 128, 3)),
+      ("a.gif", fixture("images/2.gif"), brighter, "a.png", (64, 64, 3))
+    )
+    for ((fileName, original, recipe, expectedName, layout) <- rows) withClue(s"$fileName: ") {
+      val latest = testContext.addEdit(testContext.addFile(fileName, original), recipe)
+      val data = contentOf(latest)
+      val mimeType = if expectedName.endsWith("jpg") then "image/jpeg" else "image/png"
+      (latest.version, latest.fileName, latest.assetType.mime) shouldBe (2, expectedName, mimeType)
+      URLConnection.guessContentTypeFromStream(new ByteArrayInputStream(data)) shouldBe mimeType
+      // Neither turns the image by its EXIF orientation
+      val List(edited, before) = List(data, original).map(ImageUtil.decodeUnchanged)
+      (edited.width, edited.height, edited.channels) shouldBe layout
+      Core.mean(edited).`val`.take(3).sum should be > Core.mean(before).`val`.take(3).sum + 10
+      if (layout._3 == 4) edited.get(0, 0)(3) shouldBe 0.0
+      List(edited, before).foreach(_.release())
+
+      takenOf(data) shouldBe takenOf(original)
+      ImageUtil.exifOrientation(data) shouldBe 1
+      exifSizeOf(data) shouldBe exifSizeOf(original).map(_ => (layout._1, layout._2))
+      if mimeType == "image/jpeg" then data.sliding(3).count(_.sameElements(data.take(3))) shouldBe 1
+      library.recycleAssets(Set(latest.persistedId))
+    }
+  }
+
+  test("An edit of a raw original starts from its Camera picture") {
+
+    /**
+     * Setup:
+     *
+     * A raw file with a camera, whose Camera picture is stored 1400 × 900 and turned a quarter. An Edit keeps the left half.
+     *
+     * Assertions:
+     *
+     * Version 2 is an upright JPEG of half the Camera picture, with the camera, and the name has its extension. The files of the
+     * raw original stay.
+     */
+    val asset = testContext.addFile("photo.rw2", rawWithDetails)
+    val before = filesOf(asset)
+
+    val latest = testContext.addEdit(asset, EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.5, 1))))
+
+    (latest.version, latest.fileName, latest.isRaw) shouldBe (2, "photo.jpg", false)
+    (latest.width, latest.height, latest.uprightSize) shouldBe (450, 1400, (450, 1400))
+    latest.publicMetadata.deviceModel shouldBe Some("NIKON Df")
+    filesOf(asset) shouldBe before ++ filesOf(contentOf(asset), "jpg")
   }
 
   test("An upload becomes the latest version, and the asset keeps its Date Taken and coordinates") {
@@ -476,6 +644,38 @@ import altitude.core.util.Sha256
     refused(testContext.addVersion(still, "A text".getBytes))
   }
 
+  test("Refused: an Edit of what is no still image, or can't be read or rendered") {
+
+    /**
+     * Setup:
+     *
+     * An animated image, a Video, a raw file whose Camera picture is gone, and an image whose stored original holds a text.
+     *
+     * Assertions:
+     *
+     * An Edit of each is refused with its reason, and nothing changes. Every slot for renders is free again.
+     */
+    val moving = testContext.addFile("photo.gif", Files.readAllBytes(TestResources.importFile("images/animated.gif")))
+    val clip = testContext.addFile("clip.mp4", Files.readAllBytes(TestVideos.dated))
+    val raw = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
+    testApp.service.fileStore.deleteImage(raw.persistedId, AssetImage.Camera(""))
+    val broken = testContext.addFile("photo.png", png(40))
+    Files.write(testContext.storedFile(broken), "A text".getBytes): Unit
+
+    for (
+      (asset, why) <- List(
+        moving -> Err.EDIT_NOT_STILL,
+        clip -> Err.EDIT_NOT_STILL,
+        raw -> Err.ORIGINAL_MISSING,
+        broken -> Err.EDIT_UNRENDERABLE)
+    ) withClue(s"${asset.fileName}: ") {
+      val before = stateOfLibrary
+      intercept[IllegalOperationException](testContext.addEdit(asset, brighter)).getMessage shouldBe why
+      stateOfLibrary shouldBe before
+    }
+    testApp.service.editFile.renderSlots.availablePermits shouldBe testApp.renderParallelism
+  }
+
   test("Refused: the content of another asset") {
 
     /**
@@ -515,6 +715,27 @@ import altitude.core.util.Sha256
     refused(makeLatest(asset, version = 2)).msg shouldBe Err.VERSION_IS_LATEST
     makeLatest(asset, version = 1)
     refused(makeLatest(asset, version = 1)).msg shouldBe Err.VERSION_IS_LATEST
+  }
+
+  test("An Edit whose result is the file already on top leaves the version as it is") {
+
+    /**
+     * Setup:
+     *
+     * A black JPEG, flipped by an Edit and then flipped once more.
+     *
+     * Assertions:
+     *
+     * The first Edit makes version 2, as the file is encoded again. The second gives the same file, and nothing changes.
+     */
+    val asset = testContext.addFile("photo.jpg", TestRawFiles.jpeg(60, 40))
+    val flip = EditRecipe.Identity.copy(flipH = true)
+    val edited = testContext.addEdit(asset, flip)
+    edited.version shouldBe 2
+    val before = stateOfLibrary
+
+    SeenVersion.of(testContext.addEdit(asset, flip)) shouldBe SeenVersion.of(edited)
+    stateOfLibrary shouldBe before
   }
 
   test("Refused: an account without Edit images") {
@@ -837,5 +1058,49 @@ import altitude.core.util.Sha256
     Files.exists(original) shouldBe true
     versions.deleteUnusedFiles()
     filesOf(back) shouldBe Set("files.png", "preview.webp")
+  }
+
+  test("The cleanup after an upgrade deletes the images of the former Edits and nothing else") {
+
+    /**
+     * Setup:
+     *
+     * A raw file with a second version, and an External asset. Both have the images that a saved Edit had before schema version
+     * 8, and the mark that its Migration gives such an asset. An asset without the mark has such an image too. Then the cleanup
+     * of the next start.
+     *
+     * Assertions:
+     *
+     * Of the first two assets the former images are gone, and every file of a version and the External asset's Preview are there.
+     *
+     * Edge cases:
+     *
+     * A Preview that a refresh of the External asset under way has stored already stays. So does the image of the unmarked asset.
+     */
+    val stored = testContext.addFile("photo.rw2", rawWithDetails)
+    val content = png(48)
+    testContext.addVersion(stored, content)
+    val external = assetAt(withImages(directory(), numbered(1 to 1)), "1.png")
+    val unmarked = testContext.addFile("photo.png", png(40))
+    testApp.service.fileStore.addImage(external.persistedId, AssetImage.Preview("0123456789abcdef"), png(1))
+    val before = List(stored, external).map(asset => testContext.storedImages(asset.persistedId))
+    for {
+      asset <- List(stored, external, unmarked)
+      kind <- List(Const.DataStore.PREVIEW, "display")
+    } {
+      val file =
+        Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES, testContext.storedName(kind, asset.persistedId, "-r3.webp"))
+      Files.createDirectories(file.getParent)
+      Files.write(file, png(1))
+    }
+    for (asset <- List(stored, external))
+      testApp.txManager.withTransaction(testApp.DAO.asset.setNeedsCleanup(asset.persistedId, true)): Unit
+
+    versions.deleteUnusedFiles()
+
+    List(stored, external).map(asset => testContext.storedImages(asset.persistedId)) shouldBe before
+    contentOf(stored) shouldBe content
+    testContext.storedImages(unmarked.persistedId) should contain("display-r3.webp")
+    testApp.txManager.asReadOnly(testApp.DAO.asset.getNeedingCleanup) shouldBe empty
   }
 }

@@ -38,6 +38,6 @@ object SettleRefreshFlow:
 
   private def settle(app: Altitude, asset: Asset, file: ImportOrigin.Source.External, cause: Option[DropCause]): Unit =
     try
-      if cause.isDefined then app.service.asset.discardImages(asset.persistedId, AssetImage.uneditedAt(asset.fileKey))
+      if cause.isDefined then app.service.asset.discardImages(asset.persistedId, AssetImage.allOf(asset.fileKey))
       app.service.externalFolder.refreshEnded(file, asset, cause)
     catch case NonFatal(e) => logger.error(s"Recording what came of the refresh of ${asset.fileName} failed", e)

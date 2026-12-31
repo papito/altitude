@@ -122,11 +122,10 @@ file was imported into Storage. For a new version, in this order:
 3. **Delete the old version by its name after the commit.** Never delete all but the current: another may be written for a
    commit still to come. Only `VersionService` does, as it lets nothing else write an asset's files meanwhile.
 
-- **A deleted name must not become current again under the delete.** So no two renders take the same revision, failed ones
-  included. A file key can come back (a file put back as it was), so only one refresh of an asset at a time writes and
-  deletes (`FilesInFlight`).
-- Read an External asset's images and edited ones through `AssetService.ofCurrentImages`: the version may be replaced
-  between reading the row and the file.
+- **A deleted name must not become current again under the delete.** A file key can come back (a file put back as it was),
+  so only one refresh of an asset at a time writes and deletes (`FilesInFlight`).
+- Read an asset's images through `AssetService.getKeyedImage`: an External asset's may be replaced between reading the row
+  and the file.
 - Keep the asset's ID first in a stored name: a purge takes every file whose name begins with it.
 
 ### Versions of a stored asset
@@ -136,13 +135,15 @@ its own.
 
 - **One change of an asset at a time, the delete of its unused files included** (`inTurn`): a content can come back while its
   file is being deleted. Whatever else writes files under an asset's keys takes this turn too, as `PreviewService` does.
+- **Render an Edit inside the turn** (`addEdit`), so that a second Done is refused at once, and not after its render.
 - **Name the version that a person saw by number and file key** (`SeenVersion`): a number is taken again after a delete.
 - **Ask `requireAddable` before you read an upload's body.** It takes no turn, or a client that stalls would keep the asset
-  from every other change. So `add` asks all of it again once the file is there.
+  from every other change. So `addUpload` asks all of it again once the file is there.
 - `asset.needs_cleanup` is set before the first file is written, and cleared once every file that no version uses is gone. So
   a crash, a failed delete or a backup's hold leaves a mark, and the next start, the daily tasks or the return of the Object
   store delete what is left.
-- Versions can share a file, so ask `asset_version` whether one still uses it.
+- Versions can share a file, so ask `asset_version` whether one still uses it. An External asset has none there, so every
+  keyed file of its counts as used: a refresh may have written it before its commit.
 - A Date Taken or coordinates that a version filled in are the asset's own from then on, and stay when it is deleted.
 
 ## Signed URLs

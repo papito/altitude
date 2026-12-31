@@ -30,8 +30,8 @@ trait FileStoreCases extends IntegrationTestCore {
   protected def withFailingStore(test: FileStoreService => Unit): Unit
 
   /**
-   * Runs the test with a store of the same kind and with the same files that cannot delete the asset's unedited Preview, nor an
-   * image of the Face
+   * Runs the test with a store of the same kind and with the same files that cannot delete the asset's Preview, nor an image of
+   * the Face
    */
   protected def withFailingDeletes(assetId: String, faceId: String)(test: FileStoreService => Unit): Unit
 
@@ -167,8 +167,8 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original, an unedited Preview and Camera picture, another pair named by a file key, the edited images of
-     * two revisions, and another asset with a Preview.
+     * An asset with an original, a Preview and Camera picture, another pair named by a file key, and another asset with a
+     * Preview.
      *
      * Assertions:
      *
@@ -181,10 +181,9 @@ trait FileStoreCases extends IntegrationTestCore {
      */
     val List(id, other) = List.fill(2)(BaseDao.genId): @unchecked
     val asset = testContext.makeAsset().copy(id = Some(id))
-    val unedited = List("", "0123456789abcdef").flatMap(AssetImage.uneditedAt)
-    val images = unedited ++ List(1, 12).flatMap(AssetImage.editedAt)
+    val images = List("", "0123456789abcdef").flatMap(AssetImage.allOf)
     def read(image: AssetImage): Seq[Byte] = store.getImage(id, image).data.toSeq
-    def names: Set[String] = Set("preview", "camera", "display").flatMap(store.namesOf(id, _))
+    def names: Set[String] = Set("preview", "camera").flatMap(store.namesOf(id, _))
     names shouldBe empty
     store.purgeAssetById(id)
 
@@ -193,16 +192,14 @@ trait FileStoreCases extends IntegrationTestCore {
     store.addImage(other, images.head, Array[Byte](9))
     for ((image, n) <- images.zipWithIndex) store.addImage(id, image, Array[Byte](n.toByte, 2, 3))
     images.map(read) shouldBe images.indices.map(n => Seq[Byte](n.toByte, 2, 3))
-    store.namesOf(id, "preview").toSet shouldBe
-      Set(s"$id.webp", s"$id-c0123456789abcdef.webp", s"$id-r1.webp", s"$id-r12.webp")
+    store.namesOf(id, "preview").toSet shouldBe Set(s"$id.webp", s"$id-c0123456789abcdef.webp")
     store.namesOf(id, "camera").toSet shouldBe Set(s"$id.jpg", s"$id-c0123456789abcdef.jpg")
-    store.namesOf(id, "display").toSet shouldBe Set(s"$id-r1.webp", s"$id-r12.webp")
 
     store.addImage(id, images.head, Array[Byte](7))
     read(images.head) shouldBe Seq[Byte](7)
     for (_ <- 1 to 2) store.deleteImage(id, images.last)
     intercept[NotFoundException](read(images.last))
-    names should have size 6
+    names should have size 3
 
     store.purgeAssetById(id)
     names shouldBe empty
@@ -328,8 +325,7 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original, a Preview that cannot be deleted and the edited images of a revision, and a Face whose image
-     * cannot be deleted.
+     * An asset with an original, a Preview that cannot be deleted and a Camera picture, and a Face whose image cannot be deleted.
      *
      * Assertions:
      *
@@ -344,7 +340,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val (detected, image) = TestContext.detection(TestContext.unitVector(1))
     val face = detected.copy(id = Some(BaseDao.genId))
     store.addAsset(AssetWithData(asset, testApp.service.staging.stage(Array[Byte](1))))
-    for (image <- AssetImage.Preview("") :: AssetImage.editedAt(1)) store.addImage(id, image, Array[Byte](2))
+    for (image <- AssetImage.allOf("")) store.addImage(id, image, Array[Byte](2))
     store.addFaces(List((face, image)))
     val preview = testContext.storedImage(id, AssetImage.Preview(""))
     val faceImage = testContext.storedFaceImage(face.persistedId)

@@ -50,7 +50,6 @@ case class AssetRow[T[_]](
     perceptualHash: T[Option[Long]],
     sequenceId: T[Option[String]],
     stackPrimaryId: T[Option[String]],
-    editRev: T[Int],
     version: T[Int],
     fileKey: T[String],
     storedBytes: T[Long],

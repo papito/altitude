@@ -8,7 +8,6 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.DataScrubber
 import altitude.core.DuplicateException
-import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
@@ -18,13 +17,15 @@ import altitude.core.models.Permission
 import altitude.core.models.Person
 import altitude.core.models.Stack
 import altitude.core.routes.BaseController
-import altitude.core.routes.api.EditController
+import altitude.core.routes.api.VersionController
+import altitude.core.routes.decorators.mayChangeVersions
+import altitude.core.routes.decorators.maySeeOlderVersions
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.decorators.visibleOnly
-import altitude.core.service.AssetEditService
+import altitude.core.service.AssetRules
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.JsonCodec.++
 
@@ -51,7 +52,7 @@ class AssetActionController extends BaseController:
         val json = asset.toBrowserJson ++ ujson.Obj(
           Api.Field.Edit.EDITABLE -> detail.isEditable,
           Api.Field.Asset.SHOWN_URL -> Urls.Content.shown(asset))
-        detail.edit.foreach(edit => json(Api.Field.Edit.EDIT) = edit)
+        detail.latestVersion.foreach(version => json(Api.Field.Version.LATEST_VERSION) = version)
         detail.refusal.foreach(why => json(Api.Field.Edit.REFUSAL) = why)
         if detail.isOriginalUnavailable then json(Api.Field.Asset.ORIGINAL_UNAVAILABLE) = true
         detail.stack.foreach(stack => json(Api.Field.Stack.STACK) = stack.toJson)
@@ -63,16 +64,17 @@ class AssetActionController extends BaseController:
         htmlResponse(
           htmx.html.view_image_detail_modal(
             detail.asset,
-            detail.edit.map(ujson.write(_)),
+            detail.latestVersion.map(ujson.write(_)),
             detail.isEditable,
             detail.refusal,
             detail.isOriginalUnavailable,
-            detail.stack))
+            detail.stack
+          ))
       }
 
   private case class ShownAsset(
       asset: Asset,
-      edit: Option[ujson.Obj],
+      latestVersion: Option[ujson.Obj],
       isEditable: Boolean,
       refusal: Option[String],
       isOriginalUnavailable: Boolean,
@@ -80,16 +82,13 @@ class AssetActionController extends BaseController:
 
   private def detailOf(assetId: String): ShownAsset =
     val asset = visibleOnly(App.altitude.service.asset.getById(assetId))
-    val isUnavailable = !asset.isRaw && App.altitude.service.asset.isOriginalUnavailable(asset)
-    val holdsEdit = RequestContext.holds(Permission.EditImages)
-    val whyNot =
-      AssetEditService.whyNotEditable(asset).orElse(Option.when(isUnavailable)(C.Msg.Err.ORIGINAL_UNAVAILABLE))
+    val whyNot = AssetRules.whyNotEditable(asset)
     ShownAsset(
       asset,
-      edit = App.altitude.service.assetEdit.editOf(asset, isUnavailable).map(EditController.stateJson),
-      isEditable = holdsEdit && whyNot.isEmpty,
-      refusal = whyNot.filter(_ => holdsEdit),
-      isOriginalUnavailable = isUnavailable,
+      latestVersion = Option.when(maySeeOlderVersions)(VersionController.latestVersionJson(asset)),
+      isEditable = mayChangeVersions && whyNot.isEmpty,
+      refusal = whyNot.filter(_ => mayChangeVersions),
+      isOriginalUnavailable = !asset.isRaw && App.altitude.service.asset.isOriginalUnavailable(asset),
       stack = App.altitude.service.stack.stackOf(asset)
     )
 
@@ -101,7 +100,8 @@ class AssetActionController extends BaseController:
       answering {
         val detail = App.altitude.service.asset.detailOf(assetId)
         visibleOnly(detail.asset): Unit
-        htmlResponse(htmx.html.detail_panel(detail, offersTriaged = triaged.contains(true)))
+        val versions = if maySeeOlderVersions then App.altitude.service.version.newestFirst(assetId) else Nil
+        htmlResponse(htmx.html.detail_panel(detail, versions, offersTriaged = triaged.contains(true)))
       }
     }
 

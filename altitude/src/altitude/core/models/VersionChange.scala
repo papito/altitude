@@ -9,9 +9,13 @@ enum VersionChange:
   def former: Asset
 
   def nextVersion: Int = this match
-    case add: Add => add.former.version + 1
     case delete: DeleteLatest => delete.before
+    case _ => former.version + 1
 
-  case Add(former: Asset, source: VersionSource, restoredFrom: Option[Int] = None, comment: Option[String] = None)
+  case Edit(former: Asset, recipe: EditRecipe)
+
+  case Upload(former: Asset, comment: Option[String])
+
+  case MakeLatest(former: Asset, restoredFrom: Int)
 
   case DeleteLatest(former: Asset, before: Int)

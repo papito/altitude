@@ -34,7 +34,6 @@ CREATE TABLE new_asset (
   perceptual_hash BIGINT,
   sequence_id CHAR(36),
   stack_primary_id CHAR(36),
-  edit_rev INTEGER NOT NULL DEFAULT 0,
   version INTEGER NOT NULL DEFAULT 1,
   file_key VARCHAR(16) NOT NULL DEFAULT '',
   stored_bytes BIGINT NOT NULL,
@@ -70,24 +69,26 @@ INSERT INTO new_asset (
   external_folder_id, filename, size_bytes, is_recycled, is_triaged, is_purged, recycled_at, is_recoverable,
   is_pipeline_processed, is_face_scanned, original_created_at, original_created_at_source, latitude, longitude, duration_ms,
   sharpness, luminance, clipped_highlights, crushed_shadows, image_quality, perceptual_hash, sequence_id, stack_primary_id,
-  edit_rev, needs_preview, original_owner, created_at, updated_at, filename_sort, public_metadata, histogram,
-  dinov2_embedding, siglip2_embedding, extracted_metadata, file_key, stored_bytes
+  needs_preview, original_owner, created_at, updated_at, filename_sort, public_metadata, histogram, dinov2_embedding,
+  siglip2_embedding, extracted_metadata, file_key, stored_bytes, needs_cleanup
 )
 SELECT
   id, repository_id, owner_user_id, checksum, media_type, media_subtype, mime_type, width, height, area_size, folder_id,
   external_folder_id, filename, size_bytes, is_recycled, is_triaged, is_purged, recycled_at, is_recoverable,
   is_pipeline_processed, is_face_scanned, original_created_at, original_created_at_source, latitude, longitude, duration_ms,
   sharpness, luminance, clipped_highlights, crushed_shadows, image_quality, perceptual_hash, sequence_id, stack_primary_id,
-  edit_rev, needs_preview, original_owner, created_at, updated_at, filename_sort, public_metadata, histogram,
-  dinov2_embedding, siglip2_embedding, extracted_metadata,
-  CASE WHEN external_folder_id IS NULL THEN '' ELSE substr(checksum, 1, 16) END, size_bytes
+  needs_preview, original_owner, created_at, updated_at, filename_sort, public_metadata, histogram, dinov2_embedding,
+  siglip2_embedding, extracted_metadata,
+  CASE WHEN external_folder_id IS NULL THEN '' ELSE substr(checksum, 1, 16) END, size_bytes,
+  id IN (SELECT asset_id FROM asset_edit)
   FROM asset;
 
+DROP TABLE asset_edit;
 DROP TABLE asset;
 ALTER TABLE new_asset RENAME TO asset;
 
 CREATE TRIGGER asset_updated_at AFTER UPDATE OF
-  filename, folder_id, is_triaged, is_recycled, edit_rev, version, is_pipeline_processed
+  filename, folder_id, is_triaged, is_recycled, version, is_pipeline_processed
 ON asset BEGIN
   UPDATE asset SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
 END;

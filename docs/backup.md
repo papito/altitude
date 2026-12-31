@@ -47,6 +47,5 @@ Only what the code (`altitude/src/altitude/core/service/backup/`) does not show:
 - Watch folders are paused: they would import, and delete, files that the original waits for.
 - The last run is cleared: the copy was made during it, so it would look cut off.
 - Sessions are deleted, as a logout on the original would not end them here.
-- No Edit counts as rendered, as an edited image may be newer than the database, or gone.
 - `asset.needs_preview` goes by the restored files of all versions. An original that `--skip-damaged` left out counts as
   restored, so that one copied back before the first start gets its images.

@@ -2088,7 +2088,7 @@ h1 .scope-pill {
     --action-color: var(--warning-color);
 }
 
-:is(#modalContainer, #popoverDialog):has(:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child.error) {
+:is(#modalContainer, #popoverDialog, .choice-dialog):has(:is(#modalContent > *, #popoverContent > *, .choice-dialog > *) > .actions > .action-button:last-child.error) {
     --action-color: var(--error-color);
 }
 
@@ -2212,7 +2212,7 @@ h1 .scope-pill {
     transition: visibility 0s 1s;
 }
 
-.edit-badge {
+.version-badge {
     margin-left: var(--space-4);
     padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-small);

@@ -13,8 +13,6 @@ import java.util.concurrent.atomic.AtomicReference
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.concurrent.duration.DurationInt
-
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.ContentImportedMeanwhileException
@@ -24,15 +22,12 @@ import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
-import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Face
 import altitude.core.models.ImportOutcome
 import altitude.core.models.Person
 import altitude.core.models.Stats
-import altitude.core.service.EditRenderService
-import altitude.core.service.EditRenderService.Outcome
 import altitude.core.service.scan.ExternalReturns.Match
 import altitude.core.service.scan.ExternalReturns.Recoverables
 import altitude.core.service.scan.ScanResult
@@ -48,8 +43,6 @@ import altitude.core.util.Sha256
   with ExternalDirectories {
 
   private def people = testApp.service.person
-  private def edits = testApp.service.assetEdit
-  private val darker = EditRecipe.Identity.copy(exposure = -1)
 
   /** The PNG with only its metadata changed: the same picture with different content */
   private def retagged(png: Array[Byte], value: String): Array[Byte] = pngWithTextChunk(png, "Comment", value)
@@ -121,13 +114,6 @@ import altitude.core.util.Sha256
     case List(face) => face
     case faces => fail(s"Not one Face: $faces")
   }
-
-  /** Waits until the asset's Edit is rendered at the version it was last saved at */
-  private def rendered(assetId: String): Unit =
-    eventually {
-      val state = edits.status(assetId)
-      state.renderedVersion shouldBe Some(state.editVersion)
-    }
 
   /**
    * Everything a removal keeps of the asset and a return must restore, as stored now: what [[workOn]] gives it, with its Faces,
@@ -285,7 +271,6 @@ import altitude.core.util.Sha256
       val asset = assetAt(archive, "Trips/photo.png")
       val id = asset.persistedId
       workOn(asset)
-      rendered(id)
       val peopleOfIt = people.getAssetFacesWithPeople(id).map(_._2)
       val (whole, words, stats, live, files) = (wholeOf(id), searchWordsOf(id), storedStats, liveAssets, recorded(archive))
 
@@ -579,45 +564,6 @@ import altitude.core.util.Sha256
     }
 
     (keptOf(id), mirroredFolders(archive)) shouldBe (kept, Set("stay"))
-  }
-
-  test("Returning an asset queues its pending Edit render without waiting for another scan") {
-
-    /**
-     * Setup:
-     *
-     * For each change, an External folder with an image whose Edit is rendered, beside images that stay. The Edit is changed, or
-     * reverted to the original, and before that is rendered the file is deleted and scans remove the asset. The render then runs,
-     * and waits for the original, or finds no asset to write to. The file comes back, and two scans follow.
-     *
-     * Assertions:
-     *
-     * Once the asset has come back, the Edit is rendered at the version it was last saved at, with no other scan and no restart.
-     */
-    val renders = testApp.service.editRender
-    val changes = List(
-      ("changed", darker.copy(contrast = 10), Outcome.Waiting),
-      ("reverted to the original", EditRecipe.Identity, Outcome.Gone))
-    for ((change, recipe, outcome) <- changes) withClue(s"$change: ") {
-      val png = IntegrationTestUtil.generateRandomImagBytesBgr(44)
-      val (dir, archive) = indexed(Map("photo.png" -> png))
-      val id = assetAt(archive, "photo.png").persistedId
-      try {
-        renders.debounce = 50.millis
-        edits.save(id, 0, darker, admin)
-        rendered(id)
-        renders.debounce = 1.hour
-        edits.save(id, 1, recipe, admin)
-        removed(dir, archive, Set("photo.png"))
-        renders.render(id) shouldBe outcome
-
-        renders.debounce = 50.millis
-        written(dir, "photo.png", png)
-        scanTwice(archive) shouldBe ScanResult.Scanned(0)
-        rendered(id)
-        edits.status(id).renderedVersion shouldBe Some(2)
-      } finally renders.debounce = EditRenderService.DEBOUNCE
-    }
   }
 
   // -- Locks -------------------------------------------------------------------------------------------------------------------
