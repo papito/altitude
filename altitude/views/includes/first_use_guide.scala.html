@@ -32,9 +32,12 @@
 
 @anyOf(names: List[String]) = @{ if (names.sizeIs > 1) s"${names.init.mkString(", ")} or ${names.last}" else names.mkString }
 
-@section(name: String, lead: String)(steps: Html)(picture: Html) = {
+@section(name: String, lead: String, underHeader: Html = Html(""))(steps: Html)(picture: Html) = {
 <section>
-  <h2>@name</h2>
+  <div class="title">
+    <h2>@name</h2>
+    @underHeader
+  </div>
   <div class="words">
     <p>@lead</p>
     <ul>@steps</ul>
@@ -141,6 +144,48 @@
 </g>
 }
 
+@dragonCrane = {
+<svg class="crane" viewBox="0 0 256 200" aria-hidden="true">
+<path class="ground" d="M0 196h256"/>
+<path class="cable" d="M34 6 6 28M34 6l112 22M34 6l204 22"/>
+<path class="beam" d="M28 196V28L34 6l6 22v168M4 28h246M4 37h246M4 28v9M250 28v9"/>
+<path class="beam" stroke-opacity="0.6" d="M28 40 40 55 28 70 40 85 28 100 40 115 28 130 40 145 28 160 40 175 28 190M4 37 14.25 28 24.5 37 34.75 28 45 37 55.25 28 65.5 37 75.75 28 86 37 96.25 28 106.5 37 116.75 28 127 37 137.25 28 147.5 37 157.75 28 168 37 178.25 28 188.5 37 198.75 28 209 37 219.25 28 229.5 37 239.75 28 250 37"/>
+<path class="weight" d="M5 38h15v15H5z"/>
+<path class="steel" d="M42 38h23v18l-4 5H42z"/><path class="light" d="M46 42h15v11H46z"/>
+<path class="ink" d="M48.5 53v-9l3 2.2h4l3-2.2v9z"/><path class="light" d="M51 48.2h1.6v1.6H51zM55 48.2h1.6v1.6H55z"/>
+<g transform="translate(186 196)"><path class="pocket pocket-back" d="M-43 0v-43q0-3 3-3h22l6 7h52q3 0 3 3V0z"/></g>
+<svg width="256" height="196">
+<g class="dragon-x"><g transform="translate(92 42)"><g class="swing"><g transform="translate(0 154)"><g class="dragon-y"><g class="squash">
+<g transform="scale(0.8)">
+  <g class="grounded"><path class="far" transform="translate(-9 0)" d="M-5-13H5V-3Q8-2 8 0H-5z"/><path class="far" transform="translate(17 0)" d="M-5-13H5V-3Q8-2 8 0H-5z"/></g>
+  <g class="airborne"><g transform="translate(-9 -12)"><path class="leg far" d="M-4.5-3h9v13q3 1 3 3h-12z"/></g><g transform="translate(17 -12)"><path class="leg far" d="M-4.5-3h9v13q3 1 3 3h-12z"/></g></g>
+  <g transform="translate(-18 -20)"><g class="tail"><path class="skin" d="M2-9C-12-9-15 2-22-1-27-3-25-12-26-17h-6C-33-6-32 6-24 8-14 10-6 9 5 7z"/><path class="spike" d="M-37-15-29-27-21-16z"/></g></g>
+  <path class="spike" d="M-21-31l0-8 8 4zM13-35l0-9 8 4zM18-43l-1-9 9 5zM27-54l-6-11 12 7zM34-55l1-11 7 10z"/>
+  <path class="skin" d="M8-34C16-37 18-44 22-51l18 7C36-34 32-24 22-14z"/>
+  <ellipse class="skin" cy="-22" rx="25" ry="15.5"/>
+  <ellipse class="belly" cx="4" cy="-14" rx="16" ry="6.5"/>
+  <ellipse class="skin" cx="33" cy="-47" rx="12" ry="10.5"/>
+  <ellipse class="skin" cx="43" cy="-42" rx="8.5" ry="6.8"/>
+  <circle class="ink" cx="47.5" cy="-45" r="1"/>
+  <g class="calm"><circle class="light" cx="35" cy="-49" r="3.6"/><circle class="ink" cx="36" cy="-49" r="2"/><path class="line" d="M38-39.5q5 2.5 9-.5"/></g>
+  <g class="airborne"><path class="line" d="M31-48q4-5 8 0"/><path class="ink" d="M37-41q5 1 10-1-1 6-5 6t-5-5z"/></g>
+  <g class="landed"><path class="line" d="M31-48q4-5 8 0"/><path class="line" d="M38-39.5q5 2.5 9-.5"/></g>
+  <g transform="translate(-4 -31)"><g class="grounded"><path class="spike" d="M3 2C0-16-12-26-27-25q4 4 2 8 6 0 6 6 6-1 7 5 6-2 9 6z"/></g><g class="airborne"><g class="flap"><path class="spike" d="M3 2C0-16-12-26-27-25q4 4 2 8 6 0 6 6 6-1 7 5 6-2 9 6z"/></g></g></g>
+  <g class="grounded"><path class="skin" transform="translate(-16 0)" d="M-5-13H5V-3Q8-2 8 0H-5z"/><path class="skin" transform="translate(10 0)" d="M-5-13H5V-3Q8-2 8 0H-5z"/></g>
+  <g class="airborne"><g transform="translate(-16 -12)"><path class="leg skin" d="M-4.5-3h9v13q3 1 3 3h-12z"/></g><g transform="translate(10 -12)"><path class="leg skin" d="M-4.5-3h9v13q3 1 3 3h-12z"/></g></g>
+  <g transform="translate(50 -40)"><g class="flame"><path d="M0-3Q10-9 21 0 10 8 0 3z"/><path class="flame-core" d="M0-1.6Q6-5 12 0 6 4 0 1.6z"/></g></g>
+</g>
+</g></g></g></g></g></g>
+</svg>
+<g class="trolley-x"><g transform="translate(92 42)">
+<path class="weight" d="M-10-6h20v6h-20z"/>
+<g class="swing"><path class="rope" d="M-.8 0h1.6v108H-.8z"/><g transform="translate(0 108)"><g class="hook"><path class="beam claw-left" d="M0 4C-15 5-18 16-11 26"/><path class="beam claw-right" d="M0 4C15 5 18 16 11 26"/><path class="steel" d="M-6 0H6v7H-6z"/></g></g></g>
+</g></g>
+<g transform="translate(186 196)"><path class="pocket pocket-front" d="M-43 0-46-17q0-3 3-3h86q3 0 3 3L43 0z"/></g>
+<g transform="translate(141 192)" style="--way: -1"><circle class="dust" r="4"/><circle class="dust" cx="-5" cy="1" r="3"/></g><g transform="translate(231 192)" style="--way: 1"><circle class="dust" r="4"/><circle class="dust" cx="5" cy="1" r="3"/></g>
+</svg>
+}
+
 @fieldsPicture = {
 <text class="quiet" x="16" y="30">Client</text>
 @value(37, "Nova", 24, isPicked = true)@value(60, "Orbit", 9, isPicked = false)
@@ -175,19 +220,20 @@
     <li>Click an empty spot and drag a box over the items you want.</li>
     <li>@ShortcutHints.hint("`Shift`+click") an item to add it, or to take it out again.</li>
     <li>No empty spot nearby? Hold @ShortcutHints.hint("`Shift`") and start the box on an item.</li>
+    <li>"Select -> All" will grab all of the items in a search, even if you can't see them all. Careful, Marie Kondo.</li>
   } { @selectPicture }
   @if(places.nonEmpty) {
-    @section("Dragon drop", s"Drag items onto ${anyOf(places)} in the explorer to put them there.") {
+    @section("Dragon Drop", s"Drag items onto ${anyOf(places)} in the explorer to put them there.", dragonCrane) {
       <li>Drag items into folders, albums, locations, and custom field values to tag them quickly.</li>
       <li>Drag any one item in a selection, and they all come along.</li>
       @if(features.contains(Feature.People)) {<li>Drag a person into another person to merge, if they are the same person - unless you are being weird.</li>}
       @if(RequestContext.recyclesIn(Const.Search.View.DEFAULT)) {<li>You can even drag a selection into the trash navigation link to make quick work of it. Drakaris.</li>}
-      <li>"Select -> All" will grab all of the items in a search, even if you can't see them all (the Marie Kondo mode).</li>
+      <li>Not supported in Netscape 4 or Internet Explorer 6.</li>
     } { @dragPicture }
   }
   @if(offersStacks) {
   @section("Stacks", "Keep items that belong together as one. The results show one of them and tuck the rest behind it.") {
-    <li>Select two or more items@if(features.contains(Feature.Folders)) { in the same folder}, then pick <b>Stack together</b> in the Actions menu.</li>
+    <li>Select two or more items, then pick <b>Stack together</b> in the Actions menu.</li>
     <li>What you do to a stack in the results happens to every item in it.</li>
     <li>Open the stack to see them all in the Detail panel. <b>Make primary</b> puts another item on top.</li>
   } { @stackPicture }
@@ -196,7 +242,7 @@
   @section("Fields", "Add your own metadata - notes, keywords, true/false fields. Altitude does not assume what you need.") {
     @if(managesFields) {<li>Add a field and its ready-made values on the Custom fields page.</li>}
     @if(RequestContext.holds(Permission.EditMetadata)) {<li>Drag items onto a value in the Fields tab to give it to them.</li>}
-    <li>Click a value in the Explorer pane to search - drill down until you find what you are looking for.</li>
+    <li>Click a value to search - drill down until you find what you are looking for.</li>
   } { @fieldsPicture }
   }
 </div>

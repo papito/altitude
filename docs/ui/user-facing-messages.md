@@ -1523,13 +1523,14 @@ the Library's Features allow what it tells:
   - Click an empty spot and drag a box over the items you want.
   - Shift+click an item to add it, or to take it out again.
   - No empty spot nearby? Hold Shift and start the box on an item.
-- **Dragon drop**: "Drag items onto a folder, an album or a Location in the explorer to put them there." *(without those of
+  - "Select -> All" will grab all of the items in a search, even if you can't see them all. Careful, Marie Kondo.
+- **Dragon Drop**: "Drag items onto a folder, an album or a Location in the explorer to put them there." *(without those of
   a Feature that is off)*
   - Drag items into folders, albums, locations, and custom field values to tag them quickly.
   - Drag any one item in a selection, and they all come along.
   - Drag a person into another person to merge, if they are the same person - unless you are being weird.
   - You can even drag a selection into the trash navigation link to make quick work of it. Drakaris.
-  - "Select All" will grab all of the items in a search, even if you can't see them all (the Marie Kondo mode).
+  - Not supported in Netscape 4 or Internet Explorer 6.
 - **Stacks**: "Keep items that belong together as one. The results show one of them and tuck the rest behind it."
   - Select two or more items in the same folder, then pick **Stack together** in the Actions menu. *(without "in the same
     folder" with Folders off)*
