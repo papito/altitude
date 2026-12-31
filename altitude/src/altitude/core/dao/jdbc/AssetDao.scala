@@ -276,7 +276,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       List(
         FieldConst.Asset.VERSION -> asset.version,
         FieldConst.Asset.FILENAME -> asset.fileName,
-        FieldConst.Asset.FILENAME_SORT -> SortKey.of(asset.fileName).bytes)
+        FieldConst.Asset.FILENAME_SORT -> SortKey.of(asset.fileName).bytes,
+        FieldConst.Asset.NEEDS_DUPLICATE_CHECK -> true
+      )
     )
 
   private def writeOfFile(asset: Asset, others: List[(String, Any)]): Int =

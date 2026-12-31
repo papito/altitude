@@ -11,12 +11,14 @@ const VERBS = {
     restoring_previews: "Restoring Previews for",
     backing_up: "Backing up",
     finding_faces: "Finding faces in",
+    finding_near_duplicates: "Finding duplicates in",
 }
 
 const UNNAMED = {
     purging: "assets",
     backing_up: "the server",
     finding_faces: "assets",
+    finding_near_duplicates: "assets",
 }
 
 const CLASS_ICONS = {
@@ -27,6 +29,7 @@ const CLASS_ICONS = {
     preview: "fa-image",
     backup: "fa-hdd",
     people: "fa-users",
+    near_duplicate: "fa-clone",
 }
 
 const END_ICONS = {

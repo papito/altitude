@@ -150,8 +150,15 @@ abstract class IntegrationTestCore
     // A bundle's database keeps every test's accounts, and a new Library grants each account whose new-Library switch is on, so
     // no switch outlives its test. Every test starts on an instance not yet set up, in the database as in memory, so a test of
     // Setup is not refused for an earlier test's.
+    //
+    // No earlier test's asset waits for its duplicate check, or a check of every Library (the daily tasks, Triage turned on for
+    // all) would go through them all while later tests run.
+    Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
+      testApp.service.nearDuplicateCheck.isIdle shouldBe true
+    }
     testApp.txManager.withTransaction {
       new QueryRunner().update(RequestContext.getConn, "UPDATE account SET grants_new_libraries = ?", Boolean.box(false))
+      update("UPDATE asset SET needs_duplicate_check = FALSE WHERE needs_duplicate_check = TRUE")
       testApp.DAO.systemMetadata.setUninitialized()
     }
 

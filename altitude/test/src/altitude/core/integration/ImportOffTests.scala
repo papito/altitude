@@ -33,18 +33,21 @@ import altitude.core.util.NoSceneEmbedder
     val server = TestAltitudeApp.build(configWith(isImportEnabled))
     try {
       server.service.faceScan.startAll()
+      server.service.nearDuplicateCheck.startAll()
       server.service.watchFolder.start((_, _) => Cancellable.alreadyCancelled)
       Await.result(server.service.externalFolder.start((_, _) => Cancellable.alreadyCancelled), 60.seconds)
       work(server)
     } finally TestAltitudeApp.shutDown(server)
   }
 
-  test("A server with Import off scans no folder, looks for no faces, loads no Scene model and says so in the log") {
+  test(
+    "A server with Import off scans no folder, looks for no faces or duplicates, loads no Scene model and says so in the log") {
 
     /**
      * Setup:
      *
-     * A Watch folder and an External folder, each on a directory of one image, and an asset in which nobody has looked for faces.
+     * A Watch folder and an External folder, each on a directory of one image, and an asset in which nobody has looked for faces
+     * and which waits for its duplicate check.
      *
      * Assertions:
      *
@@ -72,6 +75,7 @@ import altitude.core.util.NoSceneEmbedder
         folders.statuses()(archive.folderId) shouldBe ExternalFolderStatus.Paused
         an[IllegalOperationException] should be thrownBy folders.scanNow(archive.persistedId)
         eventually(server.service.faceScan.isIdle shouldBe true)
+        eventually(server.service.nearDuplicateCheck.isIdle shouldBe true)
         server.sceneEmbedder shouldBe NoSceneEmbedder
     })
 
@@ -79,6 +83,7 @@ import altitude.core.util.NoSceneEmbedder
     testContext.watchFolderMemory(watchFolder.persistedId) shouldBe empty
     memory(archive) shouldBe empty
     testContext.isFaceScanned(asset.persistedId) shouldBe false
+    testApp.txManager.asReadOnly(testApp.DAO.nearDuplicate.getWaiting) should contain(asset.persistedId)
     stored(archive).isPaused shouldBe false
 
     val refused = the[ConfigException] thrownBy Altitude.prepareConfig(configWith("maybe"))

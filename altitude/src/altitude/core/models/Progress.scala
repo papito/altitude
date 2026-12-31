@@ -11,6 +11,7 @@ enum TaskClass(val apiValue: String, val needs: Option[Permission]):
   case Preview extends TaskClass("preview", None)
   case Backup extends TaskClass("backup", None)
   case People extends TaskClass("people", None)
+  case NearDuplicate extends TaskClass("near_duplicate", None)
   case Migration extends TaskClass("migration", None)
 
 object TaskClass:
@@ -28,6 +29,7 @@ enum TaskPhase(val apiValue: String):
   case RestoringPreviews extends TaskPhase("restoring_previews")
   case BackingUp extends TaskPhase("backing_up")
   case FindingFaces extends TaskPhase("finding_faces")
+  case FindingNearDuplicates extends TaskPhase("finding_near_duplicates")
   case Migrating extends TaskPhase("migrating")
 
 enum TaskState:

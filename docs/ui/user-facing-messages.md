@@ -1602,7 +1602,7 @@ screen readers "Show the whole message".
 
 | Where | Text |
 |---|---|
-| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets", "Finding faces in assets", "Restoring Previews for {library}" or "Backing up the server" |
+| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets", "Finding faces in assets", "Finding duplicates in assets", "Restoring Previews for {library}" or "Backing up the server" |
 | Upload with no name | "Importing files" |
 | Progress in the footer | "{n}%" with a total, "{n} found" for a scan, "Copying the database" for a backup or "{n} processed" for another task without a total |
 | Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |

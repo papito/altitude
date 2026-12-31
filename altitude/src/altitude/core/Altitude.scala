@@ -62,6 +62,7 @@ import altitude.core.service.LibraryService
 import altitude.core.service.LiveAssets
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
+import altitude.core.service.NearDuplicateCheckService
 import altitude.core.service.PersonService
 import altitude.core.service.PreviewService
 import altitude.core.service.ProgressService
@@ -280,6 +281,18 @@ class Altitude(
 
     val fileStores: FileStores = newFileStores(app)
 
+    val nearDuplicateCheck: NearDuplicateCheckService =
+      NearDuplicateCheckService(
+        txManager,
+        settings,
+        DAO.asset,
+        DAO.nearDuplicate,
+        repository,
+        asset,
+        fileStores,
+        progress,
+        () => isImportEnabled)
+
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.assetVersion, DAO.externalFile, asset, stats, person, album, location)
     val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
@@ -354,7 +367,9 @@ class Altitude(
       imports,
       externalFolder,
       faceScan,
-      triage)
+      nearDuplicateCheck,
+      triage
+    )
     val version: VersionService = VersionService(
       txManager,
       settings,
@@ -371,6 +386,7 @@ class Altitude(
       person,
       faceRecognition,
       faceScan,
+      nearDuplicateCheck,
       editFile,
       libraryHistory,
       fileStores,
@@ -409,7 +425,8 @@ class Altitude(
     service.version.startDeletingUnusedFiles(_),
     service.watchFolder.scanLibrary(_),
     service.externalFolder.scanLibrary(_),
-    service.faceScan.start(_)
+    service.faceScan.start(_),
+    service.nearDuplicateCheck.start(_)
   ).foreach {
     resume => service.fileStores.onChange((libraryId, state) => if state == StorageState.Reachable then resume(libraryId))
   }
@@ -418,7 +435,9 @@ class Altitude(
   settings.onFeatures((libraryId, changed) => if changed.contains(Feature.People) then service.faceScan.start(libraryId))
   settings.onFeatures {
     (libraryId, changed) =>
-      if changed.contains(Feature.Triage) then service.repository.inRepository(libraryId)(_ => service.triage.endTriage(): Unit)
+      if changed.contains(Feature.Triage) then
+        service.nearDuplicateCheck.start(libraryId)
+        service.repository.inRepository(libraryId)(_ => service.triage.endTriage(): Unit)
   }
 
   service.staging.clear()
@@ -443,6 +462,7 @@ class Altitude(
     service.version.deleteUnusedFiles()
     service.triage.endTriageWhereOff()
     service.faceScan.startAll()
+    service.nearDuplicateCheck.startAll()
 
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
@@ -452,7 +472,11 @@ class Altitude(
     service.externalFolder.stop()
     service.watchFolder.stop()
     val others =
-      List(() => service.refreshPipeline.shutdown(), () => service.version.shutdown(), () => service.faceScan.shutdown())
+      List(
+        () => service.refreshPipeline.shutdown(),
+        () => service.version.shutdown(),
+        () => service.faceScan.shutdown(),
+        () => service.nearDuplicateCheck.shutdown())
         .map(shutdown => Thread.ofVirtual().start(() => shutdown()))
     service.importPipeline.shutdown()
     others.foreach(_.join())

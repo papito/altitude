@@ -140,7 +140,8 @@ import altitude.core.util.Sha256
       "filename",
       "filename_sort",
       "created_at",
-      "updated_at"
+      "updated_at",
+      "needs_duplicate_check"
     )
     testApp.txManager
       .asReadOnly(query("SELECT * FROM asset WHERE id = ?", asset.persistedId))

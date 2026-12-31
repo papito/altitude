@@ -1,19 +1,14 @@
 package altitude.core.service
 
 import java.nio.file.Path
-import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.Duration
-import scala.concurrent.duration.DurationInt
-import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
 import altitude.core.Altitude
@@ -46,56 +41,22 @@ object FaceScanService:
 
     case Left
 
-class FaceScanService(app: Altitude):
+class FaceScanService(app: Altitude)
+  extends BackgroundCheck("face scan", app.service.repository, app.settings, app.service.fileStores):
   import FaceScanService.Outcome
 
-  final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
   private val assetDao: AssetDao = app.DAO.asset
 
   private given system: ActorSystem[AltitudeActorSystem.Command] = app.actorSystem
   private given dispatcher: ExecutionContext = app.importDispatcher
 
-  @volatile private var stopping = false
-
-  private val underWay = ConcurrentHashMap[String, java.lang.Boolean]()
-
-  @volatile private[core] var beforeStore: String => Unit = _ => ()
-
-  private[core] def isIdle: Boolean = underWay.isEmpty
-
-  def startAll(): Unit =
-    try app.service.repository.getAll.foreach(library => start(library.persistedId))
-    catch case NonFatal(e) => logger.error("The faces that were missed are not looked for: the Libraries cannot be read", e)
-
-  def start(repositoryId: String): Unit =
-    if !stopping && Option(underWay.put(repositoryId, true)).isEmpty then
-      Thread.ofVirtual().name(s"face-scan-$repositoryId").start(() => scanAsAsked(repositoryId)): Unit
-
   def startFor(asset: Asset): Unit =
     if asset.isFaceScanned.contains(false) && isOn then start(RequestContext.getRepository.persistedId)
 
-  def shutdown(): Unit =
-    stopping = true
-    val timeout = app.settings.server.pipelineShutdownTimeout.seconds
-    val deadline = timeout.fromNow
-    while !isIdle && deadline.hasTimeLeft() do Thread.sleep(50)
-    if !isIdle then
-      logger.warn(s"Face scans still under way after $timeout are left as they are: ${underWay.keySet.asScala.mkString(", ")}")
+  override protected def isOn: Boolean = app.isImportEnabled && app.settings.library.has(Feature.People)
 
-  private def isOn: Boolean = app.isImportEnabled && app.settings.library.has(Feature.People)
-
-  private def scanAsAsked(repositoryId: String): Unit =
-    while
-      underWay.put(repositoryId, false)
-      try app.service.repository.inRepository(repositoryId)(scan)
-      catch case NonFatal(e) => logger.error(s"The face scan of Library [$repositoryId] failed", e)
-      !underWay.remove(repositoryId, false)
-    do ()
-
-  private def goesOn(library: Repository): Boolean = !stopping && isOn && app.service.fileStores.isReachable(library)
-
-  private def scan(library: Repository): Unit =
+  override protected def checkWaiting(library: Repository): Unit =
     val assetIds = if goesOn(library) then app.service.asset.getNotFaceScanned else Nil
     if assetIds.nonEmpty then
       logger.info(s"Looking for faces in ${assetIds.size} assets. Repo: ${library.name}")

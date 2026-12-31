@@ -65,6 +65,7 @@ class VersionService(
     personService: PersonService,
     faceRecognitionService: FaceRecognitionService,
     faceScanService: FaceScanService,
+    nearDuplicateCheckService: NearDuplicateCheckService,
     editFileService: EditFileService,
     history: LibraryHistoryService,
     fileStores: FileStores,
@@ -299,6 +300,7 @@ class VersionService(
           logger.info(
             s"Asset [$assetId] shows version [${latest.version}]: ${change.productPrefix} by account [${account.persistedId}]")
           faceScanService.startFor(fresh)
+          nearDuplicateCheckService.startFor(fresh)
         }
         (latest, versions)
       }

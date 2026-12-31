@@ -55,7 +55,7 @@ abstract class NearDuplicateDao(override val config: Config)
       SELECT ${FieldConst.ID}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ? AND ${A.NEEDS_DUPLICATE_CHECK} = TRUE AND ${isLive("asset")}
-    ORDER BY ${FieldConst.ID}
+    ORDER BY ${A.AREA_SIZE} DESC, ${FieldConst.ID}
     """
     manyBySqlQuery(sql, List(repositoryId)).map(_(FieldConst.ID).toString)
 
@@ -76,6 +76,7 @@ abstract class NearDuplicateDao(override val config: Config)
          AND ${A.DURATION_MS} IS NULL
          AND ${A.PERCEPTUAL_HASH} IS NOT NULL
          AND ${A.DINOV2_EMBEDDING} IS NOT NULL
+    ORDER BY ${A.IS_RECYCLED}, ${A.AREA_SIZE} DESC, ${FieldConst.ID}
     """
     collectBySqlQuery(sql, List(repositoryId)) {
       rec =>

@@ -148,6 +148,7 @@ object App extends ServerApp:
     instance.service.triage.endTriageWhereOff()
     instance.service.stats.reconcileAll()
     instance.service.faceScan.startAll()
+    instance.service.nearDuplicateCheck.startAll()
     instance.service.watchFolder.start()
     instance.service.externalFolder.start(watch = Some(TreeWatch(_))): Unit
 

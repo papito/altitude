@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.InterceptedHttp
 import altitude.test.LoggedLine
 import altitude.test.TestContext
 import ch.qos.logback.classic.Level
@@ -9,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 import software.amazon.awssdk.core.sync.RequestBody
+import software.amazon.awssdk.http.HttpExecuteResponse
 
 import altitude.core.Altitude
 import altitude.core.FieldConst
@@ -23,7 +25,7 @@ import altitude.core.models.Repository
 import altitude.core.service.filestore.StorageState
 
 /** Libraries on an Object store that cannot be used, beside others that can. What they do is seen in the bucket itself. */
-@DoNotDiscover class ObjectStoreStateTests(override val testApp: Altitude) extends OnObjectStore {
+@DoNotDiscover class ObjectStoreStateTests(override val testApp: Altitude) extends OnObjectStore with NearDuplicatePhotos {
   private val PREVIEW = AssetImage.Preview("")
 
   private def in[A](library: Repository)(f: => A): A = RequestContext.repository.withValue(Some(library))(f)
@@ -274,5 +276,57 @@ import altitude.core.service.filestore.StorageState
 
     fileStores.stateOf(lost) should matchPattern { case StorageState.Unreachable(Reason.NotConfigured, _) => }
     lines.count(line => line.level == Level.WARN && line.message.contains(lost.persistedId)) shouldBe 1
+  }
+
+  test("A photo waits for another duplicate check only where its copy may be readable later") {
+
+    /**
+     * Setup:
+     *
+     * A photo paired with its copy waits for another check, in which the Object store does not give the file of the copy. It asks
+     * for fewer requests, is out of order, breaks off in the middle, refuses this file alone, or does not have it.
+     *
+     * Assertions:
+     *
+     * The Library stays Reachable. After a failure that may pass, the photo keeps its pair and still waits. Without a file, or
+     * with one that is refused, it has no pair and waits no more.
+     *
+     * Edge cases:
+     *
+     * Once the Object store gives the file, the next check of the photo pairs them again.
+     */
+    val picture = BurstFrames.frame(0, scale = 0.2)
+    val List(asset, copy) = List.fill(2) {
+      val asset = photo()
+      testApp.service.fileStore.addAsset(AssetWithData(asset, testApp.service.staging.stage(picture)))
+      asset
+    }: @unchecked
+    def check(): Unit = {
+      set(asset, "needs_duplicate_check = TRUE")
+      testApp.service.nearDuplicateCheck.start(testContext.repository.persistedId)
+      soon(testApp.service.nearDuplicateCheck.isIdle shouldBe true)
+    }
+    def found = (stored.map(_._1), read(dao.getWaiting).toSet)
+    val paired = Set(ids(asset, copy))
+    val original = testContext.storedOriginal(copy)
+
+    val cases = List[(String, () => HttpExecuteResponse, Boolean)](
+      ("throttled", () => InterceptedHttp.refusal(503, "SlowDown"), true),
+      ("out of order", () => InterceptedHttp.refusal(500, "InternalError"), true),
+      ("breaking off", () => InterceptedHttp.breakingOff(picture.take(1000), picture.length), true),
+      ("refused", () => InterceptedHttp.refusal(403, "AccessDenied"), false),
+      ("missing", () => InterceptedHttp.refusal(404, "NoSuchKey"), false)
+    )
+    for ((name, answer, mayPass) <- cases) withClue(s"$name: ") {
+      check()
+      found shouldBe (paired, Set.empty)
+
+      fileStores.answering(request => Option.when(request.encodedPath.endsWith(original))(answer()))(check())
+      found shouldBe (if (mayPass) (paired, ids(asset)) else (Set.empty, Set.empty))
+      isUnreachable() shouldBe false
+    }
+
+    check()
+    found shouldBe (paired, Set.empty)
   }
 }

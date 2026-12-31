@@ -18,6 +18,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new AssetDateStorageTests(testApp),
     new BaseDaoTests(testApp),
     new NearDuplicateDaoTests(testApp),
+    new NearDuplicateCheckServiceTests(testApp),
     new RepositoryIsolationTests(testApp),
     new MetadataParserTests(testApp),
     new SearchServiceTests(testApp),

@@ -8,42 +8,16 @@ import altitude.core.RequestContext
 import altitude.core.dao.NearDuplicateDao
 import altitude.core.models.Asset
 import altitude.core.models.ExtractedMetadata
-import altitude.core.models.NearDuplicatePair
-import altitude.core.models.PerceptualHash
 import altitude.core.models.Picture
-import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
-import altitude.core.models.SceneModel
-import altitude.core.util.Query
 
-@DoNotDiscover class NearDuplicateDaoTests(override val testApp: Altitude) extends IntegrationTestCore {
-
-  private val hash = Some(PerceptualHash(Long.MinValue + 5))
-
-  private val embedding = SceneEmbedding(IArray.fill(SceneModel.Dinov2.dimensions)(0.5f))
-
-  private def dao: NearDuplicateDao = testApp.DAO.nearDuplicate
-
-  private def read[A](f: => A): A = testApp.txManager.asReadOnly(f)
-
-  private def write[A](f: => A): A = testApp.txManager.withTransaction(f)
-
-  /** A 400x300 photo of the context Library with a hash and a DINOv2 embedding, waiting for its check */
-  private def photo(change: Asset => Asset = identity): Asset =
-    testContext.insertAsset(
-      change(
-        testContext
-          .makeAsset(repository = Some(RequestContext.getRepository))
-          .copy(width = 400, height = 300, perceptualHash = hash, sceneEmbeddings = SceneEmbeddings(dinov2 = Some(embedding)))))
+@DoNotDiscover class NearDuplicateDaoTests(override val testApp: Altitude) extends IntegrationTestCore with NearDuplicatePhotos {
 
   private def checkedPhoto(): Asset = {
     val asset = photo()
     write(dao.clearWaiting(asset.persistedId)) shouldBe 1
     asset
   }
-
-  private def set(asset: Asset, assignment: String, values: Any*): Unit =
-    write(update(s"UPDATE asset SET $assignment WHERE id = ?", values :+ asset.persistedId*))
 
   private def makeExternal(asset: Asset): Unit =
     set(asset, "external_folder_id = ?", testContext.insertExternalFolder("Archive").persistedId)
@@ -55,13 +29,6 @@ import altitude.core.util.Query
   private def pair(asset: Asset, others: (Asset, Double)*): Unit =
     write(dao.replacePairs(asset.persistedId, others.map((other, score) => other.persistedId -> score).toMap))
 
-  private def stored: Set[(Set[String], Double, Boolean)] =
-    read(dao.query(new Query())).records.map {
-      case NearDuplicatePair(assetId, otherAssetId, score, isDismissed) => (Set(assetId, otherAssetId), score, isDismissed)
-    }.toSet
-
-  private def ids(assets: Asset*): Set[String] = assets.map(_.persistedId).toSet
-
   test("The candidates are the photos of the Library that can be compared, at their upright size") {
 
     /**
@@ -69,20 +36,22 @@ import altitude.core.util.Query
      *
      * A photo stored upright, one stored on its side by its EXIF Orientation, one stored upside down, and one in the Trash.
      * Beside them, one asset for each reason to be left out: no hash, no DINOv2 embedding, a video, purged, External, not
-     * completed, and in another Library.
+     * completed, and in another Library. The one in the Trash is the largest, and each of the others is larger than the one
+     * before.
      *
      * Assertions:
      *
-     * Only the four are candidates, with their hash. The one on its side has its width and height swapped.
+     * Only the four are candidates, with their hash. The one on its side has its width and height swapped. The largest comes
+     * first, but the one in the Trash last.
      *
      * Edge cases:
      *
      * The photo in the Trash is a candidate, or a copy that is checked before its restore would never be paired with it.
      */
     val upright = photo()
-    val onItsSide = photo(turned("Right side, top (Rotate 90 CW)"))
-    val upsideDown = photo(turned("Bottom, right side (Rotate 180)"))
-    val trashed = photo()
+    val onItsSide = photo(turned("Right side, top (Rotate 90 CW)").andThen(_.copy(width = 500)))
+    val upsideDown = photo(turned("Bottom, right side (Rotate 180)").andThen(_.copy(width = 600)))
+    val trashed = photo(_.copy(width = 700))
     set(trashed, "is_recycled = TRUE")
     photo(_.copy(perceptualHash = None))
     photo(_.copy(sceneEmbeddings = SceneEmbeddings()))
@@ -96,11 +65,11 @@ import altitude.core.util.Query
     switchContextRepo(library)
 
     def picture(asset: Asset, width: Int, height: Int) = Picture(asset.persistedId, "image", width, height, None, hash)
-    read(dao.getCandidates) should contain theSameElementsAs List(
+    read(dao.getCandidates) shouldBe List(
+      picture(upsideDown, 600, 300),
+      picture(onItsSide, 300, 500),
       picture(upright, 400, 300),
-      picture(onItsSide, 300, 400),
-      picture(upsideDown, 400, 300),
-      picture(trashed, 400, 300)
+      picture(trashed, 700, 300)
     )
   }
 
@@ -109,11 +78,12 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Two new photos, one with no hash, one in the Trash, one that is not completed, and one in another Library.
+     * Two new photos, one with no hash, one in the Trash, one that is not completed, and one in another Library. Each of the
+     * first four is larger than the one before.
      *
      * Assertions:
      *
-     * The two photos and the one with no hash wait. Once the flag of one is cleared, only the others do.
+     * The two photos and the one with no hash wait, the largest first. Once the flag of one is cleared, only the others do.
      *
      * Edge cases:
      *
@@ -121,19 +91,24 @@ import altitude.core.util.Query
      */
     val library = RequestContext.getRepository
     val (first, second, unhashed, trashed, unfinished) =
-      (photo(), photo(), photo(_.copy(perceptualHash = None)), photo(), photo())
+      (
+        photo(),
+        photo(_.copy(width = 500)),
+        photo(_.copy(width = 600, perceptualHash = None)),
+        photo(_.copy(width = 700)),
+        photo())
     set(trashed, "is_recycled = TRUE")
     set(unfinished, "is_pipeline_processed = FALSE")
     switchContextRepo(testContext.persistRepository())
     val elsewhere = photo()
     switchContextRepo(library)
 
-    read(dao.getWaiting) should contain theSameElementsAs ids(first, second, unhashed)
+    read(dao.getWaiting) shouldBe List(unhashed, second, first).map(_.persistedId)
 
     write(dao.clearWaiting(first.persistedId)) shouldBe 1
     write(dao.clearWaiting(elsewhere.persistedId)) shouldBe 0
     set(trashed, "is_recycled = FALSE")
-    read(dao.getWaiting) should contain theSameElementsAs ids(second, unhashed, trashed)
+    read(dao.getWaiting) shouldBe List(trashed, unhashed, second).map(_.persistedId)
   }
 
   test("Embeddings are read for the assets asked for that have one") {

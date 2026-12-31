@@ -39,6 +39,9 @@ Admins (**Write timeouts**).
 Folder rows have no place: whoever writes one holds `lockTree`. Folder names are taken only under `lockTree`, so in any
 order, also after assets.
 
+Rows of `near_duplicate_pair` have no place either: whoever writes one first locks both its assets, in the one pass of
+step 3.
+
 An account write reaches every asset of the account, unfinished and marked for purging included. So whatever writes
 those keeps the order too.
 
