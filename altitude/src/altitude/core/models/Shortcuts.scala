@@ -107,7 +107,8 @@ object Shortcuts:
     FixedShortcut(
       AssetDetail,
       "`Esc`",
-      "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."),
+      "Exits fullscreen, clears the selected face, ends Compare, goes back to the latest version, or closes Asset detail, one step per press."
+    ),
     Shortcut(Id.CROP_TOOL, EditPanel, "Opens or closes the Crop tool", "c"),
     Shortcut(Id.UNDO, EditPanel, "Undo", "mod z"),
     Shortcut(Id.REDO, EditPanel, "Redo", "mod shift z", alias = Some("mod y")),

@@ -8,6 +8,8 @@ export function hydrateImageDetailFragment({
     detailFullscreen,
     editStage,
     editPanel,
+    detailVersions,
+    showOriginal,
 }) {
     if (fragmentEl.dataset.appImageDetailBound === "true") {
         return
@@ -31,6 +33,8 @@ export function hydrateImageDetailFragment({
     fitBoxToKeys()
     editStage.attach(fragmentEl)
     editPanel.attach(fragmentEl)
+    detailVersions.attach()
+    showOriginal.attach()
 
     coordinator.showMedia({
         openId,

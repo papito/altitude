@@ -31,7 +31,7 @@ object VersionController:
 
   def latestVersionJson(asset: Asset): ujson.Obj =
     val (uprightWidth, uprightHeight) = asset.uprightSize
-    ujson.Obj(
+    val json = ujson.Obj(
       fields.VERSION -> asset.version,
       fields.FILE_KEY -> asset.fileKey,
       fields.FILE_NAME -> asset.fileName,
@@ -42,6 +42,10 @@ object VersionController:
       fields.UPRIGHT_HEIGHT -> uprightHeight,
       Api.Field.Asset.SHOWN_URL -> Urls.Content.shown(asset)
     )
+    App.altitude.service.version
+      .originalUnder(asset)
+      .foreach(original => json(fields.ORIGINAL_URL) = Urls.Content.shown(original))
+    json
 
 class VersionController extends BaseController:
   private val fields = Api.Field.Version

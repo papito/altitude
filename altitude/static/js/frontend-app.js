@@ -23,6 +23,7 @@ import { createDetailLeave } from "./search-results/detail-leave.js"
 import { createSearchDetailCoordinator } from "./search-results/detail-navigator.js"
 import { createDetailStack } from "./search-results/detail-stack.js"
 import { createDetailUrl } from "./search-results/detail-url.js"
+import { createShowOriginal } from "./search-results/show-original.js"
 import { createDetailVersions } from "./search-results/detail-versions.js"
 import { reloadLocationRows } from "./search-results/location-rows.js"
 import { bindSearchInput } from "./search-results/search-input.js"
@@ -91,10 +92,12 @@ export class FrontendApp {
         this.editStage = createEditStage({
             detailPanel: this.detailPanel,
         })
+        this.showOriginal = createShowOriginal()
         this.editPanel = createEditPanel({
             context,
             editStage: this.editStage,
             detailPanel: this.detailPanel,
+            showOriginal: this.showOriginal,
         })
         this.detailVersions = createDetailVersions({
             context,
@@ -110,11 +113,13 @@ export class FrontendApp {
             detailStack: this.detailStack,
             editStage: this.editStage,
             editPanel: this.editPanel,
+            detailVersions: this.detailVersions,
+            showOriginal: this.showOriginal,
             detailLeave: this.detailLeave,
         })
         this.detailDownload = createDetailDownload({
             context,
-            detailStack: this.detailStack,
+            detailVersions: this.detailVersions,
         })
         this.detailFullscreen = createDetailFullscreen()
     }
@@ -135,6 +140,7 @@ export class FrontendApp {
         this.detailDownload.start()
         this.detailFullscreen.start()
         this.editStage.start()
+        this.showOriginal.start()
         this.editPanel.start()
         this.detailVersions.start()
         this.detailLeave.start()

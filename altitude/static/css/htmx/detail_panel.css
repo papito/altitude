@@ -144,6 +144,15 @@
     color: var(--theme-neutral-3);
 }
 
+#detailPanelVersions > header {
+    align-items: center;
+    margin-bottom: var(--space-5);
+}
+
+#detailPanelVersions h3 {
+    margin: 0;
+}
+
 .detail-panel .versions {
     margin: 0;
     padding: 0;
@@ -154,13 +163,47 @@
 
 .detail-panel .versions li {
     display: grid;
-    grid-template-columns: 4rem minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: start;
     column-gap: var(--space-5);
 }
 
+.detail-panel .versions [data-app-show-version] {
+    grid-column: 1 / 3;
+    display: grid;
+    grid-template-columns: subgrid;
+    padding: var(--space-3);
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.detail-panel .versions [data-app-show-version]:hover {
+    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+}
+
+.detail-panel .versions [data-app-show-version][aria-current] {
+    background: hsl(from var(--theme-primary) h s l / 0.2);
+}
+
+.detail-panel .versions [aria-current] .under {
+    color: inherit;
+}
+
+.detail-panel .versions [aria-current] .version-badge {
+    background-color: var(--theme-neutral-2);
+}
+
+.detail-panel .versions [data-app-delete-version] {
+    margin-top: var(--space-3);
+}
+
 .detail-panel .versions img {
-    width: 100%;
+    width: 4rem;
     aspect-ratio: 3 / 2;
     object-fit: contain;
     border-radius: var(--radius);
@@ -169,6 +212,11 @@
 
 .detail-panel .versions .name {
     font-size: var(--font-size-base);
+}
+
+.detail-panel .versions .search-panel {
+    grid-column: 2 / -1;
+    margin-inline-start: calc(-1 * var(--space-4));
 }
 
 .detail-panel .versions p {
@@ -217,12 +265,12 @@
     grid-column: 2;
 }
 
-#detailPanelFields .field[data-app-custom-field-open] > .shown,
-#detailPanelFields .field:not([data-app-custom-field-open]) > .editor {
+#detailPanelSections [data-app-detail-field][data-app-detail-field-open] > .shown,
+#detailPanelSections [data-app-detail-field]:not([data-app-detail-field-open]) > .editor {
     display: none;
 }
 
-#detailPanelFields .shown {
+#detailPanelSections [data-app-detail-field] .shown {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -233,7 +281,7 @@
     color: var(--theme-primary-text);
 }
 
-#detailPanelFields .shown button {
+#detailPanelSections [data-app-detail-field] .shown button {
     flex: 1;
     display: flex;
     flex-wrap: wrap;
@@ -251,7 +299,7 @@
     cursor: text;
 }
 
-#detailPanelFields .shown button:hover {
+#detailPanelSections [data-app-detail-field] .shown button:hover {
     background: hsl(from var(--theme-neutral-4) h s l / 0.08);
 }
 
@@ -259,25 +307,30 @@
     padding-block: var(--space-1);
 }
 
-#detailPanelFields .shown .plain {
+#detailPanelSections [data-app-detail-field] .shown .plain {
     min-width: 0;
     overflow-wrap: anywhere;
     white-space: pre-line;
 }
 
-#detailPanelFields .shown .empty {
+#detailPanelSections [data-app-detail-field] .shown .empty {
     color: var(--theme-neutral-3);
+}
+
+.detail-panel .versions .plain:empty,
+.detail-panel .versions .plain:not(:empty) + .empty {
+    display: none;
 }
 
 .detail-panel .editor {
     min-width: 0;
 }
 
-#detailPanelFields .box {
+#detailPanelSections [data-app-detail-field] .box {
     padding-block: var(--space-2);
 }
 
-#detailPanelFields .box textarea {
+#detailPanelSections [data-app-detail-field] .box textarea {
     box-sizing: content-box;
     min-height: 3lh;
     max-height: 8lh;
@@ -305,26 +358,26 @@
     background: hsl(from var(--theme-neutral-4) h s l / 0.08);
 }
 
-#detailPanelFields .error:empty {
+#detailPanelSections [data-app-detail-field] .error:empty {
     display: none;
 }
 
-#detailPanelFields .field:has(.error:not(:empty)) .box {
+#detailPanelSections [data-app-detail-field]:has(.error:not(:empty)) .box {
     border-color: var(--error-color);
 }
 
-#detailPanelFields div.typed-only {
+#detailPanelSections [data-app-detail-field] div.typed-only {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-3);
     margin-top: var(--space-2);
 }
 
-#detailPanelFields .typed-only .primary {
+#detailPanelSections [data-app-detail-field] .typed-only .primary {
     --button-fill: var(--theme-accent);
 }
 
-#detailPanelFields .field:not([data-app-custom-field-typed]) .typed-only {
+#detailPanelSections [data-app-detail-field]:not([data-app-detail-field-typed]) .typed-only {
     display: none;
 }
 

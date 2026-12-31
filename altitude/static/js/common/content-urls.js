@@ -3,6 +3,15 @@ export function previewUrl(repoId, assetId, fileKey = "") {
     return fileKey ? `${url}?c=${fileKey}` : url
 }
 
+export function exportUrl(repoId, assetId, olderVersion = null) {
+    const url = `/export/r/${repoId}/file/${assetId}`
+    if (!olderVersion) {
+        return url
+    }
+    const { version, fileKey } = olderVersion
+    return `${url}?version=${version}${fileKey ? `&c=${fileKey}` : ""}`
+}
+
 export async function isOriginalGone(url) {
     return (await statusOf(url)) === 404
 }

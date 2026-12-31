@@ -25,8 +25,9 @@
   Export). Change `RequestContext.selectsAllIn` with any change to who gets a button of the Trash's bar.
 - **Inside Curation offer every control**: a set holds only the frames the account may curate and recycle
   (`AssetRules.curatedOwner`, `mayCurateAndRecycle`).
-- **Give a Guest no sign of older versions**: a version's number goes only where `maySeeOlderVersions` holds. Offer what
-  changes versions, the Edit panel too, where `mayChangeVersions` holds (`routes/decorators.scala`).
+- **Give a Guest no sign of older versions**: a version's number and Show original go only where `maySeeOlderVersions`
+  holds, with or without Edit images. Offer what changes versions, the Edit panel too, where `mayChangeVersions` holds
+  (`routes/decorators.scala`).
 
 ### The nav, the counts and the other pages
 

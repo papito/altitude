@@ -1,4 +1,5 @@
 import { Const } from "../../constants.js"
+import { bytesOf } from "../../common/byte-count.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
 import { getHttpErrorMessage } from "../../http/client.js"
 import {
@@ -8,21 +9,6 @@ import {
     uploadOf,
 } from "../../import/chosen-files.js"
 import { runUpload } from "../../import/upload-run.js"
-
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"]
-
-function bytesOf(sent, total) {
-    const unit = Math.min(
-        BYTE_UNITS.length - 1,
-        Math.floor(Math.log(Math.max(total, 1)) / Math.log(1024)),
-    )
-    const inUnit = (bytes) =>
-        (bytes / 1024 ** unit).toLocaleString(undefined, {
-            maximumFractionDigits: unit < 2 ? 0 : 1,
-        })
-
-    return `${inUnit(sent)} of ${inUnit(total)} ${BYTE_UNITS[unit]}`
-}
 
 function filesOf(count) {
     return count === 1 ? "1 file" : `${count.toLocaleString()} files`

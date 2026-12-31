@@ -1,9 +1,10 @@
 import { Const } from "../constants.js"
+import { exportUrl } from "../common/content-urls.js"
 import { downloadFile } from "../common/download.js"
 import { reportHttpFailure } from "../common/request-failure.js"
 import { http } from "../http/client.js"
 
-export function createDetailDownload({ context, detailStack }) {
+export function createDetailDownload({ context, detailVersions }) {
     function start() {
         document
             .querySelectorAll(`[${Const.attributes.detailDownload}]`)
@@ -12,7 +13,7 @@ export function createDetailDownload({ context, detailStack }) {
 
     async function download() {
         const repoId = context.getRepoId()
-        const { assetId } = detailStack.shown()
+        const { assetId, olderVersion } = detailVersions.shown()
 
         try {
             await http.post(`/htmx/export/r/${repoId}/check`, {
@@ -23,7 +24,7 @@ export function createDetailDownload({ context, detailStack }) {
             return
         }
 
-        downloadFile(`/export/r/${repoId}/file/${assetId}`)
+        downloadFile(exportUrl(repoId, assetId, olderVersion))
     }
 
     return { start }

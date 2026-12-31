@@ -94,7 +94,9 @@ The server's rules and refusals are **Corrections** (`docs/faces.md`).
 ### The Fields section
 
 `htmx/detail_panel_fields` and `js/search-results/detail-fields.js`. It changes the asset on show alone,
-even a Stack's primary. The saves of one field take turns, and its input stays typable meanwhile.
+even a Stack's primary. `js/search-results/detail-editing.js` edits a field in place, and the comments of the versions too:
+each is a kind of field (`addKind`), marked by `data-app-detail-field`. The saves of one field take turns, and its input
+stays typable meanwhile.
 
 - A field is a row with its value until pressed (`startEditing`). It closes once its value is saved or it is left with
   nothing typed. A field of several values, and any that lost a value, stays open while it has the focus.
@@ -103,20 +105,62 @@ even a Stack's primary. The saves of one field take turns, and its input stays t
 - A Text field saves as it loses focus, unless what takes the focus leaves the asset or closes the panel: the warning
   asks then. Any other field with typed text stays open.
 - **An answer never replaces an input**, which may be in use. The answer is the whole section, and only the saved
-  field's parts are taken (`data-app-custom-field-part`). Something new that an answer can change is such a part, there
+  field's parts are taken (`data-app-detail-field-part`). Something new that an answer can change is such a part, there
   even while empty, and is named in `replaceParts`.
-- A refused value is a 200 with the reason at its field. A 404 or 409 means a stale section: read it again and put back
-  what is typed (`keepTyped`).
+- A refused value is a 200 with the reason at its field, and a refused comment a 400. A 404 or 409 means a stale section:
+  read it again.
+- Whatever reads the panel again keeps the field in use open, and puts back what is typed and the caret (`keepTyped`).
 - Link a URL by `FieldValue.href` alone, the address as the server validated it, never by the typed text.
 
 ### The Versions section
 
 `htmx/detail_panel_versions` and `js/search-results/detail-versions.js`. The section is there where `maySeeOlderVersions`
-holds, its Delete where `mayChangeVersions` does.
+holds, its Delete and Upload new version where `mayChangeVersions` does and the asset is not in the Trash.
 
+- A comment (`js/search-results/version-comments.js`) is a Text field of its version (**The Fields section**). It asks for
+  Edit images alone, so it can be changed with Import off, but not in the Trash.
 - Delete names the version of the pressed row, not the one on the stage, so that a stale section is refused with a 409.
-- It asks the Edit panel's `beforeLeave()` first, as a delete drops the held changes. After Save nothing is deleted: the
-  save makes a newer version. The same holds for changes whose save is under way or has failed (`keepsUnsavedOf`).
+- Delete and Upload new version ask the Edit panel's `beforeLeave()` first, as they drop the held changes. After Save neither
+  goes on: the save makes a newer version. These two and Make latest are refused while changes are being saved, or are kept
+  after a failed save (`keepsUnsavedOf`).
+- One change of an asset runs at a time, under the lock of its Edit session (**The Edit session**).
+
+**An older version on the stage.** `showMedia`'s `olderVersion` is the pressed row's version, and every other field stays
+the latest version's. Pass it on only to what shows the picture itself.
+
+- What belongs to the latest version is off meanwhile (`isOlderVersion`): the Edit panel and the Face highlights, which keep
+  their remembered state. The Details keep the latest version's facts, so the stage's size does not reach them.
+- A step, a reopening or a reload shows the latest version. The URL never names one.
+- A newer latest version leaves the older one on show, a playing Video included. Once the shown version is the latest or no
+  longer listed, the latest is shown. So is it once Make latest has added the shown version on top (`leaves`), and
+  once an upload that began with it on show is done.
+
+**Upload new version** (`js/search-results/upload-dialog.js`) sends the file as the request's body.
+
+- Closing the dialog, by Escape too, stops an upload on its way, and the server drops what it has. Once the file is sent,
+  closing only closes: the change goes on, the asset can be left, and the snackbar tells the outcome.
+- A refusal shows in the dialog, which keeps file and comment. After a 409 with a newer version, the next press sends the
+  file on top of that one.
+- The server reads a refused file to its end before the browser gets the answer. So a reason always arrives, but only after
+  the whole upload. The dialog therefore checks the comment's length itself.
+- The dialog takes a drop anywhere, its backdrop included, or the browser would open the file in place of the page.
+
+**The version bar** (`js/search-results/version-bar.js`) is there only while an older version is on show, so it never meets
+the Edit bar. Both are a `.stage-bar`: change the look and the place of the two there.
+
+- Compare and Make latest are not offered where the older version has the latest one's file, which `fileKey` tells.
+- Compare lays pictures of its own over the stage's image, and leaves the Edit's stage alone. Its divider is that of
+  Before/After (`stage-split.js`).
+- Send every change of a version through `readVersionAnswer`: a 409 that carries `state` is an answer with the newer
+  latest version, to be announced like a success.
+
+**Show original** (`js/search-results/show-original.js`) lays version 1's picture over the stage.
+
+- The server decides the offer: a latest version has an `originalUrl` only for a still image whose latest file is not the
+  imported one. So a version 1 made latest again has none, and the offer follows `latestVersionChanged`.
+- Nothing under the picture changes: not the size of the box, the Dimensions row or a held Edit.
+- It shows version 1 with the Edit panel open too. The latest version without the held changes is what Before/After shows.
+  A click on the button keeps the picture there until the next click, a change of the Edit or another picture.
 
 ### The grid after a correction
 
@@ -148,10 +192,10 @@ Edit images, with Import on. An External asset has them with the reason that it 
 
 - The `editPanel` Alpine component holds the controls alone: the coordinator pushes a snapshot into it (`sync`), and it
   asks the coordinator for every change. Keep the Edit and the sessions out of Alpine's reactive object.
-- The Edit bar (`editBar`) is a second component fed by the same snapshot. It floats over `#imageDetailStage`, in the
-  same grid cell of `#imageDetailStageArea`. While Crop is open or a video is shown it takes a row below the stage, so
-  that it never covers the crop's handles or the player's controls. The media, sized by the stage's height, then gets
-  smaller.
+- The Edit bar (`editBar`) is a second component fed by the same snapshot. Like the version bar it floats over
+  `#imageDetailStage`, in the same grid cell of `#imageDetailStageArea`. While Crop is open or a video is shown it takes a
+  row below the stage, so that it never covers the crop's handles or the player's controls. The media, sized by the
+  stage's height, then gets smaller.
 - The coordinator's `tool` names the one open tool: Crop, Level or Straighten. `crop-tool.js` draws the first two and
   keeps no copy of it.
 - A new control's change is a pure function in `js/edit/adjust.js` (**The crop's rules**, `docs/image-edits.md`), named
@@ -170,6 +214,9 @@ Edit images, with Import on. An External asset has them with the reason that it 
 - **While a Done is saved, nothing can be changed**: a second Done would apply the first changes twice. The session
   refuses every change, `changeable` stops a control's preview, and the panel is `inert`. A control that keeps state of
   its own during a drag drops it then, or the drag goes on from the former picture.
+- A delete, a Make latest and an upload take the same lock (`editPanel.lock`), also with the Edit panel closed. Changes made
+  meanwhile would be dropped with the former version. The Edit bar and the version bar say which one runs
+  (`changeUnderWay`).
 - After a success the new version is the base, with no Undo steps. The former drawing stays until the new picture can
   replace it (`keepsDrawing`), or the stage flashes.
 - After a failure the changes stay, with Undo. They are dropped, with a message, only where the latest version is no
@@ -181,7 +228,8 @@ Edit images, with Import on. An External asset has them with the reason that it 
 
 ### The warning
 
-Both panels ask with one dialog (`js/search-results/leave-dialog.js`), about held changes or unsaved text in the Fields.
+Both panels ask with one dialog (`js/search-results/leave-dialog.js`), about held changes or unsaved text in the Fields and
+the comments.
 
 - Keep the Detail panel first in `detail-leave.js`'s `panels`: it has to know at once that the press on its way leaves
   the asset, or a Text field saves itself.

@@ -4,10 +4,10 @@ import { cellsOf, thumbnailOf } from "./cells.js"
 
 const NAME_TAIL_LENGTH = 9
 
-export function announceLatestVersion({ assetId, latest }) {
+export function announceLatestVersion({ assetId, latest, leaves = null }) {
     document.body.dispatchEvent(
         new CustomEvent(Const.events.latestVersionChanged, {
-            detail: { assetId, latest },
+            detail: { assetId, latest, leaves },
         }),
     )
 }

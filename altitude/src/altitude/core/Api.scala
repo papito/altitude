@@ -201,6 +201,7 @@ object Api:
       val UPRIGHT_WIDTH = "uprightWidth"
       val UPRIGHT_HEIGHT = "uprightHeight"
       val LATEST_VERSION = "latestVersion"
+      val ORIGINAL_URL = "originalUrl"
       val STATE = "state"
 
     object Export:

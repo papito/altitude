@@ -37,7 +37,7 @@ function finish(choice) {
     resolve?.(choice)
 }
 
-export function askInDialog(el, { destructive }) {
+export function askInDialog(el, { destructive = null } = {}) {
     if (asking?.el === el && el.open) {
         return asking.answer
     }

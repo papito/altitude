@@ -1,12 +1,13 @@
 /**
- * The content URLs the client builds (`altitude/static/js/common/content-urls.js`), which must
- * match the server's `Urls.Content.preview` and content route, and the repointing of a grid cell's image
+ * The URLs of an asset's files that the client builds (`altitude/static/js/common/content-urls.js`), which must
+ * match the server's `Urls.Content.preview`, content route and export route, and the repointing of a grid cell's image
  * at another Preview, and whether an original is there. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import {
+    exportUrl,
     isOriginalGone,
     isOutOfReach,
     previewUrl,
@@ -29,6 +30,18 @@ test("The Preview of the latest or an older version uses its key, and that of th
             previewUrl(repo, asset, none),
             `/content/r/${repo}/preview/${asset}`,
         )
+    }
+})
+
+test("A Download names an older version by its number and its key, and the latest version by neither", () => {
+    const url = `/export/r/${repo}/file/${asset}`
+    const cases = [
+        [null, url],
+        [{ version: 2, fileKey: key }, `${url}?version=2&c=${key}`],
+        [{ version: 1, fileKey: "" }, `${url}?version=1`],
+    ]
+    for (const [olderVersion, expected] of cases) {
+        assert.equal(exportUrl(repo, asset, olderVersion), expected)
     }
 })
 

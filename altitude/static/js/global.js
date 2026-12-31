@@ -27,6 +27,10 @@ import { toggleTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
 import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
 import { closeOpenDetailPicker } from "./search-results/detail-picker.js"
+import {
+    leaveCompare,
+    leaveOlderVersion,
+} from "./search-results/detail-versions.js"
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
 
 markFailedImages()
@@ -65,7 +69,9 @@ document.addEventListener("keydown", (event) => {
                 (closeChoiceDialog() ||
                     closeOpenDetailPicker() ||
                     escapeEdit() ||
-                    clearSelectedFaceRow())) ||
+                    clearSelectedFaceRow() ||
+                    leaveCompare() ||
+                    leaveOlderVersion())) ||
             closeModal() ||
             closeMapPanel()
         ) {
@@ -183,7 +189,9 @@ function isTakenByFocus(event) {
                 isInDetailFields(target) ||
                 isInEditTools(target))) ||
         (keys === "space" &&
-            (isInDetailPanel(target) || isInEditTools(target))) ||
+            (isInDetailPanel(target) ||
+                isInEditTools(target) ||
+                isInVersionBar(target))) ||
         (keys === "enter" && Boolean(target?.closest?.(CONTROL)))
     )
 }
@@ -268,6 +276,10 @@ function isInDetailPanel(target) {
     return Boolean(target?.closest?.("#detailPanel, #detailPanelDivider"))
 }
 
+function isInVersionBar(target) {
+    return Boolean(target?.closest?.("#versionBar"))
+}
+
 function isDetailDivider(target) {
     return Boolean(target?.closest?.("#detailPanelDivider"))
 }
@@ -279,7 +291,7 @@ function isInDetailFields(target) {
 function isInEditTools(target) {
     return Boolean(
         target?.closest?.(
-            "#editPanel, #editPanelDivider, #editSplitHandle, #cropLayer, #editBar",
+            "#editPanel, #editPanelDivider, #editSplit, #versionSplit, #cropLayer, #editBar",
         ),
     )
 }

@@ -114,12 +114,74 @@
     place-items: center;
 }
 
+.stage-bar {
+    grid-area: 1 / 1;
+    place-self: end center;
+    z-index: 3;
+    max-width: calc(100% - 2 * var(--space-3));
+    margin-block: var(--space-8);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-4);
+    background: var(--edit-bar-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius);
+    box-shadow: var(--sheen-shadow);
+    white-space: nowrap;
+}
+
+#imageDetailStage:has(> media-controller:not([hidden])) ~ .stage-bar {
+    grid-row: 2;
+}
+
+.stage-bar[hidden],
+.stage-bar > div:not(:has(> :not([hidden], :empty))) {
+    display: none;
+}
+
+.stage-bar > div {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.stage-bar > div + div {
+    padding-left: var(--space-3);
+    border-left: var(--border-hairline) var(--popover-border-color);
+}
+
+.stage-bar > div > span:not(:empty) {
+    padding: 0 var(--space-3);
+    font-family: var(--font-nav);
+    font-size: var(--font-size-xs);
+}
+
+.stage-bar .action-button.primary {
+    --button-fill: var(--theme-accent);
+}
+
+.stage-bar .action-button:not(.primary, [aria-pressed="true"], :hover:enabled) {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+@container (width < 58rem) {
+    .stage-bar i + span {
+        display: none;
+    }
+}
+
 #imageDetailView[data-app-crop-tool-open] #imageDetailStage {
     --stage-gutter: var(--space-9);
     overflow: hidden;
 }
 
-#imageDetailStage img,
+#imageDetailStage > img,
 #imageDetailStage media-controller,
 #editCanvas,
 #editClipping,
@@ -241,8 +303,8 @@
     line-height: var(--line-height-text);
 }
 
-#detailLocationDialog {
-    /* Through the translucent one, the dark stage takes the light theme's warning color under 4.5:1 */
+:is(#detailLocationDialog, #uploadVersionDialog) {
+    /* Through the translucent one, the dark stage takes the light theme's semantic colors under 4.5:1 */
     --popover-background-color: var(--theme-neutral-2);
 }
 
@@ -258,6 +320,57 @@
 
 #detailLocationWarning {
     color: var(--warning-color);
+}
+
+#uploadVersionForm {
+    display: grid;
+    gap: var(--space-6);
+}
+
+#uploadVersionForm :is(input, textarea, progress) {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+:where(#uploadVersionFile) {
+    padding: var(--space-7) var(--space-5);
+    border: var(--border-dashed) var(--dashed-border-color);
+}
+
+#uploadVersionFile::file-selector-button {
+    margin-right: var(--space-5);
+    padding: var(--space-4) var(--space-5);
+    border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.45);
+    border-radius: var(--radius-large);
+    color: var(--theme-neutral-4);
+    background: var(--theme-neutral-2);
+    font: inherit;
+    font-size: var(--font-size-small);
+    cursor: pointer;
+}
+
+#uploadVersionForm :is(input, textarea).error {
+    background-color: var(--field-background-color);
+}
+
+#uploadVersionForm textarea {
+    resize: vertical;
+}
+
+#uploadVersionForm progress {
+    accent-color: var(--theme-accent);
+}
+
+#uploadVersionForm [data-app-upload-bytes] {
+    font-variant-numeric: tabular-nums;
+}
+
+#uploadVersionForm a {
+    color: inherit;
+}
+
+#uploadVersionForm [data-app-upload-state]:empty {
+    display: none;
 }
 
 #detailPanel {
@@ -321,18 +434,18 @@
     }
 }
 
-#editSplit {
+.stage-split {
     position: relative;
     z-index: 1;
     pointer-events: none;
 }
 
-#editSplit[hidden],
+.stage-split[hidden],
 #editCanvas[hidden] ~ #editSplit {
     display: none;
 }
 
-.edit-split-label {
+.stage-split > span {
     position: absolute;
     top: var(--space-3);
     padding: var(--space-1) var(--space-3);
@@ -342,19 +455,19 @@
     font-size: var(--font-size-small);
 }
 
-.edit-split-label.before {
+.stage-split > [data-app-split-side="before"] {
     left: var(--space-3);
 }
 
-.edit-split-label.after {
+.stage-split > [data-app-split-side="after"] {
     right: var(--space-3);
 }
 
-#editSplitHandle {
+.stage-split > [role="separator"] {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: var(--edit-split, 50%);
+    left: var(--split-at);
     width: var(--space-6);
     translate: -50% 0;
     pointer-events: auto;
@@ -384,6 +497,44 @@
         background-color: var(--theme-neutral-1);
         box-shadow: var(--drop-shadow);
     }
+}
+
+#versionSplit {
+    grid-area: 1 / 1;
+    width: min(100cqw, 100cqh * max(var(--before-ratio), var(--after-ratio)));
+    height: min(100cqh, 100cqw / min(var(--before-ratio), var(--after-ratio)));
+}
+
+#versionSplit > img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    clip-path: inset(0 calc(100% - var(--split-at)) 0 0);
+}
+
+#versionSplit > img + img {
+    clip-path: inset(0 0 0 var(--split-at));
+}
+
+#imageDetailStage:has(> #versionSplit:not([hidden])) > img {
+    visibility: hidden;
+}
+
+#originalPicture {
+    grid-area: 1 / 1;
+    z-index: 3;
+    width: 100cqw;
+    height: 100cqh;
+}
+
+#originalPicture > img {
+    width: 100%;
+    height: 100%;
+}
+
+/* Not `visibility`, which takes the focus from a crop or a divider that is moved by keys */
+#imageDetailStage:has(> #originalPicture:not([hidden])) > :not(#originalPicture) {
+    opacity: 0;
 }
 
 #cropLayer {

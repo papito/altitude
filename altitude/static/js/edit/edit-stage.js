@@ -6,7 +6,7 @@ import {
     setAssetDetailSize,
 } from "../common/modal.js"
 import { isOriginalGone } from "../common/content-urls.js"
-import { setMediaSrcAndWait } from "../search-results/detail-navigator.js"
+import { isImageLoaded, setMediaSrcAndWait } from "../common/media-loading.js"
 import { editedSize, frameSize, outputSize } from "./geometry.js"
 import { isIdentity, normalize } from "./recipe.js"
 import { createRenderer, decodeUpright } from "./renderer.js"
@@ -54,8 +54,6 @@ function regionOf(upright, recipe, { wholeFrame = false } = {}) {
 
 export function createEditStage({ detailPanel }) {
     let subject = null
-    let originalToggled = false
-    let originalHeld = false
     let editing = false
     let live = null
     let decoded = null
@@ -68,16 +66,6 @@ export function createEditStage({ detailPanel }) {
     let resizeObserver = null
 
     function start() {
-        document.addEventListener("click", (event) => {
-            if (
-                event.target instanceof Element &&
-                event.target.closest(`[${Const.attributes.showOriginalToggle}]`)
-            ) {
-                toggleShowOriginal()
-            }
-        })
-        // A key released while the window has no focus sends no keyup
-        window.addEventListener("blur", () => holdOriginal(false))
         let wasActive = false
         Alpine.effect(() => {
             const active = getActiveModalHost() === ModalHost.assetDetail
@@ -86,7 +74,7 @@ export function createEditStage({ detailPanel }) {
             }
             wasActive = active
         })
-        syncControls()
+        syncNotice()
     }
 
     function attach(fragmentEl) {
@@ -115,13 +103,11 @@ export function createEditStage({ detailPanel }) {
         width,
         height,
         url,
-        originalUrl = null,
         previewUrl = null,
         isOriginalAway = false,
         isCurrent,
     }) {
         if (subject?.url !== url) {
-            originalToggled = false
             live = null
             shown = null
             drawFailure = null
@@ -133,7 +119,6 @@ export function createEditStage({ detailPanel }) {
             width,
             height,
             url,
-            originalUrl,
             previewUrl,
             isOriginalAway,
             isCurrent,
@@ -168,10 +153,6 @@ export function createEditStage({ detailPanel }) {
             console.error("Could not show the asset's image", error)
             return false
         })
-    }
-
-    function showsOriginal() {
-        return canShowOriginal() && (originalToggled || originalHeld)
     }
 
     function sourceNow() {
@@ -220,7 +201,7 @@ export function createEditStage({ detailPanel }) {
         if (!subject) {
             return false
         }
-        syncControls()
+        syncNotice()
 
         let source = sourceNow()
         let result = null
@@ -240,9 +221,8 @@ export function createEditStage({ detailPanel }) {
             }
         }
         if (source === Source.original && current()) {
-            const url = showsOriginal() ? subject.originalUrl : subject.url
             try {
-                result = await showInImg(url, current, storedUpright())
+                result = await showInImg(subject.url, current, storedUpright())
             } catch (error) {
                 const isGone =
                     subject?.previewUrl && (await isOriginalGone(subject.url))
@@ -279,7 +259,7 @@ export function createEditStage({ detailPanel }) {
                     : null,
             highlights: !options.wholeFrame,
         })
-        syncControls()
+        syncNotice()
         return true
     }
 
@@ -448,11 +428,7 @@ export function createEditStage({ detailPanel }) {
     }
 
     async function setMediaSrcIfNew(img, url) {
-        if (!(
-            img.getAttribute("src") === url &&
-            img.complete &&
-            img.naturalWidth
-        )) {
+        if (!isImageLoaded(img, url)) {
             await setMediaSrcAndWait({ mediaEl: img, url })
         }
     }
@@ -496,50 +472,10 @@ export function createEditStage({ detailPanel }) {
         resizeTimer = setTimeout(redraw, RESIZE_SETTLE_MS)
     }
 
-    function syncControls() {
-        const offered = canShowOriginal()
+    function syncNotice() {
         document
             .getElementById(NOTICE_ID)
             ?.toggleAttribute("hidden", !subject?.isOriginalAway)
-        document
-            .querySelectorAll(`[${Const.attributes.showOriginalToggle}]`)
-            .forEach((buttonEl) => {
-                buttonEl.hidden = !offered
-                buttonEl.setAttribute(
-                    "aria-pressed",
-                    String(offered && originalToggled),
-                )
-            })
-        document
-            .querySelectorAll(`[${Const.attributes.showOriginalKey}]`)
-            .forEach((keyEl) => (keyEl.hidden = !offered))
-    }
-
-    function canShowOriginal() {
-        return Boolean(subject?.originalUrl)
-    }
-
-    function toggleShowOriginal() {
-        if (!canShowOriginal()) {
-            return
-        }
-        originalToggled = !originalToggled
-        presentAgain()
-    }
-
-    function releaseShowOriginal() {
-        originalToggled = false
-        syncControls()
-    }
-
-    function holdOriginal(held) {
-        if (originalHeld === held) {
-            return
-        }
-        originalHeld = held
-        if (canShowOriginal()) {
-            presentAgain()
-        }
     }
 
     function setEditing(open, { present = true } = {}) {
@@ -552,7 +488,6 @@ export function createEditStage({ detailPanel }) {
 
     function setLive(recipe, options = {}) {
         live = recipe ? { recipe: normalize(recipe), options } : null
-        originalToggled = false
         return presentAgain()
     }
 
@@ -564,7 +499,6 @@ export function createEditStage({ detailPanel }) {
                   upright: shown?.upright ?? null,
                   drawFailed: drawFailure !== null,
                   drawRefusal: drawFailure?.refusal ?? null,
-                  showsOriginal: showsOriginal(),
               }
             : null
     }
@@ -582,10 +516,8 @@ export function createEditStage({ detailPanel }) {
         shown = null
         live = null
         drawFailure = null
-        originalToggled = false
-        originalHeld = false
         dropDecoded()
-        syncControls()
+        syncNotice()
     }
 
     return {
@@ -593,9 +525,6 @@ export function createEditStage({ detailPanel }) {
         attach,
         showImage,
         showFailed,
-        toggleShowOriginal,
-        releaseShowOriginal,
-        holdOriginal,
         setEditing,
         setLive,
         current,

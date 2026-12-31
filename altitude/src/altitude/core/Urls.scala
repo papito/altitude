@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets
 import scala.util.matching.Regex
 
 import altitude.core.models.Asset
+import altitude.core.models.OriginalFile
 
 object Urls:
   private val pathParam: Regex = ":[A-Za-z]+".r
@@ -72,11 +73,11 @@ object Urls:
 
     def preview(assetId: String, fileKey: String): String = keyed(Const.DataStore.PREVIEW, assetId, fileKey)
 
-    def original(asset: Asset): String = keyed(Const.DataStore.FILE, asset.persistedId, asset.fileKey)
+    def original(file: OriginalFile): String = keyed(Const.DataStore.FILE, file.assetId, file.fileKey)
 
-    def camera(asset: Asset): String = keyed(Const.DataStore.CAMERA, asset.persistedId, asset.fileKey)
+    def camera(file: OriginalFile): String = keyed(Const.DataStore.CAMERA, file.assetId, file.fileKey)
 
-    def shown(asset: Asset): String = if asset.isRaw then camera(asset) else original(asset)
+    def shown(file: OriginalFile): String = if file.assetType.isRaw then camera(file) else original(file)
 
     private def keyed(dataType: String, assetId: String, fileKey: String): String =
       withQuery(item(dataType, assetId), Option.when(fileKey.nonEmpty)("c" -> fileKey).toList*)

@@ -1,0 +1,8 @@
+@(id: String, label: String, before: String = "", after: String = "")(pictures: Html = Html(""))
+
+<div id="@id" class="stage-split" hidden>
+    @pictures
+    <span data-app-split-side="before">@before</span>
+    <span data-app-split-side="after">@after</span>
+    <div role="separator" aria-orientation="vertical" aria-label="@label" aria-valuemin="0" aria-valuemax="100" tabindex="0"></div>
+</div>

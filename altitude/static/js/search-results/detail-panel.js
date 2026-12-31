@@ -2,14 +2,21 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { ensureChoiceMenus } from "../common/choice-menus.js"
 import { createDock } from "../common/dock.js"
-import { focusBack } from "../common/focus.js"
+import { focusBack, keepFocusWithin } from "../common/focus.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
-import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
+import { Shortcut, shortcutText } from "../common/shortcuts.js"
+import {
+    showErrorSnackBar,
+    showSuccessSnackBar,
+    showWarningSnackBar,
+} from "../common/snackbar.js"
 import { FIELDS } from "../assets/after-change.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { http } from "../http/client.js"
+import { uprightOf } from "../edit/edit-stage.js"
 import { mapBox } from "../edit/geometry.js"
 import { removeAssetsFromGrid } from "./cell-removal.js"
+import { createDetailEditing } from "./detail-editing.js"
 import { createDetailFields } from "./detail-fields.js"
 import { createFaceCorrections } from "./face-corrections.js"
 import {
@@ -20,6 +27,7 @@ import {
 import { showsPersonChip } from "./filtered-title.js"
 import { reloadPersonTitle } from "./person-title.js"
 import { runSearch } from "./search.js"
+import { versionComments } from "./version-comments.js"
 
 export const DEFAULT_WIDTH_SHARE = 30
 export const DEFAULT_HEIGHT_SHARE = 35
@@ -29,6 +37,8 @@ const STAGE_ID = "imageDetailStage"
 const CONTENT_ID = "detailPanelContent"
 const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
+const HIGHLIGHTS_REFUSAL =
+    "Face highlights are shown on the latest version only"
 const ALL_DETAILS = `[${Const.attributes.allDetails}]`
 
 export function createDetailPanel({ context, detailUrl, afterChange }) {
@@ -57,8 +67,9 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         reloadSection,
         cancelChange,
     })
+    const editing = createDetailEditing({ reload })
     const fields = createDetailFields({
-        reload,
+        editing,
         onSaved: () => afterChange({ only: FIELDS }),
     })
 
@@ -104,6 +115,8 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     function start() {
         dock.start()
         corrections.bind()
+        editing.start()
+        editing.addKind(versionComments)
         fields.start()
 
         Alpine.effect(() => {
@@ -173,13 +186,19 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    function showAsset({ assetId, isCurrent, load = true }) {
+    function showAsset({
+        assetId,
+        isCurrent,
+        latestVersion = null,
+        isOlderVersion = false,
+        load = true,
+    }) {
         if (leaving && leaving.assetId !== assetId) {
             flushLeaving()
         }
 
-        subject = { assetId, isCurrent }
-        shownSize = null
+        subject = { assetId, isCurrent, isOlderVersion }
+        shownSize = isOlderVersion ? uprightOf(latestVersion) : null
         shownEdit = null
         highlightsShown = true
         selectedFaceId = null
@@ -191,7 +210,9 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             contentEl()?.replaceChildren()
         } else {
             paintRows()
+            writeDimensions()
         }
+        syncToggleButtons()
         if (load) {
             detailUrl.show({ assetId, panelOpen: state.panelOpen })
             loadIfWanted()
@@ -199,6 +220,9 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     }
 
     function setShownSize({ width, height, edit = null, highlights = true }) {
+        if (subject?.isOlderVersion) {
+            return
+        }
         shownSize = { width, height }
         shownEdit = edit
         highlightsShown = highlights
@@ -207,7 +231,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     }
 
     async function toggle() {
-        if (state.panelOpen && !(await fields.beforeLeave())) {
+        if (state.panelOpen && !(await editing.beforeLeave())) {
             return
         }
         state.panelOpen = !state.panelOpen
@@ -252,7 +276,13 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             })
     }
 
-    function toggleHighlights() {
+    function toggleHighlights({ fromKey = false } = {}) {
+        if (subject?.isOlderVersion) {
+            if (fromKey) {
+                showWarningSnackBar(HIGHLIGHTS_REFUSAL)
+            }
+            return
+        }
         state.highlightsOn = !state.highlightsOn
         selectedFaceId = null
         corrections.selectionChanged()
@@ -270,7 +300,12 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
 
         const face = selectedFaceId && faces().find((f) => f.faceId === faceId)
         const videoEl = shownVideoEl()
-        if (face && videoEl && face.frameTimeMs !== null) {
+        if (
+            face &&
+            videoEl &&
+            face.frameTimeMs !== null &&
+            !subject.isOlderVersion
+        ) {
             videoEl.currentTime = face.frameTimeMs / 1000
             videoEl.pause()
         }
@@ -343,9 +378,11 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     }
 
     function showContent(hostEl, html) {
-        const putTypedBack = fields.keepTyped()
+        const putTypedBack = editing.keepTyped()
+        const putFocusBack = keepFocusWithin(hostEl)
         hostEl.innerHTML = html
         putTypedBack()
+        putFocusBack({ preventScroll: true })
         htmx.process(hostEl)
         hostEl.querySelector(ALL_DETAILS).open = rememberedState().allDetails
         centerShownMembers()
@@ -523,9 +560,11 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     }
 
     function syncToggleButtons() {
+        const isOlderVersion = Boolean(subject?.isOlderVersion)
         const pressed = {
             [Const.attributes.detailPanelToggle]: state.panelOpen,
-            [Const.attributes.faceHighlightsToggle]: state.highlightsOn,
+            [Const.attributes.faceHighlightsToggle]:
+                state.highlightsOn && !isOlderVersion,
         }
         for (const [attribute, value] of Object.entries(pressed)) {
             document
@@ -534,6 +573,14 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
                     buttonEl.setAttribute("aria-pressed", String(value)),
                 )
         }
+        document
+            .querySelectorAll(`[${Const.attributes.faceHighlightsToggle}]`)
+            .forEach((buttonEl) => {
+                buttonEl.setAttribute("aria-disabled", String(isOlderVersion))
+                buttonEl.title = isOlderVersion
+                    ? HIGHLIGHTS_REFUSAL
+                    : `Face highlights (${shortcutText(Shortcut.faceHighlights)})`
+            })
     }
 
     function writeDimensions() {
@@ -605,7 +652,12 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     }
 
     function drawHighlights() {
-        if (!shownSize || !highlightsShown || isContentDue) {
+        if (
+            !shownSize ||
+            !highlightsShown ||
+            isContentDue ||
+            subject?.isOlderVersion
+        ) {
             highlights.clear()
             return
         }
@@ -690,8 +742,8 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         setShownSize,
         toggle,
         toggleHighlights,
-        beforeLeave: fields.beforeLeave,
-        hasUnsaved: fields.hasUnsaved,
+        beforeLeave: editing.beforeLeave,
+        hasUnsaved: editing.hasUnsaved,
         dockSide: () => dock.side(),
         isOpen: () => state.panelOpen,
         onLayoutChange: (listener) => layoutListeners.add(listener),

@@ -116,7 +116,7 @@ being a Recoverable asset, its Date Taken shifted, its Latest version changed, o
 its values in a Custom field changed. An asset not changed since has the moment its
 import completed. Adding it to an album or a Location or naming a person in it
 is no change of the asset, nor is a change of its importer's account, of a
-Custom field or of a Preset.
+Version's comment, of a Custom field or of a Preset.
 _Avoid_: Date Modified, Last edited (an edit is one change among these).
 
 **Import**:
@@ -317,7 +317,8 @@ _Avoid_: Movie, Clip, Film.
 
 **Preview**:
 The small still image standing for an asset in the grid and on the map. It is
-made of the Latest version, for a Video of one of its Sampled frames.
+made of the Latest version, for a Video of one of its Sampled frames. Each older
+Version keeps its own, shown in the Detail panel.
 _Avoid_: Thumbnail, Poster.
 
 **Raw original**:
@@ -489,8 +490,8 @@ on show in Asset detail, or a folder with every folder below it, the root
 folder's being the whole Library. It is of Export files, all together, or an
 Export tree, which mirrors the Library's folders, with the assets of the root
 folder in one named "root". Each asset is exported as the file of its Latest
-version. It changes nothing in the Library, needs no Permission, and takes
-nothing from the Trash.
+version, or from Asset detail as that of the Version on show. It changes nothing
+in the Library, needs no Permission, and takes nothing from the Trash.
 _Avoid_: Backup, Save, Download alone (the button of the dialog and of Asset detail).
 
 **Recent destination**:
@@ -711,7 +712,8 @@ _Avoid_: Recipe, Develop settings, Adjustment layer in user-facing text.
 **Version**:
 One of the files that an asset has had, numbered from 1, its imported original.
 A new one comes from an edit, an upload or an older version made latest again,
-and can have one comment. An External asset has no Versions.
+and can have one comment. Asset detail can show an older one, and compare it with
+the Latest version. An External asset has no Versions.
 _Avoid_: Revision, Copy, Stack (several assets), Edit; schema version.
 
 **Latest version**:
@@ -733,8 +735,11 @@ sets Straighten so that the line becomes horizontal or vertical, whichever is
 nearer.
 
 **Show original**:
-How Asset detail shows an asset's original in place of its Latest version: while
-its key is held or its toggle is on.
+How Asset detail shows an asset's original, Version 1, in place of its Latest
+version: while its key or button is held, or from one click on the button to the
+next. It is there for a still image whose Latest version is another file, but not
+for a Guest. Before/After in the Edit panel compares with the Latest version.
+_Avoid_: Before (the Latest version without the unsaved changes of an Edit).
 
 **View settings**:
 Which details the grid shows under each asset, chosen per browser tab in the

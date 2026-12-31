@@ -55,7 +55,7 @@ export function editPanel() {
         recipe: defaults(),
         status: "idle",
         version: null,
-        saving: false,
+        locked: false,
         heldCount: 0,
         tool: null,
         clippingBlink: false,
@@ -105,7 +105,7 @@ export function editPanel() {
                 "refusal",
                 "status",
                 "version",
-                "saving",
+                "locked",
                 "heldCount",
                 "tool",
                 "clippingBlink",
@@ -114,7 +114,7 @@ export function editPanel() {
                     this[key] = snapshot[key]
                 }
             }
-            if (snapshot.saving) {
+            if (snapshot.locked) {
                 slideDrag = null
                 curveDrag = null
             }

@@ -253,15 +253,16 @@ import altitude.core.util.RawFile
      * Setup:
      *
      * An asset with three versions, one of them with a comment. A Guest and a User open Asset detail as a page fragment and as
-     * JSON, and its Detail panel.
+     * JSON, and its Detail panel. Both open the main page, which has Asset detail's toolbar.
      *
      * Assertions:
      *
-     * No answer to the Guest speaks of a version, or has the comment or the key of an older one.
+     * No answer to the Guest speaks of a version, or has the comment or the key of an older one. Show original is in none, nor on
+     * the main page.
      *
      * Edge cases:
      *
-     * Each answer to the User does speak of versions.
+     * Each answer to the User does speak of versions, and the main page has Show original.
      */
     val library = testContext.persistRepository()
     login()
@@ -272,20 +273,27 @@ import altitude.core.util.RawFile
 
     withServer(App) {
       host =>
-        def answersTo(accountType: AccountType): List[String] = {
+        def answersTo(accountType: AccountType): (List[String], String) = {
           val cookies = sessionOf(host, library, accountType, Permissions.none)
+          def answerOf(url: String, accept: String): String =
+            requests.get(host + url, headers = Map("Accept" -> accept), cookies = cookies).text()
           val detail = urlOf(Urls.AssetDetail.modal(_), asset)
-          for ((url, accept) <- List(detail -> "text/html", detail -> "application/json", panelUrl(asset) -> "text/html"))
-            yield requests.get(host + url, headers = Map("Accept" -> accept), cookies = cookies).text()
+          val answers = List(detail -> "text/html", detail -> "application/json", panelUrl(asset) -> "text/html")
+          (answers.map(answerOf(_, _)), answerOf(Urls.Page.library(library.persistedId), "text/html"))
         }
 
-        for (answer <- answersTo(AccountType.Guest); sign <- List("version", "brighter", older.fileKey))
+        val (toGuest, pageOfGuest) = answersTo(AccountType.Guest)
+        for (answer <- toGuest; sign <- List("version", "brighter", older.fileKey, "show-original"))
           (answer.toLowerCase should not).include(sign)
-        for (answer <- answersTo(AccountType.User)) answer.toLowerCase should include("version")
+        (pageOfGuest should not).include("data-app-show-original-toggle")
+
+        val (toUser, pageOfUser) = answersTo(AccountType.User)
+        for (answer <- toUser) answer.toLowerCase should include("version")
+        pageOfUser should include("data-app-show-original-toggle")
     }
   }
 
-  test("The Detail panel lists the versions, and offers to delete the latest to whoever may") {
+  test("The Detail panel lists the versions, and offers whoever may to delete the latest and to comment on each") {
 
     /**
      * Setup:
@@ -296,12 +304,13 @@ import altitude.core.util.RawFile
      * Assertions:
      *
      * The versions are listed newest first, each with its number, its key and its own Preview, the comment as it was typed and
-     * whoever made it. With Edit images, the latest one alone can be deleted.
+     * whoever made it. With Edit images, the latest one alone can be deleted, and each can be given a comment.
      *
      * Edge cases:
      *
      * The versions of a deleted account stay, without its name. A single version is listed and cannot be deleted. An External
-     * asset has no list. Without Edit images, with Import off and in the Trash the versions are listed, and none can be deleted.
+     * asset has no list. Without Edit images, with Import off and in the Trash the versions are listed with the comment, and none
+     * can be deleted. With Import off alone their comments can still be changed.
      */
     val library = testContext.persistRepository()
     login()
@@ -323,6 +332,7 @@ import altitude.core.util.RawFile
           requests.get(host + panelUrl(asset), cookies = cookies).text()
         def listed(panel: String): List[String] = valuesOf(panel, "data-app-version")
         def deletable(panel: String): List[String] = valuesOf(panel, "data-app-delete-version")
+        def commentable(panel: String): Int = valuesOf(panel, "data-app-version-comment").size
 
         val panel = panelOf(asset)
         listed(panel) shouldBe List("3", "2", "1")
@@ -333,6 +343,7 @@ import altitude.core.util.RawFile
         panel should include("Less &lt;b&gt;noise&lt;/b&gt;")
         panel should include("Leaver")
         deletable(panel) shouldBe List("3")
+        commentable(panel) shouldBe 3
 
         listed(panelOf(single)) shouldBe List("1")
         listed(panelOf(external)) shouldBe Nil
@@ -340,17 +351,50 @@ import altitude.core.util.RawFile
         val withImportOff =
           try panelOf(asset)
           finally App.altitude.isImportEnabled = true
+        val withoutPermission = panelOf(asset, viewer)
         testApp.service.user.delete(testContext.persistAdmin().persistedId, leaver.persistedId): Unit
         val afterLeaving = panelOf(asset)
         listed(afterLeaving) shouldBe List("3", "2", "1")
         (afterLeaving should not).include("Leaver")
         testApp.service.library.recycleAssets(Set(asset.persistedId)): Unit
 
-        for (withoutDelete <- List(withImportOff, panelOf(asset), panelOf(asset, viewer))) {
+        val inTrash = panelOf(asset)
+        for ((withoutDelete, comments) <- List(withImportOff -> 3, withoutPermission -> 0, inTrash -> 0)) {
           listed(withoutDelete) shouldBe List("3", "2", "1")
           deletable(withoutDelete) shouldBe Nil
+          commentable(withoutDelete) shouldBe comments
+          withoutDelete should include("Less &lt;b&gt;noise&lt;/b&gt;")
         }
-        deletable(panelOf(single)) shouldBe Nil
+        val ofSingle = panelOf(single)
+        deletable(ofSingle) shouldBe Nil
+        commentable(ofSingle) shouldBe 1
+    }
+  }
+
+  test("The Detail panel says where each version's picture is, which a raw one's Camera picture is") {
+
+    /**
+     * Setup:
+     *
+     * An asset with a raw original, a JPEG on top of it and another raw file as the latest version.
+     *
+     * Assertions:
+     *
+     * The raw versions are shown by their Camera pictures and the JPEG by its own file, each under its version's key, which the
+     * original has none of.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val List(raw, jpeg, latest) = withThreeVersions().map(_._1): @unchecked
+
+    withServer(App) {
+      host =>
+        val panel = requests.get(host + panelUrl(raw), cookies = testContext.cookies).text()
+        def path(dataType: String): String = contentPath(library.persistedId, dataType, raw.persistedId)
+        valuesOf(panel, "data-shown-url") shouldBe List(
+          s"${path(Const.DataStore.CAMERA)}?c=${latest.fileKey}",
+          s"${path(Const.DataStore.FILE)}?c=${jpeg.fileKey}",
+          path(Const.DataStore.CAMERA))
     }
   }
 
@@ -368,7 +412,8 @@ import altitude.core.util.RawFile
      *
      * Edge cases:
      *
-     * The Detail panel's list of versions alone has the first version's Preview too, which is asked for by no key.
+     * The first version, which is asked for by no key, is only in the Detail panel's list of versions and, for Show original, in
+     * Asset detail.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -394,7 +439,7 @@ import altitude.core.util.RawFile
           s"/htmx/search/r/$repoId?triaged=true" -> assets,
           s"/htmx/curation/r/$repoId/sequence/$sequenceId" -> assets,
           panelUrl(assets.head) -> (assets.head.copy(fileKey = "") :: assets)
-        ) ++ assets.map(asset => detailOf(asset) -> List(asset))
+        ) ++ assets.map(asset => detailOf(asset) -> List(asset, asset.copy(fileKey = "")))
         val image = s"/content/r/$repoId/(?:file|preview|camera)/([0-9a-f-]{36})([^\"]*?)(?:\"|&quot;)".r
         for ((page, shown) <- pages) withClue(s"$page: ") {
           image.findAllMatchIn(get(page)).map(found => found.group(1) -> found.group(2)).toSet shouldBe
@@ -422,7 +467,8 @@ import altitude.core.util.RawFile
      * Assertions:
      *
      * Each answer describes the new latest version: what the next change names it by, its file name with its extension, its size
-     * upright and the URL of its image. The first version has the comment without the blanks, the second none.
+     * upright and the URL of its image, with that of the original, a raw file's Camera picture. The first version has the comment
+     * without the blanks, the second none.
      */
     testContext.persistRepository(): Unit
     login()
@@ -441,6 +487,8 @@ import altitude.core.util.RawFile
         (state("uprightWidth").num.toInt, state("uprightHeight").num.toInt) shouldBe (1300, 900)
         state("shownUrl").str shouldBe
           s"${contentPath(testContext.repository.persistedId, Const.DataStore.FILE, asset.persistedId)}?c=${latest.fileKey}"
+        state("originalUrl").str shouldBe
+          contentPath(testContext.repository.persistedId, Const.DataStore.CAMERA, asset.persistedId)
 
         upload(host, asset, seenIn(state), TestRawFiles.jpeg(1200, 900)).statusCode shouldBe 200
     }
@@ -538,7 +586,8 @@ import altitude.core.util.RawFile
      *
      * Assertions:
      *
-     * The answers describe version 3, with the file of version 1, and then version 2.
+     * The answers describe version 3, with the file of version 1, and then version 2. Only the second has the URL of the
+     * original, as version 3 shows the original itself.
      *
      * Edge cases:
      *
@@ -554,12 +603,17 @@ import altitude.core.util.RawFile
         makeLatest(host, asset, SeenVersion.of(second), version = 7).statusCode shouldBe 404
         val restored = makeLatest(host, asset, SeenVersion.of(second), version = 1)
         restored.statusCode shouldBe 200
-        val third = seenIn(ujson.read(restored.text()))
+        val stateOfThird = ujson.read(restored.text())
+        val third = seenIn(stateOfThird)
         third shouldBe SeenVersion(3, asset.fileKey)
+        stateOfThird.obj.get("originalUrl") shouldBe None
 
         val deleted = deleteLatest(host, asset, third)
         deleted.statusCode shouldBe 200
-        seenIn(ujson.read(deleted.text())) shouldBe SeenVersion.of(second)
+        val stateOfSecond = ujson.read(deleted.text())
+        seenIn(stateOfSecond) shouldBe SeenVersion.of(second)
+        stateOfSecond("originalUrl").str shouldBe
+          contentPath(testContext.repository.persistedId, Const.DataStore.FILE, asset.persistedId)
     }
     SeenVersion.of(now(asset)) shouldBe SeenVersion.of(second)
   }

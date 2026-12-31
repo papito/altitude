@@ -550,10 +550,10 @@ After it, the title reads "Discarded" in place of its buttons.
 ### Unsaved changes (Asset detail)
 
 Asset detail is left, or one of its panels closed, with an Edit not saved or something typed in the Detail panel's Fields
-and not saved. **Buttons:** Keep editing · Discard · Save.
+or in a version's comment and not saved. **Buttons:** Keep editing · Discard · Save.
 
 - Changes held, not yet saved: "Save your changes to this photo?"
-- Something typed in the Fields, naming every such field: "You have unsaved changes in “{field}”, “{field}”. Save or discard
+- Something typed, naming every such field: "You have unsaved changes in “{field}”, “{field}”. Save or discard
   them?"
 
 ## 3. Accounts, Libraries, Watch folders and View settings
@@ -1624,13 +1624,20 @@ copy, which may be smaller."
 **An asset's page opened by its URL** for an asset that is gone, or one in Triage or the Trash for a Guest: the whole page
 reads "Asset not found".
 
-**Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
-video"
+**Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not load version
+{n}", for an older one and for Show original · "Could not play the video"
 
-**The number of the latest version**, after the file name, where there is more than one: "Version {n}". A Guest does not
-see it.
+**The number of the version on show**, after the file name, where there is more than one: "Version {n}", or "Version {n},
+not the latest". While Show original is on: "Version 1, the original". A Guest does not see it.
 
-**Download**, a toolbar button that is not shown in the Trash, asks nothing and is refused as **Export** is.
+**Show original**, a toolbar button with the tooltip "Show original, version 1 (hold \\)", is offered where the latest version
+of a still image is not the original file, and never to a Guest.
+
+**Download**, a toolbar button that is not shown in the Trash, asks nothing and is refused as **Export** is. It takes the
+version on show, and the file of an older one has its number in its name: "{name}-v{n}.jpg".
+
+**While an older version is on show**, the tooltip of the Edit toggle and of the Face highlights toggle, and a warning on
+their keys: "Only the latest version can be edited" · "Face highlights are shown on the latest version only".
 
 **The key legend**, each after its keys: "Previous/Next" · "Fullscreen" · "Detail panel" · "Face highlights" ·
 "Play/Pause", and where Show original is offered "Original (hold)".
@@ -1757,8 +1764,11 @@ was read, the panel is read again, and the reason is one of these:
 - The browser could not decode this image
 - This browser displays the photo at a different orientation. Editing is unavailable.
 
+**The Before/After button's tooltip:** "Compare your changes with the latest version"
+
 **Status:**
-- In the Edit bar: "No edits pending" · "1 edit pending" · "{n} edits pending" · "Saving…"
+- In the Edit bar: "No edits pending" · "1 edit pending" · "{n} edits pending" · "Saving…". While another
+  change of the asset runs: "Deleting version {n}…" · "Making version {n} the latest…" · "Uploading a new version…"
 - In the panel, once nothing is pending: "Saved as version {n}" · "The photo was changed elsewhere. Showing its latest
   version."
 
@@ -1771,8 +1781,25 @@ was read, the panel is read again, and the reason is one of these:
 
 **In the Detail panel**, for an asset that is not External. A Guest does not see it. For each version, newest first:
 "Version {n}", with "Latest" on the latest where there is more than one. Below it "{how} · {who}" and "{time} · {size}",
-then its comment. `{how}` is "Imported" · "Edited" · "Uploaded" · "Version {n} made latest again". `{who}` is the account's
-name, or "Deleted account". **Button**, on the latest but for version 1: Delete.
+then its comment. All but the comment is a button that shows the version, "Show Version {n}" for screen readers. `{how}`
+is "Imported" · "Edited" · "Uploaded" · "Version {n} made latest again". `{who}` is the account's name, or "Deleted
+account". **Buttons**, with Edit images, Import on and outside the Trash: Upload new version, over the list · Delete, on the
+latest but for version 1.
+
+**Comment**, with Edit images and outside the Trash, with Import off too: the comment, or "Add comment" where there is none,
+is a button that opens it for typing, "Comment on version {n}" for screen readers. **Buttons**, once something is typed:
+Cancel · Save. A reason under **Refused, for a comment** shows under it, and what was typed stays. Its status, its snackbar
+and the warning before leaving are those of a Custom field, with "Comment on version {n}" as `{field}`.
+
+**In the version bar**, while an older version is on show: "Version {n} of {latest}", and beside Make latest the other change
+of the asset that runs, as in the Edit bar. **Buttons**, unless the version has the latest one's file: Compare, with the
+tooltip "Compare with the latest version", but not for a Video · Make latest, with Edit images, Import on and outside the
+Trash. While Compare is on, each side of the picture is labeled "Version {n}".
+
+**Make latest** asks nothing. **Snackbars:** "Version {n} is now the latest, as version {new}" · "Could not make version {n}
+the latest: {error}", a warning where the reason is one of the first two under **Refused** · "Version {n} was not made the
+latest, so your changes to this photo are kept", a warning, as for Delete. Once the asset has been left, the first two say
+"version {n} of {file}".
 
 **Delete** asks first. **Title:** Delete version
 
@@ -1783,6 +1810,28 @@ name, or "Deleted account". **Button**, on the latest but for version 1: Delete.
 **Snackbars:** "Version {n} deleted" · "Could not delete version {n}: {error}", a warning where the reason is one of the
 first two below · "Version {n} was not deleted, so your changes to this photo are kept", a warning, while an Edit is
 being saved or after its save has failed.
+
+**Upload new version** opens a dialog. **Title:** Upload new version
+
+> Your file becomes the latest version. The older versions are kept.
+
+**Fields:** File · Comment (optional). With no file, the browser asks for one in its own words. **Buttons:** Cancel · Upload
+
+- While the file is sent: "Uploading…", with "{x} of {y} MB"
+- Once it is sent, with Close in place of Cancel: "Adding the new version. It can no longer be cancelled, but you can close
+  this dialog."
+
+**Under the file:** a reason under **Refused**, or another `{error}` · "Drop one file", for a drop of several files or a
+folder. After "Another asset already has this file." comes the link "Open that asset". After "The latest version has changed
+since you opened this asset." comes "Upload again to add your file on top of it." **Under the comment**, before anything is
+sent: "Use no more than 500 characters".
+
+**Snackbars:** "Version {n} uploaded" · "Could not upload a new version: {error}", only where the dialog was closed, a warning
+where the reason is one of the first two below · "Nothing was uploaded, so your changes to this photo are kept", a warning, as
+for Delete. Once the asset has been left, the first two say "Version {n} of {file}" and "a new version of {file}".
+
+**While another change of the asset runs**, a warning: "Version {n} was not deleted" · "Nothing was uploaded", then ": This
+asset is being changed. Try again shortly."
 
 **Refused**, for an Edit, an upload, Make latest and Delete; nothing changes:
 - The latest version has changed since you opened this asset.
@@ -2438,7 +2487,7 @@ sentence as the label; Change shortcut shows all of it.
   "Toggles asset selection" · "Includes or excludes an asset after Select all" · "Selects assets inside the box" ·
   "Excludes boxed assets from Select all" · "Cancels box selection"
 - Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." · "Exits fullscreen, clears the
-  selected face, or closes Asset detail, one step per press."
+  selected face, ends Compare, goes back to the latest version, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
   closes the Crop tool, one step per press."
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps

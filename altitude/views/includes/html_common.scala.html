@@ -150,13 +150,15 @@
                     title="Edit (@ShortcutHints.text(Shortcuts.Id.EDIT_PANEL))"
                     data-app-edit-panel-toggle><i class="fas fa-sliders-h" aria-hidden="true"></i></button>
             }
+            @if(maySeeOlderVersions) {
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Show original"
-                    title="Show original (hold @ShortcutHints.text(Shortcuts.Id.SHOW_ORIGINAL))"
+                    title="Show original, version 1 (hold @ShortcutHints.text(Shortcuts.Id.SHOW_ORIGINAL))"
                     data-app-show-original-toggle
                     hidden><i class="fas fa-clone" aria-hidden="true"></i></button>
+            }
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"

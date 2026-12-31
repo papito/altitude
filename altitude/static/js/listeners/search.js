@@ -19,12 +19,16 @@ export function registerSearchListeners(app) {
 
     document.body.addEventListener(Const.events.toggleFaceHighlights, () => {
         if (app.context.hasFeature(Const.features.people)) {
-            app.detailPanel.toggleHighlights()
+            app.detailPanel.toggleHighlights({ fromKey: true })
         }
     })
 
     document.body.addEventListener(Const.events.showDetailMember, (event) => {
         app.searchDetailCoordinator.showMember(event.detail.assetId)
+    })
+
+    document.body.addEventListener(Const.events.showVersion, (event) => {
+        app.searchDetailCoordinator.showVersion(event.detail)
     })
 
     document.body.addEventListener(Const.events.toggleFullscreen, () => {

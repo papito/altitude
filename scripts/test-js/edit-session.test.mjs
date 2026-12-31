@@ -122,7 +122,7 @@ test("A failed save keeps the changes, nothing can be changed while saving, and 
 
     session.done()
     const saving = session.snapshot()
-    assert.equal(saving.saving, true)
+    assert.equal(saving.locked, true)
     assert.equal(saving.canUndo, false)
     assert.equal(saving.canRedo, false)
     assert.equal(session.hasUnsaved(), true)
@@ -136,7 +136,7 @@ test("A failed save keeps the changes, nothing can be changed while saving, and 
 
     await fail("offline")
     assert.deepEqual(told, ["offline"])
-    assert.equal(session.snapshot().saving, false)
+    assert.equal(session.snapshot().locked, false)
     assert.equal(session.snapshot().recipe.exposure, 1)
     assert.equal(session.snapshot().heldCount, 2)
     assert.equal(session.redo(), true)
@@ -152,6 +152,24 @@ test("A failed save keeps the changes, nothing can be changed while saving, and 
     assert.equal(session.redo(), false)
     assert.equal(session.snapshot().recipe.exposure, 0)
     assert.equal(session.hasUnsaved(), false)
+})
+
+test("Nothing can be changed while another change of the asset runs, and the next Edit starts on its version", async () => {
+    const { session, sent } = started()
+    const unlock = session.lock("Deleting version 1…")
+    assert.equal(session.snapshot().locked, true)
+    assert.equal(session.snapshot().otherChange, "Deleting version 1…")
+    assert.equal(session.hasUnsaved(), false)
+    assert.equal(session.commit(exposure(0.5)), false)
+
+    session.moveTo(version(2))
+    assert.equal(session.commit(exposure(0.5)), false)
+
+    unlock()
+    assert.equal(session.snapshot().locked, false)
+    assert.equal(session.commit(exposure(0.5)), true)
+    session.done()
+    assert.deepEqual(sent, [[2, 0.5]])
 })
 
 test("A conflict drops the changes, reports it and starts from the newer version", async () => {
@@ -207,7 +225,7 @@ test("An asset shown again while its Edit is saved never gets the Edit twice", a
     // The page reads the new version before the save has its answer
     session.moveTo(version(2))
     assert.equal(session.snapshot().recipe.exposure, 0)
-    assert.equal(session.snapshot().saving, true)
+    assert.equal(session.snapshot().locked, true)
     assert.equal(session.commit(exposure(1)), false)
 
     await answer({ latest: version(2) })

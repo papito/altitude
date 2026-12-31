@@ -21,6 +21,8 @@ import { createEditSession } from "./edit-session.js"
 import { uprightOf } from "./edit-stage.js"
 import { announceLatestVersion } from "../search-results/cell-version.js"
 import { askToLeave, LeaveChoice } from "../search-results/leave-dialog.js"
+import { createStageSplit } from "../search-results/stage-split.js"
+import { readVersionAnswer } from "../search-results/version-answer.js"
 import { editedSize } from "./geometry.js"
 import { isIdentity, normalize, sameRecipe } from "./recipe.js"
 import { isRendererSupported } from "./renderer.js"
@@ -34,7 +36,6 @@ const DIVIDER_ID = "editPanelDivider"
 const CANVAS_ID = "editCanvas"
 const CLIPPING_ID = "editClipping"
 const SPLIT_ID = "editSplit"
-const SPLIT_HANDLE_ID = "editSplitHandle"
 
 const OPPOSITE = Object.freeze({
     left: "right",
@@ -44,15 +45,13 @@ const OPPOSITE = Object.freeze({
 })
 
 const CLIPPING_READ_DELAY_MS = 150
-const SPLIT_START = 0.5
-const SPLIT_MARGIN = 0.02
-const SPLIT_KEY_STEP = 0.05
 
 const HELD_MESSAGE = "Save your changes to this photo?"
 
 const KEY_COMMIT_DELAY_MS = 400
 const CLICK_COMMIT_DELAY_MS = 300
 const NO_WEBGL_REFUSAL = "Editing requires WebGL2."
+const OLDER_VERSION_REFUSAL = "Only the latest version can be edited"
 const UNDECODABLE_REFUSAL = "The browser could not decode this image"
 
 let controller = null
@@ -70,7 +69,12 @@ function nextFrame(fn) {
     }
 }
 
-export function createEditPanel({ context, editStage, detailPanel }) {
+export function createEditPanel({
+    context,
+    editStage,
+    detailPanel,
+    showOriginal,
+}) {
     let open =
         readStoredObject(Const.localStore.assetDetailView).editOpen === true
     let subject = null
@@ -86,7 +90,6 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let previewing = false
     let tool = null
     let splitOn = false
-    let splitAt = SPLIT_START
     let clippingBlink = false
     let histogram = null
     let fractions = null
@@ -95,6 +98,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     let drawScheduled = false
     const views = new Set()
     let leaving = null
+
+    const split = createStageSplit({ id: SPLIT_ID, onMove: requestDraw })
 
     const cropTool = createCropTool({
         tool: () => tool,
@@ -194,20 +199,37 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         applyOpenState()
         dock.layOut()
         dock.bindDivider(fragmentEl.querySelector(`#${DIVIDER_ID}`))
-        bindSplit(fragmentEl)
+        split.attach()
     }
 
-    function showAsset({ assetId, latestVersion, editable, refusal }) {
-        if (subject && subject.assetId !== assetId) {
+    function showAsset({
+        assetId,
+        latestVersion,
+        isOlderVersion,
+        editable,
+        refusal,
+    }) {
+        const wasOnShow = isOnShow()
+        if (subject && (subject.assetId !== assetId || isOlderVersion)) {
             leaveAsset()
         }
         const undrawable =
             subject?.assetId === assetId ? subject.undrawable : null
-        subject = { assetId, latestVersion, editable, refusal, undrawable }
+        subject = {
+            assetId,
+            latestVersion,
+            isOlderVersion,
+            editable,
+            refusal,
+            undrawable,
+        }
         upright = uprightOf(latestVersion)
         syncToggle()
         if (!panelEl()) {
             return
+        }
+        if (isOnShow() !== wasOnShow) {
+            layOut()
         }
         const edits = open && canEdit()
         editStage.setEditing(edits, { present: false })
@@ -232,7 +254,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
         if (shown?.source === "canvas" && shown.upright) {
             upright = shown.upright
-        } else if (!upright && shown?.upright && !shown.showsOriginal) {
+        } else if (!upright && shown?.upright) {
             upright = shown.upright
         }
         if (working && shown?.recipe && !sameRecipe(working, shown.recipe)) {
@@ -262,10 +284,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     function leaveAsset() {
         done()
         closeStageTool()
-        splitOn = false
-        syncSplit()
+        closeSplit()
         clippingBlink = false
-        hideClipping()
         histogram = null
         fractions = null
         upright = null
@@ -277,9 +297,16 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         push()
     }
 
+    function isOnShow() {
+        return open && !subject?.isOlderVersion
+    }
+
     function canEdit() {
         return Boolean(
-            subject?.editable && !subject.undrawable && isRendererSupported(),
+            subject?.editable &&
+            !subject.isOlderVersion &&
+            !subject.undrawable &&
+            isRendererSupported(),
         )
     }
 
@@ -290,7 +317,11 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         if (!isRendererSupported()) {
             return NO_WEBGL_REFUSAL
         }
-        return subject.undrawable ?? subject.refusal ?? ""
+        return (
+            subject.undrawable ??
+            subject.refusal ??
+            (subject.isOlderVersion ? OLDER_VERSION_REFUSAL : "")
+        )
     }
 
     function syncToggle() {
@@ -298,12 +329,12 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         document
             .querySelectorAll(`[${Const.attributes.editPanelToggle}]`)
             .forEach((buttonEl) => {
-                buttonEl.setAttribute("aria-pressed", String(open))
+                buttonEl.setAttribute("aria-pressed", String(isOnShow()))
                 // `disabled` would keep keyboard and screen reader users from
                 // reaching the title, which gives the reason.
                 buttonEl.setAttribute(
                     "aria-disabled",
-                    String(Boolean(refusal) && !open),
+                    String(Boolean(refusal) && !isOnShow()),
                 )
                 buttonEl.title =
                     refusal || `Edit (${shortcutText(Shortcut.editPanel)})`
@@ -311,8 +342,14 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function applyOpenState() {
-        viewEl()?.toggleAttribute(Const.attributes.editPanelOpen, open)
+        viewEl()?.toggleAttribute(Const.attributes.editPanelOpen, isOnShow())
         syncToggle()
+    }
+
+    function layOut() {
+        applyOpenState()
+        dock.layOut()
+        detailPanel.layOut()
     }
 
     function toggle({ fromKey = false } = {}) {
@@ -323,7 +360,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         ) {
             return
         }
-        if (!open && !canEdit()) {
+        if (!isOnShow() && !canEdit()) {
             if (fromKey && refusalOf()) {
                 showWarningSnackBar(refusalOf())
             }
@@ -347,11 +384,9 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         }
         open = value
         writeStoredFields(Const.localStore.assetDetailView, { editOpen: open })
-        applyOpenState()
-        dock.layOut()
-        detailPanel.layOut()
+        layOut()
         if (open && canEdit()) {
-            editStage.releaseShowOriginal()
+            showOriginal.release()
             startSession()
             const { assetId } = subject
             editStage
@@ -371,8 +406,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             return
         }
         stopSession()
-        session = sessions.get(assetId) ?? createSession(assetId, latestVersion)
-        sessions.set(assetId, session)
+        session = sessionOf(assetId, latestVersion)
         session.moveTo(latestVersion)
         const snapshot = session.snapshot()
         previewing = false
@@ -395,9 +429,24 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function forgetIfSaved(kept) {
-        if (kept !== session && !kept.hasUnsaved()) {
+        if (kept !== session && !kept.hasUnsaved() && !kept.isLocked()) {
             sessions.delete(kept.assetId)
         }
+    }
+
+    function sessionOf(assetId, latestVersion) {
+        const found =
+            sessions.get(assetId) ?? createSession(assetId, latestVersion)
+        sessions.set(assetId, found)
+        return found
+    }
+
+    function lock({ assetId, latestVersion, change }) {
+        if (subject?.assetId === assetId && isToolOnStage()) {
+            closeStageTool()
+            present()
+        }
+        return sessionOf(assetId, latestVersion).lock(change)
     }
 
     function createSession(assetId, latestVersion) {
@@ -423,24 +472,17 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         return created
     }
 
-    async function saveEdit(assetId, { seen, recipe }) {
-        try {
-            const response = await http.post(
+    function saveEdit(assetId, { seen, recipe }) {
+        return readVersionAnswer(
+            http.post(
                 `/api/version/r/${context.getRepoId()}/asset/${assetId}/edit`,
                 {
                     seenVersion: seen.version,
                     seenFileKey: seen.fileKey,
                     recipe,
                 },
-            )
-            return { latest: response.data }
-        } catch (error) {
-            const newer = error.response?.data?.state
-            if (!newer) {
-                throw error
-            }
-            return { latest: newer, isConflict: true }
-        }
+            ),
+        )
     }
 
     function drawsAsset(assetId) {
@@ -468,7 +510,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     function liveOptions() {
         return {
             wholeFrame: tool === "crop",
-            split: splitOn && !isToolOnStage() ? splitAt : null,
+            split: splitOn && !isToolOnStage() ? split.at() : null,
             changing: previewing,
         }
     }
@@ -513,6 +555,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         if (!working || !drawsAsset(subject?.assetId)) {
             return
         }
+        showOriginal.release()
         const { assetId } = subject
         editStage
             .setLive(working, liveOptions())
@@ -623,7 +666,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     function changeable() {
-        return Boolean(working) && !sessionSnapshot?.saving
+        return Boolean(working) && !sessionSnapshot?.locked
     }
 
     function preview(recipe) {
@@ -721,7 +764,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
 
     function closeSplit() {
         splitOn = false
-        syncSplit()
+        split.show(splitOn)
         hideClipping()
     }
 
@@ -842,64 +885,9 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         } else if (clippingBlink) {
             readClippingNow()
         }
-        syncSplit()
+        split.show(splitOn)
         present()
         push()
-    }
-
-    function syncSplit() {
-        const splitEl = document.getElementById(SPLIT_ID)
-        if (!splitEl) {
-            return
-        }
-        splitEl.hidden = !splitOn
-        splitEl.style.setProperty("--edit-split", `${splitAt * 100}%`)
-        document
-            .getElementById(SPLIT_HANDLE_ID)
-            ?.setAttribute("aria-valuenow", String(Math.round(splitAt * 100)))
-    }
-
-    function moveSplit(at) {
-        splitAt = Math.min(1 - SPLIT_MARGIN, Math.max(SPLIT_MARGIN, at))
-        syncSplit()
-        requestDraw()
-    }
-
-    function bindSplit(fragmentEl) {
-        const handleEl = fragmentEl.querySelector(`#${SPLIT_HANDLE_ID}`)
-        const splitEl = fragmentEl.querySelector(`#${SPLIT_ID}`)
-        if (!handleEl || !splitEl) {
-            return
-        }
-        let dragging = false
-        handleEl.addEventListener("pointerdown", (event) => {
-            if (event.button !== 0) {
-                return
-            }
-            dragging = true
-            handleEl.setPointerCapture(event.pointerId)
-            event.preventDefault()
-        })
-        handleEl.addEventListener("pointermove", (event) => {
-            if (!dragging) {
-                return
-            }
-            const box = splitEl.getBoundingClientRect()
-            moveSplit((event.clientX - box.left) / box.width)
-        })
-        const end = () => (dragging = false)
-        handleEl.addEventListener("pointerup", end)
-        handleEl.addEventListener("pointercancel", end)
-        handleEl.addEventListener("keydown", (event) => {
-            const step = {
-                ArrowLeft: -SPLIT_KEY_STEP,
-                ArrowRight: SPLIT_KEY_STEP,
-            }[event.key]
-            if (step) {
-                event.preventDefault()
-                moveSplit(splitAt + step)
-            }
-        })
     }
 
     function panelMinimums(vertical) {
@@ -930,8 +918,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             open && canEdit() && working && upright && session,
         )
         const heldCount = ready ? heldCountNow() : 0
-        const saving = ready && Boolean(state?.saving)
-        const isFree = ready && !saving
+        const locked = ready && Boolean(state?.locked)
+        const isFree = ready && !locked
         const size = ready
             ? editedSize(upright.width, upright.height, working)
             : null
@@ -941,7 +929,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             recipe: working,
             status: state?.status ?? "idle",
             version: state?.version ?? null,
-            saving,
+            locked,
+            otherChange: ready ? state.otherChange : null,
             heldCount,
             canUndo: ready && Boolean(state?.canUndo),
             canRedo: ready && Boolean(state?.canRedo),
@@ -1010,6 +999,9 @@ export function createEditPanel({ context, editStage, detailPanel }) {
         undo,
         redo,
         beforeLeave,
+        lock,
+        changeUnderWay: (assetId) =>
+            sessions.get(assetId)?.snapshot().otherChange ?? null,
         hasUnsaved: asksBeforeLeaving,
         keepsUnsavedOf: (assetId) =>
             Boolean(sessions.get(assetId)?.hasUnsaved()),

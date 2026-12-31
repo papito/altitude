@@ -1,3 +1,4 @@
+import { isSameVersion } from "../common/same-version.js"
 import { isIdentity, normalize, sameRecipe } from "./recipe.js"
 
 export const SaveStatus = Object.freeze({
@@ -6,10 +7,6 @@ export const SaveStatus = Object.freeze({
     saved: "saved",
     conflict: "conflict",
 })
-
-function isSameVersion(a, b) {
-    return a.version === b.version && a.fileKey === b.fileKey
-}
 
 export function createEditSession({
     assetId,
@@ -24,10 +21,15 @@ export function createEditSession({
     let past = []
     let future = []
     let status = SaveStatus.idle
+    let otherChange = null
     const listeners = new Set()
 
     function isSaving() {
         return status === SaveStatus.saving
+    }
+
+    function isLocked() {
+        return isSaving() || otherChange !== null
     }
 
     function pending() {
@@ -45,9 +47,10 @@ export function createEditSession({
             version: base.version,
             heldCount: pending() ? Math.max(1, past.length) : 0,
             status,
-            saving: isSaving(),
-            canUndo: !isSaving() && past.length > 0,
-            canRedo: !isSaving() && future.length > 0,
+            locked: isLocked(),
+            otherChange,
+            canUndo: !isLocked() && past.length > 0,
+            canRedo: !isLocked() && future.length > 0,
         }
     }
 
@@ -70,7 +73,7 @@ export function createEditSession({
 
     function commit(next) {
         const edit = normalize(next)
-        if (isSaving() || sameRecipe(edit, recipe)) {
+        if (isLocked() || sameRecipe(edit, recipe)) {
             return false
         }
         status = SaveStatus.idle
@@ -80,7 +83,7 @@ export function createEditSession({
     }
 
     function undo() {
-        if (isSaving() || past.length === 0) {
+        if (isLocked() || past.length === 0) {
             return false
         }
         show(past.pop(), future)
@@ -88,7 +91,7 @@ export function createEditSession({
     }
 
     function redo() {
-        if (isSaving() || future.length === 0) {
+        if (isLocked() || future.length === 0) {
             return false
         }
         show(future.pop(), past)
@@ -104,14 +107,14 @@ export function createEditSession({
     }
 
     function cancel() {
-        if (!isSaving()) {
+        if (!isLocked()) {
             startFrom(base, SaveStatus.idle)
             notify()
         }
     }
 
     async function done() {
-        if (isSaving() || !pending()) {
+        if (isLocked() || !pending()) {
             return
         }
         const seen = base
@@ -144,6 +147,15 @@ export function createEditSession({
         notify()
     }
 
+    function lock(change) {
+        otherChange = change
+        notify()
+        return () => {
+            otherChange = null
+            notify()
+        }
+    }
+
     function moveTo(version) {
         if (isSameVersion(version, base)) {
             return
@@ -167,6 +179,8 @@ export function createEditSession({
         done,
         cancel,
         moveTo,
+        lock,
+        isLocked,
         hasUnsaved,
     }
 }

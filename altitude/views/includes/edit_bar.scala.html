@@ -2,7 +2,7 @@
 @import altitude.core.models.Shortcuts
 @()
 
-<div id="editBar" role="toolbar" aria-label="Edit changes" x-data="editBar">
+<div id="editBar" class="stage-bar" role="toolbar" aria-label="Edit changes" x-data="editBar">
     <div>
         <button type="button" class="action-button small" x-show="tool === 'crop'" x-on:click="cycleCropGuide()" title="Cycle the guide (@ShortcutHints.text(Shortcuts.Id.CROP_GUIDE))">Guide: <span x-text="cropGuide"></span></button>
         <span x-show="tool === 'crop'" x-text="cropSize"></span>
@@ -10,7 +10,7 @@
         <button type="button" class="action-button small" x-on:click="redo()" x-bind:disabled="!canRedo" title="Redo (@ShortcutHints.text(Shortcuts.Id.REDO))" aria-label="Redo"><i class="fas fa-redo" aria-hidden="true"></i><span>Redo</span></button>
     </div>
     <div>
-        <button type="button" class="action-button small" x-on:click="toggleSplit()" x-bind:aria-pressed="splitOn" x-bind:disabled="!canSplit" title="Before/After" aria-label="Before/After"><i class="fas fa-columns" aria-hidden="true"></i><span>Before/After</span></button>
+        <button type="button" class="action-button small" x-on:click="toggleSplit()" x-bind:aria-pressed="splitOn" x-bind:disabled="!canSplit" title="Compare your changes with the latest version" aria-label="Before/After"><i class="fas fa-columns" aria-hidden="true"></i><span>Before/After</span></button>
     </div>
     <div>
         <button type="button" class="action-button small" x-on:click="cancel()" x-bind:disabled="!canCancel">Cancel <kbd>Esc</kbd></button>

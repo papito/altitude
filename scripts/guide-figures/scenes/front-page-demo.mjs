@@ -147,7 +147,7 @@ export async function play(stage) {
     const firstImage = previewAt(page, 0).locator("img")
     const uncropped = await firstImage.boundingBox()
     await tap(firstImage)
-    await page.locator("#imageDetailStage img").waitFor()
+    await page.locator("#imageDetailStage > img").waitFor()
     await imagesLoaded(page)
     const showWholePage = await showDetailAlone(stage)
     await rest()

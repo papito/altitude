@@ -8,7 +8,8 @@ const SHOWN = [
     "canSplit",
     "canCancel",
     "canSave",
-    "saving",
+    "locked",
+    "otherChange",
     "heldCount",
     "cropGuide",
     "cropSize",
@@ -35,8 +36,8 @@ export function editBar() {
         },
 
         heldText() {
-            if (this.saving) {
-                return "Saving…"
+            if (this.locked) {
+                return this.otherChange ?? "Saving…"
             }
             if (!this.heldCount) {
                 return "No edits pending"

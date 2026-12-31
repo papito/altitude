@@ -83,6 +83,10 @@ class VersionService(
       versions.map(version => ListedVersion(version, version.createdByAccountId.flatMap(names.get)))
     }
 
+  def originalUnder(latest: Asset): Option[OriginalFile] =
+    val showsAnother = latest.isStillImage && !latest.isExternal && latest.fileKey.nonEmpty
+    if showsAnother then assetService.versionsOf(latest.persistedId).find(_.version == 1) else None
+
   def addEdit(assetId: String, seen: SeenVersion, recipe: EditRecipe): Asset =
     if recipe.isIdentity then
       val latest = assetService.getById(assetId)

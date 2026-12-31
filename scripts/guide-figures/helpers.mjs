@@ -12,7 +12,7 @@ const CURATION_PANES = `${CURATION_STAGE} figure`
 const QUICK_SEARCH = "nav input"
 const DETAIL = "#imageDetailModalContainer"
 const BEHIND_DETAIL = "nav, main"
-const DETAIL_IMAGE = "#imageDetailStage img"
+const DETAIL_IMAGE = "#imageDetailStage > img"
 const DETAIL_PANEL = "#detailPanel"
 const DETAIL_PANEL_TOGGLE = "[data-app-detail-panel-toggle]"
 const DETAIL_KEYS = "#detailKeys"
@@ -339,12 +339,12 @@ export async function setFieldValues(page, fields) {
 
 export function detailField(page, name) {
     return page.locator(
-        `${DETAIL_FIELDS}[data-app-custom-field-name="${name}"]`,
+        `${DETAIL_FIELDS}[data-app-detail-field-name="${name}"]`,
     )
 }
 
 export function fieldValue(page, name) {
-    return detailField(page, name).locator("[data-app-custom-field-edit]")
+    return detailField(page, name).locator("[data-app-detail-field-edit]")
 }
 
 export function fieldInput(page, name) {

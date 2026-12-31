@@ -8,6 +8,7 @@ import {
     ModalHost,
     setAssetDetailSize,
 } from "../common/modal.js"
+import { setMediaSrcAndWait } from "../common/media-loading.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import {
     clearMediaSession,
@@ -21,6 +22,7 @@ import { hiddenBy } from "./stack-badges.js"
 import { lastMember, memberBeside } from "./stack-walk.js"
 import { isSpacer, reloadSpacer } from "./page-window.js"
 import { http } from "../http/client.js"
+import { isSameVersion } from "../common/same-version.js"
 import { loadMediaChrome } from "../common/vendor-loader.js"
 import {
     isOriginalGone,
@@ -29,48 +31,6 @@ import {
 } from "../common/content-urls.js"
 
 const LOOP_MAX_DURATION_SECONDS = 10
-
-function showVersionNumber({ version = 1 }) {
-    document
-        .querySelectorAll(`[${Const.attributes.versionBadge}]`)
-        .forEach((badgeEl) => {
-            badgeEl.hidden = version === 1
-            badgeEl.textContent = `Version ${version}`
-        })
-}
-
-const pendingMediaLoads = new WeakMap()
-
-export function setMediaSrcAndWait({ mediaEl, url }) {
-    pendingMediaLoads.get(mediaEl)?.()
-    const loadedEvent = mediaEl.tagName === "VIDEO" ? "loadedmetadata" : "load"
-
-    return new Promise((resolve, reject) => {
-        const onLoad = () => {
-            cleanup()
-            resolve(mediaEl)
-        }
-        const onError = (e) => {
-            cleanup()
-            reject(e)
-        }
-
-        const cleanup = () => {
-            pendingMediaLoads.delete(mediaEl)
-            mediaEl.removeEventListener(loadedEvent, onLoad)
-            mediaEl.removeEventListener("error", onError)
-        }
-
-        pendingMediaLoads.set(mediaEl, () => {
-            cleanup()
-            reject(new DOMException("A later load took over", "AbortError"))
-        })
-        mediaEl.addEventListener(loadedEvent, onLoad, { once: true })
-        mediaEl.addEventListener("error", onError, { once: true })
-
-        mediaEl.src = url
-    })
-}
 
 async function playShownVideo({ videoEl, isCurrent }) {
     try {
@@ -107,6 +67,8 @@ export function createSearchDetailCoordinator({
     detailStack,
     editStage,
     editPanel,
+    detailVersions,
+    showOriginal,
     detailLeave,
 }) {
     let currentCell = null
@@ -242,28 +204,30 @@ export function createSearchDetailCoordinator({
             imgEl,
             videoEl,
             mediaType,
-            url,
             title,
-            width,
-            height,
             assetId,
             latestVersion = null,
-            editable = false,
-            editRefusal = null,
+            olderVersion = null,
             fileKey = "",
             isExternal = false,
             isOriginalAway = false,
-            stack = null,
             cellEl = null,
             token = ++imageRequestToken,
         } = media
+        const { url, width, height } = olderVersion
+            ? { ...olderVersion, url: olderVersion.shownUrl }
+            : media
         const loading = Alpine.store(Const.state.imageDetailLoading)
         currentCell = cellEl
         loading.value = true
 
         const isVideo = mediaType === "video" && !isOriginalAway
         const mediaEl = isVideo ? videoEl : imgEl
-        const preview = previewUrl(context.getRepoId(), assetId, fileKey)
+        const preview = previewUrl(
+            context.getRepoId(),
+            assetId,
+            olderVersion ? olderVersion.fileKey : fileKey,
+        )
         const playerEl = videoEl.closest("media-controller")
         const shownEl = isVideo ? playerEl : imgEl
         const isCurrent = () => isCurrentImageRequest({ token, openId })
@@ -272,15 +236,7 @@ export function createSearchDetailCoordinator({
         }
         shown = { media, isCurrent }
 
-        showVersionNumber(latestVersion ?? {})
-        detailPanel.showAsset({ assetId, isCurrent })
-        detailStack.show({ assetId, stack })
-        editPanel.showAsset({
-            assetId,
-            latestVersion,
-            editable,
-            refusal: editRefusal,
-        })
+        showInPanels(shown)
 
         playbackFailures?.abort()
         unloadVideo(videoEl)
@@ -316,7 +272,7 @@ export function createSearchDetailCoordinator({
             } else if (
                 !(await editStage.showImage({
                     assetId,
-                    latestVersion,
+                    latestVersion: olderVersion ? null : latestVersion,
                     width,
                     height,
                     url,
@@ -373,47 +329,113 @@ export function createSearchDetailCoordinator({
                 editStage.showFailed()
             }
             loading.value = false
+            const what = isVideo ? "the video" : "the image"
             showErrorSnackBar(
-                isVideo
-                    ? "Could not load the video"
-                    : "Could not load the image",
+                `Could not load ${olderVersion ? `version ${olderVersion.version}` : what}`,
             )
             if (await isOutOfReach(mediaEl.getAttribute("src"))) {
-                failed = { media, isCurrent }
+                failed = { imgEl, isCurrent }
+            } else if (olderVersion && isCurrent()) {
+                detailPanel.reload()
             }
         }
+    }
+
+    function showInPanels({ media, isCurrent }) {
+        const {
+            assetId,
+            mediaType,
+            latestVersion = null,
+            olderVersion = null,
+            editable = false,
+            editRefusal = null,
+            stack = null,
+        } = media
+        const isOlderVersion = olderVersion !== null
+        const versions = { assetId, latestVersion, olderVersion, isCurrent }
+        showOriginal.show(versions)
+        detailPanel.showAsset({
+            assetId,
+            isCurrent,
+            latestVersion,
+            isOlderVersion,
+        })
+        detailStack.show({ assetId, stack })
+        detailVersions.show({ ...versions, isVideo: mediaType === "video" })
+        editPanel.showAsset({
+            assetId,
+            latestVersion,
+            isOlderVersion,
+            editable,
+            refusal: editRefusal,
+        })
     }
 
     function showMediaAgain() {
         if (failed?.isCurrent()) {
             editStage.clear()
             // Safari does not request a failed URL again while `src` holds it
-            failed.media.imgEl.removeAttribute("src")
-            showMedia({ ...failed.media, token: undefined })
+            failed.imgEl.removeAttribute("src")
+            showShownAgain()
         }
         failed = null
     }
 
-    function showLatestVersion({ assetId, latest }) {
+    function showLatestVersion({ assetId, latest, leaves }) {
         if (reading?.assetId === assetId && isCurrentImageRequest(reading)) {
             reading.again()
             return
         }
-        if (shown?.media.assetId !== assetId || !shown.isCurrent()) {
+        if (!isOnShow(assetId)) {
             return
         }
-        showMedia({
-            ...shown.media,
+        const ofLatest = {
             url: latest.shownUrl,
             title: latest.fileName,
             width: latest.width,
             height: latest.height,
             fileKey: latest.fileKey,
             latestVersion: latest,
-            cellEl: currentCell,
-            token: undefined,
-        })
+        }
+        const olderNumber = shown.media.olderVersion?.version
+        if (olderNumber < latest.version && olderNumber !== leaves) {
+            shown = { ...shown, media: shownMedia(ofLatest) }
+            Alpine.store(Const.state.modal).title = latest.fileName
+            showInPanels(shown)
+        } else {
+            showShownAgain({ ...ofLatest, olderVersion: null })
+        }
         detailPanel.reload()
+    }
+
+    function showVersion({ assetId, version, isLatest }) {
+        if (!isOnShow(assetId)) {
+            return
+        }
+        if (!isLatest) {
+            showShownAgain({ olderVersion: version })
+        } else if (isSameVersion(version, shown.media.latestVersion)) {
+            showShownAgain({ olderVersion: null })
+        } else {
+            loadAssetDetail(assetId, currentCell)
+        }
+    }
+
+    function isOnShow(assetId) {
+        return shown?.media.assetId === assetId && shown.isCurrent()
+    }
+
+    function showShownAgain(changes = {}) {
+        return showMedia({ ...shownMedia(changes), token: undefined })
+    }
+
+    function shownMedia(changes) {
+        return {
+            ...shown.media,
+            stack: detailStack.shown().stack,
+            cellEl: currentCell,
+            ...changes,
+        }
     }
 
     async function showWithoutOriginal(media, isCurrent) {
@@ -454,6 +476,7 @@ export function createSearchDetailCoordinator({
             load: false,
         })
         detailStack.show({ assetId, stack: stackAround(assetId) })
+        detailVersions.show({ assetId })
 
         reading = {
             assetId,
@@ -550,6 +573,7 @@ export function createSearchDetailCoordinator({
         showMedia,
         showMediaAgain,
         showLatestVersion,
+        showVersion,
         loadAssetDetail,
         togglePlayback,
     }
