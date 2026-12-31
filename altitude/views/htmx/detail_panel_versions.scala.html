@@ -5,7 +5,6 @@
 @import altitude.core.models.AssetVersion
 @import altitude.core.models.Permission
 @import altitude.core.models.ListedVersion
-@import altitude.core.models.RawFormat
 @import altitude.core.models.VersionSource
 @import altitude.core.routes.decorators.mayChangeVersions
 @import altitude.core.util.Util
@@ -15,11 +14,8 @@
 @latest = @{ versions.head.version.version }
 @isOnlyOne = @{ versions.sizeIs == 1 }
 @isChangeable = @{ !asset.isRecycled && mayChangeVersions }
+@isDeletable(version: AssetVersion) = @{ version.version == latest && !isOnlyOne && isChangeable }
 @isCommentable = @{ !asset.isRecycled && RequestContext.holds(Permission.EditImages) }
-@accepted = @{
-    if (asset.assetType.mediaType == "video") "video/*"
-    else ("image/*" :: RawFormat.values.toList.map(format => s".${format.assetType.fileExtension}")).mkString(",")
-}
 
 @commentField(version: AssetVersion) = {
 @defining((version.comment.getOrElse(""), s"versionComment-${version.version}-${version.fileKey}")) { case (comment, id) =>
@@ -41,12 +37,9 @@
 }
 }
 
-<section id="detailPanelVersions" class="detail-section" data-app-asset-id="@{asset.persistedId}"@if(isOnlyOne && !isChangeable) { hidden}>
-    <header>
-        <h3>Versions</h3>
-        @if(isChangeable) {<button type="button" id="uploadVersion" class="action-button small" data-app-upload-version data-accept="@accepted">Upload new version</button>}
-    </header>
-    <ul class="versions"@if(isOnlyOne) { hidden}>
+<section id="detailPanelVersions" class="detail-section" data-app-asset-id="@{asset.persistedId}"@if(isOnlyOne) { hidden}>
+    <h3>Versions</h3>
+    <ul class="versions">
         @for(ListedVersion(version, createdBy) <- versions) {
         <li data-app-version="@{version.version}" data-file-key="@{version.fileKey}" data-shown-url="@{Urls.Content.shown(version)}" data-width="@{version.width}" data-height="@{version.height}">
             <button type="button" id="showVersion-@{version.version}" data-app-show-version>
@@ -62,8 +55,22 @@
                     <span class="under">@includes.html.local_time(Util.instantOf(version.createdAt.get), withTime = true) · @{Util.humanReadableByteCount(version.sizeBytes)}</span>
                 </span>
             </button>
-            @if(version.version == latest && latest > 1 && isChangeable) {<button type="button" class="action-button small" data-app-delete-version="@{version.version}">Delete<span class="visually-hidden"> version @{version.version}</span></button>}
+            @if(!asset.isRecycled) {
+            <div class="row-icons">
+                @if(isDeletable(version)) {<button type="button" id="deleteVersion-@{version.version}" aria-label="Delete version @{version.version}" title="Delete version @{version.version}" data-app-delete-version="@{version.version}"><i class="fas fa-trash" aria-hidden="true"></i></button>}
+                <button type="button" id="downloadVersion-@{version.version}" aria-label="Download version @{version.version}" title="Download version @{version.version}" data-app-detail-download><i class="fas fa-download" aria-hidden="true"></i></button>
+            </div>
+            }
             @if(isCommentable) {@commentField(version)} else {@for(comment <- version.comment) {<p dir="auto">@comment</p>}}
+            @if(isDeletable(version)) {
+            <div class="delete-question" role="group" aria-labelledby="deleteVersionQuestion" data-app-delete-question hidden>
+                <div id="deleteVersionQuestion">Delete version @{version.version}? Version @{versions(1).version.version} will be the latest again. This can’t be undone.</div>
+                <div class="answers">
+                    <button type="button" class="action-button small" data-app-delete-cancel>Cancel</button>
+                    <button type="button" class="action-button small error" data-app-delete-confirm>Delete</button>
+                </div>
+            </div>
+            }
         </li>
         }
     </ul>

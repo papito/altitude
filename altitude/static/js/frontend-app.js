@@ -117,10 +117,7 @@ export class FrontendApp {
             showOriginal: this.showOriginal,
             detailLeave: this.detailLeave,
         })
-        this.detailDownload = createDetailDownload({
-            context,
-            detailVersions: this.detailVersions,
-        })
+        this.detailDownload = createDetailDownload({ context })
         this.detailFullscreen = createDetailFullscreen()
     }
 

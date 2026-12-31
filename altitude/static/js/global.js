@@ -28,6 +28,7 @@ import { Const } from "./constants.js"
 import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
 import { closeOpenDetailPicker } from "./search-results/detail-picker.js"
 import {
+    closeDeleteQuestion,
     leaveCompare,
     leaveOlderVersion,
 } from "./search-results/detail-versions.js"
@@ -68,6 +69,7 @@ document.addEventListener("keydown", (event) => {
             (getActiveModalHost() === ModalHost.assetDetail &&
                 (closeChoiceDialog() ||
                     closeOpenDetailPicker() ||
+                    closeDeleteQuestion() ||
                     escapeEdit() ||
                     clearSelectedFaceRow() ||
                     leaveCompare() ||

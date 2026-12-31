@@ -1,0 +1,16 @@
+@import altitude.core.models.Asset
+@import altitude.core.models.ListedVersion
+@import altitude.core.models.RawFormat
+@import altitude.core.routes.decorators.mayChangeVersions
+
+@(asset: Asset, versions: List[ListedVersion])
+
+@accepted = @{
+    if (asset.assetType.mediaType == "video") "video/*"
+    else ("image/*" :: RawFormat.values.toList.map(format => s".${format.assetType.fileExtension}")).mkString(",")
+}
+
+<div class="asset-actions">
+    <button type="button" id="downloadAsset" data-app-detail-download><i class="fas fa-download" aria-hidden="true"></i>@if(versions.sizeIs > 1) {Download Latest Version} else {Download}</button>
+    @if(versions.nonEmpty && mayChangeVersions) {<button type="button" id="uploadVersion" data-app-upload-version data-accept="@accepted"><i class="fas fa-plus" aria-hidden="true"></i>Add a new version</button>}
+</div>

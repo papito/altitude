@@ -115,16 +115,20 @@ stays typable meanwhile.
 ### The Versions section
 
 `htmx/detail_panel_versions` and `js/search-results/detail-versions.js`. The section is there where `maySeeOlderVersions`
-holds, its Delete and Upload new version where `mayChangeVersions` does and the asset is not in the Trash.
+holds. Delete and Add a new version are there where `mayChangeVersions` holds and the asset is not in the Trash.
 
-- With one version the list is `hidden`, and so is the whole section where Upload new version is not offered. Keep the row
-  in the DOM: the stage goes back to it when the version on show was deleted elsewhere.
+- With one version the whole section is `hidden`. Keep the row in the DOM: the stage goes back to it when the version on
+  show was deleted elsewhere.
+- Download and Add a new version stand above the section (`htmx/detail_panel_actions`), as they are there without it. Download
+  is for a Guest too, who must not learn that there are versions. It takes the latest version, whichever is on show; an older
+  one is downloaded from its row.
 - A comment (`js/search-results/version-comments.js`) is a Text field of its version (**The Fields section**). It asks for
   Edit images alone, so it can be changed with Import off, but not in the Trash.
 - Delete names the version of the pressed row, not the one on the stage, so that a stale section is refused with a 409.
-- Delete and Upload new version ask the Edit panel's `beforeLeave()` first, as they drop the held changes. After Save neither
-  goes on: the save makes a newer version. These two and Make latest are refused while changes are being saved, or are kept
-  after a failed save (`keepsUnsavedOf`).
+- Delete asks in its row (`data-app-delete-question`), and Escape closes the question before it leaves an older version.
+- Once confirmed, Delete asks the Edit panel's `beforeLeave()`, and Add a new version asks it first, as both drop the held
+  changes. After Save neither goes on: the save makes a newer version. These two and Make latest are refused while changes
+  are being saved, or are kept after a failed save (`keepsUnsavedOf`).
 - One change of an asset runs at a time, under the lock of its Edit session (**The Edit session**).
 
 **An older version on the stage.** `showMedia`'s `olderVersion` is the pressed row's version, and every other field stays
@@ -137,7 +141,7 @@ the latest version's. Pass it on only to what shows the picture itself.
   longer listed, the latest is shown. So is it once Make latest has added the shown version on top (`leaves`), and
   once an upload that began with it on show is done.
 
-**Upload new version** (`js/search-results/upload-dialog.js`) sends the file as the request's body.
+**Add a new version** (`js/search-results/upload-dialog.js`) sends the file as the request's body.
 
 - Closing the dialog, by Escape too, stops an upload on its way, and the server drops what it has. Once the file is sent,
   closing only closes: the change goes on, the asset can be left, and the snackbar tells the outcome.

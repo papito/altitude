@@ -167,9 +167,14 @@
         </details>
     </section>
 
-    @if(versions.nonEmpty) {
-    @htmx.html.detail_panel_versions(asset, versions)
-    }
+    <div class="asset-file">
+        @if(!asset.isRecycled) {
+        @htmx.html.detail_panel_actions(asset, versions)
+        }
+        @if(versions.nonEmpty) {
+        @htmx.html.detail_panel_versions(asset, versions)
+        }
+    </div>
 </div>
 }
 }

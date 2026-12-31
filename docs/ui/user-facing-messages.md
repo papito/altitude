@@ -1783,8 +1783,11 @@ was read, the panel is read again, and the reason is one of these:
 "Version {n}", with "Latest" on the latest where there is more than one. Below it "{how} · {who}" and "{time} · {size}",
 then its comment. All but the comment is a button that shows the version, "Show Version {n}" for screen readers. `{how}`
 is "Imported" · "Edited" · "Uploaded" · "Version {n} made latest again". `{who}` is the account's name, or "Deleted
-account". **Buttons**, with Edit images, Import on and outside the Trash: Upload new version, over the list · Delete, on the
-latest but for version 1.
+account". With one version there is no list and no heading. **Buttons**, outside the Trash: a download icon on each version,
+"Download version {n}" · a delete icon on the latest but for version 1, "Delete version {n}", with Edit images and Import on.
+
+**Over the list**, for every asset outside the Trash and for a Guest too: Download, or "Download Latest Version" where the
+account sees more than one version · Add a new version, with Edit images and Import on, but not for an External asset.
 
 **Comment**, with Edit images and outside the Trash, with Import off too: the comment, or "Add comment" where there is none,
 is a button that opens it for typing, "Comment on version {n}" for screen readers. **Buttons**, once something is typed:
@@ -1801,7 +1804,7 @@ the latest: {error}", a warning where the reason is one of the first two under *
 latest, so your changes to this photo are kept", a warning, as for Delete. Once the asset has been left, the first two say
 "version {n} of {file}".
 
-**Delete** asks first. **Title:** Delete version
+**Delete** asks first, in the version's row.
 
 > Delete version {n}? Version {n} will be the latest again. This can’t be undone.
 
@@ -1811,7 +1814,7 @@ latest, so your changes to this photo are kept", a warning, as for Delete. Once 
 first two below · "Version {n} was not deleted, so your changes to this photo are kept", a warning, while an Edit is
 being saved or after its save has failed.
 
-**Upload new version** opens a dialog. **Title:** Upload new version
+**Add a new version** opens a dialog. **Title:** Add a new version
 
 > Your file becomes the latest version. The older versions are kept.
 

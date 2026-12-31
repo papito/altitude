@@ -1,5 +1,4 @@
 import { Const } from "../constants.js"
-import { askInDialog } from "../common/choice-dialog.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
 import { isSameVersion } from "../common/same-version.js"
 import {
@@ -7,6 +6,7 @@ import {
     showSuccessSnackBar,
     showWarningSnackBar,
 } from "../common/snackbar.js"
+import { isStrayPress } from "../common/stray-press.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
 import { announceLatestVersion } from "./cell-version.js"
 import { askForUpload } from "./upload-dialog.js"
@@ -14,10 +14,11 @@ import { readVersionAnswer } from "./version-answer.js"
 import { createVersionBar } from "./version-bar.js"
 
 const SECTION_ID = "detailPanelVersions"
-const DIALOG_ID = "deleteVersionDialog"
 const SHOW_BUTTON = `#${SECTION_ID} [${Const.attributes.showVersion}]`
 const CURRENT_BUTTON = `${SHOW_BUTTON}[aria-current]`
-const UPLOAD_BUTTON = `#${SECTION_ID} [${Const.attributes.uploadVersion}]`
+const UPLOAD_BUTTON = `[${Const.attributes.uploadVersion}]`
+const DELETE_BUTTON = `[${Const.attributes.deleteVersion}]`
+const DELETE_QUESTION = `[${Const.attributes.deleteQuestion}]`
 const COMPARE_BUTTON = `[${Const.attributes.compareVersions}]`
 
 export function leaveOlderVersion() {
@@ -38,9 +39,22 @@ export function leaveCompare() {
     return Boolean(pressedEl)
 }
 
+export function closeDeleteQuestion() {
+    const questionEl = document.querySelector(
+        `${DELETE_QUESTION}:not([hidden])`,
+    )
+    if (!questionEl) {
+        return false
+    }
+    questionEl.hidden = true
+    focusBack(document.querySelector(DELETE_BUTTON), isLastPressByPointer())
+    return true
+}
+
 export function createDetailVersions({ context, detailPanel, editPanel }) {
     const versionBar = createVersionBar()
     let focusDue = null
+    let askedAt = 0
     let shown = { assetId: null, latestVersion: null, olderVersion: null }
 
     function start() {
@@ -51,13 +65,22 @@ export function createDetailVersions({ context, detailPanel, editPanel }) {
         })
 
         document.addEventListener("click", (event) => {
-            const deleteEl = event.target.closest?.(
-                `[${Const.attributes.deleteVersion}]`,
+            const confirmEl = event.target.closest?.(
+                `[${Const.attributes.deleteConfirm}]`,
             )
             const showEl = event.target.closest?.(SHOW_BUTTON)
             const uploadEl = event.target.closest?.(UPLOAD_BUTTON)
-            if (deleteEl) {
-                deleteLatest(deleteEl)
+            if (event.target.closest?.(DELETE_BUTTON)) {
+                askToDelete()
+            } else if (
+                event.target.closest?.(`[${Const.attributes.deleteCancel}]`)
+            ) {
+                closeDeleteQuestion()
+            } else if (confirmEl) {
+                if (!isStrayPress(event, askedAt)) {
+                    closeDeleteQuestion()
+                    deleteLatest(rowOf(confirmEl))
+                }
             } else if (uploadEl) {
                 upload(uploadEl)
             } else if (showEl) {
@@ -230,11 +253,22 @@ export function createDetailVersions({ context, detailPanel, editPanel }) {
         }
     }
 
-    async function deleteLatest(buttonEl) {
+    function askToDelete() {
+        const questionEl = document.querySelector(DELETE_QUESTION)
+        if (questionEl.hidden) {
+            askedAt = performance.now()
+        }
+        questionEl.hidden = false
+        questionEl.scrollIntoView({ block: "nearest" })
+        focusBack(
+            questionEl.querySelector(`[${Const.attributes.deleteCancel}]`),
+            isLastPressByPointer(),
+        )
+    }
+
+    async function deleteLatest(rowEl) {
         const assetId = shownAssetId()
-        const rowEl = rowOf(buttonEl)
         const { version, fileKey } = versionOf(rowEl)
-        const versionBefore = numberOf(rowEl.nextElementSibling)
 
         if (
             !(await editPanel.beforeLeave()) ||
@@ -243,9 +277,6 @@ export function createDetailVersions({ context, detailPanel, editPanel }) {
             return
         }
         const { latestVersion } = shown
-        if (!(await confirms({ version, versionBefore }))) {
-            return
-        }
 
         const answer = await change(
             {
@@ -370,16 +401,6 @@ export function createDetailVersions({ context, detailPanel, editPanel }) {
                 ? showWarningSnackBar
                 : showErrorSnackBar
         show(`${whatFailed}: ${getHttpErrorMessage(error)}`)
-    }
-
-    async function confirms({ version, versionBefore }) {
-        const dialogEl = document.getElementById(DIALOG_ID)
-        dialogEl.querySelector(
-            `[${Const.attributes.deleteVersionMessage}]`,
-        ).textContent =
-            `Delete version ${version}? Version ${versionBefore} will be the latest again. This can’t be undone.`
-        const choice = await askInDialog(dialogEl, { destructive: "delete" })
-        return choice === "delete"
     }
 
     function focusLatest() {

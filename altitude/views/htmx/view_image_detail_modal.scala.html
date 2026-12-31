@@ -121,13 +121,7 @@
     }
     }
     @if(mayChangeVersions) {
-    @choiceDialog("deleteVersionDialog", "Delete version", "deleteVersionMessage") {
-    <p id="deleteVersionMessage" data-app-delete-version-message></p>
-    } {
-    <button type="button" class="action-button" data-app-dialog-choice="stay">Cancel</button>
-    <button type="button" class="action-button error" data-app-dialog-choice="delete">Delete</button>
-    }
-    @choiceDialog("uploadVersionDialog", "Upload new version", "uploadVersionHint") {
+    @choiceDialog("uploadVersionDialog", "Add a new version", "uploadVersionHint") {
     <form id="uploadVersionForm">
         <p id="uploadVersionHint">Your file becomes the latest version. The older versions are kept.</p>
         <div>

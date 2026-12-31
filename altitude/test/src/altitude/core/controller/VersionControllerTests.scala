@@ -310,7 +310,7 @@ import altitude.core.util.RawFile
      *
      * The versions of a deleted account stay, without its name. A single version is listed and cannot be deleted. An External
      * asset has no list. Without Edit images, with Import off and in the Trash the versions are listed with the comment, and none
-     * can be deleted. With Import off alone their comments can still be changed.
+     * can be deleted. With Import off alone their comments can still be changed. Nothing can be downloaded from the Trash.
      */
     val library = testContext.persistRepository()
     login()
@@ -359,6 +359,8 @@ import altitude.core.util.RawFile
         testApp.service.library.recycleAssets(Set(asset.persistedId)): Unit
 
         val inTrash = panelOf(asset)
+        afterLeaving should include("data-app-detail-download")
+        (inTrash should not).include("data-app-detail-download")
         for ((withoutDelete, comments) <- List(withImportOff -> 3, withoutPermission -> 0, inTrash -> 0)) {
           listed(withoutDelete) shouldBe List("3", "2", "1")
           deletable(withoutDelete) shouldBe Nil
