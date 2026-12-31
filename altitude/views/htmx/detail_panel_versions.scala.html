@@ -13,6 +13,7 @@
 @(asset: Asset, versions: List[ListedVersion])
 
 @latest = @{ versions.head.version.version }
+@isOnlyOne = @{ versions.sizeIs == 1 }
 @isChangeable = @{ !asset.isRecycled && mayChangeVersions }
 @isCommentable = @{ !asset.isRecycled && RequestContext.holds(Permission.EditImages) }
 @accepted = @{
@@ -40,12 +41,12 @@
 }
 }
 
-<section id="detailPanelVersions" class="detail-section" data-app-asset-id="@{asset.persistedId}">
+<section id="detailPanelVersions" class="detail-section" data-app-asset-id="@{asset.persistedId}"@if(isOnlyOne && !isChangeable) { hidden}>
     <header>
         <h3>Versions</h3>
         @if(isChangeable) {<button type="button" id="uploadVersion" class="action-button small" data-app-upload-version data-accept="@accepted">Upload new version</button>}
     </header>
-    <ul class="versions">
+    <ul class="versions"@if(isOnlyOne) { hidden}>
         @for(ListedVersion(version, createdBy) <- versions) {
         <li data-app-version="@{version.version}" data-file-key="@{version.fileKey}" data-shown-url="@{Urls.Content.shown(version)}" data-width="@{version.width}" data-height="@{version.height}">
             <button type="button" id="showVersion-@{version.version}" data-app-show-version>

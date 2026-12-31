@@ -390,9 +390,14 @@ export function createDetailVersions({ context, detailPanel, editPanel }) {
             due.assetId === shownAssetId() &&
             document.activeElement === document.body
         ) {
-            focusBack(document.querySelector(SHOW_BUTTON), due.byPointer, {
-                preventScroll: true,
-            })
+            const latestEl = document.querySelector(SHOW_BUTTON)
+            focusBack(
+                latestEl.checkVisibility()
+                    ? latestEl
+                    : document.querySelector(UPLOAD_BUTTON),
+                due.byPointer,
+                { preventScroll: true },
+            )
         }
     }
 

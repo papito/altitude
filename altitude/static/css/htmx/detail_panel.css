@@ -157,8 +157,11 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    display: grid;
     row-gap: var(--space-5);
+}
+
+.detail-panel .versions:not([hidden]) {
+    display: grid;
 }
 
 .detail-panel .versions li {

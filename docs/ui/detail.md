@@ -117,6 +117,8 @@ stays typable meanwhile.
 `htmx/detail_panel_versions` and `js/search-results/detail-versions.js`. The section is there where `maySeeOlderVersions`
 holds, its Delete and Upload new version where `mayChangeVersions` does and the asset is not in the Trash.
 
+- With one version the list is `hidden`, and so is the whole section where Upload new version is not offered. Keep the row
+  in the DOM: the stage goes back to it when the version on show was deleted elsewhere.
 - A comment (`js/search-results/version-comments.js`) is a Text field of its version (**The Fields section**). It asks for
   Edit images alone, so it can be changed with Import off, but not in the Trash.
 - Delete names the version of the pressed row, not the one on the stage, so that a stale section is refused with a 409.
