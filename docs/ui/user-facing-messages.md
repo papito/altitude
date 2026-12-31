@@ -1518,9 +1518,8 @@ the Library's Features allow what it tells:
   - Press {Resolve}. The rest go to the Trash, where you can still get them back.
   - You can keep multiple good shots from a set, or you can stack 'em into one (see below).
   - Curate any selection, in case the Magic of sequence auto-detection is taking a lunch break.
-- **Dragon Drop**: "Drag items onto a folder, an album or a location in the explorer to put them there." *(without those of
-  a Feature that is off)*
-  - Drag items into folders, albums, locations, and custom field values to tag them quickly.
+- **Dragon Drop**: "Drag'n'drop items onto a folder, an album or a location to organize or to tag." *(without those of a
+  Feature that is off)*
   - Drag any one item in a selection, and they all come along.
   - Drag a person into another person to merge, if they are the same person - unless you are being weird.
   - You can even drag a selection into the trash nav link to make quick work of it. Drakaris.

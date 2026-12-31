@@ -217,8 +217,7 @@
   } { @curationPicture }
   }
   @if(places.nonEmpty) {
-    @section("Dragon Drop", s"Drag items onto ${anyOf(places)} in the explorer to put them there.", dragonCrane) {
-      <li>Drag items into folders, albums, locations, and custom field values to tag them quickly.</li>
+    @section("Dragon Drop", s"Drag'n'drop items onto ${anyOf(places)} to organize or to tag.", dragonCrane) {
       <li>Drag any one item in a selection, and they all come along.</li>
       @if(features.contains(Feature.People)) {<li>Drag a person into another person to merge, if they are the same person - unless you are being weird.</li>}
       @if(RequestContext.recyclesIn(Const.Search.View.DEFAULT)) {<li>You can even drag a selection into the trash nav link to make quick work of it. Drakaris.</li>}
