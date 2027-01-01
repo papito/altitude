@@ -98,8 +98,8 @@ dialog in `js/listeners/dialogs.js`, so that a failure is reported once.
 | Any other success | The declared event. A source with `role="tab"` is marked selected |
 | None at all | Nothing is said, except for a dialog's submit |
 
-`data-app-silent-failure` on the element suppresses the report. It is only for a read that nobody
-asked for and that is tried again, such as a poll.
+`data-app-silent-failure` on the element suppresses the report. It is only for a read that nobody asked for and that is
+tried again, such as a poll.
 
 **A change of People** announces `peopleChanged`: the People tab reloads its panes, and Triage its summary and every
 loaded cell's TODO rows. Patch no cell's text, since a name can move a Person to another bucket.
