@@ -371,8 +371,10 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.standingOf(Set(id)).get(id).exists(_.isInstanceOf[Standing.Recoverable])
     }
 
+  def getByIds(assetIds: Set[String]): List[Asset] = txManager.asReadOnly(dao.getByIds(assetIds))
+
   def requireAssets(assetIds: Set[String]): Unit =
-    val unknown = assetIds -- txManager.asReadOnly(dao.getByIds(assetIds)).map(_.persistedId)
+    val unknown = assetIds -- getByIds(assetIds).map(_.persistedId)
     if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
 
   def detailOf(assetId: String): DetailPanelData =
@@ -456,6 +458,13 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def lockLiveStacks(assetIds: Set[String]): List[Asset] =
     txManager.withTransaction {
       withAllHidden(dao.lockLiveStacks(assetIds))
+    }
+
+  def lockLiveAlone(assetId: String, recycledError: String): Asset =
+    txManager.withTransaction {
+      val asset = dao.lockCompleted(Set(assetId)).headOption.getOrElse(throw BaseDao.notFound(dao.tableName, assetId))
+      if asset.isRecycled then throw IllegalOperationException(recycledError)
+      asset
     }
 
   // PostgreSQL locks only rows that matched when the statement began, so it misses an asset stacked while it waited for a lock

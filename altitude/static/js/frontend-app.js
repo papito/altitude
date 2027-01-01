@@ -17,7 +17,9 @@ import {
 } from "./listeners/triage.js"
 import { registerAppEventListeners } from "./listeners/index.js"
 import { removeAssetsFromGrid } from "./search-results/cell-removal.js"
+import { reloadDateRows } from "./search-results/date-rows.js"
 import { createDetailAlbums } from "./search-results/detail-albums.js"
+import { createDetailDate } from "./search-results/detail-date.js"
 import { createDetailDownload } from "./search-results/detail-download.js"
 import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
 import { createDetailLocation } from "./search-results/detail-location.js"
@@ -59,6 +61,7 @@ export class FrontendApp {
                     }),
                 todoRows: reloadTriageTodos,
                 locationRows: reloadLocationRows,
+                dateRows: reloadDateRows,
             },
         })
         this.afterChange = afterChange
@@ -88,6 +91,12 @@ export class FrontendApp {
             afterChange,
         })
         this.detailAlbums = createDetailAlbums({
+            detailPanel: this.detailPanel,
+            detailStack: this.detailStack,
+            assetActions: this.assetActions,
+            afterChange,
+        })
+        this.detailDate = createDetailDate({
             detailPanel: this.detailPanel,
             detailStack: this.detailStack,
             assetActions: this.assetActions,
@@ -139,6 +148,7 @@ export class FrontendApp {
         this.detailStack.start()
         this.detailLocation.start()
         this.detailAlbums.start()
+        this.detailDate.start()
         this.detailDownload.start()
         this.detailFullscreen.start()
         this.editStage.start()

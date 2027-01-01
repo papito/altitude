@@ -186,6 +186,12 @@ changes. Others show at the next search, which is accepted.
   assets reads no Location row.
 - After a change of a Location's or a Category's name or place, call `reloadLocationRows()`.
 
+## Date Taken row
+
+Where `afterChange` runs no search after a change that can move assets, to keep the Selection, it reads every loaded cell's
+Date Taken row and no date badge again (`js/search-results/date-rows.js`). The cell keeps its place and group until the next
+search.
+
 ## Badges
 
 - An External asset's thumbnail has an eye (`includes/external_badge`), slashed while the original cannot be read. The

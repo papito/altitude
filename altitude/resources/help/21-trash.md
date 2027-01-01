@@ -90,7 +90,8 @@ Undo takes back a change for everyone. It covers:
 
 - moving items to a folder, to the Trash or out of Triage
 - adding items to an album or a Location, and taking them out
-- changing the dates or the Custom fields of selected items
+- [setting](14-select.md#set-the-date) or [shifting](14-select.md#correct-wrong-dates) dates
+- changing the Custom fields of selected items
 - taking one item out of a stack
 - moving a folder, and deleting a folder, an album or a Location
 - what you decided in [Curation](12-curation.md#take-back-a-choice) or on the

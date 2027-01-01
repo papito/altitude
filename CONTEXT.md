@@ -99,9 +99,8 @@ _Avoid_: Restore on its own, which brings back assets from the Trash or a
 deleted External folder; Import, Recovery.
 
 **Date Taken**:
-The date and time an asset was captured, distinct from when it was added to the
-library. Its calendar day follows the camera's recorded date and does not change
-with the viewer's timezone.
+The date an asset was captured and, when known, its time of day. The date follows
+the local calendar at capture and does not change with the viewer's timezone.
 _Avoid_: Date Added, Date Imported when referring to capture time.
 
 **Date Imported**:
@@ -112,11 +111,11 @@ _Avoid_: Date Taken when referring to import time.
 **Date Updated**:
 The date and time an asset itself was last changed: renamed, moved to a folder,
 sorted out of Triage, put in the Trash or taken out of it, brought back from
-being a Recoverable asset, its Date Taken shifted, its Latest version changed, or
-its values in a Custom field changed. An asset not changed since has the moment its
-import completed. Adding it to an album or a Location or naming a person in it
-is no change of the asset, nor is a change of its importer's account, of a
-Version's comment, of a Custom field or of a Preset.
+being a Recoverable asset, its Date Taken set or shifted, its Latest version
+changed, or its values in a Custom field changed. An asset not changed since has
+the moment its import completed. Adding it to an album or a Location or naming a
+person in it is no change of the asset, nor is a change of its importer's
+account, of a Version's comment, of a Custom field or of a Preset.
 _Avoid_: Date Modified, Last edited (an edit is one change among these).
 
 **Import**:
@@ -447,11 +446,11 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from
-album, Set location, Remove from location, Date shift, Edit fields and
-Export; outside the Trash, Curate selected too; in Triage, Sort; in the Trash,
-Purge and Restore. Stack, Unstack and Curate selected are of picked assets
-alone, and Stack and Unstack do not take those that Select strong picked. After
-Select all or Select strong every Batch op but Curate selected is confirmed
+album, Set location, Remove from location, Set date taken, Date shift, Edit
+fields and Export; outside the Trash, Curate selected too; in Triage, Sort; in
+the Trash, Purge and Restore. Stack, Unstack and Curate selected are of picked
+assets alone, and Stack and Unstack do not take those that Select strong picked.
+After Select all or Select strong every Batch op but Curate selected is confirmed
 first, by a dialog that says how many assets it takes.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
@@ -472,16 +471,16 @@ an External folder.
 _Avoid_: Move for an add to an album or a set of a Location; File, Transfer.
 
 **Actions menu**:
-The Batch ops' menu of what changes the Selection's place, fields or Stack: Move
-to folder, Move to album, Set location, Edit fields, Stack together and Unstack.
-Only Move to folder starts a Move. The album item adds, and its dialog and
-messages say "add".
+The Batch ops' menu of what changes the Selection's place, Date Taken, fields or
+Stack: Move to folder, Move to album, Set location, Set date taken, Edit fields,
+Stack together and Unstack. Only Move to folder starts a Move. The album item
+adds, and its dialog and messages say "add".
 _Avoid_: Move to menu, Destination menu, Add menu.
 
 **Date shift**:
-Moving the Date Taken of every asset of the Selection by the same amount, for
-example to correct a camera's wrong clock. In the Tools menu it is Shift Date
-Taken. It changes only the Library, never an original file.
+Moving the Date Taken of every asset of the Selection whose time is known by the
+same amount, for example to correct a camera's wrong clock. In the Tools menu it
+is Shift date taken. It changes only the Library, never an original file.
 _Avoid_: Date change, Time adjustment.
 
 **Export**:

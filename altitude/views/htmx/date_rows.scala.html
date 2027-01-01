@@ -1,0 +1,6 @@
+@import altitude.core.models.Asset
+
+@(assets: Seq[Asset])
+
+@for(asset <- assets) {<template data-app-asset-id="@{asset.persistedId}">@includes.html.date_taken_row(asset)@if(asset.originalCreatedAt.isEmpty) {@includes.html.no_date_marker()}</template>
+}

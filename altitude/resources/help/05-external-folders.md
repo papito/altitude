@@ -27,9 +27,10 @@ existing items when their files move or get renamed. Reload the page to see the 
 
 ## What you can do with its items
 
-You can search and [export](20-export.md) them, put them in [albums](16-albums.md) and give them a
-[Location](17-locations.md). You cannot [edit](09-edit-image.md) them, move them to another folder or move them to
-Trash. To take one out of the Library, move its file out of the folder on the server.
+You can search and [export](20-export.md) them, put them in [albums](16-albums.md), give them a
+[Location](17-locations.md) and [set their dates](14-select.md#set-the-date). You cannot [edit](09-edit-image.md)
+them, move them to another folder or move them to Trash. To take one out of the Library, move its file out of the folder
+on the server.
 
 ## When files go missing
 
@@ -49,8 +50,8 @@ To decide about an External folder on hold:
 3. If they are gone on purpose, click **Remove assets…** and confirm. You can still get the items back for a while.
 
 The dialog may also say that files now show different images. Click **Accept changed files…** to show the new images in
-the Library. The
-items stay in their albums, but corrections to their faces are lost.
+the Library. The items stay in their albums and keep the dates that you set or shifted, but corrections to their faces
+are lost.
 
 ## Get lost items back
 

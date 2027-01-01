@@ -115,11 +115,16 @@ function keyOf(fieldEl) {
 
 export function createDetailEditing({ reload }) {
     const kinds = []
+    const forms = []
     const saves = new Set()
     let isLeaving = false
 
     function addKind(kind) {
         kinds.push(kind)
+    }
+
+    function addForm(form) {
+        forms.push(form)
     }
 
     function kindOf(fieldEl) {
@@ -197,9 +202,9 @@ export function createDetailEditing({ reload }) {
     }
 
     function saveLeft() {
-        typedEls().forEach((fieldEl) => {
-            submit(fieldEl)
-            fieldEl.reset()
+        typedEls().forEach((typedEl) => {
+            submitTyped(typedEl)
+            typedEl.reset()
         })
     }
 
@@ -271,7 +276,10 @@ export function createDetailEditing({ reload }) {
     }
 
     function typedEls() {
-        return fieldEls().filter(isTyped)
+        return [
+            ...fieldEls().filter(isTyped),
+            ...forms.map((form) => form.typedEl()).filter(Boolean),
+        ]
     }
 
     function textsOnTheirWay() {
@@ -285,6 +293,14 @@ export function createDetailEditing({ reload }) {
 
     function hasUnsaved() {
         return typedEls().length > 0 || textsOnTheirWay().length > 0
+    }
+
+    function submitTyped(typedEl) {
+        if (typedEl.matches(FIELD)) {
+            submit(typedEl)
+        } else {
+            typedEl.requestSubmit()
+        }
     }
 
     function submit(fieldEl) {
@@ -340,6 +356,24 @@ export function createDetailEditing({ reload }) {
                 }
             })
         saves.add(made)
+    }
+
+    function saveForm(formEl, { send, putBack }) {
+        const made = {
+            assetId: shownAssetId(),
+            name: nameOf(formEl),
+            isDropped: false,
+        }
+        made.done = send()
+            .then((answer) => {
+                if (!answer && !made.isDropped) {
+                    putBack()
+                }
+                return answer
+            })
+            .finally(() => saves.delete(made))
+        saves.add(made)
+        return made.done
     }
 
     async function send(made, request) {
@@ -488,7 +522,7 @@ export function createDetailEditing({ reload }) {
             }
             return false
         }
-        typedEls().forEach(submit)
+        typedEls().forEach(submitTyped)
         await answered()
         if (!hasUnsaved()) {
             return true
@@ -511,6 +545,7 @@ export function createDetailEditing({ reload }) {
     }
 
     function keepTyped() {
+        const putFormsBack = forms.map((form) => form.keep())
         const kept = fieldEls()
             .filter((fieldEl) => isTyped(fieldEl) || isInUse(fieldEl))
             .map((fieldEl) => {
@@ -523,7 +558,8 @@ export function createDetailEditing({ reload }) {
                 }
             })
 
-        return () =>
+        return () => {
+            putFormsBack.forEach((putBack) => putBack())
             kept.forEach(({ key, text, selection, hadFocus }) => {
                 const fieldEl = fieldElOf(key)
                 const inputEl = fieldEl && inputOf(fieldEl)
@@ -541,6 +577,7 @@ export function createDetailEditing({ reload }) {
                     }
                 }
             })
+        }
     }
 
     function isInUse(fieldEl) {
@@ -551,5 +588,14 @@ export function createDetailEditing({ reload }) {
         )
     }
 
-    return { start, addKind, save, beforeLeave, hasUnsaved, keepTyped }
+    return {
+        start,
+        addKind,
+        addForm,
+        save,
+        saveForm,
+        beforeLeave,
+        hasUnsaved,
+        keepTyped,
+    }
 }

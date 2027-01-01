@@ -10,7 +10,8 @@
 @curates = @{ RequestContext.curatesIn(view) }
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 @places = @{ organizes && List(Feature.Folders, Feature.Locations, Feature.Albums).exists(has) }
-@editsFields = @{ RequestContext.holds(Permission.EditMetadata) && App.altitude.service.customField.getAll.nonEmpty }
+@editsMetadata = @{ RequestContext.holds(Permission.EditMetadata) }
+@editsFields = @{ editsMetadata && App.altitude.service.customField.getAll.nonEmpty }
 @stacks = @{ organizes || curates }
 @curatesFromMenu = @{ curates && view != Const.Search.View.TRIAGE }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
@@ -20,7 +21,7 @@
     }
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
-            @if(places || editsFields || stacks) {
+            @if(places || editsMetadata || stacks) {
             @includes.html.menu_ctrl(s"actionsMenuBtn-$copy", s"actionsMenu-$copy", title = "Actions", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-bolt" aria-hidden="true"></i><span class="label">Actions</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
                 @if(organizes && has(Feature.Folders)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)"><i class="fas fa-fw fa-folder" aria-hidden="true"></i>Move to folder</button>
@@ -30,6 +31,9 @@
                 }
                 @if(organizes && has(Feature.Locations)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchSetLocationRequested)"><i class="fas fa-fw fa-map-marker-alt" aria-hidden="true"></i>Set location</button>
+                }
+                @if(editsMetadata) {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchSetDateRequested)"><i class="fas fa-fw fa-calendar-day" aria-hidden="true"></i>Set date taken</button>
                 }
                 @if(editsFields) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchEditFieldsRequested)"><i class="fas fa-fw fa-tags" aria-hidden="true"></i>Edit fields</button>
@@ -44,8 +48,8 @@
             }
             }
             @includes.html.menu_ctrl(s"toolsMenuBtn-$copy", s"toolsMenu-$copy", title = "Tools", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-tools" aria-hidden="true"></i><span class="label">Tools</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
-                @if(RequestContext.holds(Permission.EditMetadata)) {
-                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchShiftDateRequested)"><i class="fas fa-fw fa-calendar-alt" aria-hidden="true"></i>Shift Date Taken</button>
+                @if(editsMetadata) {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchShiftDateRequested)"><i class="fas fa-fw fa-calendar-alt" aria-hidden="true"></i>Shift date taken</button>
                 }
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchExportRequested)"><i class="fas fa-fw fa-download" aria-hidden="true"></i>Export</button>
             }

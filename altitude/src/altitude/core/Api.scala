@@ -52,6 +52,8 @@ object Api:
     val RECYCLED_UP_TO = "recycledUpTo"
     val SHIFT_FROM = "shiftFrom"
     val SHIFT_TO = "shiftTo"
+    val TAKEN_DATE = "takenDate"
+    val TAKEN_TIME = "takenTime"
     val OP = "op"
     val REPO_ID = "repoId"
     val FOLDER_ID = "folderId"

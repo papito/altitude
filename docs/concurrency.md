@@ -88,8 +88,8 @@ take `lockTree` before you read:
 
 **These take no turn**, so never count on `lockTree` to hold them off:
 
-- For assets given by ID: a recycle (except Curation's), a purge, a date shift, a change of Custom field values, an album
-  add or removal, a Location set, clear or removal. On a whole search each holds `lockTree`.
+- For assets given by ID: a recycle (except Curation's), a purge, a shift or a set of dates, a change of Custom field
+  values, an album add or removal, a Location set, clear or removal. On a whole search each holds `lockTree`.
 - The Undo of any of these but a recycle or a Location set or clear, and of an album's or Location's delete.
 - The end of the Recovery windows.
 

@@ -209,6 +209,12 @@ class LibraryHistoryService(
         former.values.flatMap(_.keys).toSet,
         changes = List(dates),
         numbers = HistoryNumbers(minutes = Some(minutes)))
+    case LibraryChange.SetDate(taken, former) =>
+      val date = if taken.source.hasTime then taken.at else taken.at.toLocalDate
+      entryFor(
+        HistoryAction.DatesSet,
+        former.keySet,
+        changes = List(HistoryChange(HistoryProperty.DateTaken, to = HistoryValues.of(date.toString))))
     case LibraryChange.EditFields(edited) =>
       val byField = edited.groupBy(_.fieldId)
       val changes =

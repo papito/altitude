@@ -44,6 +44,7 @@ import altitude.core.models.Undone
 import altitude.core.models.User
 import altitude.core.models.WatchFolder
 import altitude.core.service.UndoService
+import altitude.core.util.CaptureDate
 import altitude.core.util.SearchQuery
 
 /** The Undo of each operation that has one: what it puts back, what it leaves alone, who can use it, and for how long */
@@ -318,6 +319,13 @@ import altitude.core.util.SearchQuery
               asset.persistedId)): Unit
       )
     ) ::: ofAny
+    val manualDate = CaptureDate(LocalDateTime.parse("2020-02-29T00:00"), CaptureDateSource.ManualDateOnly)
+    val ofDated = List(
+      Since("shifted", asset => set(asset, "original_created_at = '2020-02-29 01:00:00'")),
+      Since(
+        "given the same date with a time",
+        asset => library.setDate(ids(asset), manualDate.copy(source = CaptureDateSource.Manual)): Unit)
+    ) ::: ofAny
     def shiftOne(assets: List[Asset]): Unit = library.shiftDates(ids(assets.head), minutes = -90): Unit
 
     import FieldChange.Action.{ Add, Clear, Remove }
@@ -451,6 +459,11 @@ import altitude.core.util.SearchQuery
         "date shift of a whole search",
         assetIds => library.shiftDatesMatching(matching(assetIds), None, minutes = 28 * 60),
         prepare = shiftOne),
+      Operation("set of a date", library.setDate(_, manualDate), ofDated, prepare = shiftOne),
+      Operation(
+        "set of the date of a whole search",
+        assetIds => library.setDateMatching(matching(assetIds), None, manualDate),
+        prepare = shiftOne),
       Operation("change of several fields", editFields(inSeveral*), ofAny, prepare = fillFields),
       Operation(
         "removal of a value from a field",
@@ -504,10 +517,10 @@ import altitude.core.util.SearchQuery
      * is moved to the parent it already has, and the folder deleted is the one that was deleted before. Five of the moves go into
      * a Triaged folder or its two Triaged subfolders, one of which was deleted with an asset in it, and one of the adds goes to a
      * Triaged Location. The sorts take the triaged ones, which were first added to that Location. Among the assets of the date
-     * shifts, one was shifted before and one has no date. The sets to a new Location name a triaged Category, and one of them the
-     * name of a Triaged Location. The changes of Custom fields replace, add and take values at once, and the assets had different
-     * ones before, or none. An accept or a dismissal of Duplicate sets takes one or two pairs of them, whose copies are in an
-     * album.
+     * shifts and of the sets of a date, one was shifted before and one has no date. The sets to a new Location name a triaged
+     * Category, and one of them the name of a Triaged Location. The changes of Custom fields replace, add and take values at
+     * once, and the assets had different ones before, or none. An accept or a dismissal of Duplicate sets takes one or two pairs
+     * of them, whose copies are in an album.
      *
      * Assertions:
      *

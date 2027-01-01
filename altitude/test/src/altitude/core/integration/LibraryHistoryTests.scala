@@ -19,6 +19,7 @@ import altitude.core.RequestContext
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Album
 import altitude.core.models.Asset
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomFieldForm
 import altitude.core.models.CustomFieldType
 import altitude.core.models.EditCrop
@@ -48,6 +49,7 @@ import altitude.core.models.User
 import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.PersonService.FaceTarget
+import altitude.core.util.CaptureDate
 import altitude.core.util.SearchQuery
 import altitude.core.util.SortKey
 
@@ -528,6 +530,35 @@ import altitude.core.util.SortKey
                 from = HistoryValues.of("2024-02-28T23:30:15"),
                 to = HistoryValues.of("2024-02-29T00:30:15"))),
             numbers = HistoryNumbers(minutes = Some(60))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.DatesSet,
+        "picked assets, one of them with that date already",
+        () => {
+          val inbox = folder("Inbox")
+          val date = CaptureDate(LocalDateTime.parse("2024-07-04T08:09"), CaptureDateSource.Manual)
+          val assets = List(dated(inbox, "2024-03-01T10:00:00"), testContext.insertAssetIn(inbox))
+          val already = testContext.insertAssetIn(inbox)
+          library.setDate(ids(already), date)
+          Act(
+            () => library.setDate(ids(already :: assets*), date),
+            assets = Some(assets),
+            changes = List(HistoryChange(HistoryProperty.DateTaken, to = HistoryValues.of("2024-07-04T08:09")))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.DatesSet,
+        "a whole search, without a time",
+        () => {
+          val asset = dated(folder("Inbox"), "2024-03-01T10:00:00")
+          val date = CaptureDate(LocalDateTime.parse("2024-07-04T00:00"), CaptureDateSource.ManualDateOnly)
+          Act(
+            () => library.setDateMatching(matching(Seq(asset)), None, date),
+            assets = Some(Seq(asset)),
+            changes = List(HistoryChange(HistoryProperty.DateTaken, to = HistoryValues.of("2024-07-04")))
           )
         }
       ),
@@ -1785,6 +1816,9 @@ import altitude.core.util.SortKey
       ("sort", () => triage.sortAssets(picked)),
       ("sort of an empty search", () => triage.sortMatching(matching(Nil, SearchQuery.TRIAGE_VIEW), None)),
       ("date shift", () => library.shiftDates(picked, minutes = 60)),
+      (
+        "set of a date in the Trash",
+        () => library.setDate(ids(trashed), CaptureDate(LocalDateTime.parse("2024-07-04T08:09"), CaptureDateSource.Manual))),
       ("change of a field", () => values.change(picked, Seq(FieldChange(client, FieldChange.Action.Add, Seq("ACME"))))),
       ("set of a value", () => values.addToOne(asset.persistedId, client, "acme")),
       ("removal of a value", () => values.removeFromOne(asset.persistedId, client, "Berg")),

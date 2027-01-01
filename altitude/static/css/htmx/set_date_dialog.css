@@ -1,0 +1,14 @@
+#setDate .dialog-body {
+    display: grid;
+    gap: var(--control-vertical-space);
+}
+
+#setDate input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#setDateTimeHint {
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-small);
+}

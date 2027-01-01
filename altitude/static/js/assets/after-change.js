@@ -51,6 +51,9 @@ export function createAfterChange({ removeFromGrid, reloads }) {
             if (only === LOCATIONS || rows === ALL) {
                 reloads.locationRows(rows)
             }
+            if (only !== LOCATIONS && rows === ALL) {
+                reloads.dateRows(rows)
+            }
         }
     }
 

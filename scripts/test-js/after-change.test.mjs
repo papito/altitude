@@ -91,10 +91,11 @@ const UNPICKED = { ...KEPT, picks: picked("C") }
 const ENDED = { ...KEPT, all: picked() }
 
 const LOCATION_COUNTS = ["locations", "triage"]
-const EVERY_ROW = [
+const EVERY_LOCATION_ROW = [
     ["todoRows", ALL],
     ["locationRows", ALL],
 ]
+const EVERY_ROW = [...EVERY_LOCATION_ROW, ["dateRows", ALL]]
 
 /**
  * Each change with what follows it: what it `leaves` of the Selection, the `rows` read again, the `counts` asked for,
@@ -229,13 +230,13 @@ const CHANGES = [
         says: "search, only LOCATIONS",
         change: { search: SHOWN, only: LOCATIONS },
         leaves: ENDED,
-        rows: EVERY_ROW,
+        rows: EVERY_LOCATION_ROW,
         counts: LOCATION_COUNTS,
     },
     {
         says: "only LOCATIONS",
         change: { only: LOCATIONS },
-        rows: EVERY_ROW,
+        rows: EVERY_LOCATION_ROW,
         counts: LOCATION_COUNTS,
     },
 ]

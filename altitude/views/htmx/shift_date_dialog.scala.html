@@ -8,7 +8,12 @@
 
 @(dates: DatesToShift, assets: Seq[(String, String)], exceptIds: Set[String])
 
-@skipped = @{ if (dates.undated > 0) s"Altitude will skip ${Util.counted(dates.undated, "asset")} without a recorded capture date." else "" }
+@skipped = @{
+  val reasons = Seq(dates.dateOnly -> "time", dates.undated -> "date").collect {
+    case (count, missing) if count > 0 => s"${Util.counted(count, "asset")} without a recorded capture $missing"
+  }
+  if (reasons.isEmpty) "" else reasons.mkString("Altitude will skip ", " and ", ".")
+}
 
 <form action="#"
       id="shiftDate"
@@ -19,7 +24,7 @@
       data-app-dialog-autofocus-selector="#field-@{ Api.Field.SHIFT_TO }"
       data-app-success-event="BATCH_OP_DONE_EVENT"
       data-app-success-detail='@{ ujson.Obj(Api.Field.OP -> BatchOp.ShiftDate.apiValue) }'
-      @if(dates.dated + dates.undated == 0) {data-app-dialog-search-again="true"}
+      @if(dates.timed + dates.dateOnly + dates.undated == 0) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
       hx-post="@{ BatchOp.ShiftDate.submitUrl() }"
@@ -30,7 +35,7 @@
     <div class="dialog-body">
         @dates.earliest.map(_.truncatedTo(ChronoUnit.MINUTES)).map { from =>
         <div>
-            <label for="field-@{ Api.Field.SHIFT_TO }">@if(dates.dated == 1) {Date Taken} else {Earliest Date Taken}</label>
+            <label for="field-@{ Api.Field.SHIFT_TO }">@if(dates.timed == 1) {Date Taken} else {Earliest Date Taken}</label>
             <input type="datetime-local" id="field-@{ Api.Field.SHIFT_TO }" name="@{ Api.Field.SHIFT_TO }" value="@from" max="9999-12-31T23:59">
         </div>
         <div>
@@ -39,18 +44,20 @@
         </div>
         <input type="hidden" name="@{ Api.Field.SHIFT_FROM }" value="@from">
         @includes.html.batch_assets(
-          dates.dated,
+          dates.timed,
           one = html"$skipped",
-          many = html"Shifts all <strong>${dates.dated} assets</strong> by the same amount. $skipped",
+          many = html"Shifts all <strong>${dates.timed} assets</strong> by the same amount. $skipped",
           assets,
           exceptIds,
           hidden = dates.hidden)
         }
         @if(dates.earliest.isEmpty) {
-        <p>@{ dates.undated match {
-          case 0 => "There is nothing to shift."
-          case 1 => "This asset has no recorded capture date."
-          case _ => "None of the selected assets have a recorded capture date."
+        <p>@{ (dates.dateOnly, dates.undated) match {
+          case (0, 0) => "There is nothing to shift."
+          case (0, 1) => "This asset has no recorded capture date."
+          case (0, _) => "None of the selected assets have a recorded capture date."
+          case (1, 0) => "This asset has no recorded capture time."
+          case _ => "None of the selected assets have a recorded capture time."
         } }</p>
         }
     </div>

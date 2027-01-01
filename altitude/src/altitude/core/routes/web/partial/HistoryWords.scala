@@ -1,5 +1,6 @@
 package altitude.core.routes.web.partial
 
+import java.time.LocalDate
 import java.time.LocalDateTime
 import play.twirl.api.Html
 import play.twirl.api.HtmlFormat
@@ -7,6 +8,7 @@ import play.twirl.api.StringInterpolation
 
 import scala.util.Try
 
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomFieldType
 import altitude.core.models.ExternalHistoryCounts
 import altitude.core.models.ExternalHistoryEntry
@@ -189,6 +191,9 @@ object HistoryWords:
       case HistoryAction.DatesShifted =>
         val shift = entry.detail.numbers.minutes.fold(html"")(minutes => html" by ${strong(shiftOf(minutes))}")
         html"Shifted the Date Taken of $assets$shift"
+      case HistoryAction.DatesSet =>
+        val set = entry.detail.changes.filter(_.property == HistoryProperty.DateTaken).flatMap(_.to.values).flatMap(_.text)
+        html"Set the Date Taken of $assets${set.headOption.fold(html"")(date => html" to ${strong(dateTaken(date))}")}"
       case HistoryAction.FieldsEdited => html"Edited ${among("field", "fields")} on $assets"
       case HistoryAction.FieldValueSet =>
         val (before, now) = fieldValuesOf(entry)
@@ -384,7 +389,7 @@ object HistoryWords:
       side.values.map(words) ++ Option.when(side.omitted > 0)(html"${Util.count(side.omitted)} more")
 
     val hasNone = change.property match
-      case HistoryProperty.Field => false
+      case HistoryProperty.Field | HistoryProperty.DateTaken => false
       case HistoryProperty.Folder => entry.action == HistoryAction.WatchFolderEdited
       case _ => true
     def side(values: HistoryValues): HistoryValues =
@@ -414,6 +419,7 @@ object HistoryWords:
     case HistoryProperty.Category => "Category"
     case HistoryProperty.Person => "Person"
     case HistoryProperty.CreatedDate => "Earliest Date Taken"
+    case HistoryProperty.DateTaken => "Date Taken"
     case HistoryProperty.Field => change.name.getOrElse("Field")
     case HistoryProperty.EditControl => change.name.fold("Edit")(key => EDIT_CONTROLS.getOrElse(key, key))
     case HistoryProperty.Comment => "Comment"
@@ -440,8 +446,7 @@ object HistoryWords:
       case (HistoryProperty.EditControl, None) => "none"
       case (HistoryProperty.Comment, None) => "no comment"
       case (_, None) => "not set"
-      case (HistoryProperty.CreatedDate, Some(text)) =>
-        Try(Util.humanReadableDateTime(Some(LocalDateTime.parse(text)))).getOrElse(text)
+      case (HistoryProperty.CreatedDate | HistoryProperty.DateTaken, Some(text)) => dateTaken(text)
       case (HistoryProperty.FieldType, Some(text)) => CustomFieldType.fromDbValue(text).fold(text)(_.label)
       case (HistoryProperty.Color, Some(text)) => FieldColor.fromDbValue(text).fold(text)(_.toString)
       case (HistoryProperty.IsMultiple | HistoryProperty.HasPresets | HistoryProperty.DeletesImported, Some(text)) =>
@@ -452,6 +457,11 @@ object HistoryWords:
           case Some(SettingType.Flag) => if text == "true" then "On" else "Off"
           case _ => if text.isEmpty then "empty" else text
       case (_, Some(text)) => text
+
+  private def dateTaken(text: String): String =
+    Try(Util.humanReadableDateTaken(LocalDateTime.parse(text), None))
+      .orElse(Try(Util.humanReadableDateTaken(LocalDate.parse(text).atStartOfDay, Some(CaptureDateSource.ManualDateOnly))))
+      .getOrElse(text)
 
   private def editValue(control: Option[String], text: String): String = control match
     case Some("rotate") => s"$text°"

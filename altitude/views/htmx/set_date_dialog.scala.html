@@ -1,0 +1,56 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.routes.BatchOpForm.CountedSubject
+@import altitude.core.util.BatchOp
+@import play.twirl.api.StringInterpolation
+
+@(over: CountedSubject, fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
+
+@isOfNone = @{ over.count == 0 }
+@focused = @{ if (fieldErrors.keySet == Set(Api.Field.TAKEN_TIME)) Api.Field.TAKEN_TIME else Api.Field.TAKEN_DATE }
+
+@field(name: String, kind: String, label: String, more: Html) = {
+<div>
+    <label for="field-@name">@label</label>
+    <input type="@kind" id="field-@name" name="@name" @for(value <- formJson.obj.get(name).flatMap(_.strOpt)) {value="@value"} @if(fieldErrors.contains(name)) {class="error"} @more>
+    @for(error <- fieldErrors.get(name)) {<div class="error">@error</div>}
+</div>
+}
+
+<form action="#"
+      id="setDate"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.SET_DATE_DIALOG_TITLE }"
+      data-app-dialog-kind="batch-confirm"
+      data-app-dialog-autofocus-selector="#field-@focused"
+      data-app-success-event="BATCH_OP_DONE_EVENT"
+      data-app-success-detail='@{ ujson.Obj(Api.Field.OP -> BatchOp.SetDate.apiValue) }'
+      @if(isOfNone) {data-app-dialog-search-again="true"}
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@{ BatchOp.SetDate.submitUrl() }"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        @if(isOfNone) {
+        <p>There is nothing to set.</p>
+        } else {
+        @includes.html.batch_assets(
+          over.count,
+          one = html"Set the Date Taken of <strong>1 asset</strong>?",
+          many = html"Set the Date Taken of all <strong>${over.count} assets</strong>?",
+          over.subject.fields,
+          over.subject.exceptIds,
+          hidden = over.hidden)
+        @field(Api.Field.TAKEN_DATE, "date", "Date", html"""min="0001-01-01" max="9999-12-31" required""")
+        @field(Api.Field.TAKEN_TIME, "time", "Time", html"""aria-describedby="setDateTimeHint"""")
+        <p id="setDateTimeHint">Leave the time blank if you don’t know it.</p>
+        }
+    </div>
+    @if(!isOfNone) {
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Set</button>}
+    }
+</form>

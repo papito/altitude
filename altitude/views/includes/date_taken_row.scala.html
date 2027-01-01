@@ -1,0 +1,9 @@
+@import altitude.core.models.Asset
+@import altitude.core.util.Util
+
+@(asset: Asset)
+@defining(asset.originalCreatedAt.fold("N/A")(Util.humanReadableDateTaken(_, asset.originalCreatedAtSource))) { originalCreatedAt =>
+<div class="originalCreatedAt" title="@{ originalCreatedAt }">
+    <span>Taken:</span> @{ originalCreatedAt }
+</div>
+}

@@ -1,3 +1,4 @@
+@import java.time.temporal.ChronoUnit
 @import java.util.Locale
 @import altitude.core.Api
 @import altitude.core.App
@@ -59,7 +60,7 @@
           x-data="filterCombobox"
           x-on:detail-picker-open="onBoxClick($event)"
           x-on:focusout="onFocusOut($event)"
-          x-on:submit.prevent="hideListbox()"
+          x-on:submit="hideListbox()"
           x-on:reset="hideListbox()"
           data-submits-picks
           data-options-url="@optionsUrl"
@@ -71,6 +72,28 @@
     </form>
 </div>
 }
+}
+
+@dateTaken = @{ detail.asset.originalCreatedAt.fold("No date")(Util.humanReadableDateTaken(_, detail.asset.originalCreatedAtSource)) }
+
+@dateForm = {
+<form class="field" data-app-detail-picker="dateTaken" data-app-detail-field-name="Date Taken">
+    <div class="offer"
+         data-app-detail-offer
+         data-taken-date="@{detail.asset.originalCreatedAt.fold("")(_.toLocalDate.toString)}"
+         data-taken-time="@{detail.asset.originalCreatedAt.filter(_ => detail.asset.originalCreatedAtSource.forall(_.hasTime)).fold("")(_.toLocalTime.truncatedTo(ChronoUnit.MINUTES).toString)}">
+        @if(detail.asset.originalCreatedAt.isEmpty) {@pill("Set date taken")} else {@dateTaken <button type="button" class="add-more" aria-label="Change date taken" title="Change date taken" data-app-detail-pick><i class="fas fa-pen" aria-hidden="true"></i></button>}
+    </div>
+    <div class="editor date-editor">
+        <label>Date <input type="date" name="@{Api.Field.TAKEN_DATE}" min="0001-01-01" max="9999-12-31" required></label>
+        <label>Time <input type="time" name="@{Api.Field.TAKEN_TIME}" aria-describedby="detailTimeHint"></label>
+        <p id="detailTimeHint" class="under">Leave the time blank if you don’t know it.</p>
+        <div class="answers">
+            <button type="reset" class="action-button small">Cancel</button>
+            <button type="submit" class="action-button small primary">Save</button>
+        </div>
+    </div>
+</form>
 }
 
 @members(heading: String, shown: Members, hasPrimary: Boolean)(actions: Html) = {
@@ -128,7 +151,7 @@
     <section class="detail-section">
         <h3>Details</h3>
         <dl class="detail-summary">
-            @line("Date Taken", "fa-calendar-alt") {@if(asset.originalCreatedAt.isDefined) {@{Util.humanReadableDateTime(asset.originalCreatedAt)}} else {No date}}
+            @line("Date Taken", "fa-calendar-alt", Some("dateTaken")) {@if(AssetRules.mayEditMetadata(asset)) {@dateForm} else {@dateTaken}}
             @if(metadata.deviceModel.isDefined || exposure.nonEmpty) {
                 @line("Camera", "fa-camera") {@{metadata.deviceModel}@if(exposure.nonEmpty) {<span class="under">@{exposure.mkString(" · ")}</span>}}
             }
@@ -152,8 +175,8 @@
         <details data-app-all-details>
             <summary>All details</summary>
             <dl class="detail-rows">
-                @for(source <- asset.originalCreatedAtSource if asset.originalCreatedAt.isDefined) {
-                @row("Date Taken") {@{Util.humanReadableDateTime(asset.originalCreatedAt)} <span class="source">from @{source.label}</span>}
+                @for(takenAt <- asset.originalCreatedAt; source <- asset.originalCreatedAtSource) {
+                @row("Date Taken") {@{Util.humanReadableDateTaken(takenAt, Some(source))} <span class="source">from @{source.label}</span>}
                 }
                 @for((width, height) <- asset.uprightRawSize) {
                 @row("Raw dimensions") {@width × @height px}

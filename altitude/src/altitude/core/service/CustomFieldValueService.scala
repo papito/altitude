@@ -8,7 +8,6 @@ import org.slf4j.LoggerFactory
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.ForbiddenException
-import altitude.core.IllegalOperationException
 import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
@@ -470,9 +469,7 @@ class CustomFieldValueService(
     live
 
   private def lockOne(assetId: String): Set[String] =
-    val asset = assetDao.lockCompleted(Set(assetId)).headOption.getOrElse(throw BaseDao.notFound(assetDao.tableName, assetId))
-    if asset.isRecycled then throw IllegalOperationException(Const.Msg.Err.FIELDS_OF_RECYCLED_ASSET)
-    Set(assetId)
+    Set(assetService.lockLiveAlone(assetId, Const.Msg.Err.FIELDS_OF_RECYCLED_ASSET).persistedId)
 
   private def presetIdsOf(field: CustomField): Map[Option[String], String] =
     if field.hasPresets then customFieldDao.getPresets(field).map(preset => preset.value.key -> preset.persistedId).toMap

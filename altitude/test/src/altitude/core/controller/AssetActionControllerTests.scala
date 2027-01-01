@@ -1,10 +1,11 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
-import altitude.test.Markup.valuesOf
+import altitude.test.Markup.{ cellsOf, divIn, valuesOf }
 import java.net.HttpCookie
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, include, not, should, shouldBe }
@@ -1152,7 +1153,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("The Detail panel offers albums, and a Location only where there is none, to a holder of Organize") {
+  test("The Detail panel offers albums and a missing Location for Organize, and the date for Edit metadata") {
 
     /**
      * Setup:
@@ -1164,8 +1165,8 @@ import altitude.core.util.ImageMeasurement
      *
      * The holder of Organize is offered a Location for the asset in none and for the primary, and not for the asset in Rome. The
      * primary's offer counts the two assets in Rome, and the lone asset's counts none. The same account is offered albums for all
-     * three, and can take the asset in Rome out of it and out of its album. The other two accounts are offered nothing, and see
-     * the Location and the album.
+     * three, and can take the asset in Rome out of it and out of its album. The account with every other Permission is offered a
+     * Date Taken alone, and the Guest nothing. Both see the Location and the album.
      *
      * Edge cases:
      *
@@ -1184,9 +1185,8 @@ import altitude.core.util.ImageMeasurement
       host =>
         val organizer = sessionOf(host, library, AccountType.User, Permissions.of(Permission.Organize))
         val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
-        val others = List(
-          sessionOf(host, library, AccountType.User, Permissions.of(Permission.values.filterNot(_ == Permission.Organize)*)),
-          guest)
+        val editor =
+          sessionOf(host, library, AccountType.User, Permissions.of(Permission.values.filterNot(_ == Permission.Organize)*))
 
         def request(asset: Asset, cookies: Map[String, HttpCookie], params: (String, String)*): requests.Response =
           requests.get(
@@ -1207,9 +1207,10 @@ import altitude.core.util.ImageMeasurement
         List(alone, inRome).map(removableFrom(_)) shouldBe List(Nil, List(rome.persistedId, album.persistedId))
         othersByLocation(primary) shouldBe List(ujson.Obj(rome.persistedId -> 2))
         othersByLocation(alone) shouldBe List(ujson.Obj())
-        for (cookies <- others) {
-          offered(alone, cookies) shouldBe Nil
-          offered(inRome, cookies) shouldBe Nil
+        offered(recycled, editor) shouldBe Nil
+        for ((cookies, kinds) <- List(editor -> List("dateTaken"), guest -> Nil)) {
+          offered(alone, cookies) shouldBe kinds
+          offered(inRome, cookies) shouldBe kinds
           removableFrom(inRome, cookies) shouldBe Nil
           List(rome.name, album.name).foreach(request(inRome, cookies).text() should include(_))
         }
@@ -1225,6 +1226,57 @@ import altitude.core.util.ImageMeasurement
         offered(alone) shouldBe List("album")
         App.altitude.settings.saveOverrides(Map(Feature.Albums.setting -> Some("false")))
         offered(alone) shouldBe Nil
+    }
+  }
+
+  test("The date rows route returns each asset's Date Taken as its grid cell shows it") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an asset dated by hand with no time and one with no date, and an asset of another
+     * Library. Their date rows are requested together, with an unknown ID.
+     *
+     * Assertions:
+     *
+     * The answer holds an entry for each of the two assets alone, with the same Date Taken row as the asset's cell in Browse's
+     * results, sorted by Date Taken. The entry of the one with no date holds its cell's no date badge too.
+     *
+     * Edge cases:
+     *
+     * A Guest is refused.
+     */
+    testContext.persistRepository()
+    val library = testContext.repository
+    val repoId = library.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val dated = testContext.insertAsset(
+          testContext.makeAsset(
+            originalCreatedAt = Some(LocalDateTime.parse("2024-07-04T00:00")),
+            originalCreatedAtSource = Some(CaptureDateSource.ManualDateOnly)))
+        val undated = testContext.insertAsset(testContext.makeAsset(originalCreatedAt = None))
+        val grid = requests
+          .get(s"$host/htmx/search/r/$repoId", params = Map("sort" -> "original_created_at1"), cookies = testContext.cookies)
+          .text()
+        val foreign = testContext.insertAsset(testContext.makeAsset(repository = Some(testContext.persistRepository())))
+
+        val url = s"$host/htmx/asset/r/$repoId/date-rows"
+        val asked = List(dated, undated, foreign).map(_.persistedId) :+ UUID.randomUUID.toString
+        val entries = rowEntriesOf(rowsOf(url, asked)).toMap
+
+        entries.keySet shouldBe Set(dated, undated).map(_.persistedId)
+        val badge = """<div class="no-date-marker""""
+        for (asset <- List(dated, undated)) withClue(s"${asset.fileName}: ") {
+          val cell = cellsOf(List(grid), asset).head
+          val entry = entries(asset.persistedId)
+          divIn(entry, """<div class="originalCreatedAt"""") shouldBe divIn(cell, """<div class="originalCreatedAt"""")
+          entry.contains(badge) shouldBe cell.contains(badge)
+        }
+        entries(undated.persistedId) should include(badge)
+
+        rowsOf(url, asked, sessionOf(host, library, AccountType.Guest, Permissions.none)).statusCode shouldBe 403
     }
   }
 

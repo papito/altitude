@@ -109,5 +109,7 @@ trait SqliteOverrides:
 
   override protected def jsonRowInstant(alias: String, column: String): String = jsonRowColumn(alias, column)
 
+  override protected def jsonRowDateTime(alias: String, column: String): String = jsonRowColumn(alias, column)
+
   override protected def newId: String =
     List(4, 2, 2, 2, 6).map(bytes => s"hex(randomblob($bytes))").mkString("lower(", " || '-' || ", ")")

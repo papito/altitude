@@ -165,6 +165,14 @@ const batchOpReports = {
             `${countedAssets(taken)} shifted by ${shift}`,
             action,
         ),
+    [batchOps.setDate]: ({ taken }, action) =>
+        reportDone(
+            taken,
+            taken > 0
+                ? `Date Taken set on ${numberOfAssets(taken)}`
+                : "No assets changed. They already have this Date Taken.",
+            action,
+        ),
     [batchOps.editFields]: ({ fieldNames, taken }, action) =>
         reportDone(
             taken,
@@ -515,6 +523,32 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         }
     }
 
+    function reportDateTaken({ changed, undo }, afterUndo) {
+        reportDone(
+            changed,
+            changed > 0
+                ? "Date Taken set"
+                : "No assets changed. The Date Taken is already set to this.",
+            undoAction(undo, afterUndo),
+        )
+    }
+
+    async function putDateTaken({ assetId, ...taken }) {
+        try {
+            const response = await http.put(
+                `/api/asset/r/${context.getRepoId()}/date-taken/${assetId}`,
+                taken,
+                { timeout: Const.http.requestTimeoutMs },
+            )
+            return response.data
+        } catch (error) {
+            showErrorSnackBar(
+                `Error setting the Date Taken: ${getHttpErrorMessage(error)}`,
+            )
+            return null
+        }
+    }
+
     async function giveFieldValue({ field, value, assetIds }) {
         try {
             const response = await http.put(
@@ -597,6 +631,8 @@ export function createAssetActions({ context, afterChange, undoAction }) {
         deleteAssetsFromLocation,
         reportRemovedFromLocation,
         removeAssetsFromLocation,
+        reportDateTaken,
+        putDateTaken,
         giveFieldValue,
         stackAssets,
         unstackAssets,

@@ -13,6 +13,7 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao.ContentHolder
 import altitude.core.dao.AssetDao.Exportable
+import altitude.core.dao.AssetDao.HAS_KNOWN_TIME
 import altitude.core.dao.AssetDao.Original
 import altitude.core.dao.AssetDao.Standing
 import altitude.core.dao.sql.tables.AssetRow
@@ -26,6 +27,7 @@ import altitude.core.models.DatesToShift
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
+import altitude.core.models.LibraryChange.DateTaken
 import altitude.core.models.PerceptualHash
 import altitude.core.models.PublicMetadata
 import altitude.core.models.QueuedSequence
@@ -41,7 +43,7 @@ import altitude.core.util.Util
 
 object AssetDao:
   // PostgreSQL refuses a jsonb array over 256 MB, which a million assets bound in one statement would come near
-  private val PUT_BACK_PER_STATEMENT = 50_000
+  private val JSON_ROWS_PER_STATEMENT = 50_000
 
 abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude.core.dao.AssetDao:
   final override val tableName = "asset"
@@ -396,6 +398,29 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       idSet(assetIds))
     updateByBySql(sql, values)
 
+  override def setDates(dates: Map[String, DateTaken]): Int =
+    dates.grouped(AssetDao.JSON_ROWS_PER_STATEMENT).map(setDatesOfGroup).sum
+
+  private def setDatesOfGroup(dates: Map[String, DateTaken]): Int =
+    val A = FieldConst.Asset
+    val columns = List(FieldConst.ID, A.ORIGINAL_CREATED_AT, A.ORIGINAL_CREATED_AT_SOURCE)
+    val sql = s"""
+      UPDATE asset
+         SET ${A.ORIGINAL_CREATED_AT} = ${jsonRowDateTime("dated", A.ORIGINAL_CREATED_AT)},
+             ${A.ORIGINAL_CREATED_AT_SOURCE} = ${jsonRowColumn("dated", A.ORIGINAL_CREATED_AT_SOURCE)},
+             ${FieldConst.UPDATED_AT} = ?
+        FROM ${jsonRows("dated", columns, json = Set.empty)}
+       WHERE asset.${FieldConst.ID} = ${jsonRowId("dated", FieldConst.ID)} AND asset.${FieldConst.REPO_ID} = ?
+    """
+    val rows = dates.toList.map {
+      (assetId, date) =>
+        val row = ujson.Obj(FieldConst.ID -> assetId)
+        date.at.foreach(at => row(A.ORIGINAL_CREATED_AT) = nativeLocalDateTime(at).toString)
+        date.source.foreach(source => row(A.ORIGINAL_CREATED_AT_SOURCE) = source.dbValue)
+        row
+    }
+    updateByBySql(sql, List(nativeUtcTimestamp(Util.utcNow), jsonRowsBind(rows), RequestContext.getRepository.persistedId))
+
   override def stampUpdated(assetIds: Set[String]): Unit =
     if assetIds.nonEmpty then
       val sql = s"UPDATE asset SET ${FieldConst.UPDATED_AT} = ? WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet"
@@ -448,7 +473,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     updateByBySql(sql, (folderId :: leaving) ::: List(RequestContext.getRepository.persistedId, idSet(assetIds)))
 
   override def putBack(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime]): Int =
-    assets.grouped(AssetDao.PUT_BACK_PER_STATEMENT).map(putBackGroup(_, recycledAt)).sum
+    assets.grouped(AssetDao.JSON_ROWS_PER_STATEMENT).map(putBackGroup(_, recycledAt)).sum
 
   private def putBackGroup(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime]): Int =
     val A = FieldConst.Asset
@@ -647,7 +672,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
     val (picked, values) = withStacks(assetIds)
     lockWhere(
-      (s"$picked AND ${FieldConst.Asset.ORIGINAL_CREATED_AT} IS NOT NULL", values),
+      (s"$picked AND ${FieldConst.Asset.ORIGINAL_CREATED_AT} IS NOT NULL AND $HAS_KNOWN_TIME", values),
       isRecycled = Some(false),
       triagedOnly = false)
 
@@ -672,19 +697,23 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def countDates(assetIds: Set[String]): DatesToShift =
     val (condition, values) = changeable(withStacks(assetIds), isRecycled = Some(false), triagedOnly = false)
     val date = FieldConst.Asset.ORIGINAL_CREATED_AT
+    val timed = s"CASE WHEN $HAS_KNOWN_TIME THEN $date END"
     val sql = s"""
-      SELECT COUNT(*) AS assets, COUNT($date) AS dated, MIN($date) AS earliest,
-             COUNT(CASE WHEN ${FieldConst.ID} $inIdSet THEN NULL ELSE $date END) AS hidden
+      SELECT COUNT(*) AS assets, COUNT($date) AS dated, COUNT($timed) AS timed, MIN($timed) AS earliest,
+             COUNT(CASE WHEN ${FieldConst.ID} $inIdSet THEN NULL ELSE $timed END) AS hidden
         FROM asset
        WHERE $condition
     """
     val rec = manyBySqlQuery(sql, idSet(assetIds) :: values).head
     val dated = getIntField(rec("dated"))
+    val timedCount = getIntField(rec("timed"))
     DatesToShift(
-      dated,
+      timed = timedCount,
+      dateOnly = dated - timedCount,
       undated = getIntField(rec("assets")) - dated,
       earliest = getDateTimeField(rec.get("earliest")),
-      hidden = getIntField(rec("hidden")))
+      hidden = getIntField(rec("hidden"))
+    )
 
   override def getIdsInFolders(folderIds: Set[String]): Set[String] =
     if folderIds.isEmpty then return Set.empty

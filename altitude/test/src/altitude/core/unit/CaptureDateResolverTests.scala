@@ -228,7 +228,8 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
       List(("XMP", "photoshop:DateCreated", "2024-01-04")),
       List(("XMP", "xmp:ModifyDate", "2024-01-04T02:00:00Z"))
     )
-    val expectedSources = CaptureDateSource.values.toList.diff(List(CaptureDateSource.FileName, CaptureDateSource.Shifted))
+    val expectedSources = CaptureDateSource.values.toList.diff(
+      List(CaptureDateSource.FileName, CaptureDateSource.Shifted, CaptureDateSource.Manual, CaptureDateSource.ManualDateOnly))
     CaptureDateResolver.candidates(inputs(bySource.flatten*)).map(_.source) shouldBe expectedSources
     expectedSources.indices.foreach {
       n => CaptureDateResolver.resolve(inputs(bySource.drop(n).flatten*), ceiling).map(_.source) shouldBe Some(expectedSources(n))

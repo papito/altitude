@@ -97,6 +97,7 @@ import altitude.core.routes.web.partial.HistoryWords
       DuplicatesAccepted,
       DuplicatesDismissed,
       DatesShifted,
+      DatesSet,
       LocationCleared,
       EditSaved,
       EditReverted,
@@ -119,6 +120,7 @@ import altitude.core.routes.web.partial.HistoryWords
       AssetsUnstacked,
       DuplicatesDismissed,
       DatesShifted,
+      DatesSet,
       FieldsEdited,
       AddedToAlbum,
       RemovedFromAlbum,
@@ -200,12 +202,14 @@ import altitude.core.routes.web.partial.HistoryWords
      *
      * Assertions:
      *
-     * Each is worded, with no stored code left. Values over 20 and files over those kept are counted.
+     * Each is worded, with no stored code left. Values over 20 and files over those kept are counted. The sentence about a Date
+     * Taken that was set has the new date too.
      *
      * Edge cases:
      *
      * A Setting that the app no longer has is named by its key, a control of an Edit by its own, and a value that can't be read
-     * is shown as stored. An empty former value says so.
+     * is shown as stored. An empty former value says so. A Date Taken that was set has a time only if one was given, midnight
+     * included.
      */
     val P = HistoryProperty
     val gone = "photos.shininess"
@@ -279,6 +283,14 @@ import altitude.core.routes.web.partial.HistoryWords
         List("Dec 20 2026", "soon"),
         List("T10")),
       (
+        entryOf(DatesSet, HistoryDetail(changes = List(change(P.DateTaken, Nil, List("2026-12-20")))), Some(3)),
+        List("Dec 20 2026"),
+        List("AM", "2026-12", "not set")),
+      (
+        entryOf(DatesSet, HistoryDetail(changes = List(change(P.DateTaken, Nil, List("2026-12-20T00:00")))), Some(3)),
+        List("Dec 20 2026, 12:00AM"),
+        List("T00", "not set")),
+      (
         entryOf(VersionCommentChanged, HistoryDetail(changes = List(change(P.Comment, Nil, List("Brighter")))), Some(1)),
         List("no comment", "Brighter"),
         List("not set")),
@@ -293,6 +305,7 @@ import altitude.core.routes.web.partial.HistoryWords
       val said = opened(entry)
       for (word <- words) said should include(word)
       for (code <- codes) (said should not).include(code)
+      if (entry.action == DatesSet) sentence(entry) should include(words.head)
     }
 
     HistoryWords.authorOf(HistoryListed.OfLibrary(entryOf(Uploaded).copy(actor = None))) should not be

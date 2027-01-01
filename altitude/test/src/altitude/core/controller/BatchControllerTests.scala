@@ -34,6 +34,8 @@ import altitude.core.FieldConst
 import altitude.core.models.AccountType
 import altitude.core.models.Album
 import altitude.core.models.Asset
+import altitude.core.models.AssetType
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomFieldType
 import altitude.core.models.Folder
 import altitude.core.models.Location
@@ -41,6 +43,7 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
+import altitude.core.models.Settings
 import altitude.core.routes.SearchRequestParser
 import altitude.core.routes.decorators.SMALL_BODY_BYTES
 import altitude.core.util.BatchOp
@@ -70,6 +73,10 @@ import altitude.core.util.TriageSubset
   /** The fields of a shift's submit: the date its dialog opened with and the one it was left at */
   private def shifting(from: String, to: String): Map[String, String] =
     Map(Api.Field.SHIFT_FROM -> from, Api.Field.SHIFT_TO -> to)
+
+  /** The fields of a set date's submit, as its dialog's form sends them */
+  private def takenOn(date: String, time: String = ""): Map[String, String] =
+    Map(Api.Field.TAKEN_DATE -> date, Api.Field.TAKEN_TIME -> time)
 
   /** One entry of `changes`, as the dialog's script writes it */
   private def changeOf(fieldId: String, action: String, values: String*): ujson.Obj =
@@ -812,9 +819,9 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * A restore and a purge of a search of Browse or of Triage, a move, a recycle, the adds, the removals, a date shift and a
-     * change of fields of a search of the Trash, and a sort of a search of Browse or of the Trash are each a plain-text 400 that
-     * names the op and the view, from the dialog and from the submit.
+     * A restore and a purge of a search of Browse or of Triage, a move, a recycle, the adds, the removals, a date shift, a set
+     * date and a change of fields of a search of the Trash, and a sort of a search of Browse or of the Trash are each a
+     * plain-text 400 that names the op and the view, from the dialog and from the submit.
      *
      * Edge cases:
      *
@@ -843,6 +850,7 @@ import altitude.core.util.TriageSubset
       ofOp(RemoveFromAlbum, ofTrash),
       ofOp(RemoveFromLocation, ofTrash),
       ShiftDate -> (ofTrash + fixture.inTrips ++ shifting("2024-07-04T08:09", "2024-07-04T09:09")),
+      SetDate -> (ofTrash + fixture.inTrips ++ takenOn("2023-01-02")),
       EditFields -> (ofTrash + fixture.inTrips ++ fixture.rated),
       ofOp(Sort, ofBrowse),
       ofOp(Sort, ofTrash)
@@ -893,6 +901,7 @@ import altitude.core.util.TriageSubset
       BatchOp.AddToAlbum -> (added + (Api.Field.TARGET_ID -> fixture.portfolio.persistedId), fixture.browsed),
       BatchOp.SetLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed),
       BatchOp.ShiftDate -> (added ++ shifting("2024-07-04T08:09", "2024-07-04T09:09"), fixture.browsed),
+      BatchOp.SetDate -> (added ++ takenOn("2023-01-02"), fixture.browsed),
       BatchOp.EditFields -> (added ++ fixture.rated, fixture.browsed)
     )
     searches.map(_._1).toSet shouldBe served.toSet
@@ -2326,6 +2335,7 @@ import altitude.core.util.TriageSubset
                 fields.TRIAGED -> "true")
             else if (op == BatchOp.ShiftDate)
               shifting("2024-07-04T08:09", "2024-07-04T09:09").view.mapValues(ujson.Str(_)).toList
+            else if (op == BatchOp.SetDate) takenOn("2023-01-02").view.mapValues(ujson.Str(_)).toList
             else if (op == BatchOp.EditFields) fixture.rated.view.mapValues(ujson.Str(_)).toList
             else if (op == BatchOp.SetLocation)
               List(
@@ -2410,32 +2420,39 @@ import altitude.core.util.TriageSubset
   }
 
   /** A dated asset in the folder, whose date a dialog shows to the minute */
-  private def takenAt(at: String, folder: Folder): Asset =
-    testContext.insertAsset(testContext.makeAsset(folder = Some(folder), originalCreatedAt = Some(LocalDateTime.parse(at))))
+  private def takenAt(at: String, folder: Folder, source: Option[CaptureDateSource] = None): Asset =
+    testContext.insertAsset(
+      testContext
+        .makeAsset(folder = Some(folder), originalCreatedAt = Some(LocalDateTime.parse(at)), originalCreatedAtSource = source))
 
   test("The date shift dialog opens on the earliest capture date and hands on the picked assets or the search") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder "Trips" holding three dated assets, one with no date and an older one in the
-     * Trash. The dialog is asked for on all of them by their IDs, and on a search of the folder.
+     * A logged-in user's repository with the folder "Trips" holding three assets with a date and time, two older ones with a date
+     * alone, one with no date and an older one in the Trash. The dialog is asked for on all of them by their IDs, and on a search
+     * of the folder.
      *
      * Assertions:
      *
      * Either way the dialog is a modal fragment that posts to the shift's submit route. Its date field holds the earliest date of
      * the three, to the minute, and so does the hidden field for the date it opened with. Its other hidden fields are the IDs, or
-     * the search. It says that it shifts 3 assets and skips 1, and names the op in its success detail.
+     * the search. It says that it shifts 3 assets and skips 2 with no time and 1 with no date, and names the op in its success
+     * detail.
      *
      * Edge cases:
      *
-     * An Exclusion is handed on and not counted. For one asset it states no number. Over assets with no date there is no field
-     * and no action; only where nothing is left at all does the page search again. A description is refused.
+     * An Exclusion is handed on and not counted. For one asset it states no number. Over assets with no known time there is no
+     * field and no action, whether they have a date or not; only where nothing is left at all does the page search again. A
+     * description is refused.
      */
     testContext.persistRepository()
     login()
     val trips = testApp.service.folder.add("Trips")
     val dated = List("2024-07-05T10:00", "2024-07-04T08:09:10.250", "2024-07-06T00:00").map(takenAt(_, trips))
+    val dateOnly = List(CaptureDateSource.XmpDateOnly, CaptureDateSource.ManualDateOnly)
+      .map(source => takenAt("2021-01-01T00:00", trips, Some(source)))
     val undated = asset(Some(trips))
     val older = takenAt("2020-01-01T00:00", trips)
     testApp.service.library.recycleAssets(Set(older.persistedId))
@@ -2460,18 +2477,19 @@ import altitude.core.util.TriageSubset
         def handedOn(page: String): Map[String, Set[String]] =
           hiddenFieldsOf(page).toMap.view.mapValues(_.split(",").toSet).toMap
 
-        for (named <- List(picking((undated :: older :: dated).map(_.persistedId)*), inTrips)) withClue(s"$named: ") {
-          val page = dialog(named)
-          opensOn(page) shouldBe "2024-07-04T08:09"
-          handedOn(page) shouldBe
-            (named + (Api.Field.SHIFT_FROM -> "2024-07-04T08:09")).view.mapValues(_.split(",").toSet).toMap
-          page should include(s"""hx-post="${op.submitUrl(repoId)}"""")
-          successDetailOf(page) shouldBe Some(ujson.Obj(Api.Field.OP -> op.apiValue))
-          strongIn(page) shouldBe List("3 assets")
-          plain(page) should include("skip 1 asset ")
-        }
+        for (named <- List(picking((undated :: older :: dateOnly ::: dated).map(_.persistedId)*), inTrips))
+          withClue(s"$named: ") {
+            val page = dialog(named)
+            opensOn(page) shouldBe "2024-07-04T08:09"
+            handedOn(page) shouldBe
+              (named + (Api.Field.SHIFT_FROM -> "2024-07-04T08:09")).view.mapValues(_.split(",").toSet).toMap
+            page should include(s"""hx-post="${op.submitUrl(repoId)}"""")
+            successDetailOf(page) shouldBe Some(ujson.Obj(Api.Field.OP -> op.apiValue))
+            strongIn(page) shouldBe List("3 assets")
+            """\d+""".r.findAllIn(plain(page).split("skip").last).toList shouldBe List("2", "1")
+          }
 
-        val excluding = inTrips + (Api.Field.EXCEPT_IDS -> List(undated, dated(1)).map(_.persistedId).mkString(","))
+        val excluding = inTrips + (Api.Field.EXCEPT_IDS -> (undated :: dated(1) :: dateOnly).map(_.persistedId).mkString(","))
         val without = dialog(excluding)
         opensOn(without) shouldBe "2024-07-05T10:00"
         hiddenFieldsOf(without).toMap shouldBe excluding + (Api.Field.SHIFT_FROM -> "2024-07-05T10:00")
@@ -2479,8 +2497,9 @@ import altitude.core.util.TriageSubset
         plain(without) shouldNot include("skip")
         strongIn(dialog(picking(dated.head.persistedId))) shouldBe Nil
 
-        for ((assetIds, isGone) <- List(undated.persistedId -> false, older.persistedId -> true)) withClue(s"$isGone: ") {
-          val nothing = dialog(picking(assetIds))
+        val untimed = List(List(undated), List(dateOnly.head), undated :: dateOnly).map(_ -> false)
+        for ((assets, isGone) <- (List(older) -> true) :: untimed) withClue(s"${assets.size}, $isGone: ") {
+          val nothing = dialog(picking(assets.map(_.persistedId)*))
           nothing shouldNot include("<input")
           nothing shouldNot include("<button")
           plain(nothing).trim should not be empty
@@ -2551,6 +2570,201 @@ import altitude.core.util.TriageSubset
             Const.Msg.Err.SHIFTED_OUT_OF_YEARS
         }
         testContext.rowsOf(library) shouldBe before
+    }
+  }
+
+  private def dateOf(asset: Asset): (Option[String], Option[CaptureDateSource]) =
+    (stored(asset).originalCreatedAt.map(_.toString), stored(asset).originalCreatedAtSource)
+
+  test("Setting the date gives picked assets and their Stacks, or a search but its Exclusions, one Date Taken") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two folders, each holding a dated photo whose Stack hides an undated one, an undated
+     * video and two dated ones. The dialog is asked for over the Stack's primary, the undated video and a dated one of the first
+     * folder, and over a search of the second without one dated video. Each is submitted with its hidden fields, the first with a
+     * time and the second without.
+     *
+     * Assertions:
+     *
+     * Either way the dialog posts to the op's submit route, its date and time are blank, and it states four assets, one of them
+     * hidden. The submit answers that it changed four and names an Undo. The four have the date sent, with its time or as a date
+     * alone, and the other dated video keeps its own.
+     *
+     * Edge cases:
+     *
+     * The same submit again changes none and names no Undo. With every match excluded the dialog has no field and no action, and
+     * the page searches again.
+     */
+    testContext.persistRepository()
+    login()
+    class Trip(name: String) {
+      val folder: Folder = testApp.service.folder.add(name)
+      private def video(asset: Asset): Asset = {
+        testContext.setAssetType(asset.persistedId, AssetType("video", "mp4", "video/mp4"))
+        asset
+      }
+      private val (primary, hidden) = (takenAt("2024-07-04T08:09:10", folder), asset(Some(folder)))
+      testApp.service.stack.stack(List(primary, hidden).map(_.persistedId)): Unit
+      val shown: List[Asset] = List(primary, video(asset(Some(folder))), video(takenAt("2024-07-06T10:00", folder)))
+      val taken: List[Asset] = hidden :: shown
+      val other: Asset = video(takenAt("2024-07-05T10:00", folder))
+    }
+    val (picked, searched) = (new Trip("Picked"), new Trip("Searched"))
+    val inTrip = ofBrowse + (fields.FOLDER_ID -> searched.folder.persistedId)
+    val op = BatchOp.SetDate
+
+    withServer(App) {
+      host =>
+        def dialog(named: Map[String, String]): String = {
+          val response = dialogOf(host, op.apiValue, named)
+          response.statusCode shouldBe 200
+          response.text()
+        }
+
+        for (
+          (trip, named, sent, date) <- List(
+            (
+              picked,
+              picking(picked.shown.map(_.persistedId)*),
+              takenOn("2023-01-02", "08:09"),
+              (Some("2023-01-02T08:09"), Some(CaptureDateSource.Manual))),
+            (
+              searched,
+              inTrip + (Api.Field.EXCEPT_IDS -> searched.other.persistedId),
+              takenOn("2022-03-04"),
+              (Some("2022-03-04T00:00"), Some(CaptureDateSource.ManualDateOnly)))
+          )
+        ) withClue(s"$named: ") {
+          val page = dialog(named)
+          page should include(s"""hx-post="${op.submitUrl(repoId)}"""")
+          successDetailOf(page) shouldBe Some(ujson.Obj(Api.Field.OP -> op.apiValue))
+          for (field <- List("date", "time"))
+            valuesOf(s"""<input type="$field"[^>]*>""".r.findFirstIn(page).get, "value") shouldBe Nil
+          """\d+""".r.findAllIn(plain(page)).toList shouldBe List("4", "1")
+          val form = hiddenFieldsOf(page).toMap
+          form.keySet shouldBe named.keySet
+
+          countsOf(submit(host, op, form ++ sent), "undo") shouldBe (4, 0)
+          trip.taken.map(dateOf).distinct shouldBe List(date)
+          dateOf(trip.other)._1 shouldBe Some("2024-07-05T10:00")
+          countsOf(submit(host, op, form ++ sent)) shouldBe (0, 0)
+        }
+
+        val all = (searched.other :: searched.taken).map(_.persistedId).mkString(",")
+        val nothing = dialog(inTrip + (Api.Field.EXCEPT_IDS -> all))
+        List("<input", "<button").foreach(control => nothing shouldNot include(control))
+        searchesAgain(nothing) shouldBe true
+    }
+  }
+
+  test("A refused date answers the form again and changes nothing, and neither does an asset of another Library") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two dated assets, and a second one of theirs with another. A date is submitted for one
+     * of the two by its ID and for a search of Browse. One more account holds every Permission but Edit metadata.
+     *
+     * Assertions:
+     *
+     * With no date, one that no calendar has or a time that no clock shows, the form comes again with one error, the values sent
+     * and the same hidden fields. No row of either repository changes.
+     *
+     * Edge cases:
+     *
+     * With both values malformed each has its error. The other account gets a 403. The second repository's asset, sent through
+     * the first, is left out: the submit answers that it changed none, and names no Undo.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val picked = takenAt("2024-07-04T08:09:10", testApp.service.folder.add("Trips"))
+    asset()
+    val otherLibrary = testContext.persistRepository()
+    testContext.grant(testContext.user, otherLibrary)
+    testApp.service.repository.switchContextToRepository(otherLibrary)
+    val theirs = testContext.insertAsset(testContext.makeAsset(repository = Some(otherLibrary)))
+    testApp.service.repository.switchContextToRepository(library)
+    val op = BatchOp.SetDate
+    val valid = takenOn("2023-01-02", "08:09")
+
+    withServer(App) {
+      host =>
+        val organizer = session(host, Permissions(Permissions.all.mask & ~Permissions.of(Permission.EditMetadata).mask))
+        val before = List(library, otherLibrary).map(testContext.rowsOf)
+
+        for (
+          named <- List(picking(picked.persistedId), ofBrowse);
+          (sent, errors) <- List(
+            Map.empty[String, String] -> 1,
+            takenOn("", "08:09") -> 1,
+            takenOn("2023-02-30") -> 1,
+            takenOn("2023-01-02", "25:00") -> 1,
+            takenOn("2023-02-30", "25:00") -> 2)
+        ) withClue(s"$named, $sent: ") {
+          val response = submit(host, op, named ++ sent)
+          response.statusCode shouldBe 200
+          response.headers("hx-retarget") shouldBe Seq("this")
+          val page = response.text()
+          errorsIn(page) should have size errors
+          hiddenFieldsOf(page).toMap shouldBe named
+          for ((name, value) <- sent)
+            valuesOf(s"""<input [^>]*name="$name"[^>]*>""".r.findFirstIn(page).get, "value") shouldBe List(value)
+        }
+        for (named <- List(picking(picked.persistedId), ofBrowse)) refused(submit(host, op, named ++ valid, organizer), 403)
+        countsOf(submit(host, op, picking(theirs.persistedId) ++ valid)) shouldBe (0, 0)
+
+        List(library, otherLibrary).map(testContext.rowsOf) shouldBe before
+    }
+  }
+
+  test("Setting the date of a Describe search's strong matches leaves the weaker matches their dates") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with three undated assets at cosines of 0.9, 0.8 and 0.3 to "a cactus". The weaker matches
+     * ratio is 0.75, so the third is weaker. The strong matches are listed as Select strong lists them, and their IDs are sent to
+     * the dialog and then submitted with a date.
+     *
+     * Assertions:
+     *
+     * The dialog states two assets, and the submit changes the two. The weaker match still has no date.
+     *
+     * Edge cases:
+     *
+     * The search itself is a 409 from the dialog and the submit, also with no date sent, and changes no row.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val op = BatchOp.SetDate
+
+    withServer(App) {
+      host =>
+        val description = "a cactus"
+        val List(first, second, weaker) =
+          List(0.9, 0.8, 0.3).zipWithIndex.map((cosine, seed) => lookingLike(description, cosine, seed)): @unchecked
+        App.altitude.settings.save(Map(Settings.SEARCH_DESCRIBE_WEAKER_MATCH_RATIO -> "0.75"))
+        val described = ofBrowse + (fields.DESCRIBE -> description)
+
+        val before = testContext.rowsOf(library)
+        for (
+          response <- dialogOf(host, op.apiValue, described) ::
+            List(takenOn("2023-01-02"), takenOn("")).map(sent => submit(host, op, described ++ sent))
+        ) refused(response, 409) shouldBe Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+        testContext.rowsOf(library) shouldBe before
+
+        val listed = requests.get(
+          s"$host/api/search/r/$repoId/strong-matches",
+          params = Map(fields.DESCRIBE -> description),
+          cookies = testContext.cookies)
+        val strong = ujson.read(listed.text())("matches").arr.map(_("id").str).toSeq
+        val form = hiddenFieldsOf(dialogOf(host, op.apiValue, picking(strong*)).text()).toMap
+
+        countsOf(submit(host, op, form ++ takenOn("2023-01-02")), "undo") shouldBe (2, 0)
+        List(first, second, weaker).map(dateOf(_)._1) shouldBe
+          List(Some("2023-01-02T00:00"), Some("2023-01-02T00:00"), None)
     }
   }
 

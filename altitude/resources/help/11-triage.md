@@ -30,7 +30,9 @@ The badges are only reminders. An item can leave Triage with any of them.
   [Detail panel](08-asset-detail.md#read-about-the-item). [Locations](17-locations.md) need Organize too.
 - **Unknown people**: open the item and click the person in the Detail panel. Then click **Change** and type the name.
   This needs the Permission Edit metadata. [People](18-people.md) explains more.
-- **No Date Taken**: leave it. The file holds no date, and you cannot add one here.
+- **No Date Taken**: open the item and click **Set date taken** in the Detail panel. Enter the date, and leave the
+  time blank if you do not know it. This needs Edit metadata too. You can also
+  [set the date of several items](14-select.md#set-the-date) at once.
 
 **An item that you put in a folder is still in Triage.** It leaves only when you move it out.
 

@@ -103,4 +103,7 @@ trait PostgresOverrides:
   override protected def jsonRowInstant(alias: String, column: String): String =
     s"CAST(${jsonRowColumn(alias, column)} AS TIMESTAMP WITH TIME ZONE)"
 
+  override protected def jsonRowDateTime(alias: String, column: String): String =
+    s"CAST(${jsonRowColumn(alias, column)} AS TIMESTAMP WITHOUT TIME ZONE)"
+
   override protected def newId: String = "CAST(gen_random_uuid() AS TEXT)"

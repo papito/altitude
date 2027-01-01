@@ -23,6 +23,7 @@ import altitude.core.routes.decorators.maySeeOlderVersions
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
+import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.decorators.visibleOnly
 import altitude.core.service.AssetRules
@@ -103,6 +104,14 @@ class AssetActionController extends BaseController:
         val versions = if maySeeOlderVersions then App.altitude.service.version.newestFirst(assetId) else Nil
         htmlResponse(htmx.html.detail_panel(detail, versions, offersTriaged = triaged.contains(true)))
       }
+    }
+
+  @requireLogin()
+  @requireMember()
+  @cask.post(f"/$prefix/r/:repoId/date-rows")
+  def dateRows(repoId: String)(using request: Request): Response[String] =
+    answering {
+      htmlResponse(htmx.html.date_rows(App.altitude.service.asset.getByIds(rowAssetIds("Date rows"))))
     }
 
   @requireLogin()

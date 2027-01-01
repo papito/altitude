@@ -141,9 +141,8 @@ class ExternalAssetService(
     txManager.withTransactionRetryingDeadlocks(s"The refresh of asset [$assetId]", IntakeService.COMPLETION_ATTEMPTS) {
       externalFolderService.requireOpenFor(file)
       val stored = assetDao.lockCompleted(Set(assetId)).headOption.getOrElse(throw FileChangedException())
-      val isShifted = stored.originalCreatedAtSource.contains(CaptureDateSource.Shifted)
       val refreshed = assetService.setOfFile(
-        if isShifted then
+        if stored.originalCreatedAtSource.exists(_.isOfLibrary) then
           fresh.copy(originalCreatedAt = stored.originalCreatedAt, originalCreatedAtSource = stored.originalCreatedAtSource)
         else fresh)
       statsService.transition(before = List(stored), after = List(refreshed))

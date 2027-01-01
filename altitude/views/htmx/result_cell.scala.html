@@ -27,7 +27,7 @@
           <div class="triage-marker">triage</div>
         }
         @if(showNoDate && asset.originalCreatedAt.isEmpty) {
-          <div class="no-date-marker">no date</div>
+          @includes.html.no_date_marker()
         }
         @if(asset.durationMs.isDefined) {
           <div class="play-badge" aria-hidden="true"><i class="fas fa-play"></i></div>
@@ -66,11 +66,7 @@
 
         @includes.html.location_row(location)
 
-        @defining(Util.humanReadableDateTime(asset.originalCreatedAt)) { originalCreatedAt =>
-        <div class="originalCreatedAt" title="@{ originalCreatedAt }">
-            <span>Taken:</span> @{ originalCreatedAt }
-        </div>
-        }
+        @includes.html.date_taken_row(asset)
 
         @defining(Util.humanReadableDateTime(asset.createdAt.map(Util.inServerZone))) { createdAt =>
         <div class="importedAt" title="@{ createdAt }">

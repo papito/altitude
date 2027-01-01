@@ -202,6 +202,7 @@ test("Returned External assets refresh counts without disturbing the grid and Se
     assert.deepEqual(rowsRead(), [
         ["todoRows", ALL],
         ["locationRows", ALL],
+        ["dateRows", ALL],
     ])
     assert.deepEqual(selection.toArray(), ["picked"])
 

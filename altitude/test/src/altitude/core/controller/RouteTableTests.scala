@@ -530,6 +530,14 @@ import altitude.core.util.Sha256
             body = json(Api.Field.ASSET_IDS -> ids(fx.frames*)),
             why = "sorting leaves out assets that are not the repository's"))
     }.needs(Permission.Organize),
+    probed(PUT, "/api/asset/r/:repoId/date-taken/:assetId") {
+      fx =>
+        List(
+          Probe(
+            404,
+            path = Map("assetId" -> fx.asset),
+            body = json(Api.Field.TAKEN_DATE -> "2024-07-04", Api.Field.TAKEN_TIME -> "")))
+    }.needs(Permission.EditMetadata),
     probed(POST, "/api/stack/r/:repoId")(fx => List(Probe(404, body = json(Api.Field.ASSET_IDS -> ids(fx.myAsset, fx.asset)))))
       .needs(Permission.Organize, Permission.CurateOwn, Permission.CurateAll),
     probed(DELETE, "/api/stack/r/:repoId") {
@@ -569,6 +577,14 @@ import altitude.core.util.Sha256
       fx => List(Probe(404, path = Map("assetId" -> fx.asset)), Probe(404, path = Map("assetId" -> fx.asset), json = true))
     },
     probed(GET, "/htmx/asset/r/:repoId/detail-panel/:assetId")(fx => List(Probe(404, path = Map("assetId" -> fx.asset)))),
+    probed(POST, "/htmx/asset/r/:repoId/date-rows") {
+      fx =>
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids(fx.asset, fx.recycled)),
+            why = "assets that are not the repository's have no entry (AssetActionControllerTests)"))
+    }.forMembers,
     // Versions
     probed(POST, "/api/version/r/:repoId/asset/:assetId") {
       fx => List(Probe(404, path = Map("assetId" -> fx.asset), query = Map("seenVersion" -> "1", "seenFileKey" -> "")))
@@ -1032,6 +1048,7 @@ import altitude.core.util.Sha256
           // A move that names no folder is answered with the Library's whole tree
           wholeSearchProbes(fx, of(BatchOp.Move)) ++
           wholeSearchProbes(fx, of(BatchOp.ShiftDate)) ++
+          wholeSearchProbes(fx, of(BatchOp.SetDate)) ++
           wholeSearchProbes(fx, of(BatchOp.EditFields)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromAlbum, albumOf(fx)), target = Some(ALBUM)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromLocation, locationOf(fx)), target = Some(LOCATION)) ++
@@ -1051,6 +1068,11 @@ import altitude.core.util.Sha256
               200,
               body = text(Map(Api.Field.OP -> BatchOp.ShiftDate.apiValue, Api.Field.ASSET_IDS -> fx.asset)),
               why = "picked assets that are not the repository's are left out of the dialog of a date shift"
+            ),
+            Probe(
+              200,
+              body = text(Map(Api.Field.OP -> BatchOp.SetDate.apiValue, Api.Field.ASSET_IDS -> fx.asset)),
+              why = "picked assets that are not the repository's are left out of the dialog of a set date"
             ),
             Probe(
               200,
@@ -1115,6 +1137,18 @@ import altitude.core.util.Sha256
             200,
             body = text(shift + (Api.Field.ASSET_IDS -> fx.asset)),
             why = "picked assets that are not the repository's are left out of a date shift, as when they are gone"
+          )
+        )
+    }.needs(Permission.EditMetadata),
+    probed(POST, "/htmx/batch/r/:repoId/set-date") {
+      fx =>
+        val taken = Map(Api.Field.TAKEN_DATE -> "2024-07-04", Api.Field.TAKEN_TIME -> "08:09")
+        wholeSearchProbes(fx, ofBrowse ++ taken) ++ List(
+          targetBesidePickedProbe(fx),
+          Probe(
+            200,
+            body = text(taken + (Api.Field.ASSET_IDS -> fx.asset)),
+            why = "picked assets that are not the repository's are left out of a set date, as when they are gone"
           )
         )
     }.needs(Permission.EditMetadata),

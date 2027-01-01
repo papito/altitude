@@ -221,7 +221,7 @@ class SearchResultsController extends BaseController:
         try cellReadsOf(view, results.assets)
         catch case _: QueryTimeoutException => return timedOut()
 
-      val sequenceIds = results.groups.map(_.key).collect { case SearchGroupKey.Sequence(Some(id), _) => id }.toSet
+      val sequenceIds = results.groups.map(_.key).collect { case SearchGroupKey.Sequence(Some(id), _, _) => id }.toSet
       val curatable =
         if sequenceIds.isEmpty || !RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) then None
         else App.altitude.service.curation.curatableFrameCounts(sequenceIds)
