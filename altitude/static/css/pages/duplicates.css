@@ -12,6 +12,8 @@
 }
 
 #duplicatesPage > header {
+  position: relative;
+  z-index: 2;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -37,6 +39,36 @@
   background: var(--theme-secondary);
   color: var(--theme-neutral-4);
   font-size: var(--font-size-small);
+}
+
+#duplicatesPage > header .character {
+  flex: none;
+  align-self: start;
+  margin-block: calc(-1 * var(--space-6)) -100%;
+  color: var(--theme-accent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+#duplicatesPage > header .left {
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- Beyond the scale: it stands clear of the buttons */
+  margin-right: 5.625rem;
+}
+
+#duplicatesPage > header .right {
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- Beyond the scale: it stands clear of the buttons */
+  margin-left: 5.625rem;
+  opacity: 0.29;
+}
+
+#duplicatesPage:has([data-app-pick-set]:checked) > header {
+  z-index: auto;
+}
+
+@media (width < 40rem) {
+  #duplicatesPage > header .character {
+    display: none;
+  }
 }
 
 #duplicatesBar {
