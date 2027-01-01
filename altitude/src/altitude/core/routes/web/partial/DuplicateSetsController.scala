@@ -37,7 +37,8 @@ object DuplicateSetsController:
 
   def previewSizeOf(copy: NearDuplicateCopy, largest: NearDuplicateCopy): (Int, Int) =
     val longest = copy.width.max(copy.height)
-    val share = (longest.toDouble / largest.width.max(largest.height)).max(Const.NearDuplicate.LEAST_PREVIEW_SHARE).min(1)
+    val share =
+      math.sqrt(longest.toDouble / largest.width.max(largest.height)).max(Const.NearDuplicate.LEAST_PREVIEW_SHARE).min(1)
     def drawn(side: Int): Int = (side * share * Const.NearDuplicate.PREVIEW_BOX_PIXELS / longest).round.toInt.max(1)
     (drawn(copy.width), drawn(copy.height))
 
