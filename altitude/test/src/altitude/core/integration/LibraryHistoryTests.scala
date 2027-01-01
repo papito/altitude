@@ -52,7 +52,10 @@ import altitude.core.util.SearchQuery
 import altitude.core.util.SortKey
 
 /** The Library history: which changes write an entry, and what it says */
-@DoNotDiscover class LibraryHistoryTests(override val testApp: Altitude) extends Stacks with CustomFields with WholeSearches {
+@DoNotDiscover class LibraryHistoryTests(override val testApp: Altitude)
+  extends NearDuplicatePhotos
+  with CustomFields
+  with WholeSearches {
 
   private def history = testApp.service.libraryHistory
   private def library = testApp.service.library
@@ -67,6 +70,7 @@ import altitude.core.util.SortKey
   private def people = testApp.service.person
   private def watchFolders = testApp.service.watchFolder
   private def imports = testApp.service.imports
+  private def nearDuplicates = testApp.service.nearDuplicate
 
   /** Where each test has the directories of its Watch folders and External folders */
   private var directories: Path = scala.compiletime.uninitialized
@@ -372,6 +376,34 @@ import altitude.core.util.SortKey
           val assets = List.fill(3)(insert())
           stacked(assets*)
           Act(() => stacks.remove(assets.last.persistedId), assets = Some(assets.takeRight(1)))
+        }
+      ),
+      Recorded(
+        HistoryAction.DuplicatesAccepted,
+        "two sets, one with two copies",
+        () => {
+          val photos @ List(kept, other, copy, second, third) = List.fill(5)(checkedPhoto()): @unchecked
+          pair(kept, copy -> 1, second -> 1)
+          pair(other, third -> 1)
+          Act(
+            () => nearDuplicates.accept(List(choice(kept, copy, second), choice(other, third))),
+            assets = Some(photos),
+            numbers = HistoryNumbers(kept = Some(2), trashed = Some(3), sets = Some(2))
+          )
+        }
+      ),
+      Recorded(
+        HistoryAction.DuplicatesDismissed,
+        "two sets, one of them dismissed already",
+        () => {
+          val List(one, other, former, formerCopy) = List.fill(4)(checkedPhoto()): @unchecked
+          pair(one, other -> 1)
+          pair(former, formerCopy -> 1)
+          nearDuplicates.dismiss(List(ids(former, formerCopy)))
+          Act(
+            () => nearDuplicates.dismiss(List(ids(one, other), ids(former, formerCopy))),
+            assets = Some(List(one, other)),
+            numbers = HistoryNumbers(sets = Some(1)))
         }
       )
     )
@@ -1749,6 +1781,7 @@ import altitude.core.util.SortKey
       ("unstack", () => stacks.unstack(picked)),
       ("Curation that keeps a frame of no Sequence", () => curation.resolve(picked, ids(trashed), None)),
       ("Curation that keeps none", () => curation.recycle(ids(trashed))),
+      ("dismissal of photos that do not match", () => nearDuplicates.dismiss(List(picked ++ ids(stack*)))),
       ("sort", () => triage.sortAssets(picked)),
       ("sort of an empty search", () => triage.sortMatching(matching(Nil, SearchQuery.TRIAGE_VIEW), None)),
       ("date shift", () => library.shiftDates(picked, minutes = 60)),

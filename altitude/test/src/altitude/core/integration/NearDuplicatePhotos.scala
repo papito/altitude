@@ -6,6 +6,7 @@ import altitude.core.RequestContext
 import altitude.core.dao.NearDuplicateDao
 import altitude.core.models.Asset
 import altitude.core.models.ExtractedMetadata
+import altitude.core.models.NearDuplicateChoice
 import altitude.core.models.NearDuplicatePair
 import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneEmbedding
@@ -14,7 +15,7 @@ import altitude.core.models.SceneModel
 import altitude.core.util.Query
 
 /** Photos that match each other by their hash, shape and content, with no import, and the pairs stored of them */
-trait NearDuplicatePhotos { self: IntegrationTestCore =>
+trait NearDuplicatePhotos extends Stacks {
 
   protected val hash: Option[PerceptualHash] = Some(PerceptualHash(Long.MinValue + 5))
 
@@ -47,6 +48,10 @@ trait NearDuplicatePhotos { self: IntegrationTestCore =>
     asset
   }
 
+  /** A [[checkedPhoto]] in Triage, in no folder */
+  protected def triaged(change: Asset => Asset = identity): Asset =
+    checkedPhoto(asset => change(asset.copy(isTriaged = true, folderId = "")))
+
   protected def turned(orientation: String): Asset => Asset =
     _.copy(extractedMetadata = ExtractedMetadata(Map("Exif IFD0" -> Map("Orientation" -> orientation))))
 
@@ -66,5 +71,5 @@ trait NearDuplicatePhotos { self: IntegrationTestCore =>
       case NearDuplicatePair(assetId, otherAssetId, score, isDismissed) => (Set(assetId, otherAssetId), score, isDismissed)
     }.toSet
 
-  protected def ids(assets: Asset*): Set[String] = assets.map(_.persistedId).toSet
+  protected def choice(keep: Asset, trash: Asset*): NearDuplicateChoice = NearDuplicateChoice(keep.persistedId, ids(trash*))
 }

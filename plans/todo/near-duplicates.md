@@ -190,7 +190,7 @@ After this group, pairs are found and stored. Nothing shows them.
 
 ### Group 6: Test on real photos, then document
 
-20. **Import the new photos and check every set by eye.** The limits were chosen on one Library, now gone. Record the number of sets, the false matches, the scores between 3 and 20, and the time taken. Change a limit only with the user's agreement.
+20. **Skipped for now, by the user's decision: the sensitivity stays at 4 and can be changed in the Settings.** Import the new photos and check every set by eye. The limits were chosen on one Library, now gone. Record the number of sets, the false matches, the scores between 3 and 20, and the time taken. Change a limit only with the user's agreement.
 21. **Document what the code does not show**: a short guide, `docs/near-duplicates.md`, with its row in `AGENTS.md`. It says that the pixel limit belongs to the exact method, why pairs up to 20 are stored, and why flagged assets are left out.
 
 ## Tests

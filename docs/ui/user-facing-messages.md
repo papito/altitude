@@ -1661,6 +1661,11 @@ unavailable" or ", on hold" where it is.
 
 **Snackbar:** "Could not load the map: {error}"
 
+### Duplicates page
+
+**Snackbar**, a warning where a set is no longer as the page shows it: "These duplicates have changed. Nothing was done.
+Reload the page."
+
 ## 6. Asset detail
 
 ### Asset detail
@@ -2328,7 +2333,8 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
 
 - Assets: Moved {assets} to folder {name} · Moved {assets} to Trash · Restored {assets} from Trash · Purged {assets} · Emptied
   the Trash: purged {assets} · Moved {assets} out of Triage · Curated {n} frames: kept {x}, trashed {y} · Stacked {assets} ·
-  Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack
+  Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack · Resolved {n} sets of duplicates:
+  kept {x}, trashed {y} · Marked {assets} in {n} sets as not duplicates. One set is "1 set"
 - Details: Shifted the Date Taken of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
   {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
   {name} on {file} · Cleared field {name} on {file} · Edited {file}, as version {n} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of

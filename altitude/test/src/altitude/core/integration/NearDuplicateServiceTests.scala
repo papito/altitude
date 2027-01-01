@@ -60,7 +60,7 @@ import altitude.core.models.Settings
       (_, other) => makeExternal(other),
       (_, other) => set(other, "needs_duplicate_check = TRUE"),
       (asset, other) => set(other, "stack_primary_id = ?", asset.persistedId),
-      (asset, other) => write(dao.dismiss(ids(asset, other))) shouldBe 1
+      (asset, other) => write(dao.dismiss(ids(asset, other))).size shouldBe 1
     )
     val pairs = reasons.map {
       leaveOut =>
@@ -213,7 +213,7 @@ import altitude.core.models.Settings
     val next = service.sets(after = page.next, limit = 2)
     (idsOf(next.sets), next.next) shouldBe (List(third, second), None)
 
-    write(dao.dismiss(fourth)) shouldBe 1
+    write(dao.dismiss(fourth)).size shouldBe 1
     service.sets(after = page.next, limit = 2) shouldBe next
   }
 }

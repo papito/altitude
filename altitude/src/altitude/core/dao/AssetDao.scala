@@ -142,6 +142,9 @@ trait AssetDao extends BaseDao[Asset]:
 
   def putBack(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime] = Map.empty): Int
 
+  /** Writes the place, Date Taken, GPS position and camera details of each asset, in one statement a row */
+  def setMerged(assets: List[Asset]): Unit
+
   def getOwner(assetId: String): Option[String]
 
   def getNeedingPreview: List[String]

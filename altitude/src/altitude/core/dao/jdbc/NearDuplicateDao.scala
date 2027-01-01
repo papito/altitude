@@ -137,12 +137,12 @@ abstract class NearDuplicateDao(override val config: Config)
     val isShown =
       sides.map(side => s"${isLive(side)} AND $side.${A.EXTERNAL_FOLDER_ID} IS NULL AND $side.${A.NEEDS_DUPLICATE_CHECK} = FALSE")
     val stacks = sides.map(side => s"COALESCE($side.${A.STACK_PRIMARY_ID}, $side.${FieldConst.ID})")
+    // With `repository_id` on the assets too, PostgreSQL pairs all with all while its statistics are older than the Library
     val sql = s"""
       SELECT ${selected.mkString(", ")}
         FROM $tableName pair
-        JOIN asset copy ON copy.${FieldConst.REPO_ID} = pair.${FieldConst.REPO_ID} AND copy.${FieldConst.ID} = pair.${P.ASSET_ID}
-        JOIN asset other
-          ON other.${FieldConst.REPO_ID} = pair.${FieldConst.REPO_ID} AND other.${FieldConst.ID} = pair.${P.OTHER_ASSET_ID}
+        JOIN asset copy ON copy.${FieldConst.ID} = pair.${P.ASSET_ID}
+        JOIN asset other ON other.${FieldConst.ID} = pair.${P.OTHER_ASSET_ID}
        WHERE pair.${FieldConst.REPO_ID} = ?
          AND pair.${P.IS_DISMISSED} = FALSE
          AND pair.${P.SCORE} <= ?
@@ -185,7 +185,7 @@ abstract class NearDuplicateDao(override val config: Config)
         )
     }
 
-  override def dismiss(assetIds: Set[String]): Int =
+  override def dismiss(assetIds: Set[String]): Set[(String, String)] =
     val sql = s"""
       UPDATE $tableName
          SET ${P.IS_DISMISSED} = TRUE
@@ -193,5 +193,16 @@ abstract class NearDuplicateDao(override val config: Config)
          AND ${P.ASSET_ID} $inIdSet
          AND ${P.OTHER_ASSET_ID} $inIdSet
          AND ${P.IS_DISMISSED} = FALSE
+      RETURNING ${P.ASSET_ID}, ${P.OTHER_ASSET_ID}
     """
-    updateByBySql(sql, List(repositoryId, idSet(assetIds), idSet(assetIds)))
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds), idSet(assetIds)))
+      .map(rec => rec(P.ASSET_ID).toString -> rec(P.OTHER_ASSET_ID).toString)
+      .toSet
+
+  override def undismiss(pairs: Set[(String, String)]): Set[(String, String)] =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${P.IS_DISMISSED} = FALSE
+       WHERE ${FieldConst.REPO_ID} = ? AND ${P.ASSET_ID} = ? AND ${P.OTHER_ASSET_ID} = ? AND ${P.IS_DISMISSED} = TRUE
+    """
+    pairs.filter((assetId, otherId) => updateByBySql(sql, List(repositoryId, assetId, otherId)) > 0)

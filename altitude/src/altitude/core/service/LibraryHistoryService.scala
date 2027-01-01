@@ -263,6 +263,14 @@ class LibraryHistoryService(
         HistoryAction.AssetsCurated,
         keptIds ++ trashed,
         numbers = HistoryNumbers(kept = Some(keptIds.size), trashed = Some(trashed.size)))
+    case LibraryChange.AcceptDuplicates(merge) =>
+      val (kept, trashed) = (merge.keptIds, merge.recycle.assetIds)
+      entryFor(
+        HistoryAction.DuplicatesAccepted,
+        kept ++ trashed,
+        numbers = HistoryNumbers(kept = Some(kept.size), trashed = Some(trashed.size), sets = Some(kept.size)))
+    case LibraryChange.DismissDuplicates(sets, versionOf) =>
+      entryFor(HistoryAction.DuplicatesDismissed, versionOf.keySet, numbers = HistoryNumbers(sets = Some(sets.size)))
 
   private def formerFolders(assetIds: Set[String]): List[HistoryChange] =
     Option.when(assetIds.nonEmpty)(HistoryChange(HistoryProperty.Folder, from = foldersOf(assetIds))).toList

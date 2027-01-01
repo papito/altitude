@@ -131,7 +131,7 @@ import altitude.core.models.SceneEmbeddings
     val List(a, b, c, d) = List.fill(4)(photo()): @unchecked
     pair(a, b -> 1.5, c -> 2.5)
     pair(d, c -> 3.5)
-    write(dao.dismiss(ids(a, b))) shouldBe 1
+    write(dao.dismiss(ids(a, b))).size shouldBe 1
 
     pair(a, b -> 9, d -> 4.5)
 
@@ -165,7 +165,7 @@ import altitude.core.models.SceneEmbeddings
       List.fill(9)(checkedPhoto()): @unchecked
     pair(kept, List(alike -> 4.0, unlike -> 4.1) ++ List(dismissed, waiting, trashed, external, hidden).map(_ -> 1.0)*)
     pair(alsoHidden, hidden -> 1)
-    write(dao.dismiss(ids(kept, dismissed))) shouldBe 1
+    write(dao.dismiss(ids(kept, dismissed))).size shouldBe 1
     set(waiting, "needs_duplicate_check = TRUE")
     set(trashed, "is_recycled = TRUE")
     makeExternal(external)

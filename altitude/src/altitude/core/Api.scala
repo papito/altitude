@@ -176,6 +176,13 @@ object Api:
       val RECYCLED = "recycled"
       val COUNT = "count"
 
+    object Duplicate:
+      val SETS = "sets"
+      val KEEP_ID = "keepId"
+      val TRASH_IDS = "trashIds"
+      val ASSETS = "assets"
+      val RECYCLED = "recycled"
+
     object Undo:
       val UNDO = "undo"
       val KIND = "kind"

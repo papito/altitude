@@ -47,7 +47,8 @@ import altitude.core.service.UndoService
 import altitude.core.util.SearchQuery
 
 /** The Undo of each operation that has one: what it puts back, what it leaves alone, who can use it, and for how long */
-@DoNotDiscover class UndoServiceTests(override val testApp: Altitude) extends Stacks with CustomFields {
+@DoNotDiscover class UndoServiceTests(override val testApp: Altitude) extends NearDuplicatePhotos with CustomFields {
+
   private def library = testApp.service.library
   private def folders = testApp.service.folder
   private def albums = testApp.service.album
@@ -58,6 +59,7 @@ import altitude.core.util.SearchQuery
   private def curation = testApp.service.curation
   private def history = testApp.service.libraryHistory
   private def entries = testContext.historyEntries
+  private def nearDuplicates = testApp.service.nearDuplicate
 
   /** Undoes the change, which says that so many of its assets are back and so many left */
   private def undoes(change: LibraryChange, back: Int, left: Int = 0, isUndone: Boolean = true): Unit =
@@ -83,7 +85,17 @@ import altitude.core.util.SearchQuery
 
   /** Remembers changes of its own, by a clock that is ahead by what `passed` says when it is read */
   private def undosAfter(passed: => Duration): UndoService =
-    new UndoService(library, folders, albums, locations, triage, values, stacks, curation, history) {
+    new UndoService(
+      library,
+      folders,
+      albums,
+      locations,
+      triage,
+      values,
+      stacks,
+      curation,
+      testApp.service.nearDuplicate,
+      history) {
       override protected def now(): Instant = Instant.now.plus(passed)
     }
 
@@ -334,7 +346,44 @@ import altitude.core.util.SearchQuery
         case Nil => curation.recycle(Set.empty).change
       }
 
+    val shared = albums.add(s"Shared ${UUID.randomUUID}").persistedId
+    // Each set of two photos that match, the one to keep first
+    var duplicates = List.empty[(Asset, Asset)]
+    def matchDuplicates(setsOf: List[Asset] => List[(Asset, Asset)])(assets: List[Asset]): Unit = {
+      duplicates = setsOf(assets)
+      for ((kept, copy) <- duplicates; asset <- List(kept, copy)) set(asset, "needs_duplicate_check = FALSE")
+      for ((kept, copy) <- duplicates) pair(kept, copy -> 1)
+      albums.addAssets(shared, ids(duplicates.map(_._2)*)): Unit
+    }
+    def setsIn(assetIds: Set[String]): List[(Asset, Asset)] =
+      duplicates.filter((kept, copy) => assetIds(kept.persistedId) && assetIds(copy.persistedId))
+    def acceptDuplicates(assetIds: Set[String]): LibraryChange =
+      nearDuplicates.accept(setsIn(assetIds).map((kept, copy) => choice(kept, copy))).change
+    def dismissDuplicates(assetIds: Set[String]): LibraryChange =
+      nearDuplicates.dismiss(setsIn(assetIds).map((kept, copy) => ids(kept, copy)))
+
     ofMembers ++ List(
+      Operation(
+        "accept of Duplicate sets that keeps the last",
+        acceptDuplicates,
+        List(
+          Since("put in the Trash", recycle),
+          Since("taken out of the album", asset => albums.removeAssets(shared, ids(asset)): Unit)),
+        prepare = matchDuplicates {
+          case List(held, _, primary, one, other) => List(other -> held, primary -> one)
+          case assets => List(assets.last -> assets.head)
+        }
+      ),
+      Operation(
+        "accept of Duplicate sets that keeps the first",
+        acceptDuplicates,
+        ofTrash.filterNot(_.what == "purged"),
+        prepare = matchDuplicates(assets => List(assets.head -> assets.last))
+      ),
+      Operation(
+        "dismissal of Duplicate sets",
+        dismissDuplicates,
+        prepare = matchDuplicates(assets => List(assets.head -> assets.last))),
       Operation(
         "clear of the Locations",
         locations.clearLocation,
@@ -457,7 +506,8 @@ import altitude.core.util.SearchQuery
      * Triaged Location. The sorts take the triaged ones, which were first added to that Location. Among the assets of the date
      * shifts, one was shifted before and one has no date. The sets to a new Location name a triaged Category, and one of them the
      * name of a Triaged Location. The changes of Custom fields replace, add and take values at once, and the assets had different
-     * ones before, or none.
+     * ones before, or none. An accept or a dismissal of Duplicate sets takes one or two pairs of them, whose copies are in an
+     * album.
      *
      * Assertions:
      *

@@ -39,8 +39,8 @@ Admins (**Write timeouts**).
 Folder rows have no place: whoever writes one holds `lockTree`. Folder names are taken only under `lockTree`, so in any
 order, also after assets.
 
-Rows of `near_duplicate_pair` have no place either: whoever writes one first locks both its assets, in the one pass of
-step 3.
+Nor have rows of `near_duplicate_pair`. An insert or update holds both assets (step 3), a delete by a check or a purge
+at least the one asset whose pairs go. Two such deletes share one pair at most, so they cannot deadlock.
 
 An account write reaches every asset of the account, unfinished and marked for purging included. So whatever writes
 those keeps the order too.
@@ -57,12 +57,19 @@ those keeps the order too.
   no order, so run it at startup only.
 - A Location set to a new one writes that row before the memberships: it already holds the assets.
 - A Custom field's form may write a Preset's row twice: the field is locked, and nothing locks the Library's row.
+- Accepting Duplicate sets share-locks the albums and Locations of its assets before People: the kept photos join them only
+  once the copies have left. A writer that waits for those locks (a delete, a rename, an Undo) never holds or takes
+  People, or it holds `lockTree`, which the accept has too.
+- The Undo of an accept locks Locations `FOR UPDATE` before People. Whoever takes People and then memberships counts before
+  both, and the Undo holds all stat rows by then.
 
 **These look needless and are not:**
 
 - The Undo of a Location set or clear takes `lockTree`: two of them could add deleted Locations again in different orders.
 - The Undo of a Category's delete takes its Locations before it adds the Category: the reverse can deadlock with a rename
   of one to the Category's name.
+- Accepting Duplicate sets locks all stat rows at once (`StatsService.lockAll`): it counts twice, first the kept photos that
+  leave Triage, then the copies that go to the Trash. Count by count, the rows would come out of order. Its Undo does the same.
 - An add of values that may make Presets takes the field `FOR NO KEY UPDATE` from the start: with only a share, the
   second of two adds of one new value fails as a duplicate.
 - Deleting a parent row can clear a column of its Imports (`ON DELETE SET NULL`) in the database's order. So lock the

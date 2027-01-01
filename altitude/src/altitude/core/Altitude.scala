@@ -294,8 +294,6 @@ class Altitude(
         progress,
         () => isImportEnabled)
 
-    val nearDuplicate: NearDuplicateService = NearDuplicateService(txManager, settings, DAO.nearDuplicate)
-
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.assetVersion, DAO.externalFile, asset, stats, person, album, location)
     val fieldValueIndex: FieldValueIndex = FieldValueIndex(txManager, DAO.customFieldValue)
@@ -329,8 +327,24 @@ class Altitude(
         stats,
         repository,
         libraryHistory)
+    val nearDuplicate: NearDuplicateService =
+      NearDuplicateService(
+        txManager,
+        settings,
+        DAO.asset,
+        DAO.nearDuplicate,
+        asset,
+        folder,
+        stats,
+        album,
+        location,
+        customFieldValue,
+        library,
+        sequence,
+        triage,
+        libraryHistory)
     val undo: UndoService =
-      UndoService(library, folder, album, location, triage, customFieldValue, stack, curation, libraryHistory)
+      UndoService(library, folder, album, location, triage, customFieldValue, stack, curation, nearDuplicate, libraryHistory)
     val purge: PurgeService = PurgeService(
       txManager,
       DAO.asset,

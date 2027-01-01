@@ -623,7 +623,9 @@ import altitude.core.service.FaceDetectionService
       service.customFieldValue,
       service.stack,
       bounded,
-      service.libraryHistory)
+      service.nearDuplicate,
+      service.libraryHistory
+    )
     val recycling = curation.recycle(Set(frames.last.persistedId))
     val entryId = undos.remember(recycling.change, RequestContext.libraryHistoryEntryId.value).get
     testApp.service.library.restoreRecycledAssets(Set(frames.last.persistedId)): Unit

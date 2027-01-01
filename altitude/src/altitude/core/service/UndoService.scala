@@ -26,6 +26,7 @@ class UndoService(
     customFieldValueService: CustomFieldValueService,
     stackService: StackService,
     curationService: CurationService,
+    nearDuplicateService: NearDuplicateService,
     history: LibraryHistoryService):
   import UndoService.*
 
@@ -110,6 +111,8 @@ class UndoService(
       case move: LibraryChange.MoveFolder => (Set.empty[String], folderService.undoMove(move))
       case delete: LibraryChange.DeleteFolder => libraryService.undoFolderDelete(delete)
       case LibraryChange.Curate(restoration, _) => (curationService.undoOutcome(restoration)._2, false)
+      case LibraryChange.AcceptDuplicates(merge) => nearDuplicateService.undoAccept(merge)
+      case dismissal: LibraryChange.DismissDuplicates => nearDuplicateService.undoDismiss(dismissal)
 
     Undone.of(change, back, isOtherUndone)
 

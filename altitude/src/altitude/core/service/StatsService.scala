@@ -79,6 +79,8 @@ class StatsService(val app: Altitude):
     logger.trace(s"Counting asset [${asset.id}]")
     transition(before = Nil, after = List(asset))
 
+  private[service] def lockAll(): Unit = txManager.withTransaction(dao.lockAll()): Unit
+
   def transition(before: Seq[Asset], after: Seq[Asset]): Unit =
     val counted = before.map(_ -> -1L) ++ after.map(_ -> 1L)
 

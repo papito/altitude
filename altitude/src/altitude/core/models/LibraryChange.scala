@@ -15,6 +15,8 @@ object LibraryChange:
 
   case class FieldValuesChange(fieldId: String, before: Set[HeldValue], after: Set[HeldValue], assetIds: Set[String])
 
+  private def charactersIn(values: List[HeldValue]): Long = values.map(_.value.plain.length.toLong).sum
+
 enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Option[Feature], val numOfAssets: Int):
 
   def this(op: BatchOp, numOfAssets: Int) = this(op.apiValue, op.anyOf, op.feature, numOfAssets)
@@ -87,10 +89,19 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
       feature = None,
       numOfAssets = (restoration.assetIds ++ restoration.sequenceOf.keySet).size)
 
+  case AcceptDuplicates(merge: NearDuplicateMerge)
+    extends LibraryChange("acceptDuplicates", BatchOp.Recycle.anyOf, Some(Feature.Triage), merge.assetIds.size)
+
+  /** `sets` has the pairs marked in each set, and `versionOf` the version of each of their assets */
+  case DismissDuplicates(sets: List[Set[(String, String)]], versionOf: Map[String, Int])
+    extends LibraryChange("dismissDuplicates", BatchOp.Recycle.anyOf, Some(Feature.Triage), versionOf.size)
+
   def isNothing: Boolean = numOfAssets == 0 && !changesMore
 
   lazy val formerCharacters: Long = this match
-    case EditFields(fields) => fields.flatMap(_.before.toList).map(_.value.plain.length.toLong).sum
+    case EditFields(fields) => LibraryChange.charactersIn(fields.flatMap(_.before.toList))
+    case AcceptDuplicates(merge) =>
+      LibraryChange.charactersIn(merge.fields.flatMap(change => change.before.toList ++ change.after))
     case _ => 0
 
   private def changesMore: Boolean = this match

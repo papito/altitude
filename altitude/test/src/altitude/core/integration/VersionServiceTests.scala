@@ -63,11 +63,17 @@ import altitude.core.models.CaptureDateSource
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
 import altitude.core.models.Face
+import altitude.core.models.HistoryAction
+import altitude.core.models.LibraryChange
+import altitude.core.models.LibraryHistoryEntry
+import altitude.core.models.NearDuplicateChoice
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
+import altitude.core.models.PublicMetadata
 import altitude.core.models.SeenVersion
 import altitude.core.models.Stats
+import altitude.core.models.Undone
 import altitude.core.models.VersionSource
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.EditRenderer
@@ -228,6 +234,30 @@ import altitude.core.util.Sha256
       thread.join(THREAD_WAIT_SECONDS * 1000L)
     }
     ended.get.get
+  }
+
+  /** The camera details that [[mergedPhoto]] gets */
+  private val mergedCamera = TestRawFiles.SHOWN_DETAILS.copy(dateTimeOriginal = None)
+
+  /** An imported image with no camera details, kept over a near-duplicate of this size that has all five, and the accept */
+  private def mergedPhoto(size: Int): (Asset, LibraryChange) = {
+    val asset = testContext.addFile("photo.png", png(size))
+    val copy = testContext.addFile("copy.tif", tiffWithDetails(size, size))
+    testApp.txManager.withTransaction {
+      List(asset, copy).foreach(one => testApp.DAO.nearDuplicate.clearWaiting(one.persistedId))
+      testApp.DAO.nearDuplicate.replacePairs(asset.persistedId, Map(copy.persistedId -> 1.0))
+    }
+    val merge = testApp.service.nearDuplicate.accept(List(NearDuplicateChoice(asset.persistedId, Set(copy.persistedId))))
+    now(asset).publicMetadata shouldBe mergedCamera
+    (asset, merge.change)
+  }
+
+  /** An image whose EXIF names a camera and nothing else */
+  private def imageOfOtherCamera: Array[Byte] = {
+    val image = new Mat(80, 120, CvType.CV_8UC3, new Scalar(90, 120, 150))
+    val exif = TestRawFiles.tiff(TestRawFiles.Directory(ExifDirectoryBase.TAG_MODEL -> "Other"))
+    try webpWithExif(ImageUtil.encodeWebp(image, quality = 90), 120, 80, exif)
+    finally image.release()
   }
 
   test("An edit becomes the latest version: the asset's facts, files, stats and history") {
@@ -464,6 +494,60 @@ import altitude.core.util.Sha256
 
     deleteLatest(asset)
     dateAndPlace shouldBe filledIn
+  }
+
+  test("A version whose file names no camera detail keeps those of the asset, and any other has only its own") {
+
+    /**
+     * Setup:
+     *
+     * An image without camera details that got all five from a near-duplicate. It is edited, a file without details is uploaded,
+     * version 1 is made latest again, and that version is deleted. Then a file that names only a camera is uploaded.
+     *
+     * Assertions:
+     *
+     * The five details stay until the last upload, which leaves the name of its camera alone.
+     */
+    val (asset, _) = mergedPhoto(40)
+    val changes = List[(String, () => Asset)](
+      "edit" -> (() => testContext.addEdit(asset, brighter)),
+      "upload" -> (() => testContext.addVersion(asset, png(44))),
+      "made latest" -> (() => makeLatest(asset, version = 1)),
+      "delete" -> (() => deleteLatest(asset))
+    )
+    for ((what, change) <- changes) withClue(s"$what: ")(change().publicMetadata shouldBe mergedCamera)
+
+    testContext.addVersion(asset, imageOfOtherCamera).publicMetadata shouldBe PublicMetadata(deviceModel = Some("Other"))
+  }
+
+  test("The Undo of an accept takes the merged camera details back after a version that kept them, and no others") {
+
+    /**
+     * Setup:
+     *
+     * Two images that got their camera details from a near-duplicate. The first then gets a version whose file has none, the
+     * second one that names another camera. Each accept is undone.
+     *
+     * Assertions:
+     *
+     * The first has no camera details again, and counts as back with its near-duplicate. The second keeps the other camera alone,
+     * and counts as left.
+     */
+    val cases = List(
+      (40, png(44), PublicMetadata(), 0),
+      (48, imageOfOtherCamera, PublicMetadata(deviceModel = Some("Other")), 1)
+    )
+    for ((size, content, expected, left) <- cases) withClue(s"$size: ") {
+      val (asset, change) = mergedPhoto(size)
+      testContext.addVersion(asset, content)
+      val entry =
+        testApp.txManager.withTransaction(testApp.DAO.libraryHistory.add(LibraryHistoryEntry(action = HistoryAction.AssetsMoved)))
+
+      val undone = testApp.service.undo.undo(testApp.service.undo.remember(change, entry.id).get)
+
+      undone shouldBe Undone("acceptDuplicates", isUndone = true, back = 2 - left, left = left)
+      now(asset).publicMetadata shouldBe expected
+    }
   }
 
   test("A version made latest again shares its file with the older one") {

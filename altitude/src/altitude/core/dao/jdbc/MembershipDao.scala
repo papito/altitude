@@ -68,6 +68,17 @@ abstract class MembershipDao[Model <: BaseModel] extends BaseDao[Model] with alt
 
   override def shareLock(id: String): Option[Model] = locked(id, forKeyShare)
 
+  override def shareLockAll(ids: Set[String]): List[Model] =
+    val sql = s"""
+      SELECT *
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+    ORDER BY ${FieldConst.ID}
+         $forKeyShare
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(ids))).map(makeModel)
+
   override def lockById(id: String): Option[Model] = locked(id, forUpdate)
 
   override def isEmpty(id: String): Boolean =

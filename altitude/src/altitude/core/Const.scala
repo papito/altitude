@@ -53,6 +53,10 @@ object Const:
     val UNDO_LIFETIME: java.time.Duration = java.time.Duration.ofDays(1)
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
+  object NearDuplicate:
+    val MAX_SETS = 100
+    val WRITE_LIMIT: java.time.Duration = Curation.WRITE_LIMIT
+
   object Undo:
     val ALWAYS_KEPT = 3
     val MAX_ASSETS = 100_000
@@ -337,6 +341,7 @@ object Const:
       val CONTENT_IMPORTED_MEANWHILE =
         "An identical asset was imported during the operation. Nothing was restored. Please try again."
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
+      val DUPLICATES_CHANGED = "These duplicates have changed. Nothing was done. Reload the page."
       val UNDO_GONE = "Undo is no longer available."
       val EXTERNAL_FOLDER_READ_ONLY = "This External folder is read-only and can’t be changed or moved."
       val NOTHING_TO_MOVE_BUT_EXTERNAL = "Assets in External folders cannot be moved."

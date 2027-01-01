@@ -225,7 +225,7 @@ import altitude.core.util.ImageUtil
         eventually((pairs, waiting) shouldBe (unchanged ++ ofFirst + dismissed, Set.empty))
 
       becomes(ids(first, second))
-      write(dao.dismiss(dismissed)) shouldBe 1
+      write(dao.dismiss(dismissed)).size shouldBe 1
 
       testContext.addVersion(first, BurstFrames.otherPicture): Unit
       becomes(others.map(ids(first, _))*)

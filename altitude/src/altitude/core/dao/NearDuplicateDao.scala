@@ -34,4 +34,6 @@ trait NearDuplicateDao extends BaseDao[NearDuplicatePair]:
 
   def getCopies(assetIds: Set[String]): List[NearDuplicateCopy]
 
-  def dismiss(assetIds: Set[String]): Int
+  def dismiss(assetIds: Set[String]): Set[(String, String)]
+
+  def undismiss(pairs: Set[(String, String)]): Set[(String, String)]
