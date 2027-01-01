@@ -13,6 +13,7 @@ import scala.concurrent.duration.FiniteDuration
 import altitude.core.AltitudeActorSystem
 import altitude.core.models.Progress
 import altitude.core.models.Report
+import altitude.core.models.TaskClass
 import altitude.core.models.TaskScope
 import altitude.core.service.AccountChanges
 import altitude.core.service.filestore.StorageState
@@ -80,6 +81,8 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
   private val tasks = collection.mutable.LinkedHashMap[String, Known]()
 
   private val files = collection.mutable.Map[String, StorageState]()
+
+  private val duplicateChecks = collection.mutable.Map[TaskScope, String]()
 
   private val changed = collection.mutable.Set[TaskScope]()
 
@@ -167,6 +170,9 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
       timers.startSingleTimer(report.id, Unlist(report.id), LISTED_FOR)
       if known.isShown then endedOrStalledIn(known.scope)
       else known.task = known.task.copy(isSummed = false)
+      if report.taskClass == TaskClass.NearDuplicate then
+        duplicateChecks.update(known.scope, report.id)
+        changedIn(known.scope)
     if known.isShown then changedIn(known.scope)
 
   private def isIdle(scope: TaskScope): Boolean =
@@ -193,6 +199,7 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
       alike.foreach(sockets.sendOrDrop(_, message))
 
   private def frame(repositoryId: String, viewer: Progress.Viewer): cask.Ws.Text =
-    val scopes = Set(TaskScope.Library(repositoryId), TaskScope.Server)
+    val library = TaskScope.Library(repositoryId)
+    val scopes = Set(library, TaskScope.Server)
     val shown = tasks.values.filter(known => known.isShown && scopes(known.scope)).map(_.task)
-    cask.Ws.Text(ujson.write(Progress.frame(shown, viewer, files(repositoryId))))
+    cask.Ws.Text(ujson.write(Progress.frame(shown, viewer, files(repositoryId), duplicateChecks.get(library))))

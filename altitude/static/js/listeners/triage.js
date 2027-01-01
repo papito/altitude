@@ -40,8 +40,12 @@ export function registerTriageListeners(app) {
     )
 }
 
-export function reloadTriageSummary() {
-    const hostEl = document.getElementById("triageSummary")
+export const reloadTriageSummary = () => reloadHost("triageSummary")
+
+export const reloadDuplicatesNotice = () => reloadHost("duplicatesNotice")
+
+function reloadHost(id) {
+    const hostEl = document.getElementById(id)
     if (!hostEl) {
         return
     }

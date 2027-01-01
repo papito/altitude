@@ -117,8 +117,8 @@ Taken, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to
 Remove from stack, also where some assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
 added its folder), "No assets added to album "{name}"" (an add that only created its album), "No assets set to Location
 "{name}"" (a set that only created its Location, or took a Triaged one into Browse), and the snackbars of Delete album,
-Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped on
-another (if it moved). Screen readers are told ". Undo is available" after the message. Library History and User History
+Delete location, Delete category, Delete folder (unless the folder was already in the Trash), a folder dropped on
+another (if it moved) and the Duplicates page. Screen readers are told ". Undo is available" after the message. Library History and User History
 have one on an opened entry too, while its change can still be undone.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
@@ -1551,6 +1551,10 @@ button "Show all matches", titled "Show all matches in a new tab".
 
   Each count is a link, read aloud as "Show the {1 item / n items} in triage with no folder" (with no Location, with
   unknown people, with no Date Taken).
+- With Duplicate sets, last, also with no items: "There is 1 set of possible duplicates." · "There are {n} sets of possible duplicates."
+
+**Duplicate sets, over the whole of Browse**, a notice: "There may be {1 set / n sets} of duplicates in your Library." Here and
+in the Triage summary the number is a link, read aloud as "Show {1 set / n sets} of possible duplicates".
 
 **A person's results**, under the name in the title, for every account: "Hidden" where the person is hidden,
 "Discarded" where they are a bad match.
@@ -1663,8 +1667,31 @@ unavailable" or ", on hold" where it is.
 
 ### Duplicates page
 
-**Snackbar**, a warning where a set is no longer as the page shows it: "These duplicates have changed. Nothing was done.
-Reload the page."
+**Under the title:** "Photos that look like copies of each other. The kept copy gets the albums, Location and details that it
+lacks. The other copies go to Trash."
+
+**The bar for the selected sets:** "Select sets by their checkbox, Shift+click or Shift+drag to act on several at once" with
+none selected · "1 set selected" · "{n} sets selected". Over the limit: "{n} sets selected. Select 100 or fewer to act on
+them."
+
+**On a copy:** "Keep" on the one to keep. "Stays", with the tooltip "It does not match the copy to keep", on one that does
+not go to Trash with the others. Where it is: "Triage", its folder's path, or "Top level". With Folders off, only "Triage"
+shows.
+
+**Snackbars:**
+- With Undo: "Kept {1 photo / n photos} and moved {1 copy / n copies} to Trash" · "{1 set / n sets} marked as not duplicates"
+- "Already marked as not duplicates", a warning, where that changed nothing
+- "These duplicates have changed. Nothing was done.", a warning, where a set is no longer as the page showed it. The page
+  reads the sets again after any refusal or failure.
+- "The library is busy: nothing was saved. Try again in a moment", a warning
+- "Error keeping the copies: {error}" · "Error marking sets as not duplicates: {error}". A refusal shows the server's words
+  alone: those of **Permission refusals**, without "Forbidden: ", and **Gone meanwhile** as an error, those of **A Feature
+  that is off** as a warning.
+
+**To a screen reader**, after Show more: "1 more set shown" · "{n} more sets shown"
+
+**With nothing to show:** "No duplicates", "New copies show up here after they are imported." Where the sets cannot be read
+again after a refusal or a failure, or with none left on the page: "Couldn’t load the duplicates.", with Try again.
 
 ## 6. Asset detail
 

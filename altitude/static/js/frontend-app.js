@@ -11,7 +11,10 @@ import { createUndoAction } from "./assets/undo.js"
 import { bindAppDragDrop } from "./dragdrop/index.js"
 import { hydrateAppFragments } from "./fragments/index.js"
 import { openCurationInLocation } from "./listeners/curation.js"
-import { reloadTriageSummary } from "./listeners/triage.js"
+import {
+    reloadDuplicatesNotice,
+    reloadTriageSummary,
+} from "./listeners/triage.js"
 import { registerAppEventListeners } from "./listeners/index.js"
 import { removeAssetsFromGrid } from "./search-results/cell-removal.js"
 import { createDetailAlbums } from "./search-results/detail-albums.js"
@@ -47,6 +50,7 @@ export class FrontendApp {
                 locations: () => refreshLocationCounts(repoId()),
                 fields: refreshFieldCounts,
                 triage: reloadTriageSummary,
+                duplicates: reloadDuplicatesNotice,
                 sequences: () =>
                     Alpine.store(Const.state.sequencesToCurate).refresh(),
                 people: () =>

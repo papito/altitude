@@ -808,7 +808,8 @@ _Avoid_: Warnings, Issues row, Status.
 **Triage summary**:
 The sentence above Triage's results, while they are all of Triage, stating how
 many assets are in triage and how many of them have each Triage to-do; each of
-those counts above zero shows its Triage subset.
+those counts above zero shows its Triage subset. Last comes the number of
+Duplicate sets in the whole Library, if there are any.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:

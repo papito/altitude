@@ -118,6 +118,12 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
   padding-block: var(--space-4);
 }
 
+#duplicatesRow:has(.notice) {
+  display: grid;
+  justify-content: center;
+  padding: var(--space-6) var(--space-8);
+}
+
 #triageOnlyNotice {
   display: flex;
   flex-wrap: wrap;

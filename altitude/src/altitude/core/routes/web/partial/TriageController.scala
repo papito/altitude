@@ -23,7 +23,8 @@ class TriageController extends BaseController:
   @requireMember()
   @cask.get(Urls.Triage.summary.path)
   def summary(repoId: String)(using request: Request): Response[String] =
-    htmlResponse(htmx.html.triage_summary(App.altitude.service.triage.triageSummary()))
+    val service = App.altitude.service
+    htmlResponse(htmx.html.triage_summary(service.triage.triageSummary(), duplicateSets = service.nearDuplicate.count))
 
   @requireLogin()
   @requireMember()

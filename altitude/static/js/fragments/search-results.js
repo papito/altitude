@@ -7,7 +7,7 @@ import { setViewedLocation } from "../common/location-list.js"
 import { setViewedFolderScope } from "../common/viewed-folder-scope.js"
 import { isInMapPanel, setMapPanelCount } from "../map/map-panel.js"
 import { disposeMapView } from "../map/map-view.js"
-import { bindBoxSelection } from "../search-results/box-selection.js"
+import { bindBoxSelection, commitBox } from "../search-results/box-selection.js"
 import { bindFilteredTitle } from "../search-results/filtered-title.js"
 import { bindInfiniteScroll } from "../search-results/infinite-scroll.js"
 import { bindLazyImages } from "../search-results/lazy-images.js"
@@ -55,7 +55,16 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
             Alpine.store(Const.state.sequencesToCurate).refresh()
         }
 
-        bindBoxSelection({ assetsElement, contentElement })
+        bindBoxSelection({
+            areaElement: assetsElement,
+            scrollElement: contentElement,
+            itemSelector: `#assets div[${Const.attributes.assetId}]`,
+            onBox: (thumbnailEls, mode) =>
+                commitBox(
+                    thumbnailEls.map((el) => el.dataset.assetId),
+                    mode,
+                ),
+        })
         bindVisibleThumbnails({ fragmentEl, assetsElement, contentElement })
     }
 
@@ -65,7 +74,11 @@ export function hydrateSearchResultsFragment({ fragmentEl }) {
 
     bindAssetSelection({ assetsElement })
     bindInfiniteScroll({ assetsElement })
-    bindPageWindow({ assetsElement, scrollElement })
+    bindPageWindow({
+        assetsElement,
+        scrollElement,
+        rowAbove: fragmentEl.querySelector("#duplicatesRow"),
+    })
     bindLazyImages({ assetsElement })
     bindMetadataVisibility({ assetsElement })
 }

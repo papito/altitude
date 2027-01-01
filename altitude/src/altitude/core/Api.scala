@@ -180,6 +180,8 @@ object Api:
       val SETS = "sets"
       val KEEP_ID = "keepId"
       val TRASH_IDS = "trashIds"
+      val AFTER = "after"
+      val SHOWN = "shown"
       val ASSETS = "assets"
       val RECYCLED = "recycled"
 
@@ -391,3 +393,4 @@ object Api:
       val PHASE = "phase"
       val STATE = "state"
       val FILES = "files"
+      val DUPLICATE_CHECK = "duplicate_check"

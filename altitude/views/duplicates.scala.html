@@ -1,0 +1,60 @@
+@import altitude.core.Const
+@import altitude.core.RequestContext
+@import altitude.core.Urls
+@import altitude.core.models.Stats
+@import play.twirl.api.Html
+
+@(stats: Stats, sets: Html)
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some("Duplicates"))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body class="duplicates">
+    <nav>
+      @includes.html.nav(stats = stats, current = Const.NavEntry.DUPLICATES)
+    </nav>
+
+    <main id="duplicatesPage"
+          x-data="duplicatesPage"
+          x-on:click.capture="onClick($event)"
+          x-on:keydown="onKeydown($event)"
+          data-app-sets-url="@Urls.Duplicate.sets()"
+          data-app-repo-id="@RequestContext.getRepository.persistedId"
+          data-app-nav-entry="@Const.NavEntry.DUPLICATES"
+          data-app-max-sets="@Const.NearDuplicate.MAX_SETS">
+      <header>
+        <h1>Duplicates</h1>
+        <p>Photos that look like copies of each other. The kept copy gets the albums, Location and details that it lacks. The other copies go to Trash.</p>
+      </header>
+
+      <div id="selectedSets" role="group" aria-label="Selected sets">
+        <span role="status" x-text="selectionLabel"></span>
+        <button type="button" class="action-button success" data-app-click-once disabled :disabled="cannotAct" x-on:click="keepMarked()">Keep the marked copies</button>
+        <button type="button" class="action-button" data-app-click-once disabled :disabled="cannotAct" x-on:click="keepLargest()">Take all largest</button>
+        <button type="button" class="action-button" data-app-click-once disabled :disabled="cannotAct" x-on:click="dismissSelected()">Not duplicates</button>
+      </div>
+
+      <div id="duplicateSets" style="--preview-box: @{Const.NearDuplicate.PREVIEW_BOX_PIXELS}px" :aria-busy="isActing" x-on:change="onChange($event)">@sets</div>
+
+      <template id="duplicatesUnread">
+        <div class="empty" tabindex="-1">
+          <p>Couldn’t load the duplicates.</p>
+          <button type="button" class="action-button small" x-on:click="tryAgain()">Try again</button>
+        </div>
+      </template>
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/duplicates-page.js"></script>
+  </body>
+</html>

@@ -9,7 +9,7 @@ import {
 const AUTOSCROLL_EDGE_PX = 32
 const START_THRESHOLD_PX = 10
 
-const BoxMode = Object.freeze({
+export const BoxMode = Object.freeze({
     REPLACE: "replace",
     ADD: "add",
     EXCLUDE: "exclude",
@@ -19,12 +19,22 @@ let current = null
 
 let replaying = false
 
-export function bindBoxSelection({ assetsElement, contentElement }) {
+export function bindBoxSelection({
+    areaElement,
+    scrollElement,
+    itemSelector,
+    onBox,
+}) {
     current?.destroy()
     current = null
 
-    if (assetsElement && contentElement) {
-        current = createBoxSelection({ assetsElement, contentElement })
+    if (areaElement && scrollElement) {
+        current = createBoxSelection({
+            areaElement,
+            scrollElement,
+            itemSelector,
+            onBox,
+        })
     }
 }
 
@@ -55,15 +65,18 @@ export function commitBox(assetIds, mode) {
     )
 }
 
-function createBoxSelection({ assetsElement, contentElement }) {
-    const thumbnailSelector = `#assets div[${Const.attributes.assetId}]`
-
+function createBoxSelection({
+    areaElement,
+    scrollElement,
+    itemSelector,
+    onBox,
+}) {
     let gesture = null
 
     const selection = new SelectionArea({
-        selectables: [thumbnailSelector],
-        startAreas: ["#assets"],
-        boundaries: ["#content"],
+        selectables: [itemSelector],
+        startAreas: [areaElement],
+        boundaries: [scrollElement],
         container: "body",
         behaviour: {
             overlap: "drop",
@@ -87,9 +100,9 @@ function createBoxSelection({ assetsElement, contentElement }) {
         }
 
         const target = event.target instanceof Element ? event.target : null
-        const overThumbnail = target?.closest(thumbnailSelector)
+        const overItem = target?.closest(itemSelector)
 
-        if (!target || (overThumbnail && !event.shiftKey)) {
+        if (!target || (overItem && !event.shiftKey)) {
             return false
         }
 
@@ -107,7 +120,7 @@ function createBoxSelection({ assetsElement, contentElement }) {
 
         const { mode } = gesture
         const candidates = [...new Set(store.selected)].filter((el) =>
-            assetsElement.contains(el),
+            areaElement.contains(el),
         )
 
         endGesture()
@@ -117,10 +130,7 @@ function createBoxSelection({ assetsElement, contentElement }) {
         }
 
         suppressNextClick()
-        commitBox(
-            candidates.map((el) => el.dataset.assetId),
-            mode,
-        )
+        onBox(candidates, mode)
     })
 
     function beginGesture(event) {
@@ -165,13 +175,13 @@ function createBoxSelection({ assetsElement, contentElement }) {
             }
         })
 
-        listen(assetsElement, "htmx:after:settle", () => {
+        listen(areaElement, "htmx:after:settle", () => {
             selection.resolveSelectables()
             refreshGeometry()
         })
 
         // `load` does not bubble
-        listen(assetsElement, "load", refreshGeometry, { capture: true })
+        listen(areaElement, "load", refreshGeometry, { capture: true })
 
         let initialSizesReported = false
         const observer = new ResizeObserver(() => {
@@ -182,8 +192,8 @@ function createBoxSelection({ assetsElement, contentElement }) {
 
             refreshGeometry()
         })
-        observer.observe(contentElement)
-        observer.observe(assetsElement)
+        observer.observe(scrollElement)
+        observer.observe(areaElement)
         gesture.detach.push(() => observer.disconnect())
     }
 
@@ -222,8 +232,8 @@ function createBoxSelection({ assetsElement, contentElement }) {
             return
         }
 
-        const { top, bottom } = contentElement.getBoundingClientRect()
-        const { scrollTop, clientHeight, scrollHeight } = contentElement
+        const { top, bottom } = scrollElement.getBoundingClientRect()
+        const { scrollTop, clientHeight, scrollHeight } = scrollElement
         const { y } = gesture.pointer
         const canScrollDown = scrollTop + clientHeight < scrollHeight - 1
         const atBottomEdge = y > bottom - AUTOSCROLL_EDGE_PX && canScrollDown

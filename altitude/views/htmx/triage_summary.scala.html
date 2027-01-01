@@ -2,7 +2,7 @@
 @import altitude.core.util.TriageSubset
 @import altitude.core.util.Util
 
-@(summary: TriageSummary)
+@(summary: TriageSummary, duplicateSets: Int)
 
 @count(n: Int) = @{ Util.count(n) }
 
@@ -31,5 +31,8 @@
         @for((subset, n) <- summary.todos) {
         @sentence(subset, n)
         }
+    }
+    @if(duplicateSets > 0) {
+        @{if (duplicateSets == 1) "There is" else "There are"} @includes.html.duplicate_sets_link(duplicateSets) of possible duplicates.
     }
 </p>

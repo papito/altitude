@@ -1,0 +1,8 @@
+@import altitude.core.Urls
+@import altitude.core.util.Util
+
+@(sets: Int)
+
+@defining(Util.counted(sets, "set")) { counted =>
+<a href="@Urls.Page.duplicates()" aria-label="Show @counted of possible duplicates">@counted</a>
+}

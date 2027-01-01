@@ -23,7 +23,9 @@ separate.
 - Previews queued at start show as stalled for all Libraries but one: the queue does one after another.
 - A backup shows as stalled while it copies one large file: the server cannot tell a slow copy from a hung drive.
 - The scan for missed faces can finish below its total: it does not count what it leaves for a later scan.
-- A task that ends within `SHOWN_AFTER` never shows, even if it failed.
+- A task that ends within `SHOWN_AFTER` never shows, even if it failed. The end of a duplicate check is told all the same:
+  `duplicate_check` is the ID of the Library's last one to end, and a page reloads its number of Duplicate sets when that
+  changes.
 - An ended task's counts stay in the sums until its scope is idle, or the sums would jump back. A stalled task does not
   keep the scope busy, or it could hold them for an hour.
 

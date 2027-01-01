@@ -99,6 +99,7 @@ export default [
     {
         files: [
             "altitude/static/js/alpine/components/curation-{input,read-ahead,stage,writes}.js",
+            "altitude/static/js/alpine/components/duplicate-sets.js",
             "altitude/static/js/alpine/components/library-history-{days,filter}.js",
             "altitude/static/js/assets/recent-destinations.js",
             "altitude/static/js/common/{folder-filter,histogram,same-version,shortcut-keys}.js",

@@ -81,7 +81,7 @@ joins, in one change:
 
 1. the title's branches in `includes/search_results`;
 2. `scopeIcon` there, without which the results have no title, and which the empty state shows too;
-3. `isNarrowed` in `SearchResultsController`, by which Triage's row and the empty state go, and the `scopes` of
+3. `isNarrowed` in `SearchResultsController`, by which Triage's row, Browse's notice of duplicates and the empty state go, and the `scopes` of
    `isFiltered` if it can stand beside another scope;
 4. the store's `PLACES` and `CLEARS` (**A new parameter on the client**, `docs/ui/search-panel.md`).
 
@@ -138,6 +138,10 @@ empties the Selection, so a second press would mean everything. A control like t
 - Reload it wherever the TODO rows are reloaded, as `afterChange` and the `peopleChanged` listener of
   `js/listeners/triage.js` do: whatever changes a count can change a row.
 - It is no live region: the snackbar has said the change, and each reload would read out every sentence again.
+
+**The notice of duplicates over Browse** (`#duplicatesNotice`) is its own request and `hx-preserve` too. Reload both where the
+number of Duplicate sets can change: `afterChange`, a new `duplicate_check` in the progress feed (`docs/progress.md`) and a
+reopened feed do. Unlike `#triageRow` it scrolls away with the grid, so `bindPageWindow` keeps the grid in place as it comes or goes.
 
 ## TODO row
 
@@ -214,6 +218,7 @@ can continue a group with no header.
 
 - With Shift a drag is always a box, also from a thumbnail, so anything draggable in the grid declines a Shift drag, as
   `js/dragdrop/assets.js` does.
+- The Duplicates page shares `bindBoxSelection`, so check both after a change to it.
 - `js/search-results/box-selection.js` works around Viselect 3.9.0. Read its comments before you upgrade the library.
 
 ## Map view

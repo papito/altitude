@@ -52,7 +52,7 @@ import altitude.core.service.filestore.StorageState
 
   /** The frame of `tasks` as `viewer` sees them, of a Library that is Reachable */
   private def toldTo(viewer: Progress.Viewer, tasks: Progress.Task*): cask.Ws.Event =
-    cask.Ws.Text(ujson.write(Progress.frame(tasks, viewer, StorageState.Reachable)))
+    cask.Ws.Text(ujson.write(Progress.frame(tasks, viewer, StorageState.Reachable, duplicateCheck = None)))
 
   /** The frame of `tasks` as an Admin sees them */
   private def told(tasks: Progress.Task*): cask.Ws.Event = toldTo(admin, tasks*)
@@ -409,7 +409,7 @@ import altitude.core.service.filestore.StorageState
      * after the change, is sent the newer one.
      */
     def withFiles(state: String): cask.Ws.Event =
-      cask.Ws.Text(s"""{"running":0,"done":0,"total":0,"unknown":0,"classes":[],"files":"$state"}""")
+      cask.Ws.Text(s"""{"running":0,"done":0,"total":0,"unknown":0,"classes":[],"files":"$state","duplicate_check":null}""")
     def changed(files: StorageState): Unit = system ! ProgressWsActor.FilesChanged(LIBRARY, files)
     def unreachable(why: Reason) = StorageState.Unreachable(why, Deadline.now)
 
@@ -430,6 +430,46 @@ import altitude.core.service.filestore.StorageState
     after(PUSH_AFTER)
     socket.taken() shouldBe List(withFiles("reachable"))
     elsewhere.taken() shouldBe empty
+  }
+
+  test("The end of a duplicate check is told to its Library even if the check was never shown") {
+
+    /**
+     * Setup:
+     *
+     * A socket on a Library and one on another. Three duplicate checks of the first Library end one after another, each too young
+     * to be shown.
+     *
+     * Assertions:
+     *
+     * One frame is pushed to the first Library's socket. It lists no task and has the ID of the check that ended last, as has the
+     * first frame of a new socket.
+     *
+     * Edge cases:
+     *
+     * The other Library's sockets learn of no check. An Import that ends as young pushes nothing.
+     */
+    def withCheck(id: Option[String]): cask.Ws.Event = {
+      val check = id.fold("null")(id => s"\"$id\"")
+      cask.Ws.Text(s"""{"running":0,"done":0,"total":0,"unknown":0,"classes":[],"files":"reachable","duplicate_check":$check}""")
+    }
+    val (socket, first) = opened(LIBRARY)
+    first shouldBe withCheck(None)
+    val elsewhere = socketOf(OTHER_LIBRARY)
+
+    for id <- List("check-1", "check-2", "check-3") do
+      reported(id, done = 0, total = 1, seq = 1, taskClass = TaskClass.NearDuplicate)
+      reported(id, done = 1, total = 1, seq = 2, TaskState.Finished, TaskClass.NearDuplicate)
+    afterShown()
+    socket.taken() shouldBe List(withCheck(Some("check-3")))
+    opened(LIBRARY)._2 shouldBe withCheck(Some("check-3"))
+    elsewhere.taken() shouldBe empty
+    opened(OTHER_LIBRARY)._2 shouldBe withCheck(None)
+
+    reported("import", done = 0, total = 1, seq = 1)
+    reported("import", done = 1, total = 1, seq = 2, TaskState.Finished)
+    afterShown()
+    socket.taken() shouldBe empty
   }
 
   test("A closed, removed or broken socket is sent nothing more, and the others are still told") {

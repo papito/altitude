@@ -56,6 +56,8 @@ object Const:
   object NearDuplicate:
     val MAX_SETS = 100
     val WRITE_LIMIT: java.time.Duration = Curation.WRITE_LIMIT
+    val PREVIEW_BOX_PIXELS = 180
+    val LEAST_PREVIEW_SHARE = 0.3
 
   object Undo:
     val ALWAYS_KEPT = 3
@@ -228,6 +230,7 @@ object Const:
     val BROWSE: String = Search.View.DEFAULT
     val TRIAGE: String = Search.View.TRIAGE
     val TRASH: String = Search.View.TRASHBIN
+    val DUPLICATES = "duplicates"
     val IMPORT = "import"
     val DEFAULTS = "defaults"
     val LIBRARY_FEATURES = "library-features"
@@ -341,7 +344,7 @@ object Const:
       val CONTENT_IMPORTED_MEANWHILE =
         "An identical asset was imported during the operation. Nothing was restored. Please try again."
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
-      val DUPLICATES_CHANGED = "These duplicates have changed. Nothing was done. Reload the page."
+      val DUPLICATES_CHANGED = "These duplicates have changed. Nothing was done."
       val UNDO_GONE = "Undo is no longer available."
       val EXTERNAL_FOLDER_READ_ONLY = "This External folder is read-only and can’t be changed or moved."
       val NOTHING_TO_MOVE_BUT_EXTERNAL = "Assets in External folders cannot be moved."

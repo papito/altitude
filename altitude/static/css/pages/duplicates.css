@@ -1,0 +1,50 @@
+:where(body.duplicates) {
+  grid-template-rows: auto minmax(0, 1fr) var(--footer-height);
+  height: 100vh;
+}
+
+#duplicatesPage {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100vw;
+  overflow-y: auto;
+}
+
+#duplicatesPage > header {
+  padding: var(--space-8) var(--space-8) var(--space-5);
+}
+
+#duplicatesPage > header :is(h1, p) {
+  margin: 0;
+}
+
+#duplicatesPage > header h1 {
+  font-size: var(--font-size-xl);
+}
+
+#duplicatesPage > header p {
+  margin-top: var(--space-2);
+  color: var(--theme-neutral-3);
+}
+
+#selectedSets {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-4) var(--space-8);
+  border-bottom: var(--border-hairline) var(--panel-border-color);
+  background: var(--theme-neutral-2);
+}
+
+#selectedSets > [role="status"] {
+  flex: 1 1 15rem;
+}
+
+#duplicatesPage:has(#duplicateSets > .empty) #selectedSets {
+  display: none;
+}

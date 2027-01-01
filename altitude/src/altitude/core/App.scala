@@ -34,6 +34,7 @@ import altitude.core.routes.api.VersionController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
 import altitude.core.routes.web.CustomFieldsController
+import altitude.core.routes.web.DuplicatesController
 import altitude.core.routes.web.ExportController
 import altitude.core.routes.web.HelpController
 import altitude.core.routes.web.ImportController
@@ -54,6 +55,7 @@ import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
 import altitude.core.routes.web.partial.CustomFieldActionController
+import altitude.core.routes.web.partial.DuplicateSetsController
 import altitude.core.routes.web.partial.ExternalFolderController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
@@ -321,6 +323,7 @@ object App extends ServerApp:
     new UsersController,
     new CustomFieldsController,
     new HelpController,
+    new DuplicatesController,
     new ContentViewController,
     new ExportController,
     new SetupFormController,
@@ -340,6 +343,7 @@ object App extends ServerApp:
     new BatchController,
     new CurationActionController,
     new CustomFieldActionController,
+    new DuplicateSetsController,
     new FolderActionController,
     new ExternalFolderController,
     new PeopleActionController,

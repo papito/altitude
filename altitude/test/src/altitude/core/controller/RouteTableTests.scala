@@ -383,6 +383,7 @@ import altitude.core.util.Sha256
             why = "reads neither ID: the client seeds its search from them"))
     },
     probed(GET, "/r/:repoId/asset/:assetId")(fx => List(Probe(404, path = Map("assetId" -> fx.asset)))),
+    none(GET, "/r/:repoId/duplicates").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     none(GET, "/pipeline/r/:repoId").needs(Permission.Import),
     none(GET, "/settings/defaults/r/:repoId").forAdmins,
     none(GET, "/settings/features/r/:repoId").forAdmins,
@@ -1257,6 +1258,8 @@ import altitude.core.util.Sha256
             why = "assets that are not the repository's are left out, and the set says too few frames are left"
           ))
     }.needs(Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/sets").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/notice").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/api/duplicate/r/:repoId/dismiss") {
       fx =>
         val sets = ujson.Arr(ujson.Obj(Api.Field.ASSET_IDS -> ids(fx.myAsset, fx.asset)))

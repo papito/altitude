@@ -7,14 +7,19 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.ExtractedMetadata
+import altitude.core.models.Feature
+import altitude.core.service.NearDuplicateService
 
 /** The two actions on Duplicate sets over HTTP. What they change is `NearDuplicateAcceptTests`' and `NearDuplicateDismissTests`'. */
 @DoNotDiscover class DuplicateControllerTests extends ControllerTestCore {
 
   /** A set of photos of which the first matches each of the others */
-  private def matching(size: Int): List[Asset] = {
-    val photos = List.fill(size)(testContext.insertAsset())
+  private def matching(size: Int): List[Asset] = matching(List.fill(size)(testContext.insertAsset()))
+
+  private def matching(photos: List[Asset]): List[Asset] = {
     val dao = testApp.DAO.nearDuplicate
     testApp.txManager.withTransaction {
       photos.foreach(photo => dao.clearWaiting(photo.persistedId) shouldBe 1)
@@ -41,6 +46,12 @@ import altitude.core.models.Asset
 
   private def post(host: String, action: String, sets: Seq[ujson.Value]): (Int, ujson.Value) =
     post(host, action, ujson.write(ujson.Obj("sets" -> sets)))
+
+  private def get(url: String): requests.Response =
+    requests.get(url, cookies = testContext.cookies, check = false, maxRedirects = 0)
+
+  private def listedIn(html: String): List[String] =
+    """data-app-copy="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
 
   private def undo(host: String, answer: ujson.Value): Unit = {
     val body = ujson.write(ujson.Obj(Api.Field.Undo.UNDO -> answer(Api.Field.Undo.UNDO)))
@@ -166,6 +177,112 @@ import altitude.core.models.Asset
         for ((action, body) <- refused)
           withClue(s"$action ${body.take(200)}: ")(post(host, action, body)._1 shouldBe 400)
         shown shouldBe Set(ids(photos*))
+    }
+  }
+
+  test("The page lists every set once over its pages, each copy with its place and its size as it is shown") {
+
+    /**
+     * Setup:
+     *
+     * One Duplicate set more than a page holds. The latest is of a photo in a folder whose camera stored it on its side, and of
+     * one in Triage.
+     *
+     * Assertions:
+     *
+     * The page has a page's sets, and the address in it leads to the one left, so that no photo is missing or listed twice. Asked
+     * for as many sets as there are, the list has them all at once. The latest set is the first, and shows the folder's name,
+     * Triage, and the upright size.
+     *
+     * Edge cases:
+     *
+     * A position that is no time and ID, and a number of sets below 1, are a 400.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+    val others = List.fill(NearDuplicateService.SETS_PAGE)(matching(2)).flatten
+    val folder = testApp.service.folder.add("Lake")
+    val onItsSide = ExtractedMetadata()
+    onItsSide.addValue(ExtractedMetadata.EXIF_IFD0, ExtractedMetadata.ORIENTATION, "Right side, top (Rotate 90 CW)")
+    val turned = testContext.makeAsset(folder = Some(folder)).copy(width = 400, height = 300)
+    val latest = matching(
+      List(
+        testContext.insertAsset(turned.copy(extractedMetadata = onItsSide)),
+        testContext.insertAsset(testContext.makeAsset(isTriaged = true).copy(width = 30, height = 40))
+      ))
+
+    withServer(App) {
+      host =>
+        val sets = s"$host/htmx/duplicate/r/$repoId/sets"
+        val page = get(s"$host/r/$repoId/duplicates").text()
+        val more = """data-app-more-sets="([^"]+)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
+        val rest = get(s"$host$more").text()
+
+        listedIn(page).size shouldBe 2 * NearDuplicateService.SETS_PAGE
+        (listedIn(page) ++ listedIn(rest)).sorted shouldBe (others ++ latest).map(_.persistedId).sorted
+        listedIn(get(s"$sets?shown=${NearDuplicateService.SETS_PAGE + 1}").text()).toSet shouldBe ids((others ++ latest)*)
+
+        listedIn(page).take(2) shouldBe latest.map(_.persistedId)
+        val first = page.substring(page.indexOf("data-app-duplicate-set"), page.indexOf(others.last.persistedId))
+        List("300 x 400", "Lake", "Triage").filterNot(first.contains) shouldBe Nil
+
+        for (query <- List("after=yesterday", "after=2026-01-01T10:00:00,photo", "shown=0"))
+          withClue(s"$query: ")(get(s"$sets?$query").statusCode shouldBe 400)
+    }
+  }
+
+  test("Browse and the Triage summary count the sets, and with Triage off Browse has no notice and the rest is refused") {
+
+    /**
+     * Setup:
+     *
+     * A Duplicate set of two photos in a Library whose Triage is turned off once it was found.
+     *
+     * Assertions:
+     *
+     * The notice over Browse and the Triage summary link to the page while there is a set, and no longer once it is dismissed.
+     * With the set back and Triage off, Browse has no room for the notice, and the page redirects to Browse. The notice, the list
+     * and both actions answer a 409, and no photo is in the Trash.
+     *
+     * Edge cases:
+     *
+     * Of Triage's results, the Trash and Browse narrowed by Search text, none has room for the notice. Browse under another sort
+     * has.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val photos = matching(2)
+    val List(keptId, copyId) = photos.map(_.persistedId): @unchecked
+
+    withServer(App) {
+      host =>
+        val notice = s"$host/htmx/duplicate/r/$repoId/notice"
+        val counts = List(notice, s"$host/htmx/triage/r/$repoId/summary")
+        def linking: List[Boolean] = counts.map(get(_).text().contains(s"""href="/r/$repoId/duplicates""""))
+        def hasNotice(query: String): Boolean =
+          get(s"$host/htmx/search/r/$repoId?$query").text().contains("/htmx/duplicate/")
+
+        get(s"$host/r/$repoId/duplicates").statusCode shouldBe 200
+        linking shouldBe List(true, true)
+        val (_, dismissal) = post(host, "dismiss", Seq(ofSet(ids(photos*))))
+        linking shouldBe List(false, false)
+        undo(host, dismissal)
+        List("", "sort=filename0", "q=lake", "view=triage", "view=trashbin").map(hasNotice) shouldBe
+          List(true, true, false, false, false)
+
+        RequestContext.repository.withValue(Some(library)) {
+          App.altitude.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
+        }
+
+        val page = get(s"$host/r/$repoId/duplicates")
+        (page.statusCode, page.headers("location").head) shouldBe (302, s"/r/$repoId")
+        hasNotice("") shouldBe false
+        get(notice).statusCode shouldBe 409
+        get(s"$host/htmx/duplicate/r/$repoId/sets").statusCode shouldBe 409
+        post(host, "dismiss", Seq(ofSet(ids(photos*))))._1 shouldBe 409
+        post(host, "accept", Seq(choice(keptId, Set(copyId))))._1 shouldBe 409
+        photos.exists(isRecycled) shouldBe false
     }
   }
 }

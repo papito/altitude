@@ -14,6 +14,7 @@ const EVERY_COUNT = [
     "locations",
     "fields",
     "triage",
+    "duplicates",
     "sequences",
     "people",
 ]

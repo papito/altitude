@@ -3,6 +3,7 @@
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.models.Permission
+@import altitude.core.util.BatchOp
 @import altitude.core.util.GroupBy
 @import altitude.core.util.SearchGrouping
 @import altitude.core.util.SearchSort
@@ -28,6 +29,11 @@
 
 @showsTriageActions = @{
   List(Option.when(offersSortOut)("isOffered"), Option.when(offersCurateAll)("$store.sequencesToCurate.hasAny")).flatten.mkString(" || ")
+}
+
+@offersDuplicates = @{
+  view == Const.Search.View.DEFAULT && !isNarrowed && App.altitude.settings.library.has(Feature.Triage) &&
+    RequestContext.holds(BatchOp.Recycle.anyOf*)
 }
 
 @hasToolbar = @{ total > 0 || layout == Const.Search.Layout.MAP }
@@ -272,6 +278,18 @@
        hx-target="this"
        hx-swap="innerHTML"></div>
   }
+</div>
+}
+
+@if(offersDuplicates) {
+<div id="duplicatesRow">
+  <div id="duplicatesNotice"
+       hx-preserve
+       hx-get="@Urls.Duplicate.notice()"
+       hx-trigger="load"
+       hx-target="this"
+       hx-swap="innerHTML"
+       data-app-silent-failure></div>
 </div>
 }
 

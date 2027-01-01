@@ -1,0 +1,4 @@
+.duplicates-notice a {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+}

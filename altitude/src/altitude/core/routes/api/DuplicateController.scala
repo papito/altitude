@@ -8,17 +8,17 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.IllegalOperationException
 import altitude.core.models.NearDuplicateChoice
-import altitude.core.models.Permission
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
+import altitude.core.util.BatchOp
 
 class DuplicateController extends BaseController:
   private val prefix = "api/duplicate"
   private val fields = Api.Field.Duplicate
 
   @requireLogin()
-  @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
+  @requirePermission(BatchOp.Recycle.anyOf*)
   @cask.post(f"/$prefix/r/:repoId/dismiss")
   def dismiss(repoId: String)(using request: Request): Response[String] =
     answeringJson {
@@ -27,7 +27,7 @@ class DuplicateController extends BaseController:
     }
 
   @requireLogin()
-  @requirePermission(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
+  @requirePermission(BatchOp.Recycle.anyOf*)
   @cask.post(f"/$prefix/r/:repoId/accept")
   def accept(repoId: String)(using request: Request): Response[String] =
     answeringJson {
