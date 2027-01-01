@@ -50,7 +50,8 @@ own name is left out: if you upload "Wedding 2026" into "Family", its subfolder 
 
 ## Good to know
 
-- If you click **Cancel** or leave the page, the upload stops. Files that were already sent stay in the Library.
+- If you click **Cancel** or leave the page, the upload stops. Files that were already sent stay in the Library. Your
+  browser asks before you leave the page during an upload.
 - A file whose copy is in the [Trash](21-trash.md) is imported again, as a new item.
 
 ## Related pages

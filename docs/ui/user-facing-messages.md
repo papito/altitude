@@ -2008,7 +2008,8 @@ the **Results**.
 
 **Under the section:**
 - "Choose a destination folder", an error, where Skip Triage (To a folder, with Triage off) or Keep folder structure is on and no folder is chosen.
-- "Keep this page open until the upload ends.", while it runs.
+- "Keep this page open until the upload ends.", while it runs. Until it is cancelled, leaving or reloading the page has
+  the browser ask first, in its own words.
 - Progress: "Reading…" · "Cancelling…" · "{x} of {1 file / n files} · {sent} of {total} {unit}", then " · {f} failed"
   where files failed. `{unit}` is B, KB, MB, GB or TB.
 - "No importable files selected.", a warning, where nothing picked can be imported.

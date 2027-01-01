@@ -28,6 +28,13 @@ function newSection() {
 export function importUploads() {
     let canceller = null
 
+    function warnOnLeave(event) {
+        if (!canceller.signal.aborted) {
+            event.preventDefault()
+            event.returnValue = ""
+        }
+    }
+
     return {
         sections: { file: newSection(), folder: newSection() },
         running: null,
@@ -156,6 +163,7 @@ export function importUploads() {
 
             section.notice = ""
             canceller = new AbortController()
+            window.addEventListener("beforeunload", warnOnLeave)
             this.running = {
                 kind,
                 files: 0,
@@ -201,6 +209,7 @@ export function importUploads() {
                     `Could not start the upload: ${getHttpErrorMessage(error)}`,
                 )
             } finally {
+                window.removeEventListener("beforeunload", warnOnLeave)
                 canceller = null
                 this.running = null
             }
