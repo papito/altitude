@@ -63,6 +63,7 @@ import altitude.core.service.LiveAssets
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
 import altitude.core.service.NearDuplicateCheckService
+import altitude.core.service.NearDuplicateService
 import altitude.core.service.PersonService
 import altitude.core.service.PreviewService
 import altitude.core.service.ProgressService
@@ -292,6 +293,8 @@ class Altitude(
         fileStores,
         progress,
         () => isImportEnabled)
+
+    val nearDuplicate: NearDuplicateService = NearDuplicateService(txManager, settings, DAO.nearDuplicate)
 
     val liveAssets: LiveAssets =
       LiveAssets(txManager, DAO.asset, DAO.assetVersion, DAO.externalFile, asset, stats, person, album, location)

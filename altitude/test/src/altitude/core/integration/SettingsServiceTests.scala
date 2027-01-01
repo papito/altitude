@@ -100,6 +100,8 @@ import altitude.core.models.SettingType
     library.curationDarkLuminance shouldBe 0.15
     library.curationBrightLuminance shouldBe 0.75
     library.curationLuminanceGap shouldBe 0.1
+    library.duplicateMaxDifference shouldBe 4
+    library.duplicateMatchRaw shouldBe false
     library.searchDescribeMinProbability shouldBe 0.00009
     library.searchDescribeMaxResults shouldBe 15000
     library.searchDescribeWeakerMatchRatio shouldBe 0.75

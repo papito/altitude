@@ -25,8 +25,6 @@ import altitude.core.util.PixelComparison
 object NearDuplicateCheckService:
   val MAX_PAIRS: Int = 100
 
-  private val MAX_STORED_SCORE: Double = 20
-
   private enum Outcome:
     case Checked
 
@@ -131,7 +129,7 @@ class NearDuplicateCheckService(
       withPicture(other) {
         otherPicture =>
           val (first, second) = if asset.persistedId < otherId then (picture, otherPicture) else (otherPicture, picture)
-          PixelComparison.score(first, second).filter(_ <= MAX_STORED_SCORE).map((other, _))
+          PixelComparison.score(first, second).filter(_ <= NearDuplicateRule.MAX_STORED_SCORE).map((other, _))
       }
     catch
       case _: NotFoundException => None

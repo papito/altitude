@@ -8,6 +8,7 @@ object NearDuplicateRule:
   val MAX_LOG_ASPECT_DIFFERENCE: Double = 0.01
   val MAX_HASH_DISTANCE: Int = 4
   val MIN_DINOV2_SIMILARITY: Double = 0.96
+  val MAX_STORED_SCORE: Double = 20
 
   def isCandidate(picture: Picture, other: Picture): Boolean =
     hasNearHash(picture, other) && hasSameShape(picture, other)

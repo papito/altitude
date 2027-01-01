@@ -12,6 +12,7 @@ import altitude.core.dao.sql.tables.NearDuplicatePairRow
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.ExtractedMetadata
+import altitude.core.models.NearDuplicateCopy
 import altitude.core.models.NearDuplicatePair
 import altitude.core.models.PerceptualHash
 import altitude.core.models.Picture
@@ -63,8 +64,14 @@ abstract class NearDuplicateDao(override val config: Config)
     val sql = s"UPDATE asset SET ${A.NEEDS_DUPLICATE_CHECK} = FALSE WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
     updateByBySql(sql, List(repositoryId, assetId))
 
+  private def orientation: String =
+    jsonText(s"${A.EXTRACTED_METADATA}->'${ExtractedMetadata.EXIF_IFD0}'", ExtractedMetadata.ORIENTATION)
+
+  private def uprightSizeOf(rec: Map[String, AnyRef]): (Int, Int) =
+    val stored = (getIntField(rec(A.WIDTH)), getIntField(rec(A.HEIGHT)))
+    Asset.upright(stored, Option(rec("orientation")).map(_.toString))
+
   override def getCandidates: List[Picture] =
-    val orientation = jsonText(s"${A.EXTRACTED_METADATA}->'${ExtractedMetadata.EXIF_IFD0}'", ExtractedMetadata.ORIENTATION)
     val sql = s"""
       SELECT ${FieldConst.ID}, ${T.MEDIA_TYPE}, ${A.WIDTH}, ${A.HEIGHT}, ${A.DURATION_MS}, ${A.PERCEPTUAL_HASH},
              $orientation AS orientation
@@ -80,8 +87,7 @@ abstract class NearDuplicateDao(override val config: Config)
     """
     collectBySqlQuery(sql, List(repositoryId)) {
       rec =>
-        val stored = (getIntField(rec(A.WIDTH)), getIntField(rec(A.HEIGHT)))
-        val (width, height) = Asset.upright(stored, Option(rec("orientation")).map(_.toString))
+        val (width, height) = uprightSizeOf(rec)
         Some(
           Picture(
             assetId = rec(FieldConst.ID).toString,
@@ -125,7 +131,8 @@ abstract class NearDuplicateDao(override val config: Config)
 
   override def getShown(maxScore: Double): List[ShownPair] =
     val sides = List("copy", "other")
-    val columns = List(FieldConst.ID, A.OWNER_USER_ID, A.IS_TRIAGED, T.MEDIA_TYPE, T.MEDIA_SUBTYPE, T.MIME_TYPE)
+    val columns =
+      List(FieldConst.ID, A.OWNER_USER_ID, A.IS_TRIAGED, T.MEDIA_TYPE, T.MEDIA_SUBTYPE, T.MIME_TYPE, FieldConst.CREATED_AT)
     val selected = for side <- sides; column <- columns yield s"$side.$column AS ${side}_$column"
     val isShown =
       sides.map(side => s"${isLive(side)} AND $side.${A.EXTERNAL_FOLDER_ID} IS NULL AND $side.${A.NEEDS_DUPLICATE_CHECK} = FALSE")
@@ -150,8 +157,33 @@ abstract class NearDuplicateDao(override val config: Config)
       assetId = text(FieldConst.ID),
       ownerUserId = text(A.OWNER_USER_ID),
       isTriaged = getBooleanField(rec(s"${side}_${A.IS_TRIAGED}")),
-      assetType = AssetType(text(T.MEDIA_TYPE), text(T.MEDIA_SUBTYPE), text(T.MIME_TYPE))
+      assetType = AssetType(text(T.MEDIA_TYPE), text(T.MEDIA_SUBTYPE), text(T.MIME_TYPE)),
+      importedAt = getDateTimeField(rec.get(s"${side}_${FieldConst.CREATED_AT}")).get
     )
+
+  override def getCopies(assetIds: Set[String]): List[NearDuplicateCopy] =
+    if assetIds.isEmpty then return Nil
+
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${A.FILENAME}, ${A.FILE_KEY}, ${A.WIDTH}, ${A.HEIGHT}, ${A.SIZE_BYTES}, ${A.FOLDER_ID},
+             ${A.IS_TRIAGED}, $orientation AS orientation
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).map {
+      rec =>
+        val (width, height) = uprightSizeOf(rec)
+        NearDuplicateCopy(
+          assetId = rec(FieldConst.ID).toString,
+          fileName = rec(A.FILENAME).toString,
+          fileKey = rec(A.FILE_KEY).toString,
+          width = width,
+          height = height,
+          sizeBytes = getLongField(rec(A.SIZE_BYTES)).get,
+          folderId = Option(rec(A.FOLDER_ID)).map(_.toString),
+          isTriaged = getBooleanField(rec(A.IS_TRIAGED))
+        )
+    }
 
   override def dismiss(assetIds: Set[String]): Int =
     val sql = s"""

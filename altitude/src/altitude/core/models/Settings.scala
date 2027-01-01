@@ -7,6 +7,7 @@ import scala.util.matching.Regex
 
 import altitude.core.Const
 import altitude.core.util.ImageMeasurement
+import altitude.core.util.NearDuplicateRule
 
 enum SettingGroup(val label: String):
   case Features extends SettingGroup("Features")
@@ -209,6 +210,8 @@ final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(
   val curationDarkLuminance: Double = number(CURATION_DARK_LUMINANCE)
   val curationBrightLuminance: Double = number(CURATION_BRIGHT_LUMINANCE)
   val curationLuminanceGap: Double = number(CURATION_LUMINANCE_GAP)
+  val duplicateMaxDifference: Double = number(DUPLICATE_MAX_DIFFERENCE)
+  val duplicateMatchRaw: Boolean = text(DUPLICATE_MATCH_RAW) == "true"
 
   val searchDescribeMinProbability: Double = number(SEARCH_DESCRIBE_MIN_PROBABILITY)
 
@@ -486,8 +489,8 @@ object Settings:
       DUPLICATE_MAX_DIFFERENCE,
       Triage,
       "Duplicate sensitivity",
-      "Higher values show more, less certain matches. Changes apply at once.",
-      Decimal(0, 20)
+      "Higher values show more, less certain matches. 0 shows only copies with no measured difference. Changes apply at once.",
+      Decimal(0, NearDuplicateRule.MAX_STORED_SCORE)
     ),
     SettingDef(
       DUPLICATE_MATCH_RAW,

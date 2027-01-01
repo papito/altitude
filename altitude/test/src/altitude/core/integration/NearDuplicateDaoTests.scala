@@ -7,27 +7,10 @@ import altitude.core.Altitude
 import altitude.core.RequestContext
 import altitude.core.dao.NearDuplicateDao
 import altitude.core.models.Asset
-import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Picture
 import altitude.core.models.SceneEmbeddings
 
 @DoNotDiscover class NearDuplicateDaoTests(override val testApp: Altitude) extends IntegrationTestCore with NearDuplicatePhotos {
-
-  private def checkedPhoto(): Asset = {
-    val asset = photo()
-    write(dao.clearWaiting(asset.persistedId)) shouldBe 1
-    asset
-  }
-
-  private def makeExternal(asset: Asset): Unit =
-    set(asset, "external_folder_id = ?", testContext.insertExternalFolder("Archive").persistedId)
-
-  private def turned(orientation: String): Asset => Asset =
-    _.copy(extractedMetadata = ExtractedMetadata(Map("Exif IFD0" -> Map("Orientation" -> orientation))))
-
-  /** Stores the pair, with nothing else of the first asset's pairs that is not dismissed */
-  private def pair(asset: Asset, others: (Asset, Double)*): Unit =
-    write(dao.replacePairs(asset.persistedId, others.map((other, score) => other.persistedId -> score).toMap))
 
   test("The candidates are the photos of the Library that can be compared, at their upright size") {
 
@@ -168,7 +151,7 @@ import altitude.core.models.SceneEmbeddings
      *
      * Assertions:
      *
-     * Only the pair at the highest score is shown, with the owner, the Triage state and the type of each copy.
+     * Only the pair at the highest score is shown, with the owner, the Triage state, the type and the import time of each copy.
      *
      * Edge cases:
      *
@@ -191,7 +174,8 @@ import altitude.core.models.SceneEmbeddings
     val shown = read(dao.getShown(maxScore = 4))
 
     def copyOf(asset: Asset) =
-      NearDuplicateDao.Copy(asset.persistedId, asset.ownerUserId, isTriaged = false, asset.assetType)
+      val importedAt = (testApp.service.asset.getById(asset.persistedId): Asset).createdAt.get
+      NearDuplicateDao.Copy(asset.persistedId, asset.ownerUserId, isTriaged = false, asset.assetType, importedAt)
     shown.map(pair => Set(pair.copy, pair.other)) shouldBe List(Set(copyOf(kept), copyOf(alike)))
   }
 }

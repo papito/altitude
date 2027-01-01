@@ -78,7 +78,8 @@ case class Asset(
     needsPreview: Boolean = false,
     createdAt: Option[LocalDateTime] = None)
   extends BaseModel
-  with OriginalFile:
+  with OriginalFile
+  with OwnedAsset:
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]
 

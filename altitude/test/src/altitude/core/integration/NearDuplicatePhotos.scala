@@ -5,6 +5,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.RequestContext
 import altitude.core.dao.NearDuplicateDao
 import altitude.core.models.Asset
+import altitude.core.models.ExtractedMetadata
 import altitude.core.models.NearDuplicatePair
 import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneEmbedding
@@ -38,6 +39,23 @@ trait NearDuplicatePhotos { self: IntegrationTestCore =>
     asset.perceptualHash.foreach(hash => set(imported, "perceptual_hash = ?", hash.bits))
     imported.copy(perceptualHash = asset.perceptualHash)
   }
+
+  /** A [[photo]] that has had its check, so that its pairs are shown */
+  protected def checkedPhoto(change: Asset => Asset = identity): Asset = {
+    val asset = photo(change)
+    write(dao.clearWaiting(asset.persistedId)) shouldBe 1
+    asset
+  }
+
+  protected def turned(orientation: String): Asset => Asset =
+    _.copy(extractedMetadata = ExtractedMetadata(Map("Exif IFD0" -> Map("Orientation" -> orientation))))
+
+  protected def makeExternal(asset: Asset): Unit =
+    set(asset, "external_folder_id = ?", testContext.insertExternalFolder("Archive").persistedId)
+
+  /** Stores the pairs, with nothing else of the first asset's pairs that is not dismissed */
+  protected def pair(asset: Asset, others: (Asset, Double)*): Unit =
+    write(dao.replacePairs(asset.persistedId, others.map((other, score) => other.persistedId -> score).toMap))
 
   protected def set(asset: Asset, assignment: String, values: Any*): Unit =
     write(update(s"UPDATE asset SET $assignment WHERE id = ?", values :+ asset.persistedId*))
