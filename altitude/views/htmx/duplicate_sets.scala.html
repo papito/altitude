@@ -1,0 +1,60 @@
+@import altitude.core.Urls
+@import altitude.core.models.NearDuplicateCopy
+@import altitude.core.models.NearDuplicatePage
+@import altitude.core.models.NearDuplicateSet
+@import altitude.core.routes.web.partial.DuplicateSetsController
+@import altitude.core.util.Util
+
+@(page: NearDuplicatePage, folderPaths: Map[String, String])
+
+@placeOf(copy: NearDuplicateCopy) = @{ if (copy.isTriaged) Some("Triage") else copy.folderId.flatMap(folderPaths.get) }
+
+@isolated(name: String) = @{ s"\u2068$name\u2069" }
+
+@copyOf(set: NearDuplicateSet, copy: NearDuplicateCopy) = {
+@defining((copy.assetId, DuplicateSetsController.previewSizeOf(copy, set.suggested))) { case (id, (width, height)) =>
+<div class="copy" data-app-copy="@id" data-app-matches="@set.matches(id).toList.sorted.mkString(" ")">
+    <a href="@Urls.Page.asset(id)" target="_blank" rel="noopener" draggable="false" title="Open in a new tab">
+        <img src="@Urls.Content.preview(id, copy.fileKey)" width="@width" height="@height" alt="@copy.fileName" loading="lazy" draggable="false"><span class="visually-hidden"> (opens in a new tab)</span>
+    </a>
+    <span class="mark kept" aria-hidden="true">Keep</span>
+    <span class="mark stays" title="It does not match the copy to keep" data-app-stays hidden>Stays<span class="visually-hidden">: it does not match the copy to keep</span></span>
+    @defining(Util.splitBeforeTail(copy.fileName, tailLength = 9)) { case (stem, tail) =>
+    <span class="name" title="@copy.fileName" aria-hidden="true"><span>@stem</span><span>@tail</span></span>
+    }
+    <span>@copy.width x @copy.height px</span>
+    <span>@Util.humanReadableByteCount(copy.sizeBytes)</span>
+    @for(place <- placeOf(copy)) {
+    <bdi title="@place">@place</bdi>
+    }
+    <label><input type="radio" name="keep-@set.suggested.assetId" autocomplete="off"@if(copy == set.suggested) { checked}> Keep<span class="visually-hidden"> @isolated(copy.fileName)</span></label>
+</div>
+}
+}
+
+<span data-app-total-sets="@page.total" hidden></span>
+@if(page.sets.isEmpty) {
+<div class="empty" tabindex="-1">
+    <h2>Nothing here - you are golden</h2>
+    <p>We’ll call you again when we are good and ready</p>
+</div>
+}
+@for(set <- page.sets) {
+@defining(Util.counted(set.copies.size, "copy", "copies")) { copies =>
+<div class="duplicate-set" role="group" aria-label="@copies of @isolated(set.suggested.fileName)" data-app-duplicate-set>
+    <label class="pick"><input type="checkbox" autocomplete="off" data-app-pick-set><span class="visually-hidden">Select </span>@copies<span class="visually-hidden"> of @isolated(set.suggested.fileName)</span></label>
+    <div class="copies">
+        @for(copy <- set.copies) {
+        @copyOf(set, copy)
+        }
+    </div>
+    <div class="actions">
+        <button type="button" class="action-button small success" data-app-click-once x-on:click="keepOne($el)">Keep this one</button>
+        <button type="button" class="action-button small" data-app-click-once x-on:click="dismissOne($el)">Not duplicates</button>
+    </div>
+</div>
+}
+}
+@for(position <- page.next) {
+<div class="more"><button type="button" class="action-button small" data-app-more-sets="@DuplicateSetsController.urlAfter(position)" x-on:click="showMore($el)">Show more</button></div>
+}

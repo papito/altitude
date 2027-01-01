@@ -166,7 +166,7 @@ import altitude.core.service.filestore.StorageState
 
     for (what, tasks, expected, states) <- table do
       withClue(s"$what: ") {
-        val frame = Progress.frame(tasks, admin, StorageState.Reachable)
+        val frame = Progress.frame(tasks, admin, StorageState.Reachable, duplicateCheck = None)
         frame("classes").arr should have size 1
         val ofClass = frame("classes")(0)
 
@@ -176,8 +176,9 @@ import altitude.core.service.filestore.StorageState
       }
 
     for nothing <- List(Nil, List(cutShort.copy(isListed = false))) do
-      Progress.frame(nothing, admin, StorageState.NotChecked) shouldBe
-        ujson.read("""{"running": 0, "done": 0, "total": 0, "unknown": 0, "classes": [], "files": "not_checked"}""")
+      Progress.frame(nothing, admin, StorageState.NotChecked, duplicateCheck = None) shouldBe
+        ujson.read(
+          """{"running": 0, "done": 0, "total": 0, "unknown": 0, "classes": [], "files": "not_checked", "duplicate_check": null}""")
   }
 
   test("A frame lists each class with its tasks, and its top line sums the classes") {
@@ -206,7 +207,7 @@ import altitude.core.service.filestore.StorageState
       Progress.Task(report("upload", done = 50, total = Some(50), TaskState.Finished, TaskClass.Upload))
     )
 
-    Progress.frame(tasks, admin, StorageState.Reachable) shouldBe ujson.read("""{
+    Progress.frame(tasks, admin, StorageState.Reachable, duplicateCheck = Some("check")) shouldBe ujson.read("""{
       "running": 2, "done": 670, "total": 850, "unknown": 1,
       "classes": [
         { "class": "upload", "running": 0, "done": 50, "total": 50, "unknown": 0,
@@ -220,7 +221,8 @@ import altitude.core.service.filestore.StorageState
           ] },
         { "class": "purge", "running": 0, "done": 500, "total": 500, "unknown": 0, "tasks": [] }
       ],
-      "files": "reachable"
+      "files": "reachable",
+      "duplicate_check": "check"
     }""")
   }
 
@@ -295,7 +297,7 @@ import altitude.core.service.filestore.StorageState
 
     for (what, viewer, seen, top) <- table do
       withClue(s"$what: ") {
-        val frame = Progress.frame(tasks, viewer, StorageState.Reachable)
+        val frame = Progress.frame(tasks, viewer, StorageState.Reachable, duplicateCheck = None)
 
         listed(frame) shouldBe seen
         counts(frame) shouldBe top

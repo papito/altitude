@@ -28,6 +28,9 @@ object ExtractedMetadata:
         )
     )
 
+  val EXIF_IFD0 = "Exif IFD0"
+  val ORIENTATION = "Orientation"
+
   private val RAW_IMAGE = "Raw Image"
   private val WIDTH = "Width"
   private val HEIGHT = "Height"

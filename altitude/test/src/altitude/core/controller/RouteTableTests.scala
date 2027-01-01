@@ -383,6 +383,7 @@ import altitude.core.util.Sha256
             why = "reads neither ID: the client seeds its search from them"))
     },
     probed(GET, "/r/:repoId/asset/:assetId")(fx => List(Probe(404, path = Map("assetId" -> fx.asset)))),
+    none(GET, "/r/:repoId/duplicates").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     none(GET, "/pipeline/r/:repoId").needs(Permission.Import),
     none(GET, "/settings/defaults/r/:repoId").forAdmins,
     none(GET, "/settings/features/r/:repoId").forAdmins,
@@ -1257,6 +1258,29 @@ import altitude.core.util.Sha256
             why = "assets that are not the repository's are left out, and the set says too few frames are left"
           ))
     }.needs(Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/sets").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/notice").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/dialogs/accept-all")
+      .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/dialogs/dismiss-all")
+      .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    probed(POST, "/api/duplicate/r/:repoId/dismiss") {
+      fx =>
+        val sets = ujson.Arr(ujson.Obj(Api.Field.ASSET_IDS -> ids(fx.myAsset, fx.asset)))
+        List(Probe(404, body = json(Api.Field.Duplicate.SETS -> sets)))
+    }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    probed(POST, "/api/duplicate/r/:repoId/accept") {
+      fx =>
+        List(fx.myAsset -> fx.asset, fx.asset -> fx.myAsset).map {
+          (keepId, trashId) =>
+            val sets = ujson.Arr(ujson.Obj(Api.Field.Duplicate.KEEP_ID -> keepId, Api.Field.Duplicate.TRASH_IDS -> ids(trashId)))
+            Probe(
+              409,
+              body = json(Api.Field.Duplicate.SETS -> sets),
+              why = "assets that are not a Duplicate set of the repository are refused as a set that has changed"
+            )
+        }
+    }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     // People
     none(GET, "/htmx/people/r/:repoId/tab"),
     none(GET, "/htmx/people/r/:repoId/list"),
@@ -1472,6 +1496,12 @@ import altitude.core.util.Sha256
     )
   }
 
+  private def keysIn(value: ujson.Value): Iterable[String] = value match {
+    case ujson.Obj(fields) => fields.keys ++ fields.values.flatMap(keysIn)
+    case ujson.Arr(values) => values.flatMap(keysIn)
+    case _ => Nil
+  }
+
   test("The table covers every route and probes every named ID parameter and field") {
 
     /**
@@ -1514,7 +1544,7 @@ import altitude.core.util.Sha256
           built should not be empty
           route.idParams.diff(built.flatMap(probe => probe.path.keySet ++ probe.query.keySet).toSet) shouldBe empty
           val inQuery = if (route.takesQuery) built.flatMap(_.query.keySet) else Nil
-          namedIdFields.diff((built.flatMap(_.body).flatMap(_.obj.keySet) ++ inQuery).toSet) shouldBe empty
+          namedIdFields.diff((built.flatMap(_.body).flatMap(keysIn) ++ inQuery).toSet) shouldBe empty
           built.filter(_.status != 404).filter(_.why.isEmpty) shouldBe empty
       }
     }

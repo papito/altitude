@@ -148,6 +148,8 @@ its own.
   delete. So the latest version always has the asset's name, and a rename (`AssetService.rename`) renames every version. An
   extension comes from the type (`Asset.fileNameOf`) for a new file alone, and for versions of other types in a rename.
 - A Date Taken or coordinates that a version filled in are the asset's own from then on, and stay when it is deleted.
+- The camera details of a new latest version's file replace all that the asset had, also those the file lacks. Only if the
+  file names none does the asset keep them, as they can come from an accepted Duplicate set.
 
 ## Signed URLs
 

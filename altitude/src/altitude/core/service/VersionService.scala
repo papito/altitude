@@ -38,6 +38,7 @@ import altitude.core.models.HistoryProperty
 import altitude.core.models.LibraryHistoryEntry
 import altitude.core.models.ListedVersion
 import altitude.core.models.OriginalFile
+import altitude.core.models.PublicMetadata
 import altitude.core.models.Repository
 import altitude.core.models.SeenVersion
 import altitude.core.models.VersionChange
@@ -65,6 +66,7 @@ class VersionService(
     personService: PersonService,
     faceRecognitionService: FaceRecognitionService,
     faceScanService: FaceScanService,
+    nearDuplicateCheckService: NearDuplicateCheckService,
     editFileService: EditFileService,
     history: LibraryHistoryService,
     fileStores: FileStores,
@@ -272,6 +274,8 @@ class VersionService(
           case VersionChange.MakeLatest(_, restoredFrom) => nameOf(restoredFrom)
           case VersionChange.DeleteLatest(_, before) => nameOf(before)
           case _ => stored.fileNameOf(fresh)
+        val ownDate = fresh.publicMetadata.dateTimeOriginal
+        val namesCamera = fresh.publicMetadata != PublicMetadata(dateTimeOriginal = ownDate)
         val latest = assetService.setLatestVersion(
           fresh.copy(
             version = change.nextVersion,
@@ -281,7 +285,8 @@ class VersionService(
             originalCreatedAtSource =
               if stored.originalCreatedAt.isDefined then stored.originalCreatedAtSource else fresh.originalCreatedAtSource,
             latitude = stored.latitude.orElse(fresh.latitude),
-            longitude = stored.longitude.orElse(fresh.longitude)
+            longitude = stored.longitude.orElse(fresh.longitude),
+            publicMetadata = if namesCamera then fresh.publicMetadata else stored.publicMetadata.copy(dateTimeOriginal = ownDate)
           ))
         statsService.transition(before = List(stored), after = List(latest))
         faces.foreach(faceRecognitionService.replaceFaces(latest, _))
@@ -299,6 +304,7 @@ class VersionService(
           logger.info(
             s"Asset [$assetId] shows version [${latest.version}]: ${change.productPrefix} by account [${account.persistedId}]")
           faceScanService.startFor(fresh)
+          nearDuplicateCheckService.startFor(fresh)
         }
         (latest, versions)
       }

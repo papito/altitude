@@ -16,8 +16,6 @@ trait LocationDao extends MembershipDao[Location]:
 
   def moveChildrenToRoot(categoryId: String): Set[String]
 
-  def shareLockAll(ids: Set[String]): List[Location]
-
   def removeFromOthers(locationId: String, assetIds: Set[String]): Map[String, Set[String]]
 
   def lockAtTopLevel(locationIds: Set[String]): List[Location]

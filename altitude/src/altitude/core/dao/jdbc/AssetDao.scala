@@ -276,7 +276,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       List(
         FieldConst.Asset.VERSION -> asset.version,
         FieldConst.Asset.FILENAME -> asset.fileName,
-        FieldConst.Asset.FILENAME_SORT -> SortKey.of(asset.fileName).bytes)
+        FieldConst.Asset.FILENAME_SORT -> SortKey.of(asset.fileName).bytes,
+        FieldConst.Asset.NEEDS_DUPLICATE_CHECK -> true
+      )
     )
 
   private def writeOfFile(asset: Asset, others: List[(String, Any)]): Int =
@@ -476,6 +478,33 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         row
     }
     updateByBySql(sql, List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
+
+  override def setMerged(assets: List[Asset]): Unit =
+    val A = FieldConst.Asset
+    val sql = s"""
+      UPDATE asset
+         SET ${A.FOLDER_ID} = ?, ${A.IS_TRIAGED} = ?, ${A.SEQUENCE_ID} = ?, ${A.STACK_PRIMARY_ID} = ?,
+             ${A.ORIGINAL_CREATED_AT} = ?, ${A.ORIGINAL_CREATED_AT_SOURCE} = ?, ${A.LATITUDE} = ?, ${A.LONGITUDE} = ?,
+             ${A.PUBLIC_METADATA} = $jsonFunc
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
+    """
+    val rows = assets.map {
+      asset =>
+        List[Any](
+          Option(asset.folderId).filter(_.nonEmpty).orNull,
+          nativeBool(asset.isTriaged),
+          asset.sequenceId.orNull,
+          asset.stackPrimaryId.orNull,
+          asset.originalCreatedAt.map(nativeLocalDateTime).orNull,
+          asset.originalCreatedAtSource.map(_.dbValue).orNull,
+          asset.latitude.map(Double.box).orNull,
+          asset.longitude.map(Double.box).orNull,
+          asset.publicMetadata.toJson.toString,
+          RequestContext.getRepository.persistedId,
+          asset.persistedId
+        )
+    }
+    batchBySql(sql, rows): Unit
 
   override def getOwner(assetId: String): Option[String] =
     val sql = s"SELECT ${FieldConst.Asset.OWNER_USER_ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"

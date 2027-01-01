@@ -10,6 +10,7 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.HexFormat
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.dbutils.QueryRunner
 import org.apache.commons.dbutils.handlers.MapListHandler
@@ -206,6 +207,7 @@ object TestContext {
     "external_history_file",
     "library_history",
     "asset_version",
+    "near_duplicate_pair",
     "setting_override",
     "custom_field",
     "custom_field_preset",
@@ -426,6 +428,16 @@ class TestContext(val testApp: Altitude) {
     testApp.service.location.setLocation(location.persistedId, Set(asset.persistedId))
     asset
   }
+
+  /** An External folder of the context Library, written through the DAO: its path is on no disk, so nothing can scan it */
+  def insertExternalFolder(name: String): ExternalFolder =
+    testApp.txManager.withTransaction {
+      val path = s"/nonexistent/external-folder-${UUID.randomUUID}"
+      val externalFolder =
+        testApp.DAO.externalFolder.add(ExternalFolder(folderId = BaseDao.genId, path = path, accountId = user.persistedId))
+      testApp.service.folder.addExternal(externalFolder, name)
+      externalFolder
+    }
 
   /** The ID of a new Custom field of the context Library that uses Presets, with these */
   def addFieldWithPresets(name: String, fieldType: CustomFieldType, isMultiple: Boolean, presets: String*): String = {

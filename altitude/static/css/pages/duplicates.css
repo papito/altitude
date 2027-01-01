@@ -1,0 +1,113 @@
+:where(body.duplicates) {
+  grid-template-rows: auto minmax(0, 1fr) var(--footer-height);
+  height: 100vh;
+}
+
+#duplicatesPage {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100vw;
+  overflow-y: auto;
+}
+
+#duplicatesPage > header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-8) var(--space-4);
+  color: var(--theme-neutral-3);
+}
+
+#duplicatesPage > header h1 {
+  margin: 0;
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+}
+
+#duplicatesPage > header .fas {
+  font-size: var(--font-size-xl);
+}
+
+#duplicatesPage > header .count {
+  padding: var(--chip-padding);
+  border-radius: var(--chip-border-radius);
+  background: var(--theme-secondary);
+  color: var(--theme-neutral-4);
+  font-size: var(--font-size-small);
+}
+
+#duplicatesPage > header .character {
+  flex: none;
+  align-self: start;
+  margin-block: calc(-1 * var(--space-6)) -100%;
+  color: var(--theme-accent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+#duplicatesPage > header .left {
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- Beyond the scale: it stands clear of the buttons */
+  margin-right: 5.625rem;
+}
+
+#duplicatesPage > header .right {
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- Beyond the scale: it stands clear of the buttons */
+  margin-left: 5.625rem;
+  opacity: 0.29;
+}
+
+#duplicatesPage:has([data-app-pick-set]:checked) > header {
+  z-index: auto;
+}
+
+@media (width < 40rem) {
+  #duplicatesPage > header .character {
+    display: none;
+  }
+}
+
+#duplicatesBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-4) var(--space-8);
+  border-bottom: var(--border-hairline) var(--panel-border-color);
+  background: var(--theme-neutral-2);
+}
+
+#duplicatesPage:has([data-app-pick-set]:checked) > #duplicatesBar {
+  background: linear-gradient(hsl(from var(--theme-primary) h s l / 0.1), hsl(from var(--theme-primary) h s l / 0.1)) var(--theme-neutral-2);
+}
+
+/* Hidden, it would not be announced once it has words */
+#duplicatesBar > [role="status"]:empty {
+  position: absolute;
+}
+
+#duplicatesBar > .success {
+  --button-fill: var(--theme-neutral-2);
+}
+
+#duplicatesBar > .clear {
+  margin-left: calc(-1 * var(--space-5));
+  padding: 0 var(--space-3);
+  border: none;
+  background: none;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-large);
+  cursor: pointer;
+}
+
+#duplicatesPage:has(#duplicateSets > .empty) #duplicatesBar {
+  display: none;
+}

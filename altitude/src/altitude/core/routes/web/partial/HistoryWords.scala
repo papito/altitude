@@ -92,6 +92,7 @@ object HistoryWords:
         case HistoryKind.Sorted => ("inbox", "accent")
         case HistoryKind.Curated => ("check-double", "accent")
         case HistoryKind.Stacked => ("layer-group", "neutral")
+        case HistoryKind.Duplicates => ("clone", "accent")
         case HistoryKind.Dates => ("clock", "info")
         case HistoryKind.Fields => ("tag", "info")
         case HistoryKind.Edits => ("crop-alt", "info")
@@ -158,6 +159,12 @@ object HistoryWords:
     def asVersion: String = entry.detail.numbers.version.fold("")(number => s", as version $number")
     def version(number: Option[Int]): String = number.fold("a version")(number => s"version $number")
 
+    def outcome: String =
+      val numbers = List("kept" -> entry.detail.numbers.kept, "trashed" -> entry.detail.numbers.trashed).collect {
+        case (verb, Some(number)) => s"$verb ${Util.count(number)}"
+      }
+      if numbers.isEmpty then "" else numbers.mkString(": ", ", ", "")
+
     entry.action match
       case HistoryAction.AssetsMoved => html"Moved $assets to ${one("folder")}"
       case HistoryAction.AssetsTrashed => html"Moved $assets to Trash"
@@ -167,14 +174,17 @@ object HistoryWords:
       case HistoryAction.AssetsSorted => html"Moved $assets out of Triage"
       case HistoryAction.AssetsCurated =>
         val frames = strong(entry.assets.fold("frames")(Util.counted(_, "frame")))
-        val outcome = List("kept" -> entry.detail.numbers.kept, "trashed" -> entry.detail.numbers.trashed).collect {
-          case (verb, Some(number)) => s"$verb ${Util.count(number)}"
-        }
-        html"Curated $frames${if outcome.isEmpty then "" else outcome.mkString(": ", ", ", "")}"
+        html"Curated $frames$outcome"
       case HistoryAction.AssetsStacked => html"Stacked $assets"
       case HistoryAction.AssetsUnstacked => html"Unstacked $assets"
       case HistoryAction.RemovedFromStack => html"Removed $file from its stack"
       case HistoryAction.PrimaryChosen => html"Made $file the primary of its stack"
+      case HistoryAction.DuplicatesAccepted =>
+        val sets = entry.detail.numbers.sets.fold(html"")(sets => html"${strong(Util.counted(sets, "set"))} of ")
+        html"Resolved ${sets}duplicates$outcome"
+      case HistoryAction.DuplicatesDismissed =>
+        val sets = entry.detail.numbers.sets.fold("")(sets => s" in ${Util.counted(sets, "set")}")
+        html"Marked $assets$sets as not duplicates"
 
       case HistoryAction.DatesShifted =>
         val shift = entry.detail.numbers.minutes.fold(html"")(minutes => html" by ${strong(shiftOf(minutes))}")

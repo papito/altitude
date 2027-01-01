@@ -44,6 +44,7 @@ class IntakeService(
     importService: ImportService,
     externalFolderService: ExternalFolderService,
     faceScanService: FaceScanService,
+    nearDuplicateCheckService: NearDuplicateCheckService,
     triageService: TriageService):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
@@ -114,6 +115,7 @@ class IntakeService(
       origin.foreach(o => importService.settle(o.importFileId, ImportOutcome.Imported, assetId = asset.id))
       logger.trace(s"Import of asset [${asset.persistedId}] complete")
       txManager.afterCommit(faceScanService.startFor(asset))
+      txManager.afterCommit(nearDuplicateCheckService.startFor(asset))
       if placed.isTriaged then triageService.endTriageIfOffAfterCommit()
       placed
     }

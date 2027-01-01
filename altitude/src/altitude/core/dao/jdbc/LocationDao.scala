@@ -266,17 +266,6 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
     val repositoryId = RequestContext.getRepository.persistedId
     idsOf(sql, List(repositoryId, repositoryId, categoryId))
 
-  override def shareLockAll(ids: Set[String]): List[Location] =
-    val sql = s"""
-      SELECT *
-        FROM $tableName
-       WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.ID} $inIdSet
-    ORDER BY ${FieldConst.ID}
-         $forKeyShare
-    """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(ids))).map(makeModel)
-
   override def lockAtTopLevel(locationIds: Set[String]): List[Location] =
     if locationIds.isEmpty then return Nil
 

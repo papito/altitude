@@ -1,0 +1,15 @@
+@(title: String, action: String, label: String, color: String, sets: List[ujson.Value])(question: Html)
+
+<div id="allDuplicatesDialog"
+     x-data
+     data-app-fragment="modal"
+     data-app-modal-title="@title"
+     data-app-action="@action"
+     @if(sets.nonEmpty) {data-app-sets="@ujson.write(sets)"}>
+    <div class="dialog-body">
+        @if(sets.isEmpty) {<p>There are no duplicates left.</p>} else {@question}
+    </div>
+    @if(sets.nonEmpty) {
+    @includes.html.dialog_actions() {<button type="button" class="action-button @color" data-app-confirm-all>@label</button>}
+    }
+</div>

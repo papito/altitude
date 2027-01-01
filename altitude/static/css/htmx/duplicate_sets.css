@@ -1,0 +1,159 @@
+#duplicateSets {
+  /* Without it, the visually hidden labels make the whole page scroll */
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  align-items: start;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-8) var(--space-9);
+}
+
+#duplicateSets[aria-busy="true"] {
+  opacity: 0.6;
+  cursor: progress;
+  transition: opacity 200ms 500ms;
+}
+
+#duplicateSets > .duplicate-set {
+  flex: 1 1 auto;
+  max-width: 100%;
+  border: var(--border-hairline) var(--popover-border-color);
+  border-radius: var(--radius-large);
+  background: var(--cell-background);
+}
+
+#duplicateSets > .duplicate-set:has([data-app-pick-set]:checked) {
+  border-color: var(--theme-primary);
+  background: hsl(from var(--theme-primary) h s l / 0.1);
+}
+
+#duplicateSets label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  cursor: pointer;
+}
+
+#duplicateSets label > input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--theme-primary);
+  cursor: pointer;
+}
+
+#duplicateSets .pick {
+  padding: var(--space-4) var(--space-5);
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#duplicateSets .copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  padding: 0 var(--space-5);
+}
+
+#duplicateSets .copy {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  width: calc(var(--preview-box) + 2 * (var(--space-4) + var(--border-heavy-width)));
+  padding: var(--space-4);
+  border: var(--border-heavy) transparent;
+  border-radius: var(--radius);
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#duplicateSets .copy:has(:checked) {
+  border-color: var(--success-color);
+}
+
+#duplicateSets .copy > a {
+  display: grid;
+  place-items: center;
+  height: var(--preview-box);
+  margin-bottom: var(--space-3);
+}
+
+#duplicateSets .copy img {
+  border-radius: var(--radius-small);
+  /* A Preview is a square with the picture in its middle */
+  object-fit: cover;
+}
+
+#duplicateSets .copy > :is(span, bdi), #duplicateSets .name > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#duplicateSets .copy > .name {
+  display: flex;
+  white-space: pre;
+  color: var(--theme-neutral-4);
+}
+
+#duplicateSets .name > :last-child {
+  flex: none;
+}
+
+#duplicateSets .copy > label {
+  margin-top: var(--space-3);
+  color: var(--theme-neutral-4);
+}
+
+#duplicateSets .copy > .mark {
+  position: absolute;
+  top: var(--space-5);
+  left: var(--space-5);
+  padding: var(--chip-padding);
+  border-radius: var(--chip-border-radius);
+  background: var(--success-background-color);
+  color: var(--theme-neutral-4);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+#duplicateSets .copy > .mark.stays {
+  background: var(--info-background-color);
+}
+
+#duplicateSets .copy:not(:has(:checked)) > .mark.kept {
+  display: none;
+}
+
+#duplicateSets .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+#duplicateSets > .more {
+  flex: 1 0 100%;
+  text-align: center;
+}
+
+#duplicateSets > .empty {
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-5);
+  padding: var(--space-9) var(--space-6);
+  color: var(--theme-neutral-3);
+  text-align: center;
+}
+
+#duplicateSets > .empty > :is(h2, p) {
+  margin: 0;
+}
+
+#duplicateSets > .empty > h2 {
+  color: var(--theme-neutral-4);
+  font-size: var(--font-size-large);
+}

@@ -7,6 +7,7 @@ import scala.util.matching.Regex
 
 import altitude.core.Const
 import altitude.core.util.ImageMeasurement
+import altitude.core.util.NearDuplicateRule
 
 enum SettingGroup(val label: String):
   case Features extends SettingGroup("Features")
@@ -209,6 +210,8 @@ final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(
   val curationDarkLuminance: Double = number(CURATION_DARK_LUMINANCE)
   val curationBrightLuminance: Double = number(CURATION_BRIGHT_LUMINANCE)
   val curationLuminanceGap: Double = number(CURATION_LUMINANCE_GAP)
+  val duplicateMaxDifference: Double = number(DUPLICATE_MAX_DIFFERENCE)
+  val duplicateMatchRaw: Boolean = text(DUPLICATE_MATCH_RAW) == "true"
 
   val searchDescribeMinProbability: Double = number(SEARCH_DESCRIBE_MIN_PROBABILITY)
 
@@ -243,6 +246,8 @@ object Settings:
   val CURATION_DARK_LUMINANCE = "curation.dark_luminance"
   val CURATION_BRIGHT_LUMINANCE = "curation.bright_luminance"
   val CURATION_LUMINANCE_GAP = "curation.luminance_gap"
+  val DUPLICATE_MAX_DIFFERENCE = "duplicate.max_difference"
+  val DUPLICATE_MATCH_RAW = "duplicate.match_raw"
   val SEARCH_DESCRIBE_MIN_PROBABILITY = "search.describe.min_probability"
   val SEARCH_DESCRIBE_MAX_RESULTS = "search.describe.max_results"
   val SEARCH_DESCRIBE_WEAKER_MATCH_RATIO = "search.describe.weaker_match_ratio"
@@ -479,6 +484,20 @@ object Settings:
         "frame is Too dark or Too bright when it is at least this much farther from the target than the closest frame. " +
         "Must be above 0.",
       Decimal(0, 1, minExclusive = true)
+    ),
+    SettingDef(
+      DUPLICATE_MAX_DIFFERENCE,
+      Triage,
+      "Duplicate sensitivity",
+      "Higher values show more, less certain matches. 0 shows only copies with no measured difference. Changes apply at once.",
+      Decimal(0, NearDuplicateRule.MAX_STORED_SCORE)
+    ),
+    SettingDef(
+      DUPLICATE_MATCH_RAW,
+      Triage,
+      "Match raw files and JPEGs",
+      "Also shows a raw photo and its JPEG as duplicates. Changes apply at once.",
+      Flag
     ),
     SettingDef(
       SEARCH_DESCRIBE_MIN_PROBABILITY,

@@ -3,6 +3,7 @@ import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { ALL_DONE } from "../stores/background-tasks.js"
 import { followFilesState, forgetFilesState } from "./library-files.js"
+import { reloadDuplicatesNotice, reloadTriageSummary } from "./triage.js"
 
 const TURN_MS = 4000
 
@@ -22,6 +23,7 @@ export function registerBackgroundTaskListeners(app) {
             detail.message.json().then(
                 (message) => {
                     receive(message)
+                    followDuplicateCheck(message.duplicate_check)
                     followFilesState(message.files, app.searchDetailCoordinator)
                 },
                 () => {
@@ -31,7 +33,13 @@ export function registerBackgroundTaskListeners(app) {
         )
     })
 
-    onFeed("htmx:ws:after:connection", forgetFilesState)
+    onFeed("htmx:ws:after:connection", () => {
+        forgetFilesState()
+        if (duplicateCheck !== undefined) {
+            reloadDuplicateCounts()
+        }
+        duplicateCheck = undefined
+    })
 
     onFeed("htmx:ws:close", ({ detail }) => {
         // hx-ws itself closes the socket of a hidden tab, and that close (1000)
@@ -66,6 +74,20 @@ function receive(message) {
     const outcomeBefore = store.outcome
     store.receive(message)
     announceOutcome(store, outcomeBefore)
+}
+
+let duplicateCheck
+
+function followDuplicateCheck(latest) {
+    if (duplicateCheck !== undefined && latest !== duplicateCheck) {
+        reloadDuplicateCounts()
+    }
+    duplicateCheck = latest
+}
+
+function reloadDuplicateCounts() {
+    reloadTriageSummary()
+    reloadDuplicatesNotice()
 }
 
 const announcedFailures = new Set()

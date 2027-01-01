@@ -22,6 +22,7 @@ trait Daos:
   val auditEvent: AuditEventDao
   val asset: AssetDao
   val assetVersion: AssetVersionDao
+  val nearDuplicate: NearDuplicateDao
   val folder: FolderDao
   val album: AlbumDao
   val location: LocationDao

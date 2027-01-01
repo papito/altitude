@@ -14,6 +14,8 @@ trait MembershipDao[Model <: BaseModel] extends BaseDao[Model]:
 
   def shareLock(id: String): Option[Model]
 
+  def shareLockAll(ids: Set[String]): List[Model]
+
   def lockById(id: String): Option[Model]
 
   def isEmpty(id: String): Boolean

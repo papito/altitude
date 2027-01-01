@@ -172,6 +172,7 @@ object FieldConst:
     val STORED_BYTES = "stored_bytes"
     val NEEDS_PREVIEW = "needs_preview"
     val NEEDS_CLEANUP = "needs_cleanup"
+    val NEEDS_DUPLICATE_CHECK = "needs_duplicate_check"
 
   object AssetVersion:
     val ASSET_ID = "asset_id"
@@ -343,6 +344,12 @@ object FieldConst:
   object PersonDistinct:
     val PERSON_ID = "person_id"
     val OTHER_PERSON_ID = "other_person_id"
+
+  object NearDuplicatePair:
+    val ASSET_ID = "asset_id"
+    val OTHER_ASSET_ID = "other_asset_id"
+    val SCORE = "score"
+    val IS_DISMISSED = "is_dismissed"
 
   object RecoverableMembership:
     val ASSET_ID = "asset_id"

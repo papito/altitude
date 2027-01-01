@@ -21,6 +21,7 @@ import altitude.core.routes.api.AlbumController
 import altitude.core.routes.api.AssetController
 import altitude.core.routes.api.CurationController
 import altitude.core.routes.api.CustomFieldController
+import altitude.core.routes.api.DuplicateController
 import altitude.core.routes.api.FolderController
 import altitude.core.routes.api.HealthController
 import altitude.core.routes.api.LocationController
@@ -33,6 +34,7 @@ import altitude.core.routes.api.VersionController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
 import altitude.core.routes.web.CustomFieldsController
+import altitude.core.routes.web.DuplicatesController
 import altitude.core.routes.web.ExportController
 import altitude.core.routes.web.HelpController
 import altitude.core.routes.web.ImportController
@@ -53,6 +55,7 @@ import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
 import altitude.core.routes.web.partial.CustomFieldActionController
+import altitude.core.routes.web.partial.DuplicateSetsController
 import altitude.core.routes.web.partial.ExternalFolderController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
@@ -148,6 +151,7 @@ object App extends ServerApp:
     instance.service.triage.endTriageWhereOff()
     instance.service.stats.reconcileAll()
     instance.service.faceScan.startAll()
+    instance.service.nearDuplicateCheck.startAll()
     instance.service.watchFolder.start()
     instance.service.externalFolder.start(watch = Some(TreeWatch(_))): Unit
 
@@ -307,6 +311,7 @@ object App extends ServerApp:
     new StackController,
     new UndoController,
     new CurationController,
+    new DuplicateController,
     new VersionCommentController,
     new FolderController,
     new IndexController,
@@ -318,6 +323,7 @@ object App extends ServerApp:
     new UsersController,
     new CustomFieldsController,
     new HelpController,
+    new DuplicatesController,
     new ContentViewController,
     new ExportController,
     new SetupFormController,
@@ -337,6 +343,7 @@ object App extends ServerApp:
     new BatchController,
     new CurationActionController,
     new CustomFieldActionController,
+    new DuplicateSetsController,
     new FolderActionController,
     new ExternalFolderController,
     new PeopleActionController,

@@ -106,9 +106,11 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     }
 
   def returnToTriage(ids: Set[String]): Set[String] =
-    txManager.withTransaction(returnLockedToTriage(ids, dao.lockWithLocations(ids)))
+    txManager.withTransaction(returnLockedToTriage(ids, lockToReturn(ids)))
 
-  private def returnLockedToTriage(ids: Set[String], lockedIds: Set[String]): Set[String] =
+  private[service] def lockToReturn(ids: Set[String]): Set[String] = txManager.withTransaction(dao.lockWithLocations(ids))
+
+  private[service] def returnLockedToTriage(ids: Set[String], lockedIds: Set[String]): Set[String] =
     if ids.isEmpty || !app.service.triage.hasTriage then return Set.empty
 
     app.service.triage.endTriageIfOffAfterCommit()

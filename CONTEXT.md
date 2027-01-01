@@ -808,7 +808,8 @@ _Avoid_: Warnings, Issues row, Status.
 **Triage summary**:
 The sentence above Triage's results, while they are all of Triage, stating how
 many assets are in triage and how many of them have each Triage to-do; each of
-those counts above zero shows its Triage subset.
+those counts above zero shows its Triage subset. Last comes the number of
+Duplicate sets in the whole Library, if there are any.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:
@@ -855,6 +856,20 @@ it, but where a search finds one of them and not the primary: that one is then
 shown itself. All of them, the Primary too, are the Stack's **members**.
 _Avoid_: Cover (a Person's), Main, Top, Key photo; Child, Duplicate for a hidden
 asset.
+
+**Duplicate set**:
+Photos in a Library that show the same picture at different sizes or
+compressions, offered so that one is kept.
+_Avoid_: Sequence (different shots of a scene), Stack (which a person makes),
+Duplicate for a file with identical content.
+
+**Copy**:
+A photo in a Duplicate set.
+_Avoid_: Version (of one asset), Frame.
+
+**Dismissed pair**:
+Two photos that a person said are not duplicates.
+_Avoid_: Ignored, Hidden.
 
 **Scene embedding**:
 A vector a vision model computes over a whole still image, describing its

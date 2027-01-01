@@ -24,12 +24,15 @@ object Asset:
 
   def keySuffix(fileKey: String): String = if fileKey.isEmpty then "" else s"-c$fileKey"
 
+  def upright(size: (Int, Int), orientation: Option[String]): (Int, Int) =
+    if orientation.exists(QUARTER_TURN.matches) then size.swap else size
+
   def isStill(mediaType: String, durationMs: Option[Long]): Boolean = mediaType == "image" && durationMs.isEmpty
 
   def getPublicMetadata(extractedMetadata: ExtractedMetadata): PublicMetadata =
     PublicMetadata(
       deviceModel = extractedMetadata
-        .getFieldValues("Exif IFD0")
+        .getFieldValues(ExtractedMetadata.EXIF_IFD0)
         .get("Model")
         .orElse(extractedMetadata.getFieldValues("QuickTime Metadata").get("Model")),
       fNumber = extractedMetadata.getFieldValues("Exif SubIFD").get("F-Number"),
@@ -75,7 +78,8 @@ case class Asset(
     needsPreview: Boolean = false,
     createdAt: Option[LocalDateTime] = None)
   extends BaseModel
-  with OriginalFile:
+  with OriginalFile
+  with OwnedAsset:
 
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]
 
@@ -106,8 +110,7 @@ case class Asset(
   def uprightRawSize: Option[(Int, Int)] = extractedMetadata.rawSize.map(upright)
 
   private def upright(size: (Int, Int)): (Int, Int) =
-    if extractedMetadata.getFieldValues("Exif IFD0").get("Orientation").exists(Asset.QUARTER_TURN.matches) then size.swap
-    else size
+    Asset.upright(size, extractedMetadata.getFieldValues(ExtractedMetadata.EXIF_IFD0).get(ExtractedMetadata.ORIENTATION))
 
   def isStillImage: Boolean = Asset.isStill(assetType.mediaType, durationMs)
 

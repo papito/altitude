@@ -156,6 +156,15 @@ in **Custom fields** (`docs/organizing.md`).
 - A save that would lose something comes back as the form with a notice, and "Delete and save" confirms its numbers. A new
   control that changes what would be lost resets `asksLoss`, so that the next save asks again.
 
+## Duplicates page
+
+`js/alpine/components/duplicates-page.js` over the boxes that `htmx/duplicate_sets` renders.
+
+- **The boxes hold the state**: the checkbox is the pick, the radio the copy to keep. Keep no copy of either in a script,
+  and never write to the `selectedAssets` store, which is the results' alone.
+- **After every change, Undo or failure, read the whole list again** (`readAgain`), for as many sets as it showed. What is
+  left of a set can be a set of its own, and later sets move up. A box whose set is unchanged stays in the page.
+
 ## Import page
 
 What the page does with each answer to a file is in `js/import/upload-run.js`.

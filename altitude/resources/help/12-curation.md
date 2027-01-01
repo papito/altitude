@@ -64,4 +64,5 @@ Videos and animated images are left out, and so are photos in an [External folde
 
 - [Select items and act on many at once](14-select.md) explains more ways to select photos.
 - [Triage](11-triage.md) explains what to do with the photos that you kept.
+- [Duplicates](12-duplicates.md) finds copies of the same picture.
 - [Stacks](13-stacks.md) keep several good shots, but show only one of them in the grid.

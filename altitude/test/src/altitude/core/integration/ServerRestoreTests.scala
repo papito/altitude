@@ -494,10 +494,10 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An Incremental backup of two assets. The original of one is damaged there, and the Preview of the other, which has a saved
-     * Edit and its edited Preview. Its database is exchanged for one with the same assets and Edit and an older schema: that of
-     * version 1, and that of the version before this build's. Each is restored into a new server with the option to skip damaged
-     * files.
+     * An Incremental backup of two assets. The original of one is damaged there, and the Preview of the other, which also has the
+     * edited Preview of an Edit saved before schema version 8. Its database is exchanged for one with the same assets and an
+     * older schema: that of version 1, with the Edit, and that of the version before this build's, with the assets' versions.
+     * Each is restored into a new server with the option to skip damaged files.
      *
      * Assertions:
      *
@@ -657,8 +657,8 @@ import altitude.core.util.Sha256
     }
 
   /**
-   * Exchanges the database of an Incremental backup for one of an older schema version that has these assets, a saved Edit and
-   * little else
+   * Exchanges the database of an Incremental backup for one of an older schema version that has these assets and little else:
+   * before version 8 a saved Edit, and from then on the first version of each asset
    */
   private def putOlderDatabase(backup: Path, version: Int, assets: List[Asset], edited: Asset): Unit = {
     val engine = testApp.dataSourceType
@@ -671,6 +671,7 @@ import altitude.core.util.Sha256
     val schema = (script(s"/schema-scripts/version-1/$engine/all.sql") :: steps).mkString("\n")
 
     val library = testContext.repository
+    val hasVersions = version >= 8
     val rows = List[(String, List[(String, Any)])](
       "system" -> List("version" -> version),
       "account" -> List(
@@ -693,7 +694,7 @@ import altitude.core.util.Sha256
       )
     ) ++ assets.map(
       asset =>
-        "asset" -> List(
+        "asset" -> List[(String, Any)](
           "id" -> asset.persistedId,
           "repository_id" -> library.persistedId,
           "owner_user_id" -> admin.persistedId,
@@ -707,17 +708,39 @@ import altitude.core.util.Sha256
           "size_bytes" -> asset.sizeBytes,
           "is_pipeline_processed" -> 1,
           "original_owner" -> "{}"
-        )) :+ ("asset_edit" -> List(
-      "repository_id" -> library.persistedId,
-      "asset_id" -> edited.persistedId,
-      "recipe" -> "{}",
-      "edit_version" -> 1,
-      "rendered_version" -> 1,
-      "last_rev" -> 1,
-      "is_edited" -> 1,
-      "width" -> 1,
-      "height" -> 1
-    ))
+        ).++(Option.when(hasVersions)("stored_bytes" -> asset.sizeBytes))) ++ (
+      if (hasVersions)
+        assets.map(
+          asset =>
+            "asset_version" -> List(
+              "repository_id" -> library.persistedId,
+              "asset_id" -> asset.persistedId,
+              "version" -> 1,
+              "file_key" -> "",
+              "checksum" -> asset.checksum,
+              "media_type" -> asset.assetType.mediaType,
+              "media_subtype" -> asset.assetType.mediaSubtype,
+              "mime_type" -> asset.assetType.mime,
+              "filename" -> asset.fileName,
+              "size_bytes" -> asset.sizeBytes,
+              "width" -> 1,
+              "height" -> 1,
+              "source" -> "import"
+            ))
+      else
+        List(
+          "asset_edit" -> List(
+            "repository_id" -> library.persistedId,
+            "asset_id" -> edited.persistedId,
+            "recipe" -> "{}",
+            "edit_version" -> 1,
+            "rendered_version" -> 1,
+            "last_rev" -> 1,
+            "is_edited" -> 1,
+            "width" -> 1,
+            "height" -> 1
+          ))
+    )
     def columnsOf(row: List[(String, Any)]): String = row.map(_._1).mkString("(", ", ", ")")
 
     val entries: List[(String, Array[Byte])] =

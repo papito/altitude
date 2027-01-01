@@ -105,7 +105,7 @@ class TriageService(
     txManager.withTransaction {
       assetDao.lockSequences()
       folderService.lockTree()
-      if !hasTriage then throw FeatureOffException(Feature.Triage)
+      requireTriage()
       endTriageIfOffAfterCommit()
 
       val folderOf = sort.from.flatMap((folderId, assetIds) => assetIds.map(_ -> folderId))
@@ -129,6 +129,8 @@ class TriageService(
     }
 
   private[service] def hasTriage: Boolean = settings.library.has(Feature.Triage)
+
+  private[service] def requireTriage(): Unit = if !hasTriage then throw FeatureOffException(Feature.Triage)
 
   def triagedCount(): Int = librarySearch.count(new SearchQuery(params = SearchQuery.TRIAGE_VIEW))
 

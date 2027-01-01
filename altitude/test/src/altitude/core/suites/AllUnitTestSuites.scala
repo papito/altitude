@@ -52,12 +52,14 @@ import altitude.core.unit.MoveToFolderDialogTests
 import altitude.core.unit.NameKeyTests
 import altitude.core.unit.NativeLibrariesTests
 import altitude.core.unit.NaturalOrderTests
+import altitude.core.unit.NearDuplicateRuleTests
 import altitude.core.unit.NetPoolTests
 import altitude.core.unit.PasswordHashTests
 import altitude.core.unit.PathRulesTests
 import altitude.core.unit.PermissionsTests
 import altitude.core.unit.PersonModelTests
 import altitude.core.unit.PipelineUtilsTests
+import altitude.core.unit.PixelComparisonTests
 import altitude.core.unit.ProgressServiceTests
 import altitude.core.unit.ProgressTests
 import altitude.core.unit.ProgressWsActorTests
@@ -176,6 +178,8 @@ abstract class AllUnitTestSuites
     new Siglip2TokenizerTests,
     new DescribeEmbedderTests,
     new SequenceRuleTests,
+    new NearDuplicateRuleTests,
+    new PixelComparisonTests,
     new StackRuleTests,
     new CurationRuleTests,
     new ReadingFormatTests,

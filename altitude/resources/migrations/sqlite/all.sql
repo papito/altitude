@@ -118,6 +118,8 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('curation.dark_luminance', '0.15', '0.15'),
   ('curation.bright_luminance', '0.75', '0.75'),
   ('curation.luminance_gap', '0.1', '0.1'),
+  ('duplicate.max_difference', '4', '4'),
+  ('duplicate.match_raw', 'false', 'false'),
   ('search.describe.min_probability', '0.00009', '0.00009'),
   ('search.describe.max_results', '15000', '15000'),
   ('search.describe.weaker_match_ratio', '0.75', '0.75'),
@@ -297,6 +299,7 @@ CREATE TABLE asset (
   stored_bytes BIGINT NOT NULL,
   needs_preview TINYINT NOT NULL DEFAULT 0,
   needs_cleanup TINYINT NOT NULL DEFAULT 0,
+  needs_duplicate_check TINYINT NOT NULL DEFAULT 1,
   original_owner TEXT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
@@ -358,6 +361,7 @@ CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_f
 CREATE INDEX asset_owner ON asset (owner_user_id);
 CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview = TRUE;
 CREATE INDEX asset_needs_cleanup ON asset (repository_id, id) WHERE needs_cleanup = TRUE;
+CREATE INDEX asset_needs_duplicate_check ON asset (repository_id, id) WHERE needs_duplicate_check = TRUE;
 CREATE INDEX asset_importer ON asset (json_extract(original_owner, '$.id'));
 
 CREATE TABLE asset_version (
@@ -391,6 +395,28 @@ END;
 
 CREATE INDEX asset_version_01 ON asset_version (repository_id, checksum);
 CREATE INDEX asset_version_02 ON asset_version (created_by_account_id) WHERE created_by_account_id IS NOT NULL;
+
+CREATE TABLE near_duplicate_pair (
+  repository_id CHAR(36) NOT NULL,
+  asset_id CHAR(36) NOT NULL,
+  other_asset_id CHAR(36) NOT NULL,
+  score REAL NOT NULL,
+  is_dismissed TINYINT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  CHECK (asset_id < other_asset_id),
+  PRIMARY KEY (asset_id, other_asset_id),
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, other_asset_id) REFERENCES asset (repository_id, id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER near_duplicate_pair_updated_at AFTER UPDATE ON near_duplicate_pair BEGIN
+  UPDATE near_duplicate_pair SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+CREATE INDEX near_duplicate_pair_01 ON near_duplicate_pair (other_asset_id);
+CREATE INDEX near_duplicate_pair_02 ON near_duplicate_pair (repository_id);
 
 CREATE TABLE person_label (
   id INTEGER PRIMARY KEY AUTOINCREMENT

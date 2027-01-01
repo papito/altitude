@@ -553,6 +553,11 @@ import altitude.core.util.Util
         library
       )
       update(
+        """INSERT INTO near_duplicate_pair (repository_id, asset_id, other_asset_id, score, is_dismissed)
+             SELECT repository_id, min(id), max(id), 0.1, TRUE FROM asset WHERE repository_id = ? GROUP BY repository_id""",
+        library
+      )
+      update(
         """INSERT INTO watch_folder_file (id, repository_id, watch_folder_id, rel_path, size_bytes, modified_at, last_seen_at)
              VALUES (?, ?, ?, ?, 1, 1766530800123, now())""",
         BaseDao.genId,

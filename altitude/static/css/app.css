@@ -6,6 +6,7 @@
 @import "pages/style_guide.css";
 @import "pages/users.css";
 @import "pages/custom_fields.css";
+@import "pages/duplicates.css";
 @import "pages/settings.css";
 @import "pages/libraries.css";
 @import "pages/preferences.css";
@@ -76,6 +77,8 @@
 @import "htmx/import_history.css";
 @import "htmx/import_files.css";
 @import "htmx/custom_field_form.css";
+@import "htmx/duplicate_sets.css";
+@import "htmx/duplicates_notice.css";
 @import "htmx/watch_folders.css";
 @import "htmx/watch_folder_form.css";
 @import "htmx/external_folder_form.css";

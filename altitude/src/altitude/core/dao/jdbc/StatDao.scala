@@ -55,15 +55,18 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
 
     requireOneRow(statName, updated)
 
-  override def reconcile(): Map[String, Long] =
-    val storedSql = s"""
+  override def lockAll(): List[Stat] =
+    val sql = s"""
       SELECT *
         FROM $tableName
        WHERE ${FieldConst.REPO_ID} = ?
     ORDER BY ${FieldConst.Stat.DIMENSION}
              $forUpdate
       """
-    val stored = manyBySqlQuery(storedSql, List(repositoryId)).map(makeModel).map(stat => stat.dimension -> stat.dimVal).toMap
+    manyBySqlQuery(sql, List(repositoryId)).map(makeModel)
+
+  override def reconcile(): Map[String, Long] =
+    val stored = lockAll().map(stat => stat.dimension -> stat.dimVal).toMap
 
     val sorted = "is_recycled = FALSE AND is_triaged = FALSE"
     val triage = "is_recycled = FALSE AND is_triaged = TRUE"

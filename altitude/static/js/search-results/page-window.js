@@ -23,7 +23,7 @@ const pendingReloads = new WeakMap()
 
 let spacerObserver = null
 
-export function bindPageWindow({ assetsElement, scrollElement }) {
+export function bindPageWindow({ assetsElement, scrollElement, rowAbove }) {
     if (windows.has(assetsElement)) {
         return
     }
@@ -44,6 +44,12 @@ export function bindPageWindow({ assetsElement, scrollElement }) {
     windows.set(assetsElement, grid)
 
     assetsElement.addEventListener("htmx:before:swap", () => noteAnchor(grid))
+    rowAbove?.addEventListener("htmx:before:swap", () => {
+        if (scrollElement.scrollTop > 0) {
+            noteAnchor(grid)
+        }
+    })
+    rowAbove?.addEventListener("htmx:after:swap", () => restoreAnchor(grid))
     assetsElement.addEventListener("htmx:after:settle", (event) =>
         recordPage(grid, event),
     )

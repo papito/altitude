@@ -24,6 +24,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Folders, albums, Locations, Custom fields, the map, Triage, names and their order | [docs/organizing.md](docs/organizing.md) |
 | Search: parameters, pages, sorts, groupings, text and Describe search | [docs/search.md](docs/search.md) |
 | Sequences, Image quality, the Scene and Describe models, Curation's rules | [docs/sequences.md](docs/sequences.md) |
+| Near-duplicate photos: the check, Duplicate sets | [docs/near-duplicates.md](docs/near-duplicates.md) |
 | Face detection and recognition, People | [docs/faces.md](docs/faces.md) |
 | Image edits: the Edit, its math, the two renderers | [docs/image-edits.md](docs/image-edits.md) |
 | Backups, what a Backup holds | [docs/backup.md](docs/backup.md) |

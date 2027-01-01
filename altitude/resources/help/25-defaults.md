@@ -36,6 +36,8 @@ If only one Library needs another value, change it there and not here.
 |---|---|
 | The Features, at the top | To choose what new Libraries start with. Read [Good to know](#good-to-know) first |
 | Describe match threshold | To [find more photos](07-search.md#describe-a-photo), lower it. To find fewer, raise it |
+| Duplicate sensitivity | To find more [duplicates](12-duplicates.md), raise it. To find fewer, lower it |
+| Match raw files and JPEGs | To show a raw photo and its JPEG as duplicates |
 | Tile URL | To take the map from a server of your own. The usual one on the internet sees which places you view |
 | Place-name search | To turn off the search for places, which sends what you type to a service on the internet |
 | Watch folder scan interval | To find new files sooner, or to let the server work less |

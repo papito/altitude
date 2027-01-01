@@ -42,8 +42,8 @@
 
 - **A new route that brings assets in, or changes an asset's latest version, goes into `App.importRoutes`**, which leaves it
   out, so it answers 404.
-- Nothing is scanned, also after a Restore or an edit, nothing looks for missed faces, and no Scene or face model is
-  loaded (the Describe model still opens).
+- Nothing is scanned, also after a Restore or an edit, nothing looks for missed faces or duplicates, and no Scene or
+  face model is loaded (the Describe model still opens).
 - Every External folder shows as paused. No Recovery window of a live one ends, as nothing walks its directory. Those
   of a deleted one end in the daily job.
 
@@ -258,8 +258,8 @@ Order in `cleanup`:
 
 - The checks of the Object stores stop first, so no drain waits for a Library to be Reachable.
 - The backup stops before the purge queue drains, as a backup under way holds that queue.
-- Then three drains, one after another: (1) import, refresh and face scans side by side, as they share a dispatcher;
-  (2) purge; (3) Previews.
+- Then three drains, one after another: (1) import, refresh and face scans, which share a dispatcher, beside
+  the duplicate checks; (2) purge; (3) Previews.
 
 **The time a stop may take** is the Pipeline shutdown timeout Setting for each of the three drains, plus 30 seconds for
 the rest: 120 seconds by default. `ServerShutdown.STOP_PHASE_TIMEOUT` caps the cleanup at 10 minutes. These change

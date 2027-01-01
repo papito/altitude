@@ -40,6 +40,7 @@ object Urls:
     val setup: Fixed = Fixed("/setup")
     val library: InLibrary = InLibrary("/r/:repoId")
     val asset: OfItem = OfItem("/r/:repoId/asset/:assetId")
+    val duplicates: InLibrary = InLibrary("/r/:repoId/duplicates")
     val imports: InLibrary = InLibrary("/pipeline/r/:repoId")
     val users: InLibrary = InLibrary("/users/r/:repoId")
     val defaults: InLibrary = InLibrary("/settings/defaults/r/:repoId")
@@ -138,6 +139,12 @@ object Urls:
     val edit: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/edit")
     val deleteDialog: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/dialogs/delete")
     val delete: InLibrary = InLibrary("/htmx/custom-fields/r/:repoId/field")
+
+  object Duplicate:
+    val sets: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/sets")
+    val notice: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/notice")
+    val acceptAllDialog: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/dialogs/accept-all")
+    val dismissAllDialog: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/dialogs/dismiss-all")
 
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")

@@ -11,6 +11,7 @@ enum TaskClass(val apiValue: String, val needs: Option[Permission]):
   case Preview extends TaskClass("preview", None)
   case Backup extends TaskClass("backup", None)
   case People extends TaskClass("people", None)
+  case NearDuplicate extends TaskClass("near_duplicate", None)
   case Migration extends TaskClass("migration", None)
 
 object TaskClass:
@@ -28,6 +29,7 @@ enum TaskPhase(val apiValue: String):
   case RestoringPreviews extends TaskPhase("restoring_previews")
   case BackingUp extends TaskPhase("backing_up")
   case FindingFaces extends TaskPhase("finding_faces")
+  case FindingNearDuplicates extends TaskPhase("finding_near_duplicates")
   case Migrating extends TaskPhase("migrating")
 
 enum TaskState:
@@ -81,14 +83,18 @@ object Progress:
       if !isSummed then None
       else report.total.map(total => report.done -> (if isUnderWay then total else report.done))
 
-  def frame(tasks: Iterable[Task], viewer: Viewer, files: StorageState): ujson.Obj =
+  def frame(tasks: Iterable[Task], viewer: Viewer, files: StorageState, duplicateCheck: Option[String]): ujson.Obj =
     val seen = tasks.filter(task => viewer.sees(task.report) && (task.isListed || task.summed.isDefined)).toList
     val classes = seen.groupBy(_.report.taskClass).toList.sortBy(_._1.ordinal).map {
       (taskClass, ofClass) =>
         ujson.Obj.from((F.CLASS -> ujson.Str(taskClass.apiValue)) +: line(ofClass) :+
           (F.TASKS -> ujson.Arr.from(ofClass.filter(_.isListed).map(listed))))
     }
-    ujson.Obj.from(line(seen) ++ List(F.CLASSES -> ujson.Arr.from(classes), F.FILES -> ujson.Str(files.apiValue)))
+    ujson.Obj.from(
+      line(seen) ++ List(
+        F.CLASSES -> ujson.Arr.from(classes),
+        F.FILES -> ujson.Str(files.apiValue),
+        F.DUPLICATE_CHECK -> orNull(duplicateCheck)))
 
   private def line(tasks: List[Task]): List[(String, ujson.Value)] =
     val underWay = tasks.filter(_.isUnderWay)
@@ -103,12 +109,14 @@ object Progress:
     val report = task.report
     ujson.Obj(
       F.ID -> report.id,
-      F.LABEL -> report.label.fold[ujson.Value](ujson.Null)(ujson.Str(_)),
+      F.LABEL -> orNull(report.label),
       F.PHASE -> report.phase.apiValue,
       F.DONE -> count(report.done),
       F.TOTAL -> report.total.fold[ujson.Value](ujson.Null)(count),
       F.STATE -> task.state
     )
+
+  private def orNull(text: Option[String]): ujson.Value = text.fold(ujson.Null)(ujson.Str(_))
 
   // ujson converts a Long to a string
   private def count(items: Long): ujson.Num = ujson.Num(items.toDouble)

@@ -93,7 +93,8 @@ Undo takes back a change for everyone. It covers:
 - changing the dates or the Custom fields of selected items
 - taking one item out of a stack
 - moving a folder, and deleting a folder, an album or a Location
-- what you decided in [Curation](12-curation.md#take-back-a-choice)
+- what you decided in [Curation](12-curation.md#take-back-a-choice) or on the
+  [Duplicates page](12-duplicates.md#take-back-a-choice)
 
 If the message with **Undo** is gone:
 

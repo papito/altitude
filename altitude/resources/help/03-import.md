@@ -44,6 +44,7 @@ own name is left out: if you upload "Wedding 2026" into "Family", its subfolder 
 
 - **imported**: it is now in the Library.
 - **already in the Library**: the same photo or video is there, perhaps under another name, so it was not added again.
+  A smaller or compressed copy is added, and may show up under [Duplicates](12-duplicates.md).
 - **unsupported**: Altitude cannot read this kind of file.
 - **failed**: something went wrong, and the reason is under the name. Upload the file again.
 

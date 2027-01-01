@@ -34,6 +34,7 @@ Turning off other Features hides their contents.
 - **Guests see the items at once**, also those that nobody has checked yet.
 - Items without a folder go to the top folder, **/**.
 - [Curation](12-curation.md) goes away too, as it works only in Triage.
+- Altitude stops looking for [duplicates](12-duplicates.md), and hides those it found.
 - **You cannot undo this.** The page says how many items will move before you save. If you want to check them first, do
   that in [Triage](11-triage.md).
 

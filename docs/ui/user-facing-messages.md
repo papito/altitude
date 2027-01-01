@@ -117,8 +117,8 @@ Taken, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to
 Remove from stack, also where some assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
 added its folder), "No assets added to album "{name}"" (an add that only created its album), "No assets set to Location
 "{name}"" (a set that only created its Location, or took a Triaged one into Browse), and the snackbars of Delete album,
-Delete location, Delete category, Delete folder (unless the folder was already in the Trash) and a folder dropped on
-another (if it moved). Screen readers are told ". Undo is available" after the message. Library History and User History
+Delete location, Delete category, Delete folder (unless the folder was already in the Trash), a folder dropped on
+another (if it moved) and the Duplicates page. Screen readers are told ". Undo is available" after the message. Library History and User History
 have one on an opened entry too, while its change can still be undone.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
@@ -1551,6 +1551,10 @@ button "Show all matches", titled "Show all matches in a new tab".
 
   Each count is a link, read aloud as "Show the {1 item / n items} in triage with no folder" (with no Location, with
   unknown people, with no Date Taken).
+- With Duplicate sets, last, also with no items: "There is 1 set of possible duplicates." · "There are {n} sets of possible duplicates."
+
+**Duplicate sets, over the whole of Browse**, a notice: "There may be {1 set / n sets} of duplicates in your Library." Here and
+in the Triage summary the number is a link, read aloud as "Show {1 set / n sets} of possible duplicates".
 
 **A person's results**, under the name in the title, for every account: "Hidden" where the person is hidden,
 "Discarded" where they are a bad match.
@@ -1602,7 +1606,7 @@ screen readers "Show the whole message".
 
 | Where | Text |
 |---|---|
-| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets", "Finding faces in assets", "Restoring Previews for {library}" or "Backing up the server" |
+| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets", "Finding faces in assets", "Finding duplicates in assets", "Restoring Previews for {library}" or "Backing up the server" |
 | Upload with no name | "Importing files" |
 | Progress in the footer | "{n}%" with a total, "{n} found" for a scan, "Copying the database" for a backup or "{n} processed" for another task without a total |
 | Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |
@@ -1660,6 +1664,38 @@ unavailable" or ", on hold" where it is.
 **Count, in the map panel:** "{n} item here" or "{n} items here", `{n}` being "{n}+" where the count is capped.
 
 **Snackbar:** "Could not load the map: {error}"
+
+### Duplicates page
+
+**The bar over the sets:** with none selected, the buttons "Take all {n} largest" and "Mark all {n} as not duplicates", or
+"Take the largest" and "Mark as not duplicates" for one set. Else "1 set selected" · "{n} sets selected", before its buttons.
+
+**Dialog "Take all largest":** "Keep the largest copy of **{1 set / n sets}** and move **{1 other copy / n other copies}** to
+Trash?" **Buttons:** Cancel · Move to Trash.
+
+**Dialog "Mark all as not duplicates":** "Mark **{1 set / n sets}** as not duplicates? No photos will be moved." **Buttons:**
+Cancel · Mark as not duplicates.
+
+Either one, where the last set has gone meanwhile: "There are no duplicates left."
+
+**On a copy:** "Keep" on the one to keep. "Stays", with the tooltip "It does not match the copy to keep", on one that does
+not go to Trash with the others. Where it is: "Triage", its folder's path, or "Top level". With Folders off, only "Triage"
+shows.
+
+**Snackbars:**
+- With Undo: "Kept {1 photo / n photos} and moved {1 copy / n copies} to Trash" · "{1 set / n sets} marked as not duplicates"
+- "Already marked as not duplicates", a warning, where that changed nothing
+- "These duplicates have changed. Nothing was done.", a warning, where a set is no longer as the page showed it. The page
+  reads the sets again after any refusal or failure.
+- "Error keeping the copies: {error}" · "Error marking sets as not duplicates: {error}". A refusal shows the server's words
+  alone: those of **Permission refusals**, without "Forbidden: ", and **Gone meanwhile** as an error, those of **A Feature
+  that is off** as a warning.
+
+**To a screen reader**, after Show more: "1 more set shown" · "{n} more sets shown"
+
+**With nothing to show:** "Nothing here - you are golden", "We’ll call you again when we are good and ready". Where the sets
+cannot be read again after a refusal or a failure, or with none left on the page: "Couldn’t load the duplicates.", with Try
+again.
 
 ## 6. Asset detail
 
@@ -2328,7 +2364,8 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
 
 - Assets: Moved {assets} to folder {name} · Moved {assets} to Trash · Restored {assets} from Trash · Purged {assets} · Emptied
   the Trash: purged {assets} · Moved {assets} out of Triage · Curated {n} frames: kept {x}, trashed {y} · Stacked {assets} ·
-  Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack
+  Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack · Resolved {n} sets of duplicates:
+  kept {x}, trashed {y} · Marked {assets} in {n} sets as not duplicates. One set is "1 set"
 - Details: Shifted the Date Taken of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
   {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
   {name} on {file} · Cleared field {name} on {file} · Edited {file}, as version {n} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of

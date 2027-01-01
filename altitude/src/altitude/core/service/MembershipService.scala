@@ -50,6 +50,25 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
       removed
     }
 
+  private[service] def lockMemberships(assetIds: Set[String]): Map[String, Set[String]] =
+    txManager.withTransaction {
+      dao.shareLockAll(dao.getMemberships(assetIds).keySet): Unit
+      // On PostgreSQL, a row read before its lock can have been deleted while the lock was waited for
+      dao.getMemberships(assetIds)
+    }
+
+  /** Writes no `enterBrowse` and takes no Stacks: for a caller that holds the assets and the rows they are added to */
+  private[service] def addToEach(assetsOf: Map[String, Set[String]]): Map[String, Set[String]] =
+    txManager.withTransaction {
+      assetsOf.toList.sortBy(_._1).map((id, assetIds) => id -> dao.addAssets(id, assetIds)).filter(_._2.nonEmpty).toMap
+    }
+
+  /** For a caller that holds the assets and the rows they are taken out of */
+  private[service] def removeFromEach(assetsOf: Map[String, Set[String]]): Map[String, Set[String]] =
+    txManager.withTransaction {
+      assetsOf.toList.sortBy(_._1).map((id, assetIds) => id -> dao.removeAssets(id, assetIds)).toMap
+    }
+
   override def deleteById(id: String): Int =
     throw NotImplementedError("Use the alternate delete() method, which answers the change")
 

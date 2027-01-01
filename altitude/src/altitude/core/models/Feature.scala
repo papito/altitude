@@ -8,8 +8,9 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       "triage",
       "Triage",
       about = "Holds new photos until you sort them out. Keep the best and trash the rest.",
-      whenOff = "Turning this off sorts everything in Triage, and new photos go straight into the Library.",
-      paths = Set("triage", "curation")
+      whenOff = "Turning this off sorts everything in Triage and turns off duplicate detection. New photos go straight into " +
+        "the Library.",
+      paths = Set("triage", "curation", "duplicate")
     )
   case Folders
     extends Feature(

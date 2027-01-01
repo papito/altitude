@@ -59,9 +59,10 @@ import altitude.core.util.Util
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a version
-   * of the asset, a stat of its own, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on
-   * the asset ([[customFieldValues]]). The context is the first repository again when it returns.
+   * an entry of its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a
+   * near-duplicate pair of the two assets, a version of the asset, a stat of its own, an override of a Setting, and a Custom
+   * field with a Preset ([[customField]]) and values on the asset ([[customFieldValues]]). The context is the first repository
+   * again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -81,7 +82,8 @@ import altitude.core.util.Util
     val importFile = testApp.service.imports.addFile(opened.persistedId, "theirs.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("theirs")
     val (externalFolder, externalFile) = unscannedExternalFolder("their archive")
-    recoverableAsset(second, externalFolder, album, location, person, face)
+    val recoverable = recoverableAsset(second, externalFolder, album, location, person, face)
+    nearDuplicatePair(asset, recoverable)
     val entry = historyEntry(externalFolder)
     val libraryEntry = libraryHistoryEntry()
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
@@ -202,16 +204,10 @@ import altitude.core.util.Util
       (watchFolder, file)
     }
 
-  /**
-   * An External folder of the context repository that remembers one file, written through the DAOs: its path is on no disk, so
-   * nothing can scan it
-   */
+  /** [[TestContext.insertExternalFolder]] that remembers one file */
   private def unscannedExternalFolder(name: String): (ExternalFolder, ExternalFile) =
     testApp.txManager.withTransaction {
-      val path = s"/nonexistent/external-folder-${UUID.randomUUID}"
-      val externalFolder = testApp.DAO.externalFolder.add(
-        ExternalFolder(folderId = BaseDao.genId, path = path, accountId = testContext.user.persistedId))
-      testApp.service.folder.addExternal(externalFolder, name)
+      val externalFolder = testContext.insertExternalFolder(name)
       val file = ExternalFile(
         id = Some(BaseDao.genId),
         externalFolderId = externalFolder.persistedId,
@@ -284,6 +280,10 @@ import altitude.core.util.Util
     }
     asset
   }
+
+  /** A near-duplicate pair of two assets of the context repository */
+  private def nearDuplicatePair(asset: Asset, other: Asset): Unit =
+    testApp.txManager.withTransaction(testApp.DAO.nearDuplicate.replacePairs(asset.persistedId, Map(other.persistedId -> 1.0)))
 
   /** An entry of the External folder's history, in the context repository, with a file of it, written through the DAO */
   private def historyEntry(externalFolder: ExternalFolder): ExternalHistoryEntry =
@@ -1083,9 +1083,9 @@ import altitude.core.util.Util
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, marked as different from another, an Import with a pending file, a Watch folder and
    * an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]), an entry of
-   * its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a version of the
-   * asset, an override of a Setting, and a Custom field with a Preset ([[customField]]) and values on the asset
-   * ([[customFieldValues]]). Its IDs by table.
+   * its history with a file ([[historyEntry]]), an entry of the Library history ([[libraryHistoryEntry]]), a near-duplicate pair
+   * of the two assets, a version of the asset, an override of a Setting, and a Custom field with a Preset ([[customField]]) and
+   * values on the asset ([[customFieldValues]]). Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     val asset = testContext.persistAsset(repository = Some(repos.first))
@@ -1101,7 +1101,8 @@ import altitude.core.util.Util
     val importFile = testApp.service.imports.addFile(opened.persistedId, "mine.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("mine")
     val (externalFolder, externalFile) = unscannedExternalFolder("my archive")
-    recoverableAsset(repos.first, externalFolder, album, location, person, face)
+    val recoverable = recoverableAsset(repos.first, externalFolder, album, location, person, face)
+    nearDuplicatePair(asset, recoverable)
     val entry = historyEntry(externalFolder)
     val libraryEntry = libraryHistoryEntry()
     testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(Settings.FACE_RECOGNITION_MATCH_COUNT -> "3")))
@@ -1145,9 +1146,9 @@ import altitude.core.util.Util
      * top folder (at the commit, as that key is deferred), an Edit's and a version's asset, and what a Recoverable asset keeps:
      * where its file was by its asset and its External folder, a membership's asset, album and Location, and a moved cover's
      * Person, the Face it was on and the Face given in its place, a Preset's Custom field, and the asset, the Custom field and
-     * the Preset of an asset's value. A `person_distinct` pair across repositories is refused on insert, as is a file of the
-     * External folder history into the second repository's entry, and an entry of the Library history that takes back the second
-     * repository's, as the rows of both are written once. Every row of both repositories is as it was.
+     * the Preset of an asset's value. A `person_distinct` or a near-duplicate pair across repositories is refused on insert, as
+     * is a file of the External folder history into the second repository's entry, and an entry of the Library history that takes
+     * back the second repository's, as the rows of both are written once. Every row of both repositories is as it was.
      *
      * Edge cases:
      *
@@ -1235,6 +1236,10 @@ import altitude.core.util.Util
     foreignKey(
       "INSERT INTO person_distinct (repository_id, person_id, other_person_id) VALUES (?, ?, ?)",
       first :: List(mine("person"), idOf(repos, "person")).sorted*)
+    foreignKey(
+      "INSERT INTO near_duplicate_pair (repository_id, asset_id, other_asset_id, score) VALUES (?, ?, ?, 1)",
+      first :: List(mine("asset"), theirAsset).sorted*
+    )
     for (column <- List("face_id", "given_face_id"))
       foreignKey(s"UPDATE recoverable_cover SET $column = ? WHERE repository_id = ?", idOf(repos, "face"), first)
     foreignKey(

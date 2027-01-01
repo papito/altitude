@@ -18,6 +18,8 @@ enum HistoryAction(val dbValue: String):
   case AssetsUnstacked extends HistoryAction("asset_unstacked")
   case RemovedFromStack extends HistoryAction("stack_asset_removed")
   case PrimaryChosen extends HistoryAction("stack_primary_chosen")
+  case DuplicatesAccepted extends HistoryAction("duplicates_accepted")
+  case DuplicatesDismissed extends HistoryAction("duplicates_dismissed")
 
   case DatesShifted extends HistoryAction("dates_shifted")
   case FieldsEdited extends HistoryAction("fields_edited")
@@ -110,6 +112,12 @@ enum HistoryKind(
         HistoryAction.RemovedFromStack,
         HistoryAction.PrimaryChosen)
     )
+
+  case Duplicates
+    extends HistoryKind(
+      "duplicates",
+      "Resolved duplicates",
+      List(HistoryAction.DuplicatesAccepted, HistoryAction.DuplicatesDismissed))
 
   case Dates extends HistoryKind("dates", "Shifted dates", List(HistoryAction.DatesShifted))
   case Fields
@@ -231,7 +239,9 @@ enum HistoryGroup(val label: String, val kinds: List[HistoryKind]):
         HistoryKind.Purged,
         HistoryKind.Sorted,
         HistoryKind.Curated,
-        HistoryKind.Stacked)
+        HistoryKind.Stacked,
+        HistoryKind.Duplicates
+      )
     )
   case Details
     extends HistoryGroup("Details", List(HistoryKind.Dates, HistoryKind.Fields, HistoryKind.Edits, HistoryKind.Versions))
@@ -346,7 +356,8 @@ final case class HistoryNumbers(
     unsupported: Option[Int] = None,
     failed: Option[Int] = None,
     version: Option[Int] = None,
-    restoredFrom: Option[Int] = None)
+    restoredFrom: Option[Int] = None,
+    sets: Option[Int] = None)
 
 object HistoryNumbers:
   given JsonCodec.ReadWriter[HistoryNumbers] = JsonCodec.macroRW

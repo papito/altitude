@@ -70,5 +70,6 @@ Triage.**
 ## Related pages
 
 - [Curation and Sequences](12-curation.md) compares similar photos side by side.
+- [Duplicates](12-duplicates.md) finds copies of the same picture.
 - [Stacks](13-stacks.md) show several items as one.
 - [Import and upload](03-import.md) explains how items get here, and how to skip Triage.

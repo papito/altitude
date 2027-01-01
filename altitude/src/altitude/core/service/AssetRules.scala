@@ -7,6 +7,7 @@ import altitude.core.{ Const => C }
 import altitude.core.ForbiddenException
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.OwnedAsset
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.util.Util
@@ -31,6 +32,8 @@ object AssetRules:
     else if asset.isRecycled then Some(C.Msg.Err.EDIT_RECYCLED)
     else if asset.isExternal then Some(C.Msg.Err.EDIT_EXTERNAL)
     else None
+
+  def mayRecycle(asset: OwnedAsset): Boolean = RequestContext.permissions.value.mayRecycle(asset, accountId)
 
   def mayCurateAndRecycle(asset: Asset): Boolean =
     val permissions = RequestContext.permissions.value

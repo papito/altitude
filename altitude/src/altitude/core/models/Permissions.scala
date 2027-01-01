@@ -20,10 +20,10 @@ final case class Permissions(mask: Int):
 
   def isEmpty: Boolean = mask == 0
 
-  def mayCurate(asset: Asset, accountId: String): Boolean =
+  def mayCurate(asset: OwnedAsset, accountId: String): Boolean =
     has(Permission.CurateAll) || (has(Permission.CurateOwn) && asset.ownerUserId == accountId)
 
-  def mayRecycle(asset: Asset, accountId: String): Boolean =
+  def mayRecycle(asset: OwnedAsset, accountId: String): Boolean =
     if asset.isTriaged then mayCurate(asset, accountId) else has(Permission.Recycle)
 
   def mayStack(asset: Asset, accountId: String): Boolean =

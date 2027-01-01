@@ -260,37 +260,93 @@ class CustomFieldValueService(
       tally(librarySearch.matchingIds(query), fieldId)
     }
 
+  /** Those of the assets that [[copyMissing]] would give values, by the IDs of the assets to copy from, the preferred first */
+  private[service] def getLacking(copiesOf: Map[String, List[String]]): Set[String] =
+    txManager.asReadOnly {
+      missingIn(copiesOf, customFieldDao.getAll).flatMap(_.assetIds).toSet
+    }
+
+  /** Leaves Date Updated to the caller, which holds the assets and writes their rows once */
+  private[service] def copyMissing(copiesOf: Map[String, List[String]]): List[LibraryChange.FieldValuesChange] =
+    txManager.withTransaction {
+      val fieldIds = valueDao.getOf(copiesOf.values.flatten.toSet).map(_.fieldId).distinct.sorted
+      val fields = fieldIds.flatMap(customFieldDao.shareLock(_))
+      val changes = missingIn(copiesOf, fields)
+      valueDao.addEach(
+        for change <- changes; assetId <- change.assetIds.toList; held <- change.after -- change.before
+        yield CustomFieldValue(assetId, change.fieldId, held.value, held.presetId))
+      val byId = fields.map(field => field.persistedId -> field).toMap
+      recorded(changes.map(change => byId(change.fieldId) -> change.assetIds), stampsUpdated = false)
+      changes
+    }
+
+  private def missingIn(copiesOf: Map[String, List[String]], fields: List[CustomField]): List[LibraryChange.FieldValuesChange] =
+    val held = valueDao
+      .getOf(copiesOf.keySet ++ copiesOf.values.flatten, Some(fields.map(_.persistedId).toSet))
+      .groupMap(value => (value.assetId, value.fieldId))(value => HeldValue(value.value, value.presetId))
+      .withDefaultValue(Nil)
+    for
+      field <- fields
+      fieldId = field.persistedId
+      (assetId, copyIds) <- copiesOf.toList
+      own = held((assetId, fieldId))
+      ofCopies = copyIds.map(id => held((id, fieldId))).filter(_.nonEmpty)
+      all = if field.isMultiple then own ++ ofCopies.flatten else (own :: ofCopies).find(_.nonEmpty).getOrElse(Nil)
+      after = all.distinctBy(_.identity)
+      if after.size > own.size
+    yield LibraryChange.FieldValuesChange(fieldId, own.toSet, after.toSet, Set(assetId))
+
   def undoChange(change: LibraryChange.EditFields): (Set[String], Boolean) =
     txManager.withTransaction {
       val all = change.fields.flatMap(_.assetIds).toSet
       val live = assetDao.lockCompleted(all).filterNot(_.isRecycled).map(_.persistedId).toSet
-      val fields = change.fields.map(_.fieldId).distinct.sorted.flatMap(customFieldDao.shareLock(_))
-      val held = valueDao
-        .getOf(live, Some(fields.map(_.persistedId).toSet))
-        .groupMap(value => (value.assetId, value.fieldId))(value => HeldValue(value.value, value.presetId).identity)
-
-      val undone = for
-        field <- fields
-        fieldId = field.persistedId
-        asOfNow = valuesAsOfNow(field)
-        ofField <- change.fields if ofField.fieldId == fieldId
-        before <- asOfNow(ofField.before) if field.isMultiple || before.size <= 1
-        after <- asOfNow(ofField.after).map(_.map(_.identity))
-        assetIds = ofField.assetIds.filter(id => live(id) && held.getOrElse((id, fieldId), Nil).toSet == after)
-        if assetIds.nonEmpty
-      yield (field, assetIds, before)
-
-      for (field, ofField) <- undone.groupBy(_._1) do
-        valueDao.clear(ofField.flatMap(_._2).toSet, field.persistedId)
-        valueDao.addEach(
-          for (_, assetIds, before) <- ofField; assetId <- assetIds.toList; value <- before
-          yield CustomFieldValue(assetId, field.persistedId, value.value, value.presetId))
-      recorded(undone.map((field, assetIds, _) => field -> assetIds))
-
-      val timesUndone = undone.flatMap(_._2).groupBy(identity).view.mapValues(_.size)
-      val timesChanged = change.fields.flatMap(_.assetIds).groupBy(identity).view.mapValues(_.size)
-      (all.filter(id => timesUndone.get(id) == timesChanged.get(id)), undone.nonEmpty)
+      takeBack(change.fields, live)
     }
+
+  /** Those of the live assets that [[undoCopies]] would take values from */
+  private[service] def getUndoable(changes: List[LibraryChange.FieldValuesChange], live: Set[String]): Set[String] =
+    txManager.asReadOnly {
+      undoableIn(changes, live, customFieldDao.getAll).flatMap(_._2).toSet
+    }
+
+  /** Leaves Date Updated to the caller, as [[copyMissing]] does */
+  private[service] def undoCopies(changes: List[LibraryChange.FieldValuesChange], live: Set[String]): (Set[String], Boolean) =
+    txManager.withTransaction(takeBack(changes, live, stampsUpdated = false))
+
+  private def undoableIn(
+      changes: List[LibraryChange.FieldValuesChange],
+      live: Set[String],
+      fields: List[CustomField]): List[(CustomField, Set[String], Set[HeldValue])] =
+    val held = valueDao
+      .getOf(live, Some(fields.map(_.persistedId).toSet))
+      .groupMap(value => (value.assetId, value.fieldId))(value => HeldValue(value.value, value.presetId).identity)
+    for
+      field <- fields
+      fieldId = field.persistedId
+      asOfNow = valuesAsOfNow(field)
+      ofField <- changes if ofField.fieldId == fieldId
+      before <- asOfNow(ofField.before) if field.isMultiple || before.size <= 1
+      after <- asOfNow(ofField.after).map(_.map(_.identity))
+      assetIds = ofField.assetIds.filter(id => live(id) && held.getOrElse((id, fieldId), Nil).toSet == after)
+      if assetIds.nonEmpty
+    yield (field, assetIds, before)
+
+  private def takeBack(
+      changes: List[LibraryChange.FieldValuesChange],
+      live: Set[String],
+      stampsUpdated: Boolean = true): (Set[String], Boolean) =
+    val fields = changes.map(_.fieldId).distinct.sorted.flatMap(customFieldDao.shareLock(_))
+    val undone = undoableIn(changes, live, fields)
+    for (field, ofField) <- undone.groupBy(_._1) do
+      valueDao.clear(ofField.flatMap(_._2).toSet, field.persistedId)
+      valueDao.addEach(
+        for (_, assetIds, before) <- ofField; assetId <- assetIds.toList; value <- before
+        yield CustomFieldValue(assetId, field.persistedId, value.value, value.presetId))
+    recorded(undone.map((field, assetIds, _) => field -> assetIds), stampsUpdated)
+
+    val timesUndone = undone.flatMap(_._2).groupBy(identity).view.mapValues(_.size)
+    val timesChanged = changes.flatMap(_.assetIds).groupBy(identity).view.mapValues(_.size)
+    (timesChanged.keySet.filter(id => timesUndone.get(id) == timesChanged.get(id)).toSet, undone.nonEmpty)
 
   private def valuesAsOfNow(field: CustomField): Set[HeldValue] => Option[Set[HeldValue]] =
     if !field.hasPresets then values => Some(values.map(_.copy(presetId = None)))
@@ -422,11 +478,11 @@ class CustomFieldValueService(
     if field.hasPresets then customFieldDao.getPresets(field).map(preset => preset.value.key -> preset.persistedId).toMap
     else Map.empty
 
-  private def recorded(changed: Seq[(CustomField, Set[String])]): Unit =
+  private def recorded(changed: Seq[(CustomField, Set[String])], stampsUpdated: Boolean = true): Unit =
     val assetIds = changed.flatMap(_._2).toSet
     if assetIds.isEmpty then return
 
-    assetDao.stampUpdated(assetIds)
+    if stampsUpdated then assetDao.stampUpdated(assetIds)
     searchService.indexAssets(changed.filter(_._1.isInSearchDocuments).flatMap(_._2).toSet)
     val fieldIds = changed.filter(_._2.nonEmpty).map(_._1.persistedId).toSet
     fieldValueIndex.invalidateAfterCommit(fieldIds)
