@@ -497,9 +497,9 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * The People section lists Alice, Mia (marked Hidden) and the nameless Person, not the bad match, each row with its
-     * corrections, its Person's asset count and whether it is named. Only the named ones offer Remove face match. The
-     * Details show the file data, Date Taken and its source, the folder, album and Location links (opening their search in a new
-     * tab) and the camera rows. A sorted, measured asset has no Curation set.
+     * corrections, its Person's asset count and whether it is named. Only the named ones offer Remove face match. The Details
+     * show the file data, Date Taken and its source, the folder, album and Location links (opening their search in a new tab) and
+     * the camera rows. A sorted, measured asset has no Curation set.
      *
      * Edge cases:
      *

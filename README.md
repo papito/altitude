@@ -155,9 +155,10 @@ Linting configurations are in:
 * `.prettierignore`
 
 Git runs `scripts/git-hooks/pre-commit` before each commit, once `core.hooksPath` is set ([Worktrees](#worktrees)). It
-runs `make check`, then ESLint and Stylelint if JavaScript or CSS files are staged, and scalafmt if Scala files are. It
-does not run scalafix, and it changes no files: on a linter's failure, run `make lint` and stage the result. The
-"Checks" GitHub Actions workflow runs the same on each push to a pull request into `trunk`.
+runs `make check`, then ESLint and Stylelint if JavaScript or CSS files are staged: on their failure, run `make lint` and
+stage the result. If Scala files are staged, it formats all Scala files with scalafmt and stages the ones you are
+committing. It stops if one of those also has unstaged edits. It does not run scalafix. The "Checks" GitHub Actions
+workflow runs the same checks on each push to a pull request into `trunk`, and changes no files.
  
 ### Testing
 

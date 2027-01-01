@@ -16,6 +16,21 @@ fi
 if echo "$staged" | grep -qE '^altitude/static/(js/.*\.js|css/.*\.css)$'; then
   npm run --silent lint || fail
 fi
-if echo "$staged" | grep -q '\.scala$'; then
-  ./mill --no-daemon mill.scalalib.scalafmt/checkFormatAll || fail
+scala=$(echo "$staged" | grep '\.scala$')
+if [ -n "$scala" ]; then
+  unstaged=$(echo "$scala" | xargs git diff --name-only --)
+  if [ -n "$unstaged" ]; then
+    printf 'Stage or set aside the unstaged edits of these files, then commit again:\n%s\n' "$unstaged" >&2
+    exit 1
+  fi
+  ./mill --no-daemon mill.scalalib.scalafmt/ || fail
+  case "$GIT_INDEX_FILE" in
+    # 'git commit <file>' gives the hook a temporary index: staging there leaves the unformatted file in the real one
+    *next-index-*)
+      echo "$scala" | xargs git diff --quiet -- || {
+        echo "Scala files were reformatted: commit again." >&2
+        exit 1
+      } ;;
+    *) echo "$scala" | xargs git add -- ;;
+  esac
 fi
