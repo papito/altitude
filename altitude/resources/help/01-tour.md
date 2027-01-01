@@ -21,9 +21,10 @@ The window has three main parts:
 
 From left to right:
 
-- **Library**: the name of the Library you are in. A Library is a collection of photos and videos that is kept apart from
-  every other. Click the name to open another one.
-- **Quick search**: type a word or a name, then press <kbd>Enter</kbd>. The menu in front of it has more ways to search.
+- **Library**: the name of the Library you are in. A Library is a collection of photos and videos that is kept apart
+  from every other. Click the name to open another one.
+- **Quick search**: type a word or a name, then press <kbd>Enter</kbd>. The menu in front of it has
+  [more ways to search](07-search.md).
 - **Browse**: takes you back to all items, for example after a search.
 - **Settings**: **Preferences** lists the keyboard shortcuts, which you can change.
 - **Account**: shows your account, and has **Change password** and **Log out**.
@@ -40,12 +41,15 @@ The explorer finds items by what they belong to. "Items" means photos and videos
 2. Click a name in the list. The grid then shows only its items.
 3. To go back to all items, click **Browse**.
 
-The number beside a name is how many items it holds. To make the explorer wider or narrower, drag the line between it and
-the grid.
+The number beside a name is how many items it holds. To make the explorer wider or narrower, drag the line between it
+and the grid.
+
+[Browse](06-browse.md) explains more, such as how to sort the items.
 
 ## The grid
 
-- **Open an item**: click it. Press <kbd>Esc</kbd> to come back to the grid.
+- **Open an item**: click it. [Asset detail](08-asset-detail.md) shows it large. Press <kbd>Esc</kbd> to come back to
+  the grid.
 - **Select an item**: hold <kbd>Shift</kbd> and click it. A **Tools** menu then appears above the grid, with **Export**.
 
 The buttons above the grid change how it looks:

@@ -6,3 +6,38 @@ guests: false
 
 A Library is a collection of photos and videos that is kept apart from every other. Read this page when yours is new and
 still empty.
+
+![An empty Library with the First-use guide.](first-library-empty "1240x960")
+
+An empty Library shows a short guide to the main ways of working. The guide goes away once there are photos or videos
+in the Library.
+
+## Add your first photos
+
+`needs: Import`
+
+1. Click **Import** in the bar at the top.
+2. Drop photos and videos into the box under **File upload**, or a whole folder into the box under **Folder upload**.
+3. Wait until the page says how many files it sent.
+4. Click **Triage** in the bar at the top. New items wait there until you have sorted them. In a Library
+   without Triage, click **Browse** instead.
+
+[Import and upload](03-import.md) explains the Import page, and how to put files straight into folders.
+
+If your photos are already on the server, an Admin can add them without an upload:
+
+- [A Watch folder](04-watch-folders.md) copies new files into the Library.
+- [An External folder](05-external-folders.md) shows files in the Library and leaves them where they are.
+
+## Make another Library
+
+Make a second Library for photos that should stay apart, such as those of a client. Only an Admin, or a User who may
+create Libraries, can do this.
+
+1. Click the name of the Library in the bar at the top, then **New library…** in the menu.
+2. Type a name.
+3. If there is a **Storage** list, choose where to keep the files. You can't change this later.
+4. Under **Features**, clear what you do not need. An Admin can turn it on again later.
+5. Click **Create**. The Import page of the new Library opens.
+
+To go back, click the name of the Library again and choose the other one.
