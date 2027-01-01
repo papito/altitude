@@ -12,8 +12,8 @@ whole search** (`docs/library-operations.md`).
 - **Ask for a dialog on the Selection through `batch-op.js` alone**, never with a plain `htmx.ajax` or `hx-get`, so that
   none confirms an op on other assets than the page shows as selected (**What keeps a dialog true to the page**).
 - **Never act on everything the results hold, or on listed matches, without a dialog that says how many assets the op
-  takes and names its target.** A purge, a restore, a date shift, a change of fields and an Export ask on picked assets
-  too.
+  takes and names its target.** A purge, a restore, a date shift, a set date, a change of fields and an Export ask on
+  picked assets too.
 - **Let no stray key press confirm.** A dialog that only confirms names no autofocus selector. In the Move to folder
   dialog, Enter in a text field does nothing, Enter on a folder that is not the choice only chooses it, and a held key
   does neither. In the Edit fields dialog, Enter in a text field does not submit, and a value that a drop filled in
@@ -50,7 +50,7 @@ follow Permissions**, `docs/ui/pages.md`).
 | Add to album, Set location, by a drop | Runs at once | The add's dialog, target chosen |
 | Add to album, Set location, by the Actions menu | The add's dialog | The same dialog over the search |
 | Move, by the Actions menu | **Move to folder dialog** | The same dialog over the search |
-| Edit fields, Shift Date Taken, Export | The op's dialog | The same dialog over the search |
+| Edit fields, Set date taken, Shift date taken, Export | The op's dialog | The same dialog over the search |
 | Drop of a Custom field's value, either way round (**Fields tab**, `docs/ui/explorer.md`) | Runs at once | **Edit fields dialog**, field and value filled in |
 | Drop on a field whose values are typed | **Edit fields dialog** with that field alone | The same dialog over the search |
 | Sort (Triage's button, not in the bar) | Runs at once | **Batch op confirmation**, also with nothing selected |
@@ -83,12 +83,12 @@ follow Permissions**, `docs/ui/pages.md`).
 ## Batch op confirmation
 
 `htmx/batch_confirm_dialog` confirms every op but those confirmed where their target, amount or format is chosen: the
-adds, a move with no folder yet, a date shift, a change of fields and an Export.
+adds, a move with no folder yet, a date shift, a set date, a change of fields and an Export.
 
 - `BatchController.confirmDialog` answers all of these dialogs over a search or listed matches, but an Export's. Over
-  picked assets it answers the confirmation and the dialogs of a date shift and a change of fields. The Move to folder
-  and add dialogs of picked assets have their own routes (`requestPickedAssetsDialog`). An Export's dialog has its own
-  route, which a Guest may ask too.
+  picked assets it answers the confirmation and the dialogs of a date shift, a set date and a change of fields. The Move
+  to folder and add dialogs of picked assets have their own routes (`requestPickedAssetsDialog`). An Export's dialog has
+  its own route, which a Guest may ask too.
 - `postForBatchOpDialog` (`js/assets/batch-op-dialog.js`) sends the request for a dialog of `confirmDialog` or of an
   Export. Its source is the footer, because a button can leave with its results and a drop has none.
 
@@ -114,8 +114,8 @@ Exclusions.
 **With nothing to take**, a dialog is one sentence, with no field or action. Declare `data-app-dialog-search-again` on
 it, so that its close searches again: the results on show are out of date, and every further op would find nothing too.
 
-- Leave it off where the results hold what was found: External assets alone, undated assets alone for a date shift, and
-  for an Export unreadable assets or a folder.
+- Leave it off where the results hold what was found: External assets alone, assets with no known time alone for a date
+  shift, and for an Export unreadable assets or a folder.
 - `js/fragments/modal.js` itself skips that search where the Exclusions are all the results hold (the server does not
   know the total on show), or other results have landed or are on their way.
 
@@ -157,9 +157,15 @@ after Select all, for listed matches and with nothing selected. With nothing sel
 
 ## Date shift dialog
 
-`htmx/shift_date_dialog` opens on the Selection's earliest Date Taken, to the minute, and shifts every dated asset by
-the change made to it. Submit both `shiftFrom` (as opened) and `shiftTo`, so that the shift applied is the one shown,
-even if the earliest date has changed since.
+`htmx/shift_date_dialog` opens on the Selection's earliest Date Taken with a known time, to the minute, and shifts
+every asset whose time is known by the change made to it. Submit both `shiftFrom` (as opened) and `shiftTo`, so that the
+shift applied is the one shown, even if the earliest date has changed since.
+
+## Set date dialog
+
+`htmx/set_date_dialog` opens blank and gives every asset the same date, with a blank time for an unknown one. The server
+reads a half-typed value as blank, since that is all the browser submits. So leave the form's own validation on: it alone
+refuses one.
 
 ## Export dialog
 
@@ -184,8 +190,8 @@ even if the earliest date has changed since.
   move is done and where it took any asset.
 - The Move to folder dialog answers only the number of External assets that it left of picked ones. Tell which they are
   by their cells (`isExternalAsset`, `js/search-results/cells.js`). One with no cell is unpicked with the others.
-- A date shift of picked assets counts all of them as `stayed`: a shifted asset may belong elsewhere in the results, or
-  not in them. A change of fields passes `only: FIELDS`, so no search runs.
+- A date shift or a set date of picked assets counts all of them as `stayed`: an asset with a new date may belong
+  elsewhere in the results, or not in them. A change of fields passes `only: FIELDS`, so no search runs.
 - For a folder that the move made, the dialog's `folderPath` ends at its parent. Append the new ID before anything reads
   the path, and dispatch `folderAdded` last, after `afterChange`: the reload of the tree then replaces the move's count
   read.

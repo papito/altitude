@@ -81,9 +81,9 @@ hidden in stacks.
 - **Skipped assets:** "Altitude will skip {x} excluded assets and {y} assets in External folders." With one reason:
   "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one: "1 excluded
   asset", "1 asset in an External folder".
-- **Assets hidden in stacks**, in every dialog of an op that states a number (Shift Date Taken, Edit fields and Export
-  for picked assets too): "This includes {x} assets hidden in stacks." For one: "1 asset hidden in stacks". Nothing is
-  hidden in the Trash.
+- **Assets hidden in stacks**, in every dialog of an op that states a number (Set date taken, Shift date taken, Edit
+  fields and Export for picked assets too): "This includes {x} assets hidden in stacks." For one: "1 asset hidden in
+  stacks". Nothing is hidden in the Trash.
 - **External assets alone**, instead of the question:
   - Move: "This asset cannot be moved because it belongs to an External folder." · "These {n} assets cannot be moved
     because they belong to External folders."
@@ -100,7 +100,9 @@ hidden in stacks.
 - Purge: "{assets} permanently deleted"
 - Remove from album: "{assets} removed from album "{name}""
 - Remove from location: "{assets} removed from Location "{name}""
-- Shift Date Taken: "{assets} shifted by {change}"
+- Shift date taken: "{assets} shifted by {change}"
+- Set date taken: "Date Taken set on 1 asset" · "Date Taken set on {n} assets" · "No assets changed. They already have this
+  Date Taken.", a warning
 - Edit fields: "Changed {field} on {n} assets" · "Changed {n} fields on {n} assets" · "No assets changed. They already match.", a warning. For one, use "1 asset"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 - Stack: "{n} assets in the stack"
@@ -112,9 +114,9 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone: the **External assets alone** sentences.
 
-**An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift Date
-Taken, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album, Set location and Asset detail's
-Remove from stack, also where some assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
+**An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Set date
+taken, Shift date taken, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album, Set location and Asset detail's
+Remove from stack and Date Taken, also where some assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
 added its folder), "No assets added to album "{name}"" (an add that only created its album), "No assets set to Location
 "{name}"" (a set that only created its Location, or took a Triaged one into Browse), and the snackbars of Delete album,
 Delete location, Delete category, Delete folder (unless the folder was already in the Trash), a folder dropped on
@@ -225,16 +227,31 @@ that field alone, as does a drop of a value after Select all, the value chosen. 
 
 **Snackbar, where the search for values fails:** "Could not load the options"
 
-### Shift Date Taken
+### Set date taken
 
-From Tools › Shift Date Taken in the selection toolbar. **Buttons:** Cancel · OK.
+From Actions › Set date taken in the selection toolbar. **Buttons:** Cancel · Set.
+
+- Set the Date Taken of **1 asset**? · Set the Date Taken of all **{n} assets**?
+- No asset left: "There is nothing to set."
+
+**Fields:** Date · Time, both blank, with "Leave the time blank if you don’t know it."
+
+**Errors**, under the field: This field is required · Enter a date, such as 2024-06-01 · Enter a time, such as 03:00. The
+browser says what is wrong with a missing or half-typed value first.
+
+### Shift date taken
+
+From Tools › Shift date taken in the selection toolbar. **Buttons:** Cancel · OK.
 
 - 1 asset: no sentence, only the fields.
 - Shifts all **{n} assets** by the same amount.
-- Some with no date, added: "Altitude will skip {n assets} without a recorded capture date." With one dated asset,
-  this sentence alone.
+- Some with a date but no time, or with no date, added: "Altitude will skip {assets} without a recorded capture time and
+  {assets} without a recorded capture date." With one reason: "Altitude will skip {assets} without a recorded capture
+  time." or "Altitude will skip {assets} without a recorded capture date." With one asset to shift, this sentence alone.
 - None with a date: "This asset has no recorded capture date." · "None of the selected assets have a recorded capture
   date."
+- None with a time, but some with a date: "This asset has no recorded capture time." · "None of the selected assets have a
+  recorded capture time."
 - No asset left: "There is nothing to shift."
 
 **Fields:** a date and time, "Date Taken" for one asset and "Earliest Date Taken" for several. "Shift": "Enter a date
@@ -550,12 +567,12 @@ After it, the title reads "Discarded" in place of its buttons.
 
 ### Unsaved changes (Asset detail)
 
-Asset detail is left, or one of its panels closed, with an Edit not saved or something typed in the Detail panel's Fields
-or in a version's comment and not saved. **Buttons:** Keep editing · Discard · Save.
+Asset detail is left, or one of its panels closed, with an Edit not saved or something typed in the Detail panel's Fields,
+in a version's comment or in the Date Taken form and not saved. **Buttons:** Keep editing · Discard · Save.
 
 - Changes held, not yet saved: "Save your changes to this photo?"
-- Something typed, naming every such field: "You have unsaved changes in “{field}”, “{field}”. Save or discard
-  them?"
+- Something typed, naming every such field, the form as “Date Taken”: "You have unsaved changes in “{field}”,
+  “{field}”. Save or discard them?"
 
 ## 3. Accounts, Libraries, Watch folders and View settings
 
@@ -1748,6 +1765,15 @@ through every asset in a stack".
 
 **Details:** "No date" where the asset has none. "All details" opens the other rows.
 
+**Date Taken**, for an account with Edit metadata: "Change date taken", the tooltip of the pencil beside the date, or "Set
+date taken" in place of "No date". Either opens a form in the line. **Fields:** Date · Time, with "Leave the time blank if you
+don’t know it." **Buttons:** Cancel · Save. The browser says what is wrong with a missing or half-typed value. Saving the same
+values closes the form and says nothing. After a failed save the form opens again with what was typed.
+
+**Its snackbars:** "Date Taken set", with Undo · "No assets changed. The Date Taken is already set to this.", a warning, where
+somebody else set the same date meanwhile · "Error setting the Date Taken: {error}", as which "The Date Taken of an asset in
+the trash cannot be changed" comes too.
+
 **Set location**, on an asset with no Location, asks first where the asset is in a Stack, unless every other asset of the
 Stack is already in the Location picked. **Title:** Set location
 
@@ -2371,8 +2397,8 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
   the Trash: purged {assets} · Moved {assets} out of Triage · Curated {n} frames: kept {x}, trashed {y} · Stacked {assets} ·
   Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack · Resolved {n} sets of duplicates:
   kept {x}, trashed {y} · Marked {assets} in {n} sets as not duplicates. One set is "1 set"
-- Details: Shifted the Date Taken of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
-  {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
+- Details: Shifted the Date Taken of {assets} by {change} · Set the Date Taken of {assets} to {date}, with the time only
+  where it is known · Edited field {name} on {assets} · Edited fields {names} on {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
   {name} on {file} · Cleared field {name} on {file} · Edited {file}, as version {n} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of
   {file} · Made version {n} of {file} the latest, as version {n} · Deleted version {n} of {file} · Changed the comment of
   version {n} of {file}
@@ -2399,8 +2425,8 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
 
 **An opened entry** has "When", "Who", then what it holds of these:
 
-- Each changed value: "from {value} to {value}", or a line for each with its assets, "from {value}: {assets}". Values left out:
-  "{n} more". A Library that follows a Default: "{value} (the Default)". Nothing there: "not set" · "no folder" · "no Location"
+- Each changed value: "from {value} to {value}", or "to {value}" alone for a set Date Taken, or a line for each with
+  its assets, "from {value}: {assets}". Values left out: "{n} more". A Library that follows a Default: "{value} (the Default)". Nothing there: "not set" · "no folder" · "no Location"
   · "no Category" · "no color" · "no Presets" · "no comment" · "none" · "automatic" · "empty". A change that no value tells: "changed" · "cleared"
 - Result:
   - "1 asset stayed in Trash because an identical asset already exists." · "{n} assets stayed in Trash because identical assets

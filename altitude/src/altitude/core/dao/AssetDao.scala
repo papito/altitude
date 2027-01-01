@@ -2,6 +2,7 @@ package altitude.core.dao
 
 import scala.collection.mutable
 
+import altitude.core.FieldConst
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
@@ -10,6 +11,7 @@ import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
+import altitude.core.models.LibraryChange.DateTaken
 import altitude.core.models.QueuedSequence
 import altitude.core.models.SequenceMembers
 import altitude.core.util.Query
@@ -17,6 +19,10 @@ import altitude.core.util.QueryResult
 
 object AssetDao:
   val LIVE_CHECKSUM_INDEX: BaseDao.UniqueIndex = BaseDao.UniqueIndex("asset_01", "asset.repository_id, asset.checksum")
+
+  val HAS_KNOWN_TIME: String =
+    val withoutTime = CaptureDateSource.values.filterNot(_.hasTime).map(source => s"'${source.dbValue}'").mkString(", ")
+    s"COALESCE(${FieldConst.Asset.ORIGINAL_CREATED_AT_SOURCE}, '') NOT IN ($withoutTime)"
 
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
@@ -129,6 +135,8 @@ trait AssetDao extends BaseDao[Asset]:
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime], leavingStack: Set[String] = Set.empty): Int
 
   def shiftDates(assetIds: Set[String], minutes: Long, source: Option[CaptureDateSource]): Int
+
+  def setDates(dates: Map[String, DateTaken]): Int
 
   def stampUpdated(assetIds: Set[String]): Unit
 

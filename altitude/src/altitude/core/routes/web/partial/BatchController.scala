@@ -19,6 +19,7 @@ import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.CountedSubject
 import altitude.core.routes.BatchOpForm.PickedAssets
 import altitude.core.routes.BatchOpForm.WholeSearch
+import altitude.core.routes.DateTakenForm
 import altitude.core.routes.FieldChangeForm
 import altitude.core.routes.decorators.requireAnyOf
 import altitude.core.routes.decorators.requireFeatures
@@ -126,6 +127,22 @@ class BatchController extends TargetForms:
         case None =>
           val search = BatchOpForm.wholeSearch(form, BatchOp.ShiftDate)
           library.shiftDatesMatching(search.query, search.scope.description, BatchOpForm.dateShift(form)))
+    }
+
+  @requireLogin()
+  @requirePermission(BatchOp.SetDate.anyOf*)
+  @cask.post(Urls.Batch.setDate.path)
+  def setDate(repoId: String)(using request: Request): Response[String] =
+    answering {
+      val form = unscrubbedJson.get
+      val library = App.altitude.service.library
+      val (subject, set) = pickedIn(form, BatchOp.SetDate) match
+        case Some(assetIds) => (() => PickedAssets(assetIds).counted(BatchOp.SetDate), library.setDate(assetIds, _))
+        case None =>
+          val search = BatchOpForm.wholeSearch(form, BatchOp.SetDate)
+          search.refuseDescription()
+          (() => search.counted(BatchOp.SetDate), library.setDateMatching(search.query, search.scope.description, _))
+      submitting(again = htmx.html.set_date_dialog(subject(), _, form))(batchOpResponse(set(DateTakenForm.takenIn(form))))
     }
 
   @requireLogin()
@@ -243,7 +260,8 @@ class BatchController extends TargetForms:
         val search = BatchOpForm.wholeSearch(form, BatchOp.ShiftDate)
         search.refuseDescription()
         (library.countDatesMatching(search.query), search.fields, search.exceptIds)
-    logger.debug(s"Dialog of ${BatchOp.ShiftDate.apiValue}: ${dates.dated} assets, ${dates.undated} with no date left")
+    logger.debug(
+      s"Dialog of ${BatchOp.ShiftDate.apiValue}: ${dates.timed} assets, ${dates.dateOnly} with no time and ${dates.undated} with no date left")
     htmx.html.shift_date_dialog(dates, assets, exceptIds)
 
   private def rowsAskedFor(form: ujson.Obj): List[FieldChangeForm.Row] =
@@ -297,6 +315,7 @@ class BatchController extends TargetForms:
           hidden = over.hidden)
       case BatchOp.AddToAlbum => addToAlbumForm(over, form)
       case BatchOp.SetLocation => setLocationForm(over, form)
+      case BatchOp.SetDate => htmx.html.set_date_dialog(over)
 
   private def pickedFor(
       op: BatchOp.CountedPicked,
@@ -343,7 +362,7 @@ class BatchController extends TargetForms:
       targetIdIn(form)
         .map(App.altitude.service.location.requireLocation)
         .map(location => BatchOp.Target(location.persistedId, location.name))
-    case BatchOp.Recycle | BatchOp.Restore | BatchOp.Purge | BatchOp.Sort => None
+    case BatchOp.Recycle | BatchOp.Restore | BatchOp.Purge | BatchOp.Sort | BatchOp.SetDate => None
 
   private def targetIdIn(form: ujson.Obj): Option[String] =
     Option.when(form.value.contains(Api.Field.TARGET_ID))(uuidOf(form, Api.Field.TARGET_ID))

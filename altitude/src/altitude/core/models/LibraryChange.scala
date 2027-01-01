@@ -3,12 +3,15 @@ package altitude.core.models
 import java.time.LocalDateTime
 
 import altitude.core.util.BatchOp
+import altitude.core.util.CaptureDate
 
 object LibraryChange:
 
   case class Origin(folderId: String, isRecycled: Boolean, recycledAt: Option[LocalDateTime])
 
   case class AddedFolder(id: String, parentId: String, name: String, nameInTrash: Option[String])
+
+  case class DateTaken(at: Option[LocalDateTime], source: Option[CaptureDateSource])
 
   case class HeldValue(value: FieldValue, presetId: Option[String]):
     def identity: String = presetId.orElse(value.key).getOrElse(value.plain)
@@ -39,6 +42,8 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
 
   case ShiftDate(minutes: Long, from: Map[Option[CaptureDateSource], Map[String, LocalDateTime]])
     extends LibraryChange(BatchOp.ShiftDate, from.values.map(_.size).sum)
+
+  case SetDate(taken: CaptureDate, from: Map[String, LibraryChange.DateTaken]) extends LibraryChange(BatchOp.SetDate, from.size)
 
   case EditFields(fields: List[LibraryChange.FieldValuesChange])
     extends LibraryChange(BatchOp.EditFields, fields.flatMap(_.assetIds).toSet.size)

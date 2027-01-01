@@ -95,6 +95,7 @@
      data-results-bbox="@{bbox.getOrElse("")}"
      data-results-q="@{text.getOrElse("")}"
      data-results-layout="@{layout}"
+     data-results-sort="@{sort.field}"
      data-results-group-by="@{grouping.map(_.by.apiValue).getOrElse("")}"
      data-results-group-direction="@{grouping.filter(_.by.dateField.isDefined).map(_.direction.toString.toLowerCase).getOrElse("")}">
 

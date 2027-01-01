@@ -41,10 +41,11 @@ The menus appear above the grid once something is selected. You see only what yo
 | **Actions**, **Move to folder** | [move the items to a folder](15-folders.md) | Organize |
 | **Actions**, **Move to album** | [add the items to an album](16-albums.md) | Organize |
 | **Actions**, **Set location** | [say where the items belong](17-locations.md) | Organize |
+| **Actions**, **Set date taken** | [give the items the same date](#set-the-date) | Edit metadata |
 | **Actions**, **Edit fields** | [fill in Custom fields](19-custom-fields.md) | Edit metadata |
 | **Actions**, **Stack together** | [show the items as one](13-stacks.md) | See that page |
 | **Actions**, **Curate selected** | [compare photos](12-curation.md#compare-photos-of-your-choice) | See that page |
-| **Tools**, **Shift Date Taken** | [correct the dates](#correct-wrong-dates) | Edit metadata |
+| **Tools**, **Shift date taken** | [correct the dates](#correct-wrong-dates) | Edit metadata |
 | **Tools**, **Export** | [download the items](20-export.md) | Nothing |
 | **Trash** | [move the items to the Trash](21-trash.md) | Trash. For items in Triage, see below |
 
@@ -62,15 +63,34 @@ If you need another tab, hold the items over it until it opens.
 
 A drop needs the same Permission as the menu. If you drag an item that is not selected, only that item goes.
 
+## Set the date
+
+`needs: EditMetadata`
+
+Use this if Date Taken is missing or wrong. To give several items the same date:
+
+1. Select the items, then click **Actions** and **Set date taken**.
+2. Enter the date. If you do not know the time, leave it blank. Altitude then shows the day alone.
+3. Click **Set**.
+
+For a single item, open it and use the [Detail panel](08-asset-detail.md#read-about-the-item). Click the pencil beside
+the date, or **Set date taken** if there is no date. Then click **Save**. In a [stack](13-stacks.md), this changes only
+the item you opened.
+
+You can [undo](#take-it-back) either one. The date changes only in the Library, never in the file.
+
 ## Correct wrong dates
 
 `needs: EditMetadata`
 
 Use this if the camera's clock was wrong.
 
-1. Select the items, then click **Tools** and **Shift Date Taken**.
-2. Enter the correct date and time for the earliest item.
-3. Click **OK**. All the dates move by the same amount. Items without a date stay without one.
+1. Select the items, then click **Tools** and **Shift date taken**.
+2. Enter the correct date and time for the earliest item with a known time.
+3. Click **OK**. All the dates with a known time move by the same amount. Altitude skips items without a date or a known
+   time.
+
+This changes only the Library too, never the files.
 
 ## Take it back
 

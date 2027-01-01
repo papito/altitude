@@ -744,6 +744,8 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         toggleHighlights,
         beforeLeave: editing.beforeLeave,
         hasUnsaved: editing.hasUnsaved,
+        addForm: editing.addForm,
+        saveForm: editing.saveForm,
         dockSide: () => dock.side(),
         isOpen: () => state.panelOpen,
         onLayoutChange: (listener) => layoutListeners.add(listener),

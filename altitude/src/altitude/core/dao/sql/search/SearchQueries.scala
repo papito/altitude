@@ -16,6 +16,7 @@ import scalasql.query.Select
 import scalasql.query.TableRef
 
 import altitude.core.FieldConst
+import altitude.core.dao.AssetDao.HAS_KNOWN_TIME
 import altitude.core.dao.sql.Columns
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.DynamicFilter
@@ -625,6 +626,10 @@ object SearchQueries:
 
     val inPageSequence = (row: AssetRow[Expr]) => Expr[Boolean](implicit ctx => sql"${row.sequenceId} = p.sequence_id")
 
+    val timedFrames = SqlStr.raw(
+      s"SELECT 1 FROM ${AssetRow.tableName} WHERE ${FieldConst.Asset.SEQUENCE_ID} = p.sequence_id " +
+        s"AND ${FieldConst.Asset.ORIGINAL_CREATED_AT} = p.first_captured_at AND $HAS_KNOWN_TIME AND ${FieldConst.REPO_ID} = ")
+
     val total = totalFragments(engine, base, query.isTotalCounted, query.totalCap)
 
     def order(prefix: String): SqlStr = SqlStr.raw(
@@ -640,11 +645,13 @@ object SearchQueries:
       )""",
       sql"""group_counts AS MATERIALIZED (
         SELECT p.sequence_id AS sequence_id,
-               (SELECT count(*) FROM (${matchingIds(engine, base, Some(inPageSequence))}) AS m) AS n
-          FROM (SELECT DISTINCT sequence_id FROM page WHERE sequence_id IS NOT NULL) AS p
+               (SELECT count(*) FROM (${matchingIds(engine, base, Some(inPageSequence))}) AS m) AS n,
+               EXISTS ($timedFrames$repositoryId) AS has_time
+          FROM (SELECT DISTINCT sequence_id, first_captured_at FROM page WHERE sequence_id IS NOT NULL) AS p
         UNION ALL
         SELECT p.sequence_id AS sequence_id,
-               (SELECT count(*) FROM (${matchingIds(engine, base, Some(_.sequenceId.isEmpty))}) AS m) AS n
+               (SELECT count(*) FROM (${matchingIds(engine, base, Some(_.sequenceId.isEmpty))}) AS m) AS n,
+               FALSE AS has_time
           FROM (SELECT DISTINCT sequence_id FROM page WHERE sequence_id IS NULL) AS p
       )"""
     ) ++ total.cte
@@ -656,7 +663,7 @@ object SearchQueries:
       ctes,
       sql"""
       SELECT $assetColumns, p.sequence_id AS sequence_id, p.first_captured_at AS first_captured_at,
-             p.sort_value AS sort_value, p.second_sort_value AS second_sort_value,
+             g.has_time AS has_time, p.sort_value AS sort_value, p.second_sort_value AS second_sort_value,
              g.n AS group_total,
              (SELECT count(*) FROM candidates) AS candidate_count${total.column}
         FROM page AS p

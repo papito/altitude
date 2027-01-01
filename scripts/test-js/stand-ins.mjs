@@ -238,7 +238,7 @@ export const EVERY_COUNT = [
  */
 export function notingReloads(note) {
     return Object.fromEntries(
-        [...EVERY_COUNT, "todoRows", "locationRows"].map((name) => [
+        [...EVERY_COUNT, "todoRows", "locationRows", "dateRows"].map((name) => [
             name,
             (...asked) => note(name, ...asked),
         ]),

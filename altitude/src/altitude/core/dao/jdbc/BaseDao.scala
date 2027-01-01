@@ -269,6 +269,8 @@ abstract class BaseDao[Model <: BaseModel]:
 
   protected def jsonRowInstant(alias: String, column: String): String
 
+  protected def jsonRowDateTime(alias: String, column: String): String
+
   final protected def jsonRowsBind(rows: Iterable[ujson.Obj]): String = ujson.write(ujson.Arr.from(rows))
 
   protected def newId: String

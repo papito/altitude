@@ -33,6 +33,7 @@ export function createRowReload({ isOn, path, rowClass, swap }) {
                         swap(
                             metadataEl,
                             rowEl && document.importNode(rowEl, true),
+                            entryEl.content,
                         )
                     }
                 }

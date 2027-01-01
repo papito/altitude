@@ -1,14 +1,44 @@
 package altitude.core.controller
 
+import java.net.HttpCookie
+import java.time.LocalDateTime
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
 
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.CaptureDateSource
+import altitude.core.models.Permission
+import altitude.core.models.Permissions
+import altitude.core.models.Repository
 
 @DoNotDiscover class AssetControllerTests extends ControllerTestCore {
+
+  private def takenAt(at: String, library: Repository): Asset =
+    testContext.insertAsset(
+      testContext.makeAsset(
+        repository = Some(library),
+        originalCreatedAt = Some(LocalDateTime.parse(at)),
+        originalCreatedAtSource = Some(CaptureDateSource.ExifOriginal)))
+
+  private def setDate(
+      host: String,
+      library: Repository,
+      asset: Asset,
+      form: ujson.Obj,
+      cookies: Map[String, HttpCookie] = testContext.cookies): (Int, ujson.Value) = {
+    val response = requests.put(
+      s"$host/api/asset/r/${library.persistedId}/date-taken/${asset.persistedId}",
+      cookies = cookies,
+      headers = Map("Content-Type" -> "application/json"),
+      data = ujson.write(form),
+      check = false
+    )
+    (response.statusCode, ujson.read(response.text()))
+  }
 
   test("Restore reports which assets returned and which already have live duplicates") {
 
@@ -444,6 +474,100 @@ import altitude.core.models.Asset
         recycledNow.isRecycled shouldBe true
         val triagedNow: Asset = testApp.service.asset.getById(triaged.persistedId)
         (triagedNow.isTriaged, triagedNow.isRecycled, triagedNow.folderId) shouldBe (true, false, "")
+    }
+  }
+
+  test("Setting the date of the primary of a Stack changes that asset alone, and keeps its seconds") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's Library with a Stack of two assets, each taken at a known time to the second.
+     *
+     * Assertions:
+     *
+     * A new day sent for the primary, with the hour and minute it has, answers that 1 asset changed and names an Undo. The
+     * primary keeps its seconds on the new day, and the asset that the Stack hides keeps its date.
+     *
+     * Edge cases:
+     *
+     * The same values sent again answer that none changed, and name no Undo. A blank time stores the day alone.
+     */
+    val library = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val List(primary, hidden) = List.fill(2)(takenAt("2024-07-04T08:09:10", library)): @unchecked
+        testApp.service.stack.stack(List(primary, hidden).map(_.persistedId))
+        def dateOf(asset: Asset) = {
+          val stored: Asset = testApp.service.asset.getById(asset.persistedId)
+          (stored.originalCreatedAt, stored.originalCreatedAtSource)
+        }
+        def stored(at: String, source: CaptureDateSource) = (Some(LocalDateTime.parse(at)), Some(source))
+        val newDay = ujson.Obj(Api.Field.TAKEN_DATE -> "2023-01-02", Api.Field.TAKEN_TIME -> "08:09")
+
+        val (status, answer) = setDate(host, library, primary, newDay)
+
+        (status, answer("changed").num) shouldBe (200, 1)
+        answer.obj.contains(Api.Field.Undo.UNDO) shouldBe true
+        dateOf(primary) shouldBe stored("2023-01-02T08:09:10", CaptureDateSource.Manual)
+
+        setDate(host, library, primary, newDay) shouldBe (200, ujson.Obj("changed" -> 0))
+
+        newDay(Api.Field.TAKEN_TIME) = ""
+        setDate(host, library, primary, newDay)._1 shouldBe 200
+        dateOf(primary) shouldBe stored("2023-01-02T00:00", CaptureDateSource.ManualDateOnly)
+        dateOf(hidden) shouldBe stored("2024-07-04T08:09:10", CaptureDateSource.ExifOriginal)
+    }
+  }
+
+  test("A refused date, a missing Permission and an asset of another Library each leave every date as it was") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's Library with a dated asset, and a second Library of theirs with another. One more account holds every
+     * Permission in the first Library but Edit metadata.
+     *
+     * Assertions:
+     *
+     * A missing date, a blank one, one that no calendar has and a time that no clock shows are each a JSON 400 with a reason. The
+     * account without Edit metadata gets a 403. The second Library's asset, sent through the first, is a 404. No row of either
+     * Library changes.
+     *
+     * Edge cases:
+     *
+     * An asset ID that is not a UUID is a 400 too.
+     */
+    val library = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val mine = takenAt("2024-07-04T08:09:10", library)
+        val otherLibrary = testContext.persistRepository()
+        testContext.grant(testContext.user, otherLibrary)
+        testApp.service.repository.switchContextToRepository(otherLibrary)
+        val theirs = takenAt("2024-07-04T08:09:10", otherLibrary)
+        testApp.service.repository.switchContextToRepository(library)
+        val others = Permissions.of(Permission.values.filterNot(_ == Permission.EditMetadata)*)
+        val organizer = sessionOf(host, library, AccountType.User, others)
+        val before = List(library, otherLibrary).map(testContext.rowsOf)
+
+        def form(date: String, time: String = "") = ujson.Obj(Api.Field.TAKEN_DATE -> date, Api.Field.TAKEN_TIME -> time)
+        val valid = form("2023-01-02", "08:09")
+
+        for (refused <- List(ujson.Obj(), form(""), form("2023-02-30"), form("2023-01-02", "25:00"))) withClue(s"$refused: ") {
+          val (status, answer) = setDate(host, library, mine, refused)
+          status shouldBe 400
+          answer(Api.Field.ERROR).str.nonEmpty shouldBe true
+        }
+        setDate(host, library, mine.copy(id = Some("not-a-uuid")), valid)._1 shouldBe 400
+        setDate(host, library, mine, valid, organizer)._1 shouldBe 403
+        setDate(host, library, theirs, valid)._1 shouldBe 404
+
+        List(library, otherLibrary).map(testContext.rowsOf) shouldBe before
     }
   }
 }

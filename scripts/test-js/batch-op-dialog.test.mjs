@@ -345,7 +345,10 @@ const dialogs = {
     export: { kind: "export" },
 }
 
-/** The dialog that answers a request to confirm `op`: an add, a move with no folder, a date shift, a change of fields and an Export have their own */
+/**
+ * The dialog that answers a request to confirm `op`: an add, a move with no folder, a date shift, a change of fields and an Export
+ * have their own, and so has a set date, whose form the page treats as a confirmation
+ */
 function dialogOf({ op, targetId }) {
     const ownDialogs = {
         ...(targetId ? {} : { move: "move-to-folder" }),
@@ -673,6 +676,7 @@ const asks = [
     { op: batchOps.setLocation, event: events.batchSetLocationRequested },
     { op: batchOps.sort, event: events.sortOutOfTriageRequested },
     { op: batchOps.shiftDate, event: events.batchShiftDateRequested },
+    { op: batchOps.setDate, event: events.batchSetDateRequested },
     { op: batchOps.editFields, event: events.batchEditFieldsRequested },
     { op: batchOps.export, event: events.batchExportRequested },
 ]
@@ -701,10 +705,11 @@ const searches = () =>
 const rowsRead = () => done.filter(([name]) => name.endsWith("Rows"))
 
 /** The rows of every loaded cell, read again */
-const EVERY_ROW = [
+const EVERY_LOCATION_ROW = [
     ["todoRows", ALL],
     ["locationRows", ALL],
 ]
+const EVERY_ROW = [...EVERY_LOCATION_ROW, ["dateRows", ALL]]
 
 /** Every request out fails, the searches after an op among them */
 const failAll = () => out.forEach(({ end }) => end())
@@ -990,6 +995,7 @@ const pickedRequests = [
     events.batchAssetsPurged,
     events.batchAssetsRestored,
     events.batchShiftDateRequested,
+    events.batchSetDateRequested,
     events.batchEditFieldsRequested,
     events.batchExportRequested,
 ]
@@ -1209,6 +1215,7 @@ const reports = [
     { op: batchOps.removeFromLocation, name: "Zürich 東京" },
     { op: batchOps.sort },
     { op: batchOps.shiftDate },
+    { op: batchOps.setDate },
     { op: batchOps.editFields },
 ]
 
@@ -2071,6 +2078,7 @@ test("The message of a change confirmed in a dialog offers the Undo from the ser
         [() => openWhole(batchOps.removeFromLocation), { taken: 1 }],
         [() => openWhole(batchOps.sort), { taken: 1 }],
         [() => openWhole(batchOps.shiftDate), { taken: 1 }],
+        [() => openWhole(batchOps.setDate), { taken: 1 }],
         [() => openWhole(batchOps.editFields), { taken: 1 }],
     ]) {
         for (const [undo, expected] of [
@@ -2434,6 +2442,35 @@ test("A date shift of picked assets reports the shift, clears the picked assets 
     assert.deepEqual(rowsRead(), [])
 })
 
+test("A set date of picked assets or of listed strong matches unpicks them and reruns the search", async () => {
+    const query = "view=repository&groupBy=dateTaken"
+    for (const pick of [
+        () => {
+            selection().select("A")
+            selection().select("B")
+        },
+        async () => {
+            app.dispatch(events.selectStrongRequested)
+            list("A", "B")
+            await turn()
+        },
+    ]) {
+        at(query)
+        await pick()
+        app.dispatch(events.batchSetDateRequested)
+        assert.deepEqual(out[0].ctx.values, { op: "setDate", assetIds: "A,B" })
+        await answer()
+        await answer(submit(), { header: { taken: 2, duplicates: 0 } })
+
+        assert.equal(isOpen(), false)
+        assert.equal(selection().isEmpty, true)
+        assert.deepEqual(searches(), [query])
+        assert.deepEqual(rowsRead(), [])
+        done = []
+        failAll()
+    }
+})
+
 test("An Export is asked for by the picked IDs alone or by the displayed search, and keeps the Selection", async () => {
     at("view=triage&folderId=trips&sort=filename0")
     const ask = async () => {
@@ -2575,7 +2612,7 @@ test("A folder delete and Empty Trash refresh every count, a Location delete its
             events.locationDeleted,
             { id: "lisbon" },
             ["locations", "triage"],
-            EVERY_ROW,
+            EVERY_LOCATION_ROW,
         ],
     ]) {
         done = []

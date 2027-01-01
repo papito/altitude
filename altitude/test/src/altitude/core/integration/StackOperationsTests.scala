@@ -10,7 +10,9 @@ import altitude.core.Altitude
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.models.Asset
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.RestoreResult
+import altitude.core.util.CaptureDate
 import altitude.core.util.SearchQuery
 
 /**
@@ -35,13 +37,17 @@ import altitude.core.util.SearchQuery
     assets
   }
 
-  /** An operation: over picked assets and over a whole search, how many it says it took, and whether an asset shows its change */
+  /**
+   * An operation: over picked assets and over a whole search, how many it says it took, whether an asset shows its change, and
+   * whether a Stack's assets keep their order
+   */
   private case class Operation(
       name: String,
       ofPicked: Set[String] => Int,
       ofSearch: SearchQuery => Int,
       isDone: Asset => Boolean,
-      isOfTriage: Boolean = false)
+      isOfTriage: Boolean = false,
+      keepsOrder: Boolean = true)
 
   private def operations: List[Operation] = {
     val folder = testApp.service.folder.add(s"Trips ${UUID.randomUUID}").persistedId
@@ -59,6 +65,7 @@ import altitude.core.util.SearchQuery
           .map(_.persistedId)
           .toSet): Unit
     val taken = LocalDateTime.of(2024, 6, 20, 0, 0)
+    val manualDate = CaptureDate(LocalDateTime.of(2020, 2, 29, 0, 0), CaptureDateSource.ManualDateOnly)
 
     List(
       Operation(
@@ -97,6 +104,13 @@ import altitude.core.util.SearchQuery
         now(_).originalCreatedAt.exists(_.isAfter(taken))
       ),
       Operation(
+        "set of a date",
+        library.setDate(_, manualDate).numOfAssets,
+        library.setDateMatching(_, None, manualDate).numOfAssets,
+        now(_).originalCreatedAt.contains(manualDate.at),
+        keepsOrder = false
+      ),
+      Operation(
         "recycle",
         library.recycleAssets(_).counts.taken,
         library.recycleMatching(_, None).counts.taken,
@@ -122,9 +136,11 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The number told before it (the Stacks' sizes on the cells, the count of the search) is five, as is the one that it answers,
-     * and exactly those five assets are changed. The Stack is whole afterwards, or whole again once restored.
+     * and exactly those five assets are changed. The Stack is whole afterwards, or whole again once restored, in its order.
      *
      * Edge cases:
+     *
+     * One date set on the whole Stack leaves no capture order to go by, so only the primary's place is certain: the first.
      *
      * An Export, which changes nothing, holds the same five.
      */
@@ -152,7 +168,9 @@ import altitude.core.util.SearchQuery
       requireStacksHold()
 
       if (operation.name == "recycle") library.restoreRecycledAssets(taken).restored shouldBe taken
-      stackWith(stack.head) shouldBe stack.map(_.persistedId)
+      val whole = stackWith(stack.head)
+      if (operation.keepsOrder) whole shouldBe stack.map(_.persistedId)
+      else (whole.head, whole.toSet) shouldBe (stack.head.persistedId, ids(stack*))
       library.recycleAssets(ids(all*)): Unit
     }
   }
@@ -387,7 +405,7 @@ import altitude.core.util.SearchQuery
     primaryOf(drafts.last) shouldBe None
   }
 
-  test("Stacking assets waits for a recycle of one of them, and a recycle for the Stack it is joining") {
+  test("Stacking assets waits for a recycle of one of them, and a recycle or a set of dates for the Stack it is joining") {
 
     /**
      * Setup:
@@ -395,14 +413,15 @@ import altitude.core.util.SearchQuery
      * On PostgreSQL, writers in pairs: a recycle of an asset, and a stacking of others under it. In the first pair the recycle is
      * first, in the second the stacking. In a third pair a restore of a hidden asset is under way as its primary is recycled. In
      * a fourth Curation recycles a primary alone, while an asset that it hides is stacked under another. In a fifth and a sixth
-     * the Undo of a move puts an asset back under its primary, before the primary is recycled and after it.
+     * the Undo of a move puts an asset back under its primary, before the primary is recycled and after it. In a seventh a date
+     * is set on an asset after a stacking of others under it.
      *
      * Assertions:
      *
      * Neither fails. Stacked after the recycle, the others have too few assets left, and nothing is hidden. Recycled after the
      * stacking, the asset takes along those that were stacked under it while its recycle waited, and the restored asset too. No
      * asset is left hidden by one that is hidden itself. The asset of the Undo goes to the Trash with its primary, or is on its
-     * own.
+     * own. The date is set on those stacked while it waited too.
      */
     assume(testApp.dataSourceType == altitude.core.Const.DbEngineName.POSTGRES)
     val List(a, b) = insert(2)
@@ -439,5 +458,9 @@ import altitude.core.util.SearchQuery
     val (recycled, alone, later) = takenOut()
     contend(first = library.recycleAssets(ids(recycled)): Unit, second = undos.undo(later).back shouldBe 1)
     (now(alone).folderId, primaryOf(alone)) shouldBe (alone.folderId, None)
+
+    val List(f, g, h) = insert(3)
+    val date = CaptureDate(LocalDateTime.of(2020, 2, 29, 0, 0), CaptureDateSource.ManualDateOnly)
+    contend(first = stacked(f, g, h), second = library.setDate(ids(f), date).from.keySet shouldBe ids(f, g, h))
   }
 }

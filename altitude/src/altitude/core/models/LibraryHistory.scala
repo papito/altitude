@@ -22,6 +22,7 @@ enum HistoryAction(val dbValue: String):
   case DuplicatesDismissed extends HistoryAction("duplicates_dismissed")
 
   case DatesShifted extends HistoryAction("dates_shifted")
+  case DatesSet extends HistoryAction("dates_set")
   case FieldsEdited extends HistoryAction("fields_edited")
   case FieldValueSet extends HistoryAction("field_value_set")
   case FieldValueRemoved extends HistoryAction("field_value_removed")
@@ -119,7 +120,7 @@ enum HistoryKind(
       "Resolved duplicates",
       List(HistoryAction.DuplicatesAccepted, HistoryAction.DuplicatesDismissed))
 
-  case Dates extends HistoryKind("dates", "Shifted dates", List(HistoryAction.DatesShifted))
+  case Dates extends HistoryKind("dates", "Set or shifted dates", List(HistoryAction.DatesShifted, HistoryAction.DatesSet))
   case Fields
     extends HistoryKind(
       "fields",
@@ -269,6 +270,7 @@ enum HistoryProperty(val dbValue: String, val holdsNames: Boolean = false):
   case Category extends HistoryProperty("category", holdsNames = true)
   case Person extends HistoryProperty("person", holdsNames = true)
   case CreatedDate extends HistoryProperty("created_date")
+  case DateTaken extends HistoryProperty("date_taken")
   case Field extends HistoryProperty("field")
   case EditControl extends HistoryProperty("edit_control")
   case Comment extends HistoryProperty("comment")

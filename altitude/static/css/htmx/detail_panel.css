@@ -275,10 +275,13 @@
     line-height: var(--line-height-text);
 }
 
-.detail-panel .delete-question .answers {
+.detail-panel .answers {
     display: flex;
-    justify-content: flex-end;
     gap: var(--space-3);
+}
+
+.detail-panel .delete-question .answers {
+    justify-content: flex-end;
 }
 
 .detail-panel .delete-question .error {
@@ -457,7 +460,7 @@
     margin-top: var(--space-2);
 }
 
-#detailPanelSections [data-app-detail-field] .typed-only .primary {
+.detail-panel .primary {
     --button-fill: var(--theme-accent);
 }
 
@@ -514,6 +517,30 @@
 
 .detail-panel .field[data-app-detail-picker] > .editor {
     flex: 1 0 100%;
+}
+
+.detail-panel [data-app-detail-picker="dateTaken"] {
+    column-gap: var(--space-3);
+}
+
+.detail-panel .date-editor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+}
+
+.detail-panel .date-editor label {
+    display: grid;
+    gap: var(--space-2);
+    color: var(--theme-neutral-3);
+    font-size: var(--font-size-small);
+}
+
+.detail-panel .date-editor p {
+    flex: 1 0 100%;
+    margin: 0;
 }
 
 .detail-panel dd > .chips,

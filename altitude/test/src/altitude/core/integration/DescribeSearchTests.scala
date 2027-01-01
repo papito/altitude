@@ -839,7 +839,7 @@ object DescribeSearchTests {
           SearchSort.Similarity,
           filters = Filters(triageView = true))
         groupIds(sequenced) shouldBe List(inTriage.take(2), inTriage.drop(2))
-        sequenced.groups.map(_.key) shouldBe List.fill(2)(SearchGroupKey.Sequence(None, None))
+        sequenced.groups.map(_.key) shouldBe List.fill(2)(SearchGroupKey.Sequence(None, None, hasTime = false))
         sequenced.weaker shouldBe Some(WeakerMatches(index = 1, count = 1))
       }
     }

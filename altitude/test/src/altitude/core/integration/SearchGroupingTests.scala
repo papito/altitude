@@ -102,7 +102,7 @@ import altitude.core.util.*
     result.groups.map {
       group =>
         group.key match {
-          case SearchGroupKey.Sequence(id, firstCapturedAt) =>
+          case SearchGroupKey.Sequence(id, firstCapturedAt, _) =>
             (id, firstCapturedAt.map(_.toString), group.total, group.assets.map(_.persistedId))
           case other => throw IllegalStateException(s"Not a Sequence group: $other")
         }
@@ -516,6 +516,48 @@ import altitude.core.util.*
     val page6 = grouped(by = GroupBy.Location, rpp = 4)
     locationSummary(grouped(by = GroupBy.Location, rpp = 4, cursor = page6.nextCursor)) shouldEqual
       List((Some("Rome"), Some("Italy"), 3, List(a5, a6)), (None, None, 2, List(a7, a8)))
+  }
+
+  test("A Sequence's first capture has a time only if a frame was taken then at a known time") {
+
+    /**
+     * Setup:
+     *
+     * In triage, four Sequences of two frames. In the first, one frame is given an earlier day by hand, with no time. In the
+     * second, one is given that day with no time and the other its midnight. In the third, one is given a later day with no time.
+     * The fourth has no dates.
+     *
+     * Assertions:
+     *
+     * Each frame stays in its Sequence. The first capture of the first Sequence is that day with no time, of the second its
+     * midnight, and of the third the time of the frame that the camera dated.
+     *
+     * Edge cases:
+     *
+     * The Sequence with no dates has no time either.
+     */
+    def frames(taken: Option[String], name: String): List[Asset] =
+      List(s"$name-1.jpg", s"$name-2.jpg").map(persistFrame(taken, _))
+    val camera = Some("2026-09-06T10:00:05")
+    val (early, midnight, late, undated) =
+      (frames(camera, "a"), frames(camera, "b"), frames(camera, "c"), frames(None, "d"))
+    val sequenceIds = List(early, midnight, late, undated).map(inSequence(_))
+    def set(asset: Asset, at: String, source: CaptureDateSource): Unit =
+      testApp.service.library.setDateAlone(asset.persistedId, CaptureDate(LocalDateTime.parse(at), source)): Unit
+    set(early.head, "2026-09-05T00:00", CaptureDateSource.ManualDateOnly)
+    set(midnight.head, "2026-09-05T00:00", CaptureDateSource.ManualDateOnly)
+    set(midnight.last, "2026-09-05T00:00", CaptureDateSource.Manual)
+    set(late.head, "2026-09-07T00:00", CaptureDateSource.ManualDateOnly)
+
+    val groups = grouped(by = GroupBy.Sequence, params = inTriage).groups
+
+    val day = Some(LocalDateTime.parse("2026-09-05T00:00"))
+    groups.map(group => group.key -> group.total) should contain theSameElementsAs List(
+      SearchGroupKey.Sequence(Some(sequenceIds.head), day, hasTime = false) -> 2,
+      SearchGroupKey.Sequence(Some(sequenceIds(1)), day, hasTime = true) -> 2,
+      SearchGroupKey.Sequence(Some(sequenceIds(2)), camera.map(LocalDateTime.parse), hasTime = true) -> 2,
+      SearchGroupKey.Sequence(Some(sequenceIds(3)), None, hasTime = false) -> 2
+    )
   }
 
   test("Sequence groups follow their earliest capture time, with No sequence last") {

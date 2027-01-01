@@ -1,6 +1,7 @@
 package altitude.core.service
 
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -10,11 +11,13 @@ import altitude.core.IllegalOperationException
 import altitude.core.dao.AssetDao
 import altitude.core.models._
 import altitude.core.models.LibraryChange.AddedFolder
+import altitude.core.models.LibraryChange.DateTaken
 import altitude.core.models.LibraryChange.Origin
 import altitude.core.service.LiveAssets.Leaving
 import altitude.core.service.LiveAssets.Rejoined
 import altitude.core.service.LiveAssets.Rejoining
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.CaptureDate
 import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 import altitude.core.util.StackRule
@@ -237,6 +240,44 @@ class LibraryService(
 
   def shiftDatesMatching(query: SearchQuery, description: Option[String], minutes: Long): LibraryChange.ShiftDate =
     librarySearch.onMatching("Shift dates", query, description)(shiftDates(_, minutes))
+
+  def setDate(assetIds: Set[String], taken: CaptureDate): LibraryChange.SetDate =
+    history.recordingChange(dated(assetService.lockLiveStacks(assetIds), taken))
+
+  def setDateAlone(assetId: String, taken: CaptureDate): LibraryChange.SetDate =
+    history.recordingChange {
+      val asset = assetService.lockLiveAlone(assetId, Const.Msg.Err.DATE_OF_RECYCLED_ASSET)
+      dated(List(asset), withSecondsOf(asset, taken))
+    }
+
+  private def withSecondsOf(asset: Asset, taken: CaptureDate): CaptureDate =
+    asset.originalCreatedAt
+      .filter(_ => taken.source.hasTime && asset.originalCreatedAtSource.forall(_.hasTime))
+      .filter(_.toLocalTime.truncatedTo(ChronoUnit.MINUTES) == taken.at.toLocalTime)
+      .fold(taken)(stored => taken.copy(at = stored.`with`(taken.at.toLocalDate)))
+
+  private def dated(locked: List[Asset], taken: CaptureDate): LibraryChange.SetDate =
+    val date = dateOf(taken)
+    val former = locked.map(asset => asset.persistedId -> dateOf(asset)).toMap.filter((_, former) => former != date)
+    val changed = assetDao.setDates(former.map((assetId, _) => assetId -> date))
+    if changed > 0 then logger.info(s"Set the capture date of $changed assets")
+    LibraryChange.SetDate(taken, former)
+
+  private def dateOf(asset: Asset): DateTaken = DateTaken(asset.originalCreatedAt, asset.originalCreatedAtSource)
+
+  private def dateOf(taken: CaptureDate): DateTaken = DateTaken(Some(taken.at), Some(taken.source))
+
+  def setDateMatching(query: SearchQuery, description: Option[String], taken: CaptureDate): LibraryChange.SetDate =
+    librarySearch.onMatching("Set date", query, description)(setDate(_, taken))
+
+  def undoSetDate(set: LibraryChange.SetDate): Set[String] =
+    txManager.withTransaction {
+      val date = dateOf(set.taken)
+      val asSet = assetDao.lockCompleted(set.from.keySet).filter(asset => !asset.isRecycled && dateOf(asset) == date)
+      val back = asSet.map(_.persistedId).toSet
+      assetDao.setDates(set.from.filter((assetId, _) => back.contains(assetId))): Unit
+      back
+    }
 
   def countDates(assetIds: Set[String]): DatesToShift =
     txManager.asReadOnly(assetDao.countDates(assetIds))

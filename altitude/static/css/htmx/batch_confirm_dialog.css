@@ -3,6 +3,7 @@
 #addToAlbum p,
 #setLocation p,
 #shiftDate p,
+#setDate p,
 #editFields p,
 #exportAssets p {
   margin: 0;
@@ -14,6 +15,6 @@
   overflow-wrap: anywhere;
 }
 
-:is(#batchConfirm, #moveToFolder, #shiftDate, #editFields, #exportAssets) strong {
+:is(#batchConfirm, #moveToFolder, #shiftDate, #setDate, #editFields, #exportAssets) strong {
   font-weight: var(--font-weight-semibold);
 }

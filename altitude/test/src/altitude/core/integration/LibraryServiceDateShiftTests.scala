@@ -16,13 +16,17 @@ import altitude.core.util.SearchQuery
 
   private def library = testApp.service.library
 
-  private def takenAt(at: String, folder: Option[Folder] = None, isTriaged: Boolean = false): Asset =
+  private def takenAt(
+      at: String,
+      folder: Option[Folder] = None,
+      isTriaged: Boolean = false,
+      source: Option[CaptureDateSource] = Some(CaptureDateSource.ExifOriginal)): Asset =
     testContext.insertAsset(
       testContext.makeAsset(
         folder = folder,
         isTriaged = isTriaged,
         originalCreatedAt = Some(LocalDateTime.parse(at)),
-        originalCreatedAtSource = Some(CaptureDateSource.ExifOriginal)))
+        originalCreatedAtSource = source))
 
   private def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
 
@@ -171,12 +175,58 @@ import altitude.core.util.SearchQuery
     def ofTrips(exceptIds: Set[String]) =
       library.countDatesMatching(new SearchQuery(params = BROWSE, folderIds = Set(trips.persistedId), exceptIds = exceptIds))
 
-    val counted = DatesToShift(dated = 2, undated = 2, earliest = stored(early).originalCreatedAt)
+    val counted = DatesToShift(timed = 2, dateOnly = 0, undated = 2, earliest = stored(early).originalCreatedAt)
     library.countDates(idsOf(early, late, recycled) ++ idsOf(undated*)) shouldBe counted
     ofTrips(exceptIds = Set.empty) shouldBe counted
 
-    ofTrips(exceptIds = idsOf(early)) shouldBe DatesToShift(dated = 1, undated = 2, earliest = stored(late).originalCreatedAt)
-    library.countDates(idsOf(undated*)) shouldBe DatesToShift(dated = 0, undated = 2, earliest = None)
-    library.countDates(Set.empty) shouldBe DatesToShift(dated = 0, undated = 0, earliest = None)
+    ofTrips(exceptIds = idsOf(early)) shouldBe DatesToShift(
+      timed = 1,
+      dateOnly = 0,
+      undated = 2,
+      earliest = stored(late).originalCreatedAt)
+    library.countDates(idsOf(undated*)) shouldBe DatesToShift(timed = 0, dateOnly = 0, undated = 2, earliest = None)
+    library.countDates(Set.empty) shouldBe DatesToShift(timed = 0, dateOnly = 0, undated = 0, earliest = None)
+  }
+
+  test("A shift counts and skips the assets whose capture time is unknown") {
+
+    /**
+     * Setup:
+     *
+     * A folder with three assets whose time is known: one dated by its file, one set by hand to midnight and one whose date has
+     * no recorded source. Beside them are two older assets with a date and no time, from XMP and set by hand, and one with no
+     * date.
+     *
+     * Assertions:
+     *
+     * Three are counted with a time, two with a date alone and one with no date, whether the assets are named by their IDs or by
+     * a search of the folder. The earliest date is that of the three. A shift moves the three and leaves the others as they were.
+     *
+     * Edge cases:
+     *
+     * Of assets with no known time there is no earliest one, and a shift of them moves none.
+     */
+    val trips = testApp.service.folder.add("Trips")
+    val timed = List(
+      "2024-07-05T08:09:10" -> Some(CaptureDateSource.ExifOriginal),
+      "2024-07-04T00:00" -> Some(CaptureDateSource.Manual),
+      "2024-07-06T10:00" -> None).map((at, source) => takenAt(at, Some(trips), source = source))
+    val dateOnly = List(CaptureDateSource.XmpDateOnly, CaptureDateSource.ManualDateOnly)
+      .map(source => takenAt("2020-01-01T00:00", Some(trips), source = Some(source)))
+    val skipped = dateOnly :+ testContext.insertAsset(testContext.makeAsset(folder = Some(trips)))
+    val skippedBefore = skipped.map(stored)
+    val inTrips = new SearchQuery(params = BROWSE, folderIds = Set(trips.persistedId))
+
+    val counted = DatesToShift(timed = 3, dateOnly = 2, undated = 1, earliest = stored(timed(1)).originalCreatedAt)
+    library.countDates(idsOf(timed ++ skipped*)) shouldBe counted
+    library.countDatesMatching(inTrips) shouldBe counted
+    library.countDates(idsOf(skipped*)) shouldBe DatesToShift(timed = 0, dateOnly = 2, undated = 1, earliest = None)
+
+    library.shiftDates(idsOf(timed ++ skipped*), minutes = 60).numOfAssets shouldBe 3
+    library.shiftDatesMatching(inTrips, None, minutes = 60).numOfAssets shouldBe 3
+    library.shiftDates(idsOf(skipped*), minutes = 60).numOfAssets shouldBe 0
+
+    datesOf(timed) shouldBe List("2024-07-05T10:09:10", "2024-07-04T02:00", "2024-07-06T12:00")
+    skipped.map(stored) shouldBe skippedBefore
   }
 }

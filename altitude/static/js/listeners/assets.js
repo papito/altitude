@@ -11,6 +11,8 @@ import { isExternalAsset } from "../search-results/cells.js"
 import { selectStrong } from "../search-results/select-strong.js"
 import { visibleAssetIds } from "../search-results/visible-thumbnails.js"
 
+const CHANGES_DATES = [Const.batchOps.shiftDate, Const.batchOps.setDate]
+
 export function registerAssetListeners(app) {
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
@@ -97,6 +99,7 @@ export function registerAssetListeners(app) {
         [Const.events.batchAssetsPurged, Const.batchOps.purge],
         [Const.events.batchAssetsRestored, Const.batchOps.restore],
         [Const.events.batchShiftDateRequested, Const.batchOps.shiftDate],
+        [Const.events.batchSetDateRequested, Const.batchOps.setDate],
         [Const.events.batchEditFieldsRequested, Const.batchOps.editFields],
         [Const.events.batchExportRequested, Const.batchOps.export],
     ]) {
@@ -200,8 +203,7 @@ export function registerAssetListeners(app) {
             assetIds,
             search,
             left: true,
-            stayed:
-                op === Const.batchOps.shiftDate ? assetIds?.length : duplicates,
+            stayed: CHANGES_DATES.includes(op) ? assetIds?.length : duplicates,
         })
     }
 

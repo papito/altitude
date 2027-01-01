@@ -8,20 +8,20 @@ import altitude.core.models.Asset
 enum SearchGroupKey:
   case Day(date: Option[LocalDate])
   case Location(id: Option[String], pathKey: Option[String], name: Option[String], categoryName: Option[String])
-  case Sequence(id: Option[String], firstCapturedAt: Option[LocalDateTime])
+  case Sequence(id: Option[String], firstCapturedAt: Option[LocalDateTime], hasTime: Boolean)
 
   def cursorKey: Option[String] = this match
     case Day(date) => date.map(_.toString)
     case Location(_, pathKey, _, _) => pathKey
-    case Sequence(_, firstCapturedAt) => firstCapturedAt.map(_.toString)
+    case Sequence(_, firstCapturedAt, _) => firstCapturedAt.map(_.toString)
 
   def cursorGroupId: Option[String] = this match
     case Day(_) => None
     case Location(id, _, _, _) => id
-    case Sequence(id, _) => id
+    case Sequence(id, _, _) => id
 
   def continues(cursor: SearchCursor): Boolean = this match
-    case Sequence(id, _) => id == cursor.groupId
+    case Sequence(id, _, _) => id == cursor.groupId
     case _ => cursorKey == cursor.key && cursorGroupId == cursor.groupId
 
 case class GroupedSearchRow(

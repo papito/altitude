@@ -15,7 +15,7 @@
 - Change `SequenceRule`, `sequenceCandidatesStatement` and `undatedSequenceCandidatesStatement` together. Keep the
   camera-time window for dated candidates and the row cap for undated ones. Require the same owner for Curate own and
   exact dimensions to exclude resized copies. Admit only camera timestamps precise to the second to `CameraClockSources`.
-- Preserve membership on move, recycle, restore and date shift so imports can match frames in the Trash. Clear
+- Preserve membership on move, recycle, restore and change of dates so imports can match frames in the Trash. Clear
   `sequence_id` in the same write that takes a frame out of Triage. The schema requires empty membership only for
   External assets. Resolve clears a Pick's membership only if the outcome covers all live members visible to the
   account, including those held back from the Curation set.

@@ -65,7 +65,8 @@ import altitude.core.util.BatchOp
      * recycled, added to the empty album and Location and to a new album, and removed from the full ones, as picked assets and as
      * all of Browse, by the JSON API and by the submits of the dialogs. The full ones and Full are deleted too, and Trip is moved
      * into another folder. Two triaged assets are sorted, as picked assets and as all of Triage. The two dated assets have their
-     * dates shifted, and get a number in a Custom field in which one of them has another, as picked assets and as all of Browse.
+     * dates shifted and set to one, and get a number in a Custom field in which one of them has another, as picked assets and as
+     * all of Browse.
      *
      * Assertions:
      *
@@ -114,6 +115,8 @@ import altitude.core.util.BatchOp
     val named = Api.Field.Album.NAME -> ujson.Str("New")
     val byAnHour = List(Api.Field.SHIFT_FROM -> "2024-07-04T08:09", Api.Field.SHIFT_TO -> "2024-07-04T09:09")
       .map((name, date) => name -> ujson.Str(date))
+    val onThatDay =
+      List(Api.Field.TAKEN_DATE -> "2023-01-02", Api.Field.TAKEN_TIME -> "").map((name, at) => name -> ujson.Str(at))
     val toFive = ujson.Obj("fieldId" -> rating, "action" -> "add", "values" -> ujson.Arr("5"))
     val rated = Api.Field.CustomField.CHANGES -> ujson.Str(ujson.write(ujson.Arr(toFive)))
     def inBody(answer: requests.Response): ujson.Value = ujson.read(answer.text())
@@ -146,6 +149,8 @@ import altitude.core.util.BatchOp
             ("sort", "POST", BatchOp.Sort.submitUrl(repoId), allOfTriage, inDetail),
             ("shiftDate", "POST", BatchOp.ShiftDate.submitUrl(repoId), pickedInForm(byAnHour*), inDetail),
             ("shiftDate", "POST", BatchOp.ShiftDate.submitUrl(repoId), all(byAnHour*), inDetail),
+            ("setDate", "POST", BatchOp.SetDate.submitUrl(repoId), pickedInForm(onThatDay*), inDetail),
+            ("setDate", "POST", BatchOp.SetDate.submitUrl(repoId), all(onThatDay*), inDetail),
             ("editFields", "POST", BatchOp.EditFields.submitUrl(repoId), pickedInForm(rated), inDetail),
             ("editFields", "POST", BatchOp.EditFields.submitUrl(repoId), all(rated), inDetail)
           )

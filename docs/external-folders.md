@@ -73,8 +73,9 @@ cannot hold thousands of IDs.
 
 ## A file that was rewritten
 
-- A refresh keeps all that the Library itself holds, a shifted Date Taken included. Faces stay, with people and
-  corrections, only for a still image with the same picture; otherwise, and for every Video, they are detected anew.
+- A refresh keeps all that the Library itself holds, a Date Taken that was shifted or set by hand included. Faces stay,
+  with people and corrections, only for a still image with the same picture; otherwise, and for every Video, they are
+  detected anew.
 - The same picture, as after new tags, is refreshed unasked. Another picture may mean another volume at the path, and a
   refresh loses the old content that tells the right file, so it waits while anything is held or in doubt.
 - Read a file that may be a moved original at once, without its rest: a later rewrite would hide the move.

@@ -1,14 +1,10 @@
 package altitude.core.service.backup
 
 import java.time.DayOfWeek
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.time.format.ResolverStyle
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.annotation.tailrec
-import scala.util.Try
 
 import altitude.core.Altitude
 import altitude.core.Api
@@ -23,12 +19,10 @@ import altitude.core.models.BackupScheduleKind
 import altitude.core.models.BackupSpec
 import altitude.core.models.SettingType
 import altitude.core.service.scan.PathRules
+import altitude.core.util.Util
 
 object BackupForm:
   private val KEEP_COUNT = SettingType.Integer(min = 1, max = Api.Constraints.MAX_BACKUPS_KEPT)
-
-  // The default resolver reads 24:00 as 00:00
-  private val HOUR_AND_MINUTE = DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT)
 
 private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
   import BackupForm.*
@@ -68,7 +62,7 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
     )
     val time = scheduled(
       F.SCHEDULE_MINUTE,
-      Try(LocalTime.parse(spec.time, HOUR_AND_MINUTE)).toOption,
+      Util.parseHourAndMinute(spec.time),
       counts = kind.exists(_ != BackupScheduleKind.Off),
       state.schedule.time,
       E.TIME_INVALID

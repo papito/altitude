@@ -6,14 +6,19 @@ import com.ibm.icu.text.BreakIterator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
+import scala.util.Try
+
 import altitude.core.Const
+import altitude.core.models.CaptureDateSource
 
 object Util:
 
@@ -46,12 +51,22 @@ object Util:
     if dateTime.isEmpty then return "N/A"
     dateTime.get.format(outputFormatter)
 
+  private val outputDateFormatter = DateTimeFormatter.ofPattern("MMM d yyyy", Locale.ENGLISH)
+
+  def humanReadableDateTaken(at: LocalDateTime, source: Option[CaptureDateSource]): String =
+    at.format(if source.forall(_.hasTime) then outputFormatter else outputDateFormatter)
+
   private val utcDateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH).withZone(ZoneOffset.UTC)
   private val utcDateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC)
 
   def utcText(instant: Instant, withTime: Boolean): String =
     (if withTime then utcDateTimeFormatter else utcDateFormatter).format(instant)
+
+  // The default resolver reads 24:00 as 00:00
+  private val hourAndMinute = DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT)
+
+  def parseHourAndMinute(text: String): Option[LocalTime] = Try(LocalTime.parse(text, hourAndMinute)).toOption
 
   def minutesText(minutes: Int): String =
     val (hours, rest) = (minutes / 60, minutes % 60)

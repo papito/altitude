@@ -49,7 +49,7 @@ An Admin also sees two switches:
 | Curate own | Trash, [compare](12-curation.md) and stack items in Triage, but only those that they imported |
 | Curate all | The same with everyone's items in Triage |
 | Organize | Move items to folders, albums and Locations, and out of Triage. Stack items. Merge and hide people |
-| Edit metadata | Fill in [Custom fields](19-custom-fields.md), correct dates, name people and correct faces |
+| Edit metadata | Fill in [Custom fields](19-custom-fields.md), set and correct dates, name people and correct faces |
 | Manage metadata | Add, change and delete the Custom fields themselves |
 | Create Users | Add Users |
 | Create Guests | Add Guests |

@@ -11,6 +11,8 @@ import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
 import java.time.temporal.ChronoField
 
+import scala.util.Try
+
 case class DateRange(from: Option[LocalDate], to: Option[LocalDate]):
 
   if from.isEmpty && to.isEmpty then throw IllegalArgumentException("A date range needs a first or a last day")
@@ -50,6 +52,8 @@ object DateRange:
     .toFormatter
     .withChronology(IsoChronology.INSTANCE)
     .withResolverStyle(ResolverStyle.STRICT)
+
+  def parseDay(text: String): Option[LocalDate] = Try(LocalDate.parse(text, ISO_DAY)).toOption.filter(_.getYear > 0)
 
   def parse(fromName: String, from: Option[String], toName: String, to: Option[String]): Either[String, Option[DateRange]] =
     def day(name: String, value: Option[String]): Either[String, Option[LocalDate]] =

@@ -26,13 +26,16 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
 
   case ShiftDate extends BatchOp("shiftDate", Urls.Batch.shiftDate, Permission.EditMetadata)
 
+  case SetDate extends BatchOp("setDate", Urls.Batch.setDate, Permission.EditMetadata)
+
   case EditFields extends BatchOp("editFields", Urls.Batch.editFields, Permission.EditMetadata)
 
   case Export extends BatchOp("export", Urls.Export.archive)
 
   def actsIn(view: String): Boolean = this match
     case Restore | Purge => view == Const.Search.View.TRASHBIN
-    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | SetLocation | ShiftDate | EditFields | Export =>
+    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | SetLocation | ShiftDate | SetDate | EditFields |
+        Export =>
       view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
 
@@ -41,7 +44,7 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
     case RemoveFromLocation | SetLocation => Some(Feature.Locations)
     case Sort => Some(Feature.Triage)
     case Move => Some(Feature.Folders)
-    case Recycle | Restore | Purge | ShiftDate | EditFields | Export => None
+    case Recycle | Restore | Purge | ShiftDate | SetDate | EditFields | Export => None
 
   def leavesExternal: Boolean = this == Move || this == Recycle
 
@@ -50,9 +53,10 @@ object BatchOp:
   type Confirmed = Move.type | Recycle.type | Restore.type | Purge.type | RemoveFromAlbum.type | RemoveFromLocation.type |
     Sort.type
 
-  type Counted = Confirmed | AddToAlbum.type | SetLocation.type
+  type Counted = Confirmed | AddToAlbum.type | SetLocation.type | SetDate.type
 
-  type CountedPicked = Move.type | Recycle.type | RemoveFromLocation.type | Sort.type | AddToAlbum.type | SetLocation.type
+  type CountedPicked = Move.type | Recycle.type | RemoveFromLocation.type | Sort.type | AddToAlbum.type | SetLocation.type |
+    SetDate.type
 
   case class Target(id: String, name: String)
 

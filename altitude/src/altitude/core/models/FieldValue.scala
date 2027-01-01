@@ -78,8 +78,7 @@ object FieldValue:
       case CustomFieldType.Text =>
         Text(Validators.validText(trimmed, Api.Field.CustomField.VALUE, Api.Constraints.MAX_TEXT_LENGTH))
       case CustomFieldType.Date =>
-        val day = Try(LocalDate.parse(trimmed, DateRange.ISO_DAY)).toOption.filter(_.getYear > 0)
-        Date(day.getOrElse(refuse(C.Msg.Err.DATE_INVALID)))
+        Date(DateRange.parseDay(trimmed).getOrElse(refuse(C.Msg.Err.DATE_INVALID)))
       case CustomFieldType.Number => Number(validNumber(trimmed))
       case CustomFieldType.Boolean => Boolean(trimmed.toBooleanOption.getOrElse(refuse(C.Msg.Err.CHOICE_UNKNOWN)))
       case CustomFieldType.Url => Url(validUrl(trimmed))

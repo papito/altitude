@@ -12,17 +12,23 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.ValidationException
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.PurgeBound
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
+import altitude.core.routes.DateTakenForm
 import altitude.core.routes.SearchRequestParser
 import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.unit.SearchRequestParserTests.parse
 import altitude.core.util.BatchOp
+import altitude.core.util.CaptureDate
 import altitude.core.util.SearchQuery
 import altitude.core.util.Sha256
 
-/** What the form of a Batch op acts on, as `BatchOpForm` reads it: a whole search, or picked assets in its place */
+/**
+ * What the form of a Batch op acts on, as `BatchOpForm` reads it: a whole search, or picked assets in its place. Also the Date
+ * Taken a form sets, as `DateTakenForm` reads it.
+ */
 @DoNotDiscover class BatchOpFormTests extends funsuite.AnyFunSuite {
 
   private val fields = Api.Field.Search
@@ -257,10 +263,10 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * A move, a recycle, the adds, the removals, a date shift, a change of fields and an export are taken in Browse and Triage
-     * and refused in the Trash, whose assets are in no album and no Location and leave it by a restore; a restore and a purge are
-     * taken in the Trash and refused elsewhere, and a sort in Triage and refused elsewhere. The refusal names the op and the
-     * view.
+     * A move, a recycle, the adds, the removals, a date shift, a set date, a change of fields and an export are taken in Browse
+     * and Triage and refused in the Trash, whose assets are in no album and no Location and leave it by a restore; a restore and
+     * a purge are taken in the Trash and refused elsewhere, and a sort in Triage and refused elsewhere. The refusal names the op
+     * and the view.
      */
     import BatchOp.*
     import Const.Search.View.{ DEFAULT, TRASHBIN, TRIAGE }
@@ -274,6 +280,7 @@ import altitude.core.util.Sha256
       AddToAlbum -> Set(DEFAULT, TRIAGE),
       SetLocation -> Set(DEFAULT, TRIAGE),
       ShiftDate -> Set(DEFAULT, TRIAGE),
+      SetDate -> Set(DEFAULT, TRIAGE),
       EditFields -> Set(DEFAULT, TRIAGE),
       Export -> Set(DEFAULT, TRIAGE),
       Sort -> Set(TRIAGE)
@@ -483,5 +490,66 @@ import altitude.core.util.Sha256
       refusedFor(name, written - name)
       for (value <- malformed) withClue(s"$name=$value: ")(refusedFor(name, written + (name -> value)))
     }
+  }
+
+  test("A Date Taken form requires a real day and keeps an unknown time apart from midnight") {
+
+    /**
+     * Setup:
+     *
+     * Forms of a date with a time, with none and with a blank one. Then forms whose date or time is missing, malformed, out of
+     * range or not text.
+     *
+     * Assertions:
+     *
+     * The date and time are read as entered. A missing or blank time gives midnight, marked as a date alone. Every other form is
+     * refused with an error under each field that is wrong, and under no other.
+     *
+     * Edge cases:
+     *
+     * An entered 00:00 is a known time. The years 1 and 9999 and a leap day are accepted. The year 0, a year of five digits, a
+     * day the month lacks, a time with seconds and 24:00 are refused.
+     */
+    import Api.Field.{ TAKEN_DATE, TAKEN_TIME }
+    import CaptureDateSource.{ Manual, ManualDateOnly }
+    def form(date: Option[ujson.Value], time: Option[ujson.Value]): ujson.Obj =
+      ujson.Obj.from(date.map(TAKEN_DATE -> _) ++ time.map(TAKEN_TIME -> _))
+
+    val accepted = List[(String, Option[ujson.Value], CaptureDate)](
+      ("2024-02-29", Some("23:59"), CaptureDate(LocalDateTime.of(2024, 2, 29, 23, 59), Manual)),
+      ("2024-06-01", Some("00:00"), CaptureDate(LocalDateTime.of(2024, 6, 1, 0, 0), Manual)),
+      ("2024-06-01", Some(""), CaptureDate(LocalDateTime.of(2024, 6, 1, 0, 0), ManualDateOnly)),
+      ("2024-06-01", Some(" "), CaptureDate(LocalDateTime.of(2024, 6, 1, 0, 0), ManualDateOnly)),
+      ("0001-01-01", None, CaptureDate(LocalDateTime.of(1, 1, 1, 0, 0), ManualDateOnly)),
+      ("9999-12-31", Some("23:59"), CaptureDate(LocalDateTime.of(9999, 12, 31, 23, 59), Manual))
+    )
+    for ((date, time, expected) <- accepted) withClue(s"$date, $time: ") {
+      DateTakenForm.takenIn(form(Some(date), time)) shouldBe expected
+    }
+
+    def fieldsRefused(date: Option[ujson.Value], time: Option[ujson.Value]): Set[String] =
+      intercept[ValidationException](DateTakenForm.takenIn(form(date, time))).errors.keySet.toSet
+
+    val badDates = None :: List[ujson.Value](
+      "",
+      " ",
+      "soon",
+      "2023-02-30",
+      "2023-02-29",
+      "2024-13-01",
+      "0000-01-01",
+      "-0001-01-01",
+      "10000-01-01",
+      "+10000-01-01",
+      "24-06-01",
+      "2024-6-1",
+      "2024-06-01T10:00",
+      20240601,
+      ujson.Null
+    ).map(Some(_))
+    val badTimes = List[ujson.Value]("noon", "24:00", "23:60", "9:05", "10:09:08", "10:09Z", 10, ujson.Null).map(Some(_))
+    for (date <- badDates) withClue(s"$date: ")(fieldsRefused(date, Some("10:09")) shouldBe Set(TAKEN_DATE))
+    for (time <- badTimes) withClue(s"$time: ")(fieldsRefused(Some("2024-06-01"), time) shouldBe Set(TAKEN_TIME))
+    fieldsRefused(None, Some("noon")) shouldBe Set(TAKEN_DATE, TAKEN_TIME)
   }
 }

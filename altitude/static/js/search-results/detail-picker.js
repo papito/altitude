@@ -24,12 +24,27 @@ export function closeOpenDetailPicker() {
     return true
 }
 
+function pickedOption(pickerEl) {
+    const id = pickerEl.querySelector("input").value
+    const optionEl = pickerEl.querySelector(
+        `[role="option"][${Const.attributes.optionId}="${CSS.escape(id)}"]`,
+    )
+    return (
+        optionEl && {
+            id,
+            name: optionEl.getAttribute(Const.attributes.optionOwnName),
+        }
+    )
+}
+
 export function createDetailPicker({
     kind,
     only,
     detailPanel,
     detailStack,
     afterChange,
+    onOpen,
+    readPick = pickedOption,
     onPick,
     focusTargets,
     follow,
@@ -64,10 +79,14 @@ export function createDetailPicker({
         })
         document.addEventListener("submit", (event) => {
             const pickerEl = pickerOf(event)
-            const option = pickerEl && pickedOption(pickerEl)
-            if (option) {
+            if (!pickerEl) {
+                return
+            }
+            event.preventDefault()
+            const picked = readPick(pickerEl)
+            if (picked) {
                 pickerEl.reset()
-                onPick(option, pickerEl)
+                onPick(picked, pickerEl)
             }
         })
     }
@@ -88,10 +107,11 @@ export function createDetailPicker({
         return event.target.closest?.(PICKER)
     }
 
-    function openPicker(pickerEl) {
+    function openPicker(pickerEl, fill = onOpen) {
         document.querySelector(OPEN_PICKER)?.reset()
         pickerEl.setAttribute(Const.attributes.detailPickerOpen, "")
         pickerEl.dispatchEvent(new CustomEvent("detail-picker-open"))
+        fill?.(pickerEl)
     }
 
     function closePicker(pickerEl) {
@@ -100,19 +120,6 @@ export function createDetailPicker({
             pickerEl.querySelector(`[${Const.attributes.detailPick}]`),
             isLastPressByPointer(),
             { preventScroll: true },
-        )
-    }
-
-    function pickedOption(pickerEl) {
-        const id = pickerEl.querySelector("input").value
-        const optionEl = pickerEl.querySelector(
-            `[role="option"][${Const.attributes.optionId}="${CSS.escape(id)}"]`,
-        )
-        return (
-            optionEl && {
-                id,
-                name: optionEl.getAttribute(Const.attributes.optionOwnName),
-            }
         )
     }
 
@@ -192,5 +199,5 @@ export function createDetailPicker({
         follow(followed)
     }
 
-    return { start, isOpen, isSaving, save }
+    return { start, isOpen, isSaving, openPicker, save }
 }

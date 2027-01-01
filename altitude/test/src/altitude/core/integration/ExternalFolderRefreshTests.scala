@@ -48,6 +48,7 @@ import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.Face
 import altitude.core.models.Feature
 import altitude.core.models.ImportOrigin
+import altitude.core.models.LibraryChange
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.PurgeNowTarget
@@ -59,6 +60,8 @@ import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.service.scan.ScanResult
+import altitude.core.util.CaptureDate
+import altitude.core.util.SearchQuery
 import altitude.core.util.Sha256
 
 /**
@@ -491,34 +494,51 @@ import altitude.core.util.Sha256
     (personOf(after).name, after.personId) shouldBe (Some("Carol"), before.personId)
   }
 
-  test("Refreshing keeps a shifted capture date unless the shift was undone") {
+  /** Midnight of a day, as a date set by hand: as a known time, or as a day alone */
+  private def manualDate(hasTime: Boolean): CaptureDate =
+    CaptureDate(
+      LocalDateTime.parse("2020-02-29T00:00"),
+      if (hasTime) CaptureDateSource.Manual else CaptureDateSource.ManualDateOnly)
+
+  test("Refreshing keeps a capture date that was shifted or set by hand, unless that was undone") {
 
     /**
      * Setup:
      *
-     * An External folder with three pictures that have a capture date. The dates of two are shifted by an hour, and one of these
-     * shifts is undone. All three files are then rewritten with another date.
+     * An External folder with six pictures that have a capture date. The dates of two are shifted by an hour, and one of these
+     * shifts is undone. Three are given a date by hand, one of them at midnight and two without a time, and one of the latter is
+     * undone. All the files are then rewritten with another date.
      *
      * Assertions:
      *
-     * Every asset is refreshed, with the checksum of the file as it is now. The shifted one keeps its shifted date, still marked
-     * as shifted, and the others have the date of the file.
+     * Every asset is refreshed, with the checksum of the file as it is now. The shifted one and those with a date set by hand
+     * keep that date and its source, which says whether the time is known. The others have the date of the file.
      */
     def dated(size: Int, date: String): Array[Byte] =
       pngWithTextChunk(IntegrationTestUtil.generateRandomImagBytesBgr(size), "Creation Time", s"Thu, $date 08:09:10 GMT")
-    val names = List("shifted.png", "undone.png", "other.png")
+    val names = List("shifted.png", "undone.png", "other.png", "midnight.png", "day.png", "day undone.png")
     val (dir, archive) = archiveOf(names.zipWithIndex.map((name, n) => name -> dated(60 + n, "4 Jul 2024"))*)
-    val assets @ List(shifted, undone, _) = names.map(assetAt(archive, _)): @unchecked
+    val assets @ List(shifted, undone, _, midnight, day, dayUndone) = names.map(assetAt(archive, _)): @unchecked
     val List(_, shift) = List(shifted, undone).map(asset => library.shiftDates(Set(asset.persistedId), minutes = 60)): @unchecked
     library.undoShift(shift) shouldBe Set(undone.persistedId)
+    val List(_, _, set) = List(midnight -> true, day -> false, dayUndone -> false).map(
+      (asset, hasTime) => library.setDateAlone(asset.persistedId, manualDate(hasTime))): @unchecked
+    library.undoSetDate(set) shouldBe Set(dayUndone.persistedId)
 
     names.zipWithIndex.foreach((name, n) => written(dir, name, dated(60 + n, "11 Jul 2024")))
     refreshed(dir, archive)
 
     assets.map(now(_).checksum) shouldBe names.map(name => Sha256.hex(dir.resolve(name)))
     assets.map(now(_).originalCreatedAt.get.toString) shouldBe
-      List("2024-07-04T09:09:10", "2024-07-11T08:09:10", "2024-07-11T08:09:10")
-    now(shifted).originalCreatedAtSource shouldBe Some(CaptureDateSource.Shifted)
+      List(
+        "2024-07-04T09:09:10",
+        "2024-07-11T08:09:10",
+        "2024-07-11T08:09:10",
+        "2020-02-29T00:00",
+        "2020-02-29T00:00",
+        "2024-07-11T08:09:10")
+    List(shifted, midnight, day).map(now(_).originalCreatedAtSource.get) shouldBe
+      List(CaptureDateSource.Shifted, CaptureDateSource.Manual, CaptureDateSource.ManualDateOnly)
   }
 
   test("Refreshing follows a file that becomes a Video and then a still image again") {
@@ -1377,6 +1397,61 @@ import altitude.core.util.Sha256
             case _ => (owner.persistedId, people.getById(alice.persistedId).numOfFaces) shouldBe (alice.persistedId, 1)
           }
         }
+      }
+  }
+
+  test("A capture date set while the file is refreshed is kept, whichever of the two locks the asset first") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an External folder with four pictures without a capture date, each in a folder of its own. Each file is
+     * rewritten with a date, and its refresh is ready to complete. While another transaction holds the asset, the refresh and the
+     * set of a date, by the asset's ID or by a whole search, begin one after the other, in either order.
+     *
+     * Assertions:
+     *
+     * Both go through, with no deadlock. The asset has the checksum of the file as it is now, and the date set by hand with no
+     * time.
+     *
+     * Edge cases:
+     *
+     * The former date that the change has for its Undo is that of the asset as it was locked: the new file's where the refresh
+     * came first.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val rounds =
+      for (isWholeSearch <- List(false, true); isRefreshFirst <- List(false, true)) yield (isWholeSearch, isRefreshFirst)
+    def path(round: Int): String = s"trip $round/photo.png"
+    val pictures = rounds.indices.map(round => path(round) -> IntegrationTestUtil.generateRandomImagBytesBgr(60 + round))
+    val (dir, archive) = archiveOf(pictures*)
+    for ((path, png) <- pictures) written(dir, path, retagged(png, "dated"))
+    val ofFile = Some(LocalDateTime.parse("2024-07-11T08:09:10"))
+    readOnly(archive)
+
+    for (((isWholeSearch, isRefreshFirst), round) <- rounds.zipWithIndex)
+      withClue(s"whole search: $isWholeSearch, refresh first: $isRefreshFirst: ") {
+        val asset = assetAt(archive, path(round))
+        val ready = readyToComplete(archive, path(round))
+        val element = ready.copy(asset =
+          ready.asset.copy(originalCreatedAt = ofFile, originalCreatedAtSource = Some(CaptureDateSource.PngCreationTime)))
+        val date = manualDate(hasTime = false)
+        @volatile var change: Option[LibraryChange.SetDate] = None
+        def setDate(): Unit = change = Some(
+          if (isWholeSearch) library.setDateMatching(new SearchQuery(folderIds = Set(asset.folderId)), None, date)
+          else library.setDateAlone(asset.persistedId, date))
+
+        completing(element) {
+          complete =>
+            val writers = List(complete, () => setDate())
+            whileHolding(testApp.DAO.asset.lockCompleted(Set(asset.persistedId)): Unit)(
+              (if (isRefreshFirst) writers else writers.reverse)*)
+        }
+
+        change.get.from(asset.persistedId).at shouldBe (if (isRefreshFirst) ofFile else None)
+        val after = now(asset)
+        after.checksum shouldBe element.asset.checksum
+        (after.originalCreatedAt, after.originalCreatedAtSource) shouldBe (Some(date.at), Some(date.source))
       }
   }
 }

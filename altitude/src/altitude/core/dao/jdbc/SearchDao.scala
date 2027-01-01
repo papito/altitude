@@ -256,10 +256,12 @@ abstract class SearchDao(override val config: Config)
         }
       case GroupBy.Sequence =>
         val statement = SearchQueries.groupedBySequence(searchDialect, query, repositoryId)
-        readPage[(AssetRow[Sc], Option[String], Option[LocalDateTime], SortValue, SortValue, Int, Int)](statement, isTotalCounted)
+        readPage[(AssetRow[Sc], Option[String], Option[LocalDateTime], Boolean, SortValue, SortValue, Int, Int)](
+          statement,
+          isTotalCounted)
           .map {
-            case ((asset, sequenceId, firstCapturedAt, sortValue, secondSortValue, groupTotal, candidates), total) =>
-              val group = SearchGroupKey.Sequence(id = sequenceId, firstCapturedAt = firstCapturedAt)
+            case ((asset, sequenceId, firstCapturedAt, hasTime, sortValue, secondSortValue, groupTotal, candidates), total) =>
+              val group = SearchGroupKey.Sequence(id = sequenceId, firstCapturedAt = firstCapturedAt, hasTime = hasTime)
               (GroupedSearchRow(toModel(asset), group, sortValue, secondSortValue, groupTotal), candidates, total)
           }
 

@@ -17,13 +17,18 @@ enum CaptureDateSource(val dbValue: String):
   case XmpDateOnly extends CaptureDateSource("xmp_date_only")
   case XmpModifyDate extends CaptureDateSource("xmp_modify_date")
   case Shifted extends CaptureDateSource("shifted")
+  case Manual extends CaptureDateSource("manual")
+  case ManualDateOnly extends CaptureDateSource("manual_date_only")
+
+  def hasTime: Boolean = this != XmpDateOnly && this != ManualDateOnly
+
+  def isOfLibrary: Boolean = this == Shifted || this == Manual || this == ManualDateOnly
 
   def label: String = this match
     case ExifOriginal => "EXIF original"
     case ExifDigitized => "EXIF digitized"
     case ExifFileChange => "EXIF file change"
-    case XmpCreateDate => "XMP"
-    case XmpDateOnly => "XMP, no time"
+    case XmpCreateDate | XmpDateOnly => "XMP"
     case XmpModifyDate => "the XMP modify date"
     case IptcCreated => "IPTC"
     case PngCreationTime => "PNG creation time"
@@ -33,6 +38,7 @@ enum CaptureDateSource(val dbValue: String):
     case GpsTimestamp => "GPS"
     case FileName => "the file name"
     case Shifted => "a date shift"
+    case Manual | ManualDateOnly => "manual entry"
 
 object CaptureDateSource:
   def fromDbValue(value: String): Option[CaptureDateSource] = values.find(_.dbValue == value)

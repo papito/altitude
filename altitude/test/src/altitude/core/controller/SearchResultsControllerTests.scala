@@ -21,6 +21,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.CustomFieldType
 import altitude.core.models.Folder
 import altitude.core.models.Permission
@@ -29,6 +30,7 @@ import altitude.core.models.Person
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.Settings
 import altitude.core.service.SearchService
+import altitude.core.util.CaptureDate
 import altitude.core.util.SearchCursor
 import altitude.core.util.TriageSubset
 import altitude.core.util.Util
@@ -763,7 +765,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A continuation that finishes a group repeats neither its header nor its button.
+     * A continuation that finishes a group repeats neither its header nor its button. A header has the day alone once the first
+     * capture is a date with no time.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -815,6 +818,10 @@ import altitude.core.util.Util
         ordered(next, cell(b), header(single))
         ordered(next, header(single), noGroupHeader)
         ordered(next, noGroupHeader, cell(loose))
+
+        testApp.service.library
+          .setDateAlone(lone.persistedId, CaptureDate(LocalDateTime.parse("2026-09-06T00:00"), CaptureDateSource.ManualDateOnly))
+        htmlSearch(host, repoId, params).text() should include("""<time datetime="2026-09-06">Sunday, September 6, 2026</time>""")
     }
   }
 
@@ -2221,10 +2228,10 @@ import altitude.core.util.Util
      * Browse's and Triage's results offer Select all to every account, a User with no Permission and a Guest included, and the
      * Trash's to a holder of Purge, Recycle or a Curate Permission alone: exactly those to whom the Batch ops bar of the same
      * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three moves of the
-     * Actions menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle.
-     * In the Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a
-     * grouped one, on the map and over a map area, where it also follows the chip. Visible is offered wherever Select all is,
-     * except on the map.
+     * Actions menu and the two removals, Edit metadata the set date and the date shift, and Recycle or a Curate Permission, by
+     * the view, Recycle. In the Trash it offers Purge or Restore. The button comes after the total and before the bar, on the
+     * flat grid, on a grouped one, on the map and over a map area, where it also follows the chip. Visible is offered wherever
+     * Select all is, except on the map.
      *
      * Edge cases:
      *
@@ -2246,11 +2253,11 @@ import altitude.core.util.Util
     )
     val ofPickedAlone = Set("batchCurateRequested", "batchStackRequested", "batchUnstackRequested")
     val (recycles, restores) = (List("batchAssetsRecycled"), List("batchAssetsRestored"))
-    val shifts = Permission.EditMetadata -> List("batchShiftDateRequested")
+    val dates = Permission.EditMetadata -> List("batchSetDateRequested", "batchShiftDateRequested")
     // Per view, the Permissions that bring an op on everything there, and the events the bar announces those ops by
     val holders = Map(
-      browse -> Map(Permission.Organize -> organizes, shifts, Permission.Recycle -> recycles),
-      triage -> Map(Permission.Organize -> organizes, shifts, Permission.CurateOwn -> recycles, Permission.CurateAll -> recycles),
+      browse -> Map(Permission.Organize -> organizes, dates, Permission.Recycle -> recycles),
+      triage -> Map(Permission.Organize -> organizes, dates, Permission.CurateOwn -> recycles, Permission.CurateAll -> recycles),
       trash -> Map(
         Permission.Purge -> List("batchAssetsPurged"),
         Permission.Recycle -> restores,
@@ -3150,6 +3157,52 @@ import altitude.core.util.Util
           val panel = requests.get(s"$host/htmx/asset/r/$repoId/detail-panel/${asset.persistedId}", cookies = testContext.cookies)
           panel.text() should include("Nov 1 2026, 10:30PM")
       }
+    }
+  }
+
+  test("The grid and Detail panel show a date-only Date Taken with no time, and a timed one at midnight with its time") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with four assets dated midnight on 4 July 2024: by an XMP date alone, by a manual date alone,
+     * by a manual date and time, and by the camera.
+     *
+     * Assertions:
+     *
+     * The grid cell, the Details and All details show the calendar date alone for the first two, and the date with 12:00AM for
+     * the others. All details credits the source.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    val dateOnly = "Jul 4 2024"
+    val atMidnight = "Jul 4 2024, 12:00AM"
+    val shownBySource = List(
+      CaptureDateSource.XmpDateOnly -> dateOnly,
+      CaptureDateSource.ManualDateOnly -> dateOnly,
+      CaptureDateSource.Manual -> atMidnight,
+      CaptureDateSource.ExifOriginal -> atMidnight
+    ).map {
+      (source, shown) =>
+        val asset = testContext.insertAsset(
+          testContext.makeAsset(
+            originalCreatedAt = Some(LocalDateTime.parse("2024-07-04T00:00:00")),
+            originalCreatedAtSource = Some(source)))
+        (asset, source, shown)
+    }
+
+    withServer(App) {
+      host =>
+        val grid = htmlSearch(host, repoId, Map.empty).text()
+        for ((asset, source, shown) <- shownBySource) withClue(s"$source: ") {
+          divIn(grid, s"<div ${cell(asset)}") should include(s"""<div class="originalCreatedAt" title="$shown">""")
+
+          val panel =
+            requests.get(s"$host/htmx/asset/r/$repoId/detail-panel/${asset.persistedId}", cookies = testContext.cookies).text()
+          panel should include(s"""$shown <button type="button" class="add-more" aria-label="Change date taken"""")
+          panel should include(s"""<dd>$shown <span class="source">from ${source.label}</span></dd>""")
+        }
     }
   }
 
