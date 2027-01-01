@@ -61,9 +61,9 @@ then shows the Preview, a Video's too, under a notice, and asks nothing of the o
 
 ## Detail panel
 
-The asset's Stack, People, Curation set, Fields, Details and Versions. `js/search-results/detail-panel.js` owns the
-panel, the selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every correction's
-request.
+The asset's file name, Stack, People, Curation set, Fields, Details and Versions. `js/search-results/detail-panel.js`
+owns the panel, the selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every
+correction's request.
 
 - The sections load only while the panel is open or the Face highlights, which read the People rows, are on
   (`wantsFragment`).

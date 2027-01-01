@@ -1,13 +1,31 @@
 .detail-panel {
     --detail-cover-size: 2.5rem;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-8) var(--space-9);
     font-size: var(--font-size-small);
 }
 
-#imageDetailView:is([data-detail-dock-side="top"], [data-detail-dock-side="bottom"]) .detail-panel {
+.detail-panel .detail-title {
+    margin-bottom: var(--space-9);
+}
+
+.detail-panel h2 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-medium);
+    overflow-wrap: anywhere;
+}
+
+.detail-panel .detail-title p {
+    margin: 0;
+}
+
+.detail-panel .detail-sections {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-9);
+}
+
+#imageDetailView:is([data-detail-dock-side="top"], [data-detail-dock-side="bottom"]) .detail-sections {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 }
 
@@ -73,7 +91,7 @@
 }
 
 .detail-panel h3 {
-    margin: 0 0 var(--space-5);
+    margin: 0 0 var(--space-6);
     font-size: var(--font-size-large);
     font-weight: var(--font-weight-medium);
     color: var(--theme-neutral-3);
@@ -134,7 +152,7 @@
 
 .detail-panel .asset-file {
     display: grid;
-    gap: var(--space-8);
+    gap: var(--space-9);
 }
 
 .detail-panel .asset-actions {
@@ -478,7 +496,7 @@
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: baseline;
-    gap: var(--space-4);
+    gap: var(--space-5);
     font-size: var(--font-size-base);
 }
 
@@ -563,8 +581,8 @@
     font-size: var(--font-size-small);
 }
 
-.detail-panel details {
-    margin-top: var(--space-5);
+.detail-panel .detail-summary + :is(.detail-summary, details) {
+    margin-top: var(--space-8);
 }
 
 .detail-panel summary {

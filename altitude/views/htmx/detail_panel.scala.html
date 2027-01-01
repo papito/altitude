@@ -21,7 +21,7 @@
 }
 
 @line(label: String, icon: String, kind: Option[String] = None)(value: Html) = {
-<div class="row"@for(name <- kind) { data-app-detail-line="@name"}><dt title="@label"><i class="fas @icon" aria-hidden="true"></i><span class="visually-hidden">@label</span></dt><dd>@value</dd></div>
+<div class="row"@for(name <- kind) { data-app-detail-line="@name"}><dt title="@label"><i class="fas fa-fw @icon" aria-hidden="true"></i><span class="visually-hidden">@label</span></dt><dd>@value</dd></div>
 }
 
 @locationOptionsUrl = @{
@@ -99,92 +99,99 @@
 @defining(asset.publicMetadata) { metadata =>
 @defining(List(metadata.focalLength, metadata.fNumber, metadata.exposureTime, metadata.iso.map(iso => s"ISO $iso")).flatten) { exposure =>
 <div id="detailPanelSections" class="detail-panel" data-app-asset-id="@{asset.persistedId}">
-    @for(stack <- detail.stack) {
-    <section class="detail-section">
-        <header>
-            <h3>Stack</h3>
-            <span>@for(index <- Some(stack.indexWhere(_.persistedId == asset.persistedId)) if index >= 0) {@{index + 1} of }@{stack.size}</span>
-        </header>
-        <ul class="members" data-app-detail-members>
-            @for((member, index) <- stack.zipWithIndex; isPrimary = index == 0) {
-            <li><button type="button" title="@{member.fileName}@if(isPrimary) { (primary)}" data-app-detail-member="@{member.persistedId}"@if(member.persistedId == asset.persistedId) { aria-current="true"}><img src="@{Urls.Content.preview(member)}" alt="" loading="lazy">@if(isPrimary) {<i class="fas fa-star" aria-hidden="true"></i>}</button></li>
+    <header class="detail-title">
+        <h2>@{asset.fileName}</h2>
+        <p class="under"><span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>@for(duration <- asset.durationMs) { · @{Util.humanReadableDuration(duration)}} · @{Util.humanReadableByteCount(asset.sizeBytes)}@for(fileType <- asset.assetType.rawFormat.map(_.label).orElse(asset.extractedMetadata.getFieldValues("File Type").get("Detected File Type Name"))) { · @fileType}</p>
+    </header>
+    <div class="detail-sections">
+        @for(stack <- detail.stack) {
+        <section class="detail-section">
+            <header>
+                <h3>Stack</h3>
+                <span>@for(index <- Some(stack.indexWhere(_.persistedId == asset.persistedId)) if index >= 0) {@{index + 1} of }@{stack.size}</span>
+            </header>
+            <ul class="members" data-app-detail-members>
+                @for((member, index) <- stack.zipWithIndex; isPrimary = index == 0) {
+                <li><button type="button" title="@{member.fileName}@if(isPrimary) { (primary)}" data-app-detail-member="@{member.persistedId}"@if(member.persistedId == asset.persistedId) { aria-current="true"}><img src="@{Urls.Content.preview(member)}" alt="" loading="lazy">@if(isPrimary) {<i class="fas fa-star" aria-hidden="true"></i>}</button></li>
+                }
+            </ul>
+            @if(AssetRules.mayStack(asset)) {
+            <div class="member-actions">
+                @if(asset.stackPrimaryId.isDefined) {<button type="button" class="action-button small" data-app-stack-action="primary">Make primary</button>}
+                <button type="button" class="action-button small" data-app-stack-action="remove">Remove from stack</button>
+                <button type="button" class="action-button small" data-app-stack-action="unstack">Unstack All</button>
+            </div>
             }
-        </ul>
-        @if(AssetRules.mayStack(asset)) {
-        <div class="member-actions">
-            @if(asset.stackPrimaryId.isDefined) {<button type="button" class="action-button small" data-app-stack-action="primary">Make primary</button>}
-            <button type="button" class="action-button small" data-app-stack-action="remove">Remove from stack</button>
-            <button type="button" class="action-button small" data-app-stack-action="unstack">Unstack All</button>
-        </div>
+        </section>
         }
-    </section>
-    }
 
-    @if(has(Feature.People)) {
-    <section class="detail-section">
-        <h3>People</h3>
-        @htmx.html.detail_panel_people(asset, detail.faces)
-    </section>
-    }
+        @if(has(Feature.People)) {
+        <section class="detail-section">
+            <h3>People</h3>
+            @htmx.html.detail_panel_people(asset, detail.faces)
+        </section>
+        }
 
-    @for(size <- detail.curationSetSize; sequenceId <- asset.sequenceId) {
-    <section class="detail-section">
-        <h3>Curation set</h3>
-        <p class="curation-set">In a <a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, "curate" -> sequenceId)}" target="_blank" data-app-curate-sequence="@{sequenceId}">curation set</a> with @{Util.counted(size - 1, "other item")}</p>
-    </section>
-    }
+        @for(size <- detail.curationSetSize; sequenceId <- asset.sequenceId) {
+        <section class="detail-section">
+            <h3>Curation set</h3>
+            <p class="curation-set">In a <a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, "curate" -> sequenceId)}" target="_blank" data-app-curate-sequence="@{sequenceId}">curation set</a> with @{Util.counted(size - 1, "other item")}</p>
+        </section>
+        }
 
-    @htmx.html.detail_panel_fields(asset, detail.fields)
+        @htmx.html.detail_panel_fields(asset, detail.fields)
 
-    <section class="detail-section">
-        <h3>Details</h3>
-        <dl class="detail-summary">
-            @line("Date Taken", "fa-calendar-alt", Some("dateTaken")) {@if(AssetRules.mayEditMetadata(asset)) {@dateForm} else {@dateTaken}}
-            @if(metadata.deviceModel.isDefined || exposure.nonEmpty) {
-                @line("Camera", "fa-camera") {@{metadata.deviceModel}@if(exposure.nonEmpty) {<span class="under">@{exposure.mkString(" · ")}</span>}}
-            }
-            @for(location <- detail.location if has(Feature.Locations)) {
-                @line("Location", "fa-map-marker-alt", Some("location")) {@if(AssetRules.mayOrganize(asset)) {<ul class="chips">@chip(location.persistedId, location.name, "location", stackOthers) {<span class="name">@locationLink(location)</span>}</ul>} else {@locationLink(location)}}
-            }
-            @if(detail.location.isEmpty && has(Feature.Locations) && AssetRules.mayOrganize(asset)) {
-                @line("Location", "fa-map-marker-alt", Some("location")) {@picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}}
-            }
-            @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
-                @line("Folder", "fa-folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
-            }
-            @if(has(Feature.Albums) && AssetRules.mayOrganize(asset)) {
-                @line("Albums", "fa-book", Some("album")) {@picker("album", "Album", "Search albums", Urls.Album.options()) {@if(detail.albums.isEmpty) {@pill("Add to album")} else {@albumChips}}}
-            }
-            @if(detail.albums.nonEmpty && has(Feature.Albums) && !AssetRules.mayOrganize(asset)) {
-                @line("Albums", "fa-book") {@for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }@albumLink(album)}}
-            }
-            @line("File", if(asset.assetType.mediaType == "video") "fa-film" else "fa-image") {@{asset.fileName}<span class="under"><span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>@for(duration <- asset.durationMs) { · @{Util.humanReadableDuration(duration)}} · @{Util.humanReadableByteCount(asset.sizeBytes)}@for(fileType <- asset.assetType.rawFormat.map(_.label).orElse(asset.extractedMetadata.getFieldValues("File Type").get("Detected File Type Name"))) { · @fileType}</span>}
-        </dl>
-        <details data-app-all-details>
-            <summary>All details</summary>
-            <dl class="detail-rows">
-                @for(takenAt <- asset.originalCreatedAt; source <- asset.originalCreatedAtSource) {
-                @row("Date Taken") {@{Util.humanReadableDateTaken(takenAt, Some(source))} <span class="source">from @{source.label}</span>}
+        <section class="detail-section">
+            <h3>Details</h3>
+            <dl class="detail-summary">
+                @line("Date Taken", "fa-calendar-alt", Some("dateTaken")) {@if(AssetRules.mayEditMetadata(asset)) {@dateForm} else {@dateTaken}}
+                @for(location <- detail.location if has(Feature.Locations)) {
+                    @line("Location", "fa-map-marker-alt", Some("location")) {@if(AssetRules.mayOrganize(asset)) {<ul class="chips">@chip(location.persistedId, location.name, "location", stackOthers) {<span class="name">@locationLink(location)</span>}</ul>} else {@locationLink(location)}}
                 }
-                @for((width, height) <- asset.uprightRawSize) {
-                @row("Raw dimensions") {@width × @height px}
+                @if(detail.location.isEmpty && has(Feature.Locations) && AssetRules.mayOrganize(asset)) {
+                    @line("Location", "fa-map-marker-alt", Some("location")) {@picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}}
                 }
-                @row("MIME Type") {@{asset.assetType.mime}}
-                @row("Date Imported") {@{Util.humanReadableDateTime(asset.createdAt.map(Util.inServerZone))}}
-                @for(latitude <- asset.latitude; longitude <- asset.longitude) {
-                @row("Position") {@{"%.5f, %.5f".formatLocal(Locale.ROOT, latitude, longitude)}}
+                @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
+                    @line("Folder", "fa-folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
+                }
+                @if(has(Feature.Albums) && AssetRules.mayOrganize(asset)) {
+                    @line("Albums", "fa-book", Some("album")) {@picker("album", "Album", "Search albums", Urls.Album.options()) {@if(detail.albums.isEmpty) {@pill("Add to album")} else {@albumChips}}}
+                }
+                @if(detail.albums.nonEmpty && has(Feature.Albums) && !AssetRules.mayOrganize(asset)) {
+                    @line("Albums", "fa-book") {@for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }@albumLink(album)}}
                 }
             </dl>
-        </details>
-    </section>
+            @if(metadata.deviceModel.isDefined || exposure.nonEmpty) {
+            <dl class="detail-summary">
+                @line("Camera", "fa-camera") {@{metadata.deviceModel}@if(exposure.nonEmpty) {<span class="under">@{exposure.mkString(" · ")}</span>}}
+            </dl>
+            }
+            <details data-app-all-details>
+                <summary>All details</summary>
+                <dl class="detail-rows">
+                    @for(takenAt <- asset.originalCreatedAt; source <- asset.originalCreatedAtSource) {
+                    @row("Date Taken") {@{Util.humanReadableDateTaken(takenAt, Some(source))} <span class="source">from @{source.label}</span>}
+                    }
+                    @for((width, height) <- asset.uprightRawSize) {
+                    @row("Raw dimensions") {@width × @height px}
+                    }
+                    @row("MIME Type") {@{asset.assetType.mime}}
+                    @row("Date Imported") {@{Util.humanReadableDateTime(asset.createdAt.map(Util.inServerZone))}}
+                    @for(latitude <- asset.latitude; longitude <- asset.longitude) {
+                    @row("Position") {@{"%.5f, %.5f".formatLocal(Locale.ROOT, latitude, longitude)}}
+                    }
+                </dl>
+            </details>
+        </section>
 
-    <div class="asset-file">
-        @if(!asset.isRecycled) {
-        @htmx.html.detail_panel_actions(asset, versions)
-        }
-        @if(versions.nonEmpty) {
-        @htmx.html.detail_panel_versions(asset, versions)
-        }
+        <div class="asset-file">
+            @if(!asset.isRecycled) {
+            @htmx.html.detail_panel_actions(asset, versions)
+            }
+            @if(versions.nonEmpty) {
+            @htmx.html.detail_panel_versions(asset, versions)
+            }
+        </div>
     </div>
 </div>
 }

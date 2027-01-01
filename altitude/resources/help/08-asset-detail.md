@@ -19,12 +19,13 @@ Asset detail gives you a larger view of a photo or video and shows its details. 
 ## Read about the item
 
 Press {detail-panel}, or click the **i** at the top right, to open or close the Detail panel. It stays open as you move
-to other items. It shows:
+to other items. The file name is at the top, with the size and type of the file. Below it are:
 
 - **Stack**: the other items, if this one is in a stack. Click one to see it.
 - **People**: who is in the photo or video.
+- **Curation set**: how many similar items were taken together with this one. Click the link to compare them.
 - **Fields**: facts that somebody noted, such as the event. Not every Library has them.
-- **Details**: the date, camera, Location, folder, albums and file. For more, click **All details**.
+- **Details**: the date, Location, folder, albums and camera. For more, click **All details**.
 
 A Location, folder or album is a link. It opens its items in a new tab, so this item stays open.
 
