@@ -54,8 +54,9 @@ If you leave the photo with unsaved changes, Altitude asks whether to save them.
 
 - All controls start at zero again after **Done**. A second edit adds to the first one and does not replace it. To start
   over, make version 1 the latest first.
-- After a crop or another big change, Altitude looks for faces again, and your corrections to them are lost. Check the
-  names under **People** in the Detail panel.
+- After a crop or another big change, Altitude looks for faces again, and your
+  [corrections to them](18-people.md#correct-a-wrong-face) are lost. Check the names under **People** in the Detail
+  panel.
 
 ## Related pages
 

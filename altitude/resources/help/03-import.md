@@ -16,8 +16,8 @@ and the files on your computer stay as they are.
 2. Drop the files into the box under **File upload**, or click **Choose files**.
 3. Keep the page open until it says how many files it sent.
 
-The new items go to **Triage**, where they wait until you have sorted them. In a Library without Triage, they go
-straight into the Library.
+The new items go to [Triage](11-triage.md), where they wait until you have sorted them. In a Library without Triage,
+they go straight into the Library.
 
 ## Upload a folder
 
@@ -32,7 +32,7 @@ The items go to **Triage** without their folders. To keep the folders, read on.
 
 1. Under **File upload**, click **Skip Triage**, or **To a folder** in a Library without Triage. Under **Folder
    upload**, click **Keep folder structure**.
-2. Click the box named **into** and choose a folder of the Library.
+2. Click the box named **into** and choose a [folder](15-folders.md) of the Library.
 3. Drop or choose the files or the folder, as before.
 
 With **Keep folder structure**, the subfolders are made again inside the folder that you chose. The uploaded folder's

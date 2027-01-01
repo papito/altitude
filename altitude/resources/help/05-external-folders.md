@@ -27,9 +27,9 @@ itself: new ones appear, and moved or renamed ones stay the same items. Load the
 
 ## What you can do with its items
 
-You can search and export them, put them in albums and give them a Location. You cannot [edit](09-edit-image.md) them,
-move them to another folder or move them to Trash. To take one out of the Library, move its file out of the folder on
-the server.
+You can search and export them, put them in [albums](16-albums.md) and give them a [Location](17-locations.md). You
+cannot [edit](09-edit-image.md) them, move them to another folder or move them to Trash. To take one out of the Library,
+move its file out of the folder on the server.
 
 ## When files go missing
 

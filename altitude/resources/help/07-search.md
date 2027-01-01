@@ -12,7 +12,7 @@ quick search in the bar at the top.
 ## Search by name
 
 Type one or more words into the quick search and press <kbd>Enter</kbd>. Altitude looks for them in the names of files,
-folders, albums, people and Locations, and in the values of Fields.
+folders, albums, people and Locations, and in the words, notes and web addresses typed into Fields.
 
 | Type | To find items with |
 |---|---|

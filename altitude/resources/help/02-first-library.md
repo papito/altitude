@@ -19,8 +19,8 @@ in the Library.
 1. Click **Import** in the bar at the top.
 2. Drop photos and videos into the box under **File upload**, or a whole folder into the box under **Folder upload**.
 3. Wait until the page says how many files it sent.
-4. Click **Triage** in the bar at the top. New items wait there until you have sorted them. In a Library
-   without Triage, click **Browse** instead.
+4. Click **Triage** in the bar at the top. New items [wait there](11-triage.md) until you have sorted them. In a
+   Library without Triage, click **Browse** instead.
 
 [Import and upload](03-import.md) explains the Import page, and how to put files straight into folders.
 
