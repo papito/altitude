@@ -575,7 +575,7 @@ import altitude.core.util.ImageMeasurement
         html should include("Canon EOS R5")
         html should include("f/2.8")
         html should include(s"<dd>${image.assetType.mime}</dd>")
-        html should include(" · PNG</span>")
+        html should include(" · PNG</p>")
         (html should not).include("data-app-curate-sequence")
     }
   }

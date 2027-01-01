@@ -440,7 +440,7 @@ import altitude.core.util.RawFile
         val pages = List(
           s"/htmx/search/r/$repoId?triaged=true" -> assets,
           s"/htmx/curation/r/$repoId/sequence/$sequenceId" -> assets,
-          panelUrl(assets.head) -> (assets.head.copy(fileKey = "") :: assets)
+          panelUrl(assets.head) -> List(assets.head, assets.head.copy(fileKey = ""))
         ) ++ assets.map(asset => detailOf(asset) -> List(asset, asset.copy(fileKey = "")))
         val image = s"/content/r/$repoId/(?:file|preview|camera)/([0-9a-f-]{36})([^\"]*?)(?:\"|&quot;)".r
         for ((page, shown) <- pages) withClue(s"$page: ") {
