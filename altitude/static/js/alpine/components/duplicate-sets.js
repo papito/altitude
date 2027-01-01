@@ -41,17 +41,22 @@ export function landed(shown, incoming, { isWhole }) {
 }
 
 const counted = (number, one, several) =>
-    `${number} ${number === 1 ? one : several}`
+    `${number.toLocaleString()} ${number === 1 ? one : several}`
 
-export function selectionLabel(number, maxSets) {
-    if (number === 0) {
-        return "Select sets by their checkbox, Shift+click or Shift+drag to act on several at once"
-    }
-    const selected = `${counted(number, "set", "sets")} selected`
-    return number > maxSets
-        ? `${selected}. Select ${maxSets} or fewer to act on them.`
-        : selected
-}
+export const dismissalOf = (set) => ({ assetIds: idsOf(set) })
+
+export const selectionLabel = (number) =>
+    number === 0 ? "" : `${counted(number, "set", "sets")} selected`
+
+export const keepAllLabel = (number) =>
+    number === 1
+        ? "Take the largest"
+        : `Take all ${number.toLocaleString()} largest`
+
+export const dismissAllLabel = (number) =>
+    number === 1
+        ? "Mark as not duplicates"
+        : `Mark all ${number.toLocaleString()} as not duplicates`
 
 export const shownMoreMessage = (number) =>
     `${counted(number, "more set", "more sets")} shown`

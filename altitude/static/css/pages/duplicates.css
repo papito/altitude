@@ -28,12 +28,13 @@
   color: var(--theme-neutral-3);
 }
 
-#selectedSets {
+#duplicatesBar {
   position: sticky;
   top: 0;
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: var(--space-4) var(--space-6);
   padding: var(--space-4) var(--space-8);
@@ -41,10 +42,29 @@
   background: var(--theme-neutral-2);
 }
 
-#selectedSets > [role="status"] {
-  flex: 1 1 15rem;
+#duplicatesPage:has([data-app-pick-set]:checked) > #duplicatesBar {
+  background: linear-gradient(hsl(from var(--theme-primary) h s l / 0.1), hsl(from var(--theme-primary) h s l / 0.1)) var(--theme-neutral-2);
 }
 
-#duplicatesPage:has(#duplicateSets > .empty) #selectedSets {
+/* Hidden, it would not be announced once it has words */
+#duplicatesBar > [role="status"]:empty {
+  position: absolute;
+}
+
+#duplicatesBar > .success {
+  --button-fill: var(--theme-neutral-2);
+}
+
+#duplicatesBar > .clear {
+  margin-left: calc(-1 * var(--space-5));
+  padding: 0 var(--space-3);
+  border: none;
+  background: none;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-large);
+  cursor: pointer;
+}
+
+#duplicatesPage:has(#duplicateSets > .empty) #duplicatesBar {
   display: none;
 }

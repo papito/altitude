@@ -54,8 +54,6 @@ object Const:
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
   object NearDuplicate:
-    val MAX_SETS = 100
-    val WRITE_LIMIT: java.time.Duration = Curation.WRITE_LIMIT
     val PREVIEW_BOX_PIXELS = 180
     val LEAST_PREVIEW_SHARE = 0.3
 

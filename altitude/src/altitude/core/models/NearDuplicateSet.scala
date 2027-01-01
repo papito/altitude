@@ -27,4 +27,6 @@ case class NearDuplicateSet(copies: List[NearDuplicateCopy], matches: Map[String
 
   def suggested: NearDuplicateCopy = copies.head
 
-case class NearDuplicatePage(sets: List[NearDuplicateSet], next: Option[NearDuplicateSet.Position])
+  def keepingSuggested: NearDuplicateChoice = NearDuplicateChoice(suggested.assetId, matches(suggested.assetId))
+
+case class NearDuplicatePage(sets: List[NearDuplicateSet], next: Option[NearDuplicateSet.Position], total: Int)

@@ -143,6 +143,8 @@ object Urls:
   object Duplicate:
     val sets: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/sets")
     val notice: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/notice")
+    val acceptAllDialog: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/dialogs/accept-all")
+    val dismissAllDialog: InLibrary = InLibrary("/htmx/duplicate/r/:repoId/dialogs/dismiss-all")
 
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")

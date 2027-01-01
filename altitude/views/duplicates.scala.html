@@ -27,18 +27,20 @@
           x-on:keydown="onKeydown($event)"
           data-app-sets-url="@Urls.Duplicate.sets()"
           data-app-repo-id="@RequestContext.getRepository.persistedId"
-          data-app-nav-entry="@Const.NavEntry.DUPLICATES"
-          data-app-max-sets="@Const.NearDuplicate.MAX_SETS">
+          data-app-nav-entry="@Const.NavEntry.DUPLICATES">
       <header>
         <h1>Duplicates</h1>
         <p>Photos that look like copies of each other. The kept copy gets the albums, Location and details that it lacks. The other copies go to Trash.</p>
       </header>
 
-      <div id="selectedSets" role="group" aria-label="Selected sets">
+      <div id="duplicatesBar" role="group" aria-label="Act on several sets">
+        <button type="button" class="action-button success" data-app-click-once data-app-dialog-url="@Urls.Duplicate.acceptAllDialog()" :hidden="hasSelection" x-on:click="askForAll($el)" x-text="keepAllLabel">Take all largest</button>
+        <button type="button" class="action-button" data-app-click-once data-app-dialog-url="@Urls.Duplicate.dismissAllDialog()" :hidden="hasSelection" x-on:click="askForAll($el)" x-text="dismissAllLabel">Mark all as not duplicates</button>
         <span role="status" x-text="selectionLabel"></span>
-        <button type="button" class="action-button success" data-app-click-once disabled :disabled="cannotAct" x-on:click="keepMarked()">Keep the marked copies</button>
-        <button type="button" class="action-button" data-app-click-once disabled :disabled="cannotAct" x-on:click="keepLargest()">Take all largest</button>
-        <button type="button" class="action-button" data-app-click-once disabled :disabled="cannotAct" x-on:click="dismissSelected()">Not duplicates</button>
+        <button type="button" class="clear" aria-label="Clear the selection" title="Clear the selection" hidden :hidden="!hasSelection" x-on:click="clearSelection()">&times;</button>
+        <button type="button" class="action-button success" data-app-click-once hidden :hidden="!hasSelection" x-on:click="keepMarked()">Keep the marked copies</button>
+        <button type="button" class="action-button" data-app-click-once hidden :hidden="!hasSelection" x-on:click="keepLargest()">Take all largest</button>
+        <button type="button" class="action-button" data-app-click-once hidden :hidden="!hasSelection" x-on:click="dismissSelected()">Not duplicates</button>
       </div>
 
       <div id="duplicateSets" style="--preview-box: @{Const.NearDuplicate.PREVIEW_BOX_PIXELS}px" :aria-busy="isActing" x-on:change="onChange($event)">@sets</div>

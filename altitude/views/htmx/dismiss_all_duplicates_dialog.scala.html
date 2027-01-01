@@ -1,0 +1,14 @@
+@import altitude.core.Api
+@import altitude.core.models.NearDuplicateSet
+@import altitude.core.util.Util
+
+@(sets: List[NearDuplicateSet])
+
+@includes.html.all_duplicates_dialog(
+  title = "Mark all as not duplicates",
+  action = "dismiss",
+  label = "Mark as not duplicates",
+  color = "primary",
+  sets = sets.map(set => ujson.Obj(Api.Field.ASSET_IDS -> set.copies.map(_.assetId)))) {
+<p>Mark <strong>@Util.counted(sets.size, "set")</strong> as not duplicates? No photos will be moved.</p>
+}

@@ -1670,9 +1670,16 @@ unavailable" or ", on hold" where it is.
 **Under the title:** "Photos that look like copies of each other. The kept copy gets the albums, Location and details that it
 lacks. The other copies go to Trash."
 
-**The bar for the selected sets:** "Select sets by their checkbox, Shift+click or Shift+drag to act on several at once" with
-none selected · "1 set selected" · "{n} sets selected". Over the limit: "{n} sets selected. Select 100 or fewer to act on
-them."
+**The bar over the sets:** with none selected, the buttons "Take all {n} largest" and "Mark all {n} as not duplicates", or
+"Take the largest" and "Mark as not duplicates" for one set. Else "1 set selected" · "{n} sets selected", before its buttons.
+
+**Dialog "Take all largest":** "Keep the largest copy of **{1 set / n sets}** and move **{1 other copy / n other copies}** to
+Trash?" **Buttons:** Cancel · Move to Trash.
+
+**Dialog "Mark all as not duplicates":** "Mark **{1 set / n sets}** as not duplicates? No photos will be moved." **Buttons:**
+Cancel · Mark as not duplicates.
+
+Either one, where the last set has gone meanwhile: "There are no duplicates left."
 
 **On a copy:** "Keep" on the one to keep. "Stays", with the tooltip "It does not match the copy to keep", on one that does
 not go to Trash with the others. Where it is: "Triage", its folder's path, or "Top level". With Folders off, only "Triage"
@@ -1683,7 +1690,6 @@ shows.
 - "Already marked as not duplicates", a warning, where that changed nothing
 - "These duplicates have changed. Nothing was done.", a warning, where a set is no longer as the page showed it. The page
   reads the sets again after any refusal or failure.
-- "The library is busy: nothing was saved. Try again in a moment", a warning
 - "Error keeping the copies: {error}" · "Error marking sets as not duplicates: {error}". A refusal shows the server's words
   alone: those of **Permission refusals**, without "Forbidden: ", and **Gone meanwhile** as an error, those of **A Feature
   that is off** as a warning.

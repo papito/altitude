@@ -1,6 +1,7 @@
 import { createUndoAction } from "../../assets/undo.js"
 import { focusBack, isLastPressByPointer } from "../../common/focus.js"
 import { dropRepeat } from "../../common/held-key.js"
+import { closeModal } from "../../common/modal.js"
 import { reloadNav } from "../../common/navigation.js"
 import { reportHttpFailure } from "../../common/request-failure.js"
 import { isUnauthorized } from "../../common/session.js"
@@ -10,6 +11,7 @@ import {
     showSuccessSnackBar,
     showWarningSnackBar,
 } from "../../common/snackbar.js"
+import { isStrayPress } from "../../common/stray-press.js"
 import { Const } from "../../constants.js"
 import { getHttpErrorMessage, http, isRefusal } from "../../http/client.js"
 import {
@@ -19,7 +21,10 @@ import {
 import { createRepeatedClickGuard } from "./curation-input.js"
 import {
     choiceOf,
+    dismissalOf,
+    dismissAllLabel,
     dismissedMessage,
+    keepAllLabel,
     keptMessage,
     landed,
     selectionLabel,
@@ -99,6 +104,7 @@ export function duplicatesPage() {
 
     return {
         selectedCount: 0,
+        totalSets: 0,
         isActing: false,
 
         init() {
@@ -108,6 +114,7 @@ export function duplicatesPage() {
                 context: { getRepoId: () => page.appRepoId },
             })
             setEls().map(adopt).forEach(paint)
+            this.recountAll()
             bindBoxSelection({
                 areaElement: listEl,
                 scrollElement: this.$root,
@@ -116,16 +123,27 @@ export function duplicatesPage() {
             })
         },
 
-        get maxSets() {
-            return Number(page.appMaxSets)
+        get hasSelection() {
+            return this.selectedCount > 0
         },
 
         get selectionLabel() {
-            return selectionLabel(this.selectedCount, this.maxSets)
+            return selectionLabel(this.selectedCount)
         },
 
-        get cannotAct() {
-            return this.selectedCount === 0 || this.selectedCount > this.maxSets
+        get keepAllLabel() {
+            return keepAllLabel(this.totalSets)
+        },
+
+        get dismissAllLabel() {
+            return dismissAllLabel(this.totalSets)
+        },
+
+        recountAll() {
+            this.totalSets = Number(
+                listEl.querySelector("[data-app-total-sets]").dataset
+                    .appTotalSets,
+            )
         },
 
         recount() {
@@ -142,6 +160,16 @@ export function duplicatesPage() {
                     (mode !== BoxMode.REPLACE && pick.checked)
             }
             this.recount()
+        },
+
+        clearSelection() {
+            this.selectBox([], BoxMode.REPLACE)
+            this.$nextTick(() =>
+                focusBack(
+                    document.querySelector("#duplicatesBar > button"),
+                    isLastPressByPointer(),
+                ),
+            )
         },
 
         onClick(event) {
@@ -190,27 +218,58 @@ export function duplicatesPage() {
         },
 
         keepLargest() {
-            this.keep(this.selectedEls(), suggested)
+            const els = this.selectedEls()
+            this.keep(
+                els,
+                els.map((el) => choiceOf(suggested(shownSet(el)))),
+            )
         },
 
         dismissSelected() {
             this.dismiss(this.selectedEls())
         },
 
-        keep(els, marked = (set) => set) {
+        askForAll(button) {
+            if (this.isActing) {
+                return
+            }
+            htmx.ajax("GET", button.dataset.appDialogUrl, {
+                source: button,
+                target: "#modalContent",
+                swap: "innerHTML",
+                isStale: () => this.isActing,
+                onOpen: () => this.awaitConfirmation(),
+            })
+        },
+
+        awaitConfirmation() {
+            const dialogEl = document.getElementById("allDuplicatesDialog")
+            const shownAt = performance.now()
+            dialogEl
+                .querySelector("[data-app-confirm-all]")
+                ?.addEventListener("click", (event) => {
+                    if (isStrayPress(event, shownAt)) {
+                        return
+                    }
+                    const { appAction, appSets } = dialogEl.dataset
+                    const act = appAction === "accept" ? "keep" : "dismiss"
+                    closeModal()
+                    this[act](setEls(), JSON.parse(appSets))
+                })
+        },
+
+        keep(els, sets = els.map((el) => choiceOf(shownSet(el)))) {
             return this.act("accept", els, {
-                sets: els.map((el) => choiceOf(marked(shownSet(el)))),
+                sets,
                 report: (data, undo) =>
                     showSuccessSnackBar(keptMessage(data), undo),
                 failure: "Error keeping the copies",
             })
         },
 
-        dismiss(els) {
+        dismiss(els, sets = els.map((el) => dismissalOf(shownSet(el)))) {
             return this.act("dismiss", els, {
-                sets: els.map((el) => ({
-                    assetIds: shownSet(el).copies.map(({ id }) => id),
-                })),
+                sets,
                 report: (data, undo) =>
                     data.sets > 0
                         ? showSuccessSnackBar(dismissedMessage(data), undo)
@@ -233,10 +292,9 @@ export function duplicatesPage() {
                 const { data } = await http.post(
                     `/api/duplicate/r/${page.appRepoId}/${action}`,
                     { sets },
-                    { timeout: Const.http.requestTimeoutMs },
                 )
                 this.takeOff(els)
-                report(data, this.undoOf(data))
+                report(data, this.undoOf(data, els.length))
                 this.reloadNav()
             } catch (refusal) {
                 error = refusal
@@ -247,11 +305,11 @@ export function duplicatesPage() {
             await this.readAgain(shown, { isStale: Boolean(error) })
         },
 
-        undoOf({ undo, sets }) {
+        undoOf({ undo }, takenOff) {
             return undoAction(
                 undo,
                 () => {
-                    this.readAgain(setEls().length + sets)
+                    this.readAgain(setEls().length + takenOff)
                     this.reloadNav()
                 },
                 () => this.readAgain(setEls().length),
@@ -266,10 +324,11 @@ export function duplicatesPage() {
             const index = setEls().indexOf(els[0])
             const focusedEl = document.activeElement
             const hadFocus =
-                focusedEl.closest("#selectedSets") ||
+                focusedEl.closest("#duplicatesBar") ||
                 els.some((el) => el.contains(focusedEl))
             els.forEach((el) => el.remove())
             this.recount()
+            this.totalSets -= els.length
             if (hadFocus) {
                 focusSetAt(index)
             }
@@ -358,6 +417,7 @@ export function duplicatesPage() {
                 sets.forEach(paint)
             })
             this.recount()
+            this.recountAll()
         },
 
         showUnread() {

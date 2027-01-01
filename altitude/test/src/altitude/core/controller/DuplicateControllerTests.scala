@@ -6,7 +6,6 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.ExtractedMetadata
@@ -132,7 +131,60 @@ import altitude.core.service.NearDuplicateService
     }
   }
 
-  test("A request that names no proper sets, or too many, is refused and changes nothing") {
+  test("The dialogs over all sets count what they will do, and hold the sets as the actions take them") {
+
+    /**
+     * Setup:
+     *
+     * 101 Duplicate sets. In one, a photo matches the second copy and not the largest. All others are of two photos.
+     *
+     * Assertions:
+     *
+     * The dialog that keeps the largest copies names 101 sets and as many copies to trash, and the one that dismisses names 101
+     * sets. Each holds sets that its action takes as they are. Accepting trashes one copy of each set and leaves the photo that
+     * does not match the largest. After the Undo, dismissing leaves no set.
+     *
+     * Edge cases:
+     *
+     * With no set left, neither dialog holds any.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+    val largest = testContext.insertAsset(testContext.makeAsset().copy(width = 4000, height = 3000))
+    val List(copy, staying) = matching(2): @unchecked
+    testApp.txManager.withTransaction {
+      testApp.DAO.nearDuplicate.clearWaiting(largest.persistedId) shouldBe 1
+      testApp.DAO.nearDuplicate.replacePairs(largest.persistedId, Map(copy.persistedId -> 1.0))
+    }
+    val numOfSets = 1 + List.fill(100)(matching(2)).size
+
+    withServer(App) {
+      host =>
+        def dialog(action: String): String = get(s"$host/htmx/duplicate/r/$repoId/dialogs/$action-all").text()
+        def setsIn(html: String): Seq[ujson.Value] = {
+          val json = """data-app-sets="([^"]+)"""".r.findFirstMatchIn(html).get.group(1).replace("&quot;", "\"")
+          ujson.read(json).arr.toSeq
+        }
+        def countsIn(html: String): List[Int] =
+          """<strong>(\d+)""".r.findAllMatchIn(html).map(_.group(1).toInt).toList
+
+        val accepting = dialog("accept")
+        countsIn(accepting) shouldBe List(numOfSets, numOfSets)
+        val (status, answer) = post(host, "accept", setsIn(accepting))
+        (status, answer("sets").num, answer("recycled").arr.size) shouldBe (200, numOfSets, numOfSets)
+        List(largest, copy, staying).map(isRecycled) shouldBe List(false, true, false)
+        undo(host, answer)
+
+        val dismissing = dialog("dismiss")
+        countsIn(dismissing) shouldBe List(numOfSets)
+        post(host, "dismiss", setsIn(dismissing))._2("sets").num shouldBe numOfSets
+        shown shouldBe Set.empty
+
+        for (action <- List("accept", "dismiss")) dialog(action) shouldNot include("data-app-sets")
+    }
+  }
+
+  test("A request that names no proper sets is refused and changes nothing") {
 
     /**
      * Setup:
@@ -141,16 +193,14 @@ import altitude.core.service.NearDuplicateService
      *
      * Assertions:
      *
-     * Both actions answer a 400 to a body that is not JSON, has no list of sets, an empty one, one with something else than a
-     * set, or one set more than the limit. So they do to a set with no asset, with an ID that is no UUID, and to one that leaves
-     * nothing to compare: of one photo for a dismissal, or whose kept photo is also to be trashed for an accept. The set is still
-     * shown.
+     * Both actions answer a 400 to a body that is not JSON, has no list of sets, an empty one, or one with something else than a
+     * set. So they do to a set with no asset, with an ID that is no UUID, and to one that leaves nothing to compare: of one photo
+     * for a dismissal, or whose kept photo is also to be trashed for an accept. The set is still shown.
      */
     testContext.persistRepository()
     login()
     val photos = matching(2)
     val List(keptId, copyId) = photos.map(_.persistedId): @unchecked
-    val tooMany = Const.NearDuplicate.MAX_SETS + 1
     def randomId = UUID.randomUUID.toString
     def sets(values: ujson.Value*): String = ujson.write(ujson.Obj("sets" -> values))
     val dismissal = ofSet(Set(keptId, copyId))
@@ -161,12 +211,10 @@ import altitude.core.service.NearDuplicateService
       "dismiss" -> sets(dismissal, ofSet(List(keptId, keptId))),
       "dismiss" -> sets(dismissal, ofSet(List(keptId, "photo"))),
       "dismiss" -> sets(dismissal, ujson.Obj()),
-      "dismiss" -> sets(dismissal +: List.fill(tooMany - 1)(ofSet(List(randomId, randomId)))*),
       "accept" -> sets(accepted, choice(randomId, Nil)),
       "accept" -> sets(accepted, choice(keptId, List(keptId, copyId))),
       "accept" -> sets(accepted, choice("photo", List(randomId))),
-      "accept" -> sets(accepted, ujson.Obj("trashIds" -> List(randomId))),
-      "accept" -> sets(accepted +: List.fill(tooMany - 1)(choice(randomId, List(randomId)))*)
+      "accept" -> sets(accepted, ujson.Obj("trashIds" -> List(randomId)))
     ) ++ (for {
       action <- List("dismiss", "accept")
       body <- List("{", "{}", sets(), sets("photo"), """{"sets": "photo"}""")
@@ -191,8 +239,8 @@ import altitude.core.service.NearDuplicateService
      * Assertions:
      *
      * The page has a page's sets, and the address in it leads to the one left, so that no photo is missing or listed twice. Asked
-     * for as many sets as there are, the list has them all at once. The latest set is the first, and shows the folder's name,
-     * Triage, and the upright size.
+     * for as many sets as there are, the list has them all at once. Every page has the number of all sets. The latest set is the
+     * first, and shows the folder's name, Triage, and the upright size.
      *
      * Edge cases:
      *
@@ -219,6 +267,7 @@ import altitude.core.service.NearDuplicateService
         val rest = get(s"$host$more").text()
 
         listedIn(page).size shouldBe 2 * NearDuplicateService.SETS_PAGE
+        for (answer <- List(page, rest)) answer should include(s"""data-app-total-sets="${NearDuplicateService.SETS_PAGE + 1}"""")
         (listedIn(page) ++ listedIn(rest)).sorted shouldBe (others ++ latest).map(_.persistedId).sorted
         listedIn(get(s"$sets?shown=${NearDuplicateService.SETS_PAGE + 1}").text()).toSet shouldBe ids((others ++ latest)*)
 
@@ -241,8 +290,8 @@ import altitude.core.service.NearDuplicateService
      * Assertions:
      *
      * The notice over Browse and the Triage summary link to the page while there is a set, and no longer once it is dismissed.
-     * With the set back and Triage off, Browse has no room for the notice, and the page redirects to Browse. The notice, the list
-     * and both actions answer a 409, and no photo is in the Trash.
+     * With the set back and Triage off, Browse has no room for the notice, and the page redirects to Browse. The notice, the
+     * list, both dialogs and both actions answer a 409, and no photo is in the Trash.
      *
      * Edge cases:
      *
@@ -279,7 +328,8 @@ import altitude.core.service.NearDuplicateService
         (page.statusCode, page.headers("location").head) shouldBe (302, s"/r/$repoId")
         hasNotice("") shouldBe false
         get(notice).statusCode shouldBe 409
-        get(s"$host/htmx/duplicate/r/$repoId/sets").statusCode shouldBe 409
+        for (route <- List("sets", "dialogs/accept-all", "dialogs/dismiss-all"))
+          withClue(s"$route: ")(get(s"$host/htmx/duplicate/r/$repoId/$route").statusCode shouldBe 409)
         post(host, "dismiss", Seq(ofSet(ids(photos*))))._1 shouldBe 409
         post(host, "accept", Seq(choice(keptId, Set(copyId))))._1 shouldBe 409
         photos.exists(isRecycled) shouldBe false

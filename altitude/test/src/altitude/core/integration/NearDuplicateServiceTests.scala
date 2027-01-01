@@ -193,11 +193,11 @@ import altitude.core.models.Settings
      * Assertions:
      *
      * Two pages of two sets hold all four, whole: first the set with the new copy, then the others from the latest import to the
-     * earliest. The second page has no next.
+     * earliest. The second page has no next. Both have the number of all sets.
      *
      * Edge cases:
      *
-     * Once the last set of the first page is dismissed, the next page is the same as before.
+     * Once the last set of the first page is dismissed, the next page has the same sets as before, and one fewer in all.
      */
     val pairs = List.fill(4) {
       val (asset, copy) = (checkedPhoto(), checkedPhoto())
@@ -212,8 +212,9 @@ import altitude.core.models.Settings
     idsOf(page.sets) shouldBe List(first ++ ids(added), fourth)
     val next = service.sets(after = page.next, limit = 2)
     (idsOf(next.sets), next.next) shouldBe (List(third, second), None)
+    List(page, next).map(_.total) shouldBe List(4, 4)
 
     write(dao.dismiss(fourth)).size shouldBe 1
-    service.sets(after = page.next, limit = 2) shouldBe next
+    service.sets(after = page.next, limit = 2) shouldBe next.copy(total = 3)
   }
 }

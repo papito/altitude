@@ -5,7 +5,6 @@ import cask.Response
 
 import altitude.core.Api
 import altitude.core.App
-import altitude.core.Const
 import altitude.core.IllegalOperationException
 import altitude.core.models.NearDuplicateChoice
 import altitude.core.routes.BaseController
@@ -41,8 +40,7 @@ class DuplicateController extends BaseController:
 
   private def duplicateSetsIn[A](json: ujson.Obj)(read: ujson.Obj => A): List[A] =
     val sets = json.value.get(fields.SETS).flatMap(_.arrOpt).map(_.toList).getOrElse(Nil)
-    if sets.isEmpty || sets.size > Const.NearDuplicate.MAX_SETS then
-      throw invalid(fields.SETS, s"Expected ${fields.SETS}, an array of 1 to ${Const.NearDuplicate.MAX_SETS} sets")
+    if sets.isEmpty then throw invalid(fields.SETS, s"Expected ${fields.SETS}, an array of sets")
     sets.map {
       case set: ujson.Obj => read(set)
       case _ => throw invalid(fields.SETS, "Expected each set to be an object")

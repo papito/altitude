@@ -25,7 +25,7 @@ import altitude.core.util.StackRule
 import altitude.core.util.StackRule.Place
 
 object NearDuplicateService:
-  val SETS_PAGE: Int = 50
+  val SETS_PAGE: Int = 300
 
   private def matchesAmong(pairs: List[ShownPair]): Map[String, Set[String]] =
     pairs
@@ -157,7 +157,8 @@ class NearDuplicateService(
         .map(copy => copy.assetId -> NearDuplicateSet.Position(copy.importedAt, copy.assetId))
         .toMap
       val latestFirst = Ordering[NearDuplicateSet.Position].reverse
-      val rest = connected(matches)
+      val all = connected(matches)
+      val rest = all
         .map(assetIds => assetIds.map(positions).max -> assetIds)
         .filter((position, _) => after.forall(latestFirst.gt(position, _)))
         .sortBy(_._1)(using latestFirst)
@@ -170,14 +171,17 @@ class NearDuplicateService(
               assetIds.toList.map(copies).sortBy(copy => largestFirst(copy.pixels, copy.sizeBytes, copy.assetId)),
               matches.view.filterKeys(assetIds).toMap)
         },
-        next = Option.when(rest.size > limit)(listed.last._1)
+        next = Option.when(rest.size > limit)(listed.last._1),
+        total = all.size
       )
     }
+
+  def allSets: List[NearDuplicateSet] = sets(limit = Int.MaxValue).sets
 
   def count: Int = connected(matchesAmong(txManager.asReadOnly(shownPairs))).size
 
   def dismiss(sets: List[Set[String]]): LibraryChange.DismissDuplicates =
-    withinWriteLimit {
+    txManager.withTransaction {
       history.recordingChange {
         triageService.requireTriage()
         val assetIds = sets.flatten.toSet
@@ -215,7 +219,7 @@ class NearDuplicateService(
     val trashIds = sets.flatMap(_.trashIds).toSet
     val isEachInOneSet = (keptIds ++ trashIds).size == sets.map(_.trashIds.size + 1).sum
 
-    withinWriteLimit {
+    txManager.withTransaction {
       history.recording[NearDuplicateMerge](merge => history.entryOf(merge.change)) {
         triageService.requireTriage()
         folderService.lockTree()
@@ -345,8 +349,6 @@ class NearDuplicateService(
         (outOfAlbums.values ++ outOfLocations.values).exists(_.nonEmpty) || folders.nonEmpty || locations.nonEmpty
       (restored ++ whollyBack, isOtherUndone)
     }
-
-  private def withinWriteLimit[A](write: => A): A = txManager.withTransactionWithin(Const.NearDuplicate.WRITE_LIMIT)(write)
 
   private def write(written: List[(Asset, Asset)], withOtherValues: Set[String]): Unit =
     val (rewritten, repointed) = written.partition {

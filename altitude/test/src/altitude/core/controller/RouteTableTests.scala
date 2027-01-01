@@ -1260,6 +1260,10 @@ import altitude.core.util.Sha256
     }.needs(Permission.CurateOwn, Permission.CurateAll),
     none(GET, "/htmx/duplicate/r/:repoId/sets").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     none(GET, "/htmx/duplicate/r/:repoId/notice").needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/dialogs/accept-all")
+      .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
+    none(GET, "/htmx/duplicate/r/:repoId/dialogs/dismiss-all")
+      .needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/api/duplicate/r/:repoId/dismiss") {
       fx =>
         val sets = ujson.Arr(ujson.Obj(Api.Field.ASSET_IDS -> ids(fx.myAsset, fx.asset)))

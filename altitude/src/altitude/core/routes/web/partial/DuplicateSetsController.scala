@@ -66,4 +66,20 @@ class DuplicateSetsController extends BaseController:
   def notice(repoId: String): Response[String] =
     htmlResponse(htmx.html.duplicates_notice(App.altitude.service.nearDuplicate.count))
 
+  @requireLogin()
+  @requirePermission(BatchOp.Recycle.anyOf*)
+  @cask.get(Urls.Duplicate.acceptAllDialog.path)
+  def acceptAllDialog(repoId: String): Response[String] =
+    answering {
+      htmlResponse(htmx.html.accept_all_duplicates_dialog(App.altitude.service.nearDuplicate.allSets.map(_.keepingSuggested)))
+    }
+
+  @requireLogin()
+  @requirePermission(BatchOp.Recycle.anyOf*)
+  @cask.get(Urls.Duplicate.dismissAllDialog.path)
+  def dismissAllDialog(repoId: String): Response[String] =
+    answering {
+      htmlResponse(htmx.html.dismiss_all_duplicates_dialog(App.altitude.service.nearDuplicate.allSets))
+    }
+
   initialize()
