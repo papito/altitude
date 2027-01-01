@@ -39,7 +39,7 @@
                 <button type="button" x-show="$store.selectedAssets.canUnstack" @@click="handleActionClick($event); $dispatch(window.Const.events.batchUnstackRequested)"><i class="fas fa-fw fa-object-ungroup" aria-hidden="true"></i>Unstack</button>
                 }
                 @if(curatesFromMenu) {
-                <button type="button" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="handleActionClick($event); $dispatch(window.Const.events.batchCurateRequested)"><i class="fas fa-fw fa-check-double" aria-hidden="true"></i>Curate Selected</button>
+                <button type="button" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="handleActionClick($event); $dispatch(window.Const.events.batchCurateRequested)"><i class="fas fa-fw fa-check-double" aria-hidden="true"></i>Curate selected</button>
                 }
             }
             }
@@ -63,7 +63,7 @@
             </template>
             }
             @if(curates && !curatesFromMenu) {
-            <button type="button" class="action-button forward" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)" title="Curate Selected"><i class="fas fa-check-double" aria-hidden="true"></i><span class="label">Curate Selected</span></button>
+            <button type="button" class="action-button forward" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)" title="Curate selected"><i class="fas fa-check-double" aria-hidden="true"></i><span class="label">Curate selected</span></button>
             }
         </div>
     </template>

@@ -54,7 +54,7 @@ ready. They no longer belong to a Sequence.
 Use this when Altitude did not put the photos in a Sequence.
 
 1. Hold <kbd>Shift</kbd> and click two or more photos.
-2. In Triage, click **Curate Selected** above the grid. In Browse, it is in the **Actions** menu, and needs the
+2. In Triage, click **Curate selected** above the grid. In Browse, it is in the **Actions** menu, and needs the
    Permission Trash too.
 3. Go on as with a Sequence.
 

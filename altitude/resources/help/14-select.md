@@ -17,7 +17,7 @@ the grid, or drag the items to where they belong.
 - **All on the screen**: click **Visible** above the grid.
 - **All in the results**: click **All**, or press {select-all}. This includes the items further down that you have not
   seen yet. Before Altitude changes anything, it says how many items there are and asks you to confirm. You cannot use
-  **Stack together** or **Curate Selected** after **All**.
+  **Stack together** or **Curate selected** after **All**.
 
 To select nothing again, click the **×** beside **Selected**.
 
@@ -43,7 +43,7 @@ The menus appear above the grid once something is selected. You see only what yo
 | **Actions**, **Set location** | [say where the items belong](17-locations.md) | Organize |
 | **Actions**, **Edit fields** | [fill in Custom fields](19-custom-fields.md) | Edit metadata |
 | **Actions**, **Stack together** | [show the items as one](13-stacks.md) | See that page |
-| **Actions**, **Curate Selected** | [compare photos](12-curation.md#compare-photos-of-your-choice) | See that page |
+| **Actions**, **Curate selected** | [compare photos](12-curation.md#compare-photos-of-your-choice) | See that page |
 | **Tools**, **Shift Date Taken** | [correct the dates](#correct-wrong-dates) | Edit metadata |
 | **Tools**, **Export** | [download the items](20-export.md) | Nothing |
 | **Trash** | [move the items to the Trash](21-trash.md) | Trash. For items in Triage, see below |
