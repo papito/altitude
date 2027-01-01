@@ -61,10 +61,6 @@
   overflow-wrap: break-word;
 }
 
-:where(body.help) article > :not(table, pre, figure, .neighbors) {
-  max-width: 65ch;
-}
-
 :where(body.help) article :is(.guide-figure, .missing-screenshot) {
   margin: var(--space-7) 0;
 }
