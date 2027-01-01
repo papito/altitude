@@ -99,9 +99,8 @@ _Avoid_: Restore on its own, which brings back assets from the Trash or a
 deleted External folder; Import, Recovery.
 
 **Date Taken**:
-The date and time an asset was captured, distinct from when it was added to the
-library. Its calendar day follows the camera's recorded date and does not change
-with the viewer's timezone.
+The date an asset was captured and, when known, its time of day. The date follows
+the local calendar at capture and does not change with the viewer's timezone.
 _Avoid_: Date Added, Date Imported when referring to capture time.
 
 **Date Imported**:
