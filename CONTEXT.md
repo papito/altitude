@@ -822,6 +822,16 @@ What the grid shows when results find nothing: an icon, a line and the ways on.
 The whole of Triage shows its Triage summary instead.
 _Avoid_: Popup, Placeholder, No results message, Triage empty state.
 
+**First-use guide**:
+The short introduction under the picture of an empty Library, with a section for
+each main way of working that the account can use there.
+_Avoid_: FTE guide, First-load guide, Onboarding, Tutorial, Help.
+
+**Help**:
+The pages in the app that explain how to use it. A Guest sees only those about
+what a Guest can do.
+_Avoid_: Documentation, Manual, Guide (the First-use guide).
+
 **Sequence**:
 Still images in triage, all of one owner's, that the import found shot as one
 scene: close in time by the camera's own clock, on the same camera or both

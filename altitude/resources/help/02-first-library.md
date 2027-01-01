@@ -10,7 +10,7 @@ still empty.
 ![An empty Library with the First-use guide.](first-library-empty "1240x960")
 
 An empty Library shows a short guide to the main ways of working. The guide goes away once there are photos or videos
-in the Library.
+in the Library. **Read more** under each part opens its Help page in a new tab.
 
 ## Add your first photos
 

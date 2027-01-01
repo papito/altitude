@@ -523,11 +523,11 @@ nav .menu, nav .menu > a {
     gap: var(--space-2);
 }
 
-nav .menu > a, nav .nav-menu-trigger, nav .theme-switch {
+nav .menu > a, nav .nav-menu-trigger, nav .help, nav .theme-switch {
     transition: color 0.15s ease;
 }
 
-nav .menu:hover > a, nav .nav-menu-trigger:hover, nav .theme-switch:hover {
+nav .menu:hover > a, nav .nav-menu-trigger:hover, nav .help:hover, nav .theme-switch:hover {
     color: var(--theme-neutral-4);
 }
 
@@ -558,9 +558,12 @@ nav .menu.empty {
     cursor: default;
 }
 
+nav .help, nav .theme-switch {
+    font-size: var(--font-size-large);
+}
+
 nav .theme-switch {
     flex: 0 0 auto;
-    font-size: var(--font-size-large);
     padding-right: var(--space-6);
     border: none;
     background: none;
@@ -809,7 +812,7 @@ nav .search .context-menu small {
     font-size: var(--font-size-small);
 }
 
-@media (width < 116rem) {
+@media (width < 119rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -829,7 +832,7 @@ nav .search .context-menu small {
     }
 }
 
-@media (width < 102rem) {
+@media (width < 105rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;
@@ -843,7 +846,7 @@ nav .search .context-menu small {
     }
 }
 
-@media (width < 78rem) {
+@media (width < 81rem) {
     nav .search {
         --nav-search-width: 11.5rem;
         --nav-search-focus-width: 15.5rem;

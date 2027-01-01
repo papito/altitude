@@ -154,4 +154,6 @@
     <form id="logoutForm" method="post" action="@Urls.Session.logout()"></form>
 }
 
+<a id="navHelp" class="menu help" href="@Urls.Page.help()" target="_blank" rel="noopener" title="Help"@currentAttr(Const.NavEntry.HELP)><i class="fas fa-question" aria-hidden="true"></i><span class="visually-hidden">Help (opens in a new tab)</span></a>
+
 <button type="button" id="themeSwitch" class="menu theme-switch" data-app-theme-switch title="Toggle light and dark theme" aria-label="Toggle light and dark theme"><i class="fas fa-sun" aria-hidden="true"></i><i class="fas fa-moon" aria-hidden="true"></i></button>

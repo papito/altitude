@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 
-import { ROOT, files, read } from "./sources.mjs"
+import { ROOT, files, read, slug } from "./sources.mjs"
 
 const MODELS = "altitude/src/altitude/core/models"
 const SCREENSHOTS = "altitude/static/images/screenshots"
@@ -51,6 +51,8 @@ const pages = files(/^altitude\/resources\/help\/.*\.md$/).map((path) => {
             .filter(Boolean),
     }
 })
+
+const addressOf = ({ path }) => basename(path).replace(/^\d+-/, "")
 
 const isForGuests = ({ facts }) =>
     facts.some(([key, [value]]) => key === "guests" && value === "true")
@@ -107,7 +109,6 @@ test("Every Help page has its title, group and Guest line, and labels that name 
 })
 
 test("No two Help pages have the same address", () => {
-    const addressOf = ({ path }) => basename(path).replace(/^\d+-/, "")
     const repeated = pages
         .filter((page) =>
             pages.some(
@@ -120,6 +121,34 @@ test("No two Help pages have the same address", () => {
         repeated,
         [],
         "The address is the file name without its number: rename one of the files",
+    )
+})
+
+test("Templates name only Help pages and headings that exist", () => {
+    const headings = pages
+        .filter((page) => addressOf(page) === "select.md")
+        .flatMap(({ body }) => body.match(/(?<=^## ).+$/gm) || [])
+        .map(slug)
+    const real = [
+        ...pages.map(
+            (page) => `helpPage("${basename(addressOf(page), ".md")}")`,
+        ),
+        ...headings.map((heading) => `selectPage("${heading}")`),
+    ]
+    const calls = files(/^altitude\/views\/.*\.html$/).flatMap((path) =>
+        [...read(path).matchAll(/\b(?:help|select)Page\("[^"]+"\)/g)].map(
+            ([call]) => [path, call],
+        ),
+    )
+    for (const name of ["helpPage", "selectPage"])
+        assert.ok(
+            calls.some(([, call]) => call.startsWith(name)),
+            `No template calls ${name}`,
+        )
+    assert.deepEqual(
+        calls.filter(([, call]) => !real.includes(call)),
+        [],
+        "Correct the template: helpPage takes a page's address, selectPage a heading of the select page",
     )
 })
 

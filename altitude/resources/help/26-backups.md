@@ -27,7 +27,8 @@ mistake. [Some files are not in it](#what-a-backup-holds). **Altitude makes none
 ## Make a backup
 
 Click **Back up now**. You can go on using Altitude meanwhile. Do this before you install a new version or
-[delete a Library](24-libraries.md#delete-a-library). Check first that [its files are in the backup](#what-a-backup-holds).
+[delete a Library](24-libraries.md#delete-a-library). Check first that
+[its files are in the backup](#what-a-backup-holds).
 
 ## Check that it worked
 

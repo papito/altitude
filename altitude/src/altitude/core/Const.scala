@@ -236,6 +236,7 @@ object Const:
     val USER_HISTORY = "user-history"
     val USERS = "users"
     val CUSTOM_FIELDS = "custom-fields"
+    val HELP = "help"
     val STYLE_GUIDE = "style-guide"
     val SQL_DEBUG = "sql-debug"
 

@@ -1487,8 +1487,9 @@ cell shows an hourglass over the image's grey tile.
     of time and agita by at least skimming the guide below. Altitude has many ways of taking away the clicking and the
     toil of maintaining a large media library, but you need to at least be aware of them. The first thing to do is to
     add some media on the Import screen. *("add some media" is a link)*
-  - Help and detailed guides are available in the Help navigation menu. Almost everything can be accessed via shortcuts,
-    and they are fully customizable to vibe with your flow. *("shortcuts" is a link to Preferences)*
+  - Help and detailed guides are available from the Help button, the "?" in the bar at the top. Almost everything can be
+    accessed via shortcuts, and they are fully customizable to vibe with your flow. *("Help" is a link to Help in a new
+    tab, "shortcuts" to Preferences)*
 - Triage: "No triaged assets here"
 - The Trash: "Trash is empty", or "No matching assets in the Trash." where the results are narrowed
 
@@ -1496,7 +1497,8 @@ Under it, where the same search finds something with the triaged items in, a lin
 all results (in new tab)" in Triage.
 
 **First-use guide**, under the picture of an empty Library. A section or step shows only where the account's Permissions and
-the Library's Features allow what it tells:
+the Library's Features allow what it tells. Except for a Guest, each ends with a link to its Help page, "Read more", whose
+accessible name ends with " about {section} (opens in a new tab)":
 - **Triage**: "New files wait here until you have checked them. Nothing gets lost in the big pile."
   - Each item shows what it still lacks: a folder, a location, a name for a face or a date. *(without those of a Feature
     that is off)*

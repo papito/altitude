@@ -37,3 +37,10 @@ export function matches(paths, pattern, comment) {
 }
 
 export const lineOf = (text, index) => text.slice(0, index).split("\n").length
+
+export const slug = (heading) =>
+    heading
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\- _]/gu, "")
+        .replaceAll(" ", "-")

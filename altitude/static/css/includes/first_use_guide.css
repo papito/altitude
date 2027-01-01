@@ -79,6 +79,11 @@
   color: var(--theme-accent);
 }
 
+#firstUseGuide a {
+  justify-self: start;
+  color: var(--theme-primary-text);
+}
+
 #firstUseGuide section > svg {
   width: 100%;
   border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.25);

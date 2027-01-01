@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { existsSync, statSync } from "node:fs"
 import { dirname, join, normalize } from "node:path"
 
-import { ROOT, files, lineOf, read } from "./sources.mjs"
+import { ROOT, files, lineOf, read, slug } from "./sources.mjs"
 
 const KB = 1024
 const LIMITS = {
@@ -32,12 +32,6 @@ const withoutCode = (text) =>
     )
 const headingsOf = (path) =>
     [...read(path).matchAll(/^#{1,6} (.+)$/gm)].map((match) => match[1])
-const slug = (heading) =>
-    heading
-        .trim()
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}\- _]/gu, "")
-        .replaceAll(" ", "-")
 const sectionName = (text) =>
     text
         .replace(/[`*]/g, "")

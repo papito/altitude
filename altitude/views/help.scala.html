@@ -1,3 +1,4 @@
+@import altitude.core.Const
 @import altitude.core.HelpText
 @import altitude.core.Urls
 @import altitude.core.models.HelpLabel
@@ -46,7 +47,7 @@
 
   <body class="help">
     <nav>
-      @includes.html.nav(stats = stats)
+      @includes.html.nav(stats = stats, current = Const.NavEntry.HELP)
     </nav>
 
     <main>

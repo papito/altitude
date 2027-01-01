@@ -2,7 +2,9 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.ShortcutHints
+@import altitude.core.Urls
 @import altitude.core.models.Feature
+@import altitude.core.models.HelpPages
 @import altitude.core.models.Permission
 @import altitude.core.models.Shortcuts
 
@@ -32,7 +34,9 @@
 
 @anyOf(names: List[String]) = @{ if (names.sizeIs > 1) s"${names.init.mkString(", ")} or ${names.last}" else names.mkString }
 
-@section(name: String, lead: String, underHeader: Html = Html(""))(steps: Html)(picture: Html) = {
+@selectPage(heading: String) = @{ s"${Urls.Page.helpPage("select")}#${HelpPages.ANCHOR_PREFIX}$heading" }
+
+@section(name: String, helpUrl: String, lead: String, underHeader: Html = Html(""))(steps: Html)(picture: Html) = {
 <section>
   <div class="title">
     <h2>@name</h2>
@@ -41,6 +45,7 @@
   <div class="words">
     <p>@lead</p>
     <ul>@steps</ul>
+    @if(RequestContext.isMember) {<a href="@helpUrl" target="_blank" rel="noopener">Read more<span class="visually-hidden"> about @name (opens in a new tab)</span></a>}
   </div>
   <svg viewBox="0 0 320 180" font-size="10" aria-hidden="true">@picture</svg>
 </section>
@@ -199,7 +204,7 @@
 @if(offersTriage || offersStacks || offersFields) {
 <div id="firstUseGuide">
   @if(offersTriage) {
-  @section("Triage", "New files wait here until you have checked them. Nothing gets lost in the big pile.") {
+  @section("Triage", Urls.Page.helpPage("triage"), "New files wait here until you have checked them. Nothing gets lost in the big pile.") {
     <li>Each item shows what it still lacks: @anyOf(todos).</li>
     <li>Quickly find media that needs more tagging and bagging.</li>
     <li>Find long-neglected duplicates - did you even check the prices on hard drives these days?</li>
@@ -208,7 +213,7 @@
   } { @triagePicture }
   }
   @if(offersCuration) {
-  @section("Curation", "Took ten shots of the same moment? Compare them side by side and keep the best.") {
+  @section("Curation", Urls.Page.helpPage("curation"), "Took ten shots of the same moment? Compare them side by side and keep the best.") {
     <li>In Triage, press <b>Curate all sequences</b>. Altitude has already grouped the lookalikes.</li>
     <li>Press @ShortcutHints.html(Shortcuts.Id.KEEP_LEFT) to keep the left photo or @ShortcutHints.html(Shortcuts.Id.KEEP_RIGHT) to keep the right one.</li>
     <li>Press @ShortcutHints.html(Shortcuts.Id.RESOLVE). The rest go to the Trash, where you can still get them back.</li>
@@ -217,28 +222,28 @@
   } { @curationPicture }
   }
   @if(places.nonEmpty) {
-    @section("Dragon Drop", s"Drag'n'drop items onto ${anyOf(places)} to organize or to tag.", dragonCrane) {
+    @section("Dragon Drop", selectPage("drag-items"), s"Drag'n'drop items onto ${anyOf(places)} to organize or to tag.", dragonCrane) {
       <li>Drag any one item in a selection, and they all come along.</li>
       @if(features.contains(Feature.People)) {<li>Drag a person into another person to merge, if they are the same person - unless you are being weird.</li>}
       @if(RequestContext.recyclesIn(Const.Search.View.DEFAULT)) {<li>You can even drag a selection into the trash nav link to make quick work of it. Drakaris.</li>}
       <li>Not supported in Netscape 4 or Internet Explorer 6.</li>
     } { @dragPicture }
   }
-  @section("Selecting", "Pick the items first, then choose what to do with all of them at once.") {
+  @section("Selecting", selectPage("select-items"), "Pick the items first, then choose what to do with all of them at once.") {
     <li>Click an empty spot and drag a box over the items you want.</li>
     <li>@ShortcutHints.hint("`Shift`+click") an item to add it, or to take it out again.</li>
     <li>No empty spot nearby? Hold @ShortcutHints.hint("`Shift`") and start the box on an item.</li>
     <li>"Select -> All" will grab all of the items in a search, even if you can't see them all. Careful, Marie Kondo.</li>
   } { @selectPicture }
   @if(offersStacks) {
-  @section("Stacks", "Keep items that belong together as one. The results show one of them and tuck the rest behind it.") {
+  @section("Stacks", Urls.Page.helpPage("stacks"), "Keep items that belong together as one. The results show one of them and tuck the rest behind it.") {
     <li>Select two or more items, then pick <b>Stack together</b> in the Actions menu.</li>
     <li>What you do to a stack in the results happens to every item in it.</li>
     <li>Open the stack to see them all in the Detail panel. <b>Make primary</b> puts another item on top.</li>
   } { @stackPicture }
   }
   @if(offersFields) {
-  @section("Fields", "Add your own metadata - notes, keywords, true/false fields. Altitude does not assume what you need.") {
+  @section("Fields", Urls.Page.helpPage("custom-fields"), "Add your own metadata - notes, keywords, true/false fields. Altitude does not assume what you need.") {
     @if(managesFields) {<li>Add a field and its ready-made values on the Custom fields page.</li>}
     @if(RequestContext.holds(Permission.EditMetadata)) {<li>Drag items onto a value in the Fields tab to give it to them.</li>}
     <li>Click a value to search - drill down until you find what you are looking for.</li>

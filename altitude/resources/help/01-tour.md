@@ -29,6 +29,7 @@ From left to right:
 - **Settings**: **Preferences** lists the [keyboard shortcuts](22-account.md#see-the-keyboard-shortcuts), which you can
   change.
 - **Account**: shows your account, and has [**Change password**](22-account.md#change-your-password) and **Log out**.
+- **Help** (the question mark): opens these pages in a new tab.
 - **Light and dark theme**: switches between light and dark colors.
 
 In a narrow window, some names are hidden. Rest the pointer on an icon to see its name.
