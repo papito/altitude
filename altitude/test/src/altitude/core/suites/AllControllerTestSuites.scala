@@ -20,6 +20,7 @@ import altitude.core.controller.FeatureControllerTests
 import altitude.core.controller.FolderActionControllerTests
 import altitude.core.controller.FolderControllerTests
 import altitude.core.controller.HealthControllerTests
+import altitude.core.controller.HelpControllerTests
 import altitude.core.controller.ImportControllerTests
 import altitude.core.controller.IndexControllerTests
 import altitude.core.controller.LibraryActionControllerTests
@@ -85,6 +86,7 @@ abstract class AllControllerTestSuites
     new BackupControllerTests(),
     new SqlDebugControllerTests(),
     new ShortcutControllerTests(),
+    new HelpControllerTests(),
     new SetupFormControllerTests(),
     new StaticControllerTests(),
     new TriageControllerTests(),

@@ -257,6 +257,8 @@
     --settings-page-max-width: 75rem;
     --settings-wide-field-width: 44rem;
     --settings-help-max-width: 44rem;
+    /* The First-use guide and Help */
+    --guide-max-width: 87.5rem;
     /* The Watch folder's and External folder's dialogs */
     --watch-folder-form-width: 32rem;
     --account-username-max-width: 11rem;

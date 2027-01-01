@@ -4,7 +4,7 @@
   grid-template-columns: max-content minmax(0, 4fr) minmax(0, 3fr);
   column-gap: var(--space-9);
   width: 100%;
-  max-width: 87.5rem;
+  max-width: var(--guide-max-width);
   margin: var(--space-9) auto;
 }
 

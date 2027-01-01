@@ -1,0 +1,95 @@
+@import altitude.core.HelpText
+@import altitude.core.Urls
+@import altitude.core.models.HelpLabel
+@import altitude.core.models.HelpPage
+@import altitude.core.models.HelpScreenshot
+@import altitude.core.models.Stats
+
+@(stats: Stats, page: HelpPage, pages: List[HelpPage], previous: Option[HelpPage], next: Option[HelpPage])
+
+@labelOf(label: HelpLabel) = {
+  <ul class="needs">
+    @if(label.adminsOnly) {<li class="status-chip">Admins only</li>}
+    @for(permissions <- label.needs) {<li class="status-chip">Needs @permissions.map(_.label).mkString(" or ")</li>}
+    @for(feature <- label.features) {<li class="status-chip">Needs the @feature.label Feature</li>}
+  </ul>
+}
+
+@neighbor(page: HelpPage, rel: String, direction: String) = {
+  <a href="@Urls.Page.helpPage(page.slug)" rel="@rel"><small>@direction</small> @page.title</a>
+}
+
+@screenshotOf(screenshot: HelpScreenshot) = {
+  @if(screenshot.isTaken) {
+  <figure class="guide-figure">
+    @for((theme, url) <- screenshot.urls) {
+    <img class="@theme" src="@url" width="@screenshot.width" height="@screenshot.height" loading="lazy" alt="@screenshot.sentence">
+    }
+  </figure>
+  } else {
+  <figure class="missing-screenshot" style="--width: @screenshot.width; --height: @screenshot.height">
+    <span>@screenshot.sentence</span>
+    <small>@screenshot.width × @screenshot.height</small>
+  </figure>
+  }
+}
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some(page.title))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body class="help">
+    <nav>
+      @includes.html.nav(stats = stats)
+    </nav>
+
+    <main>
+      <div id="helpPages" role="navigation" aria-label="Help pages" x-data="helpPages">
+        <input type="search" x-model="filter" placeholder="Filter pages and sections" aria-label="Filter pages and sections" autocomplete="off">
+        <p role="status" x-show="!shows($root)" style="display: none">No pages match the filter.</p>
+        <ul>
+          @for(group <- pages.map(_.group).distinct) {
+          <li x-show="shows($el)">
+            @group
+            <ul>
+              @for(listed <- pages.filter(_.group == group)) {
+              <li x-show="shows($el)">
+                <a href="@Urls.Page.helpPage(listed.slug)" @if(listed == page) {aria-current="page"}>@listed.title</a>
+                <ul hidden :hidden="!isFiltered">
+                  @for(section <- listed.sections) {
+                  <li x-show="shows($el)"><a href="@Urls.Page.helpPage(listed.slug)#@section.anchor">@section.title</a></li>
+                  }
+                </ul>
+              </li>
+              }
+            </ul>
+          </li>
+          }
+        </ul>
+      </div>
+
+      <article>
+        <h1>@page.title</h1>
+        @page.label.map(labelOf)
+        @HelpText.html(page)(labelOf, screenshotOf)
+
+        <div class="neighbors" role="navigation" aria-label="Previous and next page">
+          @previous.map(neighbor(_, "prev", "Previous"))
+          @next.map(neighbor(_, "next", "Next"))
+        </div>
+      </article>
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/help-page.js"></script>
+  </body>
+</html>

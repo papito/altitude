@@ -2510,6 +2510,10 @@ and is left out where it says nothing.
   originals. Missing face images and Previews of External assets stay missing." An older version is listed as "{file name}
   (version {n}, not the latest)".
 
+### Help
+
+- With a filter that no page title or section heading matches: "No pages match the filter."
+
 ### User Preferences
 
 **The Keyboard shortcuts tab:**

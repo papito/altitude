@@ -1,0 +1,190 @@
+:where(body.help) main {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  align-content: start;
+  align-items: start;
+  gap: var(--space-9);
+  width: min(100% - 2 * var(--space-6), var(--guide-max-width));
+  margin: 0 auto;
+  padding-block: var(--space-9);
+}
+
+#helpPages input {
+  width: 100%;
+  margin-bottom: var(--space-6);
+}
+
+#helpPages > p {
+  margin: 0;
+  color: var(--theme-neutral-3);
+}
+
+#helpPages ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#helpPages > ul > li {
+  margin-bottom: var(--space-7);
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+  break-inside: avoid;
+}
+
+#helpPages a {
+  display: block;
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-small);
+  color: var(--theme-neutral-4);
+  font-size: var(--font-size-base);
+  text-decoration: none;
+}
+
+#helpPages li li li a {
+  padding-left: var(--space-8);
+  font-size: var(--font-size-small);
+}
+
+#helpPages a:hover {
+  background: var(--cell-background);
+}
+
+#helpPages [aria-current] {
+  background: var(--theme-secondary);
+  box-shadow: inset var(--border-heavy-width) 0 0 var(--theme-accent);
+}
+
+:where(body.help) article {
+  font-size: var(--font-size-large);
+  line-height: var(--line-height-text);
+  overflow-wrap: break-word;
+}
+
+:where(body.help) article > :not(table, pre, figure, .neighbors) {
+  max-width: 65ch;
+}
+
+:where(body.help) article :is(.guide-figure, .missing-screenshot) {
+  margin: var(--space-7) 0;
+}
+
+:where(body.help) .missing-screenshot {
+  display: flex;
+  flex-wrap: wrap;
+  place-content: center;
+  align-items: center;
+  column-gap: var(--space-6);
+  width: calc(var(--width) * 1px);
+  max-width: 100%;
+  aspect-ratio: var(--width) / var(--height);
+  padding: var(--space-3) var(--space-5);
+  border: var(--border-dashed) var(--dashed-border-color);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+:where(body.help) .missing-screenshot small {
+  color: var(--theme-neutral-3);
+}
+
+:where(body.help) article :is(h1, h2, h3) {
+  margin: var(--space-9) 0 var(--space-5);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  scroll-margin-top: var(--space-6);
+}
+
+:where(body.help) article h1 {
+  margin-top: 0;
+  font-size: var(--font-size-empty-state);
+}
+
+:where(body.help) article h2 {
+  font-size: var(--font-size-display);
+}
+
+:where(body.help) article h3 {
+  font-size: var(--font-size-xl);
+}
+
+:where(body.help) article li + li:not(.status-chip) {
+  margin-top: var(--space-3);
+}
+
+:where(body.help) article a {
+  color: var(--theme-primary-text);
+  text-underline-offset: var(--space-1);
+}
+
+:where(body.help) article :is(code, kbd) {
+  font-size: var(--font-size-base);
+}
+
+:where(body.help) article code {
+  font-family: var(--font-nav);
+}
+
+:where(body.help) article pre {
+  padding: var(--space-5);
+  border-radius: var(--radius);
+  background: var(--cell-background);
+  overflow-x: auto;
+}
+
+:where(body.help) article table {
+  border-collapse: collapse;
+}
+
+:where(body.help) article :is(th, td) {
+  padding: var(--space-4) var(--space-5);
+  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+  text-align: left;
+  vertical-align: top;
+}
+
+:where(body.help) article th {
+  color: var(--theme-neutral-3);
+  font-weight: var(--font-weight-semibold);
+}
+
+:where(body.help) .needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+:where(body.help) .neighbors {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-6);
+  margin-top: var(--space-9);
+  padding-top: var(--space-6);
+  border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+}
+
+:where(body.help) .neighbors small {
+  display: block;
+  color: var(--theme-neutral-3);
+}
+
+:where(body.help) .neighbors [rel="next"] {
+  margin-left: auto;
+  text-align: right;
+}
+
+/* The nav is wider than a narrow window, and the page is as wide as the nav */
+@media (width < 60rem) {
+  :where(body.help) main {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100vw - 2 * var(--space-6));
+    margin: 0 var(--space-6);
+  }
+
+  #helpPages > ul {
+    columns: 14rem;
+  }
+}

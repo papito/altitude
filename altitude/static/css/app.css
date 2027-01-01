@@ -12,6 +12,7 @@
 @import "pages/backup.css";
 @import "pages/statistics.css";
 @import "pages/library_history.css";
+@import "pages/help.css";
 @import "pages/sql_debug.css";
 @import "pages/login.css";
 @import "pages/migration.css";

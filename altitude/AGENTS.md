@@ -12,6 +12,7 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   - A domain term: the glossary, [CONTEXT.md](../CONTEXT.md).
   - The words of a message a user reads: [docs/ui/user-facing-messages.md](../docs/ui/user-facing-messages.md). Other
     guides describe the behavior and link to it.
+  - What a person sees or does: its Help page too ([docs/ui/help.md](../docs/ui/help.md)).
   - Keep lists of tests or callers, verification notes and accounts of past behavior out of the guides.
 - **Keep guides within their size limits** (`scripts/checks/docs.test.mjs`) so agents receive the full text: update the
   existing paragraph, and shorten or split a guide before it exceeds its limit.
@@ -106,7 +107,7 @@ on, not in a sweep. Where two services would need each other, move what they sha
 | `src/altitude/core/dao/` | DAO traits, shared statements in `jdbc/`, the engines' own in `postgres/` and `sqlite/`, typed tables and search in `sql/` |
 | `src/altitude/core/models/` | Models, with the registry of all Settings (`Settings.scala`) and the Edit (`EditRecipe.scala`) |
 | `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge and preview queues; the import status and progress feeds |
-| `resources/` | `migrations/<engine>/all.sql`, the config defaults (`reference.conf`, `environment.conf`), logging |
+| `resources/` | `migrations/<engine>/all.sql`, the pages of Help (`help/`), the config defaults (`reference.conf`, `environment.conf`), logging |
 | `views/`, `static/` | Twirl templates (edit here, never the generated copies under `out/`), JS, CSS |
 | `test/` | Unit, SQLite, PostgreSQL, Controller and Object store suites. The client modules' tests are in the root `scripts/test-js/`. |
 

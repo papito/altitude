@@ -52,6 +52,8 @@ object Urls:
     val userHistory: InLibrary = InLibrary("/settings/user-history/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val customFields: InLibrary = InLibrary("/custom-fields/r/:repoId")
+    val help: InLibrary = InLibrary("/help/r/:repoId")
+    val helpPage: OfItem = OfItem("/help/r/:repoId/:page")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
     val sqlDebug: InLibrary = InLibrary("/sql-debug/r/:repoId")
 

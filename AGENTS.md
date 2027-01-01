@@ -43,6 +43,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Asset detail, its Detail panel and Edit panel | [docs/ui/detail.md](docs/ui/detail.md) |
 | The Curation modal | [docs/ui/curation.md](docs/ui/curation.md) |
 | The nav, what a Permission shows, the Import, settings, Users, login, setup and migration pages | [docs/ui/pages.md](docs/ui/pages.md) |
+| A page of Help, or how Help shows it | [docs/ui/help.md](docs/ui/help.md) |
 | The look of any component: a color, a size, the themes, the style guide | [docs/ui/themes.md](docs/ui/themes.md) |
 | A JS test or its stand-ins | [scripts/test-js/README.md](scripts/test-js/README.md) |
 

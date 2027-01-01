@@ -393,6 +393,8 @@ import altitude.core.util.Sha256
     none(GET, "/settings/preferences/r/:repoId"),
     none(GET, "/settings/library-history/r/:repoId").forAdmins,
     none(GET, "/settings/user-history/r/:repoId").forMembers,
+    none(GET, "/help/r/:repoId"),
+    none(GET, "/help/r/:repoId/:page"),
     probed(POST, "/import/r/:repoId/imports") {
       fx => List(Probe(404, body = json(Api.Field.Import.DEST_FOLDER_ID -> fx.folder), json = true))
     }.needs(Permission.Import).ignoring(Api.Field.ID -> "the ID of the Import it opened, written into its answer"),
