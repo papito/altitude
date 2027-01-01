@@ -4,7 +4,7 @@
 }
 
 .detail-panel .detail-title {
-    margin-bottom: var(--space-9);
+    margin-bottom: var(--space-8);
 }
 
 .detail-panel h2 {
@@ -27,6 +27,25 @@
 
 #imageDetailView:is([data-detail-dock-side="top"], [data-detail-dock-side="bottom"]) .detail-sections {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+#imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > * + * {
+    position: relative;
+}
+
+#imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > * + *::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-9) / -2) 0 auto;
+    border-top: var(--border-hairline) var(--popover-border-color);
+}
+
+#imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > .asset-file {
+    margin-top: calc(var(--space-7) - var(--space-9));
+}
+
+#imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > .asset-file::before {
+    top: calc(var(--space-7) / -2);
 }
 
 .detail-panel section > header {
@@ -91,9 +110,11 @@
 }
 
 .detail-panel h3 {
-    margin: 0 0 var(--space-6);
-    font-size: var(--font-size-large);
+    margin: 0 0 var(--space-5);
+    font-size: var(--font-size-base);
     font-weight: var(--font-weight-medium);
+    text-transform: uppercase;
+    letter-spacing: var(--letter-spacing-wide);
     color: var(--theme-neutral-3);
 }
 
@@ -103,11 +124,10 @@
 }
 
 .detail-panel .people {
-    margin: 0;
+    margin: 0 calc(-1 * var(--space-3));
     padding: 0;
     list-style: none;
     display: grid;
-    row-gap: var(--space-2);
 }
 
 .detail-panel .people .face-row {
@@ -331,7 +351,8 @@
 #detailPanelFields .search-panel {
     display: grid;
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
-    gap: var(--space-1) var(--space-4);
+    gap: var(--space-3) var(--space-4);
+    margin-top: calc(-1 * var(--space-3));
 }
 
 #detailPanelFields .field-name {
@@ -496,7 +517,7 @@
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: baseline;
-    gap: var(--space-5);
+    gap: var(--space-6) var(--space-5);
     font-size: var(--font-size-base);
 }
 
@@ -581,8 +602,12 @@
     font-size: var(--font-size-small);
 }
 
-.detail-panel .detail-summary + :is(.detail-summary, details) {
-    margin-top: var(--space-8);
+.detail-panel .detail-summary + .detail-summary {
+    margin-top: var(--space-9);
+}
+
+.detail-panel .detail-summary + details {
+    margin-top: var(--space-6);
 }
 
 .detail-panel summary {
@@ -592,6 +617,7 @@
 }
 
 .detail-panel details .detail-rows {
+    row-gap: var(--space-5);
     margin-top: var(--space-4);
 }
 

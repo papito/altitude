@@ -396,7 +396,7 @@
 
 #detailPanelContent {
     overflow-y: auto;
-    padding: var(--panel-padding);
+    padding: var(--space-4);
 }
 
 #imageDetailView[data-detail-dock-side="left"] #detailPanel { border-right: var(--border-hairline) var(--panel-border-color); }
