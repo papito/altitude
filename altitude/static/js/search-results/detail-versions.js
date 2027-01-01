@@ -21,16 +21,6 @@ const DELETE_BUTTON = `[${Const.attributes.deleteVersion}]`
 const DELETE_QUESTION = `[${Const.attributes.deleteQuestion}]`
 const COMPARE_BUTTON = `[${Const.attributes.compareVersions}]`
 
-export function leaveOlderVersion() {
-    const latestEl = document.querySelector(SHOW_BUTTON)
-    const shownEl = document.querySelector(CURRENT_BUTTON)
-    if (!shownEl || shownEl === latestEl) {
-        return false
-    }
-    latestEl.click()
-    return true
-}
-
 export function leaveCompare() {
     const pressedEl = document.querySelector(
         `${COMPARE_BUTTON}[aria-pressed="true"]`,

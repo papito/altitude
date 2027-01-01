@@ -10,6 +10,10 @@
     display: none;
 }
 
+#imageDetailView:not(:has(media-controller:not([hidden]))) + #detailKeys [data-app-playback-key] {
+    display: none;
+}
+
 #imageDetailView[data-app-detail-panel-open][data-detail-dock-side="left"] {
     grid-template-columns: minmax(var(--detail-panel-min-width), var(--detail-panel-share)) auto minmax(var(--detail-stage-min-width), 1fr);
     grid-template-areas: "panel gutter stage";

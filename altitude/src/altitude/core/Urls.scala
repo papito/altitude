@@ -58,6 +58,8 @@ object Urls:
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
     val sqlDebug: InLibrary = InLibrary("/sql-debug/r/:repoId")
 
+    def assetWithDetailPanel(id: String): String = withQuery(asset(id), "panel" -> "only")
+
     def results(params: (String, String)*): String = withQuery(library(), params*)
 
   object SqlDebug:

@@ -30,10 +30,11 @@ import altitude.core.models.Shortcuts.Id
      *
      * Assertions:
      *
-     * Its keys are the defaults. Every default is in the registry's form, the defaults leave no two live shortcuts on one key,
-     * and the IDs are unique.
+     * Its keys are the defaults, including D for the Detail panel. Every default is in the registry's form, the defaults leave no
+     * two live shortcuts on one key, and the IDs are unique.
      */
     shortcuts.keysOf(accountId) shouldBe ShortcutKeys()
+    keysNow(Id.DETAIL_PANEL) shouldBe "d"
     Shortcuts.all.forall(shortcut => Shortcuts.isValid(shortcut.keys)) shouldBe true
     ShortcutKeys().isConsistent shouldBe true
     Shortcuts.all.map(_.id).distinct.size shouldBe Shortcuts.all.size
@@ -44,24 +45,24 @@ import altitude.core.models.Shortcuts.Id
     /**
      * Setup:
      *
-     * The context's account changes the Detail panel to D; a second account changes nothing.
+     * The context's account changes the Detail panel to M; a second account changes nothing.
      *
      * Assertions:
      *
-     * The change says "Shortcut changed to D.", the account reads D back, and the column holds that change alone. The second
-     * account keeps M.
+     * The change says "Shortcut changed to M.", the account reads M back, and the column holds that change alone. The second
+     * account keeps D.
      */
     val other = testContext.persistUser()
 
-    val outcome = shortcuts.change(accountId, Id.DETAIL_PANEL, "d")
+    val outcome = shortcuts.change(accountId, Id.DETAIL_PANEL, "m")
 
-    outcome shouldBe ShortcutChange.Changed("d")
-    outcome.message shouldBe "Shortcut changed to D."
-    keysNow(Id.DETAIL_PANEL) shouldBe "d"
+    outcome shouldBe ShortcutChange.Changed("m")
+    outcome.message shouldBe "Shortcut changed to M."
+    keysNow(Id.DETAIL_PANEL) shouldBe "m"
     ujson.read(testApp.txManager.asReadOnly {
       query("SELECT shortcuts FROM account WHERE id = ?", accountId).head("shortcuts").toString
-    }) shouldBe ujson.Obj("detail-panel" -> "d")
-    shortcuts.keysOf(other.persistedId).keysOf(Shortcuts.get(Id.DETAIL_PANEL).get) shouldBe "m"
+    }) shouldBe ujson.Obj("detail-panel" -> "m")
+    shortcuts.keysOf(other.persistedId).keysOf(Shortcuts.get(Id.DETAIL_PANEL).get) shouldBe "d"
   }
 
   test("A shortcut change is refused if its keys conflict with a fixed shortcut in the same context") {
@@ -93,7 +94,7 @@ import altitude.core.models.Shortcuts.Id
      * Setup:
      *
      * The context's account gives the Detail panel P, which the Face highlights have in Asset detail, then gives Curation's Keep
-     * all P, which Curation's Previous Sequence has, then the Crop tool's guide M, which the Face highlights have now, in Asset
+     * all P, which Curation's Previous Sequence has, then the Crop tool's guide D, which the Face highlights have now, in Asset
      * detail around the Edit panel.
      *
      * Assertions:
@@ -105,15 +106,15 @@ import altitude.core.models.Shortcuts.Id
     first shouldBe ShortcutChange.Swapped(Shortcuts.get(Id.FACE_HIGHLIGHTS).get)
     first.message shouldBe "Shortcuts swapped."
     keysNow(Id.DETAIL_PANEL) shouldBe "p"
-    keysNow(Id.FACE_HIGHLIGHTS) shouldBe "m"
+    keysNow(Id.FACE_HIGHLIGHTS) shouldBe "d"
     keysNow(Id.PREVIOUS_SEQUENCE) shouldBe "p"
 
     shortcuts.change(accountId, Id.KEEP_ALL, "p") shouldBe ShortcutChange.Swapped(Shortcuts.get(Id.PREVIOUS_SEQUENCE).get)
     keysNow(Id.KEEP_ALL) shouldBe "p"
     keysNow(Id.PREVIOUS_SEQUENCE) shouldBe "a"
 
-    shortcuts.change(accountId, Id.CROP_GUIDE, "m") shouldBe ShortcutChange.Swapped(Shortcuts.get(Id.FACE_HIGHLIGHTS).get)
-    keysNow(Id.CROP_GUIDE) shouldBe "m"
+    shortcuts.change(accountId, Id.CROP_GUIDE, "d") shouldBe ShortcutChange.Swapped(Shortcuts.get(Id.FACE_HIGHLIGHTS).get)
+    keysNow(Id.CROP_GUIDE) shouldBe "d"
     keysNow(Id.FACE_HIGHLIGHTS) shouldBe "o"
   }
 
@@ -182,16 +183,16 @@ import altitude.core.models.Shortcuts.Id
     /**
      * Setup:
      *
-     * The context's account changes the Detail panel to D and the Face highlights to K, resets the Face highlights, gives
-     * fullscreen M, then resets the Detail panel, then resets all.
+     * The context's account changes the Detail panel to M and the Face highlights to K, resets the Face highlights, gives
+     * fullscreen D, then resets the Detail panel, then resets all.
      *
      * Assertions:
      *
      * The first reset says "Shortcut reset to P." and takes the change away. The Detail panel's reset is refused while fullscreen
-     * has M, in words that name it, and changes nothing. Reset all leaves the defaults. A change back to the default keys is a
+     * has D, in words that name it, and changes nothing. Reset all leaves the defaults. A change back to the default keys is a
      * reset too.
      */
-    shortcuts.change(accountId, Id.DETAIL_PANEL, "d")
+    shortcuts.change(accountId, Id.DETAIL_PANEL, "m")
     shortcuts.change(accountId, Id.FACE_HIGHLIGHTS, "k")
 
     val reset = shortcuts.reset(accountId, Id.FACE_HIGHLIGHTS)
@@ -199,10 +200,10 @@ import altitude.core.models.Shortcuts.Id
     reset.message shouldBe "Shortcut reset to P."
     keysNow(Id.FACE_HIGHLIGHTS) shouldBe "p"
 
-    shortcuts.change(accountId, Id.FULLSCREEN, "m")
+    shortcuts.change(accountId, Id.FULLSCREEN, "d")
     val refused = intercept[IllegalOperationException](shortcuts.reset(accountId, Id.DETAIL_PANEL))
-    refused.getMessage shouldBe "“Enters or leaves fullscreen” already uses M in Asset detail."
-    keysNow(Id.DETAIL_PANEL) shouldBe "d"
+    refused.getMessage shouldBe "“Enters or leaves fullscreen” already uses D in Asset detail."
+    keysNow(Id.DETAIL_PANEL) shouldBe "m"
 
     shortcuts.resetAll(accountId)
     shortcuts.keysOf(accountId) shouldBe ShortcutKeys()
@@ -286,8 +287,8 @@ import altitude.core.models.Shortcuts.Id
         update(s"UPDATE account SET shortcuts = ${if (isSqlite) "?" else "CAST(? AS jsonb)"} WHERE id = ?", json, accountId)
       }: Unit
 
-    store("""{"gone":"d","detail-panel":"d","fullscreen":"Shift F","undo":"mod z","sequence-rail":"x","histogram":"x","pin":7}""")
-    shortcuts.keysOf(accountId) shouldBe ShortcutKeys(Map("detail-panel" -> "d", "histogram" -> "x"))
+    store("""{"gone":"d","detail-panel":"m","fullscreen":"Shift F","undo":"mod z","sequence-rail":"x","histogram":"x","pin":7}""")
+    shortcuts.keysOf(accountId) shouldBe ShortcutKeys(Map("detail-panel" -> "m", "histogram" -> "x"))
 
     // PostgreSQL's jsonb column refuses it
     if (isSqlite) {
@@ -309,10 +310,10 @@ import altitude.core.models.Shortcuts.Id
      * Both changes are stored: the second read the account's keys after the first wrote them.
      */
     contend(
-      first = shortcuts.change(accountId, Id.DETAIL_PANEL, "d"): Unit,
+      first = shortcuts.change(accountId, Id.DETAIL_PANEL, "m"): Unit,
       second = shortcuts.change(accountId, Id.HISTOGRAM, "x"): Unit)
 
-    keysNow(Id.DETAIL_PANEL) shouldBe "d"
+    keysNow(Id.DETAIL_PANEL) shouldBe "m"
     keysNow(Id.HISTOGRAM) shouldBe "x"
   }
 }

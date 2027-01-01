@@ -6,10 +6,14 @@ import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.models.Asset
+import altitude.core.models.AssetType
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Feature
+import altitude.core.models.RawFormat
 import altitude.core.service.NearDuplicateService
 
 /** The two actions on Duplicate sets over HTTP. What they change is `NearDuplicateAcceptTests`' and `NearDuplicateDismissTests`'. */
@@ -277,6 +281,34 @@ import altitude.core.service.NearDuplicateService
 
         for (query <- List("after=yesterday", "after=2026-01-01T10:00:00,photo", "shown=0"))
           withClue(s"$query: ")(get(s"$sets?$query").statusCode shouldBe 400)
+    }
+  }
+
+  test("Each copy names the picture that a browser can show, which for a raw photo is its Camera picture") {
+
+    /**
+     * Setup:
+     *
+     * A Duplicate set of two raw photos, and one of two JPEGs.
+     *
+     * Assertions:
+     *
+     * A raw copy names its Camera picture, and a JPEG its own file.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    login()
+    def setOf(assetType: AssetType): List[Asset] =
+      matching(List.fill(2)(testContext.insertAsset(testContext.makeAsset().copy(assetType = assetType))))
+    val raws = setOf(RawFormat.Cr2.assetType)
+    val jpegs = setOf(AssetType("image", "jpeg", "image/jpeg"))
+
+    withServer(App) {
+      host =>
+        val page = get(s"$host/r/$repoId/duplicates").text()
+        val pictures = """data-app-picture="([^"?]+)""".r.findAllMatchIn(page).map(_.group(1)).toSet
+
+        pictures shouldBe (raws.map(raw => Urls.Content.item(Const.DataStore.CAMERA, raw.persistedId)) ++
+          jpegs.map(jpeg => Urls.Content.item(Const.DataStore.FILE, jpeg.persistedId))).toSet
     }
   }
 

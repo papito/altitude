@@ -73,11 +73,15 @@
   border-color: var(--success-color);
 }
 
-#duplicateSets .copy > a {
+#duplicateSets .copy > button {
   display: grid;
   place-items: center;
   height: var(--preview-box);
   margin-bottom: var(--space-3);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
 }
 
 #duplicateSets .copy img {

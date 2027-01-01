@@ -163,6 +163,7 @@ import altitude.core.models.Settings
         asset.persistedId,
         asset.fileName,
         asset.fileKey,
+        asset.assetType,
         width,
         height,
         asset.sizeBytes,

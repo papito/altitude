@@ -112,13 +112,14 @@
 
 #editPanel .edit-tools {
     display: grid;
-    gap: var(--space-2);
+    row-gap: var(--control-vertical-space);
 }
 
 #editPanel .edit-tools > div {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    justify-content: center;
+    gap: var(--control-vertical-space) var(--space-2);
 }
 
 :is(#editPanel .edit-tools, .stage-bar) .action-button[aria-pressed="true"] {

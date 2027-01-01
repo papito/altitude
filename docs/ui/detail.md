@@ -67,8 +67,8 @@ request.
 - The sections load only while the panel is open or the Face highlights, which read the People rows, are on
   (`wantsFragment`).
 - `Const.localStore.assetDetailView` is shared with the Edit panel and the Stack toggle: write only your own fields
-  (`writeStoredFields`). An asset's URL overrides whether the panel is open for that open alone. Only a toggle is
-  remembered.
+  (`writeStoredFields`). An asset's URL overrides whether the panel is open for that open alone, and
+  `?panel=only` also starts with the Edit panel closed. Only a toggle is remembered.
 - A link in the Details opens a new tab, so that Asset detail stays open. A plain click on Open in Curation instead
   opens Curation in its place.
 - A control that a script sets from remembered state, as the stepping switch, is new with every fragment: set it in an
@@ -125,7 +125,7 @@ holds. Delete and Add a new version are there where `mayChangeVersions` holds an
 - A comment (`js/search-results/version-comments.js`) is a Text field of its version (**The Fields section**). It asks for
   Edit images alone, so it can be changed with Import off, but not in the Trash.
 - Delete names the version of the pressed row, not the one on the stage, so that a stale section is refused with a 409.
-- Delete asks in its row (`data-app-delete-question`), and Escape closes the question before it leaves an older version.
+- Delete asks in its row (`data-app-delete-question`), and Escape closes the question before it closes Asset detail.
 - Once confirmed, Delete asks the Edit panel's `beforeLeave()`, and Add a new version asks it first, as both drop the held
   changes. After Save neither goes on: the save makes a newer version. These two and Make latest are refused while changes
   are being saved, or are kept after a failed save (`keepsUnsavedOf`).

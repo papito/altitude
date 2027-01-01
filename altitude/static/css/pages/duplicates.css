@@ -111,3 +111,38 @@
 #duplicatesPage:has(#duplicateSets > .empty) #duplicatesBar {
   display: none;
 }
+
+#copyViewer {
+  width: 100dvw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: none;
+  background: var(--asset-detail-backdrop-color);
+}
+
+#copyViewer[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
+#copyViewer > [data-app-stage] {
+  --preview-box: 100%;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+#copyViewer img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+#copyViewer p {
+  align-items: center;
+}
+
+#copyViewer .unavailable {
+  opacity: 0.35;
+}

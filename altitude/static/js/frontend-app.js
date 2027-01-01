@@ -99,6 +99,7 @@ export class FrontendApp {
         this.showOriginal = createShowOriginal()
         this.editPanel = createEditPanel({
             context,
+            detailUrl: this.detailUrl,
             editStage: this.editStage,
             detailPanel: this.detailPanel,
             showOriginal: this.showOriginal,

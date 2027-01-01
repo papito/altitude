@@ -18,6 +18,7 @@ import {
     BoxMode,
     bindBoxSelection,
 } from "../../search-results/box-selection.js"
+import { createCopyViewer } from "./copy-viewer.js"
 import { createRepeatedClickGuard } from "./curation-input.js"
 import {
     choiceOf,
@@ -43,6 +44,7 @@ export function duplicatesPage() {
     let page = null
     let listEl = null
     let undoAction = null
+    let viewer = null
     let reading = null
     let needsFocus = false
 
@@ -87,6 +89,13 @@ export function duplicatesPage() {
         needsFocus = !el
     }
 
+    function focusCopy({ dataset: { appCopy } }) {
+        focusBack(
+            listEl.querySelector(`[data-app-copy="${appCopy}"] > button`),
+            isLastPressByPointer(),
+        )
+    }
+
     function rearrange(change) {
         const focusedEl = document.activeElement
         const focusedIndex = setEls().findIndex((el) => el.contains(focusedEl))
@@ -112,6 +121,9 @@ export function duplicatesPage() {
             listEl = document.getElementById("duplicateSets")
             undoAction = createUndoAction({
                 context: { getRepoId: () => page.appRepoId },
+            })
+            viewer = createCopyViewer(document.getElementById("copyViewer"), {
+                onClosed: focusCopy,
             })
             setEls().map(adopt).forEach(paint)
             this.recountAll()
@@ -203,6 +215,12 @@ export function duplicatesPage() {
         onChange({ target }) {
             paint(shownSet(target.closest(SET_SELECTOR)))
             this.recount()
+        },
+
+        view(button) {
+            const copyEl = button.closest(COPY_SELECTOR)
+            const setEl = button.closest(SET_SELECTOR)
+            viewer.open([...setEl.querySelectorAll(COPY_SELECTOR)], copyEl)
         },
 
         keepOne(button) {

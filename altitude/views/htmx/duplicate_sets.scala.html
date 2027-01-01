@@ -14,16 +14,16 @@
 @copyOf(set: NearDuplicateSet, copy: NearDuplicateCopy) = {
 @defining((copy.assetId, DuplicateSetsController.previewSizeOf(copy, set.suggested))) { case (id, (width, height)) =>
 <div class="copy" data-app-copy="@id" data-app-matches="@set.matches(id).toList.sorted.mkString(" ")">
-    <a href="@Urls.Page.asset(id)" target="_blank" rel="noopener" draggable="false" title="Open in a new tab">
-        <img src="@Urls.Content.preview(id, copy.fileKey)" width="@width" height="@height" alt="@copy.fileName" loading="lazy" draggable="false"><span class="visually-hidden"> (opens in a new tab)</span>
-    </a>
+    <button type="button" title="View larger" data-app-picture="@Urls.Content.shown(copy)" data-app-detail-url="@Urls.Page.assetWithDetailPanel(id)" x-on:click="view($el)">
+        <img src="@Urls.Content.preview(id, copy.fileKey)" width="@width" height="@height" alt="@copy.fileName" loading="lazy" draggable="false">
+    </button>
     <span class="mark kept" aria-hidden="true">Keep</span>
     <span class="mark stays" title="It does not match the copy to keep" data-app-stays hidden>Stays<span class="visually-hidden">: it does not match the copy to keep</span></span>
     @defining(Util.splitBeforeTail(copy.fileName, tailLength = 9)) { case (stem, tail) =>
     <span class="name" title="@copy.fileName" aria-hidden="true"><span>@stem</span><span>@tail</span></span>
     }
-    <span>@copy.width x @copy.height px</span>
-    <span>@Util.humanReadableByteCount(copy.sizeBytes)</span>
+    <span data-app-dimensions>@copy.width x @copy.height px</span>
+    <span data-app-size>@Util.humanReadableByteCount(copy.sizeBytes)</span>
     @for(place <- placeOf(copy)) {
     <bdi title="@place">@place</bdi>
     }

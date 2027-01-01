@@ -71,11 +71,13 @@ function nextFrame(fn) {
 
 export function createEditPanel({
     context,
+    detailUrl,
     editStage,
     detailPanel,
     showOriginal,
 }) {
     let open =
+        !detailUrl.closesEditPanel() &&
         readStoredObject(Const.localStore.assetDetailView).editOpen === true
     let subject = null
     let session = null

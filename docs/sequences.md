@@ -2,70 +2,52 @@
 
 ## Do
 
-- **Take `AssetDao.lockSequences` before the first read** in whatever puts assets in a Sequence or decides by which
-  frames a Sequence has, then lock every row it writes in one pass. Row locks are not enough: `FOR UPDATE` does not find
-  a frame still completing.
-- **Change `SequenceRule` and its SQL copies together** (`sequenceCandidatesStatement`,
-  `undatedSequenceCandidatesStatement`). A frame that the SQL drops never reaches the rule.
-- **Clear `sequence_id` in the statement that takes an asset out of triage.** No constraint enforces it.
-- **Keep embeddings, the Histogram and any new bulky column out of `AssetRow`**, which every general read loads.
-- **Never compare, rank by or show the Image quality score.** It reads the sharpness of either the face boxes or the
-  whole frame, and which is not stored. Compare `sharpness`, always the whole frame's.
-- **Calibrate again after a change to a measurement constant or a Scene model's fit**
-  ([calibration notes](curation-batch-detection.md)), also before updating a SHA-256 pinned in `SceneEmbedderTests`.
-  Keep the constants in code, not Settings: stored values are mostly never measured again, so a change puts later
-  imports on another scale.
-- **Let `SceneEmbedderClosedException` through** wherever an image is embedded. Caught as a failed pass, it stores the
-  image with no embedding for good.
-- **Pass `AssetRules.curatedOwner` to each new read of Curation**, or an account with Curate own sees others' frames.
-- **Store nothing that `CurationRule` decides**, so that a changed threshold applies from the next read.
+- Keep Scene embeddings, Histograms and new bulky columns out of `AssetRow`, which general reads load.
+- Keep `ImageQuality.score` out of comparisons, rankings and the UI. It uses face or whole-frame sharpness and stores
+  no record of which. Use `ImageQuality.sharpness` for whole-frame sharpness.
+
+## Assignment
+
+- Take `AssetDao.lockSequences` before reading candidates or membership for a write. Use `lockSequenceFrames` to lock
+  the incoming frame, matches and possible merge members in one ID-ordered pass. Write only locked IDs. Keep
+  `FOR NO KEY UPDATE` to avoid upgrading the incoming frame's lock from import completion.
+  See [the lock order exception](concurrency.md#the-one-exception).
+- Change `SequenceRule`, `sequenceCandidatesStatement` and `undatedSequenceCandidatesStatement` together. Keep the
+  camera-time window for dated candidates and the row cap for undated ones. Require the same owner for Curate own and
+  exact dimensions to exclude resized copies. Admit only camera timestamps precise to the second to `CameraClockSources`.
+- Preserve membership on move, recycle, restore and date shift so imports can match frames in the Trash. Clear
+  `sequence_id` in the same write that takes a frame out of Triage. The schema requires empty membership only for
+  External assets. Resolve clears a Pick's membership only if the outcome covers all live members visible to the
+  account, including those held back from the Curation set.
 
 ## Measurement and models
 
-- A change to the decode, the measurement box or the hash makes a metadata-only rewrite of an External file read as a
-  new picture (`AssetService.hasPictureOf`).
-- Both Scene models give 768 floats, so no dimension check catches a mix-up.
-- DINOv2's center square is deliberately not its checkpoint's. `export-models.py` of `renegade-otter/altitude-models`
-  checks the models on the same fits: change both.
-- SigLIP 2's image tower, text tower, token-embedding table, tokenizer file, `SIGLIP2_LOGIT_SCALE` and
-  `SIGLIP2_LOGIT_BIAS` come from one checkpoint. Change them together, then run `uv run scripts/siglip2-golden.py`.
-- `ImportParallelism` budgets no memory for the text tower, so it opens at the first description, not at the start.
-- **Scene embedding.** Without `ORT_DISABLE_TELEMETRY=1` in the environment before the JVM starts, ONNX Runtime sends
-  telemetry to Microsoft. Its API switch comes too late. This includes a run from an IDE.
-
-## Matching frames into Sequences
-
-- **Keep the owner and size conditions of `SequenceRule`.** A Sequence across owners would split what each sees under
-  Curate own, and the embeddings can rate a resized copy highly.
-- **A `CaptureDateSource` joins `CameraClockSources`** only if it is the camera's clock to the second. A date with no
-  time, an export's modification time and a shifted date are not.
-- **Bound every read of candidates**: an import pays for it inside its completion.
-- **Assignment.** A move, a recycle, a restore and a date shift keep membership on purpose, so a new frame can join the
-  Sequence of one in the trash. Only a sort out of triage, or a resolve that covers every live frame the account is
-  shown, clears it.
+- Check `AssetService.hasPictureOf` before changing image decode, the measurement box or the hash. A changed hash can
+  make a metadata-only External file rewrite look like a new picture.
+- Keep measurement constants in code because existing assets are rarely remeasured. Recalibrate after changing a
+  constant or model input fit, before updating the input hashes pinned in `SceneEmbedderTests`. Keep DINOv2's custom
+  center crop aligned with `export-models.py` in `renegade-otter/altitude-models`.
+  See the [calibration notes](curation-batch-detection.md).
+- Use one SigLIP 2 checkpoint for both towers, the token-embedding table, tokenizer, logit scale and bias. Set the same
+  checkpoint in `scripts/siglip2-golden.py` and regenerate the fixtures with `uv run scripts/siglip2-golden.py`.
+- Open the text tower on the first Describe search. `ImportParallelism` excludes its memory.
+- Propagate `SceneEmbedderClosedException` to stop shutdown from leaving imported frames without embeddings.
+- Set `ORT_DISABLE_TELEMETRY=1` in the environment before direct JVM launches, including IDE runs. See
+  [ONNX Runtime's telemetry](../README-NATIVE.md#onnx-runtimes-telemetry).
 
 ## Curation
 
-The browser's side is in [Curation modal](ui/curation.md). A new test in `CurationRule` keeps to this:
+- Scope Sequence reads and counts with `AssetRules.curatedOwner`. Filter picked assets with
+  `AssetRules.mayCurateAndRecycle`. Evaluate `CurationRule` on read with current Settings and persist only measurements.
+- Use only Sequence mates for relative comparisons of whole-frame sharpness and luminance. Compare Faces of the same
+  Person. Use the best reading per frame for Face quality and Eye openness. Compare Face sharpness at similar measured
+  sizes using a relative threshold.
+- Use an absolute cutoff for closed eyes. If no Pick can avoid an absolute problem, emit a `CurationNotice` in place
+  of that check's Bundle. Keep dark luminance below bright luminance with a `CrossRule`, and use `minExclusive` where
+  `>= 0` would flag every frame. Keep `BundleKind` ordered by seriousness.
+- See the [Curation modal](ui/curation.md) for browser behavior.
 
-- Compare whole-frame sharpness and luminance only within one Sequence: across scenes they mostly reflect what the
-  picture shows.
-- Compare Faces only of one Person, by the best Face in each frame, as a frame can hold a Person twice (twins, a bad
-  merge). Compare Face sharpness only at a similar measured size, never against an absolute limit: it falls while the
-  face fills more of the frame.
-- Eyes closed is an absolute limit, never a distance under the Person's best.
-- If every frame is past an absolute limit, give a `CurationNotice` and no Bundle, as no Pick can fix it. Two limits
-  that could together flag every frame need a `CrossRule`.
-- `BundleKind` is in order of seriousness.
-- A threshold compared with `>=` needs `minExclusive`: 0 would flag every frame, where a reader expects it to turn the
-  test off.
-
-**The Undo of an outcome.** A reopen acts on the sealed `Restoration` alone, never on an ID in the body. It restores
-only frames that still carry the outcome's `asset.recycled_at`, so a replayed Undo leaves a later recycle alone.
-Whatever puts an asset in the trash or takes it out must write `recycled_at` and `is_recycled` in one statement.
-
-The browser holds this Undo, and `UndoService` remembers the same outcome under its entry in the Library history. The
-seal names that entry, so using either Undo ends the other: a reopen has `UndoService` forget the outcome, and itself
-does nothing once the history has an Undo of the entry. It answers that no frame came back rather than refuse, so that
-Curation can repeat a reopen whose answer was lost. The stamp alone does not protect the Picks: curated again, they
-would go back into their Sequence.
+**The Undo of an outcome.** Reopen uses only the sealed `Restoration`. Restore recycled frames only when their
+`recycled_at` matches the seal. Write `recycled_at` and `is_recycled` together. Link the seal to its Library history
+entry. Reopen forgets the history Undo. If the entry already records an Undo, return an empty result so retrying cannot
+put Picks back into a Sequence.

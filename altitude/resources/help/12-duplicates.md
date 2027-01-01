@@ -20,7 +20,9 @@ them. Out of Triage, it takes the Permission Trash.
 
 ## Keep one copy
 
-1. Compare the copies. Under each one are its size and where it is. To see it large, click it: it opens in a new tab.
+1. Compare the copies. Under each one are its size and where it is. To see it large, click it. Press
+   {next-asset} or {previous-asset} to see the other copies of the set, and <kbd>Esc</kbd> to go back. **See detail** opens
+   the photo in a new tab, with the Detail panel.
 2. **Keep** marks the largest copy. To keep another one, click **Keep** under it.
 3. Click **Keep this one**. The other copies go to the Trash.
 

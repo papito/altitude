@@ -24,7 +24,7 @@ class SequenceService(val app: Altitude, undatedCandidates: Int):
         dao.lockSequences()
         val settings = app.settings.library
         val matches = if SequenceRule.isDated(asset) then datedMatches(asset, settings) else undatedMatches(asset, settings)
-        join(asset, locked(matches))
+        if matches.isEmpty then asset else assignMatched(asset, matches)
     }
 
   private[service] def stampsOf(sequenceOf: Map[String, String], assets: List[Asset]): Map[String, String] =
@@ -51,34 +51,31 @@ class SequenceService(val app: Altitude, undatedCandidates: Int):
           s"${asset.width}x${asset.height}; older undated frames of that size, if any, were not")
     collected.kept
 
-  private def locked(matches: List[Asset]): List[Asset] =
+  private def assignMatched(asset: Asset, matches: List[Asset]): Asset =
+    val assetId = asset.persistedId
     val matchIds = matches.map(_.persistedId).toSet
-    val sequences = matches.flatMap(_.sequenceId).toSet
-    val merged = if sequences.size > 1 then sequences else Set.empty[String]
-    dao.lockSequenceFrames(matchIds, merged).filter(frame => matchIds.contains(frame.persistedId))
-
-  private def join(asset: Asset, matches: List[Asset]): Asset =
-    if matches.isEmpty then asset
+    val possibleSequences = matches.flatMap(_.sequenceId).toSet
+    val locked = dao.lockSequenceFrames(matchIds + assetId, if possibleSequences.size > 1 then possibleSequences else Set.empty)
+    val lockedMatches = locked.filter(frame => matchIds.contains(frame.persistedId))
+    if lockedMatches.isEmpty || !locked.exists(frame => frame.persistedId == assetId && SequenceRule.isEligible(frame)) then asset
     else
-      val sequenceId = sequenceOf(matches)
-      val joining = (asset.persistedId :: matches.filter(_.sequenceId.isEmpty).map(_.persistedId)).toSet
-      val joined = dao.setSequence(joining, sequenceId)
-      if joined < joining.size then
-        logger.debug(s"${joining.size - joined} of ${joining.size} assets left triage before joining Sequence [$sequenceId]")
-      logger.debug(s"Asset [${asset.persistedId}] is in Sequence [$sequenceId] with ${matches.map(_.persistedId)}")
+      val sequences = lockedMatches.flatMap(_.sequenceId).toSet
+      val sequenceId = sequenceOf(sequences)
+      val merged = sequences - sequenceId
+      val repointed = locked.filter(frame => frame.sequenceId.exists(merged.contains)).map(_.persistedId)
+      val joining = lockedMatches.filter(_.sequenceId.isEmpty).map(_.persistedId)
+      dao.setSequence((assetId :: joining ::: repointed).toSet, sequenceId)
+      if merged.nonEmpty then logger.info(s"Merged Sequences $merged into [$sequenceId]: ${repointed.size} assets repointed")
+      logger.debug(s"Asset [$assetId] is in Sequence [$sequenceId] with ${lockedMatches.map(_.persistedId)}")
       asset.copy(sequenceId = Some(sequenceId))
 
-  private def sequenceOf(matches: List[Asset]): String =
-    matches.flatMap(_.sequenceId).distinct match
+  private def sequenceOf(sequences: Set[String]): String =
+    sequences.toList match
       case Nil => BaseDao.genId
       case one :: Nil => one
-      case several =>
+      case _ =>
         given Ordering[LocalDateTime] = Ordering.fromLessThan(_.isBefore(_))
-        val survivor = dao
-          .countSequenceMembers(several.toSet)
+        dao
+          .countSequenceMembers(sequences)
           .minByOption(sequence => (-sequence.members, sequence.firstCapturedAt, sequence.sequenceId))
           .fold(BaseDao.genId)(_.sequenceId)
-        val merged = several.toSet - survivor
-        val repointed = dao.repointSequences(merged, survivor)
-        logger.info(s"Merged Sequences $merged into [$survivor]: $repointed assets repointed")
-        survivor

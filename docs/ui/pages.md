@@ -166,6 +166,8 @@ in **Custom fields** (`docs/organizing.md`).
   and never write to the `selectedAssets` store, which is the results' alone.
 - **After every change, Undo or failure, read the whole list again** (`readAgain`), for as many sets as it showed. What is
   left of a set can be a set of its own, and later sets move up. A box whose set is unchanged stays in the page.
+- **A copy shown large is a native modal `<dialog>`** (`copy-viewer.js`), outside the hosts of `js/common/modal.js`. It keeps
+  every key from `js/global.js`, which does not know that it is open.
 
 ## Import page
 

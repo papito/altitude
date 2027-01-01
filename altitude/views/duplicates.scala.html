@@ -1,6 +1,8 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.ShortcutHints
 @import altitude.core.Urls
+@import altitude.core.models.Shortcuts
 @import altitude.core.models.Stats
 @import play.twirl.api.Html
 
@@ -61,6 +63,19 @@
           <button type="button" class="action-button small" x-on:click="tryAgain()">Try again</button>
         </div>
       </template>
+
+      <dialog id="copyViewer" aria-label="Copy">
+        <div tabindex="-1" autofocus data-app-stage></div>
+        <footer class="panel-keys">
+          <p>
+            <span role="status" data-app-facts></span>
+            <span data-app-previous>@ShortcutHints.html(Shortcuts.Id.PREVIOUS_ASSET) Previous</span>
+            <span data-app-next>@ShortcutHints.html(Shortcuts.Id.NEXT_ASSET) Next</span>
+            <span><kbd>Esc</kbd> Close</span>
+            <a class="action-button small" target="_blank" rel="noopener">See detail<span class="visually-hidden"> (opens in a new tab)</span></a>
+          </p>
+        </footer>
+      </dialog>
     </main>
 
     <footer></footer>

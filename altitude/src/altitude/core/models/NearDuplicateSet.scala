@@ -6,11 +6,13 @@ case class NearDuplicateCopy(
     assetId: String,
     fileName: String,
     fileKey: String,
+    assetType: AssetType,
     width: Int,
     height: Int,
     sizeBytes: Long,
     folderId: Option[String],
-    isTriaged: Boolean):
+    isTriaged: Boolean)
+  extends OriginalFile:
 
   def pixels: Long = width.toLong * height
 

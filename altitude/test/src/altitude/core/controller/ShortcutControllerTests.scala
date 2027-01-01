@@ -49,33 +49,33 @@ import altitude.core.models.Shortcuts.Id
     /**
      * Setup:
      *
-     * A Guest, logged in to a repository, changes the Detail panel to D.
+     * A Guest, logged in to a repository, changes the Detail panel to M.
      *
      * Assertions:
      *
-     * The change answers the message for the snackbar and the shortcut. The main page gives its key handlers D for the Detail
-     * panel and titles Asset detail's toolbar button with it. User Preferences lists D in the Detail panel's row, with a Reset to
-     * M beside it and Reset all on, and never shows M there.
+     * The change answers the message for the snackbar and the shortcut. The main page gives its key handlers M for the Detail
+     * panel and titles Asset detail's toolbar button with it. User Preferences lists M in the Detail panel's row, with Reset to D
+     * beside it and Reset all enabled.
      */
     val repoId = loginAs(AccountType.Guest, Permissions.none)
 
     withServer(App) {
       host =>
-        val response = change(host, Id.DETAIL_PANEL, "d")
+        val response = change(host, Id.DETAIL_PANEL, "m")
         response.statusCode shouldBe 200
-        successDetail(response) shouldBe ujson.Obj("message" -> "Shortcut changed to D.", "shortcut" -> Id.DETAIL_PANEL)
+        successDetail(response) shouldBe ujson.Obj("message" -> "Shortcut changed to M.", "shortcut" -> Id.DETAIL_PANEL)
 
         val main = get(host, s"r/$repoId").text()
-        main should include(""""detail-panel":["d"]""")
-        main should include("""title="Detail panel (D)"""")
+        main should include(""""detail-panel":["m"]""")
+        main should include("""title="Detail panel (M)"""")
 
         val page = get(host, s"settings/preferences/r/$repoId").text()
         val row = page.substring(page.indexOf("""id="shortcut-detail-panel""""))
         val keys = row.substring(row.indexOf(">") + 1, row.indexOf("</button>"))
-        Markup.plain(keys) shouldBe "D"
-        page should include("""title="Reset to M"""")
+        Markup.plain(keys) shouldBe "M"
+        page should include("""title="Reset to D"""")
         resetAllDisabled(page) shouldBe false
-        keysOfAccount.changes shouldBe Map(Id.DETAIL_PANEL -> "d")
+        keysOfAccount.changes shouldBe Map(Id.DETAIL_PANEL -> "m")
     }
   }
 
@@ -133,9 +133,9 @@ import altitude.core.models.Shortcuts.Id
         val dialog = get(host, s"htmx/account/dialogs/shortcut?shortcut=${Id.DETAIL_PANEL}").text()
         dialog should include(s"""data-app-modal-title="${Const.UI.CHANGE_SHORTCUT_DIALOG_TITLE}"""")
         dialog should include(Shortcuts.get(Id.DETAIL_PANEL).get.what)
-        (Markup.plain(dialog) should not).include("Now M")
+        (Markup.plain(dialog) should not).include("Now D")
         Markup.plain(dialog) should include(
-          "“Shows or hides the Face highlights” already uses P in Asset detail. Swap assigns M to the other shortcut.")
+          "“Shows or hides the Face highlights” already uses P in Asset detail. Swap assigns D to the other shortcut.")
         Markup.plain(dialog) should include(
           "“Saves edits when no button or link has focus” already uses Enter in Edit panel. Fixed shortcut. Try different keys.")
         (dialog should not).include("Reset to")
@@ -143,8 +143,8 @@ import altitude.core.models.Shortcuts.Id
         get(host, s"htmx/account/dialogs/shortcut?shortcut=${Id.DETAIL_PANEL}&keys=p").text() should include(
           """data-app-shortcut-pressed="p"""")
 
-        change(host, Id.DETAIL_PANEL, "d").statusCode shouldBe 200
-        Markup.plain(get(host, s"htmx/account/dialogs/shortcut?shortcut=${Id.DETAIL_PANEL}").text()) should include("Reset to M")
+        change(host, Id.DETAIL_PANEL, "m").statusCode shouldBe 200
+        Markup.plain(get(host, s"htmx/account/dialogs/shortcut?shortcut=${Id.DETAIL_PANEL}").text()) should include("Reset to D")
 
         get(host, "htmx/account/dialogs/shortcut?shortcut=no-such").statusCode shouldBe 404
     }
@@ -189,8 +189,8 @@ import altitude.core.models.Shortcuts.Id
      *
      * Assertions:
      *
-     * The swap says "Shortcuts swapped.". The Face highlights' reset is refused with a plain 409 naming what has P. Once M is
-     * free, the Detail panel's reset says "Shortcut reset to M.". Reset all, confirmed in its dialog, says "All shortcuts reset."
+     * The swap says "Shortcuts swapped.". The Face highlights' reset is refused with a plain 409 naming what has P. Once D is
+     * free, the Detail panel's reset says "Shortcut reset to D.". Reset all, confirmed in its dialog, says "All shortcuts reset."
      * and leaves the defaults.
      */
     loginAs(AccountType.User, Permissions.none)
@@ -206,7 +206,7 @@ import altitude.core.models.Shortcuts.Id
         change(host, Id.FACE_HIGHLIGHTS, "k").statusCode shouldBe 200
         val reverted = reset(host, Id.DETAIL_PANEL)
         reverted.statusCode shouldBe 200
-        successDetail(reverted)("message").str shouldBe "Shortcut reset to M."
+        successDetail(reverted)("message").str shouldBe "Shortcut reset to D."
         keysOfAccount.changes shouldBe Map(Id.FACE_HIGHLIGHTS -> "k")
 
         val confirm = get(host, "htmx/account/dialogs/reset-shortcuts").text()

@@ -24,8 +24,6 @@ A new version comes from:
 2. Under **Versions**, click one. The list is there once an item has more than one version.
 3. To see it side by side with the latest version of a photo, click **Compare** under the photo.
 
-Press <kbd>Esc</kbd> to go back to the latest version.
-
 To see only how a photo looked when it was imported, hold {show-original}.
 
 ## Download an older version

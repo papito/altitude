@@ -30,7 +30,6 @@ import { closeOpenDetailPicker } from "./search-results/detail-picker.js"
 import {
     closeDeleteQuestion,
     leaveCompare,
-    leaveOlderVersion,
 } from "./search-results/detail-versions.js"
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
 
@@ -72,8 +71,7 @@ document.addEventListener("keydown", (event) => {
                     closeDeleteQuestion() ||
                     escapeEdit() ||
                     clearSelectedFaceRow() ||
-                    leaveCompare() ||
-                    leaveOlderVersion())) ||
+                    leaveCompare())) ||
             closeModal() ||
             closeMapPanel()
         ) {

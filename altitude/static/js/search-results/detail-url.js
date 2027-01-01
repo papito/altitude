@@ -9,6 +9,7 @@ import {
 const ASSET_PATH = /^\/r\/([^/]+)\/asset\/([^/]+)\/?$/
 const PANEL_PARAM = "panel"
 const PANEL_OPEN = "open"
+const PANEL_ONLY = "only"
 // Browsers limit how often a page may call the history API, and stepping
 // quickly through assets could exceed that
 const URL_DEBOUNCE_MS = 300
@@ -68,13 +69,18 @@ export function createDetailUrl({ context }) {
         )
     }
 
-    function panelOpenInLocation() {
-        if (!assetInLocation()) {
-            return null
-        }
+    function panelInLocation() {
+        return new URLSearchParams(window.location.search).get(PANEL_PARAM)
+    }
 
-        const params = new URLSearchParams(window.location.search)
-        return params.get(PANEL_PARAM) === PANEL_OPEN
+    function panelOpenInLocation() {
+        return assetInLocation()
+            ? [PANEL_OPEN, PANEL_ONLY].includes(panelInLocation())
+            : null
+    }
+
+    function closesEditPanel() {
+        return assetInLocation() !== null && panelInLocation() === PANEL_ONLY
     }
 
     function show({ assetId, panelOpen }) {
@@ -158,5 +164,12 @@ export function createDetailUrl({ context }) {
         }
     }
 
-    return { start, openAssetInLocation, panelOpenInLocation, show, openFailed }
+    return {
+        start,
+        openAssetInLocation,
+        panelOpenInLocation,
+        closesEditPanel,
+        show,
+        openFailed,
+    }
 }

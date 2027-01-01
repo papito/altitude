@@ -15,6 +15,7 @@ import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.SceneModel
 import altitude.core.models.Settings
@@ -108,6 +109,43 @@ import altitude.core.util.SequenceRule
 
   /** A capture time `seconds` after `TAKEN`, as `TestContext.setAssetDates` takes it */
   private def capturedAt(seconds: Int): Option[LocalDateTime] = Some(LocalDateTime.of(2024, 6, 1, 12, 0, 0).plusSeconds(seconds))
+
+  test("Sequence assignment locks a completed frame before candidates with higher IDs") {
+
+    /**
+     * Setup:
+     *
+     * Two completed frames with matching hashes and capture times brought together after import. A writer holds the frame with
+     * the lower ID while Sequence assignment starts and waits on it.
+     *
+     * Assertions:
+     *
+     * Another writer can lock the higher frame while assignment waits. After the first writer releases the lower frame,
+     * assignment puts both in the same Sequence.
+     */
+    assume(testApp.dataSourceType == altitude.core.Const.DbEngineName.POSTGRES)
+    val frames = List(0, 3600).map {
+      seconds =>
+        testContext.insertAsset(
+          testContext
+            .makeAsset(
+              isTriaged = true,
+              originalCreatedAt = capturedAt(seconds),
+              originalCreatedAtSource = Some(CaptureDateSource.ExifOriginal))
+            .copy(width = 320, height = 240, perceptualHash = Some(PerceptualHash(0L))))
+    }
+    val List(next, candidate) = frames.sortBy(_.persistedId)
+    testContext.setAssetDates(next.persistedId, candidate.originalCreatedAt, OffsetDateTime.now(ZoneOffset.UTC))
+
+    whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", next.persistedId): Unit)(
+      () => testApp.service.sequence.assign(stored(next)): Unit,
+      ends(query("SELECT id FROM asset WHERE id = ? FOR UPDATE NOWAIT", candidate.persistedId): Unit)
+    )
+
+    val sequenceId = stored(next).sequenceId
+    sequenceId should not be None
+    stored(candidate).sequenceId shouldBe sequenceId
+  }
 
   test("Assigning a Sequence and recycling its candidates both commit") {
 

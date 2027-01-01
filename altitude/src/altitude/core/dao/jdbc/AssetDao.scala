@@ -1054,7 +1054,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     lockWhere(
       (s"AND (${FieldConst.ID} $inIdSet$inSequences)", idSet(assetIds) :: sequenceValues),
       isRecycled = None,
-      triagedOnly = true)
+      triagedOnly = true,
+      lock = forNoKeyUpdate)
 
   override def lockCompleted(assetIds: Set[String]): List[Asset] =
     if assetIds.isEmpty then return List.empty[Asset]
@@ -1062,14 +1063,18 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def lockWithPrimaries(assetIds: Set[String]): List[Asset] = lockCompleted(assetIds ++ primariesOf(assetIds))
 
-  private def lockWhere(selection: (String, List[Any]), isRecycled: Option[Boolean], triagedOnly: Boolean): List[Asset] =
+  private def lockWhere(
+      selection: (String, List[Any]),
+      isRecycled: Option[Boolean],
+      triagedOnly: Boolean,
+      lock: String = forUpdate): List[Asset] =
     val (condition, values) = changeable(selection, isRecycled, triagedOnly)
     val sql = s"""
       SELECT $assetWithoutBulkyMetadata
         FROM asset
        WHERE $condition
     ORDER BY ${FieldConst.ID}
-         $forUpdate
+         $lock
     """
     collectBySqlQuery(sql, values)(rec => Some(makeModel(rec))).kept
 
@@ -1345,16 +1350,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet AND ${FieldConst.Asset.IS_TRIAGED} = TRUE
     """
     updateByBySql(sql, List(sequenceId, RequestContext.getRepository.persistedId, idSet(assetIds)))
-
-  override def repointSequences(fromIds: Set[String], toId: String): Int =
-    if fromIds.isEmpty then return 0
-
-    val sql = s"""
-      UPDATE asset
-         SET ${FieldConst.Asset.SEQUENCE_ID} = ?
-       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.SEQUENCE_ID} $inIdSet AND ${FieldConst.Asset.IS_PURGED} = FALSE
-    """
-    updateByBySql(sql, List(toId, RequestContext.getRepository.persistedId, idSet(fromIds)))
 
   override def lockStacks(assetIds: Set[String]): List[Asset] =
     if assetIds.isEmpty then return List.empty[Asset]

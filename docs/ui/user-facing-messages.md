@@ -1680,7 +1680,10 @@ Either one, where the last set has gone meanwhile: "There are no duplicates left
 
 **On a copy:** "Keep" on the one to keep. "Stays", with the tooltip "It does not match the copy to keep", on one that does
 not go to Trash with the others. Where it is: "Triage", its folder's path, or "Top level". With Folders off, only "Triage"
-shows.
+shows. The picture's tooltip: "View larger".
+
+**A copy shown large**, in the bar below it: "{size} · {width} x {height} px", the keys with "Previous", "Next" and "Close",
+and the link "See detail".
 
 **Snackbars:**
 - With Undo: "Kept {1 photo / n photos} and moved {1 copy / n copies} to Trash" · "{1 set / n sets} marked as not duplicates"
@@ -1722,8 +1725,9 @@ version on show, and the file of an older one has its number in its name: "{name
 **While an older version is on show**, the tooltip of the Edit toggle and of the Face highlights toggle, and a warning on
 their keys: "Only the latest version can be edited" · "Face highlights are shown on the latest version only".
 
-**The key legend**, each after its keys: "Previous/Next" · "Fullscreen" · "Detail panel" · "Face highlights" ·
-"Play/Pause", and where Show original is offered "Original (hold)".
+**The key legend**, each after its keys: "Next" · "Prev" · "Fullscreen" · "Detail" · "Edit" where the Edit panel is
+offered · "Faces" · "Play/Pause" when the video player is shown · "Original (hold)" where Show original is
+offered.
 
 ### Detail panel
 
@@ -2580,7 +2584,7 @@ sentence as the label; Change shortcut shows all of it.
   "Toggles asset selection" · "Includes or excludes an asset after Select all" · "Selects assets inside the box" ·
   "Excludes boxed assets from Select all" · "Cancels box selection"
 - Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." · "Exits fullscreen, clears the
-  selected face, ends Compare, goes back to the latest version, or closes Asset detail, one step per press."
+  selected face, ends Compare, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
   closes the Crop tool, one step per press."
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps

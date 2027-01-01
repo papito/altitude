@@ -99,7 +99,7 @@ object Shortcuts:
     Shortcut(Id.PREVIOUS_ASSET, AssetDetail, "Previous asset", "arrowleft"),
     Shortcut(Id.NEXT_ASSET, AssetDetail, "Next asset", "arrowright"),
     Shortcut(Id.PLAY, AssetDetail, "Plays or pauses a video", "space"),
-    Shortcut(Id.DETAIL_PANEL, AssetDetail, "Opens or closes the Detail panel", "m"),
+    Shortcut(Id.DETAIL_PANEL, AssetDetail, "Opens or closes the Detail panel", "d"),
     Shortcut(Id.FACE_HIGHLIGHTS, AssetDetail, "Shows or hides the Face highlights", "p"),
     Shortcut(Id.FULLSCREEN, AssetDetail, "Enters or leaves fullscreen", "f"),
     Shortcut(Id.SHOW_ORIGINAL, AssetDetail, "Hold to show the original", "\\", suffix = " (hold)"),
@@ -107,7 +107,7 @@ object Shortcuts:
     FixedShortcut(
       AssetDetail,
       "`Esc`",
-      "Exits fullscreen, clears the selected face, ends Compare, goes back to the latest version, or closes Asset detail, one step per press."
+      "Exits fullscreen, clears the selected face, ends Compare, or closes Asset detail, one step per press."
     ),
     Shortcut(Id.CROP_TOOL, EditPanel, "Opens or closes the Crop tool", "c"),
     Shortcut(Id.UNDO, EditPanel, "Undo", "mod z"),

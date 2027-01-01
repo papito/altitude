@@ -203,8 +203,6 @@ trait AssetDao extends BaseDao[Asset]:
 
   def setSequence(assetIds: Set[String], sequenceId: String): Int
 
-  def repointSequences(fromIds: Set[String], toId: String): Int
-
   def lockStacks(assetIds: Set[String]): List[Asset]
 
   def setStackPrimaries(primaryOf: Map[String, Option[String]], leavingSequence: Set[String] = Set.empty): Int

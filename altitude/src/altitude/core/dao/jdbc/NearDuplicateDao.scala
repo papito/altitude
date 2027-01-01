@@ -166,7 +166,7 @@ abstract class NearDuplicateDao(override val config: Config)
 
     val sql = s"""
       SELECT ${FieldConst.ID}, ${A.FILENAME}, ${A.FILE_KEY}, ${A.WIDTH}, ${A.HEIGHT}, ${A.SIZE_BYTES}, ${A.FOLDER_ID},
-             ${A.IS_TRIAGED}, $orientation AS orientation
+             ${A.IS_TRIAGED}, ${T.MEDIA_TYPE}, ${T.MEDIA_SUBTYPE}, ${T.MIME_TYPE}, $orientation AS orientation
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
     """
@@ -177,6 +177,7 @@ abstract class NearDuplicateDao(override val config: Config)
           assetId = rec(FieldConst.ID).toString,
           fileName = rec(A.FILENAME).toString,
           fileKey = rec(A.FILE_KEY).toString,
+          assetType = AssetType(rec(T.MEDIA_TYPE).toString, rec(T.MEDIA_SUBTYPE).toString, rec(T.MIME_TYPE).toString),
           width = width,
           height = height,
           sizeBytes = getLongField(rec(A.SIZE_BYTES)).get,
