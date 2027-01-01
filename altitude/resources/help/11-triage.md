@@ -10,8 +10,8 @@ others in order, before you move them into the rest of the Library.
 
 ![Triage with photos that still need a folder.](triage-overview "1240x960")
 
-Click **Triage** in the bar at the top to open it. The number beside it says how many items are waiting. Guests do not
-see these items at all.
+Click **Triage** in the bar at the top to open it. The number beside it says how many items are waiting. A
+[stack](13-stacks.md) counts as one. Guests do not see these items at all.
 
 ## See what is missing
 
