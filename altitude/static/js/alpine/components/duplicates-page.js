@@ -426,6 +426,7 @@ export function duplicatesPage() {
                 listEl.replaceChildren(unread.content.cloneNode(true)),
             )
             this.recount()
+            this.totalSets = 0
         },
 
         tryAgain() {

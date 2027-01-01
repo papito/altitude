@@ -1667,9 +1667,6 @@ unavailable" or ", on hold" where it is.
 
 ### Duplicates page
 
-**Under the title:** "Photos that look like copies of each other. The kept copy gets the albums, Location and details that it
-lacks. The other copies go to Trash."
-
 **The bar over the sets:** with none selected, the buttons "Take all {n} largest" and "Mark all {n} as not duplicates", or
 "Take the largest" and "Mark as not duplicates" for one set. Else "1 set selected" · "{n} sets selected", before its buttons.
 

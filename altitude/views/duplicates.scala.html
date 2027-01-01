@@ -29,8 +29,9 @@
           data-app-repo-id="@RequestContext.getRepository.persistedId"
           data-app-nav-entry="@Const.NavEntry.DUPLICATES">
       <header>
+        <i class="fas fa-clone" aria-hidden="true"></i>
         <h1>Duplicates</h1>
-        <p>Photos that look like copies of each other. The kept copy gets the albums, Location and details that it lacks. The other copies go to Trash.</p>
+        <span class="count" hidden :hidden="totalSets === 0" x-text="totalSets.toLocaleString()"></span>
       </header>
 
       <div id="duplicatesBar" role="group" aria-label="Act on several sets">
