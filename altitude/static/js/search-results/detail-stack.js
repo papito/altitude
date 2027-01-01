@@ -4,7 +4,6 @@ import { askInDialog, closeChoiceDialog } from "../common/choice-dialog.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
-import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
 
 const ACTIONS = {
@@ -30,16 +29,11 @@ export function createDetailStack({
     afterChange,
     undoAction,
 }) {
-    let showsMembers =
-        readStoredObject(Const.localStore.assetDetailView).showStackMembers ===
-        true
     let shown = { assetId: null, stack: null }
     let isChanging = false
     let hasChanged = false
 
     function start() {
-        detailPanel.onLoaded(syncToggle)
-
         Alpine.effect(() => {
             if (!isOpen()) {
                 closeChoiceDialog()
@@ -55,9 +49,6 @@ export function createDetailStack({
                 return
             }
 
-            if (target.closest(`[${Const.attributes.stackMembersToggle}]`)) {
-                toggleMembers()
-            }
             const actionEl = target.closest(`[${Const.attributes.stackAction}]`)
             if (actionEl) {
                 change(actionEl.getAttribute(Const.attributes.stackAction))
@@ -71,20 +62,9 @@ export function createDetailStack({
 
     function show({ assetId, stack }) {
         shown = { assetId, stack }
-    }
-
-    function toggleMembers() {
-        showsMembers = !showsMembers
-        writeStoredFields(Const.localStore.assetDetailView, {
-            showStackMembers: showsMembers,
-        })
-        syncToggle()
-    }
-
-    function syncToggle() {
         document
-            .querySelector(`[${Const.attributes.stackMembersToggle}]`)
-            ?.setAttribute("aria-checked", String(showsMembers))
+            .querySelectorAll(`[${Const.attributes.stackKey}]`)
+            .forEach((keyEl) => (keyEl.hidden = !stack))
     }
 
     async function change(action) {
@@ -195,6 +175,5 @@ export function createDetailStack({
         start,
         show,
         shown: () => shown,
-        showsMembers: () => showsMembers,
     }
 }

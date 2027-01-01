@@ -5,6 +5,8 @@ export const Shortcut = Object.freeze({
     undoChange: "undo-change",
     previousAsset: "previous-asset",
     nextAsset: "next-asset",
+    previousInStack: "previous-in-stack",
+    nextInStack: "next-in-stack",
     play: "play",
     detailPanel: "detail-panel",
     faceHighlights: "face-highlights",

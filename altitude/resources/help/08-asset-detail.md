@@ -11,6 +11,7 @@ Asset detail gives you a larger view of a photo or video and shows its details. 
 ## Move through the items
 
 - **Next or previous item**: press {next-asset} or {previous-asset}. They follow the order of the grid.
+- **Next or previous item in a stack**: press {next-in-stack} or {previous-in-stack}.
 - **Play or pause a video**: press {play}, or use the buttons under it.
 - **Fill the screen**: press {fullscreen}, and again to go back.
 - **Close**: press <kbd>Esc</kbd>, or click **×** at the top right.

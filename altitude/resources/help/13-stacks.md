@@ -30,8 +30,8 @@ To add more items later, select them together with the stack and click **Stack t
 1. Click the stack to open it, then press {detail-panel} to open the Detail panel.
 2. Under **Stack**, click an item to see it.
 
-{next-asset} and {previous-asset} skip the hidden items. To include them, turn on **Previous/Next steps through every
-asset in a stack**.
+To go through the items of the stack, press {next-in-stack} or {previous-in-stack}. After the last one comes the first
+again. {next-asset} and {previous-asset} skip the hidden items.
 
 ## Show another item in the grid
 

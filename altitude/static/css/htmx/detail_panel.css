@@ -72,18 +72,6 @@
     margin-top: var(--space-4);
 }
 
-.detail-panel .member-stepping {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    margin-top: var(--space-5);
-    color: var(--theme-neutral-3);
-}
-
-.detail-panel .member-stepping .switch {
-    flex: none;
-}
-
 .detail-panel h3 {
     margin: 0 0 var(--space-5);
     font-size: var(--font-size-large);

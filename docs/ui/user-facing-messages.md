@@ -1742,9 +1742,9 @@ version on show, and the file of an older one has its number in its name: "{name
 **While an older version is on show**, the tooltip of the Edit toggle and of the Face highlights toggle, and a warning on
 their keys: "Only the latest version can be edited" · "Face highlights are shown on the latest version only".
 
-**The key legend**, each after its keys: "Next" · "Prev" · "Fullscreen" · "Detail" · "Edit" where the Edit panel is
-offered · "Faces" · "Play/Pause" when the video player is shown · "Original (hold)" where Show original is
-offered.
+**The key legend**, each after its keys: "Next" · "Prev" · "Next in stack" and "Prev in stack" for an asset in a Stack ·
+"Fullscreen" · "Detail" · "Edit" where the Edit panel is offered · "Faces" · "Play/Pause" when the video player is shown
+· "Original (hold)" where Show original is offered.
 
 ### Detail panel
 
@@ -1752,7 +1752,6 @@ offered.
 
 **Stack**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each member with its file name
 as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove from stack · Unstack All.
-**A switch:** "Previous/Next steps through every asset in a stack".
 
 **Curation set**, for an asset in one: "In a curation set with {n} other items", where "curation set" opens Curation on it.
 

@@ -16,10 +16,9 @@ import {
     unloadVideo,
 } from "../common/video-playback.js"
 import { announceLatestVersion, isVersionInGrid } from "./cell-version.js"
-import { assetIdOf, cellsOf, thumbnailOf } from "./cells.js"
+import { assetIdOf, cellsOf } from "./cells.js"
 import { loadNextPage } from "./infinite-scroll.js"
-import { hiddenBy } from "./stack-badges.js"
-import { lastMember, memberBeside } from "./stack-walk.js"
+import { memberBeside } from "./stack-walk.js"
 import { isSpacer, reloadSpacer } from "./page-window.js"
 import { http } from "../http/client.js"
 import { isSameVersion } from "../common/same-version.js"
@@ -99,16 +98,13 @@ export function createSearchDetailCoordinator({
         return el
     }
 
-    function isStackCell(cellEl) {
-        return hiddenBy(thumbnailOf(cellEl)) > 0
+    function showCell(cellEl) {
+        currentCell = cellEl
+        loadAssetDetail(assetIdOf(cellEl), cellEl)
     }
 
-    function showCell(cellEl, { back }) {
-        currentCell = cellEl
-        loadAssetDetail(assetIdOf(cellEl), cellEl, {
-            entersAtEnd:
-                back && detailStack.showsMembers() && isStackCell(cellEl),
-        })
+    function loadMember(assetId) {
+        loadAssetDetail(assetId, cellsOf(assetId)[0] ?? currentCellEl())
     }
 
     async function mayLeave() {
@@ -126,18 +122,6 @@ export function createSearchDetailCoordinator({
 
         const openId = getModalOpenId()
         const cellEl = currentCellEl()
-        const back = direction === "previousElementSibling"
-        const memberId = memberBeside({
-            ...detailStack.shown(),
-            isStackCell: !cellEl || isStackCell(cellEl),
-            showsMembers: detailStack.showsMembers(),
-            forward: !back,
-        })
-
-        if (memberId) {
-            loadAssetDetail(memberId, cellEl)
-            return
-        }
         if (!cellEl) {
             return
         }
@@ -166,7 +150,7 @@ export function createSearchDetailCoordinator({
         }
 
         if (targetEl) {
-            showCell(targetEl, { back })
+            showCell(targetEl)
         }
     }
 
@@ -181,6 +165,17 @@ export function createSearchDetailCoordinator({
         return step({ direction: "previousElementSibling" })
     }
 
+    async function stepInStack({ forward }) {
+        if (!detailStack.shown().stack || !(await mayLeave())) {
+            return
+        }
+
+        const memberId = memberBeside({ ...detailStack.shown(), forward })
+        if (memberId) {
+            loadMember(memberId)
+        }
+    }
+
     async function showMember(assetId) {
         const byPointer = isLastPressByPointer()
         if (!(await mayLeave())) {
@@ -191,7 +186,7 @@ export function createSearchDetailCoordinator({
             document.querySelector(`[${Const.attributes.detailPanelToggle}]`),
             byPointer,
         )
-        loadAssetDetail(assetId, cellsOf(assetId)[0] ?? currentCellEl())
+        loadMember(assetId)
     }
 
     function isCurrentImageRequest({ token, openId }) {
@@ -452,11 +447,7 @@ export function createSearchDetailCoordinator({
         return true
     }
 
-    async function loadAssetDetail(
-        assetId,
-        cellEl,
-        { entersAtEnd = false } = {},
-    ) {
+    async function loadAssetDetail(assetId, cellEl) {
         const repoId = context.getRepoId()
         const imgEl = document.querySelector("#imageDetailModalContent img")
         const videoEl = document.querySelector("#imageDetailModalContent video")
@@ -482,7 +473,7 @@ export function createSearchDetailCoordinator({
             assetId,
             token,
             openId,
-            again: () => loadAssetDetail(assetId, cellEl, { entersAtEnd }),
+            again: () => loadAssetDetail(assetId, cellEl),
         }
         let assetData
         try {
@@ -507,13 +498,6 @@ export function createSearchDetailCoordinator({
         }
 
         reading = null
-        const stack = assetData.stack ?? null
-        if (entersAtEnd && stack) {
-            detailStack.show({ assetId, stack })
-            await loadAssetDetail(lastMember(stack), cellEl)
-            return
-        }
-
         await showMedia({
             openId,
             imgEl,
@@ -530,7 +514,7 @@ export function createSearchDetailCoordinator({
             fileKey: assetData.file_key,
             isExternal: Boolean(assetData.external_folder_id),
             isOriginalAway: assetData.originalUnavailable === true,
-            stack,
+            stack: assetData.stack ?? null,
             cellEl,
             token,
         })
@@ -569,6 +553,7 @@ export function createSearchDetailCoordinator({
         currentCellEl,
         handleShowNext,
         handleShowPrevious,
+        stepInStack,
         showMember,
         showMedia,
         showMediaAgain,
