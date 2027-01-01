@@ -378,7 +378,7 @@ import altitude.core.util.TriageSubset
      *
      * Edge cases:
      *
-     * An empty value, an op's value in another case, and Curate Selected, which takes picked assets alone, name none.
+     * An empty value, an op's value in another case, and Curate selected, which takes picked assets alone, name none.
      */
     for (op <- BatchOp.values) withClue(op)(BatchOp.fromApiValue(op.apiValue) shouldBe Some(op))
 

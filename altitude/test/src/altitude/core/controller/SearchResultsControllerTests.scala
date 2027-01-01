@@ -2228,7 +2228,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Curate Selected, Stack and Unstack, which take picked assets alone, offer it to nobody. With a description Strong matches
+     * Curate selected, Stack and Unstack, which take picked assets alone, offer it to nobody. With a description Strong matches
      * only takes the place of Select all, in Browse or Triage, also where no result is a Weaker match.
      */
     testContext.persistRepository()

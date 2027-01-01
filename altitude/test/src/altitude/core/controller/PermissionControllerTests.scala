@@ -178,11 +178,11 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * The User holding every Permission gets every gated control: the nav's Import, the Actions menu with its moves to a folder,
-     * an album and a Location, the batch Recycle, Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and
+     * an album and a Location, the batch Recycle, Curate selected, the Trash's Purge, the Face corrections, the rename pencil and
      * the title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks,
      * and a read-only People section. Organize alone offers the moves, Stack and Unstack and the two removals in Browse and in
      * Triage, and beside them only Export, which every account has. Recycle follows the view: Recycle alone offers it in Browse,
-     * Curate own alone in Triage. Either Curate Permission alone offers Curate Selected in Triage and not in Browse, Recycle
+     * Curate own alone in Triage. Either Curate Permission alone offers Curate selected in Triage and not in Browse, Recycle
      * alone in neither, and Curate own with Recycle in both. A rename to a taken name offers the merge only to a holder of
      * Organize, and renames nobody. New library is offered to the Admin and the flagged User only.
      *
@@ -305,18 +305,18 @@ import altitude.core.models.Permissions
             .get(s"$host/r/$repoId", params = Map(Api.Field.Search.VIEW -> view), cookies = cookies)
             .text()
             .contains("batchCurateRequested")
-        withClue("Curate Selected, holding Curate own alone: ") {
+        withClue("Curate selected, holding Curate own alone: ") {
           List(curateOffered(curatorCookies, browse), curateOffered(curatorCookies, triage)) shouldBe List(false, true)
         }
-        withClue("Curate Selected, holding Curate all alone: ") {
+        withClue("Curate selected, holding Curate all alone: ") {
           val curatorOfAll = cookiesOf(host, account(AccountType.User, Permissions.of(Permission.CurateAll)))
           List(curateOffered(curatorOfAll, browse), curateOffered(curatorOfAll, triage)) shouldBe List(false, true)
         }
-        withClue("Curate Selected, holding Curate own and Recycle: ") {
+        withClue("Curate selected, holding Curate own and Recycle: ") {
           val both = cookiesOf(host, account(AccountType.User, Permissions.of(Permission.CurateOwn, Permission.Recycle)))
           List(curateOffered(both, browse), curateOffered(both, triage)) shouldBe List(true, true)
         }
-        withClue("Curate Selected, holding Recycle alone: ") {
+        withClue("Curate selected, holding Recycle alone: ") {
           List(curateOffered(recyclerCookies, browse), curateOffered(recyclerCookies, triage)) shouldBe List(false, false)
         }
 

@@ -448,10 +448,10 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from
 album, Set location, Remove from location, Date shift, Edit fields and
-Export; outside the Trash, Curate Selected too; in Triage, Sort; in the Trash,
-Purge and Restore. Stack, Unstack and Curate Selected are of picked assets
+Export; outside the Trash, Curate selected too; in Triage, Sort; in the Trash,
+Purge and Restore. Stack, Unstack and Curate selected are of picked assets
 alone, and Stack and Unstack do not take those that Select strong picked. After
-Select all or Select strong every Batch op but Curate Selected is confirmed
+Select all or Select strong every Batch op but Curate selected is confirmed
 first, by a dialog that says how many assets it takes.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
@@ -905,7 +905,7 @@ _Avoid_: Blink, Eye state.
 **Curation**:
 The modal where the user keeps the best frames of a Curation set and moves the
 rest to Trash. The button that opens it on picked assets reads "Curate
-Selected", and the one that opens it on the queue "Curate all 3 sequences", with
+selected", and the one that opens it on the queue "Curate all 3 sequences", with
 the count.
 _Avoid_: Culling, Review.
 

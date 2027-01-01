@@ -7,7 +7,7 @@ whole search** (`docs/library-operations.md`).
 
 - **Start an op on the Selection with `startBatchOp`** (`js/assets/batch-op.js`), from a button, a menu item or a drop
   alike. In the all state and for listed matches (**Selection**, `docs/ui/wiring.md`) it asks for the op's dialog. A drop
-  passes its asset as `droppedId`, and one that is not in the Selection goes alone. Only Curate Selected, Stack, Unstack
+  passes its asset as `droppedId`, and one that is not in the Selection goes alone. Only Curate selected, Stack, Unstack
   and a sort with nothing selected go around it.
 - **Ask for a dialog on the Selection through `batch-op.js` alone**, never with a plain `htmx.ajax` or `hx-get`, so that
   none confirms an op on other assets than the page shows as selected (**What keeps a dialog true to the page**).
@@ -54,11 +54,11 @@ follow Permissions**, `docs/ui/pages.md`).
 | Drop of a Custom field's value, either way round (**Fields tab**, `docs/ui/explorer.md`) | Runs at once | **Edit fields dialog**, field and value filled in |
 | Drop on a field whose values are typed | **Edit fields dialog** with that field alone | The same dialog over the search |
 | Sort (Triage's button, not in the bar) | Runs at once | **Batch op confirmation**, also with nothing selected |
-| Curate Selected (Triage's button or Browse's Actions menu, two or more) | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered |
+| Curate selected (Triage's button or Browse's Actions menu, two or more) | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered |
 | Stack (two or more) | Runs at once | Disabled |
 | Unstack (a Stack picked) | Runs at once | Not offered |
 
-- **Listed matches follow the After Select all column**, though their requests send IDs. Only Curate Selected treats them
+- **Listed matches follow the After Select all column**, though their requests send IDs. Only Curate selected treats them
   as picked assets.
 - **Move and Move to Trash leave External assets.** Where the page can tell that the Selection holds no others,
   `startBatchOp` says so and asks for nothing (for listed matches it cannot tell). Elsewhere the dialog or the answer says
