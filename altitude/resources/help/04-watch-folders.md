@@ -23,8 +23,9 @@ Everyone who can import sees these cards on the **Import** page. Only an Admin c
 4. Decide on **Delete imported files**. Read [the next section](#what-happens-to-the-original-files) first.
 5. Click **Save**, or **Save and delete imported files**.
 
-Altitude checks the folder every few minutes, and its subfolders too. To check at once, click **Scan now** on the card.
-A new file is usually imported by the second check, as Altitude first makes sure that it is complete.
+Altitude checks the folder [every few minutes](25-defaults.md#settings-you-may-want-to-change), and its subfolders too.
+To check at once, click **Scan now** on the card. A new file is usually imported by the second check, as Altitude first
+makes sure that it is complete.
 
 You own the items that your Watch folder imports.
 
@@ -42,7 +43,7 @@ You own the items that your Watch folder imports.
 | Files that the Library already has | Files that failed to import |
 | Subfolders that this leaves empty | Files that may belong to an [External folder](05-external-folders.md) |
 
-The Library then has the only copy. If you purge such an item, the photo or video is gone.
+The Library then has the only copy. If you [purge](21-trash.md#purge-items) such an item, the photo or video is gone.
 
 ## Pause, change or remove a Watch folder
 

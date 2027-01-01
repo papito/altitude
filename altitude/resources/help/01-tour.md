@@ -26,8 +26,9 @@ From left to right:
 - **Quick search**: type a word or a name, then press <kbd>Enter</kbd>. The menu in front of it has
   [more ways to search](07-search.md).
 - **Browse**: takes you back to all items, for example after a search.
-- **Settings**: **Preferences** lists the keyboard shortcuts, which you can change.
-- **Account**: shows your account, and has **Change password** and **Log out**.
+- **Settings**: **Preferences** lists the [keyboard shortcuts](22-account.md#see-the-keyboard-shortcuts), which you can
+  change.
+- **Account**: shows your account, and has [**Change password**](22-account.md#change-your-password) and **Log out**.
 - **Light and dark theme**: switches between light and dark colors.
 
 In a narrow window, some names are hidden. Rest the pointer on an icon to see its name.
@@ -50,7 +51,8 @@ and the grid.
 
 - **Open an item**: click it. [Asset detail](08-asset-detail.md) shows it large. Press <kbd>Esc</kbd> to come back to
   the grid.
-- **Select an item**: hold <kbd>Shift</kbd> and click it. A **Tools** menu then appears above the grid, with **Export**.
+- **Select an item**: hold <kbd>Shift</kbd> and click it. A **Tools** menu then appears above the grid, with
+  [**Export**](20-export.md).
 
 The buttons above the grid change how it looks:
 

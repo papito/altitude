@@ -15,7 +15,8 @@ they belong, and to put items on the map whose files do not say where they were 
 
 1. Click the tab **Locations** on the left, then **Add location**.
 2. Type a name.
-3. Click the map where the pin should be. If there is a **Search places** field, you can look for the place first.
+3. Click the map where the pin should be. If there is a **Search places** field, you can look for the place first. An
+   Admin can [turn this field on or off](25-defaults.md#settings-you-may-want-to-change).
 4. Click **Add**.
 
 **You cannot move the pin later.** If it is in the wrong place, add a new Location and set it for the items.

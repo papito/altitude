@@ -32,12 +32,13 @@ If your photos are already on the server, an Admin can add them without an uploa
 ## Make another Library
 
 Make a second Library for photos that should stay apart, such as those of a client. Only an Admin, or a User who may
-create Libraries, can do this.
+[create Libraries](23-accounts.md#add-an-account), can do this.
 
 1. Click the name of the Library in the bar at the top, then **New library…** in the menu.
 2. Type a name.
 3. If there is a **Storage** list, choose where to keep the files. You can't change this later.
-4. Under **Features**, clear what you do not need. An Admin can turn it on again later.
+4. Under **Features**, clear what you do not need. An Admin can
+   [turn it on again](24-libraries.md#turn-a-feature-on-or-off) later.
 5. Click **Create**. The Import page of the new Library opens.
 
 To go back, click the name of the Library again and choose the other one.

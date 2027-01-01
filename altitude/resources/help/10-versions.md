@@ -9,8 +9,8 @@ can go back after an edit. Version 1 is the file that was imported.
 
 ![The versions of one photo in the Detail panel.](versions-list "348x357")
 
-The latest version is what everyone sees in the Library, and what an export contains. Guests see only that one, and not
-that there are others.
+The latest version is what everyone sees in the Library, and what an [export](20-export.md) contains. Guests see only
+that one, and not that there are others.
 
 A new version comes from:
 
@@ -80,7 +80,8 @@ Only the latest version can be deleted. To delete an older one, you first have t
 
 - When the latest version shows a different picture, Altitude looks for faces again, and corrections to them are lost.
   Going back to an older version does not bring them back.
-- An item moves to the Trash with all its versions, and comes back with all of them. If it is purged, they are all gone.
+- An item moves to the Trash with all its versions, and comes back with all of them. If it is
+  [purged](21-trash.md#purge-items), they are all gone.
 - Items in an [External folder](05-external-folders.md) have no versions.
 
 ## Related pages

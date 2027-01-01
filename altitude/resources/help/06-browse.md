@@ -54,3 +54,4 @@ the [Detail panel](08-asset-detail.md#read-about-the-item).
 
 - [Search](07-search.md) finds items by words, looks, people, places and dates.
 - [Asset detail](08-asset-detail.md) shows one photo or video large.
+- [Export](20-export.md) downloads a folder, or the items you select.

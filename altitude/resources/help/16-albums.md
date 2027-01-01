@@ -36,7 +36,7 @@ Drag them onto the album. Or use the menu:
 
 The items stay in the Library. You can undo this.
 
-**Do not use Trash for this.** It takes the items out of the whole Library.
+**Do not use [Trash](21-trash.md) for this.** It takes the items out of the whole Library.
 
 ## Rename or delete an album
 

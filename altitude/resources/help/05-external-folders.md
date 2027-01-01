@@ -27,9 +27,9 @@ itself: new ones appear, and moved or renamed ones stay the same items. Load the
 
 ## What you can do with its items
 
-You can search and export them, put them in [albums](16-albums.md) and give them a [Location](17-locations.md). You
-cannot [edit](09-edit-image.md) them, move them to another folder or move them to Trash. To take one out of the Library,
-move its file out of the folder on the server.
+You can search and [export](20-export.md) them, put them in [albums](16-albums.md) and give them a
+[Location](17-locations.md). You cannot [edit](09-edit-image.md) them, move them to another folder or move them to
+Trash. To take one out of the Library, move its file out of the folder on the server.
 
 ## When files go missing
 
@@ -38,7 +38,7 @@ What happens depends on how many files are gone:
 - **A few**: their items leave the Library after a while. You can still
   [get them back](#get-lost-items-back).
 - **50 or more, or more than half**: nothing is removed yet, and the External folder is **On hold** until you decide. An
-  Admin can change the number 50.
+  Admin can [change the number 50](25-defaults.md#settings-you-may-want-to-change).
 - **The whole folder**, for example because its drive is away: the External folder is **Unavailable**. Its items stay.
 
 To decide about an External folder on hold:
@@ -53,7 +53,8 @@ items stay in their albums, but corrections to their faces are lost.
 
 ## Get lost items back
 
-An item whose file went missing can come back for 30 days, or for as long as an Admin has chosen.
+An item whose file went missing can come back for 30 days, or for as long as an Admin
+[has chosen](25-defaults.md#settings-you-may-want-to-change).
 
 1. Put the file back into the External folder. It may have another name or be in another subfolder.
 2. Click **⋯** beside the External folder, then **Scan now**, or wait for the next check.
@@ -88,7 +89,8 @@ Do not add the same path again instead: that makes new items without albums.
 
 ## Good to know
 
-- The Library has no copy of the original files, and a backup of Altitude does not include them. Back them up yourself.
+- The Library has no copy of the original files, and [a backup of Altitude](26-backups.md#what-a-backup-holds) does not
+  include them. Back them up yourself.
 
 ## Related pages
 

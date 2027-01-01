@@ -34,8 +34,8 @@ stay selected, not those further down.
 
 ## Choose what to do
 
-The menus appear above the grid once something is selected. You see only what your Permissions and the Library's
-Features allow.
+The menus appear above the grid once something is selected. You see only what your
+[Permissions](23-accounts.md#what-each-permission-allows) and the Library's Features allow.
 
 | Click | To | Needs |
 |---|---|---|
@@ -46,8 +46,8 @@ Features allow.
 | **Actions**, **Stack together** | [show the items as one](13-stacks.md) | See that page |
 | **Actions**, **Curate Selected** | [compare photos](12-curation.md#compare-photos-of-your-choice) | See that page |
 | **Tools**, **Shift created date** | [correct the dates](#correct-wrong-dates) | Edit metadata |
-| **Tools**, **Export** | download the items | Nothing |
-| **Trash** | move the items to the Trash | Trash. For items in Triage, see below |
+| **Tools**, **Export** | [download the items](20-export.md) | Nothing |
+| **Trash** | [move the items to the Trash](21-trash.md) | Trash. For items in Triage, see below |
 
 To move items that are still in Triage to the Trash, you need Curate all, or Curate own if you imported them. If you do
 it in Browse, you need the Permission Trash too.
@@ -80,9 +80,10 @@ Click **Undo** in the message at the bottom, or press {undo-change} while you se
 If the message is gone, you still have about an hour:
 
 1. Click **Settings** in the bar at the top, then **History** with the label **User**.
-2. Click the change, then **Undo**.
+2. Click the change, then **Undo**. [Statistics and History](27-history.md#find-an-entry) explains how to find it.
 
-A change without an **Undo** button cannot be taken back this way.
+A change without an **Undo** button cannot be taken back this way. [Trash, purge and Undo](21-trash.md) says what you
+can still do.
 
 ## Good to know
 

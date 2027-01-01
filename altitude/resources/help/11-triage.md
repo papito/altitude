@@ -44,7 +44,7 @@ The badges are only reminders. An item can leave Triage with any of them.
 With Curate own, you can do this only with items that you imported. To choose the best of several similar photos, use
 [Curation](12-curation.md).
 
-If you restore an item from the Trash, it is back in Triage.
+If you [restore an item](21-trash.md#restore-items) from the Trash, it is back in Triage.
 
 ## Move items out of Triage
 
@@ -64,8 +64,8 @@ Triage.**
 
 - Browse also shows the items in Triage. To hide them there, click **View** above the grid and turn off **Show triaged
   items**.
-- If an Admin turns Triage off for the Library, everything in it moves out at once. Turning it on again does not bring
-  the items back.
+- If an Admin [turns Triage off](24-libraries.md#before-you-turn-triage-off) for the Library, everything in it moves out
+  at once. Turning it on again does not bring the items back.
 
 ## Related pages
 

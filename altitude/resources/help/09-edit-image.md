@@ -48,7 +48,7 @@ If you leave the photo with unsaved changes, Altitude asks whether to save them.
 
 - Videos and animated images.
 - Items in an [External folder](05-external-folders.md).
-- Items in the Trash.
+- Items in the [Trash](21-trash.md).
 
 ## Good to know
 

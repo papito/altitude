@@ -40,6 +40,9 @@ box around it.
 1. Open the Detail panel.
 2. Click **Download**.
 
+To get many files at once, [export them](20-export.md).
+
 ## Related pages
 
 - [Browse](06-browse.md) and [Search](07-search.md) help you find the item to open.
+- [Password, theme and keyboard shortcuts](22-account.md#change-a-shortcut) explains how to choose other keys.

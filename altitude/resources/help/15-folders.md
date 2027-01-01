@@ -46,8 +46,8 @@ You can undo a move, but not a new name.
 **Its subfolders are deleted too, and all their items go to the Trash.** If there are any items, you also need the
 Permission Trash. If some are still in Triage, you need Curate all too, or Curate own if you imported them.
 
-To take it back, [undo it](14-select.md#take-it-back). After that is no longer possible, restore the items from the
-Trash: their folder comes back with them.
+To take it back, [undo it](14-select.md#take-it-back). After that is no longer possible,
+[restore the items](21-trash.md#restore-items) from the Trash: their folder comes back with them.
 
 ## Good to know
 
@@ -58,5 +58,6 @@ Trash: their folder comes back with them.
 
 ## Related pages
 
+- [Export](20-export.md#export-a-folder) downloads a folder with its subfolders.
 - [Select items and act on many at once](14-select.md) explains more ways to select and drag.
 - [Import and upload](03-import.md#skip-triage-and-use-folders) puts new files straight into a folder.

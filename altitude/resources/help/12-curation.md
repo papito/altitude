@@ -46,8 +46,8 @@ ready. They no longer belong to a Sequence.
 
 - **In Curation**: press {curation-undo} or click **Undo**. It takes back only the last step.
 - **After Curation closes by itself**: click **Undo** in the message at the bottom.
-- **Later**: click **Trash** in the bar at the top, select the photos and click **Restore**. They go back to where they
-  were, such as Triage.
+- **Later**: click **Trash** in the bar at the top, select the photos and click
+  [**Restore**](21-trash.md#restore-items). They go back to where they were, such as Triage.
 
 ## Compare photos of your choice
 

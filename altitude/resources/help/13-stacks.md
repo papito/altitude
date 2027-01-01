@@ -44,8 +44,8 @@ asset in a stack**.
 - **The whole stack**: click **Unstack All** in the Detail panel. Or select the stack in the grid and click
   **Actions**, then **Unstack**.
 
-All the items stay in the Library. You can undo **Remove from stack**, but not **Unstack All** or **Unstack**. To
-get that stack back, make it again.
+All the items stay in the Library. You can [undo](21-trash.md#undo-a-change) **Remove from stack**, but not
+**Unstack All** or **Unstack**. To get that stack back, make it again.
 
 ## Good to know
 
