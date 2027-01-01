@@ -331,10 +331,7 @@ import altitude.core.util.SearchQuery
     testContext.setAssetSequence(secondFrames, second)
     val curation = testApp.service.curation
     def frameIds(set: Option[CurationSet]) = set.toList.flatMap(_.frames).map(_.asset.persistedId).toSet
-    def framesBeside(asset: Asset) =
-      curation
-        .framesOf(testApp.service.asset.getById(asset.persistedId))
-        .map(set => (set.assets.map(_.persistedId).toSet, set.total))
+    def setSizeOf(asset: Asset) = curation.setSizeOf(testApp.service.asset.getById(asset.persistedId))
 
     as(Permission.CurateOwn) {
       curation.queue().map(queued => queued.sequenceId -> queued.members) shouldBe List(first -> 2)
@@ -342,20 +339,20 @@ import altitude.core.util.SearchQuery
       frameIds(curation.sequenceSet(first)) shouldBe ids(firstFrames.take(2)*)
       curation.sequenceSet(second) shouldBe None
       frameIds(curation.selectionSet(ids(firstFrames ++ secondFrames*))) shouldBe ids(firstFrames.take(2) :+ secondFrames.head*)
-      framesBeside(firstFrames.head) shouldBe Some((ids(firstFrames.take(2)*), 2))
-      framesBeside(firstFrames.last) shouldBe None
+      setSizeOf(firstFrames.head) shouldBe Some(2)
+      setSizeOf(firstFrames.last) shouldBe None
       curation.curatableFrameCounts(Set(first, second, UUID.randomUUID.toString)) shouldBe Some(Map(first -> 2, second -> 1))
     }
 
     as(Permission.CurateAll) {
       curation.queue().map(_.members).toSet shouldBe Set(3)
       curation.countQueue() shouldBe 2
-      framesBeside(firstFrames.last) shouldBe Some((ids(firstFrames*), 3))
+      setSizeOf(firstFrames.last) shouldBe Some(3)
       curation.curatableFrameCounts(Set(first, second)) shouldBe None
     }
 
     as(Permission.Organize) {
-      framesBeside(firstFrames.head) shouldBe None
+      setSizeOf(firstFrames.head) shouldBe None
     }
   }
 

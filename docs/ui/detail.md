@@ -60,7 +60,7 @@ then shows the Preview, a Video's too, under a notice, and asks nothing of the o
 
 ## Detail panel
 
-The asset's Stack and Curation set, People, Fields, Details and Versions. `js/search-results/detail-panel.js` owns the
+The asset's Stack, People, Curation set, Fields, Details and Versions. `js/search-results/detail-panel.js` owns the
 panel, the selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every correction's
 request.
 
@@ -69,8 +69,8 @@ request.
 - `Const.localStore.assetDetailView` is shared with the Edit panel and the Stack toggle: write only your own fields
   (`writeStoredFields`). An asset's URL overrides whether the panel is open for that open alone, and
   `?panel=only` also starts with the Edit panel closed. Only a toggle is remembered.
-- A link in the Details opens a new tab, so that Asset detail stays open. A plain click on Open in Curation instead
-  opens Curation in its place.
+- A link in the Details opens a new tab, so that Asset detail stays open. A plain click on the Curation set's link
+  instead opens Curation in its place.
 - A control that a script sets from remembered state, as the stepping switch, is new with every fragment: set it in an
   `onLoaded` listener.
 

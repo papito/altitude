@@ -619,13 +619,19 @@
     list-style: none;
 }
 
+.detail-panel .curation-set {
+    margin: 0;
+}
+
 .detail-panel .links a,
+.detail-panel .curation-set a,
 .detail-panel .detail-summary a {
     color: var(--theme-primary-text);
     text-decoration: none;
 }
 
 .detail-panel .links a:hover,
+.detail-panel .curation-set a:hover,
 .detail-panel .detail-summary a:hover {
     text-decoration: underline;
 }

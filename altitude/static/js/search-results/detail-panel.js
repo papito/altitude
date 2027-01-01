@@ -246,7 +246,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
 
         if (state.panelOpen) {
             dock.layOut()
-            centerShownMembers()
+            centerShownMember()
             loadIfWanted()
         }
         announceLayout()
@@ -263,17 +263,16 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    function centerShownMembers() {
-        contentEl()
-            ?.querySelectorAll(`[${Const.attributes.detailMembers}]`)
-            .forEach((listEl) => {
-                const shownEl = listEl.querySelector("[aria-current]")
-                if (shownEl) {
-                    listEl.scrollLeft =
-                        shownEl.offsetLeft -
-                        (listEl.clientWidth - shownEl.offsetWidth) / 2
-                }
-            })
+    function centerShownMember() {
+        const listEl = contentEl()?.querySelector(
+            `[${Const.attributes.detailMembers}]`,
+        )
+        const shownEl = listEl?.querySelector("[aria-current]")
+        if (shownEl) {
+            listEl.scrollLeft =
+                shownEl.offsetLeft -
+                (listEl.clientWidth - shownEl.offsetWidth) / 2
+        }
     }
 
     function toggleHighlights({ fromKey = false } = {}) {
@@ -385,7 +384,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         putFocusBack({ preventScroll: true })
         htmx.process(hostEl)
         hostEl.querySelector(ALL_DETAILS).open = rememberedState().allDetails
-        centerShownMembers()
+        centerShownMember()
         loadedListeners.forEach((listener) => listener())
         writeDimensions()
         paintRows()

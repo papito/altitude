@@ -1750,10 +1750,11 @@ offered.
 
 **People:** "No one in this image" or "No one in this video" where nobody was found.
 
-**Stack** and **Curation set**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each
-member with its file name as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove
-from stack · Unstack All, and of a Curation set Open in Curation. **A switch**, under a Stack: "Previous/Next steps
-through every asset in a stack".
+**Stack**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each member with its file name
+as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove from stack · Unstack All.
+**A switch:** "Previous/Next steps through every asset in a stack".
+
+**Curation set**, for an asset in one: "In a curation set with {n} other items", where "curation set" opens Curation on it.
 
 **Unstack All** asks first. **Title:** Unstack all
 

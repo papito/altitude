@@ -389,7 +389,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       val stackOthersByLocation =
         if !app.settings.library.has(Feature.Locations) then Map.empty
         else
-          val othersIds = stack.toList.flatMap(_.assets).map(_.persistedId).toSet - assetId
+          val othersIds = stack.toList.flatten.map(_.persistedId).toSet - assetId
           locations.getLocationsOfAssets(othersIds).values.groupMapReduce(_.persistedId)(_ => 1)(_ + _)
 
       DetailPanelData(
@@ -399,7 +399,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         albums = app.service.album.getAlbumsOfAsset(assetId),
         location = locations.getLocationOfAsset(assetId),
         fields = app.service.customFieldValue.getFieldsOf(assetId),
-        curationSet = app.service.curation.framesOf(asset),
+        curationSetSize = app.service.curation.setSizeOf(asset),
         stack = stack,
         stackOthersByLocation = stackOthersByLocation
       )

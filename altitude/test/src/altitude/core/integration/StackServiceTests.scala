@@ -76,7 +76,7 @@ import altitude.core.models.Stack
     testApp.service.library.recycleAssets(ids(recycled))
     val live = stackWith(primary)
     def shownWith(asset: Asset): Option[List[String]] =
-      testApp.service.asset.detailOf(asset.persistedId).stack.map(_.assets.map(_.persistedId))
+      testApp.service.asset.detailOf(asset.persistedId).stack.map(_.map(_.persistedId))
 
     (live.head, live.toSet) shouldBe (primary.persistedId, ids(primary, a, b))
     List(primary, a).map(shownWith) shouldBe List.fill(2)(Some(live))
