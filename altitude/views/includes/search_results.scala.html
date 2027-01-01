@@ -238,8 +238,8 @@
         @if(text.isDefined) {
           <button type="button" data-app-search="click" data-app-search-sort="@{Const.Search.SORT_RELEVANCE}" @if(sort.isRelevance) {aria-checked="true"}>Relevance</button>
         }
-        <button type="button" data-app-search="click" data-app-search-sort="original_created_at1" @if(sort.field == "original_created_at" && sort.direction.id == 1) {aria-checked="true"}>Date Created (Newest)</button>
-        <button type="button" data-app-search="click" data-app-search-sort="original_created_at0" @if(sort.field == "original_created_at" && sort.direction.id == 0) {aria-checked="true"}>Date Created (Oldest)</button>
+        <button type="button" data-app-search="click" data-app-search-sort="original_created_at1" @if(sort.field == "original_created_at" && sort.direction.id == 1) {aria-checked="true"}>Date Taken (Newest)</button>
+        <button type="button" data-app-search="click" data-app-search-sort="original_created_at0" @if(sort.field == "original_created_at" && sort.direction.id == 0) {aria-checked="true"}>Date Taken (Oldest)</button>
         <button type="button" data-app-search="click" data-app-search-sort="created_at1" @if(sort.field == "created_at" && sort.direction.id == 1) {aria-checked="true"}>Date Imported (Newest)</button>
         <button type="button" data-app-search="click" data-app-search-sort="created_at0" @if(sort.field == "created_at" && sort.direction.id == 0) {aria-checked="true"}>Date Imported (Oldest)</button>
         <button type="button" data-app-search="click" data-app-search-sort="updated_at1" @if(sort.field == "updated_at" && sort.direction.id == 1) {aria-checked="true"}>Date Updated (Newest)</button>

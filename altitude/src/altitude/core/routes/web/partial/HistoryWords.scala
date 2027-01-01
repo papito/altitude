@@ -178,7 +178,7 @@ object HistoryWords:
 
       case HistoryAction.DatesShifted =>
         val shift = entry.detail.numbers.minutes.fold(html"")(minutes => html" by ${strong(shiftOf(minutes))}")
-        html"Shifted the created date of $assets$shift"
+        html"Shifted the Date Taken of $assets$shift"
       case HistoryAction.FieldsEdited => html"Edited ${among("field", "fields")} on $assets"
       case HistoryAction.FieldValueSet =>
         val (before, now) = fieldValuesOf(entry)
@@ -403,7 +403,7 @@ object HistoryWords:
     case HistoryProperty.Location => "Location"
     case HistoryProperty.Category => "Category"
     case HistoryProperty.Person => "Person"
-    case HistoryProperty.CreatedDate => "Earliest created date"
+    case HistoryProperty.CreatedDate => "Earliest Date Taken"
     case HistoryProperty.Field => change.name.getOrElse("Field")
     case HistoryProperty.EditControl => change.name.fold("Edit")(key => EDIT_CONTROLS.getOrElse(key, key))
     case HistoryProperty.Comment => "Comment"

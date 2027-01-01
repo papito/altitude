@@ -25,7 +25,7 @@ see its items.
 
 ## Change the order
 
-Click **Sort** above the grid and choose an order. **Date Created** is when a photo was taken, and **Date Imported** is
+Click **Sort** above the grid and choose an order. **Date Taken** is when a photo was taken, and **Date Imported** is
 when it was added to the Library.
 
 To put the items under headings, click **Group** and choose **Date Taken** or **Location**. Items without a date or a
@@ -34,7 +34,7 @@ Location are in a group of their own.
 ## Show names and dates under the items
 
 1. Click **View** above the grid.
-2. Turn on what you want to see, such as **File Name** or **Date/Time Created**.
+2. Turn on what you want to see, such as **File Name** or **Date/Time Taken**.
 
 ## See the items on a map
 

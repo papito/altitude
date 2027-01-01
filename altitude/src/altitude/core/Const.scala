@@ -522,7 +522,7 @@ object Const:
     val REMOVE_FROM_ALBUM_DIALOG_TITLE = "Remove from album"
     val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
-    val SHIFT_DATE_DIALOG_TITLE = "Shift created date"
+    val SHIFT_DATE_DIALOG_TITLE = "Shift Date Taken"
     val EDIT_FIELDS_DIALOG_TITLE = "Edit fields"
     val EXPORT_DIALOG_TITLE = "Export"
     val ADD_FIELD_DIALOG_TITLE = "Add field"

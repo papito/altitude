@@ -87,7 +87,7 @@ The page explains the formats and the options. What it does not say:
 - Incremental Backups share the folder `files` beside them. Move or copy the whole directory, never one Backup alone.
 - Previews that a restored server could not make again, such as those of External folders, are always in the Backup.
 - The JSON copy is `database-json.zip`, with a file for each table, such as `asset.jsonl`, and a row on each line.
-- A failed backup shows only as a warning icon on **Settings**, with the reason on the **System Backups** page.
+- A failed backup shows only as a warning icon on **Settings**, with the reason on the **System Backup** page.
 - If the backup drive was not connected when the container started, connect it and run `docker compose restart`.
 - On a Mac, do not unplug the drive while Altitude runs: Docker Desktop cannot find it again, and Altitude then does
   not start. If you need to unplug it, run Altitude [without Docker](README-NATIVE.md#back-up). Docker Desktop on
@@ -210,7 +210,7 @@ that has a JSON copy, and at its step 3 choose the other database in `.env`.
   shows an hourglass. Reload the page to see new Previews.
 - Watch folders are paused, so that they do not import or delete files meant for the old server. Resume each one on
   the Import page.
-- Backups are off until an Admin saves the **System Backups** page. The old directory is refused as long as the file
+- Backups are off until an Admin saves the **System Backup** page. The old directory is refused as long as the file
   `altitude-backups.json` in it names the old server. If you will not use that server again, delete the file and save
   the page. Otherwise choose another directory, which can be a new folder inside the old one.
 - The files of Libraries on Object stores stay out of reach until an Admin says that this server may use them. The

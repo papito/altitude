@@ -59,7 +59,7 @@
   `hx-preserve` host. On Library Features, Overrides and Statistics and on both History pages a picked Library opens that
   same page, by the menu's `href` match in `includes/nav`; elsewhere it opens Browse.
 - **The Settings menu** is not `hx-preserve`, so that each reload renders it anew by `current`.
-- **The backup mark** (`BackupService.status.attention`, for Admins) is rendered on the System Backups option. The menu's
+- **The backup mark** (`BackupService.status.attention`, for Admins) is rendered on the System Backup option. The menu's
   build copies `[data-app-attention]`, without children, to the Settings entry.
 
 ## Nav refresh

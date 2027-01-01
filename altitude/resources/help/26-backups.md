@@ -8,14 +8,14 @@ needs: Admin
 A backup is a copy of your Libraries, accounts and Settings, for the day when a disk fails or something was deleted by
 mistake. [Some files are not in it](#what-a-backup-holds). **Altitude makes none until you set it up.**
 
-![The Backups page after a finished backup.](backups "1240x960")
+![The Backup page after a finished backup.](backups "1240x960")
 
 ## Set up backups
 
 1. Prepare a folder on another disk than Altitude's own, so that one broken disk does not take both. With Docker, the
    server needs
    [access to the folder](https://github.com/renegade-otter/altitude/blob/trunk/README-DOCKER.md#back-up) first.
-2. Click **Settings** in the bar at the top, then **Backups** with the label **System**.
+2. Click **Settings** in the bar at the top, then **Backup** with the label **System**.
 3. Under **Directory**, type the path of the folder on the server.
 4. Choose a **Format**. **Incremental** saves space, as its backups share their files. Never move or copy one of them
    alone, only the whole folder. **Archive** puts each backup into one file.
@@ -53,7 +53,7 @@ It holds all Libraries:
 **It does not hold these. Copy them yourself:**
 
 - the files in [External folders](05-external-folders.md)
-- the files of a Library whose **Storage** is not **This server**. The Backups page names these Libraries
+- the files of a Library whose **Storage** is not **This server**. The Backup page names these Libraries
 - files in Watch folders that are not imported yet
 - the files that Altitude was set up with, such as its config file
 
@@ -81,7 +81,7 @@ Under **Backups** on the page, **Restore commands** shows the command for each b
 where you can reach them without Altitude.
 
 After a restore, everyone has to log in again. Watch folders are paused, and there are no backups until you save the
-Backups page again.
+Backup page again.
 
 ## Get a few purged photos back
 
@@ -91,7 +91,7 @@ If everything else is fine, leave your server as it is:
 2. Find the photos there and [export](20-export.md) them.
 3. [Upload](03-import.md) them to your own server. They become new items, without their albums and older versions.
 
-Do not do this if the Backups page names Libraries that it leaves out: two servers that use the same files can delete
+Do not do this if the Backup page names Libraries that it leaves out: two servers that use the same files can delete
 each other's photos.
 
 ## Related pages

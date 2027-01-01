@@ -208,7 +208,7 @@
     <li>Each item shows what it still lacks: @anyOf(todos).</li>
     <li>Quickly find media that needs more tagging and bagging.</li>
     <li>Find long-neglected duplicates - did you even check the prices on hard drives these days?</li>
-    <li>Select the best shots out of a burst with Curation (see below).</li>
+    @if(offersCuration) {<li>Select the best shots out of a burst with Curation (see below).</li>}
     @if(organizes) {<li>When they are ready, move them out of Triage.</li>}
   } { @triagePicture }
   }

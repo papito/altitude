@@ -72,7 +72,7 @@ overridden**.
 If a Watch folder had **Delete imported files** on, its files are already gone, and the Library has the last copy.
 
 1. [Make a backup](26-backups.md#make-a-backup), unless you are sure that nobody needs the Library any more. **A backup
-   does not hold the files of a Library whose Storage is not This server.** The Backups page names these Libraries. Copy
+   does not hold the files of a Library whose Storage is not This server.** The Backup page names these Libraries. Copy
    the Library's bucket first, or [export](20-export.md) its items.
 2. Click **Settings** in the bar at the top, then **Libraries** with the label **System**.
 3. Click **Delete…** beside the Library.

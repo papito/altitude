@@ -50,7 +50,7 @@ follow Permissions**, `docs/ui/pages.md`).
 | Add to album, Set location, by a drop | Runs at once | The add's dialog, target chosen |
 | Add to album, Set location, by the Actions menu | The add's dialog | The same dialog over the search |
 | Move, by the Actions menu | **Move to folder dialog** | The same dialog over the search |
-| Edit fields, Shift created date, Export | The op's dialog | The same dialog over the search |
+| Edit fields, Shift Date Taken, Export | The op's dialog | The same dialog over the search |
 | Drop of a Custom field's value, either way round (**Fields tab**, `docs/ui/explorer.md`) | Runs at once | **Edit fields dialog**, field and value filled in |
 | Drop on a field whose values are typed | **Edit fields dialog** with that field alone | The same dialog over the search |
 | Sort (Triage's button, not in the bar) | Runs at once | **Batch op confirmation**, also with nothing selected |

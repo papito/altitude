@@ -480,8 +480,8 @@ _Avoid_: Move to menu, Destination menu, Add menu.
 
 **Date shift**:
 Moving the Date Taken of every asset of the Selection by the same amount, for
-example to correct a camera's wrong clock. In the Tools menu it is Shift created
-date. It changes only the Library, never an original file.
+example to correct a camera's wrong clock. In the Tools menu it is Shift Date
+Taken. It changes only the Library, never an original file.
 _Avoid_: Date change, Time adjustment.
 
 **Export**:

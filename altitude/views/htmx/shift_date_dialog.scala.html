@@ -8,7 +8,7 @@
 
 @(dates: DatesToShift, assets: Seq[(String, String)], exceptIds: Set[String])
 
-@skipped = @{ if (dates.undated > 0) s"Altitude will skip ${Util.counted(dates.undated, "asset")} with no created date." else "" }
+@skipped = @{ if (dates.undated > 0) s"Altitude will skip ${Util.counted(dates.undated, "asset")} with no Date Taken." else "" }
 
 <form action="#"
       id="shiftDate"
@@ -30,7 +30,7 @@
     <div class="dialog-body">
         @dates.earliest.map(_.truncatedTo(ChronoUnit.MINUTES)).map { from =>
         <div>
-            <label for="field-@{ Api.Field.SHIFT_TO }">@if(dates.dated == 1) {Created date} else {Earliest created date}</label>
+            <label for="field-@{ Api.Field.SHIFT_TO }">@if(dates.dated == 1) {Date Taken} else {Earliest Date Taken}</label>
             <input type="datetime-local" id="field-@{ Api.Field.SHIFT_TO }" name="@{ Api.Field.SHIFT_TO }" value="@from" max="9999-12-31T23:59">
         </div>
         <div>
@@ -49,8 +49,8 @@
         @if(dates.earliest.isEmpty) {
         <p>@{ dates.undated match {
           case 0 => "There is nothing to shift."
-          case 1 => "This asset has no created date."
-          case _ => "None of the selected assets have a created date."
+          case 1 => "This asset has no Date Taken."
+          case _ => "None of the selected assets have a Date Taken."
         } }</p>
         }
     </div>

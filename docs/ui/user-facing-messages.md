@@ -81,7 +81,7 @@ hidden in stacks.
 - **Skipped assets:** "Altitude will skip {x} excluded assets and {y} assets in External folders." With one reason:
   "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one: "1 excluded
   asset", "1 asset in an External folder".
-- **Assets hidden in stacks**, in every dialog of an op that states a number (Shift created date, Edit fields and Export
+- **Assets hidden in stacks**, in every dialog of an op that states a number (Shift Date Taken, Edit fields and Export
   for picked assets too): "This includes {x} assets hidden in stacks." For one: "1 asset hidden in stacks". Nothing is
   hidden in the Trash.
 - **External assets alone**, instead of the question:
@@ -100,7 +100,7 @@ hidden in stacks.
 - Purge: "{assets} permanently deleted"
 - Remove from album: "{assets} removed from album "{name}""
 - Remove from location: "{assets} removed from Location "{name}""
-- Shift created date: "{assets} shifted by {change}"
+- Shift Date Taken: "{assets} shifted by {change}"
 - Edit fields: "Changed {field} on {n} assets" · "Changed {n} fields on {n} assets" · "No assets changed. They already match.", a warning. For one, use "1 asset"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 - Stack: "{n} assets in the stack"
@@ -112,8 +112,8 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone: the **External assets alone** sentences.
 
-**An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift created
-date, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album, Set location and Asset detail's
+**An Undo button** is on the messages of Move, Move to Trash, Remove from album, Remove from location, Shift Date
+Taken, Edit fields, Move out of Triage, a drop of a Custom field's value, Add to album, Set location and Asset detail's
 Remove from stack, also where some assets were left, but not where nothing changed. It is also on "No assets moved to folder "{name}"" (a Move that only
 added its folder), "No assets added to album "{name}"" (an add that only created its album), "No assets set to Location
 "{name}"" (a set that only created its Location, or took a Triaged one into Browse), and the snackbars of Delete album,
@@ -225,18 +225,18 @@ that field alone, as does a drop of a value after Select all, the value chosen. 
 
 **Snackbar, where the search for values fails:** "Could not load the options"
 
-### Shift created date
+### Shift Date Taken
 
-From Tools › Shift created date in the selection toolbar. **Buttons:** Cancel · OK.
+From Tools › Shift Date Taken in the selection toolbar. **Buttons:** Cancel · OK.
 
 - 1 asset: no sentence, only the fields.
 - Shifts all **{n} assets** by the same amount.
-- Some with no date, added: "Altitude will skip {x} assets with no created date.", or "1 asset with no created date". With
+- Some with no date, added: "Altitude will skip {x} assets with no Date Taken.", or "1 asset with no Date Taken". With
   one dated asset, this sentence alone.
-- None with a date: "This asset has no created date." · "None of the selected assets have a created date."
+- None with a date: "This asset has no Date Taken." · "None of the selected assets have a Date Taken."
 - No asset left: "There is nothing to shift."
 
-**Fields:** a date and time, "Created date" for one asset and "Earliest created date" for several. "Shift": "Enter a date
+**Fields:** a date and time, "Date Taken" for one asset and "Earliest Date Taken" for several. "Shift": "Enter a date
 and time", "No change", or the change, such as "+1 day, 4 hours" or "−2 hours, 30 minutes".
 
 ### Export
@@ -926,7 +926,7 @@ above it: "The number of assets has changed. Nothing was deleted."
 
 The ⚙ View button over the results opens a panel with no title and no buttons.
 
-- Switches in the left column: Triage To-dos (in Triage only) · File Name · Folder Path · Location · Date/Time Created ·
+- Switches in the left column: Triage To-dos (in Triage only) · File Name · Folder Path · Location · Date/Time Taken ·
   Date/Time Imported · Media Dimensions · Duration · File Size
 - In the right column, for anybody but a Guest, where the view offers it: Show triaged items
 
@@ -2328,7 +2328,7 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
 - Assets: Moved {assets} to folder {name} · Moved {assets} to Trash · Restored {assets} from Trash · Purged {assets} · Emptied
   the Trash: purged {assets} · Moved {assets} out of Triage · Curated {n} frames: kept {x}, trashed {y} · Stacked {assets} ·
   Unstacked {assets} · Removed {file} from its stack · Made {file} the primary of its stack
-- Details: Shifted the created date of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
+- Details: Shifted the Date Taken of {assets} by {change} · Edited field {name} on {assets} · Edited fields {names} on
   {assets} · Set field {name} to {value} on {file} · Added {value} to field {name} on {file} · Removed {value} from field
   {name} on {file} · Cleared field {name} on {file} · Edited {file}, as version {n} · Edited {file} · Reverted {file} to the original · Uploaded version {n} of
   {file} · Made version {n} of {file} the latest, as version {n} · Deleted version {n} of {file} · Changed the comment of
@@ -2379,7 +2379,7 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
 
 An Admin's page, opened from the nav's Settings menu.
 
-**The mark** on the nav's Settings entry and on the menu's System Backups, a warning icon, says why on hover and to a
+**The mark** on the nav's Settings entry and on the menu's System Backup, a warning icon, says why on hover and to a
 screen reader:
 
 - Backup stalled *(it has read and written nothing for an hour)*
@@ -2439,7 +2439,7 @@ Else:
   - Another Altitude server owns {path}. Choose a different directory. If that server has been retired, you can delete
     altitude-backups.json and save again.
   - altitude-backups.json in {path} could not be read. If the file is damaged and no other server uses the directory, delete it
-    and save the System Backups page again.
+    and save the System Backup page again.
   - altitude-backups.json could not be written to {path}{: reason}.
 - Format, Automatic backups and Day: Choose one of the options
 - Backups to keep: Must be a whole number · Must be at least 1 · Must be at most 365
@@ -2463,7 +2463,7 @@ Else:
 **Why the last backup failed:**
 
 - altitude-backups.json is not in {path}. The backup drive may not be connected. If this is the right directory, save the
-  System Backups page again.
+  System Backup page again.
 - The marker’s two refusals under **Errors** above, where the file names another server or cannot be read
 - The Data directory is missing its repositories folder. Check the Data disk.
 - No intact original files were found in the Data directory. Check the Data disk.

@@ -45,7 +45,7 @@ The menus appear above the grid once something is selected. You see only what yo
 | **Actions**, **Edit fields** | [fill in Custom fields](19-custom-fields.md) | Edit metadata |
 | **Actions**, **Stack together** | [show the items as one](13-stacks.md) | See that page |
 | **Actions**, **Curate Selected** | [compare photos](12-curation.md#compare-photos-of-your-choice) | See that page |
-| **Tools**, **Shift created date** | [correct the dates](#correct-wrong-dates) | Edit metadata |
+| **Tools**, **Shift Date Taken** | [correct the dates](#correct-wrong-dates) | Edit metadata |
 | **Tools**, **Export** | [download the items](20-export.md) | Nothing |
 | **Trash** | [move the items to the Trash](21-trash.md) | Trash. For items in Triage, see below |
 
@@ -69,7 +69,7 @@ A drop needs the same Permission as the menu. If you drag an item that is not se
 
 Use this if the camera's clock was wrong.
 
-1. Select the items, then click **Tools** and **Shift created date**.
+1. Select the items, then click **Tools** and **Shift Date Taken**.
 2. Change the date to the right one for the earliest item.
 3. Click **OK**. All the dates move by the same amount. Items without a date stay without one.
 
