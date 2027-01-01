@@ -1693,8 +1693,9 @@ shows.
 
 **To a screen reader**, after Show more: "1 more set shown" · "{n} more sets shown"
 
-**With nothing to show:** "No duplicates", "New copies show up here after they are imported." Where the sets cannot be read
-again after a refusal or a failure, or with none left on the page: "Couldn’t load the duplicates.", with Try again.
+**With nothing to show:** "Nothing here - you are golden", "We’ll call you again when we are good and ready". Where the sets
+cannot be read again after a refusal or a failure, or with none left on the page: "Couldn’t load the duplicates.", with Try
+again.
 
 ## 6. Asset detail
 
