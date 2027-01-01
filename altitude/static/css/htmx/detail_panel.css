@@ -678,6 +678,10 @@
     gap: var(--space-3);
 }
 
+.detail-panel .people .face-buttons > [data-app-face-unmatch] {
+    margin-left: auto;
+}
+
 @container (width < 17.6rem) {
     .detail-panel .people .face-buttons > * {
         flex-basis: 100%;

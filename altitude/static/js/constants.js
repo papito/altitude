@@ -210,6 +210,7 @@ export const Const = {
         faceRow: "data-app-face-row",
         faceChange: "data-app-face-change",
         faceUnmatch: "data-app-face-unmatch",
+        faceUnmatchName: "data-app-face-unmatch-name",
         readOnly: "data-app-read-only",
         resultMessage: "data-app-result-message",
         deletedPersonId: "data-app-deleted-person-id",

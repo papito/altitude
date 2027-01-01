@@ -146,7 +146,7 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * Removing the match of Alice's Face answers its row under a new unnamed Person, with the moved message and no deleted
-     * person, and without the button, as that Person has no other Face. For Bob's Face the answer reports him deleted too.
+     * person, and without the button, as that Person has no name. For Bob's Face the answer reports him deleted too.
      *
      * Edge cases:
      *
@@ -497,9 +497,9 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * The People section lists Alice, Mia (marked Hidden) and the nameless Person, not the bad match, each row with its
-     * corrections, its Person's asset count and whether it is named. The Details show the file data, Date Taken and its source,
-     * the folder, album and Location links (opening their search in a new tab) and the camera rows. A sorted, measured asset has
-     * no Curation set.
+     * corrections, its Person's asset count and whether it is named. Only the named ones offer Remove face match. The
+     * Details show the file data, Date Taken and its source, the folder, album and Location links (opening their search in a new
+     * tab) and the camera rows. A sorted, measured asset has no Curation set.
      *
      * Edge cases:
      *
@@ -559,7 +559,7 @@ import altitude.core.util.ImageMeasurement
         rowTag(namelessFace.persistedId) should include("""data-person-asset-count="2"""")
         (html should not).include("data-app-read-only")
         html should include("data-app-face-change")
-        "data-app-face-unmatch".r.findAllIn(html).size shouldBe 3
+        "data-app-face-unmatch".r.findAllIn(html).size shouldBe 2
         html should include("""role="combobox"""")
         html should include("""role="listbox"""")
 

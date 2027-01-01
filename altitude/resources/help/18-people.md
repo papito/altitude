@@ -46,8 +46,9 @@ person** to dismiss the suggestion.
 
 1. Open the photo or video, then press {detail-panel} to open the Detail panel.
 2. Under **People**, click the person.
-3. Click **Change**, type the right name and choose it in the list. If you do not know who it is, click **Remove face
-   match** instead. The face then becomes a new unknown person.
+3. Click **Change**, type the right name and choose it in the list. If the person has a name but you do not know who it
+   really is, click **Remove face match** instead, then **Remove face match anyway**. The face then becomes a new
+   unknown person.
 
 If the person has a name, only this face changes. **If the person is still unknown, a new name goes to all their
 photos.** To change just this one, turn on **This face only** first.

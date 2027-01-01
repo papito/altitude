@@ -1813,7 +1813,13 @@ Changes made from a face's row in the Detail panel's People section.
 - A merge's first pick turns its option into a confirmation prompt, which screen readers are told too: "Select again to
   merge {name} into {other}."
 
-**Remove face match**, which moves the face to a new unknown person. Not shown for a nameless person with no other face.
+**Remove face match**, which moves the face to a new unknown person. Shown for a named person only.
+It asks first. **Title:** Remove face match
+
+> This face match will be removed from **{name}**. If you know who this is, use the Change option to fix the match or
+> create a new person record.
+
+**Buttons:** Cancel · Remove face match anyway
 
 **Snackbar, on success:**
 - "Moved to {name}"

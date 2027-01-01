@@ -1,4 +1,5 @@
 import { Const } from "../constants.js"
+import { askInDialog } from "../common/choice-dialog.js"
 import { isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { allowHttpStatuses, http } from "../http/client.js"
@@ -22,7 +23,7 @@ export function createFaceCorrections({
                 `[${Const.attributes.faceUnmatch}]`,
             )
             if (buttonEl) {
-                removeMatch(faceIdOf(buttonEl), isLastPressByPointer())
+                askToRemoveMatch(buttonEl)
             }
         })
 
@@ -67,6 +68,25 @@ export function createFaceCorrections({
         return el
             .closest(`[${Const.attributes.faceId}]`)
             ?.getAttribute(Const.attributes.faceId)
+    }
+
+    async function askToRemoveMatch(buttonEl) {
+        const faceId = faceIdOf(buttonEl)
+        const { personName } = buttonEl.closest(
+            `[${Const.attributes.faceId}]`,
+        ).dataset
+        if (await confirmsRemoval(personName)) {
+            removeMatch(faceId, isLastPressByPointer())
+        }
+    }
+
+    async function confirmsRemoval(personName) {
+        const dialogEl = document.getElementById("faceUnmatchDialog")
+        dialogEl.querySelector(
+            `[${Const.attributes.faceUnmatchName}]`,
+        ).textContent = personName
+        const choice = await askInDialog(dialogEl, { destructive: "remove" })
+        return choice === "remove"
     }
 
     function removeMatch(faceId, byPointer) {

@@ -244,9 +244,9 @@ the comments and the Date Taken form.
   the asset, or a Text field saves itself.
 - Another dialog that opens in Asset detail's place asks nothing: held changes are saved as Done would, and typed text
   as a submit would. The Curation link has the Detail panel ask first.
-- The warning, like the questions of Unstack All and Set location, is a native modal `<dialog>` inside the fragment, since
-  a dialog in another host would replace Asset detail. Open it with `askInDialog` (`js/common/choice-dialog.js`), or
-  Escape closes Asset detail under it.
+- The warning, like the questions of Unstack All, Set location and Remove face match, is a native modal `<dialog>` inside
+  the fragment, since a dialog in another host would replace Asset detail. Open it with `askInDialog`
+  (`js/common/choice-dialog.js`), or Escape closes Asset detail under it.
 
 ### The Edit's stage
 
