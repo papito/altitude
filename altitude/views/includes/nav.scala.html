@@ -75,16 +75,18 @@
 </div>
 
 @if(RequestContext.isMember && hasTriage) {
-@if(stats.getTriageAssetCount > 0) {
+@defining(App.altitude.service.triage.resultCount()) { triageCount =>
+@if(triageCount > 0) {
     <div class="menu triage"@currentAttr(Const.NavEntry.TRIAGE)>
         <a id="navTriage" href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)}" title="Triage"><i class="fas fa-inbox"></i>
-            <span><span class="label">Triage</span><span class="count">@{stats.getTriageAssetCount}</span></span>
+            <span><span class="label">Triage</span><span class="count">@triageCount</span></span>
         </a>
     </div>
   } else {
     <div class="menu triage empty"@currentAttr(Const.NavEntry.TRIAGE) title="Triage (0)">
         <i class="fas fa-inbox"></i><span class="label">Triage (0)</span>
     </div>
+}
 }
 }
 

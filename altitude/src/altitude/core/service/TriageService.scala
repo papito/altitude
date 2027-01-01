@@ -40,6 +40,8 @@ class TriageService(
       summary
     }
 
+  def resultCount(): Int = txManager.asReadOnly(searchService.count(triageView))
+
   def triageTodos(assetIds: Set[String]): Map[String, Seq[TriageSubset]] =
     txManager.asReadOnly {
       val todos = searchService.triageTodos(triageView, assetIds)

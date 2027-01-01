@@ -766,6 +766,53 @@ import altitude.core.util.TriageSubset
     }
   }
 
+  test("The nav's Triage count is the Triage summary's as assets are stacked, unstacked, recycled and sorted") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with four triaged assets.
+     *
+     * Assertions:
+     *
+     * A nav reload and the Triage summary both count four. With two of the assets in a Stack they count three, and four once it
+     * is taken apart. With the two stacked again, a recycle of the Stack leaves two, and a sort of one of those leaves one.
+     *
+     * Edge cases:
+     *
+     * With nothing left in Triage, the nav has no link to it.
+     */
+    testContext.persistRepository()
+    login()
+    val assets = List.fill(4)(triaged())
+    val stack = assets.take(2).map(_.persistedId)
+    val service = testApp.service
+
+    withServer(App) {
+      host =>
+        def navCount(): Option[Int] =
+          val nav = requests.get(s"$host/htmx/nav/r/$repoId", cookies = testContext.cookies).text()
+          """(?s)id="navTriage".*?class="count">(\d+)<""".r.findFirstMatchIn(nav).map(_.group(1).toInt)
+
+        def bothCount(expected: Int): Unit =
+          summary(host).text() should include(s"$expected item")
+          navCount() shouldBe Some(expected)
+
+        bothCount(4)
+        service.stack.stack(stack)
+        bothCount(3)
+        service.stack.unstack(stack.toSet)
+        bothCount(4)
+        service.stack.stack(stack)
+        service.library.recycleAssets(Set(stack.head))
+        bothCount(2)
+        service.triage.sortAssets(Set(assets(2).persistedId))
+        bothCount(1)
+        service.triage.sortAssets(Set(assets(3).persistedId))
+        navCount() shouldBe None
+    }
+  }
+
   test("Empty narrowed Triage results show the scope icon and link to Browse when Browse has matches") {
 
     /**
