@@ -1,5 +1,5 @@
 ---
-title: What Altitude is, and a tour of the window
+title: Altitude at a glance
 group: Start here
 guests: true
 ---
@@ -21,8 +21,8 @@ The window has three main parts:
 
 From left to right:
 
-- **Library**: the name of the Library you are in. A Library is a collection of photos and videos that is kept apart
-  from every other. Click the name to open another one.
+- **Library**: the name of the Library you are in. A Library keeps its photos and videos
+  separate from those in other Libraries. Click the name to open another one.
 - **Quick search**: type a word or a name, then press <kbd>Enter</kbd>. The menu in front of it has
   [more ways to search](07-search.md).
 - **Browse**: takes you back to all items, for example after a search.

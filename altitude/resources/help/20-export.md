@@ -1,6 +1,6 @@
 ---
 title: Export
-group: Take out and remove
+group: Export and remove items
 guests: true
 ---
 

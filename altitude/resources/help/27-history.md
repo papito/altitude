@@ -33,7 +33,7 @@ The numbers at the top include the Trash, the tables below them do not. To free 
 Use the fields above the list:
 
 - **Any change** shows only one kind of change, such as **Moved to Trash**.
-- **Any time** shows only a part of the time, such as **Yesterday**.
+- Use **Any time** to choose a time range, such as **Yesterday**.
 - **The field beside them** finds the name of a folder, an album, a Location or a person.
 
 To see everything again, click **Clear all**.
@@ -57,4 +57,4 @@ and has more:
 
 ## Related pages
 
-- [Import and upload](03-import.md#see-what-became-of-each-file) explains **Import history**, which lists each file.
+- [Import and upload](03-import.md#check-what-happened-to-each-file) explains **Import history**, which lists each file.

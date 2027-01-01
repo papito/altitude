@@ -19,7 +19,7 @@ without any change here. Come here if something does not suit you.
 To go back to the value that Altitude came with, click **Reset** beside the field, then **Save**. The
 Features have no **Reset** button: check them all instead, as they all start turned on.
 
-Most changes count at once. If one needs a restart of the server, the page says so under the field.
+Most changes take effect as soon as you save. If one needs a restart of the server, the page says so under the field.
 
 ## Which Libraries it changes
 

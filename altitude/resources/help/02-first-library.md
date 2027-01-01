@@ -4,7 +4,7 @@ group: Start here
 guests: false
 ---
 
-A Library is a collection of photos and videos that is kept apart from every other. Read this page when yours is new and
+A Library keeps its photos and videos separate from those in other Libraries. Read this page when yours is new and
 still empty.
 
 ![An empty Library with the First-use guide.](first-library-empty "1240x960")
@@ -37,8 +37,8 @@ Make a second Library for photos that should stay apart, such as those of a clie
 1. Click the name of the Library in the bar at the top, then **New library…** in the menu.
 2. Type a name.
 3. If there is a **Storage** list, choose where to keep the files. You can't change this later.
-4. Under **Features**, clear what you do not need. An Admin can
-   [turn it on again](24-libraries.md#turn-a-feature-on-or-off) later.
+4. Under **Features**, clear the checkboxes for Features you don’t need. An Admin can
+   [turn them back on](24-libraries.md#turn-a-feature-on-or-off) later.
 5. Click **Create**. The Import page of the new Library opens.
 
 To go back, click the name of the Library again and choose the other one.

@@ -1,6 +1,6 @@
 ---
 title: Trash, purge and Undo
-group: Take out and remove
+group: Export and remove items
 guests: false
 ---
 
@@ -103,7 +103,7 @@ If the message with **Undo** is gone:
 This works for about an hour, or until the server restarts. You need the same Permission as for the change. An Admin can
 also undo [what others did](27-history.md#see-what-everyone-changed), in **History** with the label **Library**.
 
-Undo leaves alone what somebody has changed again since, and the message says how many items that is.
+Undo skips items that someone has changed since. The message shows how many it skipped.
 
 ## What Undo never covers
 

@@ -22,7 +22,7 @@ With Curate own, you see only the photos that you imported. With Curate all, you
    there are, and is missing if there are none.
 2. Compare the two photos. If there are more, press <kbd>→</kbd> or <kbd>←</kbd> to change the one on the right.
 3. Press {keep-left} to keep the left photo or {keep-right} to keep the right one. You can keep several.
-4. Press {resolve}. **All the photos that you did not keep go to the Trash**, also those that you have not looked at.
+4. Press {resolve}. **Every photo you didn’t mark to keep goes to the Trash**, including photos you haven’t viewed.
    The button at the bottom says what will happen, such as **Keep 2, trash 3**.
 
 The next Sequence then opens. After the last one, Curation closes.

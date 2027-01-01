@@ -8,7 +8,7 @@
 
 @(dates: DatesToShift, assets: Seq[(String, String)], exceptIds: Set[String])
 
-@skipped = @{ if (dates.undated > 0) s"Altitude will skip ${Util.counted(dates.undated, "asset")} with no Date Taken." else "" }
+@skipped = @{ if (dates.undated > 0) s"Altitude will skip ${Util.counted(dates.undated, "asset")} without a recorded capture date." else "" }
 
 <form action="#"
       id="shiftDate"
@@ -49,8 +49,8 @@
         @if(dates.earliest.isEmpty) {
         <p>@{ dates.undated match {
           case 0 => "There is nothing to shift."
-          case 1 => "This asset has no Date Taken."
-          case _ => "None of the selected assets have a Date Taken."
+          case 1 => "This asset has no recorded capture date."
+          case _ => "None of the selected assets have a recorded capture date."
         } }</p>
         }
     </div>

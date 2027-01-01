@@ -16,8 +16,8 @@ see these items at all.
 ## See what is missing
 
 Under each item, badges show what it still lacks: **No folder**, **No Location**, **Unknown people** or **No Date
-Taken**. Above the grid, a sentence counts them. Click a number in it to see only those items, and the **×** beside the
-name above the grid to see all of Triage again.
+Taken**. The summary above the grid counts items with each badge. Click a count to filter Triage, or click **×**
+beside the filter name to clear it.
 
 The badges are only reminders. An item can leave Triage with any of them.
 

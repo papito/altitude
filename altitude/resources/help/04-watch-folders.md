@@ -57,8 +57,9 @@ Click **⋯** on its card:
 ## Good to know
 
 - If you turn on **Delete imported files** later, Altitude also deletes the files that it imported before.
-- If the server has an External folder, deletions come later than the import. They wait for as long as an External
-  folder cannot be checked, for example because its drive is away. The card then says that it keeps files.
+- If the server has an External folder, deletions come later than the import. Altitude waits to delete imported files
+  while it can’t check an External folder, for example when its drive is disconnected. The card then says that it
+  keeps files.
 
 ## Related pages
 

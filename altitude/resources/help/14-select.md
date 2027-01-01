@@ -12,8 +12,8 @@ the grid, or drag the items to where they belong.
 ## Select items
 
 - **One by one**: hold <kbd>Shift</kbd> and click each item. Click it again in the same way to take it out.
-- **Side by side**: start on an empty spot of the grid and drag a box over the items. To start on an item, or to keep
-  what is already selected, hold <kbd>Shift</kbd>.
+- **Select by drawing a box**: start on an empty spot of the grid and drag a box over the items. To start on an item,
+  or to keep what is already selected, hold <kbd>Shift</kbd>.
 - **All on the screen**: click **Visible** above the grid.
 - **All in the results**: click **All**, or press {select-all}. This includes the items further down that you have not
   seen yet. Before Altitude changes anything, it says how many items there are and asks you to confirm. You cannot use
@@ -29,8 +29,7 @@ If you [describe a photo](07-search.md#describe-a-photo) to find it, **Strong ma
 2. Hold <kbd>Shift</kbd> and <kbd>Ctrl</kbd>, or <kbd>Shift</kbd> and <kbd>Cmd</kbd> on a Mac, and click each item to
    leave out.
 
-**With <kbd>Shift</kbd> alone, more than that item is left out.** Only the items that the grid has already loaded then
-stay selected, not those further down.
+**If you click with <kbd>Shift</kbd> alone, Altitude also deselects results the grid hasn’t loaded yet.**
 
 ## Choose what to do
 
@@ -70,7 +69,7 @@ A drop needs the same Permission as the menu. If you drag an item that is not se
 Use this if the camera's clock was wrong.
 
 1. Select the items, then click **Tools** and **Shift Date Taken**.
-2. Change the date to the right one for the earliest item.
+2. Enter the correct date and time for the earliest item.
 3. Click **OK**. All the dates move by the same amount. Items without a date stay without one.
 
 ## Take it back

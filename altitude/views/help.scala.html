@@ -12,7 +12,7 @@
   <ul class="needs">
     @if(label.adminsOnly) {<li class="status-chip">Admins only</li>}
     @for(permissions <- label.needs) {<li class="status-chip">Needs @permissions.map(_.label).mkString(" or ")</li>}
-    @for(feature <- label.features) {<li class="status-chip">Needs the @feature.label Feature</li>}
+    @for(feature <- label.features) {<li class="status-chip">Requires @feature.label to be enabled</li>}
   </ul>
 }
 

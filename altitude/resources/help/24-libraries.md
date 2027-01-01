@@ -18,8 +18,8 @@ need, or to rename or delete a Library.
 2. Click **Settings** in the bar at the top, then **Features** with the label **Library**.
 3. Check or clear the Feature, and click **Save**.
 
-This changes the Library for everyone who uses it. **Triage is the only Feature that loses something when you turn it
-off.** The others only hide what they hold.
+This changes the Library for everyone who uses it. **Turning off Triage moves all its items out.**
+Turning off other Features hides their contents.
 
 | Feature | While it is off | When it is on again |
 |---|---|---|

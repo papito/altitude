@@ -231,9 +231,10 @@ From Tools › Shift Date Taken in the selection toolbar. **Buttons:** Cancel ·
 
 - 1 asset: no sentence, only the fields.
 - Shifts all **{n} assets** by the same amount.
-- Some with no date, added: "Altitude will skip {x} assets with no Date Taken.", or "1 asset with no Date Taken". With
-  one dated asset, this sentence alone.
-- None with a date: "This asset has no Date Taken." · "None of the selected assets have a Date Taken."
+- Some with no date, added: "Altitude will skip {n assets} without a recorded capture date." With one dated asset,
+  this sentence alone.
+- None with a date: "This asset has no recorded capture date." · "None of the selected assets have a recorded capture
+  date."
 - No asset left: "There is nothing to shift."
 
 **Fields:** a date and time, "Date Taken" for one asset and "Earliest Date Taken" for several. "Shift": "Enter a date
@@ -1487,9 +1488,9 @@ cell shows an hourglass over the image's grey tile.
     of time and agita by at least skimming the guide below. Altitude has many ways of taking away the clicking and the
     toil of maintaining a large media library, but you need to at least be aware of them. The first thing to do is to
     add some media on the Import screen. *("add some media" is a link)*
-  - Help and detailed guides are available from the Help button, the "?" in the bar at the top. Almost everything can be
-    accessed via shortcuts, and they are fully customizable to vibe with your flow. *("Help" is a link to Help in a new
-    tab, "shortcuts" to Preferences)*
+  - Click the question mark in the top bar to open Help and find step-by-step guides. Almost everything can be
+    accessed via shortcuts, and they are fully customizable to vibe with your flow. *("question mark" is a link to Help
+    in a new tab, "shortcuts" to Preferences)*
 - Triage: "No triaged assets here"
 - The Trash: "Trash is empty", or "No matching assets in the Trash." where the results are narrowed
 
@@ -2439,7 +2440,7 @@ Else:
   - Another Altitude server owns {path}. Choose a different directory. If that server has been retired, you can delete
     altitude-backups.json and save again.
   - altitude-backups.json in {path} could not be read. If the file is damaged and no other server uses the directory, delete it
-    and save the System Backup page again.
+    and save the System Backup settings again.
   - altitude-backups.json could not be written to {path}{: reason}.
 - Format, Automatic backups and Day: Choose one of the options
 - Backups to keep: Must be a whole number · Must be at least 1 · Must be at most 365
@@ -2463,7 +2464,7 @@ Else:
 **Why the last backup failed:**
 
 - altitude-backups.json is not in {path}. The backup drive may not be connected. If this is the right directory, save the
-  System Backup page again.
+  System Backup settings again.
 - The marker’s two refusals under **Errors** above, where the file names another server or cannot be read
 - The Data directory is missing its repositories folder. Check the Data disk.
 - No intact original files were found in the Data directory. Check the Data disk.
@@ -2514,6 +2515,7 @@ and is left out where it says nothing.
 
 ### Help
 
+- Feature label: "Requires {Feature} to be enabled".
 - With a filter that no page title or section heading matches: "No pages match the filter."
 
 ### User Preferences

@@ -17,8 +17,8 @@ items in Triage also have to be your own imports.
 
 ## Make a stack
 
-1. Hold <kbd>Shift</kbd> and click [two or more items](14-select.md#select-items). Click first the one that you want to
-   see in the grid.
+1. Hold <kbd>Shift</kbd> and click [two or more items](14-select.md#select-items). Select the item you want the grid to show
+   before selecting the rest.
 2. Click **Actions** above the grid, then **Stack together**.
 
 All the items have to be in the same folder, and either all in Triage or all out of it.

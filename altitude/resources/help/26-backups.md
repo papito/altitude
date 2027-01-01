@@ -12,7 +12,7 @@ mistake. [Some files are not in it](#what-a-backup-holds). **Altitude makes none
 
 ## Set up backups
 
-1. Prepare a folder on another disk than Altitude's own, so that one broken disk does not take both. With Docker, the
+1. Create the backup folder on a separate drive so a single drive failure can’t destroy both copies. With Docker, the
    server needs
    [access to the folder](https://github.com/renegade-otter/altitude/blob/trunk/README-DOCKER.md#back-up) first.
 2. Click **Settings** in the bar at the top, then **Backup** with the label **System**.
@@ -22,7 +22,7 @@ mistake. [Some files are not in it](#what-a-backup-holds). **Altitude makes none
 5. Under **Automatic backups**, choose **Daily** or **Weekly**, and a time.
 6. Click **Save**.
 
-**Limit who can open the folder.** A backup holds every photo and is not encrypted.
+**Limit access to the backup folder.** Anyone who can open it can read the files the backup includes.
 
 ## Make a backup
 
@@ -81,7 +81,7 @@ Under **Backups** on the page, **Restore commands** shows the command for each b
 where you can reach them without Altitude.
 
 After a restore, everyone has to log in again. Watch folders are paused, and there are no backups until you save the
-Backup page again.
+Backup settings again.
 
 ## Get a few purged photos back
 

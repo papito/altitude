@@ -22,8 +22,8 @@ files in it.**
    first.
 4. Change the name if you like, and click **Save**.
 
-The folder appears in the list with an eye on its icon. Its items skip Triage. Altitude keeps up with the files by
-itself: new ones appear, and moved or renamed ones stay the same items. Load the page again to see them.
+The folder appears in the list with an eye on its icon. Its items skip Triage. Altitude scans for new files and keeps
+existing items when their files move or get renamed. Reload the page to see the changes.
 
 ## What you can do with its items
 
@@ -48,7 +48,8 @@ To decide about an External folder on hold:
    them all.
 3. If they are gone on purpose, click **Remove assets…** and confirm. You can still get the items back for a while.
 
-The dialog may also say that files now show different images. **Accept changed files…** takes over the new images. The
+The dialog may also say that files now show different images. Click **Accept changed files…** to show the new images in
+the Library. The
 items stay in their albums, but corrections to their faces are lost.
 
 ## Get lost items back
@@ -83,7 +84,8 @@ server stay.
 To get it back with its items:
 
 1. Click **⋯** beside **/** at the top of the folder list, then **External folder history**.
-2. Find the entry that says the folder was deleted, and click **Restore…** in it. The entry says until when you can.
+2. Find the entry that says the folder was deleted, and click **Restore…** in it. The entry shows the deadline for
+   restoring the folder.
 
 Do not add the same path again instead: that makes new items without albums.
 

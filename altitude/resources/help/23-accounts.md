@@ -17,7 +17,7 @@ added themselves.
 
 - **Admin** can do everything in every Library. Only an Admin can change or delete accounts, change the
   [System Defaults](25-defaults.md), and set up [backups](26-backups.md), Watch folders and External folders.
-- **User** gets [Permissions](#what-each-permission-allows), for each Library apart.
+- A **User** gets a separate set of [Permissions](#what-each-permission-allows) for each Library.
 - **Guest** can only look and [export](20-export.md). A Guest sees neither Triage nor the Trash, and only the latest
   version of a photo.
 

@@ -6,8 +6,8 @@ needs: Organize
 feature: Folders
 ---
 
-Folders give every item one place. Use them for the main order of your Library, such as one folder for each event or
-client. If an item should be in several places, use [albums](16-albums.md) too.
+Folders give every item one place. Use folders to organize your Library by event, client, or another category. If an
+item should be in several places, use [albums](16-albums.md) too.
 
 ![The folder tree with one folder's menu open.](folder-menu "437x460")
 

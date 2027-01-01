@@ -39,7 +39,7 @@ These are useful to begin with:
 | {next-asset} or {previous-asset} | go to the next or previous photo or video |
 | {detail-panel} | open or close the Detail panel |
 | {fullscreen} | fill the screen, or go back |
-| {select-all} | select everything that the grid shows, also further down |
+| {select-all} | select all results, including items you haven’t scrolled to |
 | <kbd>Esc</kbd> | close what is open |
 
 ## Change a shortcut

@@ -6,8 +6,8 @@ needs: Organize
 feature: Locations
 ---
 
-A Location is a place with a name and a pin on the map, such as "Grandma's House". Use Locations to find items by where
-they belong, and to put items on the map whose files do not say where they were taken.
+A Location is a place with a name and a pin on the map, such as "Grandma's House". Use Locations to find items by
+place and show photos and videos without GPS data on the map.
 
 ![The map with photos at their Locations.](locations-map "1240x960")
 

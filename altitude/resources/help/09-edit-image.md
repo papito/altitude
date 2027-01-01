@@ -18,7 +18,7 @@ becomes a new [version](10-versions.md) of the photo.
 4. To compare, click **Before/After** under the photo.
 5. Click **Done** to save.
 
-The edited photo then takes the place of the former one in the whole Library, for everyone, Guests included.
+The edited photo becomes the version everyone sees in the Library, including Guests.
 
 ## Crop or straighten
 

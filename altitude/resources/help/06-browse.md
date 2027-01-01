@@ -39,7 +39,7 @@ Location are in a group of their own.
 ## See the items on a map
 
 1. Click **Map** above the grid. Only items with a known place are on the map.
-2. Click a photo to open it. If it has a number, it stands for that many items, and a click zooms in on them.
+2. Click a photo to open it. A numbered marker represents several items. Click it to zoom in on them.
 3. Items that are all in one spot open in a panel beside the map. To see them in the grid, click
    **Show only these in the grid**.
 

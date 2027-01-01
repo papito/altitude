@@ -55,7 +55,7 @@ cuts a long note short.
 ## Find items by a value
 
 - **Presets, Yes or No**: click a value on the tab **Fields**. Click values of other fields to narrow the results, and
-  click a value again to take it back.
+  click the same value again to remove that filter.
 - **Words, notes and web addresses that somebody typed**: use the [quick search](07-search.md#search-by-name). You
   cannot search for a typed date or number.
 

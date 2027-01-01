@@ -4,7 +4,7 @@ group: Look and edit
 guests: true
 ---
 
-Asset detail shows one photo or video large, with what is known about it. Click an item in the grid to open it.
+Asset detail gives you a larger view of a photo or video and shows its details. Click an item in the grid to open it.
 
 ![One photo with its Detail panel.](asset-detail-panel "1240x960")
 

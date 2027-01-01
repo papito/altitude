@@ -23,8 +23,8 @@ Triage has no **Albums** tab. Click **Browse** in the bar at the top first.
 Drag them onto the album. Or use the menu:
 
 1. [Select the items](14-select.md#select-items).
-2. Click **Actions** above the grid, then **Move to album**. In spite of its name, it only adds the items. They stay in
-   their folder and in their other albums.
+2. Click **Actions** above the grid, then **Move to album**. This adds the items to the album while keeping them
+   in their folders and other albums.
 3. Choose the album, or **New album…** at the end of the list.
 4. Click **Add**.
 

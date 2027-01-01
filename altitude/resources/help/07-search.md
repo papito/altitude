@@ -4,8 +4,8 @@ group: Find things
 guests: true
 ---
 
-Search finds photos and videos by their names, by how they look, or by several things at once. It always starts from the
-quick search in the bar at the top.
+Search by name, describe what a photo shows, or combine filters such as people, locations, and dates. It always starts
+from the quick search in the bar at the top.
 
 ![The advanced search panel with two filters set.](search-panel "416x486")
 
@@ -45,7 +45,7 @@ or animated images.
 
 ## Change or end a search
 
-Your filters stand above the results.
+Your active filters appear above the results.
 
 - To change them, click **Edit**.
 - To take one away, click the **×** on it.

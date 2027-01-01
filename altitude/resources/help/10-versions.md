@@ -4,8 +4,8 @@ group: Look and edit
 guests: false
 ---
 
-A version is one of the files that a photo or video has had. Altitude keeps them until somebody deletes them, so you
-can go back after an edit. Version 1 is the file that was imported.
+A version is a saved copy of a photo or video at a particular point in its history. Altitude keeps versions until
+somebody deletes them, so you can go back after an edit. Version 1 is the file that was imported.
 
 ![The versions of one photo in the Detail panel.](versions-list "348x357")
 
@@ -54,7 +54,7 @@ Use this for a photo that you changed in another program. The item stays in its 
 3. Choose the file, and add a comment if you like.
 4. Click **Upload**.
 
-A photo can only get another photo, and a video another video. A file that is already in the Library as another item is
+Upload a photo for a photo item, or a video for a video item. A file that is already in the Library as another item is
 refused.
 
 ## Add a comment

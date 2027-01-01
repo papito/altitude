@@ -21,8 +21,8 @@ they go straight into the Library.
 
 ## Upload a folder
 
-Drop the folder into the box under **Folder upload**, or click **Choose folder**. The files in its subfolders come
-along.
+Drop the folder into the box under **Folder upload**, or click **Choose folder**. The upload includes files in all
+subfolders.
 
 The items go to **Triage** without their folders. To keep the folders, read on.
 
@@ -38,7 +38,7 @@ The items go to **Triage** without their folders. To keep the folders, read on.
 With **Keep folder structure**, the subfolders are made again inside the folder that you chose. The uploaded folder's
 own name is left out: if you upload "Wedding 2026" into "Family", its subfolder "Ceremony" becomes "Family › Ceremony".
 
-## See what became of each file
+## Check what happened to each file
 
 **Import history** lists the uploads of everyone, the newest first. Click **Files** under an upload to see each file:
 

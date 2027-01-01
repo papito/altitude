@@ -37,8 +37,8 @@ Do this when Altitude shows one person as two.
 
 **You cannot undo a merge.** To separate the two again, you have to correct each photo by itself.
 
-When you open a person, Altitude may ask whether somebody else is the same one. Click **Merge…**, or **Not the same
-person** to end the question.
+When you open a person, Altitude may suggest a match. Click **Merge…** to combine the two entries or **Not the same
+person** to dismiss the suggestion.
 
 ## Correct a wrong face
 
@@ -52,7 +52,8 @@ person** to end the question.
 If the person has a name, only this face changes. **If the person is still unknown, a new name goes to all their
 photos.** To change just this one, turn on **This face only** first.
 
-With the Permission Organize, choosing somebody who already has a name merges the whole unknown person into them.
+With the Organize Permission, choosing a named person moves all faces from the unknown person’s group into the named
+person’s group.
 Altitude asks you to choose the name a second time. **You cannot undo this.** To change only this face, turn on **This
 face only** first.
 

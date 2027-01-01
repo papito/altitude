@@ -148,7 +148,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
           logger.info(
             s"The Server restore is complete: ${manifest.files - leftOut} files, and the database as of ${manifest.createdAt}. Start " +
               "Altitude and log in as before. Watch folders are paused until an Admin resumes them, and no backup starts until " +
-              "an Admin saves the System Backup page")
+              "an Admin saves the System Backup settings")
           if manifest.lackedOriginals > 0 then
             logger.warn(
               s"${Util.counted(manifest.lackedOriginals, "original was", "originals were")} missing or damaged on the source server. " +
