@@ -883,7 +883,7 @@ export function createEditPanel({
     }
 
     function toggleSplit() {
-        if (!drawsAsset(subject?.assetId) || isToolOnStage()) {
+        if (!snapshot().canSplit) {
             return
         }
         splitOn = !splitOn
@@ -941,7 +941,7 @@ export function createEditPanel({
             heldCount,
             canUndo: ready && Boolean(state?.canUndo),
             canRedo: ready && Boolean(state?.canRedo),
-            canSplit: isFree && !isToolOnStage(),
+            canSplit: isFree && heldCount > 0 && !isToolOnStage(),
             canCancel: isFree && (heldCount > 0 || isToolOnStage()),
             canSave: isFree && heldCount > 0,
             tool,
@@ -955,6 +955,10 @@ export function createEditPanel({
     }
 
     function push() {
+        if (splitOn && !previewing && !held()) {
+            closeSplit()
+            requestDraw()
+        }
         const shown = snapshot()
         views.forEach((view) => view.sync(shown))
     }
