@@ -1,5 +1,6 @@
 @import altitude.core.util.TriageSubset
 @import altitude.core.util.Util
+@import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.Asset
 @import altitude.core.models.Location
@@ -8,7 +9,7 @@
 
 @(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, location: Option[Location] = None, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSize: Option[Int] = None)
 
-@defining(Urls.Content.preview(asset)) { imgUrl =>
+@defining((Urls.Content.preview(asset), Urls.Content.previewSrcset(asset))) { case (imgUrl, srcset) =>
 <div id="asset-@{asset.persistedId}"
      class="@if(nextCursor.isDefined) {cell last-cell} else {cell}"
      data-folder-id="@{asset.folderId}"
@@ -43,7 +44,9 @@
              hx-trigger="click[!event.shiftKey && !event.ctrlKey && !event.metaKey]"
              hx-target="#imageDetailModalContent"
              hx-get="@Urls.AssetDetail.modal(asset.persistedId)"
-             @if(!isContinuousScroll) {src="@{imgUrl}"}
+             sizes="@{Const.AssetView.PREVIEW_BOX_PIXELS}px"
+             @if(!isContinuousScroll) {srcset="@{srcset}" src="@{imgUrl}"}
+             data-srcset="@{srcset}"
              data-src="@{imgUrl}"
              alt="@{ asset.fileName }"
              class="responsive-image">

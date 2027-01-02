@@ -54,6 +54,10 @@ class ContentViewController extends cask.Routes:
     dataType match {
       case C.DataStore.PREVIEW => keyedImage(itemId, fileKey, AssetImage.Preview(_))
 
+      case C.DataStore.LARGE_PREVIEW =>
+        try keyedImage(itemId, fileKey, AssetImage.LargePreview(_))
+        catch case _: NotFoundException => keyedImage(itemId, fileKey, AssetImage.Preview(_), isSubstitute = true)
+
       case C.DataStore.CAMERA => keyedImage(itemId, fileKey, AssetImage.Camera(_))
 
       case C.DataStore.FILE =>
@@ -107,18 +111,18 @@ class ContentViewController extends cask.Routes:
       throw NotFoundException(s"Asset [${asset.persistedId}] is shown in its latest version alone")
     App.altitude.service.asset.fileOf(asset, fileKey)
 
-  private def keyedImage(itemId: String, askedKey: Option[String], imageOf: String => AssetImage): Response.Raw =
+  private def keyedImage(
+      itemId: String,
+      askedKey: Option[String],
+      imageOf: String => AssetImage,
+      isSubstitute: Boolean = false): Response.Raw =
     val asset = visibleOnly(App.altitude.service.asset.getById(itemId))
     if asset.isExternal then
       val (current, key) = App.altitude.service.asset.getKeyedImage(itemId, imageOf)
-      if askedKey.forall(_ == key) then image(current.data, current.mimeType)
-      else
-        withContentHeaders(
-          cask.Response(current.data, headers = Seq("Content-Type" -> current.mimeType)),
-          cacheControl = "no-store")
+      image(current.data, current.mimeType, isKept = !isSubstitute && askedKey.forall(_ == key))
     else
       val stored = App.altitude.service.fileStore.getImage(itemId, imageOf(storedFile(asset, askedKey).fileKey))
-      image(stored.data, stored.mimeType)
+      image(stored.data, stored.mimeType, isKept = !isSubstitute)
 
   private def plainText(message: String, status: Int): Response.Raw =
     // HTTP lets a cache keep a 404 that has no `Cache-Control`, which would hide an item that is there later
@@ -126,8 +130,9 @@ class ContentViewController extends cask.Routes:
 
   private def notFound: Response.Raw = plainText("Not found", 404)
 
-  private def image(data: Array[Byte], mimeType: String): Response.Raw =
-    withContentHeaders(cask.Response(data, headers = Seq("Content-Type" -> mimeType)))
+  private def image(data: Array[Byte], mimeType: String, isKept: Boolean = true): Response.Raw =
+    val response = cask.Response(data, headers = Seq("Content-Type" -> mimeType))
+    if isKept then withContentHeaders(response) else withContentHeaders(response, cacheControl = "no-store")
 
   private def withContentHeaders(
       response: Response.Raw,

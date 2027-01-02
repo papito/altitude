@@ -10,6 +10,7 @@ import {
     exportUrl,
     isOriginalGone,
     isOutOfReach,
+    previewSources,
     previewUrl,
     repointImage,
 } from "../../altitude/static/js/common/content-urls.js"
@@ -33,6 +34,15 @@ test("The Preview of the latest or an older version uses its key, and that of th
     }
 })
 
+test("A cell's image names both Previews of the version, each with its width", () => {
+    const preview = `/content/r/${repo}/preview/${asset}?c=${key}`
+    const large = `/content/r/${repo}/large-preview/${asset}?c=${key}`
+    assert.deepEqual(previewSources(repo, asset, key), {
+        src: preview,
+        srcset: `${preview} 200w, ${large} 384w`,
+    })
+})
+
 test("A Download names an older version by its number and its key, and the latest version by neither", () => {
     const url = `/export/r/${repo}/file/${asset}`
     const cases = [
@@ -45,45 +55,37 @@ test("A Download names an older version by its number and its key, and the lates
     }
 })
 
-/** A stand-in for a cell's `<img>`: its `src` attribute, its `data-src` and the `src` property's writes */
-function cellImage({ src, dataSrc }) {
-    const attributes = new Map(src === null ? [] : [["src", src]])
+/** A stand-in for a cell's `<img>`: its attributes and `data-` attributes, and the writes of its properties */
+function cellImage({ loaded, named }) {
     return {
-        dataset: { src: dataSrc },
-        getAttribute: (name) => attributes.get(name) ?? null,
-        get src() {
-            return attributes.get("src")
-        },
-        set src(value) {
-            attributes.set("src", value)
-        },
+        ...loaded,
+        dataset: { ...named },
+        getAttribute: (name) => loaded[name] ?? null,
     }
 }
 
-test("A visible image updates both src and data-src", () => {
-    const old = previewUrl(repo, asset)
-    const img = cellImage({ src: old, dataSrc: old })
-    assert.equal(repointImage(img, previewUrl(repo, asset, key)), true)
-    assert.equal(img.dataset.src, previewUrl(repo, asset, key))
-    assert.equal(img.getAttribute("src"), previewUrl(repo, asset, key))
+const old = previewSources(repo, asset)
+const latest = previewSources(repo, asset, key)
+
+test("A visible image updates what it shows and what the lazy loader reads", () => {
+    const img = cellImage({ loaded: old, named: old })
+    assert.equal(repointImage(img, latest), true)
+    assert.deepEqual(img.dataset, latest)
+    assert.deepEqual({ src: img.src, srcset: img.srcset }, latest)
 })
 
-test("A released image keeps its placeholder and updates only the data-src used by the lazy loader", () => {
-    const placeholder = "data:image/gif;base64,R0lGOD"
-    const img = cellImage({
-        src: placeholder,
-        dataSrc: previewUrl(repo, asset),
-    })
-    assert.equal(repointImage(img, previewUrl(repo, asset, key)), true)
-    assert.equal(img.dataset.src, previewUrl(repo, asset, key))
-    assert.equal(img.getAttribute("src"), placeholder)
+test("A released or unloaded image updates only what the lazy loader reads", () => {
+    for (const src of ["data:image/gif;base64,R0lGOD", undefined]) {
+        const img = cellImage({ loaded: { src }, named: old })
+        assert.equal(repointImage(img, latest), true)
+        assert.deepEqual(img.dataset, latest)
+        assert.deepEqual([img.src, img.srcset], [src, undefined])
+    }
 })
 
-test("An unloaded image updates only data-src, and an image already pointing to the right URL stays unchanged", () => {
-    const img = cellImage({ src: null, dataSrc: previewUrl(repo, asset) })
-    assert.equal(repointImage(img, previewUrl(repo, asset, key)), true)
-    assert.equal(img.getAttribute("src"), null)
-    assert.equal(repointImage(img, previewUrl(repo, asset, key)), false)
+test("An image that already names the version stays as it is", () => {
+    const img = cellImage({ loaded: {}, named: latest })
+    assert.equal(repointImage(img, latest), false)
 })
 
 test("A fresh single-byte request tells a missing original and files out of reach from any other failure", async (t) => {

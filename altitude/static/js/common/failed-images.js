@@ -78,7 +78,12 @@ async function reload(imgEl) {
         imgEl.addEventListener("load", resolve, { once: true })
         imgEl.addEventListener("error", resolve, { once: true })
         // Safari requests a failed URL again only if `src` was removed first
+        const srcset = imgEl.getAttribute("srcset")
+        imgEl.removeAttribute("srcset")
         imgEl.removeAttribute("src")
+        if (srcset) {
+            imgEl.setAttribute("srcset", srcset)
+        }
         imgEl.setAttribute("src", src)
     })
     if (!isKnownReachable()) {

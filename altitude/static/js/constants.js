@@ -139,6 +139,7 @@ export const Const = {
         isOriginalGone: "data-is-original-gone",
         fileKey: "data-file-key",
         dataSrc: "data-src",
+        dataSrcset: "data-srcset",
         personId: "data-person-id",
         faceId: "data-face-id",
         suggested: "data-suggested",

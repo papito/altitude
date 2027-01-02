@@ -1,6 +1,16 @@
-export function previewUrl(repoId, assetId, fileKey = "") {
-    const url = `/content/r/${repoId}/preview/${assetId}`
+function imageUrl(kind, repoId, assetId, fileKey) {
+    const url = `/content/r/${repoId}/${kind}/${assetId}`
     return fileKey ? `${url}?c=${fileKey}` : url
+}
+
+export function previewUrl(repoId, assetId, fileKey = "") {
+    return imageUrl("preview", repoId, assetId, fileKey)
+}
+
+export function previewSources(repoId, assetId, fileKey = "") {
+    const src = previewUrl(repoId, assetId, fileKey)
+    const large = imageUrl("large-preview", repoId, assetId, fileKey)
+    return { src, srcset: `${src} 200w, ${large} 384w` }
 }
 
 export function exportUrl(repoId, assetId, olderVersion = null) {
@@ -34,14 +44,16 @@ async function statusOf(url) {
     }
 }
 
-export function repointImage(imgEl, url) {
-    if (imgEl.dataset.src === url) {
+export function repointImage(imgEl, { src, srcset }) {
+    if (imgEl.dataset.src === src) {
         return false
     }
     const loaded = imgEl.getAttribute("src") === imgEl.dataset.src
-    imgEl.dataset.src = url
+    imgEl.dataset.src = src
+    imgEl.dataset.srcset = srcset
     if (loaded) {
-        imgEl.src = url
+        imgEl.srcset = srcset
+        imgEl.src = src
     }
     return true
 }

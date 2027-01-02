@@ -78,6 +78,12 @@ object Urls:
 
     def preview(assetId: String, fileKey: String): String = keyed(Const.DataStore.PREVIEW, assetId, fileKey)
 
+    def previewSrcset(asset: Asset): String =
+      val sizes = List(
+        Const.DataStore.PREVIEW -> Const.AssetView.PREVIEW_BOX_PIXELS,
+        Const.DataStore.LARGE_PREVIEW -> Const.AssetView.LARGE_PREVIEW_BOX_PIXELS)
+      sizes.map((kind, width) => s"${keyed(kind, asset.persistedId, asset.fileKey)} ${width}w").mkString(", ")
+
     def original(file: OriginalFile): String = keyed(Const.DataStore.FILE, file.assetId, file.fileKey)
 
     def camera(file: OriginalFile): String = keyed(Const.DataStore.CAMERA, file.assetId, file.fileKey)
