@@ -244,7 +244,8 @@ covers any number of skipped versions. It never changes your originals.
 1. In the version you have, make a [Backup](#back-up) with **Back up now**.
 2. Make sure that you know an Admin's password. Only an Admin can start the upgrade, and the page has no way to reset
    a password.
-3. Note the version you have, which `git rev-parse HEAD` prints.
+3. Note the version you have, which `git rev-parse HEAD` prints. Connect the drives of your External folders: the
+   upgrade goes on without a photo that it cannot find, but the grid then keeps showing its smaller, softer Preview.
 4. Get the newer version, build it and start it:
 
    ```sh
@@ -282,7 +283,8 @@ docker compose exec altitude rm /data/db/altitude-v1-2026-12-24-1402.db
 - **The server was stopped or restarted.** Start it again. The upgrade goes on from the work that was saved. But if it
   was still copying the database, an Admin has to start the upgrade again.
 - **A step failed.** The page says which one, and `docker compose logs altitude` says why. Finished work is saved. Fix
-  the cause, such as a full disk, then enter an Admin's login and press **Try again**. Or go back, as below.
+  the cause, such as a full disk or a missing original, then enter an Admin's login and press **Try again**. Or go back,
+  as below.
 
 ### Go back to the previous version
 

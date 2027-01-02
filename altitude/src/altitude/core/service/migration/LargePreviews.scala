@@ -2,7 +2,6 @@ package altitude.core.service.migration
 
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.sql.ResultSet
@@ -233,19 +232,17 @@ object LargePreviews extends BatchedWork:
             finally Files.deleteIfExists(copy): Unit
 
     private def readingExternal[A](original: Original)(read: Path => A): Option[A] =
-      val found =
+      val unchanged =
         for
           (directory, remembered) <- original.externalFile
+          if ExternalOriginals.contentAt(directory, remembered).contains(original.checksum)
           file <- ExternalOriginals.fileAt(directory, remembered.relPath)
-        yield file -> ExternalOriginals.contentAt(directory, remembered)
-      found match
-        case Some((file, content)) if content.contains(original.checksum) => Some(read(file))
-        case Some(_) =>
-          logger.warn(
-            s"Asset [${original.assetId}] gets no Large Preview, as ${original.place(context.filesDir)} is not the file that " +
-              "the asset was made from")
-          None
-        case None => throw NoSuchFileException(original.place(context.filesDir))
+        yield file
+      if unchanged.isEmpty then
+        logger.warn(
+          s"Asset [${original.assetId}] gets no Large Preview: ${original.place(context.filesDir)} is missing, or is not the " +
+            "file that the asset was made from")
+      unchanged.map(read)
 
     def store(original: Original, preview: Array[Byte]): Unit =
       original.storage match

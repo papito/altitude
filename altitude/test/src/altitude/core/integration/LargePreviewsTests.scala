@@ -25,7 +25,6 @@ import altitude.core.service.filestore.ObjectStore
 import altitude.core.service.migration.LargePreviews
 import altitude.core.service.migration.MigrationService
 import altitude.core.service.migration.StepContext
-import altitude.core.suites.TestDatabase
 import altitude.core.util.Sha256
 
 /** The step of schema version 10 that makes the Large Previews of what was imported before it */
@@ -33,7 +32,12 @@ import altitude.core.util.Sha256
 
   override def afterEach(): Unit =
     try {
-      TestDatabase.reset(testApp)
+      // No new schema here: on PostgreSQL it gives the vector type a new ID, and the statements that the pool's connections have
+      // prepared would fail in every later suite
+      testApp.txManager.withTransaction {
+        update("UPDATE system SET version = ?, upgrading_to = NULL, server_id = NULL", testApp.schemaVersion)
+        update("DELETE FROM migration_step")
+      }
       val database = Altitude.sqliteFileOf(testApp.config).getParent
       Option(database.toFile.listFiles).toList.flatten.filter(_.getName.startsWith("altitude-v")).foreach(_.delete())
     } finally super.afterEach()
@@ -207,13 +211,14 @@ import altitude.core.util.Sha256
     largePreviews shouldBe made - previewOf(photos.head)
   }
 
-  test("An External asset whose file is not the one it was imported from is left out") {
+  test("An External asset whose file is missing, or not the one it was imported from, is left out") {
 
     /**
      * Setup:
      *
-     * An External folder with three photos. One is as it was. The other two are replaced by other pictures, as where another disk
-     * is mounted in place of the right one: one unseen by any scan, and one that a scan has found changed and read.
+     * An External folder with four photos. One is as it was. One is gone, as where the drive is away. The other two are replaced
+     * by other pictures, as where another disk is mounted in place of the right one: one unseen by any scan, and one that a scan
+     * has found changed and read.
      *
      * Assertions:
      *
@@ -221,11 +226,13 @@ import altitude.core.util.Sha256
      * with the asset and the path of the file.
      */
     val dir = directory()
-    for (name <- List("same.png", "unseen.png", "scanned.png")) image(dir, name)
+    val names = List("same.png", "gone.png", "unseen.png", "scanned.png")
+    names.foreach(image(dir, _))
     val archive = external(dir)
-    testContext.importExternal(archive, "same.png", "unseen.png", "scanned.png")
-    val List(same, unseen, scanned) = List("same.png", "unseen.png", "scanned.png").map(assetAt(archive, _)): @unchecked
+    testContext.importExternal(archive, names*)
+    val List(same, gone, unseen, scanned) = names.map(assetAt(archive, _)): @unchecked
     val made = downgraded()
+    Files.delete(dir.resolve("gone.png"))
     for (name <- List("unseen.png", "scanned.png")) image(dir, name, size = 60)
     val replaced = dir.resolve("scanned.png")
     testApp.txManager.withTransaction(
@@ -242,7 +249,7 @@ import altitude.core.util.Sha256
     version shouldBe testApp.schemaVersion
     val preview = testContext.storedImage(same.persistedId, AssetImage.LargePreview(same.fileKey))
     largePreviews shouldBe Map(preview -> made(preview))
-    for ((asset, name) <- List(unseen -> "unseen.png", scanned -> "scanned.png"))
+    for ((asset, name) <- List(gone -> "gone.png", unseen -> "unseen.png", scanned -> "scanned.png"))
       warnings.count(line => line.contains(asset.persistedId) && line.contains(s"/$name")) shouldBe 1
   }
 
