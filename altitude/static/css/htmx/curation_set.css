@@ -185,7 +185,6 @@
   position: relative;
   min-height: 0;
   overflow: hidden;
-  background-color: var(--asset-detail-backdrop-color);
   border-bottom: var(--border-hairline) transparent;
   border-radius: var(--radius);
 }
