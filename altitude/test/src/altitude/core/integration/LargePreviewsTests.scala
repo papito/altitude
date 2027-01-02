@@ -2,19 +2,26 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
+import altitude.test.TestObjectStore
 import altitude.test.TestRawFiles
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
 import org.scalatest.DoNotDiscover
+import org.scalatest.LoneElement.*
 import org.scalatest.matchers.should.Matchers.*
+
+import scala.collection.mutable.ListBuffer
 
 import altitude.core.Altitude
 import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.Settings
+import altitude.core.service.filestore.ObjectStore
 import altitude.core.service.migration.LargePreviews
 import altitude.core.service.migration.MigrationService
 import altitude.core.service.migration.StepContext
@@ -35,11 +42,19 @@ import altitude.core.util.Sha256
   private def downgraded(): Map[Path, String] = {
     val made = largePreviews
     made.keys.foreach(Files.delete)
-    testApp.txManager.withTransaction(update("UPDATE system SET version = 9"))
+    testApp.txManager.withTransaction {
+      update("UPDATE system SET version = 9")
+      update("DELETE FROM migration_step")
+    }
     made
   }
 
-  private def migrate(): Unit = MigrationService(testApp.config, testApp.txManager).migrate(Map.empty)
+  private def migrate(objectStores: Map[String, ObjectStore] = Map.empty): Unit =
+    MigrationService(testApp.config, testApp.txManager).migrate(objectStores)
+
+  /** The messages of the warnings that the upgrade logs */
+  private def warningsOf(upgrade: => Unit): Seq[String] =
+    LoggedLine.during(upgrade).filter(_.level == Level.WARN).map(_.message)
 
   private def version: Int = testApp.service.system.readMetadata.version
 
@@ -190,5 +205,64 @@ import altitude.core.util.Sha256
     migrate()
     version shouldBe testApp.schemaVersion
     largePreviews shouldBe made - previewOf(photos.head)
+  }
+
+  test("A Library whose files this server may not use is left out, and the upgrade goes on") {
+
+    /**
+     * Setup:
+     *
+     * A Library on an Object store with more assets than one batch takes, and a photo in a Library on This server. First the
+     * server has no ID, as after a Server restore, and its config names no Object store. Then it has one, and the Library's
+     * marker names another server.
+     *
+     * Mocks:
+     *
+     * The Object store is a local stub that has only the marker and refuses all else.
+     *
+     * Assertions:
+     *
+     * The upgrade succeeds each time and counts every asset. It warns once about the Library. It asks the Object store for the
+     * marker alone, and only where the server has an ID. The photo on This server gets its Large Preview.
+     */
+    val remote = testContext.keepOnObjectStore(testContext.repository, isMarked = false)
+    switchContextRepo(remote)
+    for (_ <- 1 to 20) testContext.insertAsset(testContext.makeAsset(Some(remote), user = Some(admin)))
+    switchContextRepo(testContext.persistRepository())
+    photo()
+    val marker = s"/${remote.persistedId}/library.json"
+    val requests = ListBuffer[String]()
+    val stub = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    stub.createContext(
+      "/",
+      exchange => {
+        val path = exchange.getRequestURI.getPath
+        requests.synchronized(requests += s"${exchange.getRequestMethod} $path")
+        val body = s"""{"id": "${remote.persistedId}", "server_id": "another"}""".getBytes
+        if (path.endsWith(marker)) exchange.sendResponseHeaders(200, body.length) else exchange.sendResponseHeaders(403, -1)
+        if (path.endsWith(marker)) exchange.getResponseBody.write(body)
+        exchange.close()
+      }
+    )
+    stub.start()
+
+    try {
+      val store = TestObjectStore.like(TestObjectStore.closed, Some(s"http://127.0.0.1:${stub.getAddress.getPort}"))
+      val cases = List(None -> Map.empty[String, ObjectStore], Some("this") -> Map(TestObjectStore.NAME -> store))
+      for ((serverId, objectStores) <- cases) withClue(s"$serverId: ") {
+        val made = downgraded()
+        testApp.txManager.withTransaction(update("UPDATE system SET server_id = ?", serverId.orNull))
+
+        val warnings = warningsOf(migrate(objectStores))
+
+        version shouldBe testApp.schemaVersion
+        warnings.count(_.contains(remote.persistedId)) shouldBe 1
+        val step = testApp.txManager.asReadOnly(testApp.DAO.migrationStep.getAll).loneElement
+        (step.done, step.total) shouldBe (21, Some(21))
+        requests.toSet shouldBe serverId.map(_ => s"GET /${store.bucket}$marker").toSet
+        largePreviews shouldBe made
+        made should have size 1
+      }
+    } finally stub.stop(0)
   }
 }

@@ -19,6 +19,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
 
+import scala.collection.concurrent.TrieMap
 import scala.util.Using
 
 import altitude.core.Const
@@ -67,46 +68,46 @@ object LargePreviews extends BatchedWork:
 
   final private case class FrameChoice(intervalMs: Long, maxFrames: Int, minLuminance: Double)
 
+  private val ASSETS_TO_DO =
+    """FROM asset a JOIN repository r ON r.id = a.repository_id
+      WHERE a.is_pipeline_processed = TRUE AND a.is_purged = FALSE AND a.media_type IN ('image', 'video')
+        AND r.is_deleted = FALSE"""
+
   override def count(context: StepContext): Int =
-    val serverId = serverIdIn(context)
-    if serverId.isEmpty then
-      rowsOf(context.connection, "SELECT id FROM repository WHERE is_deleted = FALSE AND file_store_type = 's3'")(_.getString(1))
-        .foreach {
-          libraryId =>
-            logger.warn(
-              s"Library [$libraryId] gets no Large Previews: its files are on an Object store, and this server has been restored " +
-                "from a Backup and has not taken them over")
-        }
-    rowsOf(context.connection, s"SELECT COUNT(*) ${assetsToDo(serverId)}")(_.getInt(1)).head
+    rowsOf(context.connection, s"SELECT COUNT(*) $ASSETS_TO_DO")(_.getInt(1)).head
 
   override def nextBatch(context: StepContext, after: Option[String]): Option[Batch] =
-    val serverId = serverIdIn(context)
-    val originals = originalsAfter(context, serverId, after)
+    val originals = originalsAfter(context, after)
     originals.lastOption.map {
       last =>
-        val choices = originals.map(_.libraryId).distinct.map(id => id -> frameChoiceOf(context, id)).toMap
-        Using.resource(Stores(context, originals, serverId)) {
-          stores => makeAll(context, originals)(original => make(original, stores, choices(original.libraryId)))
+        Using.resource(Stores(context)) {
+          stores =>
+            leaveOutThoseOfOthers(context, originals.map(file => file.libraryId -> file.storage).distinct, stores)
+            val toDo = originals.filterNot(file => context.librariesLeftOut(file.libraryId))
+            val choices = toDo.map(_.libraryId).distinct.map(id => id -> frameChoiceOf(context, id)).toMap
+            makeAll(context, toDo)(original => make(original, stores, choices(original.libraryId)))
         }
         Batch(last.assetId, originals.distinctBy(_.assetId).size)
     }
 
-  private def serverIdIn(context: StepContext): Option[String] =
-    rowsOf(context.connection, "SELECT server_id FROM system")(row => Option(row.getString(1))).head
+  private def leaveOutThoseOfOthers(context: StepContext, libraries: List[(String, Storage)], stores: Stores): Unit =
+    val serverId = rowsOf(context.connection, "SELECT server_id FROM system")(row => Option(row.getString(1))).head
+    for case (libraryId, Storage.OnObjectStore(name)) <- libraries if !context.librariesLeftOut(libraryId) do
+      val isOurs = serverId.exists(stores.bucketOf(name).isMarkedFor(libraryId, _))
+      if !isOurs then
+        context.librariesLeftOut += libraryId
+        logger.warn(
+          s"Library [$libraryId] gets no Large Previews: its files are on Object store [$name], and this server may not use " +
+            "them until an Admin says so, as after a Server restore")
 
-  private def assetsToDo(serverId: Option[String]): String =
-    s"""FROM asset a JOIN repository r ON r.id = a.repository_id
-       WHERE a.is_pipeline_processed = TRUE AND a.is_purged = FALSE AND a.media_type IN ('image', 'video')
-         AND r.is_deleted = FALSE ${if serverId.isEmpty then "AND r.file_store_type <> 's3'" else ""}"""
-
-  private def originalsAfter(context: StepContext, serverId: Option[String], after: Option[String]): List[Original] =
+  private def originalsAfter(context: StepContext, after: Option[String]): List[Original] =
     val sql =
       s"""SELECT b.id, b.repository_id, b.file_store_type, b.file_store_config, b.external_folder_id, x.path, f.rel_path,
                  COALESCE(v.file_key, b.file_key), COALESCE(v.media_type, b.media_type),
                  COALESCE(v.media_subtype, b.media_subtype), COALESCE(v.mime_type, b.mime_type)
             FROM (SELECT a.id, a.repository_id, a.external_folder_id, a.file_key, a.media_type, a.media_subtype, a.mime_type,
                          r.file_store_type, r.file_store_config
-                    ${assetsToDo(serverId)} ${if after.isDefined then "AND a.id > ?" else ""}
+                    $ASSETS_TO_DO ${if after.isDefined then "AND a.id > ?" else ""}
                    ORDER BY a.id
                    LIMIT $ASSETS_PER_BATCH) b
             LEFT JOIN asset_version v ON v.repository_id = b.repository_id AND v.asset_id = b.id
@@ -183,52 +184,48 @@ object LargePreviews extends BatchedWork:
     try ImageUtil.makeImageThumbnail(frame.image, orientation = 1, BOX_PIXELS)
     finally frame.image.release()
 
-  private class Stores(context: StepContext, originals: List[Original], serverId: Option[String]) extends AutoCloseable:
-    private val buckets: Map[Storage, Bucket] =
-      val used = originals.map(_.storage).distinct.collect {
-        case storage @ Storage.OnObjectStore(name) =>
-          storage -> context.objectStores.getOrElse(
+  private class Stores(context: StepContext) extends AutoCloseable:
+    private val buckets = TrieMap[String, Bucket]()
+
+    def bucketOf(name: String): Bucket =
+      buckets.getOrElseUpdate(
+        name, {
+          val store = context.objectStores.getOrElse(
             name,
             throw ObjectStoreException(
               Reason.NotConfigured,
               s"The config file has no Object store [$name], which a Library uses"))
-      }
-      used.map((storage, store) => storage -> Bucket(store, ObjectStoreService.http(context.parallelism))).toMap
-
-    try
-      for original <- originals.distinctBy(_.libraryId); bucket <- buckets.get(original.storage) do
-        bucket.requireMarker(original.libraryId, serverId)
-    catch
-      case failure: Throwable =>
-        close()
-        throw failure
+          Bucket(store, ObjectStoreService.http(context.parallelism))
+        }
+      )
 
     def reading[A](original: Original)(read: Path => A): A =
       if original.isExternal then
         val file = original.externalFile.flatMap(ExternalOriginals.fileAt(_, _))
         read(file.getOrElse(throw NoSuchFileException(original.place(context.filesDir))))
       else
-        buckets.get(original.storage).fold(read(context.filesDir.resolve(original.name))) {
-          bucket =>
+        original.storage match
+          case Storage.ThisServer => read(context.filesDir.resolve(original.name))
+          case Storage.OnObjectStore(name) =>
             Files.createDirectories(context.stagingDir)
             val copy = context.stagingDir.resolve(UUID.randomUUID.toString)
             try
-              bucket.download(original.name, copy)
+              bucketOf(name).download(original.name, copy)
               read(copy)
             finally Files.deleteIfExists(copy): Unit
-        }
 
     def store(original: Original, preview: Array[Byte]): Unit =
-      buckets.get(original.storage) match
-        case Some(bucket) => bucket.upload(original.previewName, preview)
-        case None => FileSystemStoreService.storeWhole(context.filesDir.resolve(original.previewName), preview)
+      original.storage match
+        case Storage.ThisServer =>
+          FileSystemStoreService.storeWhole(context.filesDir.resolve(original.previewName), preview)
+        case Storage.OnObjectStore(name) => bucketOf(name).upload(original.previewName, preview)
 
     override def close(): Unit = buckets.values.foreach(_.close())
 
   private class Bucket(store: ObjectStore, http: SdkHttpClient) extends AutoCloseable:
     private val client: S3Client = ObjectStoreService.clientOf(store, http)
 
-    def requireMarker(libraryId: String, serverId: Option[String]): Unit =
+    def isMarkedFor(libraryId: String, serverId: String): Boolean =
       val marker = asked("read the marker of", s"Library [$libraryId]") {
         try ObjectStoreService.markIn(client, store.bucket, ObjectStoreService.markerOf(libraryId))
         catch case _: NoSuchKeyException => Map.empty
@@ -237,8 +234,7 @@ object LargePreviews extends BatchedWork:
         throw ObjectStoreException(
           Reason.MarkerMissing,
           s"Object store [${store.name}] has no marker of Library [$libraryId], so its bucket may not be the Library's")
-      if marker.get("server_id") != serverId then
-        throw ObjectStoreException(Reason.OtherServer, s"Another server uses the files of Library [$libraryId]")
+      marker.get("server_id").contains(serverId)
 
     def download(name: String, destination: Path): Unit =
       asked("read", name) {

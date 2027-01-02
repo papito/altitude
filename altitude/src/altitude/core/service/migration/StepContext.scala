@@ -4,6 +4,8 @@ import com.typesafe.config.Config
 import java.nio.file.Path
 import java.sql.Connection
 
+import scala.collection.mutable
+
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.RequestContext
@@ -23,5 +25,7 @@ final class StepContext(config: Config, val objectStores: Map[String, ObjectStor
     val setting =
       TransactionManager.rowsOf(connection, "SELECT value FROM setting WHERE name = 'import.parallelism'")(_.getInt(1))
     ImportParallelism.onThisServer(setting.head, config).value
+
+  val librariesLeftOut: mutable.Set[String] = mutable.Set.empty
 
   lazy val models: ModelFiles = ModelFiles.ensure(config)

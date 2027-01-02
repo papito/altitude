@@ -32,7 +32,10 @@ import altitude.core.util.Sha256
   /** Takes the database and the store back to version 9: the Large Previews of the assets are deleted */
   private def downgrade(assets: Asset*): Unit = {
     for (asset <- assets) testApp.service.fileStore.deleteImage(asset.persistedId, AssetImage.LargePreview(""))
-    testApp.txManager.withTransaction(update("UPDATE system SET version = 9"))
+    testApp.txManager.withTransaction {
+      update("UPDATE system SET version = 9")
+      update("DELETE FROM migration_step")
+    }
   }
 
   private def migrate(store: ObjectStore = objectStore): Unit =
@@ -76,13 +79,13 @@ import altitude.core.util.Sha256
     testApp.service.staging.dir.toFile.list() shouldBe empty
   }
 
-  test("An outage or another server's marker stops the upgrade before anything is stored") {
+  test("An outage or a missing marker stops the upgrade before anything is stored") {
 
     /**
      * Setup:
      *
-     * A photo without its Large Preview, in a database of version 9. The Object store does not answer, then the marker of the
-     * Library names another server, then the bucket has no marker.
+     * A photo without its Large Preview, in a database of version 9. The Object store does not answer, then the bucket has no
+     * marker of the Library.
      *
      * Assertions:
      *
@@ -101,8 +104,6 @@ import altitude.core.util.Sha256
     }
 
     refused(TestObjectStore.closed)
-    mark(s"""{"id": "${testContext.repository.persistedId}", "server_id": "another"}""")
-    refused()
     inBucket(_.deleteObject(_.bucket(objectStore.bucket).key(markerOf(testContext.repository)): Unit))
     refused()
 
@@ -111,33 +112,38 @@ import altitude.core.util.Sha256
     (version, contents) shouldBe (testApp.schemaVersion, before)
   }
 
-  test("A restored server leaves out the Libraries whose files it has not taken over") {
+  test("A Library whose files this server may not use is left out, and its bucket stays as it is") {
 
     /**
      * Setup:
      *
      * A photo in the Library on the Object store and one in a Library on This server, both without their Large Previews, in a
-     * database of version 9 that has no server ID, as a Server restore leaves it.
+     * database of version 9. First the marker names another server. Then the server has no ID, as a Server restore leaves it.
      *
      * Assertions:
      *
-     * The upgrade succeeds. It stores nothing in the bucket and warns once, naming that Library. The photo on This server gets
-     * its Large Preview.
+     * The upgrade succeeds each time. The bucket stays as it was, its marker included, and one warning names that Library. The
+     * photo on This server gets its Large Preview.
      */
-    val remote = photo()
-    downgrade(remote)
-    val before = contents
     val library = testContext.repository
+    downgrade(photo())
+    val other = s"""{"id": "${library.persistedId}", "server_id": "another"}"""
+    inBucket(_.putObject(_.bucket(objectStore.bucket).key(markerOf(library)): Unit, RequestBody.fromString(other)))
+    val before = allOf(library.persistedId).toSet
     switchContextRepo(testContext.persistRepository())
     val local = photo()
-    downgrade(local)
-    testApp.txManager.withTransaction(update("UPDATE system SET server_id = NULL"))
 
-    val warnings = LoggedLine.during(migrate()).filter(_.level == Level.WARN)
+    for (hasId <- List(true, false)) withClue(s"With a server ID: $hasId: ") {
+      downgrade(local)
+      if (!hasId) testApp.txManager.withTransaction(update("UPDATE system SET server_id = NULL"))
 
-    version shouldBe testApp.schemaVersion
-    warnings.count(_.message.contains(library.persistedId)) shouldBe 1
-    Files.exists(testContext.storedImage(local.persistedId, AssetImage.LargePreview(""))) shouldBe true
-    objectsOf(library).toSet shouldBe before.keySet
+      val warnings = LoggedLine.during(migrate()).filter(_.level == Level.WARN)
+
+      version shouldBe testApp.schemaVersion
+      warnings.count(_.message.contains(library.persistedId)) shouldBe 1
+      Files.exists(testContext.storedImage(local.persistedId, AssetImage.LargePreview(""))) shouldBe true
+      allOf(library.persistedId).toSet shouldBe before
+      inBucket(_.getObjectAsBytes(_.bucket(objectStore.bucket).key(markerOf(library)): Unit).asUtf8String) shouldBe other
+    }
   }
 }
