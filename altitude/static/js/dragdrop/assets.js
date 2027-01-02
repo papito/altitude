@@ -16,7 +16,12 @@ export function bindAssetDragDrop({ dispatch, toTrash }) {
     const assetDraggable = interact("#assets .drag-drop")
 
     assetDraggable.actionChecker((pointer, event, action) =>
-        pointer.shiftKey ? null : action,
+        pointer.shiftKey ||
+        pointer.ctrlKey ||
+        pointer.metaKey ||
+        Alpine.store(Const.state.currentView).isTrashBinView()
+            ? null
+            : action,
     )
 
     assetDraggable.draggable({

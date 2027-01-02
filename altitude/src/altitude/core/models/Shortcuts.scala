@@ -87,16 +87,16 @@ object Shortcuts:
     ),
     FixedShortcut(
       ResultsGrid,
-      "`Shift`+`Ctrl/Cmd`+click",
-      "Includes or excludes an asset after Select all. Otherwise, `Shift`+click."),
+      "`Ctrl/Cmd`+click",
+      "Deselects or selects an asset. After Select all, the other results stay selected."),
     FixedShortcut(
       ResultsGrid,
       "`Shift`+drag",
       "Selects assets inside the box. After Select all, adds back excluded assets in the box."),
     FixedShortcut(
       ResultsGrid,
-      "`Shift`+`Ctrl/Cmd`+drag",
-      "Excludes boxed assets from Select all. Otherwise, works like `Shift`+drag."),
+      "`Ctrl/Cmd`+drag",
+      "Deselects assets inside the box. After Select all, the other results stay selected."),
     FixedShortcut(ResultsGrid, "`Esc`", "Cancels box selection"),
     Shortcut(Id.PREVIOUS_ASSET, AssetDetail, "Previous asset", "arrowleft"),
     Shortcut(Id.NEXT_ASSET, AssetDetail, "Next asset", "arrowright"),

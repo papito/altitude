@@ -167,9 +167,11 @@ export function duplicatesPage() {
         selectBox(els, mode) {
             for (const el of setEls()) {
                 const pick = pickOf(el)
-                pick.checked =
-                    els.includes(el) ||
-                    (mode !== BoxMode.REPLACE && pick.checked)
+                if (els.includes(el)) {
+                    pick.checked = mode !== BoxMode.EXCLUDE
+                } else if (mode === BoxMode.REPLACE) {
+                    pick.checked = false
+                }
             }
             this.recount()
         },
@@ -185,14 +187,17 @@ export function duplicatesPage() {
         },
 
         onClick(event) {
-            const { target, detail, shiftKey } = event
+            const { target, detail, shiftKey, ctrlKey, metaKey } = event
             const drops = dropsRepeatedClick({
                 detail,
                 onWrite: isOnWrite(target),
                 onButton: true,
             })
             const setEl = target.closest(SET_SELECTOR)
-            const togglesSet = shiftKey && setEl && !target.closest(".pick")
+            const togglesSet =
+                (shiftKey || ctrlKey || metaKey) &&
+                setEl &&
+                !target.closest(".pick")
             if (!drops && !togglesSet) {
                 return
             }

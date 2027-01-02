@@ -14,6 +14,7 @@ the grid, or drag the items to where they belong.
 - **One by one**: hold <kbd>Shift</kbd> and click each item. Click it again in the same way to take it out.
 - **Select by drawing a box**: start on an empty spot of the grid and drag a box over the items. To start on an item,
   or to keep what is already selected, hold <kbd>Shift</kbd>.
+- **Deselect**: hold <kbd>Ctrl</kbd>, or <kbd>Cmd</kbd> on a Mac, and click a selected item or drag a box over several.
 - **All on the screen**: click **Visible** above the grid.
 - **All in the results**: click **All**, or press {select-all}. This includes the items further down that you have not
   seen yet. Before Altitude changes anything, it says how many items there are and asks you to confirm. You cannot use
@@ -26,8 +27,7 @@ If you [describe a photo](07-search.md#describe-a-photo) to find it, **Strong ma
 ## Select all but a few
 
 1. Click **All**.
-2. Hold <kbd>Shift</kbd> and <kbd>Ctrl</kbd>, or <kbd>Shift</kbd> and <kbd>Cmd</kbd> on a Mac, and click each item to
-   leave out.
+2. Hold <kbd>Ctrl</kbd>, or <kbd>Cmd</kbd> on a Mac, and click each item to leave out, or drag a box over several.
 
 **If you click with <kbd>Shift</kbd> alone, Altitude also deselects results the grid hasn’t loaded yet.**
 
