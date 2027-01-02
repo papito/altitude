@@ -931,15 +931,13 @@ keeps the Picks, or with none the one frame on the stage.
 _Avoid_: Pinned frame (a **Pin** is a Location's), Reference.
 
 **Bundle**:
-The frames of a Curation set whose main problem is the same.
+The frames of a Curation set whose main problem is the same. Curation shows them
+as one group under the problem's name, and never says "Bundle".
 _Avoid_: Stack, Group, Batch.
 
 **Contender**:
 A frame of a Curation set in no Bundle.
 _Avoid_: Candidate (a Sequence's and a face match's word).
-
-**Too close to call**:
-A Curation set with no Bundle: the measurements cannot separate its frames.
 
 **Loupe**:
 The lens that rides with the pointer over a frame on Curation's stage and shows

@@ -60,3 +60,17 @@ export function viewAfterUndo({ current, undoneView, stage, restored }) {
         pickIds: [...new Set([...current.pickIds, ...restoredPicks])],
     }
 }
+
+export function comparisonShift({
+    paneWidth,
+    paneHeight,
+    photoRatio,
+    room,
+    labelWidth,
+}) {
+    const photoInset = Math.max(0, (paneWidth - paneHeight * photoRatio) / 2)
+    const isBesideButtons = room < paneWidth
+    return isBesideButtons && room - photoInset >= labelWidth
+        ? photoInset / 2
+        : 0
+}

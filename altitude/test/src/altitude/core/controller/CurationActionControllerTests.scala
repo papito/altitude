@@ -62,21 +62,13 @@ import altitude.core.service.FaceDetectionService
   private def frameIds(html: String): List[String] =
     """data-frame-id="([^"]+)"""".r.findAllMatchIn(html).map(_.group(1)).toList
 
-  /** The heading over the frames of the group `name`, with its buttons */
-  private def groupHeading(html: String, name: String): String = {
-    val start = html.indexOf(s"""<span class="name">$name""")
-    start should be >= 0
-    html.substring(start).split("</th>").head
-  }
-
-  /** The column heading of each frame in the Bundle `kind`, or of each Contender with none */
-  private def frameHeadings(html: String, kind: Option[String]): List[String] =
+  /** The groups of frames, each by its heading's whole text, in order, with its HTML */
+  private def groups(html: String): List[(String, String)] =
     html
-      .split("<th data-frame-id=")
+      .split("<section class=\"group\">")
       .toList
       .tail
-      .map(rest => "<th data-frame-id=" + rest.split("</th>").head)
-      .filter(heading => """data-bundle-kind="([^"]+)"""".r.findFirstMatchIn(heading).map(_.group(1)) == kind)
+      .map(group => "<h3>([^<]*)</h3>".r.findFirstMatchIn(group).get.group(1) -> group.split("</section>").head)
 
   /** The shell's state with no set that `shows` binds, up to the next block of its kind */
   private def noSetState(html: String, shows: String): String = {
@@ -233,7 +225,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence fragment shows each Bundle's reasons and marks the sole Contender") {
+  test("A Sequence fragment groups the frames by their main problem and gives each frame its problems, without the reasons") {
 
     /**
      * Setup:
@@ -243,11 +235,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Each frame appears once, under its one Bundle or as the Contender, marked as the only frame with no detected issues. Each
-     * group's heading gives its count. A Bundle's has the details switch, then Trash; the Contenders' has neither. `data-reasons`
-     * gives a bundled frame's reasons with the measured and compared values, and the blurry frame's other problem is a chip.
-     * `data-problems` lists a frame's Bundle, then its chips. The set is not Too close to call, and opens with the Contender
-     * pinned and the first Bundle's frame focused.
+     * Each frame appears once, in the group of its Bundle or of the Contenders, under a heading that is the group's name alone,
+     * with no button for the group. `data-problems` lists a frame's Bundle, then its other problems, and the Contender has none.
+     * No measured value is in the fragment. The set opens with the Contender pinned and the first Bundle's frame focused.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -257,7 +247,7 @@ import altitude.core.service.FaceDetectionService
         val contender = frame()
         val dark = frame(fine.copy(luminance = 0.05))
         val blurry = frame(fine.copy(sharpness = 10, clippedHighlights = 0.2))
-        val lone = frame()
+        frame()
         testContext.setAssetSequence(List(contender, dark, blurry), sequenceId)
 
         val response = getSet(host, repoId, sequenceId)
@@ -266,44 +256,26 @@ import altitude.core.service.FaceDetectionService
         val html = response.text()
         html should startWith("<!doctype html>")
 
-        frameIds(html).toSet shouldBe Set(contender, dark, blurry).map(_.persistedId)
+        groups(html).map((name, group) => name -> frameIds(group)) shouldBe List(
+          "Contenders" -> List(contender.persistedId),
+          "Blurry" -> List(blurry.persistedId),
+          "Too dark" -> List(dark.persistedId))
         frameIds(html) should have size 3
-        frameIds(html) should not contain lone.persistedId
+        groups(html).foreach((_, group) => "<button".r.findAllIn(group).size shouldBe frameIds(group).size)
 
-        (html should not).include("Too close to call")
         html should include(s"""data-opening-pinned-id="${contender.persistedId}"""")
-        html should include(s"""data-opening-focused-id="${frameIds(html)(1)}"""")
-        frameIds(html).head shouldBe contender.persistedId
+        html should include(s"""data-opening-focused-id="${blurry.persistedId}"""")
 
-        val contenders = frameHeadings(html, None).mkString
-        frameIds(contenders) shouldBe List(contender.persistedId)
-        contenders should include("curation-chip sole")
-        (contenders should not).include("data-reasons")
-        (groupHeading(html, "Contenders") should not).include("Details(")
-
-        val tooDark = frameHeadings(html, Some("TooDark")).mkString
-        frameIds(tooDark) shouldBe List(dark.persistedId)
-        tooDark should include("data-reasons=\"Luminance 5%, under 15%\nBrightness 5% (closest to target 45%).\"")
-
-        val tooDarkGroup = groupHeading(html, "Too dark")
-        tooDarkGroup should include("(1)")
-        tooDarkGroup.indexOf("toggleDetails('TooDark')") should be >= 0
-        tooDarkGroup.indexOf("toggleDetails('TooDark')") should be < tooDarkGroup.indexOf("recycleBundle('TooDark')")
-
-        groupHeading(html, "Blurry") should include("(1)")
-        val blur = frameHeadings(html, Some("Blurry")).mkString
-        frameIds(blur) shouldBe List(blurry.persistedId)
-        blur should include("Sharpness 10 (Sequence best 100).")
-        blur should include("""<span class="curation-chip"""")
-
-        def problemsOf(frameId: String) = s"""data-frame-id="$frameId"[^>]*data-problems"""
-        s"""${problemsOf(blurry.persistedId)}="Blurry,Too bright"""".r.findFirstIn(html) should not be empty
-        s"""${problemsOf(dark.persistedId)}="Too dark"""".r.findFirstIn(html) should not be empty
-        problemsOf(contender.persistedId).r.findFirstIn(html) shouldBe empty
+        """data-frame-id="([^"]+)"[^>]*data-problems="([^"]*)"""".r
+          .findAllMatchIn(html)
+          .map(found => found.group(1) -> found.group(2))
+          .toMap shouldBe Map(blurry.persistedId -> "Blurry,Too bright", dark.persistedId -> "Too dark")
+        (html should not).include("closest to target")
+        (html should not).include("Sequence best")
     }
   }
 
-  test("Curation labels indistinguishable frames Too close to call and reports problems shared by every frame") {
+  test("Curation shows frames with a shared problem as plain Contenders, and an unmeasured frame among them") {
 
     /**
      * Setup:
@@ -313,78 +285,32 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The first set is Too close to call with a notice of the shared problem, naming it, the mildest reading and the limit, and
-     * both frames are unmarked Contenders, the first pinned and the second focused. The second set is Too close to call too, and
-     * notes the unmeasured frame.
+     * Each set is one group of Contenders with no problems, the first frame pinned and the second focused.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
     login()
     withServer(App) {
       host =>
-        val blown = List(frame(fine.copy(clippedHighlights = 0.08)), frame(fine.copy(clippedHighlights = 0.08)))
-        val measured = frame()
-        val unmeasured = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
-        testContext.setAssetSequence(blown, sequenceId)
+        val blown = List.fill(2)(frame(fine.copy(clippedHighlights = 0.08)))
+        val partlyMeasured = List(frame(), testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
 
-        val html = getSet(host, repoId, sequenceId).text()
-        html should include("Too close to call")
-        html should include("All frames flagged as “Too bright” (at least 8% blown highlights, the limit 5%).")
-        (html should not).include("curation-chip sole")
-        frameIds(frameHeadings(html, None).mkString).toSet shouldBe blown.map(_.persistedId).toSet
-        html should include(s"""data-opening-pinned-id="${frameIds(html).head}"""")
-        html should include(s"""data-opening-focused-id="${frameIds(html)(1)}"""")
+        List(blown, partlyMeasured).foreach {
+          frames =>
+            val sequence = UUID.randomUUID().toString
+            testContext.setAssetSequence(frames, sequence)
+            val html = getSet(host, repoId, sequence).text()
 
-        val other = UUID.randomUUID().toString
-        testContext.setAssetSequence(List(measured, unmeasured), other)
-
-        val noted = getSet(host, repoId, other).text()
-        noted should include("Too close to call")
-        noted should include("""class="unmeasured"""")
+            groups(html).map(_._1) shouldBe List("Contenders")
+            frameIds(html).toSet shouldBe frames.map(_.persistedId).toSet
+            (html should not).include("data-problems")
+            html should include(s"""data-opening-pinned-id="${frameIds(html).head}"""")
+            html should include(s"""data-opening-focused-id="${frameIds(html)(1)}"""")
+        }
     }
   }
 
-  test("Curation explains when different thresholds flag the frames and shows each measurement separately") {
-
-    /**
-     * Setup:
-     *
-     * A Sequence of two frames, one with 10% crushed shadows and the other at 10% luminance, both Too dark by different tests. A
-     * second Sequence of a soft frame of sharpness 0.4 beside two of 0.9, one of them at 14.6% luminance, rendered while the
-     * JVM's default locale is German, which writes a decimal comma.
-     *
-     * Assertions:
-     *
-     * The first notice names both readings, each with its limit, and says that each frame breaks at least one. In the second set
-     * the dark frame's luminance reads 14.6% under a limit of 15%, and the sharpness reads 0.4 against 0.9, with decimal points.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    login()
-    withServer(App) {
-      host =>
-        testContext.setAssetSequence(List(frame(fine.copy(crushedShadows = 0.1)), frame(fine.copy(luminance = 0.1))), sequenceId)
-        getSet(host, repoId, sequenceId).text() should include(
-          "All frames flagged as “Too dark.” At least one limit per frame (at least 10% crushed shadows, the limit 5%; luminance at most 10%, under 15%).")
-
-        val other = UUID.randomUUID().toString
-        testContext.setAssetSequence(
-          List(
-            frame(fine.copy(sharpness = 0.9)),
-            frame(fine.copy(sharpness = 0.4)),
-            frame(fine.copy(sharpness = 0.9, luminance = 0.146))),
-          other)
-        val before = java.util.Locale.getDefault
-        java.util.Locale.setDefault(java.util.Locale.GERMANY)
-        val html =
-          try getSet(host, repoId, other).text()
-          finally java.util.Locale.setDefault(before)
-        html should include("Luminance 14.6%, under 15%")
-        html should include("Sharpness 0.4 (Sequence best 0.9).")
-    }
-  }
-
-  test("A Curation set shows Bundle frames without a toggle, marks album membership and gives each frame a face strip column") {
+  test("A Curation set marks album membership and gives each frame a place for each Person's face") {
 
     /**
      * Setup:
@@ -393,9 +319,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Each group's heading spans its frames. The Bundle lists its frame and says a face was detected in three of four frames,
-     * missing from this one. Nothing collapses the Bundle. Only the frame in an album is marked. The face strip holds a crop with
-     * its box in upright pixels for each of the three frames, and a dash for the fourth.
+     * The first three are Contenders. Only the frame in an album is marked. Each Contender holds a crop with its box in upright
+     * pixels, and the fourth frame a dash in its place.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -412,21 +337,19 @@ import altitude.core.service.FaceDetectionService
         val faces = frames.take(3).map(testContext.addTestFace(person, _, features))
 
         val html = getSet(host, repoId, sequenceId).text()
-        (html should not).include("data-bundles-collapse")
-        (html should not).include("toggleBundle(")
-        (html should not).include("isBundleOpen(")
-        """colspan="(\d+)"""".r.findAllMatchIn(html).map(_.group(1)).toList shouldBe List("3", "1")
-        val poorFaces = frameHeadings(html, Some("PoorFaces")).mkString
+        val List((_, contenders), (poorFacesName, poorFaces)) = groups(html): @unchecked
+        poorFacesName shouldBe "Poor faces"
         frameIds(poorFaces) shouldBe List(frames.last.persistedId)
-        poorFaces should include("Missing here. Detected in 3 of 4 frames.")
         s"""data-frame-id="${frames.head.persistedId}"[^>]*data-in-album-or-location""".r.findFirstIn(html) should not be empty
         "data-in-album-or-location".r.findAllIn(html).size shouldBe 1
 
         val face = faces.head
-        html should include(s"/content/r/$repoId/face/${face.persistedId}")
-        html should include(s"""data-face-box="${face.x1},${face.y1},${face.width},${face.height}"""")
-        "data-face-box".r.findAllIn(html).size shouldBe 3
-        "no-face".r.findAllIn(html).size shouldBe 1
+        contenders should include(s"/content/r/$repoId/face/${face.persistedId}")
+        contenders should include(s"""data-face-box="${face.x1},${face.y1},${face.width},${face.height}"""")
+        "data-face-box".r.findAllIn(contenders).size shouldBe 3
+        "data-face-box".r.findAllIn(poorFaces).size shouldBe 0
+        "no-face".r.findAllIn(poorFaces).size shouldBe 1
+        (contenders should not).include("no-face")
     }
   }
 
@@ -600,7 +523,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence over the display limit shows the displayed and total frame counts") {
+  test("A Sequence over the display limit shows its first frames and gives its rail row the total count") {
 
     /**
      * Setup:
@@ -609,9 +532,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Over the window the fragment holds the first `MAX_SEQUENCE_FRAMES` frames, says how many of how many it shows, and that the
-     * Sequence stays in the queue. At the window it says neither. Its root gives the Sequence rail's row the Sequence's live
-     * frames, including those past the window, and its cover's Preview: the first frame, then the next once that one is recycled.
+     * Over the window and at it, the fragment holds `MAX_SEQUENCE_FRAMES` frames. Its root gives the Sequence rail's row the
+     * Sequence's live frames, including those past the window, and its cover's Preview: the first frame, then the next once that
+     * one is recycled.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -624,8 +547,6 @@ import altitude.core.service.FaceDetectionService
 
         val over = getSet(host, repoId, sequenceId).text()
         frameIds(over) should have size max
-        over should include(s"Comparing the first $max of ${max + 1} frames")
-        over should include("This Sequence stays queued.")
         def coverOf(asset: Asset) = s"""data-cover-src="/content/r/$repoId/preview/${asset.persistedId}""""
         over should include(s"""data-sequence-frames="${max + 1}"""")
         over should include(coverOf(frames.head))
@@ -633,8 +554,6 @@ import altitude.core.service.FaceDetectionService
         testApp.service.library.recycleAssets(Set(frames.head.persistedId))
         val at = getSet(host, repoId, sequenceId).text()
         frameIds(at) should have size max
-        (at should not).include("Comparing the first")
-        (at should not).include("stays queued")
         at should include(s"""data-sequence-frames="$max"""")
         at should include(coverOf(frames(1)))
     }
@@ -728,11 +647,11 @@ import altitude.core.service.FaceDetectionService
         response.headers("content-type").head should include("text/html")
         response.text() should startWith("<!doctype html>")
         frameIds(response.text()).toSet shouldBe Set(first.persistedId, second.persistedId)
-        response.text() should include("Too close to call")
+        groups(response.text()).map(_._1) shouldBe List("Contenders")
     }
   }
 
-  test("A measured frame's column heading includes its Histogram and exposure fractions") {
+  test("A measured frame in the strip includes its Histogram and exposure fractions") {
 
     /**
      * Setup:
@@ -741,9 +660,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The measured frame's column heading carries the Histogram's relative bytes in Base64, its tallest bin's share of the
-     * pixels, and its stored crushed and blown fractions. The unmeasured frame's carries none of them. Each frame's Preview
-     * button is bound to be `aria-current` while focused, and its marks are images with names.
+     * The measured frame's element carries the Histogram's relative bytes in Base64, its tallest bin's share of the pixels, and
+     * its stored crushed and blown fractions. The unmeasured frame's carries none of them. Each frame's Preview button is bound
+     * to be `aria-current` while focused, and its marks are images with names.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -759,22 +678,22 @@ import altitude.core.service.FaceDetectionService
         val response = postSelection(host, repoId, List(measured, unmeasured).map(_.persistedId))
         response.statusCode shouldBe 200
 
-        def heading(asset: Asset): String =
-          s"""<th data-frame-id="${asset.persistedId}"[^>]*>""".r
+        def element(asset: Asset): String =
+          s"""<div class="frame"\\s+data-frame-id="${asset.persistedId}"[^>]*>""".r
             .findFirstIn(response.text())
-            .getOrElse(fail(s"No column heading of $asset"))
+            .getOrElse(fail(s"No element of $asset"))
 
         val relative = java.util.Base64.getEncoder.encodeToString(histogram.relativeBytes)
-        heading(measured) should include(s"""data-histogram="$relative"""")
-        heading(measured) should include(s"""data-histogram-peak="${histogram.peak}"""")
+        element(measured) should include(s"""data-histogram="$relative"""")
+        element(measured) should include(s"""data-histogram-peak="${histogram.peak}"""")
         histogram.peak shouldBe 0.066f
-        heading(measured) should include("""data-crushed-shadows="0.005"""")
-        heading(measured) should include("""data-clipped-highlights="0.142"""")
+        element(measured) should include("""data-crushed-shadows="0.005"""")
+        element(measured) should include("""data-clipped-highlights="0.142"""")
         response.text() should include(s""":aria-current="focusedId === '${measured.persistedId}'"""")
         response.text() should include("""role="img" aria-label="Comparing against"""")
         response.text() should include("""role="img" aria-label="Keep"""")
         List("data-histogram", "data-crushed-shadows", "data-clipped-highlights").foreach {
-          attribute => (heading(unmeasured) should not).include(attribute)
+          attribute => (element(unmeasured) should not).include(attribute)
         }
     }
   }

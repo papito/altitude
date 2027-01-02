@@ -12,7 +12,6 @@ import altitude.core.models.AssetType
 import altitude.core.models.BundledFrame
 import altitude.core.models.BundleKind
 import altitude.core.models.CurationFrame
-import altitude.core.models.CurationNotice
 import altitude.core.models.CurationProblem
 import altitude.core.models.CurationReason.*
 import altitude.core.models.CurationSet
@@ -23,7 +22,7 @@ import altitude.core.models.LibrarySettings
 import altitude.core.models.Settings
 import altitude.core.util.CurationRule
 
-/** The pure rule that sorts the frames of a Curation set into Bundles, notices and Contenders, on hand-built frames */
+/** The pure rule that sorts the frames of a Curation set into Bundles and Contenders, on hand-built frames */
 @DoNotDiscover class CurationRuleTests extends AnyFunSuite {
 
   private val settings: LibrarySettings = TestSettings.library()
@@ -525,7 +524,6 @@ import altitude.core.util.CurationRule
     bundlesOf(set) shouldBe List(BundleKind.EyesClosed -> List("b"))
     bundledFrame(set, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, Some(0.3)))
     idsOf(set.contenders) shouldBe List("a", "c")
-    set.notices shouldBe empty
 
     val atLimit = assess(
       frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
@@ -544,7 +542,7 @@ import altitude.core.util.CurationRule
      * Assertions:
      *
      * Every frame with closed eyes is in the Eyes closed Bundle, its reason the eye openness against the limit, with no personal
-     * best. Neither set has a notice.
+     * best.
      *
      * Edge cases:
      *
@@ -558,7 +556,6 @@ import altitude.core.util.CurationRule
     bundlesOf(acrossScenes) shouldBe List(BundleKind.EyesClosed -> List("b", "c"))
     bundledFrame(acrossScenes, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
     bundledFrame(acrossScenes, "c").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
-    acrossScenes.notices shouldBe empty
 
     val readOnce = assess(
       frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)))),
@@ -566,10 +563,9 @@ import altitude.core.util.CurationRule
       frame("c", sequence = Burst, faces = List(face("anna")))
     )
     bundlesOf(readOnce) shouldBe List(BundleKind.EyesClosed -> List("a"))
-    readOnce.notices shouldBe empty
   }
 
-  test("A Person whose eyes are closed in every frame of a Sequence produces a set notice and no Bundle") {
+  test("A Person whose eyes are closed in every frame of a Sequence puts no frame in a Bundle") {
 
     /**
      * Setup:
@@ -579,19 +575,17 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * The first set has an Eyes closed notice for one Person and no Bundle, and counts both frames as ones where the Person's
-     * eyes are closed, for the face strip's mark. In the second set the notice stays, and the second frame is in the Eyes closed
-     * Bundle with the second Person's reason alone.
+     * The first set has no Bundle, and counts both frames as ones where the Person's eyes are closed, for the face crops' mark.
+     * In the second set the second frame is in the Eyes closed Bundle with the second Person's reason alone.
      *
      * Edge cases:
      *
-     * A limit of 0 turns the check off: the set has neither the notice nor the Bundle.
+     * A limit of 0 turns the check off: no frame counts as one where the Person's eyes are closed.
      */
     val asleep = List(
       frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)))),
       frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.08)))))
     val throughout = assess(asleep*)
-    throughout.notices shouldBe List(CurationNotice(BundleKind.EyesClosed, Nil, people = 1))
     throughout.bundles shouldBe empty
     throughout.closedEyes shouldBe Set("a" -> "anna", "b" -> "anna")
 
@@ -599,12 +593,11 @@ import altitude.core.util.CurationRule
       frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)), face("bob", eyes = Some(0.3)))),
       frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.08)), face("bob", eyes = Some(0.1))))
     )
-    blinked.notices shouldBe List(CurationNotice(BundleKind.EyesClosed, Nil, people = 1))
     bundlesOf(blinked) shouldBe List(BundleKind.EyesClosed -> List("b"))
     bundledFrame(blinked, "b").reasons shouldBe List(EyesClosed("bob", 0.1, 0.15, Some(0.3)))
 
     val off = CurationRule.assess(asleep, TestSettings.library(Map(Settings.CURATION_EYES_CLOSED_LIMIT -> "0")))
-    off.notices shouldBe empty
+    off.closedEyes shouldBe empty
     off.bundles shouldBe empty
   }
 
@@ -621,7 +614,7 @@ import altitude.core.util.CurationRule
      *
      * The frame with two Faces is a Contender. The frame with all three problems is in Poor faces, with Eyes closed and Blurry as
      * chips in that order. The frame with two problems is in Eyes closed, with Blurry as its chip. Both count as frames where the
-     * Person's eyes are closed, for the face strip's mark.
+     * Person's eyes are closed, for the face crops' mark.
      */
     val twice = assess(
       frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
@@ -742,7 +735,7 @@ import altitude.core.util.CurationRule
     bundlesOf(mixed) shouldBe empty
   }
 
-  test("An absolute exposure problem shared by every frame produces a set notice") {
+  test("An absolute exposure problem shared by every frame puts none of them in a Bundle") {
 
     /**
      * Setup:
@@ -751,62 +744,44 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Each is a notice with the mildest value among the frames, so it holds for every frame, and no Bundle holds them: they are
-     * Contenders and the set is Too close to call. With one frame inside the limit there is no notice and the other is bundled.
+     * No Bundle holds the frames: they are Contenders. With one frame inside the limit, the other is bundled.
      */
     def bothOf(left: Option[ImageQuality], right: Option[ImageQuality]): CurationSet = assess(frame("a", left), frame("b", right))
 
-    val clipped = bothOf(measuring(clipped = 0.12), measuring(clipped = 0.08))
-    clipped.notices shouldBe List(
-      CurationNotice(BundleKind.TooBright, List(Exposure(ExposureMeasure.ClippedHighlights, 0.08, 0.05))))
-    bundlesOf(clipped) shouldBe empty
-    idsOf(clipped.contenders) shouldBe List("a", "b")
-    clipped.isTooCloseToCall shouldBe true
-
-    bothOf(measuring(crushed = 0.1), measuring(crushed = 0.2)).notices shouldBe List(
-      CurationNotice(BundleKind.TooDark, List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05))))
-    bothOf(measuring(luminance = 0.1), measuring(luminance = 0.12)).notices shouldBe List(
-      CurationNotice(BundleKind.TooDark, List(Exposure(ExposureMeasure.DarkLuminance, 0.12, 0.15))))
-    bothOf(measuring(luminance = 0.9), measuring(luminance = 0.8)).notices shouldBe List(
-      CurationNotice(BundleKind.TooBright, List(Exposure(ExposureMeasure.BrightLuminance, 0.8, 0.75))))
+    List(
+      bothOf(measuring(clipped = 0.12), measuring(clipped = 0.08)),
+      bothOf(measuring(crushed = 0.1), measuring(crushed = 0.2)),
+      bothOf(measuring(luminance = 0.1), measuring(luminance = 0.12)),
+      bothOf(measuring(luminance = 0.9), measuring(luminance = 0.8))
+    ).foreach {
+      set =>
+        bundlesOf(set) shouldBe empty
+        idsOf(set.contenders) shouldBe List("a", "b")
+    }
 
     val oneInside = bothOf(measuring(clipped = 0.12), measuring(clipped = 0.01))
-    oneInside.notices shouldBe empty
     bundlesOf(oneInside) shouldBe List(BundleKind.TooBright -> List("a"))
   }
 
-  test("A set notice reports different exposure failures across frames and uses a shared failure when one exists") {
+  test("Frames that are all Too dark by different tests, or also all Too bright, go in no Bundle") {
 
     /**
      * Setup:
      *
-     * Two frames each Too dark by a different absolute test; two frames sharing one test with one of them also past the other;
-     * both problems on every frame at once.
+     * Two frames each Too dark by a different absolute test; then two frames both crushed and clipped.
      *
      * Assertions:
      *
-     * Different tests give a notice with one reading per test, marked as any of them, since each holds for one frame. A shared
-     * test gives that reading alone, as the other is not true of every frame, and it holds for each. Both problems give both
-     * notices, Too dark first.
+     * Neither set has a Bundle: a problem that every frame has separates none of them, whichever test finds it.
      */
-    val mixed = assess(frame("a", measuring(crushed = 0.1)), frame("b", measuring(luminance = 0.1)))
-    mixed.notices shouldBe List(
-      CurationNotice(
-        BundleKind.TooDark,
-        List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05), Exposure(ExposureMeasure.DarkLuminance, 0.1, 0.15)),
-        anyOf = true))
-    bundlesOf(mixed) shouldBe empty
-
-    val shared = assess(frame("a", measuring(crushed = 0.1, luminance = 0.1)), frame("b", measuring(crushed = 0.2)))
-    shared.notices shouldBe List(
-      CurationNotice(BundleKind.TooDark, List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05)), anyOf = false))
-
-    val both = assess(frame("a", measuring(crushed = 0.1, clipped = 0.1)), frame("b", measuring(crushed = 0.2, clipped = 0.2)))
-    both.notices.map(_.kind) shouldBe List(BundleKind.TooDark, BundleKind.TooBright)
-    bundlesOf(both) shouldBe empty
+    bundlesOf(assess(frame("a", measuring(crushed = 0.1)), frame("b", measuring(luminance = 0.1)))) shouldBe empty
+    bundlesOf(
+      assess(
+        frame("a", measuring(crushed = 0.1, clipped = 0.1)),
+        frame("b", measuring(crushed = 0.2, clipped = 0.2)))) shouldBe empty
   }
 
-  test("A set-wide exposure notice still allows Bundles for relative exposure and other problems") {
+  test("An exposure problem of every frame still allows Bundles for relative exposure and other problems") {
 
     /**
      * Setup:
@@ -816,20 +791,17 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * The notice stands, and the brighter frame is Too bright through the gap alone. The soft frame is Blurry, and the notice's
-     * problem is no chip on it.
+     * The brighter frame is Too bright through the gap alone. The soft frame is Blurry, and the shared problem is no chip on it.
      */
     val gap = assess(
       frame("a", measuring(clipped = 0.1, luminance = 0.45), Burst),
       frame("b", measuring(clipped = 0.1, luminance = 0.6), Burst))
-    gap.notices.map(_.kind) shouldBe List(BundleKind.TooBright)
     bundlesOf(gap) shouldBe List(BundleKind.TooBright -> List("b"))
     bundledFrame(gap, "b").reasons shouldBe List(LuminanceGap(0.6, 0.45))
 
     val soft = assess(
       frame("a", measuring(crushed = 0.1), faces = List(face("anna"))),
       frame("b", measuring(crushed = 0.1), faces = List(face("anna", sharpness = Some(10)))))
-    soft.notices.map(_.kind) shouldBe List(BundleKind.TooDark)
     bundlesOf(soft) shouldBe List(BundleKind.Blurry -> List("b"))
     bundledFrame(soft, "b").chips shouldBe empty
   }
@@ -892,8 +864,7 @@ import altitude.core.util.CurationRule
      *
      * The unmeasured frame is a Contender, marked unmeasured, even with a poor Face or a missing Person. Its Face still sets the
      * Person's best for the measured frames, but it is neither the sharpest nor the nearest of its Sequence. Since nothing is
-     * known of it, no notice covers every frame. It is never the sole Contender, the rule's suggestion: it is in no Bundle for
-     * what is not known of it.
+     * known of it, no problem is one of every frame, and the dark frame beside it is bundled.
      */
     val poorFace = assess(
       frame("unmeasured", None, faces = List(face("anna", quality = 10))),
@@ -923,50 +894,32 @@ import altitude.core.util.CurationRule
     bundlesOf(missing) shouldBe empty
 
     val dark = assess(frame("unmeasured", None), frame("a", measuring(crushed = 0.1)))
-    dark.notices shouldBe empty
     bundlesOf(dark) shouldBe List(BundleKind.TooDark -> List("a"))
     idsOf(dark.contenders) shouldBe List("unmeasured")
-    dark.soleContender shouldBe None
   }
 
-  test("Curation suggests nothing without a Bundle and suggests the only Contender when there is one") {
+  test("Curation puts frames with no problem among the Contenders, and every frame with one in a Bundle") {
 
     /**
      * Setup:
      *
-     * Three level frames; one frame of three with no problem; two of three with none; every frame with a problem; a lone frame.
+     * Three level frames; then two frames, each with a problem of its own.
      *
      * Assertions:
      *
-     * Level frames are all Contenders and Too close to call. One frame with no problem is the sole Contender, two are not. With
-     * no Contender there is no sole Contender and the set is not Too close to call. A lone frame has nothing to be separated
-     * from, so it is no sole Contender either.
+     * Level frames are all Contenders. Where every frame has a problem, there is no Contender.
+     *
+     * Edge cases:
+     *
+     * No frames make an empty set.
      */
     val level = assess(frame("a"), frame("b"), frame("c"))
-    level.isTooCloseToCall shouldBe true
-    level.soleContender shouldBe None
     idsOf(level.contenders) shouldBe List("a", "b", "c")
-    level.notices shouldBe empty
+    level.bundles shouldBe empty
 
-    val poor = face("anna", quality = 15)
-    val best = face("anna", quality = 20)
-    val mid = face("anna", quality = 17)
+    assess(frame("a", measuring(crushed = 0.1)), frame("b", measuring(clipped = 0.1))).contenders shouldBe empty
 
-    val sole = assess(frame("a", faces = List(best)), frame("b", faces = List(poor)), frame("c", faces = List(mid)))
-    sole.isTooCloseToCall shouldBe false
-    sole.soleContender.map(_.asset.id.get) shouldBe Some("a")
-
-    val two = assess(frame("a", faces = List(best)), frame("b", faces = List(best)), frame("c", faces = List(poor)))
-    two.isTooCloseToCall shouldBe false
-    two.soleContender shouldBe None
-
-    val none = assess(frame("a", measuring(crushed = 0.1)), frame("b", measuring(clipped = 0.1)))
-    none.contenders shouldBe empty
-    none.isTooCloseToCall shouldBe false
-    none.soleContender shouldBe None
-
-    assess(frame("a")).soleContender shouldBe None
-    CurationRule.assess(Nil, settings) shouldBe CurationSet(Nil, Nil, Nil, Nil)
+    CurationRule.assess(Nil, settings) shouldBe CurationSet(Nil, Nil, Nil)
   }
 
   test("Curation lists frames, Bundle members, and Contenders in capture order with undated frames last") {

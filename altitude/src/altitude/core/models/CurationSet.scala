@@ -33,8 +33,6 @@ case class BundledFrame(frame: CurationFrame, reasons: List[CurationReason], chi
 
 case class CurationBundle(kind: BundleKind, frames: List[BundledFrame])
 
-case class CurationNotice(kind: BundleKind, readings: List[CurationReason.Exposure], anyOf: Boolean = false, people: Int = 0)
-
 case class CurationOutcome(change: LibraryChange.Curate, undo: String):
 
   def sequenceOf: Map[String, String] = change.restoration.sequenceOf
@@ -48,17 +46,10 @@ object CurationSet:
 
 case class CurationSet(
     frames: List[CurationFrame],
-    notices: List[CurationNotice],
     bundles: List[CurationBundle],
     contenders: List[CurationFrame],
     closedEyes: Set[(String, String)] = Set.empty,
     heldBack: Int = 0):
-
-  def isTooCloseToCall: Boolean = bundles.isEmpty
-
-  def soleContender: Option[CurationFrame] = contenders match
-    case List(only) if bundles.nonEmpty && only.isMeasured => Some(only)
-    case _ => None
 
   def railFrames: List[CurationFrame] = contenders ++ bundles.flatMap(_.frames.map(_.frame))
 

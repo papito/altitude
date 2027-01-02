@@ -67,7 +67,6 @@ import altitude.core.unit.QueueTallyTests
 import altitude.core.unit.RangeStreamingTests
 import altitude.core.unit.RawFileTests
 import altitude.core.unit.ReachabilityTests
-import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RealPathsTests
 import altitude.core.unit.RelocationTests
 import altitude.core.unit.RowColumnTests
@@ -182,7 +181,6 @@ abstract class AllUnitTestSuites
     new PixelComparisonTests,
     new StackRuleTests,
     new CurationRuleTests,
-    new ReadingFormatTests,
     new RangeStreamingTests,
     new RawFileTests,
     new Cr3Tests,

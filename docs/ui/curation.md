@@ -30,7 +30,7 @@ paths are under `altitude/static/`, templates under `altitude/views/`.
 - **Keep the panes' height still while frames are compared.** What comes and goes with a Pick or with focus holds its
   room while empty (`.vacant`, `min-height`), and what takes another's place shares its room (`.same-place`). A label
   that changes with a Pick must not change how the footer wraps: the footer holds the room of Resolve's longest label,
-  so a longer one goes there too.
+  so a longer one goes there too. Only a photo of another shape changes its pane's height.
 - **Name a frame on a button by its side, Left or Right, never by its file** (`curation-stage.js`). A Pick off the stage
   has no side, so count it. A file name shown elsewhere is cut with an ellipsis and given whole in a `title`.
 - **Put a rule that needs no DOM into a tested module**, a `curation-*.js` that ESLint keeps DOM-free or
@@ -78,7 +78,7 @@ A new write follows `resolve`: `exclusively`, `postWrite`, a return if `isClosed
 changed something), `readAhead.forget` for the Sequence, `announceChanged()` (a move announces nothing), and the set
 read again, the next one, or the close.
 
-Recycling a Bundle spares its Picks, while recycling a stage frame takes a Pick too.
+Recycling a stage frame takes a Pick too.
 
 **Two limits in order.** `Const.http.requestTimeoutMs` must stay longer than `Const.Curation.WRITE_LIMIT`, or a write
 could commit after the client gave it up (**Write timeouts**, `docs/concurrency.md`). `curation-writes.test.mjs`
@@ -94,12 +94,17 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
 
 ## Layout
 
-- The strip under the stage is one table: a heading over each group, the frames, then a row of face crops for each
-  Person. All its rows keep the order of `CurationSet.railFrames`, or a heading spans another group's frames.
+- The strip under the stage has a group for the Contenders and for each Bundle. Every frame has a cell for each Person, a
+  dash where the Person is missing, all of one height, or a Person's crops leave their row.
+- The frames' order in the strip is the order they are stepped through, and is `CurationSet.railFrames`.
 - The strip shrinks, scrolling, before the photos do. The stage must still be able to shrink, or a header tall with long
   shortcuts pushes the footer out of a low window.
-- The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower. A frame alone on the
-  stage keeps its caption as wide as in a pair and on the right, so it wraps the same and the step buttons stay put.
+- A pane takes its photo's shape (`--photo-ratio`, set once the photo loads) as far as the height allows, so the file name
+  and the problems stand at the photo's own edges.
+- The compare label centers between its buttons and the photo's far edge, or the pane's where that is too narrow
+  (`comparisonShift`). Move it with `translate` only: a change to its room would change the measurement.
+- The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower. The right one mirrors
+  the left: Keep outside, Trash inside. A frame alone on the stage keeps its buttons on the right.
 - Size nothing for the default keys: an account's shortcuts can be any width.
 - A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). The Keys panel lists every
   row of Curation's, so a new key needs nothing there. While the panel is open, Curation ignores

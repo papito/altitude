@@ -2,14 +2,8 @@
 @import altitude.core.Urls
 @import altitude.core.models.BundleKind
 @import altitude.core.models.CurationFrame
-@import altitude.core.models.CurationNotice
-@import altitude.core.models.CurationProblem
-@import altitude.core.models.CurationReason
 @import altitude.core.models.CurationSet
-@import altitude.core.models.ExposureMeasure
 @import altitude.core.util.ImageMeasurement
-@import altitude.core.util.ReadingFormat
-@import altitude.core.util.Util
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts.Id
 
@@ -25,85 +19,53 @@
   }
 }
 
-@exposure(reading: CurationReason.Exposure) = @{
-  val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
-  reading.measure match {
-    case ExposureMeasure.CrushedShadows => s"Crushed shadows $value (limit $limit)."
-    case ExposureMeasure.ClippedHighlights => s"Blown highlights $value (limit $limit)."
-    case ExposureMeasure.DarkLuminance => s"Luminance $value, under $limit"
-    case ExposureMeasure.BrightLuminance => s"Luminance $value, over $limit"
-  }
-}
-
-@noticeReading(reading: CurationReason.Exposure) = @{
-  val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
-  reading.measure match {
-    case ExposureMeasure.CrushedShadows => s"at least $value crushed shadows, the limit $limit"
-    case ExposureMeasure.ClippedHighlights => s"at least $value blown highlights, the limit $limit"
-    case ExposureMeasure.DarkLuminance => s"luminance at most $value, under $limit"
-    case ExposureMeasure.BrightLuminance => s"luminance at least $value, over $limit"
-  }
-}
-
-@noticeText(notice: CurationNotice) = @{
-  val label = bundleName(notice.kind)
-  val readings = notice.readings.map(noticeReading).mkString("; ")
-  if (notice.kind == BundleKind.EyesClosed) s"${Util.counted(notice.people, "person's eyes are", "people's eyes are")} closed or lowered in every frame of a Sequence."
-  else if (notice.anyOf) s"All frames flagged as “$label.” At least one limit per frame ($readings)."
-  else s"All frames flagged as “$label” ($readings)."
-}
-
-@reasonText(reason: CurationReason) = @{
-  reason match {
-    case CurationReason.FaceQuality(_, quality, best) =>
-      val (value, against) = ReadingFormat.pair(quality, best, minDecimals = 1)
-      s"Face quality $value (personal best $against)."
-    case CurationReason.PersonMissing(_, foundIn, frames) => s"Missing here. Detected in $foundIn of $frames frames."
-    case CurationReason.EyesClosed(_, openness, _, Some(best)) =>
-      val (value, against) = ReadingFormat.percentsOf(openness, best)
-      s"Eye openness $value (personal best $against)."
-    case CurationReason.EyesClosed(_, openness, limit, None) =>
-      val (value, under) = ReadingFormat.percentPair(openness, limit)
-      s"Eye openness $value (limit $under)."
-    case CurationReason.FaceSharpness(_, sharpness, best) =>
-      val (value, against) = ReadingFormat.pair(sharpness, best)
-      s"Face sharpness $value (personal best $against)."
-    case CurationReason.FrameSharpness(sharpness, sharpest) =>
-      val (value, against) = ReadingFormat.pair(sharpness, sharpest)
-      s"Sharpness $value (Sequence best $against)."
-    case reading: CurationReason.Exposure => exposure(reading)
-    case CurationReason.LuminanceGap(luminance, nearest) =>
-      val (value, against) = ReadingFormat.percentsOf(luminance, nearest)
-      s"Brightness $value (closest to target $against)."
-  }
-}
-
-@frameHead(frame: CurationFrame, bundleKind: Option[BundleKind], isSole: Boolean, reasons: List[CurationReason], chips: List[CurationProblem]) = {
-  @defining(frame.asset.persistedId) { frameId =>
-  <th data-frame-id="@{frameId}"
-      data-file-name="@{frame.asset.fileName}"
-      data-image-url="@{Urls.Content.shown(frame.asset)}"
-      @if(bundleKind.isDefined) {data-bundle-kind="@{bundleKind.get}"
-      data-problems="@{(bundleKind.get :: chips.map(_.kind)).map(bundleName).mkString(",")}"
-      data-reasons="@{reasons.map(reasonText).mkString("\n")}"}
-      @if(frame.inAlbumOrLocation) {data-in-album-or-location="true"}
-      @for(histogram <- frame.histogram) {data-histogram="@{java.util.Base64.getEncoder.encodeToString(histogram.relativeBytes)}"
-      data-histogram-peak="@{histogram.peak}"}
-      @for(quality <- frame.asset.imageQuality) {data-crushed-shadows="@{quality.crushedShadows}"
-      data-clipped-highlights="@{quality.clippedHighlights}"}
-      :class="columnClasses('@{frameId}')">
-    <button type="button" class="curation-preview" title="@{frame.asset.fileName}" :aria-current="focusedId === '@{frameId}'" x-on:click="focusFrame('@{frameId}')">
+@stripFrame(frame: CurationFrame, set: CurationSet, problems: List[BundleKind]) = {
+  @defining((frame.asset.persistedId, frame.asset.uprightSize)) { case (frameId, (width, height)) =>
+  <div class="frame"
+       data-frame-id="@{frameId}"
+       data-file-name="@{frame.asset.fileName}"
+       data-image-url="@{Urls.Content.shown(frame.asset)}"
+       @if(problems.nonEmpty) {data-problems="@{problems.map(bundleName).mkString(",")}"}
+       @if(frame.inAlbumOrLocation) {data-in-album-or-location="true"}
+       @for(histogram <- frame.histogram) {data-histogram="@{java.util.Base64.getEncoder.encodeToString(histogram.relativeBytes)}"
+       data-histogram-peak="@{histogram.peak}"}
+       @for(quality <- frame.asset.imageQuality) {data-crushed-shadows="@{quality.crushedShadows}"
+       data-clipped-highlights="@{quality.clippedHighlights}"}
+       :class="columnClasses('@{frameId}')">
+    <button type="button" class="curation-preview" @if(width > 0 && height > 0) {style="--photo-ratio: @width / @height"} title="@{frame.asset.fileName}" :aria-current="focusedId === '@{frameId}'" x-on:click="focusFrame('@{frameId}')">
       <img loading="lazy" src="@{Urls.Content.preview(frameId, frame.asset.fileKey)}" alt="@{frame.asset.fileName}">
-      <i class="fas fa-columns" role="img" aria-label="Comparing against" x-show="pinnedId === '@{frameId}'"></i>
+      <i class="fas fa-exchange-alt" role="img" aria-label="Comparing against" x-show="pinnedId === '@{frameId}'"></i>
       <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
     </button>
-    @if(!frame.isMeasured) {<small class="unmeasured">Not measured</small>}
-    @if(isSole) {<strong class="curation-chip sole">Only frame with no detected issues.</strong>}
-    @for(chip <- chips) {
-      <span class="curation-chip" title="@{chip.reasons.map(reason => reasonText(reason).stripSuffix(".")).mkString("; ")}">@bundleName(chip.kind)</span>
+    @for(row <- set.faceRows) {
+      @row.faces.get(frameId) match {
+        case Some(face) => {
+          <button type="button"
+                  class="crop"
+                  data-person-id="@{row.personId}"
+                  data-column-frame-id="@{frameId}"
+                  data-face-box="@{face.x1},@{face.y1},@{face.width},@{face.height}"
+                  aria-label="Zoom to this person@if(set.closedEyes((frameId, row.personId))) {. Eyes closed}"
+                  :aria-pressed="zoomPersonId === '@{row.personId}'"
+                  x-on:click="zoomToPerson('@{row.personId}')">
+            <img loading="lazy" src="@{Urls.Content.item(Const.DataStore.FACE, face.persistedId)}" alt="">
+            @if(set.closedEyes((frameId, row.personId))) {<i class="fas fa-eye-slash" aria-hidden="true"></i>}
+          </button>
+        }
+        case None => {
+          <span class="no-face">&ndash;</span>
+        }
+      }
     }
-  </th>
+  </div>
   }
+}
+
+@stripGroup(name: String)(frames: Html) = {
+  <section class="group">
+    <h3>@name</h3>
+    <div class="frames">@frames</div>
+  </section>
 }
 
 @sideKeys(frame: String, left: String, right: String) = {
@@ -112,22 +74,22 @@
 
 @stagePane(imageId: String, loupeId: String, histogramId: String, clippingId: String, frame: String, shows: String) = {
   <figure x-show="@shows">
-    <div class="pane" :class="{ loading: isPaneLoading('@imageId', @frame), focused: @frame === focusedId }">
-      <img id="@imageId" :src="imageUrlOf(@frame)" :alt="fileNameOf(@frame)" x-on:load="onImageSettled($event)" x-on:error="onImageSettled($event)">
-      <canvas id="@clippingId" class="clipping" :hidden="!showsClippingBlink('@imageId', @frame)" aria-hidden="true"></canvas>
-      <div class="media-spinner"><i class="fas fa-spinner fa-spin"></i></div>
-      <div class="pane-tag">
-        <span class="curation-chip keep" x-show="isPick(@frame)" x-text="keepMark"></span>
-        <template x-for="problem in problemsOf(@frame)" :key="problem">
-          <span class="curation-chip" x-text="problem"></span>
-        </template>
-        <ul class="reasons">
-          <template x-for="(reason, index) in reasonsOf(@frame)" :key="index">
-            <li x-text="reason"></li>
-          </template>
-        </ul>
+    <div class="photo">
+      <span class="file-name" x-text="fileNameOf(@frame)" :title="fileNameOf(@frame)"></span>
+      <div class="pane" :class="{ loading: isPaneLoading('@imageId', @frame) }">
+        <img id="@imageId" :src="imageUrlOf(@frame)" :alt="fileNameOf(@frame)" x-on:load="onImageSettled($event)" x-on:error="onImageSettled($event)">
+        <canvas id="@clippingId" class="clipping" :hidden="!showsClippingBlink('@imageId', @frame)" aria-hidden="true"></canvas>
+        <div class="media-spinner"><i class="fas fa-spinner fa-spin"></i></div>
+        <div class="marks">
+          <span class="curation-chip keep" x-show="isPick(@frame)" x-text="keepMark"></span>
+          <div class="problems">
+            <template x-for="problem in problemsOf(@frame)" :key="problem">
+              <span class="curation-chip" x-text="problem"></span>
+            </template>
+          </div>
+        </div>
+        <div id="@loupeId" class="loupe" hidden aria-hidden="true"></div>
       </div>
-      <div id="@loupeId" class="loupe" hidden aria-hidden="true"></div>
     </div>
     @includes.html.histogram(
       paths = s"histogramOf($frame)",
@@ -137,22 +99,18 @@
       id = histogramId,
       disabled = s"isImageUnreadable('$imageId', $frame)")
     <figcaption>
-      <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
-        <span class="same-place"><span x-text="keepLabel(@frame)"></span><span class="vacant">Keep Right</span></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
-      </button>
-      <span class="file-name" x-text="fileNameOf(@frame)" :title="fileNameOf(@frame)"></span>
-      @if(frame == "focusedId") {
-        <div class="steps">
-          <button type="button" class="action-button small" aria-label="Previous frame" title="Previous frame" :aria-disabled="!neighbourOf(-1)" x-on:click="moveFocus(-1)"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
-          <span class="place" x-text="focusedPlace"></span>
-          <button type="button" class="action-button small" aria-label="Next frame" title="Next frame" :aria-disabled="!neighbourOf(1)" x-on:click="moveFocus(1)"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
-        </div>
-      }
-      <div class="same-place">
-        <span class="pinned-label" :class="{ vacant: @frame !== pinnedId }"><i class="fas fa-columns" aria-hidden="true"></i> Comparing against</span>
-        <button type="button" class="action-button small" :class="{ vacant: @frame === pinnedId }" x-on:click="pinFocused()">Compare against this @ShortcutHints.onButton(Id.PIN)</button>
+      <div class="outcomes">
+        <button type="button" class="action-button" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
+          <span class="same-place"><span x-text="keepLabel(@frame)"></span><span class="vacant">Keep Right</span></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
+        </button>
+        <button type="button" class="action-button warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @sideKeys(frame, Id.RECYCLE_LEFT, Id.RECYCLE_RIGHT)</button>
       </div>
-      <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @sideKeys(frame, Id.RECYCLE_LEFT, Id.RECYCLE_RIGHT)</button>
+      <div class="comparison">
+        <div class="same-place">
+          <span class="compared" :class="{ vacant: @frame !== pinnedId }"><i class="fas fa-exchange-alt" aria-hidden="true"></i> Comparing against</span>
+          <button type="button" class="compare" :class="{ vacant: @frame === pinnedId }" x-on:click="pinFocused()"><i class="fas fa-exchange-alt" aria-hidden="true"></i> Compare against this @ShortcutHints.onButton(Id.PIN)</button>
+        </div>
+      </div>
     </figcaption>
   </figure>
 }
@@ -171,94 +129,28 @@
              data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"
              data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
              data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}">
-      <div class="notices">
-        @if(curationSet.heldBack > 0) {
-          <p class="notice">Comparing the first @{curationSet.frames.size} of @{Util.count(curationSet.frames.size + curationSet.heldBack)} frames. This Sequence stays queued.</p>
-        }
-        @for(notice <- curationSet.notices) {
-          <p class="notice warning">@noticeText(notice)</p>
-        }
-        @if(curationSet.isTooCloseToCall) {
-          <p class="notice">Too close to call</p>
-        }
-      </div>
-
-      <div id="curationStage">
+      <div id="curationStage" :class="{ alone: !showsPinnedPane }">
         @stagePane("curationStagePinned", "curationLoupePinned", "curationHistogramPinned", "curationClippingPinned", "pinnedId", "showsPinnedPane")
         @stagePane("curationStageFocused", "curationLoupeFocused", "curationHistogramFocused", "curationClippingFocused", "focusedId", "focusedId")
       </div>
 
       <section id="curationStrip" aria-label="Frames">
-        <table>
-          <thead>
-            <tr>
-              @if(curationSet.contenders.nonEmpty) {
-                <th colspan="@{curationSet.contenders.size}" scope="colgroup">
-                  <div class="group">
-                    <div class="heading">
-                      <span class="name">Contenders <span class="count">(@{curationSet.contenders.size})</span></span>
-                    </div>
-                  </div>
-                </th>
-              }
-              @for(bundle <- curationSet.bundles) {
-                <th colspan="@{bundle.frames.size}" scope="colgroup">
-                  <div class="group">
-                    <div class="heading">
-                      <span class="name">@bundleName(bundle.kind) <span class="count">(@{bundle.frames.size})</span>
-                        <i class="fas fa-check-circle" role="img" aria-label="Holds a frame to keep" :class="{ vacant: !bundleHoldsPick('@{bundle.kind}') }"></i></span>
-                      <button type="button"
-                              class="action-button small"
-                              title="Show or hide what is wrong with each frame"
-                              aria-label="Details"
-                              :aria-pressed="showsDetails('@{bundle.kind}')"
-                              x-on:click="toggleDetails('@{bundle.kind}')"><i class="fas fa-info-circle"></i></button>
-                      <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Trash</button>
-                    </div>
-                  </div>
-                </th>
-              }
-            </tr>
-            <tr>
+        <div class="groups">
+          @if(curationSet.contenders.nonEmpty) {
+            @stripGroup("Contenders") {
               @for(frame <- curationSet.contenders) {
-                @frameHead(frame, None, curationSet.soleContender.contains(frame), Nil, Nil)
+                @stripFrame(frame, curationSet, Nil)
               }
-              @for(bundle <- curationSet.bundles; bundled <- bundle.frames) {
-                @frameHead(bundled.frame, Some(bundle.kind), false, bundled.reasons, bundled.chips)
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for(row <- curationSet.faceRows) {
-              <tr>
-                @for(frame <- curationSet.railFrames) {
-                  @defining(frame.asset.persistedId) { frameId =>
-                  <td :class="columnClasses('@{frameId}')">
-                    @row.faces.get(frameId) match {
-                      case Some(face) => {
-                        <button type="button"
-                                class="crop"
-                                data-person-id="@{row.personId}"
-                                data-column-frame-id="@{frameId}"
-                                data-face-box="@{face.x1},@{face.y1},@{face.width},@{face.height}"
-                                aria-label="Zoom to this person@if(curationSet.closedEyes((frameId, row.personId))) {. Eyes closed}"
-                                :aria-pressed="zoomPersonId === '@{row.personId}'"
-                                x-on:click="zoomToPerson('@{row.personId}')">
-                          <img loading="lazy" src="@{Urls.Content.item(Const.DataStore.FACE, face.persistedId)}" alt="">
-                          @if(curationSet.closedEyes((frameId, row.personId))) {<i class="fas fa-eye-slash" aria-hidden="true"></i>}
-                        </button>
-                      }
-                      case None => {
-                        <span class="no-face">&ndash;</span>
-                      }
-                    }
-                  </td>
-                  }
-                }
-              </tr>
             }
-          </tbody>
-        </table>
+          }
+          @for(bundle <- curationSet.bundles) {
+            @stripGroup(bundleName(bundle.kind)) {
+              @for(bundled <- bundle.frames) {
+                @stripFrame(bundled.frame, curationSet, bundle.kind :: bundled.chips.map(_.kind))
+              }
+            }
+          }
+        </div>
       </section>
 
       <footer>
@@ -270,9 +162,14 @@
             Press @ShortcutHints.html(Id.KEEP_LEFT) or @ShortcutHints.html(Id.KEEP_RIGHT) to keep a frame
           }
         </span>
-        <button type="button" class="action-button" :aria-disabled="keepIds.length === 0" data-app-click-once x-on:click="resolve()">
+        <button type="button" class="action-button primary" :aria-disabled="keepIds.length === 0" data-app-click-once x-on:click="resolve()">
           <span class="same-place"><span x-text="resolveLabel"></span><span class="vacant">Keep Right, trash 999</span></span> @ShortcutHints.onButton(Id.RESOLVE)
         </button>
+        <div class="steps">
+          <button type="button" class="action-button small" aria-label="Previous frame" title="Previous frame" :aria-disabled="!neighbourOf(-1)" x-on:click="moveFocus(-1)"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+          <span class="place" x-text="focusedPlace"></span>
+          <button type="button" class="action-button small" aria-label="Next frame" title="Next frame" :aria-disabled="!neighbourOf(1)" x-on:click="moveFocus(1)"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+        </div>
       </footer>
     </article>
     }

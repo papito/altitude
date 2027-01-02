@@ -64,7 +64,6 @@ object Shortcuts:
     val RECYCLE_RIGHT = "recycle-right"
     val PIN = "pin"
     val RESOLVE = "resolve"
-    val RECYCLE_BUNDLE = "recycle-bundle"
     val HISTOGRAM = "histogram"
     val LOUPE_UP = "loupe-up"
     val LOUPE_DOWN = "loupe-down"
@@ -133,7 +132,6 @@ object Shortcuts:
     Shortcut(Id.RECYCLE_RIGHT, Curation, "Moves the right frame to the Trash", "shift 2"),
     Shortcut(Id.PIN, Curation, "Compares against the focused frame and moves to the next", "space"),
     Shortcut(Id.RESOLVE, Curation, "Keeps the marked frames and moves the rest to the Trash", "enter"),
-    Shortcut(Id.RECYCLE_BUNDLE, Curation, "Moves the focused Bundle to the Trash, except marked frames", "r"),
     Shortcut(Id.HISTOGRAM, Curation, "Shows or hides the Histogram", "h"),
     Shortcut(Id.LOUPE_UP, Curation, "Zooms the Loupe in", "+", alias = Some("=")),
     Shortcut(Id.LOUPE_DOWN, Curation, "Zooms the Loupe out", "-"),

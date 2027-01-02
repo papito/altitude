@@ -93,8 +93,8 @@ import altitude.core.models.Shortcuts.Id
     /**
      * Setup:
      *
-     * The context's account gives the Detail panel P, which the Face highlights have in Asset detail, then gives Curation's Trash
-     * Bundle P, which Curation's Previous Sequence has, then the Crop tool's guide D, which the Face highlights have now, in
+     * The context's account gives the Detail panel P, which the Face highlights have in Asset detail, then gives Curation's
+     * Histogram P, which Curation's Previous Sequence has, then the Crop tool's guide D, which the Face highlights have now, in
      * Asset detail around the Edit panel.
      *
      * Assertions:
@@ -109,9 +109,9 @@ import altitude.core.models.Shortcuts.Id
     keysNow(Id.FACE_HIGHLIGHTS) shouldBe "d"
     keysNow(Id.PREVIOUS_SEQUENCE) shouldBe "p"
 
-    shortcuts.change(accountId, Id.RECYCLE_BUNDLE, "p") shouldBe ShortcutChange.Swapped(Shortcuts.get(Id.PREVIOUS_SEQUENCE).get)
-    keysNow(Id.RECYCLE_BUNDLE) shouldBe "p"
-    keysNow(Id.PREVIOUS_SEQUENCE) shouldBe "r"
+    shortcuts.change(accountId, Id.HISTOGRAM, "p") shouldBe ShortcutChange.Swapped(Shortcuts.get(Id.PREVIOUS_SEQUENCE).get)
+    keysNow(Id.HISTOGRAM) shouldBe "p"
+    keysNow(Id.PREVIOUS_SEQUENCE) shouldBe "h"
 
     shortcuts.change(accountId, Id.CROP_GUIDE, "d") shouldBe ShortcutChange.Swapped(Shortcuts.get(Id.FACE_HIGHLIGHTS).get)
     keysNow(Id.CROP_GUIDE) shouldBe "d"
@@ -208,8 +208,8 @@ import altitude.core.models.Shortcuts.Id
     shortcuts.resetAll(accountId)
     shortcuts.keysOf(accountId) shouldBe ShortcutKeys()
 
-    shortcuts.change(accountId, Id.RECYCLE_BUNDLE, "k")
-    shortcuts.change(accountId, Id.RECYCLE_BUNDLE, "r") shouldBe ShortcutChange.Reset("r")
+    shortcuts.change(accountId, Id.HISTOGRAM, "k")
+    shortcuts.change(accountId, Id.HISTOGRAM, "h") shouldBe ShortcutChange.Reset("h")
     shortcuts.keysOf(accountId) shouldBe ShortcutKeys()
   }
 

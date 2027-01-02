@@ -21,6 +21,7 @@ import altitude.core.models.BundleKind
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.Feature
+import altitude.core.models.ImageQuality
 import altitude.core.models.Person
 import altitude.core.models.Restoration
 import altitude.core.models.RestoreResult
@@ -666,25 +667,30 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of two frames, read at a dark-luminance limit that every frame is under, and at limits that none is under.
+     * A burst of two frames at 40% and 45% luminance, read at a dark-luminance limit between the two, and at one that both are
+     * over.
      *
      * Assertions:
      *
-     * The set carries the Too dark notice under the first and not under the others, with no write in between: nothing the rule
+     * The darker frame is Too dark under the first and a Contender under the other, with no write in between: nothing the rule
      * decides is stored.
      */
-    val sequenceId = sequenceOf(burst(0))
+    val frames = burst(0)
+    val sequenceId = sequenceOf(frames)
+    frames.zip(List(0.4, 0.45)).foreach {
+      (frame, luminance) =>
+        testContext.setAssetImageQuality(
+          frame.persistedId,
+          Some(ImageQuality(sharpness = 100, luminance = luminance, clippedHighlights = 0, crushedShadows = 0, score = 50)))
+    }
+    def bundled: List[(BundleKind, List[String])] =
+      curation.sequenceSet(sequenceId).value.bundles.map(bundle => bundle.kind -> bundle.frames.map(_.frame.asset.persistedId))
 
-    // The dark limit stays under the bright one
-    withSetting(Settings.CURATION_BRIGHT_LUMINANCE, "1") {
-      withSetting(Settings.CURATION_DARK_LUMINANCE, "0.99") {
-        curation.sequenceSet(sequenceId).value.notices.map(_.kind) should contain(BundleKind.TooDark)
-      }
+    withSetting(Settings.CURATION_DARK_LUMINANCE, "0.42") {
+      bundled shouldBe List(BundleKind.TooDark -> List(frames.head.persistedId))
     }
     withSetting(Settings.CURATION_DARK_LUMINANCE, "0") {
-      withSetting(Settings.CURATION_CRUSHED_FRACTION, "1") {
-        curation.sequenceSet(sequenceId).value.notices.map(_.kind) should not contain BundleKind.TooDark
-      }
+      bundled shouldBe empty
     }
   }
 

@@ -2,12 +2,13 @@
  * The frames Curation's stage shows when a set is read again (`altitude/static/js/alpine/components/curation-stage.js`):
  * what the view held where it remains, else the opening frames, never one frame left alone by a fallback; and the views
  * that trashing a stage frame and a recycling's Undo read the set again in. Then how the stage's buttons name its
- * frames. Run by `make test-js`.
+ * frames and where its compare label stands. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import {
+    comparisonShift,
     keepMarkOf,
     resolveLabelOf,
     stageOf,
@@ -35,8 +36,8 @@ test("A new Curation set opens on its initial frames and preserves a view that s
 })
 
 test("A missing focused frame falls back to its initial frame or the other frame if that one is pinned", () => {
-    // C2 pinned, focus on a bundled frame that its Bundle's recycling takes: the opening focused frame is C2
-    // itself, so the stage would show C2 alone and Enter would keep it
+    // C2 pinned, focus on a frame recycled elsewhere: the opening focused frame is C2 itself, so the stage would
+    // show C2 alone and Enter would keep it
     assert.deepEqual(reread({ pinnedId: "C2", focusedId: "B1" }, { gone: ["B1"] }), {
         pinnedId: "C2",
         focusedId: "C1",
@@ -118,8 +119,11 @@ test("Undoing a recycle restores the removed Picks and stage position while keep
         { pinnedId: "A", focusedId: "B", pickIds: ["B", "A"], zoomPersonId: "anna" },
     )
 
-    // A Bundle's recycling moved no stage frame; a Pick the Undo could not restore (a duplicate left in the trash) stays out
-    assert.deepEqual(viewAfterUndo({ current, undoneView, stage: null, restored: [] }), current)
+    // A Pick the Undo could not restore (a duplicate left in the trash) stays out
+    assert.deepEqual(
+        viewAfterUndo({ current, undoneView, stage: { pinnedId: "A", focusedId: "B" }, restored: [] }).pickIds,
+        ["B"],
+    )
 })
 
 test("Resolve names the side of the one frame it keeps, and always counts the frames it trashes", () => {
@@ -147,4 +151,20 @@ test("The Keep mark counts the other Picks, and shows no count for a single Pick
     assert.doesNotMatch(keepMarkOf(1), /\d/)
     assert.match(keepMarkOf(2), /\b1\b/)
     assert.match(keepMarkOf(4), /\b3\b/)
+})
+
+test("The compare label centers between the buttons and the photo's far edge, or the pane's where that is too tight", () => {
+    // 600 wide, with 400 left beside the buttons: centered there, the label stands 200 from the pane's edge
+    const pane = { paneWidth: 600, paneHeight: 400, room: 400, labelWidth: 200 }
+
+    // The photo fills the pane, so both edges are one
+    assert.equal(comparisonShift({ ...pane, photoRatio: 1.5 }), 0)
+    assert.equal(comparisonShift({ ...pane, photoRatio: 3 }), 0)
+    // 400 wide: its far edge is 100 inside the pane's, which leaves 300, and their middle is 50 nearer the buttons
+    assert.equal(comparisonShift({ ...pane, photoRatio: 1 }), 50)
+    // 200 wide: 200 are left, just enough
+    assert.equal(comparisonShift({ ...pane, photoRatio: 0.5 }), 100)
+    assert.equal(comparisonShift({ ...pane, photoRatio: 0.5, labelWidth: 201 }), 0)
+    // Wrapped under the buttons, it has the whole row
+    assert.equal(comparisonShift({ ...pane, photoRatio: 1, room: 600 }), 0)
 })

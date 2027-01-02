@@ -11,7 +11,7 @@ test("After a write click, later clicks in the same double click are ignored whe
     const drops = createRepeatedClickGuard()
     const click = (detail, { onWrite = false, onButton = true } = {}) => drops({ detail, onWrite, onButton })
 
-    // Recycle, then the next Bundle's Recycle or Exit, whatever took its place under the pointer
+    // Trash, then the next frame's Trash or Exit, whatever took its place under the pointer
     assert.equal(click(1, { onWrite: true }), false)
     assert.equal(click(2, { onWrite: true }), true)
     assert.equal(click(3), true)
@@ -19,7 +19,7 @@ test("After a write click, later clicks in the same double click are ignored whe
     assert.equal(click(1, { onWrite: true }), false)
     assert.equal(click(2, { onButton: false }), false)
 
-    // Next, Previous, a Keep toggle, Details, Pin: each click of a quick run counts
+    // Next, Previous, a Keep toggle, Compare against this: each click of a quick run counts
     assert.equal(click(1), false)
     assert.equal(click(2), false)
     assert.equal(click(3, { onWrite: true }), false)

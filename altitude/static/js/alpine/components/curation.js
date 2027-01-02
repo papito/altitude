@@ -6,6 +6,7 @@ import { attachLoupe } from "../../common/loupe.js"
 import { createRepeatedClickGuard } from "./curation-input.js"
 import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import {
+    comparisonShift,
     keepMarkOf,
     resolveLabelOf,
     stageOf,
@@ -68,7 +69,6 @@ const CURATION_SHORTCUTS = [
     Shortcut.recycleRight,
     Shortcut.pin,
     Shortcut.resolve,
-    Shortcut.recycleBundle,
     Shortcut.histogram,
     Shortcut.loupeUp,
     Shortcut.loupeDown,
@@ -226,28 +226,6 @@ function rememberedLoupeLevel() {
         )
     } catch {
         return LOUPE_LEVELS[0]
-    }
-}
-
-function rememberedDetailKinds() {
-    try {
-        const kinds = JSON.parse(
-            localStorage.getItem(Const.localStore.curationDetails),
-        )
-        return Array.isArray(kinds) ? kinds : []
-    } catch {
-        return []
-    }
-}
-
-function saveDetailKinds(kinds) {
-    try {
-        localStorage.setItem(
-            Const.localStore.curationDetails,
-            JSON.stringify(kinds),
-        )
-    } catch {
-        // Storage blocked or full: the choice lasts until Curation closes
     }
 }
 
@@ -425,12 +403,10 @@ export function curation() {
         phase: Phase.loading,
 
         frames: [],
-        bundleOf: {},
         focusedId: null,
         pinnedId: null,
         pickIds: [],
         zoomPersonId: null,
-        detailKinds: rememberedDetailKinds(),
         loupeLevel: rememberedLoupeLevel(),
         settledSrcs: {},
         unreadableSrcs: {},
@@ -455,7 +431,7 @@ export function curation() {
 
             onKeydown = (event) => this.handleKey(event)
             document.addEventListener("keydown", onKeydown)
-            stageObserver = new ResizeObserver(() => this.applyZoom())
+            stageObserver = new ResizeObserver(() => this.fitStage())
 
             this.$watch("$store.modal.activeHost", (host) => {
                 if (host !== ModalHost.curation) {
@@ -672,10 +648,16 @@ export function curation() {
             this.settledSrcs[imageEl.id] = src
             if (imageEl.naturalWidth > 0 && imageEl.naturalHeight > 0) {
                 delete this.unreadableSrcs[imageEl.id]
+                imageEl
+                    .closest("figure")
+                    .style.setProperty(
+                        "--photo-ratio",
+                        imageEl.naturalWidth / imageEl.naturalHeight,
+                    )
             } else {
                 this.unreadableSrcs[imageEl.id] = src
             }
-            this.applyZoom()
+            this.fitStage()
             this.$nextTick(() => loupe?.refresh())
             if (this.clippingBlink) {
                 this.drawClipping(imageEl.id)
@@ -798,21 +780,8 @@ export function curation() {
             return this.frameOf(frameId)?.problems ?? []
         },
 
-        reasonsOf(frameId) {
-            const frame = this.frameOf(frameId)
-            return this.showsDetails(frame?.bundleKind) ? frame.reasons : []
-        },
-
         isPick(frameId) {
             return this.pickIds.includes(frameId)
-        },
-
-        bundleHoldsPick(kind) {
-            return this.pickIds.some((id) => this.bundleOf[id] === kind)
-        },
-
-        showsDetails(kind) {
-            return this.detailKinds.includes(kind)
         },
 
         columnClasses(frameId) {
@@ -832,10 +801,13 @@ export function curation() {
         focusFrame(frameId) {
             this.focusedId = frameId
             this.preloadNeighbours()
+            this.scrollStripToFocused()
+        },
 
+        scrollStripToFocused() {
             document
                 .querySelector(
-                    `#curationStrip [${Const.attributes.frameId}="${CSS.escape(frameId)}"]`,
+                    `#curationStrip [${Const.attributes.frameId}="${CSS.escape(this.focusedId)}"]`,
                 )
                 ?.scrollIntoView({ block: "nearest", inline: "nearest" })
         },
@@ -889,13 +861,6 @@ export function curation() {
                 : [...this.pickIds, frameId]
         },
 
-        toggleDetails(kind) {
-            this.detailKinds = this.showsDetails(kind)
-                ? this.detailKinds.filter((shown) => shown !== kind)
-                : [...this.detailKinds, kind]
-            saveDetailKinds(this.detailKinds)
-        },
-
         zoomToPerson(personId) {
             this.zoomPersonId = this.zoomPersonId === personId ? null : personId
             this.applyZoom()
@@ -929,6 +894,31 @@ export function curation() {
                 }
             }
             loupe?.refresh()
+        },
+
+        fitStage() {
+            this.applyZoom()
+            for (const imageId of [PINNED_IMAGE_ID, FOCUSED_IMAGE_ID]) {
+                const imageEl = document.getElementById(imageId)
+                const comparisonEl = imageEl
+                    ?.closest("figure")
+                    .querySelector(".comparison")
+                if (!imageEl?.naturalHeight || !comparisonEl) {
+                    continue
+                }
+
+                const shift = comparisonShift({
+                    paneWidth: imageEl.clientWidth,
+                    paneHeight: imageEl.clientHeight,
+                    photoRatio: imageEl.naturalWidth / imageEl.naturalHeight,
+                    room: comparisonEl.clientWidth,
+                    labelWidth: comparisonEl.firstElementChild.offsetWidth,
+                })
+                comparisonEl.style.setProperty(
+                    "--comparison-shift",
+                    `${shift}px`,
+                )
+            }
         },
 
         currentView() {
@@ -971,10 +961,8 @@ export function curation() {
                 id: frameEl.dataset.frameId,
                 fileName: frameEl.dataset.fileName,
                 imageUrl: frameEl.dataset.imageUrl,
-                bundleKind: frameEl.dataset.bundleKind ?? null,
                 inAlbumOrLocation: frameEl.dataset.inAlbumOrLocation === "true",
                 problems: frameEl.dataset.problems?.split(",") ?? [],
-                reasons: frameEl.dataset.reasons?.split("\n") ?? [],
                 histogram: frameEl.dataset.histogram ?? null,
                 histogramPeak: Number(frameEl.dataset.histogramPeak) || null,
                 crushed: percentLabel(frameEl.dataset.crushedShadows),
@@ -984,9 +972,6 @@ export function curation() {
                 frames.some((frame) => frame.id === frameId)
 
             this.frames = frames
-            this.bundleOf = Object.fromEntries(
-                frames.map((frame) => [frame.id, frame.bundleKind]),
-            )
             const { pinnedId, focusedId } = stageOf({
                 view,
                 openingPinnedId: setEl.dataset.openingPinnedId ?? null,
@@ -1013,6 +998,7 @@ export function curation() {
             this.watchStage()
             this.keepFocusInside()
             this.preloadNeighbours()
+            this.scrollStripToFocused()
         },
 
         paintQueueRow(sequenceId, setEl) {
@@ -1124,7 +1110,6 @@ export function curation() {
             histogramPathsOf.clear()
             drawnSrcs.clear()
             this.frames = []
-            this.bundleOf = {}
             this.focusedId = null
             this.pinnedId = null
             this.pickIds = []
@@ -1593,31 +1578,15 @@ export function curation() {
             })
         },
 
-        recycleBundle(kind) {
-            const assetIds = this.frames
-                .filter(
-                    (frame) =>
-                        frame.bundleKind === kind && !this.isPick(frame.id),
-                )
-                .map((frame) => frame.id)
-            if (assetIds.length === 0) {
-                return
-            }
-
-            return this.recycleFrames(assetIds)
-        },
-
         recycleFrame(frameId) {
             if (!frameId) {
                 return
             }
 
-            return this.recycleFrames([frameId], frameId)
-        },
-
-        recycleFrames(assetIds, stageFrameId = null) {
             return this.exclusively(async () => {
-                const response = await this.postWrite("/recycle", { assetIds })
+                const response = await this.postWrite("/recycle", {
+                    assetIds: [frameId],
+                })
                 if (isClosed) {
                     return
                 }
@@ -1630,21 +1599,17 @@ export function curation() {
                         report: `Trashed ${framesText(recycled.length)}`,
                         sequenceId: this.shownSequenceId,
                         view,
-                        stage: stageFrameId
-                            ? {
-                                  pinnedId: view.pinnedId,
-                                  focusedId: view.focusedId,
-                              }
-                            : null,
+                        stage: {
+                            pinnedId: view.pinnedId,
+                            focusedId: view.focusedId,
+                        },
                     }
                 }
                 recycled.forEach((id) => recycledIds.add(id))
                 readAhead.forget(this.shownSequenceId)
                 announceChanged()
 
-                await this.openSet({
-                    view: stageFrameId ? this.viewWithout(stageFrameId) : view,
-                })
+                await this.openSet({ view: this.viewWithout(frameId) })
             })
         },
 
@@ -1766,7 +1731,6 @@ export function curation() {
                 [Shortcut.recycleRight]: () =>
                     this.recycleFrame(this.rightFrameId),
                 [Shortcut.resolve]: () => this.resolve(),
-                [Shortcut.recycleBundle]: () => this.recycleFocusedBundle(),
                 [Shortcut.histogram]: () => this.toggleHistogram(),
                 [Shortcut.sequenceRail]: () => this.toggleSequenceRail(),
                 [Shortcut.nextSequence]: () => this.moveNext(),
@@ -1781,13 +1745,6 @@ export function curation() {
             } else if (Object.hasOwn(once, id) && !event.repeat) {
                 event.preventDefault()
                 once[id]()
-            }
-        },
-
-        recycleFocusedBundle() {
-            const kind = this.bundleOf[this.focusedId]
-            if (kind) {
-                this.recycleBundle(kind)
             }
         },
     }

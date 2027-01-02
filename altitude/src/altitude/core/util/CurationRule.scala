@@ -6,7 +6,6 @@ import altitude.core.models.BundledFrame
 import altitude.core.models.BundleKind
 import altitude.core.models.CurationBundle
 import altitude.core.models.CurationFrame
-import altitude.core.models.CurationNotice
 import altitude.core.models.CurationProblem
 import altitude.core.models.CurationReason
 import altitude.core.models.CurationReason._
@@ -22,17 +21,14 @@ object CurationRule:
 
   def assess(frames: List[CurationFrame], settings: LibrarySettings): CurationSet =
     val inCaptureOrder = frames.sorted(captureOrder)
-    val darkNotice = noticeOf(BundleKind.TooDark, inCaptureOrder.map(absoluteDark(_, settings)))
-    val brightNotice = noticeOf(BundleKind.TooBright, inCaptureOrder.map(absoluteBright(_, settings)))
+    val isDarkThroughout = inCaptureOrder.forall(absoluteDark(_, settings).nonEmpty)
+    val isBrightThroughout = inCaptureOrder.forall(absoluteBright(_, settings).nonEmpty)
 
     val inSequence = inCaptureOrder.map {
       frame =>
         val sequenceMates = inCaptureOrder.filter(other => (other ne frame) && isSameSequence(frame, other))
         (frame, sequenceMates, closedEyes(frame, sequenceMates, settings))
     }
-    val closedThroughout = inSequence.flatMap(_._3.collect { case (person, None) => person }).toSet
-    val eyesNotice =
-      Option.when(closedThroughout.nonEmpty)(CurationNotice(BundleKind.EyesClosed, Nil, people = closedThroughout.size))
 
     val assessed = inSequence.map {
       (frame, sequenceMates, eyes) =>
@@ -40,8 +36,8 @@ object CurationRule:
         val (darker, brighter) = luminanceGap(frame, sequenceMates, settings).toList
           .partition(_.luminance < ImageMeasurement.TARGET_LUMINANCE)
 
-        val dark = if darkNotice.isDefined then Nil else absoluteDark(frame, settings)
-        val bright = if brightNotice.isDefined then Nil else absoluteBright(frame, settings)
+        val dark = if isDarkThroughout then Nil else absoluteDark(frame, settings)
+        val bright = if isBrightThroughout then Nil else absoluteBright(frame, settings)
 
         val problems =
           if frame.isMeasured then
@@ -63,7 +59,6 @@ object CurationRule:
 
     CurationSet(
       frames = inCaptureOrder,
-      notices = eyesNotice.toList ++ darkNotice ++ brightNotice,
       bundles = BundleKind.values.toList.flatMap(kind => bundledByKind.get(kind).map(CurationBundle(kind, _))),
       contenders = assessed.collect { case (frame, Nil) => frame },
       closedEyes = inSequence.flatMap((frame, _, eyes) => eyes.map((person, _) => frame.asset.persistedId -> person)).toSet
@@ -177,17 +172,6 @@ object CurationRule:
     yield LuminanceGap(quality.luminance, nearest)
 
   private def distanceFromTarget(luminance: Double): Double = Math.abs(luminance - ImageMeasurement.TARGET_LUMINANCE)
-
-  private def noticeOf(kind: BundleKind, readingsPerFrame: List[List[Exposure]]): Option[CurationNotice] =
-    Option.when(readingsPerFrame.nonEmpty && readingsPerFrame.forall(_.nonEmpty)) {
-      val byMeasure = readingsPerFrame.flatten.groupBy(_.measure)
-      val inEveryFrame = byMeasure.filter((_, readings) => readings.size == readingsPerFrame.size)
-      val named = if inEveryFrame.nonEmpty then inEveryFrame else byMeasure
-      CurationNotice(kind, named.values.map(mildest).toList.sortBy(_.measure.ordinal), anyOf = inEveryFrame.isEmpty)
-    }
-
-  private def mildest(readings: List[Exposure]): Exposure =
-    if readings.head.measure == ExposureMeasure.DarkLuminance then readings.maxBy(_.value) else readings.minBy(_.value)
 
   private def facesOf(person: String, frames: List[CurationFrame]): List[Face] =
     frames.flatMap(_.faces).filter(_.personId.contains(person))

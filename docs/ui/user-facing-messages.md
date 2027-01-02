@@ -1993,8 +1993,6 @@ folders to compare."
 
 **A set:**
 - "Fewer than two images are left to compare"
-- "Comparing the first {n} of {total} frames. This Sequence stays queued."
-- "Too close to call"
 - "Press {keep left} or {keep right} to keep a frame", beside Resolve while no frame is kept: the account's
   keys, 1 and 2 by default. "No frame kept yet" where either has more than two keys
 - The button that ends the set: "Keep {Left / Right}, trash {m}" · "Keep this, trash {m}", with one frame on the stage ·
@@ -2002,29 +2000,11 @@ folders to compare."
   is kept
 - The mark on the compared-against frame, under its photo and in the strip: "Comparing against". Under any other frame, the
   button "Compare against this"
-- Under the focused frame: "{x} of {n}", its place in the strip, between two arrows read aloud as "Previous frame" and
+- At the lower right: "{x} of {n}", the focused frame's place in the strip, between two arrows read aloud as "Previous frame" and
   "Next frame"
 - The mark on a Pick: "Keep" · "Keep and {n} more"
-- On a frame: "Not measured" · "Only frame with no detected issues."
-- A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged
-  as “{Bundle}.” At least one limit per frame ({readings})." where no one reading holds for all. `{Bundle}` is Too dark · Too bright.
-  `{readings}`, joined by "; ": "at least {v} crushed shadows, the limit {l}" · "at least {v} blown highlights, the limit
-  {l}" · "luminance at most {v}, under {l}" · "luminance at least {v}, over {l}".
-- A warning where a Person's eyes are closed in every frame of a Sequence: "1 person's eyes are closed or lowered in every
-  frame of a Sequence." · "{n} people's eyes are closed or lowered in every frame of a Sequence."
-- A Bundle's name: Poor faces · Eyes closed · Blurry · Too dark · Too bright
-- A frame's reasons, over its photo while its Bundle's Details is on:
-  - Face quality {v} (personal best {b}).
-  - Missing here. Detected in {x} of {n} frames.
-  - Eye openness {v} (personal best {b}). · Eye openness {v} (limit {l})., where no other frame of the Sequence read that
-    Person's eyes
-  - Face sharpness {v} (personal best {b}).
-  - Sharpness {v} (Sequence best {b}).
-  - Crushed shadows {v} (limit {l}).
-  - Blown highlights {v} (limit {l}).
-  - Luminance {v}, under {l}
-  - Luminance {v}, over {l}
-  - Brightness {v} (closest to target {b}).
+- A group's name in the strip: "Contenders" · Poor faces · Eyes closed · Blurry · Too dark · Too bright. All but the first are
+  also the problems named on a photo
 - A face crop's label: "Zoom to this person" · "Zoom to this person. Eyes closed", where the crop carries the mark of
   closed eyes
 
@@ -2629,5 +2609,5 @@ sentence as the label; Change shortcut shows all of it.
 - Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
   closes the Crop tool, one step per press."
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps
-  the marked frames and moves the rest to the Trash" · "Moves the focused Bundle to the Trash, except marked frames" ·
-  "Zooms the Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"
+  the marked frames and moves the rest to the Trash" · "Zooms the Loupe in" · "Zooms the Loupe out" · "Moves focus in the
+  Sequence rail"
