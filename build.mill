@@ -593,7 +593,10 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     // and there both moves succeed
     def testForkGrouping: T[Seq[Seq[String]]] = Task { discoveredTestClasses().map(Seq(_)) }
 
-    def forkArgs: T[Seq[String]] = Task { super.forkArgs() ++ Seq("-Dlogback.configurationFile=logback-test.xml") }
+    // Otherwise the first image drawn with AWT makes the test JVM the active app on macOS, which switches desktops
+    def forkArgs: T[Seq[String]] = Task {
+      super.forkArgs() ++ Seq("-Dlogback.configurationFile=logback-test.xml", "-Djava.awt.headless=true")
+    }
 
     def forkEnv: T[Map[String, String]] = Task {
       super.forkEnv() ++ onnxRuntimeTelemetryOff ++ Map("ALTITUDE_SOURCE_DIR" -> (moduleDir / os.up / "src").toString)

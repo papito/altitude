@@ -106,6 +106,9 @@ object App extends ServerApp:
   @volatile private var server: Option[HttpServer] = None
 
   private def prepare(): Unit =
+    // Otherwise the first image drawn with AWT makes the server the active app on macOS, which switches desktops
+    System.setProperty("java.awt.headless", "true")
+
     TempFolder.prepare()
 
     LogSettings.requireValid(sys.props.toMap, sys.env)
