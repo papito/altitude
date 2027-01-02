@@ -107,8 +107,8 @@ always Reachable. Only a check changes the state: it looks for the Library's mar
 - A request that fails as `Throttled` or `Other`, or finds no object, starts no check. So a bucket swapped while the
   server runs is noticed only at another failure or a start.
 - **Send every request for a Library's files through `ObjectStoreService.call`**, which asks the state first and tells
-  it of a failure. Only the check, the creation of a Library and a takeover go past it. Any other request that did so
-  could write to a bucket that is not the Library's.
+  it of a failure. Only the check, the creation of a Library, a takeover and a Migration step go past it. Any other
+  request that did so could write to a bucket that is not the Library's.
 - **A listener of `FileStores.onChange` only queues work**, as `Altitude` does for a Library's purges, unused files of
   versions, scans and missed faces once it is Reachable. It runs on the thread of the check and must not use the files.
 - **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins. A Library that is not

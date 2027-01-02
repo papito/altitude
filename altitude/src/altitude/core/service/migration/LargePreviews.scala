@@ -21,6 +21,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest
 
 import scala.util.Using
 
+import altitude.core.Const
 import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.AssetImage
@@ -59,7 +60,7 @@ object LargePreviews extends BatchedWork:
       FileStoreService.nameIn(libraryId, preview.kind, assetId, preview.suffix)
 
     def place(filesDir: Path): String = (externalFile, storage) match
-      case (Some((directory, relPath)), _) => s"$directory/$relPath"
+      case (Some((directory, relPath)), _) => Util.printable(s"$directory/$relPath", Const.ScannedDirectory.MAX_PATH_BYTES)
       case (None, _) if isExternal => "a file that no External folder has"
       case (None, Storage.ThisServer) => filesDir.resolve(name).toString
       case (None, Storage.OnObjectStore(objectStore)) => s"$name on Object store [$objectStore]"
@@ -109,8 +110,8 @@ object LargePreviews extends BatchedWork:
                    ORDER BY a.id
                    LIMIT $ASSETS_PER_BATCH) b
             LEFT JOIN asset_version v ON v.repository_id = b.repository_id AND v.asset_id = b.id
-            LEFT JOIN external_file f ON f.asset_id = b.id
-            LEFT JOIN external_folder x ON x.id = f.external_folder_id
+            LEFT JOIN external_file f ON f.repository_id = b.repository_id AND f.asset_id = b.id
+            LEFT JOIN external_folder x ON x.repository_id = b.repository_id AND x.id = f.external_folder_id
            ORDER BY b.id"""
     Using.resource(context.connection.prepareStatement(sql)) {
       statement =>
