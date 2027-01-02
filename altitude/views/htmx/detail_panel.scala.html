@@ -209,10 +209,7 @@
 }
 
 <div id="detailPanelSections" class="detail-panel" data-app-asset-id="@{asset.persistedId}">
-    <header class="detail-title">
-        <h2>@{asset.fileName}</h2>
-        <p class="under"><span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>@for(duration <- asset.durationMs) { · @{Util.humanReadableDuration(duration)}} · @{Util.humanReadableByteCount(asset.sizeBytes)}@for(kind <- fileType) { · @kind}</p>
-    </header>
+    <p class="detail-title under"><span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>@for(duration <- asset.durationMs) { · @{Util.humanReadableDuration(duration)}} · @{Util.humanReadableByteCount(asset.sizeBytes)}@for(kind <- fileType) { · @kind}</p>
 
     <div class="detail-sections">
         @for(stack <- detail.stack) {

@@ -349,6 +349,7 @@ export function createSearchDetailCoordinator({
         const {
             assetId,
             mediaType,
+            title,
             latestVersion = null,
             olderVersion = null,
             editable = false,
@@ -361,6 +362,7 @@ export function createSearchDetailCoordinator({
         detailPanel.showAsset({
             assetId,
             isCurrent,
+            title,
             latestVersion,
             isOlderVersion,
         })

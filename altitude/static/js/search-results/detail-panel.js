@@ -34,6 +34,7 @@ export const DEFAULT_HEIGHT_SHARE = 35
 
 const VIEW_ID = "imageDetailView"
 const STAGE_ID = "imageDetailStage"
+const TITLE_ID = "detailPanelTitle"
 const CONTENT_ID = "detailPanelContent"
 const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
@@ -191,6 +192,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     function showAsset({
         assetId,
         isCurrent,
+        title = "",
         latestVersion = null,
         isOlderVersion = false,
         load = true,
@@ -203,6 +205,9 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             fields.resetVisibility()
         }
         subject = { assetId, isCurrent, isOlderVersion }
+        const titleEl = document.getElementById(TITLE_ID)
+        titleEl.textContent = title
+        titleEl.title = title
         shownSize = isOlderVersion ? uprightOf(latestVersion) : null
         shownEdit = null
         highlightsShown = true
