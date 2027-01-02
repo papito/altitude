@@ -38,7 +38,7 @@
   <header>
     <div class="status">
       <h2 id="curationTitle">Curation</h2>
-      <span class="count" x-text="$store.sequencesToCurate.remaining"></span>
+      <span class="count" x-show="!selectionIds" x-text="$store.sequencesToCurate.remaining"></span>
       <i class="fas fa-spinner fa-spin busy vacant" :class="{ vacant: !showsBusySpinner }" aria-hidden="true"></i>
     </div>
     <div id="curationKeyHints" @if(isKeyList) {class="list"}>
