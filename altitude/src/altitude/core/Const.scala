@@ -71,6 +71,7 @@ object Const:
 
   object AssetView:
     val PREVIEW_BOX_PIXELS = 200
+    val LARGE_PREVIEW_BOX_PIXELS = 384
     val PREVIEW_WEBP_QUALITY = 80
 
   object DbEngineName:
@@ -271,6 +272,7 @@ object Const:
   object DataStore:
     val CONTENT = "content"
     val PREVIEW = "preview"
+    val LARGE_PREVIEW = "large-preview"
     val CAMERA = "camera"
     val FILE = "file"
     val FILES = "files"

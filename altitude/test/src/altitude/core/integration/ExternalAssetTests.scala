@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.TestContext
 import altitude.test.TestVideos
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -269,7 +270,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * A recycle leaves the asset out. The asset is then removed, as when its file is gone, and kept as a Recoverable asset: its
-     * Preview stays in the store. The directory never changes and still has the photo.
+     * Previews stay in the store. The directory never changes and still has the photo.
      */
     val dir = directory()
     Files.copy(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg").path, dir.resolve("me.jpg"))
@@ -277,7 +278,7 @@ import altitude.core.util.Util
     val before = aged(dir)
     val archive = external(dir)
     val photo = imported(archive, "me.jpg")
-    val images = Set(s"preview-c${photo.fileKey}.webp")
+    val images = TestContext.previewNames(testContext.keyed(photo))
     testContext.storedImages(photo.persistedId) shouldBe images
 
     // The only way an External asset leaves the Library: a user's recycle skips it

@@ -153,7 +153,7 @@ import altitude.core.service.scan.RealPaths
     } finally release.countDown()
     state.lastRun.flatMap(_.outcome) shouldBe Some(BackupOutcome.Succeeded)
     val manifests = Backup.allIn(destination).map(backup => Backup.read(backup.path)(_.manifest))
-    manifests.map(manifest => (manifest.leftOutPreviews, manifest.jsonCopySha256)) shouldBe List((1, None), (1, None))
+    manifests.map(manifest => (manifest.leftOutPreviews, manifest.jsonCopySha256)) shouldBe List((2, None), (2, None))
     another.toFile.list() shouldBe Array(BackupMarker.FILE)
     (state.destination, state.format, state.leavesOutPreviews, state.includesJsonCopy, state.keepCount) shouldBe
       (Some(another.toString), BackupFormat.Archive, false, true, 1)

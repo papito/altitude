@@ -165,8 +165,8 @@ import altitude.core.util.RawFile
      *
      * Assertions:
      *
-     * The Object store has the files of the import under their plain names, but for the image of the Face, and the original, the
-     * Preview and the Camera picture of the raw file under its key. The asset reads those of the raw file. After the purge
+     * The Object store has the files of the import under their plain names, but for the image of the Face, and the original, both
+     * Previews and the Camera picture of the raw file under its key. The asset reads those of the raw file. After the purge
      * nothing of the Library is left.
      */
     val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
@@ -178,6 +178,7 @@ import altitude.core.util.RawFile
     objects.toSet shouldBe ofImport ++ Set(
       testContext.storedOriginal(latest),
       testContext.storedName("preview", id, s"${testContext.keyed(latest)}.webp"),
+      testContext.storedName("large-preview", id, s"${testContext.keyed(latest)}.webp"),
       testContext.storedName("camera", id, s"${testContext.keyed(latest)}.jpg")
     )
     testContext.originalChecksum(latest) shouldBe Some(latest.checksum)
@@ -202,7 +203,7 @@ import altitude.core.util.RawFile
      *
      * The Object store gets the raw file once, with its images. Making a version latest again adds nothing, and neither do the
      * first two deletes take anything away, as a version still has each file. The last delete succeeds too, and leaves the raw
-     * file's three files for as long as the Object store is out. Then they are deleted, and only those of the photo are left.
+     * file's four files for as long as the Object store is out. Then they are deleted, and only those of the photo are left.
      */
     val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
     val id = imported.persistedId
@@ -213,7 +214,7 @@ import altitude.core.util.RawFile
 
     val latest = testContext.addVersion(imported, raw)
     val ofBoth = objects.toSet
-    (ofBoth -- ofPhoto) should have size 3
+    (ofBoth -- ofPhoto) should have size 4
     testContext.originalChecksum(latest) shouldBe Some(latest.checksum)
 
     for (version <- 1 to 2) versions.makeLatest(id, seen, version).checksum shouldBe List(imported, latest)(version - 1).checksum
@@ -601,7 +602,8 @@ import altitude.core.util.RawFile
     Set(
       testContext.storedName("faces", faces.head.persistedId, "-display.png"),
       testContext.storedOriginal(asset),
-      testContext.storedName("preview", asset.persistedId, ".webp")
+      testContext.storedName("preview", asset.persistedId, ".webp"),
+      testContext.storedName("large-preview", asset.persistedId, ".webp")
     )
   }
 }

@@ -92,8 +92,7 @@ class PreviewService(
   private def makeMissing(asset: Asset, file: OriginalFile): Unit =
     val assetId = asset.persistedId
     val images = AssetImage.madeOf(file.fileKey, file.assetType)
-    val stored = images.map(_.kind).flatMap(fileStores.disk.namesOf(assetId, _)).toSet
-    if !images.forall(image => stored(assetId + image.suffix)) then
+    if !images.forall(image => fileStores.disk.namesOf(assetId, image.kind).contains(assetId + image.suffix)) then
       val ofFile = asset.copy(fileKey = file.fileKey, assetType = file.assetType, durationMs = None)
       val original = AssetWithData(ofFile, fileStores.disk.pathOf(file))
       try assetService.addPreview(original)

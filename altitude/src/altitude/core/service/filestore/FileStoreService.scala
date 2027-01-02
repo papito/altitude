@@ -83,7 +83,8 @@ trait FileStoreService:
 
   final def deleteUnused(assetId: String, isUsed: String => Boolean): Unit =
     outsideTransaction {
-      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.CAMERA, FORMER_EDITED_IMAGES)) {
+      deleteEach(
+        List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.LARGE_PREVIEW, C.DataStore.CAMERA, FORMER_EDITED_IMAGES)) {
         kind =>
           deleteEach(namesOf(assetId, kind).filterNot(name => fileKeyIn(name).exists(isUsed))) {
             name => delete(nameOf(kind, assetId, name.stripPrefix(assetId)))

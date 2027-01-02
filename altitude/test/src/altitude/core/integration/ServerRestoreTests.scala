@@ -137,7 +137,7 @@ import altitude.core.util.Sha256
     backups.save(entered(destination))
 
     val ofPurged = filesOf(storeOf(testApp.config)).filter(_._1.contains(purged))
-    ofPurged should have size 2
+    ofPurged should have size 3
     val ended = started(backups.start())
     val arrived =
       try {
@@ -495,9 +495,10 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An Incremental backup of two assets. The original of one is damaged there, and the Preview of the other, which also has the
-     * edited Preview of an Edit saved before schema version 8. Its database is exchanged for one with the same assets and an
-     * older schema: that of version 1, with the Edit, and that of the version before this build's, with the assets' versions.
-     * Each is restored into a new server with the option to skip damaged files.
+     * edited Preview of an Edit saved before schema version 8. Neither has a Large Preview, as none was made before schema
+     * version 10. Its database is exchanged for one with the same assets and an older schema: that of version 1, with the Edit,
+     * and that of the version before this build's, with the assets' versions. Each is restored into a new server with the option
+     * to skip damaged files.
      *
      * Assertions:
      *
@@ -508,6 +509,7 @@ import altitude.core.util.Sha256
     Files.write(
       testContext.storedImage(unseen.persistedId, AssetImage.Preview("")).resolveSibling(s"${unseen.persistedId}-r1.webp"),
       Array[Byte](1))
+    for (asset <- List(damaged, unseen)) testApp.service.fileStore.deleteImage(asset.persistedId, AssetImage.LargePreview(""))
     val destination = directory("backups")
     val files = backedUp(destination, BackupFormat.Incremental, List(damaged, unseen))
     val backup = Backup.allIn(destination).head.path

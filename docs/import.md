@@ -61,7 +61,7 @@ thumbnails as the photos.
 
 ## Refresh of an External asset
 
-Before the completion, write nothing but the new content's Preview and Camera picture: a drop undoes only these. Put no
+Before the completion, write nothing but the new content's Previews and Camera picture: a drop undoes only these. Put no
 stage that undoes an import into this flow, as the asset is live.
 
 ## Uploads

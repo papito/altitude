@@ -320,6 +320,11 @@ made of the Latest version, for a Video of one of its Sampled frames. Each older
 Version keeps its own, shown in the Detail panel.
 _Avoid_: Thumbnail, Poster.
 
+**Large Preview**:
+The Preview's picture at about twice its size, for the grid on high-density
+screens. It is made and kept together with the Preview.
+_Avoid_: Retina preview, 2x preview.
+
 **Raw original**:
 An original that holds a camera's unprocessed sensor data, which neither a
 browser nor the Library can show as it is. Its asset, a **raw asset**, is a still
