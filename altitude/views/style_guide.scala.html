@@ -75,10 +75,7 @@
       @includes.html.html_common()
 
       <div id="styleGuideToc">
-        <div id="styleGuideTheme" class="toggle-group" role="group" aria-label="Theme">
-          <button type="button" :aria-pressed="isTheme('light')" @@click="setTheme('light')">Light</button>
-          <button type="button" :aria-pressed="isTheme('dark')" @@click="setTheme('dark')">Dark</button>
-        </div>
+        @includes.html.theme_menu("styleGuideThemeMenuHost", "action-button small")
         <a href="#colors">Colors</a>
         <a href="#typography">Typography</a>
         <a href="#spacing">Spacing</a>

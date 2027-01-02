@@ -21,9 +21,7 @@ export function chooseTheme(theme) {
     } catch {
         // Browsers can block storage; the theme then lasts until the next load
     }
-    document.body.dispatchEvent(
-        new CustomEvent(Const.events.themeChanged, { detail: { theme } }),
-    )
+    document.body.dispatchEvent(new CustomEvent(Const.events.themeChanged))
 }
 
 export function resolveColor(value) {

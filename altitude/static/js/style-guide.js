@@ -1,7 +1,6 @@
 import { showErrorSnackBar, showSuccessSnackBar } from "./common/snackbar.js"
 import { asFontFamily, isFontAvailable } from "./common/font-availability.js"
 import {
-    chooseTheme,
     inScheme,
     resolveColor,
     schemeColorsOf,
@@ -61,36 +60,17 @@ function styleGuide() {
     const scan = JSON.parse(
         document.getElementById("styleGuideScan").textContent,
     )
-    const rootTokens = resolveRootTokens(scan)
-    const rootValues = new Map(
-        rootTokens.map(({ name, resolved }) => [name, resolved]),
-    )
 
     return {
-        theme: shownTheme(),
-        rootTokens,
+        rootTokens: resolveRootTokens(scan),
         scopedTokens: scan.scopedTokens,
         runtimeTokens: scan.runtimeTokens,
         fontInput: "",
         init() {
             drawDialogSpecimens(this.$root)
-            document.body.addEventListener(
-                Const.events.themeChanged,
-                ({ detail }) => this.followTheme(detail.theme),
-            )
-        },
-
-        isTheme(theme) {
-            return this.theme === theme
-        },
-
-        setTheme(theme) {
-            chooseTheme(theme)
-        },
-
-        followTheme(theme) {
-            this.theme = theme
-            this.rootTokens = resolveRootTokens(scan)
+            document.body.addEventListener(Const.events.themeChanged, () => {
+                this.rootTokens = resolveRootTokens(scan)
+            })
         },
 
         tokensOf(kinds, group = "") {
@@ -110,8 +90,11 @@ function styleGuide() {
         },
 
         overrideNote(name) {
-            return rootValues.has(name)
-                ? `Overrides the :root value ${rootValues.get(name)}`
+            const rootToken = this.rootTokens.find(
+                (token) => token.name === name,
+            )
+            return rootToken
+                ? `Overrides the :root value ${rootToken.resolved}`
                 : ""
         },
 
@@ -136,7 +119,7 @@ function styleGuide() {
             token.draggedValue =
                 alpha === token.alpha
                     ? token.value
-                    : withAlpha(token.value, alpha, schemeOf(this.theme))
+                    : withAlpha(token.value, alpha, schemeOf(shownTheme()))
             document.documentElement.style.setProperty(
                 token.name,
                 token.draggedValue,
@@ -198,13 +181,32 @@ function withColorAlpha(color, alpha) {
     return `${fn}(from ${base} ${channels} / ${alpha})`
 }
 
+function themeDeclarations() {
+    const rule = [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .find(
+            ({ selectorText }) =>
+                selectorText?.startsWith(":root[data-theme") &&
+                document.documentElement.matches(selectorText),
+        )
+    return new Map(
+        [...(rule?.style ?? [])].map((name) => [
+            name,
+            rule.style.getPropertyValue(name).trim().replace(/\s+/g, " "),
+        ]),
+    )
+}
+
 function resolveRootTokens(scan) {
     const rootEl = document.documentElement
     const rootStyle = getComputedStyle(rootEl)
+    const themed = themeDeclarations()
     const declarations = new Map(
         scan.rootTokens.map(({ name, value }) => [
             name,
-            rootEl.style.getPropertyValue(name).trim() || value,
+            rootEl.style.getPropertyValue(name).trim() ||
+                themed.get(name) ||
+                value,
         ]),
     )
     const colorSources = colorSourcesOf(declarations)
