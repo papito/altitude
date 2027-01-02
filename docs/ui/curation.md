@@ -95,9 +95,9 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
 - The face strip shrinks, scrolling, before the photos do. The stage must still be able to shrink, or a header tall with
   long shortcuts pushes the footer out of a low window.
 - The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower.
-- Size nothing for the default keys: an account's shortcuts can be any width (`fitKeyHints`).
-- A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). A new button with a shortcut
-  joins `offButtons` in `htmx/curation.scala.html`.
+- Size nothing for the default keys: an account's shortcuts can be any width.
+- A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). The Keys panel lists every
+  row of Curation's, so a new key needs nothing there. Escape closes the open panel before Curation (`closeKeys`).
 
 ## Keys and focus
 

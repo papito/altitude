@@ -76,77 +76,36 @@
   color: var(--theme-neutral-3);
 }
 
-#curationKeyHints {
-  display: flex;
-  /* `scrollWidth` leaves out what overflows at the start, so without `safe` the fit check misses it */
-  justify-content: safe center;
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- Beyond the spacing scale */
-  gap: var(--space-4) 3rem;
-  color: var(--theme-neutral-3);
-  font-size: var(--font-size-medium);
-  white-space: nowrap;
+#curationKeysBtn {
+  anchor-name: --curation-keys;
 }
 
-#curationKeyHints:is(.own-row, .list) {
-  grid-area: 2 / 1 / auto / -1;
-  flex-wrap: wrap;
-  justify-content: start;
-}
-
-#curationKeyHints .group {
-  display: flex;
-  gap: var(--space-4) var(--space-6);
-}
-
-#curationKeyHints:is(.own-row, .list) .group {
-  flex-wrap: wrap;
-}
-
-#curationKeyHints .hint {
-  display: grid;
-  justify-items: center;
-  row-gap: var(--space-3);
-}
-
-#curationKeyHints :is(.keys, .account-keys) {
-  display: flex;
-  align-items: center;
-}
-
-#curationKeyHints .keys {
-  gap: var(--space-3);
-}
-
-#curationKeyHints kbd {
-  min-width: 1.25rem;
-  padding: var(--space-1) var(--space-3);
+#curationKeysPanel {
+  position-anchor: --curation-keys;
+  position-area: bottom span-left;
+  max-height: 80vh;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-5) var(--space-6);
+  overflow-y: auto;
+  border: var(--border-hairline) var(--popover-border-color);
+  border-radius: var(--radius-large);
   color: var(--theme-neutral-4);
-  font-size: var(--font-size-small);
-  text-align: center;
-}
-
-#curationKeyHints.list {
+  background: var(--popover-background-color);
+  backdrop-filter: var(--popover-backdrop-filter);
+  box-shadow: var(--sheen-shadow), var(--float-shadow);
   font-size: var(--font-size-small);
 }
 
-#curationKeyHints.list .hint {
-  grid-auto-flow: column;
-  align-items: center;
-  column-gap: var(--space-3);
+#curationKeysPanel > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-5);
+  padding: var(--space-3) 0;
 }
 
-#curationKeyHints.list .keys {
-  gap: var(--space-4);
-}
-
-#curationKeyHints.list kbd {
-  min-width: 0;
-  padding: 0 var(--space-2);
-  font-size: var(--font-size-xs);
-}
-
-#curationKeyHints.list .key-plus {
-  margin-inline: var(--space-1);
+#curationKeysPanel dd {
+  margin: 0;
 }
 
 #curation > header button[aria-pressed="true"] {

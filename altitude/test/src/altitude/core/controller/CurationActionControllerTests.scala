@@ -108,7 +108,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A shortcut of more than two keys moves from its button to the key hints") {
+  test("The Keys panel lists shortcuts of any length, and one of more than two keys is not on its button") {
 
     /**
      * Setup:
@@ -118,12 +118,12 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The shell, which has the key hints, shows both long shortcuts. The Curation set's fragment, which has their buttons, shows
-     * neither.
+     * The shell, which has the Keys panel, shows all three shortcuts. The Curation set's fragment, which has their buttons, shows
+     * neither long one.
      *
      * Edge cases:
      *
-     * The shortcut of two keys stays on its button and out of the shell.
+     * The shortcut of two keys is on its button too.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -145,7 +145,7 @@ import altitude.core.service.FaceDetectionService
             (set should not).include(Shortcuts.html(long))
         }
         set should include(Shortcuts.html(keepAll))
-        (shell should not).include(Shortcuts.html(keepAll))
+        shell should include(Shortcuts.html(keepAll))
     }
   }
 

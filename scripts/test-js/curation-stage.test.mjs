@@ -122,22 +122,21 @@ test("Undoing a recycle restores the removed Picks and stage position while keep
     assert.deepEqual(viewAfterUndo({ current, undoneView, stage: null, restored: [] }), current)
 })
 
-test("Resolve names the side of the one frame it keeps, and counts a frame that is on neither side", () => {
+test("Resolve names the side of the one frame it keeps, and always counts the frames it trashes", () => {
     const pair = { leftId: "C1", rightId: "C2" }
-    assert.match(resolveLabelOf(["C1"], 4, pair), /\bLeft\b/)
-    assert.match(resolveLabelOf(["C2"], 4, pair), /\bRight\b/)
-
     const sides = /\b(Left|Right)\b/
-    for (const [keepIds, stage, counts] of [
+    for (const [keepIds, stage, side, counts] of [
+        [["C1"], pair, "Left", ["3"]],
+        [["C2"], pair, "Right", ["3"]],
         // Picked, then the focus moved on
-        [["B1"], pair, ["1", "3"]],
+        [["B1"], pair, null, ["1", "3"]],
         // Naming a side would suggest that only that frame is kept
-        [["C1", "B1"], pair, ["2", "2"]],
+        [["C1", "B1"], pair, null, ["2", "2"]],
         // Alone on the stage, it has no other side
-        [["C1"], { leftId: "C1", rightId: null }, null],
+        [["C1"], { leftId: "C1", rightId: null }, null, ["3"]],
     ]) {
         const label = resolveLabelOf(keepIds, 4, stage)
-        assert.doesNotMatch(label, sides)
+        assert.equal(label.match(sides)?.[0] ?? null, side)
         assert.deepEqual(label.match(/\d+/g), counts)
     }
 })

@@ -61,8 +61,6 @@ const CLIPPING_ID_OF = {
 
 const BUSY_SPINNER_DELAY_MS = 1000
 
-const KEY_HINTS_BESIDE_MIN_REM = 76
-
 const CURATION_SHORTCUTS = [
     Shortcut.keepLeft,
     Shortcut.keepRight,
@@ -265,10 +263,10 @@ function saveLoupeLevel(level) {
 function rememberedHistogramShown() {
     try {
         return (
-            localStorage.getItem(Const.localStore.curationHistogram) !== "false"
+            localStorage.getItem(Const.localStore.curationHistogram) === "true"
         )
     } catch {
-        return true
+        return false
     }
 }
 
@@ -283,11 +281,11 @@ function saveHistogramShown(shown) {
 function rememberedSequenceRailShown() {
     try {
         return (
-            localStorage.getItem(Const.localStore.curationSequenceRail) !==
-            "false"
+            localStorage.getItem(Const.localStore.curationSequenceRail) ===
+            "true"
         )
     } catch {
-        return true
+        return false
     }
 }
 
@@ -333,17 +331,6 @@ function replaceSetHost(hostEl, html = "") {
     hostEl.innerHTML = html
 }
 
-function fitKeyHints(headerEl, hintsEl) {
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
-
-    hintsEl.classList.remove("own-row")
-    hintsEl.classList.toggle(
-        "own-row",
-        headerEl.clientWidth < KEY_HINTS_BESIDE_MIN_REM * rem ||
-            hintsEl.scrollWidth > hintsEl.clientWidth,
-    )
-}
-
 function faceBoxOf(personId, frameId) {
     const cropEl = document.querySelector(
         `#curationFaces [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
@@ -359,7 +346,6 @@ function faceBoxOf(personId, frameId) {
 export function curation() {
     let onKeydown = null
     let stageObserver = null
-    let headerObserver = null
     const dropsRepeatedClick = createRepeatedClickGuard()
     let loupe = null
     let isBusy = false
@@ -468,19 +454,6 @@ export function curation() {
             document.addEventListener("keydown", onKeydown)
             stageObserver = new ResizeObserver(() => this.applyZoom())
 
-            const hintsEl = document.getElementById("curationKeyHints")
-            const headerEl = hintsEl.parentElement
-            headerObserver = new ResizeObserver(() =>
-                fitKeyHints(headerEl, hintsEl),
-            )
-            // `fitKeyHints` resizes the header and the hints; observing either
-            // would set the observer off again
-            for (const el of [this.$root, ...headerEl.children]) {
-                if (el !== hintsEl) {
-                    headerObserver.observe(el)
-                }
-            }
-
             this.$watch("$store.modal.activeHost", (host) => {
                 if (host !== ModalHost.curation) {
                     this.onClosed()
@@ -528,7 +501,6 @@ export function curation() {
                 .getElementById("curationQueueHost")
                 ?.removeEventListener("focusin", onQueueFocus)
             stageObserver.disconnect()
-            headerObserver.disconnect()
             detachLoupe()
         },
 
@@ -1092,6 +1064,15 @@ export function curation() {
             const focusedEl = document.activeElement
             if (!shellEl.contains(focusedEl) || focusedEl.disabled) {
                 shellEl.focus()
+            }
+        },
+
+        closeKeys(event) {
+            const panelEl = document.getElementById("curationKeysPanel")
+            if (panelEl.matches(":popover-open")) {
+                event.preventDefault()
+                event.stopPropagation()
+                panelEl.hidePopover()
             }
         },
 

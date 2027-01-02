@@ -1989,14 +1989,16 @@ folders to compare."
 
 **Header, except over picked photos:** "No sequences left" · "1 sequence left" · "{n} sequences left"
 
+**The Keys button** opens a panel of Curation's shortcuts, each with its description from the Shortcuts tab.
+
 **A set:**
 - "Fewer than two images are left to compare"
 - "Comparing the first {n} of {total} frames. This Sequence stays queued."
 - "Too close to call"
 - "Press {keep left} or {keep right} to keep a frame", while no frame is kept: the account's keys, 1 and 2 by default. "No
   frame kept yet" where either has more than two keys
-- The button that ends the set: "Only keep {Left / Right} and trash others" · "Only keep this and trash others", with one
-  frame on the stage · "Keep {n}, trash {m}", for several frames or one that is not on the stage
+- The button that ends the set: "Keep {Left / Right}, trash {m}" · "Keep this, trash {m}", with one frame on the stage ·
+  "Keep {n}, trash {m}", for several frames or one that is not on the stage
 - The mark on a Pick: "Keep" · "Keep and {n} more"
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged
@@ -2622,5 +2624,5 @@ sentence as the label; Change shortcut shows all of it.
 - Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
   closes the Crop tool, one step per press."
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" · "Keeps
-  selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" · "Zooms the
-  Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"
+  the marked frames and moves the rest to the Trash" · "Moves the focused Bundle to the Trash, except marked frames" ·
+  "Zooms the Loupe in" · "Zooms the Loupe out" · "Moves focus in the Sequence rail"
