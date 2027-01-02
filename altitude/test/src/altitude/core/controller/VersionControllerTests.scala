@@ -184,14 +184,14 @@ import altitude.core.util.RawFile
           val range = get(Const.DataStore.FILE, key, Map("Range" -> "bytes=10-19"))
           (range.statusCode, range.bytes.toSeq) shouldBe (206, bytes.slice(10, 20).toSeq)
 
-          val preview = testApp.service.fileStore.getImage(id, AssetImage.Preview(key))
-          assertServed(get(Const.DataStore.PREVIEW, key), preview.data, preview.mimeType)
+          for (image <- List(AssetImage.Preview(key), AssetImage.LargePreview(key)))
+            assertServed(get(image.kind, key), testApp.service.fileStore.getImage(id, image).data, image.mimeType)
           val camera = get(Const.DataStore.CAMERA, key)
           if (version.isRaw) assertServed(camera, RawFile.cameraPicture(bytes), "image/jpeg") else assertNotFound(camera)
         }
 
         for {
-          kind <- List(Const.DataStore.FILE, Const.DataStore.PREVIEW, Const.DataStore.CAMERA)
+          kind <- List(Const.DataStore.FILE, Const.DataStore.PREVIEW, Const.DataStore.LARGE_PREVIEW, Const.DataStore.CAMERA)
           key <- List(UNKNOWN_KEY, versions.last._1.fileKey + "/..", "\u0000")
         } withClue(s"$kind of [$key]: ")(assertNotFound(get(kind, key)))
     }
@@ -202,8 +202,8 @@ import altitude.core.util.RawFile
     /**
      * Setup:
      *
-     * An asset with three versions. A Guest requests the original, the Preview and the Camera picture of each, and by a key that
-     * no version has. So does a signed URL, which stands for no account.
+     * An asset with three versions. A Guest requests the original, both Previews and the Camera picture of each, and by a key
+     * that no version has. So does a signed URL, which stands for no account.
      *
      * Assertions:
      *
@@ -218,7 +218,7 @@ import altitude.core.util.RawFile
     login()
     val versions = withThreeVersions().map(_._1)
     val id = versions.head.persistedId
-    val kinds = List(Const.DataStore.FILE, Const.DataStore.PREVIEW, Const.DataStore.CAMERA)
+    val kinds = List(Const.DataStore.FILE, Const.DataStore.PREVIEW, Const.DataStore.LARGE_PREVIEW, Const.DataStore.CAMERA)
 
     withServer(App) {
       host =>
@@ -236,14 +236,14 @@ import altitude.core.util.RawFile
             (response.statusCode, response.headers("cache-control"), if (response.statusCode == 200) "" else response.text())
           }
 
-        val notFound = List.fill(6)((404, Seq("no-store"), "Not found"))
+        val notFound = List.fill(2 * kinds.size)((404, Seq("no-store"), "Not found"))
         answersFor(UNKNOWN_KEY) shouldBe notFound
         for (older <- versions.init) answersFor(older.fileKey) shouldBe notFound
-        answersFor(versions.last.fileKey).map(_._1) shouldBe List.fill(6)(200)
+        answersFor(versions.last.fileKey).map(_._1) shouldBe List.fill(2 * kinds.size)(200)
 
         keepOnObjectStore(library)
         for (older <- versions.init) answersFor(older.fileKey) shouldBe notFound
-        answersFor(versions.last.fileKey).map(_._1) shouldBe List.fill(6)(503)
+        answersFor(versions.last.fileKey).map(_._1) shouldBe List.fill(2 * kinds.size)(503)
     }
   }
 
@@ -442,7 +442,7 @@ import altitude.core.util.RawFile
           s"/htmx/curation/r/$repoId/sequence/$sequenceId" -> assets,
           panelUrl(assets.head) -> List(assets.head, assets.head.copy(fileKey = ""))
         ) ++ assets.map(asset => detailOf(asset) -> List(asset, asset.copy(fileKey = "")))
-        val image = s"/content/r/$repoId/(?:file|preview|camera)/([0-9a-f-]{36})([^\"]*?)(?:\"|&quot;)".r
+        val image = s"/content/r/$repoId/(?:file|preview|large-preview|camera)/([0-9a-f-]{36})([^\" ]*?)(?=\"|&quot;| \\d+w)".r
         for ((page, shown) <- pages) withClue(s"$page: ") {
           image.findAllMatchIn(get(page)).map(found => found.group(1) -> found.group(2)).toSet shouldBe
             shown.map(asset => asset.persistedId -> (if (asset.fileKey.isEmpty) "" else s"?c=${asset.fileKey}")).toSet

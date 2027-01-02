@@ -2667,12 +2667,12 @@ import altitude.core.util.Sha256
      *
      * A Watch folder that deletes imported files, on a directory "volume" with an image in "photos". The test Library's store is
      * then moved to "volume/store" through a symbolic link in the data directory, and an asset imported, so the store holds its
-     * file and its Preview, both files a scan would take.
+     * file and its Previews, all files a scan would take.
      *
      * Assertions:
      *
      * Two scans are blocked as overlapping the data directory, the card's reason beside Unavailable. No Import is opened, nothing
-     * is remembered, and the stored file, its Preview and the image in "photos" are untouched.
+     * is remembered, and the stored file, its Previews and the image in "photos" are untouched.
      *
      * Edge cases:
      *
@@ -2687,7 +2687,7 @@ import altitude.core.util.Sha256
       val stored = testContext.storedFile(importedAsset()).toRealPath()
       stored.startsWith(store) shouldBe true
       val before = tree(volume)
-      before.count(_.endsWith(".webp")) shouldBe 1
+      before.count(_.endsWith(".webp")) shouldBe 2
 
       scanAndSettle(watchFolder) shouldBe ScanResult.Blocked(Const.WatchFolder.PATH_OVERLAPS_DATA)
       scanAndSettle(watchFolder) shouldBe ScanResult.Blocked(Const.WatchFolder.PATH_OVERLAPS_DATA)

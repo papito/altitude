@@ -31,7 +31,7 @@ import scala.jdk.CollectionConverters.*
 
 import altitude.core.{ App, Const, FieldConst, Urls }
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.models.{ AccountType, Asset, ExternalFolder, Face, ImportAsset, Permissions, Person }
+import altitude.core.models.{ AccountType, Asset, AssetImage, ExternalFolder, Face, ImportAsset, Permissions, Person }
 import altitude.core.routes.decorators
 import altitude.core.util.RawFile
 
@@ -1061,6 +1061,52 @@ import altitude.core.util.RawFile
       permit("rw-r--r--")
       org.apache.commons.io.FileUtils.cleanDirectory(dir.toFile)
     }
+  }
+
+  test("A missing Large Preview is answered with the Preview, which no cache may keep") {
+
+    /**
+     * Setup:
+     *
+     * A photo of the Library's own and one in an External folder, each requested as a Large Preview: as imported, without its
+     * Large Preview, and without its Preview too.
+     *
+     * Assertions:
+     *
+     * The Large Preview is cached indefinitely. The Preview in its place is not stored by a cache, so that the Large Preview
+     * shows once it is made. With neither there the answer is an uncached 404.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val own = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/1.jpg"))
+    val archive = addExternalFolder("Archive")
+    Files.copy(IntegrationTestUtil.getImportAsset("images/2.jpg").path, Path.of(archive.path, "photo.jpg"))
+
+    try {
+      val external = testContext.importExternal(archive, "photo.jpg").head.left.toOption.get
+      login()
+      withServer(App) {
+        host =>
+          val store = testApp.service.fileStore
+          for (asset <- List(own, external)) withClue(s"${asset.fileName}: ") {
+            val (id, key) = (asset.persistedId, asset.fileKey)
+            val List(preview, large) = List(AssetImage.Preview(key), AssetImage.LargePreview(key)): @unchecked
+            val url = contentUrl(host, repoId, Const.DataStore.LARGE_PREVIEW, id) + (if (key.isEmpty) "" else s"?c=$key")
+            def answer: (Int, Seq[Byte], String) = {
+              val response = requests.get(url, cookies = testContext.cookies, check = false)
+              (response.statusCode, response.bytes.toSeq, response.headers("cache-control").head)
+            }
+            val small = store.getImage(id, preview).data.toSeq
+
+            answer shouldBe (200, store.getImage(id, large).data.toSeq, "private, max-age=31536000, immutable")
+            store.deleteImage(id, large)
+            answer shouldBe (200, small, "no-store")
+            store.deleteImage(id, preview)
+            val (status, _, cacheControl) = answer
+            (status, cacheControl) shouldBe (404, "no-store")
+          }
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
   test("A request for an image that is replaced as it is read gets the current one") {

@@ -8,6 +8,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.SQLException
 import java.time.LocalDateTime
+import org.opencv.core.Core
+import org.opencv.core.Mat
+import org.opencv.imgproc.Imgproc
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -26,7 +29,6 @@ import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
 import altitude.core.models.Histogram
-import altitude.core.models.MimedPreviewData
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.SceneModel
@@ -224,28 +226,40 @@ import altitude.core.util.SearchQuery
     asset.publicMetadata.dateTimeOriginal should not be empty
   }
 
-  test("Importing an image generates a Preview") {
+  test("Importing a photo or a Video makes its Preview in both sizes") {
 
     /**
      * Setup:
      *
-     * One small JPEG (images/1.jpg) imported.
+     * One small square JPEG (images/1.jpg), and a Video that is black at first and then shows a person, each imported.
      *
      * Assertions:
      *
-     * The stored preview is a WebP filling the square preview box with three channels: a square image leaves nothing of the box
-     * transparent, so there is no alpha plane.
+     * Both sizes are WebP and fill their square boxes. The photo's have three channels: a square image leaves nothing of the box
+     * transparent, so there is no alpha plane. The Video's have four, as its frames are wider than tall. Scaled down, the Large
+     * Preview is the picture of the Preview, so both are of the same frame.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testContext.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    val preview: MimedPreviewData = testApp.service.asset.getPreview(asset.persistedId)
+    val photo = IntegrationTestUtil.getImportAsset("images/1.jpg")
+    val video = IntegrationTestUtil.fileToImportAsset(TestVideos.blackLeader.toFile)
+    for ((file, channels) <- List(photo -> 3, video -> 4)) withClue(s"${file.fileName}: ") {
+      val id = testContext.addImportAsset(file).persistedId
+      val sizes = List(
+        AssetImage.Preview("") -> Const.AssetView.PREVIEW_BOX_PIXELS,
+        AssetImage.LargePreview("") -> Const.AssetView.LARGE_PREVIEW_BOX_PIXELS)
+      val List(small, large) = sizes.map {
+        (kind, box) =>
+          val preview = testApp.service.fileStore.getImage(id, kind)
+          new String(preview.data.take(4), StandardCharsets.US_ASCII) shouldBe "RIFF"
+          new String(preview.data.slice(8, 12), StandardCharsets.US_ASCII) shouldBe "WEBP"
+          val image = IntegrationTestUtil.decodePreview(preview.data)
+          (image.cols, image.rows, image.channels) shouldBe (box, box, channels)
+          image
+      }: @unchecked
 
-    new String(preview.data.take(4), StandardCharsets.US_ASCII) shouldBe "RIFF"
-    new String(preview.data.slice(8, 12), StandardCharsets.US_ASCII) shouldBe "WEBP"
-    val image = IntegrationTestUtil.decodePreview(preview.data)
-    val box = Const.AssetView.PREVIEW_BOX_PIXELS
-    (image.cols, image.rows, image.channels) shouldBe (box, box, 3)
+      val scaled = new Mat()
+      Imgproc.resize(large, scaled, small.size, 0, 0, Imgproc.INTER_AREA)
+      Core.norm(small, scaled, Core.NORM_L1) / (small.total * channels) should be < 5.0
+    }
   }
 
   test("A portrait image's Preview is centered with transparent padding") {

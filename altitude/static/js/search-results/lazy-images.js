@@ -48,13 +48,16 @@ function getLazyImageObserver() {
 
                 if (entry.isIntersecting) {
                     if (imgEl.getAttribute("src") !== url) {
+                        imgEl.srcset = imgEl.getAttribute(
+                            Const.attributes.dataSrcset,
+                        )
                         imgEl.src = url
                     }
                     return
                 }
 
                 if (imgEl.getAttribute("src") !== placeholderImageData) {
-                    keepRenderedSize(imgEl)
+                    imgEl.removeAttribute("srcset")
                     imgEl.src = placeholderImageData
                 }
             })
@@ -67,14 +70,4 @@ function getLazyImageObserver() {
     )
 
     return lazyImageObserver
-}
-
-function keepRenderedSize(imgEl) {
-    const isShown =
-        imgEl.naturalWidth > 1 ||
-        imgEl.hasAttribute(Const.attributes.imageFailed)
-    if (isShown && imgEl.offsetWidth > 0) {
-        imgEl.style.width = `${imgEl.offsetWidth}px`
-        imgEl.style.height = `${imgEl.offsetHeight}px`
-    }
 }

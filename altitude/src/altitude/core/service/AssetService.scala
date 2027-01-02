@@ -45,6 +45,8 @@ import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ImageMeasurement
 import altitude.core.util.ImageUtil
+import altitude.core.util.ImageUtil.decodeUnchanged
+import altitude.core.util.ImageUtil.exifOrientation
 import altitude.core.util.ImageUtil.makeImageThumbnail
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
@@ -212,7 +214,10 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def picturesOf(dataAsset: AssetWithData, among: List[Picture]): List[Picture] =
     lazy val dimensions = Try(getDimensionsAndDuration(dataAsset))
     lazy val hash = Try(perceptualHashOf(dataAsset.bytes))
-    lazy val preview = Try(genPreviewData(dataAsset.copy(asset = dataAsset.asset.copy(durationMs = dimensions.get._3))))
+    lazy val preview = Try {
+      val timed = dataAsset.copy(asset = dataAsset.asset.copy(durationMs = dimensions.get._3))
+      genPreviews(timed, List(C.AssetView.PREVIEW_BOX_PIXELS)).head
+    }
     among.filter {
       picture =>
         try
@@ -234,15 +239,20 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     try ImageMeasurement.hashOf(image)
     finally image.release()
 
-  private def genPreviewData(dataAsset: AssetWithData): Array[Byte] =
+  private def genPreviews(dataAsset: AssetWithData, boxSizes: List[Int]): List[Array[Byte]] =
     dataAsset.asset.assetType.mediaType match
       case "image" =>
-        makeImageThumbnail(dataAsset.bytes, C.AssetView.PREVIEW_BOX_PIXELS)
+        val bytes = dataAsset.bytes
+        val image = decodeUnchanged(bytes)
+        try
+          val orientation = exifOrientation(bytes)
+          boxSizes.map(makeImageThumbnail(image, orientation, _))
+        finally image.release()
       case "video" =>
         val frame = app.service.video.previewFrame(dataAsset.path, videoDuration(dataAsset))
-        try makeImageThumbnail(frame.image, orientation = 1, C.AssetView.PREVIEW_BOX_PIXELS)
+        try boxSizes.map(makeImageThumbnail(frame.image, orientation = 1, _))
         finally frame.image.release()
-      case _ => new Array[Byte](0)
+      case _ => Nil
 
   def getDimensionsAndDuration(dataAsset: AssetWithData): (Int, Int, Option[Long]) =
     dataAsset.asset.assetType.mediaType match
@@ -282,13 +292,13 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def addPreview(dataAsset: AssetWithData): Unit =
     val asset = dataAsset.asset
-    val previewData: Array[Byte] = genPreviewData(dataAsset)
-
-    if previewData.nonEmpty then
-      logger.trace(s"Preview of asset [${asset.persistedId}]: ${previewData.length} bytes")
-      if asset.isRaw then app.service.fileStore.addImage(asset.persistedId, AssetImage.Camera(asset.fileKey), dataAsset.bytes)
-      app.service.fileStore.addImage(asset.persistedId, AssetImage.Preview(asset.fileKey), previewData)
-    else logger.trace(s"No preview for asset [${asset.persistedId}] of media type [${asset.assetType.mediaType}]")
+    genPreviews(dataAsset, List(C.AssetView.PREVIEW_BOX_PIXELS, C.AssetView.LARGE_PREVIEW_BOX_PIXELS)) match
+      case List(preview, largePreview) =>
+        logger.trace(s"Previews of asset [${asset.persistedId}]: ${preview.length} and ${largePreview.length} bytes")
+        if asset.isRaw then app.service.fileStore.addImage(asset.persistedId, AssetImage.Camera(asset.fileKey), dataAsset.bytes)
+        app.service.fileStore.addImage(asset.persistedId, AssetImage.Preview(asset.fileKey), preview)
+        app.service.fileStore.addImage(asset.persistedId, AssetImage.LargePreview(asset.fileKey), largePreview)
+      case _ => logger.trace(s"No preview for asset [${asset.persistedId}] of media type [${asset.assetType.mediaType}]")
 
   def openOriginal(asset: Asset): OpenOriginal =
     val assetId = asset.persistedId

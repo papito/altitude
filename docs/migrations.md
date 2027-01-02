@@ -29,6 +29,12 @@ A data step:
 - **Make a batch that touches files safe to repeat**: a crash can come between its files and its commit, and two servers
   can both run it. Delete no file that the database still needs if the batch is undone.
 - **Never change or delete an original.**
+- **Leave out a Library on an Object store that is not this server's**: `system.server_id` is empty, as after a Server
+  restore, or the Library's marker names another server. An Admin can take its files over only once the app runs, so a
+  step that stops there locks the server out. Check the marker in each batch, before the first write. An outage or a
+  missing marker stops the step.
+- **Leave out an External file that is missing or changed**: its drive may be away, and only a scan, once the app runs,
+  can tell that it is gone for good.
 - **Let a bad item fail the step.** If the step skips it on purpose, count it in `Batch.done` and log it.
 
 The code that runs the steps:

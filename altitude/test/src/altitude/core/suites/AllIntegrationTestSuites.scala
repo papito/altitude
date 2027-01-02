@@ -10,6 +10,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new SystemServiceTests(testApp),
     new StartupTests(testApp),
     new MigrationTests(testApp),
+    new LargePreviewsTests(testApp),
     new ServerShutdownTests(testApp),
     new SettingsServiceTests(testApp),
     new TransactionManagerTests(testApp),

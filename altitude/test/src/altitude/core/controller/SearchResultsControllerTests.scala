@@ -2043,7 +2043,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("First-page thumbnails have src and data-src URLs, while subsequent pages use data-src alone") {
+  test("First-page thumbnails name both Previews to load at once, while subsequent pages leave them to the lazy loader") {
 
     /**
      * Setup:
@@ -2052,8 +2052,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The first page's thumbnail names its preview URL in src, so it paints before any script runs, and in data-src, so the
-     * lazy-image observer can release and reload it; a continuation's names it in data-src alone.
+     * The first page's thumbnail names its Preview in src, and it and the Large Preview with their widths in srcset, so it paints
+     * before any script runs. It names the same in data-src and data-srcset, so the lazy-image observer can release and reload
+     * it. A continuation's names them in the last two alone.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -2062,24 +2063,28 @@ import altitude.core.util.Util
     withServer(App) {
       host =>
         val List(a1, a2) = List("a1.jpg", "a2.jpg").map(persistDated("2026-09-06T10:00:00", _)): @unchecked
-        def previewUrl(asset: Asset) = s"/content/r/$repoId/preview/${asset.persistedId}"
+        def sourcesOf(asset: Asset, prefix: String) = {
+          val List(preview, large) =
+            List("preview", "large-preview").map(kind => s"/content/r/$repoId/$kind/${asset.persistedId}"): @unchecked
+          Map(s"${prefix}src" -> preview, s"${prefix}srcset" -> s"$preview 200w, $large 384w")
+        }
         val params = Map(Api.Field.Search.RESULTS_PER_PAGE -> "1", Api.Field.Search.SORT -> "filename0")
 
         val page1 = htmlSearch(host, repoId, params).text()
-        thumbnailSources(page1, a1) shouldBe Map("src" -> previewUrl(a1), "data-src" -> previewUrl(a1))
+        thumbnailSources(page1, a1) shouldBe sourcesOf(a1, "") ++ sourcesOf(a1, "data-")
 
         val page2 = htmlSearch(
           host,
           repoId,
           params + (Api.Field.Search.AFTER -> cursorOf(page1).head) + (Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true")).text()
-        thumbnailSources(page2, a2) shouldBe Map("data-src" -> previewUrl(a2))
+        thumbnailSources(page2, a2) shouldBe sourcesOf(a2, "data-")
     }
   }
 
-  /** The `src` and `data-src` attributes of the thumbnail in `asset`'s cell, by name */
+  /** The attributes of the thumbnail in `asset`'s cell that name its images, by name */
   private def thumbnailSources(html: String, asset: Asset): Map[String, String] = {
     val img = "(?s)<img.*?>".r.findFirstIn(html.substring(html.indexOf(cell(asset)))).get
-    """(data-src|(?<![-\w])src)="([^"]*)"""".r.findAllMatchIn(img).map(m => m.group(1) -> m.group(2)).toMap
+    """((?:data-)?src(?:set)?)="([^"]*)"""".r.findAllMatchIn(img).map(m => m.group(1) -> m.group(2)).toMap
   }
 
   test("Ungrouped results are an HTML grid, and a JSON request is a JSON 400") {

@@ -37,6 +37,7 @@ import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.models.BackupOutcome
@@ -559,7 +560,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The renamed file is in the Backup too, as any unknown file is. The Preview of its asset is not left out, as the app could
+     * The renamed file is in the Backup too, as any unknown file is. The Previews of its asset are not left out, as the app could
      * not make it again.
      */
     val (sound, renamed) = (imported(), imported())
@@ -574,7 +575,7 @@ import altitude.core.util.Util
     (written.missingFiles, written.manifest.lackedOriginals) shouldBe (1, 1)
     val held = contentOf(written.backup)
     held.keySet should contain(testContext.storedOriginal(sound))
-    held shouldBe stored - testContext.storedName(Const.DataStore.PREVIEW, sound.persistedId, ".webp")
+    held shouldBe stored -- previewsOf(sound)
   }
 
   test("Every version's file is in the Backup") {
@@ -588,12 +589,12 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The first Backup has the original and the Preview of every version, and the Camera picture, and misses no original. The
+     * The first Backup has the original and the Previews of every version, and the Camera picture, and misses no original. The
      * second misses the one that is gone, under the ID of its asset.
      *
      * Edge cases:
      *
-     * The second leaves out only the Preview of the PNG, as the others could not be made again from what it holds.
+     * The second leaves out only the Previews of the PNG, as the others could not be made again from what it holds.
      */
     val png = IntegrationTestUtil.generateRandomImagBytesBgr(120)
     val raw = imported("dunes.nef", TestRawFiles.nef(1400))
@@ -604,7 +605,7 @@ import altitude.core.util.Util
 
     val whole = backedUp(directory("backups"), BackupFormat.Archive, List(latest))
     whole shouldBe filesOf(storeOf(testApp.config))
-    whole should have size 7
+    whole should have size 10
 
     val damaged = testContext.storedFile(raw)
     Files.write(damaged, Files.readAllBytes(damaged).map(byte => (~byte).toByte))
@@ -613,10 +614,9 @@ import altitude.core.util.Util
     val written = new BackupWriter(testApp, directory("without-previews"))
       .write(BackupWriter.Options(BackupFormat.Archive, leavesOutPreviews = true), originals, (_, _) => ())
 
-    (written.missingFiles, written.manifest.lackedOriginals, written.manifest.leftOutPreviews) shouldBe (1, 1, 1)
+    (written.missingFiles, written.manifest.lackedOriginals, written.manifest.leftOutPreviews) shouldBe (1, 1, 2)
     originals.values.flatMap(_.keys) shouldBe List(latest.persistedId)
-    contentOf(written.backup) shouldBe filesOf(storeOf(testApp.config)) -
-      testContext.storedName(Const.DataStore.PREVIEW, latest.persistedId, s"${testContext.keyed(latest)}.webp")
+    contentOf(written.backup) shouldBe filesOf(storeOf(testApp.config)) -- previewsOf(latest)
   }
 
   test("A Backup is whole if a Library is deleted while its database is copied") {
@@ -799,6 +799,11 @@ import altitude.core.util.Util
 
   /** The last run, as the database has it */
   private def lastRun: BackupRun = testApp.txManager.asReadOnly(testApp.DAO.backup.get).lastRun.value
+
+  /** What the store calls both sizes of the Preview of the asset's latest version */
+  private def previewsOf(asset: Asset): List[String] =
+    List(Const.DataStore.PREVIEW, Const.DataStore.LARGE_PREVIEW)
+      .map(testContext.storedName(_, asset.persistedId, s"${testContext.keyed(asset)}.webp"))
 
   private def stagedFiles: Array[String] = testApp.service.staging.dir.toFile.list()
 

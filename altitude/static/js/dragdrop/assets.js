@@ -10,8 +10,6 @@ import {
 
 const GHOST_IMAGE_WIDTH_PX = 45
 
-const ghostImageInlineSizes = new WeakMap()
-
 export function bindAssetDragDrop({ dispatch, toTrash }) {
     const assetDraggable = interact("#assets .drag-drop")
 
@@ -83,10 +81,6 @@ function onDragStart(event) {
     clone.style.opacity = "30%"
     document.body.appendChild(clone)
 
-    ghostImageInlineSizes.set(imgElement, {
-        width: imgElement.style.width,
-        height: imgElement.style.height,
-    })
     imgElement.style.width = `${GHOST_IMAGE_WIDTH_PX}px`
     imgElement.style.height = "auto"
 
@@ -134,10 +128,8 @@ function onDragEnd(event) {
         clone.parentNode.removeChild(clone)
     }
 
-    const inlineSize = ghostImageInlineSizes.get(imgElement)
-    imgElement.style.width = inlineSize?.width ?? ""
-    imgElement.style.height = inlineSize?.height ?? ""
-    ghostImageInlineSizes.delete(imgElement)
+    imgElement.style.width = ""
+    imgElement.style.height = ""
 
     Alpine.store(Const.state.selectedAssets).setDragging(false)
 

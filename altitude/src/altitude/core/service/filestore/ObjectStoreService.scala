@@ -102,70 +102,7 @@ object ObjectStoreService:
       .socketTimeout(SILENCE_LIMIT)
       .build()
 
-  private def limitsFor(uploadBytes: Long): AwsRequestOverrideConfiguration =
-    val attempt = SILENCE_LIMIT.plusSeconds(uploadBytes / SLOWEST_BYTES_PER_SECOND)
-    AwsRequestOverrideConfiguration.builder().apiCallAttemptTimeout(attempt).apiCallTimeout(attempt.multipliedBy(2)).build()
-
-  private def metadataOf(fileName: String): java.util.Map[String, String] =
-    // S3 sends metadata as HTTP headers, which hold only ASCII
-    val encoded = fileName.codePoints.toArray.map(char => URLEncoder.encode(Character.toString(char), UTF_8).replace("+", "%20"))
-    val fitting = encoded.scanLeft(0)(_ + _.length).lastIndexWhere(_ <= MAX_FILE_NAME_BYTES)
-    java.util.Map.of(FILE_NAME, encoded.take(fitting).mkString)
-
-  private class FilePart(file: Path, start: Long, length: Long) extends ContentStreamProvider with AutoCloseable:
-    private var opened: Option[LocalOriginal] = None
-
-    override def newStream(): InputStream =
-      close()
-      // Opened for each attempt: the SDK interrupts one that is over its time limit, which can close the channel
-      val original = LocalOriginal(FileChannel.open(file, StandardOpenOption.READ))
-      opened = Some(original)
-      original.stream(start, length)
-
-    override def close(): Unit =
-      opened.foreach(_.close())
-      opened = None
-
-  private def reasonOf(failure: Throwable): Reason =
-    failure match
-      case _ if Thread.currentThread.isInterrupted => Reason.Other
-      case _: AbortedException => Reason.Other
-      case _: NoSuchBucketException => Reason.BucketMissing
-      case refusal: AwsServiceException if refusal.isThrottlingException => Reason.Throttled
-      // AWS answers 400, not 403, to a request that is signed for another region than the bucket's
-      case refusal: AwsServiceException if codeOf(refusal).contains("AuthorizationHeaderMalformed") => Reason.Refused
-      case refusal: AwsServiceException =>
-        refusal.statusCode match
-          case 301 | 401 | 403 => Reason.Refused
-          case status if status >= 500 => Reason.Unreachable
-          case _ => Reason.Other
-      case _: SdkClientException => Reason.Unreachable
-      case _ => Reason.Other
-
-  private def codeOf(refusal: AwsServiceException): Option[String] =
-    Option(refusal.awsErrorDetails).flatMap(details => Option(details.errorCode))
-
-  private def causeOf(failure: Throwable): String =
-    failure match
-      // Without the service's own message, which can have the access key in it
-      case refusal: AwsServiceException =>
-        val requestId = Option(refusal.requestId).map(id => s"(request ID $id)")
-        ("it answered" :: refusal.statusCode.toString :: codeOf(refusal).toList ::: requestId.toList).mkString(" ")
-      case other => other.toString
-
-class ObjectStoreService(
-    app: Altitude,
-    store: ObjectStore,
-    http: SdkHttpClient,
-    gate: StorageGate,
-    partBytes: Long = ObjectStoreService.PART_BYTES)
-  extends FileStoreService
-  with AutoCloseable:
-  import ObjectStoreService.*
-
-  final protected val logger: Logger = LoggerFactory.getLogger(getClass)
-
-  private val client: S3Client =
+  def clientOf(store: ObjectStore, http: SdkHttpClient): S3Client =
     val region = Region.of(store.region)
     S3Client
       .builder()
@@ -190,6 +127,85 @@ class ObjectStoreService(
           .retryStrategy(DefaultRetryStrategy.standardStrategyBuilder().maxAttempts(ATTEMPTS).build())
           .build())
       .build()
+
+  def markerOf(libraryId: String): String = s"$libraryId/library.json"
+
+  def markIn(client: S3Client, bucket: String, name: String): Map[String, String] =
+    val content = client.getObject(
+      GetObjectRequest.builder().bucket(bucket).key(name).build(),
+      // Read in here, as the SDK's time limits do not cover a stream that is read once the call has returned
+      (_: GetObjectResponse, body: AbortableInputStream) => body.readNBytes(MAX_MARKER_BYTES)
+    )
+    Try(ujson.read(content).obj.toMap).getOrElse(Map.empty).collect { case (key, ujson.Str(value)) => key -> value }
+
+  def checksumOf(name: String, body: RequestBody): String =
+    try Using.resource(body.contentStreamProvider.newStream())(bytes => Base64.getEncoder.encodeToString(DigestUtils.md5(bytes)))
+    catch case ex: IOException => throw StorageException(s"Error reading what is to be stored as $name: $ex")
+
+  def limitsFor(uploadBytes: Long): AwsRequestOverrideConfiguration =
+    val attempt = SILENCE_LIMIT.plusSeconds(uploadBytes / SLOWEST_BYTES_PER_SECOND)
+    AwsRequestOverrideConfiguration.builder().apiCallAttemptTimeout(attempt).apiCallTimeout(attempt.multipliedBy(2)).build()
+
+  private def metadataOf(fileName: String): java.util.Map[String, String] =
+    // S3 sends metadata as HTTP headers, which hold only ASCII
+    val encoded = fileName.codePoints.toArray.map(char => URLEncoder.encode(Character.toString(char), UTF_8).replace("+", "%20"))
+    val fitting = encoded.scanLeft(0)(_ + _.length).lastIndexWhere(_ <= MAX_FILE_NAME_BYTES)
+    java.util.Map.of(FILE_NAME, encoded.take(fitting).mkString)
+
+  private class FilePart(file: Path, start: Long, length: Long) extends ContentStreamProvider with AutoCloseable:
+    private var opened: Option[LocalOriginal] = None
+
+    override def newStream(): InputStream =
+      close()
+      // Opened for each attempt: the SDK interrupts one that is over its time limit, which can close the channel
+      val original = LocalOriginal(FileChannel.open(file, StandardOpenOption.READ))
+      opened = Some(original)
+      original.stream(start, length)
+
+    override def close(): Unit =
+      opened.foreach(_.close())
+      opened = None
+
+  def reasonOf(failure: Throwable): Reason =
+    failure match
+      case _ if Thread.currentThread.isInterrupted => Reason.Other
+      case _: AbortedException => Reason.Other
+      case _: NoSuchBucketException => Reason.BucketMissing
+      case refusal: AwsServiceException if refusal.isThrottlingException => Reason.Throttled
+      // AWS answers 400, not 403, to a request that is signed for another region than the bucket's
+      case refusal: AwsServiceException if codeOf(refusal).contains("AuthorizationHeaderMalformed") => Reason.Refused
+      case refusal: AwsServiceException =>
+        refusal.statusCode match
+          case 301 | 401 | 403 => Reason.Refused
+          case status if status >= 500 => Reason.Unreachable
+          case _ => Reason.Other
+      case _: SdkClientException => Reason.Unreachable
+      case _ => Reason.Other
+
+  private def codeOf(refusal: AwsServiceException): Option[String] =
+    Option(refusal.awsErrorDetails).flatMap(details => Option(details.errorCode))
+
+  def causeOf(failure: Throwable): String =
+    failure match
+      // Without the service's own message, which can have the access key in it
+      case refusal: AwsServiceException =>
+        val requestId = Option(refusal.requestId).map(id => s"(request ID $id)")
+        ("it answered" :: refusal.statusCode.toString :: codeOf(refusal).toList ::: requestId.toList).mkString(" ")
+      case other => other.toString
+
+class ObjectStoreService(
+    app: Altitude,
+    store: ObjectStore,
+    http: SdkHttpClient,
+    gate: StorageGate,
+    partBytes: Long = ObjectStoreService.PART_BYTES)
+  extends FileStoreService
+  with AutoCloseable:
+  import ObjectStoreService.*
+
+  final protected val logger: Logger = LoggerFactory.getLogger(getClass)
+
+  private val client: S3Client = clientOf(store, http)
 
   override def openOriginal(original: OriginalFile): OpenOriginal =
     val name = nameOf(original)
@@ -332,10 +348,6 @@ class ObjectStoreService(
       .key(name)
       .contentMD5(checksumOf(name, body))
 
-  private def checksumOf(name: String, body: RequestBody): String =
-    try Using.resource(body.contentStreamProvider.newStream())(bytes => Base64.getEncoder.encodeToString(DigestUtils.md5(bytes)))
-    catch case ex: IOException => throw StorageException(s"Error reading what is to be stored as $name: $ex")
-
   override protected def read(name: String): Array[Byte] = Using.resource(get(name))(_.readAllBytes())
 
   override protected def delete(name: String): Unit =
@@ -459,25 +471,14 @@ class ObjectStoreService(
 
   private def unfit(problem: String): ObjectStoreException = ObjectStoreException(Reason.Other, problem)
 
-  private def markerOf(libraryId: String): String = s"$libraryId/library.json"
-
   private def mark(name: String, libraryId: String): Unit =
     val content = ujson.Obj(FieldConst.ID -> libraryId, FieldConst.SystemMetadata.SERVER_ID -> app.service.system.serverId)
     val body = RequestBody.fromString(ujson.write(content))
     request("store", name)(_.putObject(putOf(name, body).contentType("application/json").build(), body)): Unit
 
   private def markIn(name: String): Map[String, String] =
-    val content =
-      try
-        request("read", name) {
-          _.getObject(
-            GetObjectRequest.builder().bucket(store.bucket).key(name).build(),
-            // Read in here, as the SDK's time limits do not cover a stream that is read once the call has returned
-            (_: GetObjectResponse, body: AbortableInputStream) => body.readNBytes(MAX_MARKER_BYTES)
-          )
-        }
-      catch case _: NotFoundException => Array.emptyByteArray
-    Try(ujson.read(content).obj.toMap).getOrElse(Map.empty).collect { case (key, ujson.Str(value)) => key -> value }
+    try request("read", name)(ObjectStoreService.markIn(_, store.bucket, name))
+    catch case _: NotFoundException => Map.empty
 
   private def call[A](what: String, name: String)(ask: S3Client => A): A =
     gate.requireReachable(libraryOf(name))

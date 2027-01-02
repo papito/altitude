@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import altitude.test.TestAltitudeApp
+import altitude.test.TestContext
 import altitude.test.TestRawFiles
 import altitude.test.TestVideos
 import ch.qos.logback.classic.Level
@@ -13,7 +14,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
 import altitude.core.Altitude
-import altitude.core.Const
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
@@ -64,7 +64,7 @@ import altitude.core.util.Sha256
 
     val stored = filesOf(storeOf(testApp.config))
     val leftOut = remakableAmong(stored).keySet.filter(path => remade.exists(path.contains(_)))
-    leftOut should have size 4
+    leftOut should have size 7
     if (unreadableFiles)
       Files.setPosixFilePermissions(testContext.storedFile(unreadable), PosixFilePermissions.fromString("---------"))
     else Files.delete(testContext.storedFile(unreadable))
@@ -224,7 +224,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * The first time none is made and the photo goes on waiting, so that no Preview of the deleted version is left. The second
-     * time the first version has its Preview, and the photo no longer waits.
+     * time the first version has its Previews, and the photo no longer waits.
      */
     val asset = imported()
     val assetId = asset.persistedId
@@ -241,7 +241,7 @@ import altitude.core.util.Sha256
     finally testApp.service.version.beforeCompletion = _ => ()
 
     testApp.service.preview.make(assetId)
-    testContext.storedFiles(assetId) shouldBe Set("files.png", "preview.webp")
+    testContext.storedFiles(assetId) shouldBe TestContext.previewNames() + "files.png"
     marked() shouldBe empty
   }
 
@@ -252,7 +252,7 @@ import altitude.core.util.Sha256
 
   private def previewOf(asset: Asset): Path = testContext.storedImage(asset.persistedId, AssetImage.Preview(""))
 
-  /** The Previews and the Camera pictures among the files by path that a store has */
+  /** The images that can be made again among the files by path that a store has */
   private def remakableAmong(files: Map[String, String]): Map[String, String] =
-    files.filter((path, _) => List(Const.DataStore.PREVIEW, Const.DataStore.CAMERA).exists(kind => path.contains(s"/$kind/")))
+    files.filter((path, _) => AssetImage.allOf("").exists(image => path.contains(s"/${image.kind}/")))
 }

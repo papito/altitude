@@ -353,6 +353,9 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 
 #assets .cell img {
   display: block;
+  /* The server answers for a missing Large Preview with the Preview, which `srcset` would draw at half its size */
+  width: var(--preview-box);
+  height: var(--preview-box);
   cursor: pointer;
 }
 

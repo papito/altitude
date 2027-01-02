@@ -18,6 +18,10 @@ import altitude.core.models.LibrarySettings
 import altitude.core.models.VideoInfo
 
 object VideoService:
+  private val logger: Logger = LoggerFactory.getLogger(classOf[VideoService])
+
+  Loader.load(classOf[opencv_java])
+  avutil.av_log_set_level(avutil.AV_LOG_ERROR)
 
   /** The receiver must release `image`, whose pixels are in native memory */
   case class SampledFrame(timeMs: Long, image: Mat)
@@ -37,15 +41,9 @@ object VideoService:
     val clockwise = Math.round(-displayRotation / 90.0).toInt * 90
     ((clockwise % 360) + 360) % 360
 
-class VideoService(settings: () => LibrarySettings):
-  final protected val logger: Logger = LoggerFactory.getLogger(getClass)
-
-  Loader.load(classOf[opencv_java])
-  avutil.av_log_set_level(avutil.AV_LOG_ERROR)
-
   def probe(path: Path): VideoInfo = withGrabber(path) {
     grabber =>
-      val rotation = VideoService.uprightRotation(grabber.getDisplayRotation)
+      val rotation = uprightRotation(grabber.getDisplayRotation)
       val (width, height) =
         if rotation == 90 || rotation == 270 then (grabber.getImageHeight, grabber.getImageWidth)
         else (grabber.getImageWidth, grabber.getImageHeight)
@@ -60,24 +58,19 @@ class VideoService(settings: () => LibrarySettings):
       info
   }
 
-  def sampleTimes(durationMs: Long): Seq[Long] = sampleTimes(durationMs, settings())
-
-  private def sampleTimes(durationMs: Long, settings: LibrarySettings): Seq[Long] =
-    VideoService.sampleTimes(durationMs, settings.videoFacesSampleIntervalMs, settings.videoFacesMaxSampledFrames)
-
-  def withFrames[A](path: Path)(consume: (Seq[Long] => Iterator[VideoService.SampledFrame]) => A): A =
+  def withFrames[A](path: Path)(consume: (Seq[Long] => Iterator[SampledFrame]) => A): A =
     withGrabber(path) {
       grabber =>
-        val rotation = VideoService.uprightRotation(grabber.getDisplayRotation)
+        val rotation = uprightRotation(grabber.getDisplayRotation)
         val converter = new OpenCVFrameConverter.ToOrgOpenCvCoreMat()
 
-        def decode(times: Seq[Long]): Iterator[VideoService.SampledFrame] = times.iterator.flatMap {
+        def decode(times: Seq[Long]): Iterator[SampledFrame] = times.iterator.flatMap {
           timeMs =>
             grabber.setTimestamp(timeMs * 1000)
             Option(grabber.grabImage()).map {
               frame =>
                 val image = upright(converter.convert(frame), rotation)
-                VideoService.SampledFrame(Math.round(frame.timestamp / 1000.0), image)
+                SampledFrame(Math.round(frame.timestamp / 1000.0), image)
             }
         }
 
@@ -85,30 +78,30 @@ class VideoService(settings: () => LibrarySettings):
         finally converter.close()
     }
 
-  def sampledFrames[A](path: Path, times: Seq[Long])(consume: Iterator[VideoService.SampledFrame] => A): A =
+  def sampledFrames[A](path: Path, times: Seq[Long])(consume: Iterator[SampledFrame] => A): A =
     logger.trace(s"Decoding ${times.size} frames of $path")
     withFrames(path)(decode => consume(decode(times)))
 
-  def previewFrame(path: Path, durationMs: Long): VideoService.SampledFrame = withFrames(path) {
-    decode =>
-      val current = settings()
-      val bright = decode(sampleTimes(durationMs, current)).find {
-        frame =>
-          VideoService.meanLuminance(frame.image) >= current.videoPreviewMinLuminance || {
-            frame.image.release()
-            false
-          }
-      }
+  def previewFrame(path: Path, durationMs: Long, intervalMs: Long, maxFrames: Int, minLuminance: Double): SampledFrame =
+    withFrames(path) {
+      decode =>
+        val bright = decode(sampleTimes(durationMs, intervalMs, maxFrames)).find {
+          frame =>
+            meanLuminance(frame.image) >= minLuminance || {
+              frame.image.release()
+              false
+            }
+        }
 
-      bright.foreach(frame => logger.trace(s"The Preview of $path is the frame at ${frame.timeMs}ms"))
-      bright.getOrElse {
-        logger.debug(
-          s"No Sampled frame of $path clears the brightness floor; the Preview is the frame at a tenth of the duration")
-        decode(Seq(durationMs / 10))
-          .nextOption()
-          .getOrElse(throw VideoException(s"No frame could be decoded from $path"))
-      }
-  }
+        bright.foreach(frame => logger.trace(s"The Preview of $path is the frame at ${frame.timeMs}ms"))
+        bright.getOrElse {
+          logger.debug(
+            s"No Sampled frame of $path clears the brightness floor; the Preview is the frame at a tenth of the duration")
+          decode(Seq(durationMs / 10))
+            .nextOption()
+            .getOrElse(throw VideoException(s"No frame could be decoded from $path"))
+        }
+    }
 
   private def withGrabber[A](path: Path)(f: FFmpegFrameGrabber => A): A =
     val grabber = new FFmpegFrameGrabber(path.toFile)
@@ -139,3 +132,15 @@ class VideoService(settings: () => LibrarySettings):
       // Not `frame` itself: it wraps the grabber's buffer, which the next decoded frame overwrites
       case _ => frame.copyTo(image)
     image
+
+class VideoService(settings: () => LibrarySettings):
+  export VideoService.{ probe, sampledFrames, withFrames }
+
+  def sampleTimes(durationMs: Long): Seq[Long] =
+    val current = settings()
+    VideoService.sampleTimes(durationMs, current.videoFacesSampleIntervalMs, current.videoFacesMaxSampledFrames)
+
+  def previewFrame(path: Path, durationMs: Long): VideoService.SampledFrame =
+    val current = settings()
+    import current.*
+    VideoService.previewFrame(path, durationMs, videoFacesSampleIntervalMs, videoFacesMaxSampledFrames, videoPreviewMinLuminance)

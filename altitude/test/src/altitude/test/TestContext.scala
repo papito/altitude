@@ -91,6 +91,9 @@ object TestContext {
     "video/mp4" -> ".mp4"
   )
 
+  /** What [[TestContext.storedImages]] has of the Preview and the Large Preview of a version, given its [[TestContext.keyed]] */
+  def previewNames(key: String = ""): Set[String] = Set(s"preview$key.webp", s"large-preview$key.webp")
+
   /** A Date Taken, for an asset that has one: `makeAsset` gives an asset none */
   val DATE_TAKEN: Option[LocalDateTime] = Some(LocalDateTime.parse("2024-06-15T12:00:00"))
 
@@ -560,7 +563,7 @@ class TestContext(val testApp: Altitude) {
    * schema version 8
    */
   def storedImages(assetId: String): Set[String] =
-    Set(C.DataStore.PREVIEW, "display", C.DataStore.CAMERA).flatMap {
+    Set(C.DataStore.PREVIEW, C.DataStore.LARGE_PREVIEW, "display", C.DataStore.CAMERA).flatMap {
       kind => testApp.service.fileStore.namesOf(assetId, kind).map(name => kind + name.stripPrefix(assetId))
     }
 

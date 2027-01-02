@@ -167,8 +167,7 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original, a Preview and Camera picture, another pair named by a file key, and another asset with a
-     * Preview.
+     * An asset with an original, its images of every kind, the same kinds named by a file key, and another asset with a Preview.
      *
      * Assertions:
      *
@@ -183,7 +182,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val asset = testContext.makeAsset().copy(id = Some(id))
     val images = List("", "0123456789abcdef").flatMap(AssetImage.allOf)
     def read(image: AssetImage): Seq[Byte] = store.getImage(id, image).data.toSeq
-    def names: Set[String] = Set("preview", "camera").flatMap(store.namesOf(id, _))
+    def names: Set[String] = testContext.storedImages(id)
     names shouldBe empty
     store.purgeAssetById(id)
 
@@ -199,7 +198,7 @@ trait FileStoreCases extends IntegrationTestCore {
     read(images.head) shouldBe Seq[Byte](7)
     for (_ <- 1 to 2) store.deleteImage(id, images.last)
     intercept[NotFoundException](read(images.last))
-    names should have size 3
+    names should have size 5
 
     store.purgeAssetById(id)
     names shouldBe empty
@@ -325,7 +324,7 @@ trait FileStoreCases extends IntegrationTestCore {
     /**
      * Setup:
      *
-     * An asset with an original, a Preview that cannot be deleted and a Camera picture, and a Face whose image cannot be deleted.
+     * An asset with an original, a Preview that cannot be deleted and its other images, and a Face whose image cannot be deleted.
      *
      * Assertions:
      *

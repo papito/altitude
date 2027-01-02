@@ -168,12 +168,11 @@ import altitude.core.util.Sha256
   private def exists(person: Person): Boolean = Try(people.getById(person.persistedId)).isSuccess
   private def preview(asset: Asset): String = Sha256.hex(assets.getPreview(asset.persistedId).data)
 
-  /** The Preview of the content with this checksum, as `TestContext.storedImages` names it */
-  private def previewOf(checksum: String): String = s"preview-c${Asset.fileKeyOf(checksum)}.webp"
+  /** The Previews of the content with this checksum, as `TestContext.storedImages` names them */
+  private def previewsOf(checksum: String): Set[String] = TestContext.previewNames(s"-c${Asset.fileKeyOf(checksum)}")
 
-  /** The Preview and the Camera picture of the content with this checksum, named the same way */
-  private def imagesOf(checksum: String): Set[String] =
-    Set(previewOf(checksum), s"camera-c${Asset.fileKeyOf(checksum)}.jpg")
+  /** The Previews and the Camera picture of the content with this checksum, named the same way */
+  private def imagesOf(checksum: String): Set[String] = previewsOf(checksum) + s"camera-c${Asset.fileKeyOf(checksum)}.jpg"
 
   private def now(asset: Asset): Asset = assets.getById(asset.persistedId)
 
@@ -565,7 +564,7 @@ import altitude.core.util.Sha256
       written(dir, "photo.jpg", content)
       refreshed(dir, archive)
       shown shouldBe expected
-      testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(now(asset).checksum))
+      testContext.storedImages(asset.persistedId) shouldBe previewsOf(now(asset).checksum)
     }
   }
 
@@ -601,7 +600,7 @@ import altitude.core.util.Sha256
     val jpeg = fixture("images/1.jpg")
     written(dir, "photo.rw2", jpeg)
     refreshed(dir, archive)
-    images shouldBe Set(previewOf(Sha256.hex(jpeg)))
+    images shouldBe previewsOf(Sha256.hex(jpeg))
 
     written(dir, "photo.rw2", first)
     refreshed(dir, archive)
@@ -630,7 +629,7 @@ import altitude.core.util.Sha256
       written(dir, "a.png", second)
       refreshed(dir, archive)
       now(asset).checksum should not be asset.checksum
-      testContext.storedImages(asset.persistedId) should contain(previewOf(asset.checksum))
+      testContext.storedImages(asset.persistedId) should contain allElementsOf previewsOf(asset.checksum)
 
       written(dir, "a.png", first)
       refreshed(dir, archive)
@@ -747,8 +746,8 @@ import altitude.core.util.Sha256
     val asset = assetAt(archive, "portrait.png")
     def stateNow = (ofFile(now(asset)), people.getAllAssetFaces(asset.persistedId).map(_.persistedId), preview(asset))
     val before = stateNow
-    val List(former, fresh) = List(womanOnGrass, smilingMan).map(content => previewOf(Sha256.hex(content))): @unchecked
-    testContext.storedImages(asset.persistedId) shouldBe Set(former)
+    val List(former, fresh) = List(womanOnGrass, smilingMan).map(content => previewsOf(Sha256.hex(content))): @unchecked
+    testContext.storedImages(asset.persistedId) shouldBe former
 
     written(dir, "portrait.png", smilingMan)
     readOnly(archive)
@@ -769,7 +768,7 @@ import altitude.core.util.Sha256
     // As the stage does once it gives the refresh up
     testApp.service.faceRecognition.discardDetected(element)
     (stateNow, testContext.faceFiles) shouldBe (before, faceFiles)
-    testContext.storedImages(asset.persistedId) shouldBe Set(former, fresh)
+    testContext.storedImages(asset.persistedId) shouldBe former ++ fresh
 
     written(dir, "portrait.png", womanOnGrass)
     refreshed(dir, archive)
@@ -793,12 +792,12 @@ import altitude.core.util.Sha256
     stateNow shouldBe unchanged
     refreshed(dir, archive)
     stateNow._1("checksum") shouldBe Some(Sha256.hex(smilingMan))
-    testContext.storedImages(asset.persistedId) shouldBe Set(fresh)
+    testContext.storedImages(asset.persistedId) shouldBe fresh
 
     written(dir, "portrait.png", womanOnGrass)
     refreshed(dir, archive)
     (now(asset).checksum, preview(asset)) shouldBe (asset.checksum, before._3)
-    testContext.storedImages(asset.persistedId) shouldBe Set(former)
+    testContext.storedImages(asset.persistedId) shouldBe former
   }
 
   test("A failure on the last refresh write rolls back the entire refresh") {
@@ -830,11 +829,11 @@ import altitude.core.util.Sha256
     (ofFile(now(asset)), preview(asset)) shouldBe before
     (faceOf(asset).persistedId, people.getAll.map(_.id)) shouldBe (face.persistedId, List(face.personId))
     testContext.faceFiles shouldBe List(testContext.storedFaceImage(face.persistedId))
-    testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(asset.checksum))
+    testContext.storedImages(asset.persistedId) shouldBe previewsOf(asset.checksum)
 
     refreshed(dir, archive)
     now(asset).checksum shouldBe Sha256.hex(smilingMan)
-    testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(Sha256.hex(smilingMan)))
+    testContext.storedImages(asset.persistedId) shouldBe previewsOf(Sha256.hex(smilingMan))
     eventually(testContext.faceFiles shouldBe List(testContext.storedFaceImage(faceOf(asset).persistedId)))
   }
 
@@ -1250,10 +1249,10 @@ import altitude.core.util.Sha256
 
     externalFolders.pause(archive.persistedId)
     intercept[ExternalFolderClosedException](testApp.service.externalAsset.completeRefresh(element))
-    testContext.storedImages(asset.persistedId) should have size 2
+    testContext.storedImages(asset.persistedId) should have size 4
     val context = PipelineContext(RequestContext.getRepository, Some(admin), Permissions.all)
     Await.result(testApp.service.refreshPipeline.addToQueue((element, context)), 10.seconds)
-    eventually(testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(asset.checksum)))
+    eventually(testContext.storedImages(asset.persistedId) shouldBe previewsOf(asset.checksum))
     scan(archive) shouldBe a[ScanResult.Blocked]
     now(asset).checksum shouldBe asset.checksum
     externalFolders.resume(archive.persistedId)
@@ -1315,7 +1314,7 @@ import altitude.core.util.Sha256
     readOnly(archive)
     val element = readyToComplete(archive, "portrait.png")
     def inTheStore = testContext.storedImages(asset.persistedId)
-    inTheStore should have size 2
+    inTheStore should have size 4
     val all = originalsOf(archive).keySet
 
     externalFolders.remove(archive.persistedId) shouldBe all.size

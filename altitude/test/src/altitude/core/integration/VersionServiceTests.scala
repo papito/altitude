@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.test.IntegrationTestUtil
 import altitude.test.IntegrationTestUtil.pngWithTextChunk
 import altitude.test.IntegrationTestUtil.webpWithExif
+import altitude.test.TestContext
 import altitude.test.TestRawFiles
 import altitude.test.TestResources
 import altitude.test.TestVideos
@@ -133,10 +134,10 @@ import altitude.core.util.Sha256
   private def contentOf(asset: Asset): Array[Byte] = assets.readOriginal(now(asset))(_.readAllBytes())
   private def facesOf(asset: Asset): List[Face] = people.getAllAssetFaces(asset.persistedId)
 
-  /** What `filesOf` has of a version with this content: its original, its Preview and, for a raw file, its Camera picture */
+  /** What `filesOf` has of a version with this content: its original, its Previews and, for a raw file, its Camera picture */
   private def filesOf(content: Array[Byte], extension: String): Set[String] = {
     val key = s"-c${Asset.fileKeyOf(sha256(content))}"
-    Set(s"files$key.$extension", s"preview$key.webp") ++ Option.when(extension == "rw2")(s"camera$key.jpg")
+    TestContext.previewNames(key) + s"files$key.$extension" ++ Option.when(extension == "rw2")(s"camera$key.jpg")
   }
 
   private def directoryOf[D <: Directory](data: Array[Byte], kind: Class[D]): Option[D] =
@@ -306,7 +307,7 @@ import altitude.core.util.Sha256
     historyOf(asset) shouldBe
       List((1, VersionSource.Import, None), (2, VersionSource.Edit, None), (3, VersionSource.Edit, None))
     testContext.storedVersions(asset.persistedId).last.createdByAccountId shouldBe RequestContext.getAccount.id
-    filesOf(asset) shouldBe Set("files.jpg", "preview.webp") ++ filesOf(edited, "jpg") ++ filesOf(straightened, "png")
+    filesOf(asset) shouldBe (TestContext.previewNames() + "files.jpg") ++ filesOf(edited, "jpg") ++ filesOf(straightened, "png")
     third.storedBytes shouldBe List(content, edited, straightened).map(_.length).sum
     (storedStats(Stats.TRIAGE_ASSETS), storedStats(Stats.TRIAGE_BYTES)) shouldBe (1L, third.storedBytes)
   }
@@ -446,7 +447,7 @@ import altitude.core.util.Sha256
     val version = testContext.storedVersions(asset.persistedId).last
     (version.comment, version.createdByAccountId) shouldBe (Some("Developed anew"), RequestContext.getAccount.id)
     (version.checksum, version.sizeBytes, version.width, version.height) shouldBe (sha256(raw), raw.length, 1400, 900)
-    filesOf(asset) shouldBe Set("files.jpg", "preview.webp") ++ filesOf(raw, "rw2")
+    filesOf(asset) shouldBe (TestContext.previewNames() + "files.jpg") ++ filesOf(raw, "rw2")
     contentOf(asset) shouldBe raw
     latest.storedBytes shouldBe asset.sizeBytes + raw.length
     storedStats shouldBe Map(
@@ -631,7 +632,7 @@ import altitude.core.util.Sha256
     latest.durationMs.get should be < asset.durationMs.get
     assets.getPreview(asset.persistedId).data should not be preview
     facesOf(asset) shouldBe empty
-    filesOf(asset) shouldBe Set("files.mp4", "preview.webp") ++ filesOf(video, "mp4")
+    filesOf(asset) shouldBe (TestContext.previewNames() + "files.mp4") ++ filesOf(video, "mp4")
   }
 
   test("A new file gives the file name its extension, and an older version brings its own name back") {
@@ -1192,7 +1193,7 @@ import altitude.core.util.Sha256
       testContext.addVersion(back, content).version shouldBe 2
       (filesOf(gone), filesOf(back)) shouldBe (ofGone, ofBack)
     }
-    filesOf(gone) shouldBe Set("files.png", "preview.webp")
+    filesOf(gone) shouldBe (TestContext.previewNames() + "files.png")
     filesOf(back) shouldBe ofBack
     contentOf(back) shouldBe content
 
@@ -1200,7 +1201,7 @@ import altitude.core.util.Sha256
     testContext.whileUndeletable(original)(deleteLatest(back).version shouldBe 1)
     Files.exists(original) shouldBe true
     versions.deleteUnusedFiles()
-    filesOf(back) shouldBe Set("files.png", "preview.webp")
+    filesOf(back) shouldBe (TestContext.previewNames() + "files.png")
   }
 
   test("The cleanup after an upgrade deletes the images of the former Edits and nothing else") {

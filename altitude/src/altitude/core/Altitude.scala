@@ -8,7 +8,6 @@ import com.typesafe.config.ConfigResolveOptions
 import com.typesafe.config.ConfigUtil
 import com.typesafe.config.ConfigValueFactory
 import java.io.File
-import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -169,12 +168,8 @@ class Altitude(
 
   settings.load()
 
-  final val importParallelismResolution: ImportParallelism.Resolution = ImportParallelism.resolve(
-    settings.atStartup.server.importParallelism,
-    Runtime.getRuntime.availableProcessors,
-    ManagementFactory.getOperatingSystemMXBean.asInstanceOf[com.sun.management.OperatingSystemMXBean].getTotalMemorySize,
-    ImportParallelism.configuredCap(config)
-  )
+  final val importParallelismResolution: ImportParallelism.Resolution =
+    ImportParallelism.onThisServer(settings.atStartup.server.importParallelism, config)
   final val importParallelism: Int = importParallelismResolution.value
   logger.info(s"Import parallelism: ${importParallelismResolution.summary}")
 

@@ -2,6 +2,7 @@ package altitude.core.util
 
 import com.typesafe.config.Config
 import com.typesafe.config.ConfigValueType
+import java.lang.management.ManagementFactory
 import org.slf4j.LoggerFactory
 
 import altitude.core.Const
@@ -30,6 +31,10 @@ object ImportParallelism:
   def resolve(setting: Int, cores: Int, totalMemoryBytes: Long, cap: Int): Resolution =
     val uncapped = if setting > 0 then Resolution(setting, "the Setting") else automatic(cores, totalMemoryBytes)
     if cap > 0 && cap < uncapped.value then Resolution(cap, s"capped by ${Const.Conf.IMPORT_PARALLELISM_MAX}") else uncapped
+
+  def onThisServer(setting: Int, config: Config): Resolution =
+    val system = ManagementFactory.getOperatingSystemMXBean.asInstanceOf[com.sun.management.OperatingSystemMXBean]
+    resolve(setting, Runtime.getRuntime.availableProcessors, system.getTotalMemorySize, configuredCap(config))
 
   private def automatic(cores: Int, totalMemoryBytes: Long): Resolution =
     val memoryBudget = totalMemoryBytes / 2

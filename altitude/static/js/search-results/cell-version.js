@@ -1,5 +1,5 @@
 import { Const } from "../constants.js"
-import { previewUrl, repointImage } from "../common/content-urls.js"
+import { previewSources, repointImage } from "../common/content-urls.js"
 import { cellsOf, thumbnailOf } from "./cells.js"
 
 const NAME_TAIL_LENGTH = 9
@@ -25,7 +25,7 @@ export function showVersionInGrid({ repoId, assetId, latest }) {
         const imgEl = imageOf(thumbnailEl)
         imgEl.dataset.fileKey = latest.fileKey
         imgEl.alt = latest.fileName
-        repointImage(imgEl, previewUrl(repoId, assetId, latest.fileKey))
+        repointImage(imgEl, previewSources(repoId, assetId, latest.fileKey))
 
         const metadataEl = cellEl.querySelector(":scope > .metadata")
         if (metadataEl) {

@@ -60,7 +60,7 @@ import altitude.core.util.RawFile
      *
      * Assertions:
      *
-     * Each purged asset is gone from the database, and its Preview and file are gone from the file store, as is the Camera
+     * Each purged asset is gone from the database, and its Previews and file are gone from the file store, as is the Camera
      * picture of the raw one.
      */
     val totalAssets = 5
@@ -68,7 +68,7 @@ import altitude.core.util.RawFile
 
     val recycleCount = 3
     val rawAsset = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
-    testContext.storedImages(rawAsset.persistedId) shouldBe Set("preview.webp", "camera.jpg")
+    testContext.storedImages(rawAsset.persistedId) shouldBe TestContext.previewNames() + "camera.jpg"
     val recycledAssets = rawAsset :: assets.take(recycleCount)
     markForPurging(recycledAssets*)
 
@@ -96,7 +96,7 @@ import altitude.core.util.RawFile
      *
      * Assertions:
      *
-     * Before the purge the server's disk has the original, the Preview and, for the raw ones, the Camera picture of all three,
+     * Before the purge the server's disk has the original, both Previews and, for the raw ones, the Camera picture of all three,
      * and the asset reads those of the last. After it, none is left.
      */
     val imported = testContext.addFile("photo.nef", TestRawFiles.nef(1400))
@@ -108,7 +108,7 @@ import altitude.core.util.RawFile
 
     versions.map(_.fileKey).distinct should have size 3
     testContext.storedImages(id) shouldBe
-      versions.map(version => s"preview${testContext.keyed(version)}.webp").toSet ++
+      versions.flatMap(version => TestContext.previewNames(testContext.keyed(version))).toSet ++
       List(imported, latest).map(version => s"camera${testContext.keyed(version)}.jpg")
     versions.map(version => Files.exists(testContext.storedFile(version))) shouldBe List(true, true, true)
     testApp.service.asset.readOriginal(latest)(_.readAllBytes()) shouldBe lastFile
@@ -524,7 +524,7 @@ import altitude.core.util.RawFile
 
     for (asset <- nonRecycledAssets) {
       testApp.service.asset.getById(asset.persistedId)
-      testContext.storedImages(asset.persistedId) shouldBe Set("preview.webp")
+      testContext.storedImages(asset.persistedId) shouldBe TestContext.previewNames()
       testApp.service.fileStore.openOriginal(asset).close()
 
       val faces = testApp.service.person.getAssetFaces(asset.persistedId)

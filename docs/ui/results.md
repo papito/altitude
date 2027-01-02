@@ -46,6 +46,7 @@ Nothing compares these:
 | A group's count in words | `Util.humanReadableItemCount` | `itemCountText`, `js/search-results/date-groups.js` |
 | A folder path row's text and parts | `includes/folder_path_row` | `writeRow`, `js/search-results/folder-paths.js` |
 | When an External asset's eyes are slashed | `UnreadableOriginals` | `writeEyes`, `js/search-results/folder-paths.js` |
+| A cell's two Previews and their widths | `Urls.Content.previewSrcset` | `previewSources`, `js/common/content-urls.js` |
 
 The others are the map's cell size (**Map**, `docs/organizing.md`) and the search's own (**Copies of server rules**,
 `docs/ui/search-panel.md`).
@@ -59,8 +60,6 @@ The others are the map's cell size (**Map**, `docs/organizing.md`) and the searc
 - The grid's children are cells, group headers and page spacers, which can stand between loaded pages. A query for
   `.cell`, `data-asset-id`, `img` or `.metadata` passes over a spacer. A walk over siblings meets it: where the walk
   needs its cells, call `reloadSpacer`, as `js/search-results/detail-navigator.js` does.
-- A thumbnail that lazy loading released keeps its size as an inline `width` and `height`, also once it is back, as box
-  selection hit-tests it. Code that sizes such an image sets both and puts both back.
 
 ## Files that cannot be reached
 

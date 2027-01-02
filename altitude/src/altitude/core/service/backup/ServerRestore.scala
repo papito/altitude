@@ -605,6 +605,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
 
   private def markWithoutPreview(conn: Connection, schemaVersion: Int, leftOut: List[Backup.StoredFile]): Unit =
     val leftOutPaths = leftOut.map(_.path).toSet
+    val hasLargePreviews = schemaVersion >= 10
     def isRestored(path: String): Boolean = Files.exists(unfinishedStore.resolve(path))
 
     execute(conn, "UPDATE asset SET needs_preview = FALSE WHERE needs_preview = TRUE")
@@ -618,6 +619,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         (isRestored(original) || leftOutPaths(original)) &&
         !AssetImage
           .madeOf(fileKey, assetType)
+          .filter(image => hasLargePreviews || image.kind != Const.DataStore.LARGE_PREVIEW)
           .forall(image => isRestored(FileStoreService.nameIn(libraryId, image.kind, assetId, image.suffix)))
     }.map((_, assetId, _, _) => assetId)
       .distinct
