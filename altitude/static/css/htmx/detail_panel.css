@@ -1,5 +1,6 @@
 .detail-panel {
     --detail-cover-size: 2.5rem;
+    --detail-unset-color: light-dark(hsl(from var(--theme-neutral-3) h s l / 0.86), hsl(from var(--theme-neutral-3) h s l / 0.76));
     font-size: var(--font-size-small);
 }
 
@@ -392,6 +393,10 @@
     color: var(--theme-neutral-4);
 }
 
+#detailPanelFields .field:not([data-app-detail-field-open]):has(> .shown .empty) > .field-name {
+    color: var(--detail-unset-color);
+}
+
 #detailPanelFields .field[data-app-detail-field-unlisted]:not([data-app-detail-field-open]):has(> .shown .empty) {
     display: none;
 }
@@ -450,6 +455,14 @@
 
 #detailPanelSections [data-app-detail-field] .shown .empty {
     color: var(--theme-neutral-3);
+}
+
+#detailPanelFields .field .shown .empty {
+    color: var(--detail-unset-color);
+}
+
+#detailPanelFields .field .shown button:hover .empty {
+    color: var(--theme-neutral-4);
 }
 
 .detail-panel .versions .plain:empty,
@@ -547,6 +560,10 @@
     color: var(--theme-neutral-3);
 }
 
+.detail-panel .detail-summary .row:has(.pill) > dt {
+    color: var(--detail-unset-color);
+}
+
 .detail-panel .row:has([data-app-detail-picker-open]) > dt,
 .detail-panel [data-app-detail-picker-open] [data-app-detail-pick],
 .detail-panel [data-app-detail-picker]:not([data-app-detail-picker-open]) > .editor {
@@ -611,7 +628,7 @@
     border: var(--border-hairline-dashed) var(--dashed-border-color);
     border-radius: var(--chip-border-radius);
     background: none;
-    color: var(--theme-neutral-3);
+    color: var(--detail-unset-color);
     font: inherit;
     cursor: pointer;
 }
