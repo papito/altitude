@@ -750,9 +750,10 @@ class TestContext(val testApp: Altitude) {
     stampUnread("watch_folder_file", "last_seen_at", OffsetDateTime.now(ZoneOffset.UTC).minus(ago))
 
   /**
-   * Has `time` pass for every External folder: all that its scans have stamped is that much longer ago. By default it is past the
-   * rest of a file that was found new, changed or gone, so the next scan may read it or take it for gone. Where `time` is
-   * negative it is as if the clock was set back by so much.
+   * Has `time` pass for every External folder: all that its scans have stamped is that much longer ago, the removal of each
+   * Recoverable asset included, but not the entries of the history, which nothing can update. By default it is past the rest of a
+   * file that was found new, changed or gone, so the next scan may read it or take it for gone. Where `time` is negative it is as
+   * if the clock was set back by so much.
    */
   def letExternalFilesRest(time: java.time.Duration = java.time.Duration.ofMinutes(2)): Unit =
     testApp.txManager.withTransaction {
@@ -762,6 +763,8 @@ class TestContext(val testApp: Altitude) {
           s"$column = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $column, '$seconds seconds'), '0'), '.')"
         case _ => s"$column = $column + INTERVAL '$seconds seconds'"
       }
+      new QueryRunner()
+        .update(RequestContext.getConn, s"UPDATE asset SET ${earlier("recycled_at")} WHERE is_recoverable = TRUE"): Unit
       for (
         (table, columns) <- List(
           "external_file" -> List("created_at", "found_at", "gone_at", "maybe_seen_at", "changed_at"),

@@ -174,7 +174,8 @@ class ExternalRemovals(
       case Right(again) =>
         var lost = List.empty[ExternalFile]
         var removal = Removals()
-        val removed = app.service.externalAsset.removeExternalAssets(read.id) {
+        val at = Util.utcNow
+        val removed = app.service.externalAsset.removeExternalAssets(read.id, at) {
           val losses = lossesOf(read, again, run.walkStarted).filterNot(_ => rounds.isStopping)
           lost = losses.map(_.decision) match
             case Some(Losses.Decision.Remove(files)) => files
@@ -184,7 +185,7 @@ class ExternalRemovals(
         } {
           _ =>
             if lost.nonEmpty then
-              dao.addRemoval(read.id, removal, Util.utcNow, forgottenBy = aDayAgo)
+              dao.addRemoval(read.id, removal, at, forgottenBy = aDayAgo)
               forget(lost)
               val files =
                 lost.map(file => Listed(file.relPath, file.assetId, file.missedSince.flatMap(since => why(Missed(since)))))

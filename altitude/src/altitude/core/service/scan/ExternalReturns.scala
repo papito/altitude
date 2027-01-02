@@ -121,8 +121,10 @@ class ExternalReturns(app: Altitude, history: ExternalHistory):
               case holder :: _ =>
                 Outcome.NotReturned(Why.ContentTaken(assetId, holder.assetId, isNewContent = holder.checksum != asset.checksum))
               case Nil =>
+                val removedAt = app.DAO.asset.getRecycledAt(Set(assetId)).get(assetId)
                 val back = app.service.externalAsset.returnExternalAsset(asset, run.externalFolder, file.relPath, mirrored)
                 app.service.externalFolder.linkReturned(source, back, newContent)
+                removedAt.foreach(app.DAO.externalFolder.takeFromRemoval(run.read.id, _): Unit)
                 recordOf(run, file, Some(assetId), Some(ExternalHistoryReason(by.productPrefix)))
                 Outcome.Returned(assetId, isByPicture = newContent.isDefined)
       }

@@ -250,9 +250,6 @@ trait ServerDirectories extends IntegrationTestCore {
     testApp.txManager.withTransaction {
       val repositoryId = testContext.repository.persistedId
       update(
-        s"UPDATE asset SET ${shifted("recycled_at", -days * Day)} WHERE repository_id = ? AND is_recoverable = TRUE",
-        repositoryId)
-      update(
         s"UPDATE external_folder SET ${shifted("removed_at", -days * Day)} WHERE repository_id = ? AND is_removed = TRUE",
         repositoryId)
     }

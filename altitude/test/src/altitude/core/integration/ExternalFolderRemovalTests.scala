@@ -121,7 +121,8 @@ import altitude.core.util.Util
 
     val before = Util.utcNow.toLocalDateTime
     val lines = LoggedLine.during {
-      scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+      scan(archive) shouldBe ScanResult.Scanned(0)
+      settle(archive)
       if (isByAdmin) {
         statusOf(archive) shouldBe ExternalFolderStatus.OnHold
         val hold = externalFolders.removalHold(archive.persistedId).get
