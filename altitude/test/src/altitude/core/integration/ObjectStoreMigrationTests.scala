@@ -21,10 +21,15 @@ import altitude.core.util.Sha256
 /** The step of schema version 10 that makes the Large Previews, for a Library on an Object store */
 @DoNotDiscover class ObjectStoreMigrationTests(override val testApp: Altitude) extends IntegrationTestCore with OnObjectStore {
 
+  // The upgrade covers every Library, and the files of the suites before are gone from the bucket
+  override def beforeEach(): Unit = {
+    TestDatabase.reset(testApp)
+    super.beforeEach()
+  }
+
   override def afterEach(): Unit =
     try super.afterEach()
     finally {
-      TestDatabase.reset(testApp)
       val database = Altitude.sqliteFileOf(testApp.config).getParent
       Option(database.toFile.listFiles).toList.flatten.filter(_.getName.startsWith("altitude-v")).foreach(_.delete())
     }
