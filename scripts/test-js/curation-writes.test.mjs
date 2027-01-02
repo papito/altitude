@@ -28,7 +28,7 @@ test("A timeout or gateway error leaves a write's outcome uncertain, while a ser
     }
 })
 
-test("An outcome that recycled frames or cleared a Sequence can be undone, and an empty Keep all cannot", () => {
+test("An outcome that recycled frames or cleared a Sequence can be undone, and one that kept every frame and cleared nothing cannot", () => {
     const nothing = { recycled: [], sequenceOf: {} }
 
     assert.equal(hasChanged(nothing), false)

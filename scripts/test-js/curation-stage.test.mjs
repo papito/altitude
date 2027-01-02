@@ -134,6 +134,8 @@ test("Resolve names the side of the one frame it keeps, and always counts the fr
         [["C1", "B1"], pair, null, ["2", "2"]],
         // Alone on the stage, it has no other side
         [["C1"], { leftId: "C1", rightId: null }, null, ["3"]],
+        // With nothing kept, Resolve trashes nothing
+        [[], pair, null, ["0", "0"]],
     ]) {
         const label = resolveLabelOf(keepIds, 4, stage)
         assert.equal(label.match(sides)?.[0] ?? null, side)

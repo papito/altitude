@@ -207,7 +207,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Keep all reports no cleared Sequences when applied to only part of a Sequence") {
+  test("Resolve with every frame kept reports no cleared Sequences when applied to only part of a Sequence") {
 
     /**
      * Setup:

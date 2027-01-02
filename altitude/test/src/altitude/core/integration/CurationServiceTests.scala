@@ -413,7 +413,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Keep all on the window clears and changes nothing. The resolve recycles the window's other frames and clears nothing: the
+     * Keeping the whole window clears and changes nothing. The resolve recycles the window's other frames and clears nothing: the
      * Pick and the three frames past the window stay in the Sequence, which reads next as those four.
      */
     val frames = longSequence(MAX_FRAMES + 3)
@@ -835,7 +835,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(2)
   }
 
-  test("Keep all clears a complete Sequence and leaves a partial Sequence intact") {
+  test("Keeping every frame clears a complete Sequence and leaves a partial Sequence intact") {
 
     /**
      * Setup:
@@ -845,8 +845,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Keep all on part of a Sequence clears and changes nothing. Keep all on a whole Sequence dismisses it: its frames carry no
-     * Sequence, none is recycled, and it leaves the queue.
+     * Keeping every frame of part of a Sequence clears and changes nothing. Keeping every frame of a whole Sequence dismisses it:
+     * its frames carry no Sequence, none is recycled, and it leaves the queue.
      */
     val part = burst(0, frames = 3)
     val whole = burst(3, startingAt = 30, model = "Nikon Z8")
@@ -910,14 +910,14 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of three frames whose set is open twice: one Keep all dismisses the Sequence, then the other resolves the
-     * Sequence's set with the first frame as the Pick. Then another burst of three whose Sequence is merged into one with another
-     * ID after its set was read, resolved under its old ID.
+     * A burst of three frames whose set is open twice: one resolve keeps every frame and dismisses the Sequence, then the other
+     * resolves the Sequence's set with the first frame as the Pick. Then another burst of three whose Sequence is merged into one
+     * with another ID after its set was read, resolved under its old ID.
      *
      * Assertions:
      *
-     * The second resolve recycles nothing and clears nothing, and says so: the Keep all left no frame in a Sequence. After the
-     * merge the frames are in the Pick's Sequence, so they are recycled as read and the Pick leaves the Sequence it is in now.
+     * The second resolve recycles nothing and clears nothing, and says so: the first left no frame in a Sequence. After the merge
+     * the frames are in the Pick's Sequence, so they are recycled as read and the Pick leaves the Sequence it is in now.
      */
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
@@ -1183,7 +1183,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Edge cases:
      *
-     * The Keep all left no frame carrying its Sequence, and its Undo still puts both Picks back in it.
+     * Keeping the burst whole left no frame carrying its Sequence, and its Undo still puts both Picks back in it.
      */
     val frames = burst(0, frames = 3)
     val kept = burst(3, startingAt = 30, model = "Nikon Z8")

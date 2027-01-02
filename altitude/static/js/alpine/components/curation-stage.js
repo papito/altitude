@@ -10,7 +10,8 @@ function placeOf(frameId, { leftId, rightId }) {
 
 export function resolveLabelOf(keepIds, frameCount, stage) {
     const place = keepIds.length === 1 ? placeOf(keepIds[0], stage) : null
-    return `Keep ${place ?? keepIds.length}, trash ${frameCount - keepIds.length}`
+    const trashCount = keepIds.length === 0 ? 0 : frameCount - keepIds.length
+    return `Keep ${place ?? keepIds.length}, trash ${trashCount}`
 }
 
 export function keepMarkOf(pickCount) {

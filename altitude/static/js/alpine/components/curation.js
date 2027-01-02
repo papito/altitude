@@ -68,7 +68,6 @@ const CURATION_SHORTCUTS = [
     Shortcut.recycleRight,
     Shortcut.pin,
     Shortcut.resolve,
-    Shortcut.keepAll,
     Shortcut.recycleBundle,
     Shortcut.histogram,
     Shortcut.loupeUp,
@@ -1550,14 +1549,7 @@ export function curation() {
         },
 
         resolve() {
-            return this.settle(this.keepIds)
-        },
-
-        keepAll() {
-            return this.settle(this.frames.map((frame) => frame.id))
-        },
-
-        settle(keepIds) {
+            const { keepIds } = this
             if (keepIds.length === 0) {
                 return
             }
@@ -1769,7 +1761,6 @@ export function curation() {
                 [Shortcut.recycleRight]: () =>
                     this.recycleFrame(this.rightFrameId),
                 [Shortcut.resolve]: () => this.resolve(),
-                [Shortcut.keepAll]: () => this.keepAll(),
                 [Shortcut.recycleBundle]: () => this.recycleFocusedBundle(),
                 [Shortcut.histogram]: () => this.toggleHistogram(),
                 [Shortcut.sequenceRail]: () => this.toggleSequenceRail(),

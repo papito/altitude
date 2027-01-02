@@ -28,7 +28,8 @@ With Curate own, you see only the photos that you imported. With Curate all, you
 
 The next Sequence then opens. After the last one, Curation closes.
 
-- To keep the whole Sequence, press {keep-all}.
+- To keep every photo, mark each one to keep, then press {resolve}. The button at the bottom then says, for example,
+  **Keep 4, trash 0**.
 - To leave a Sequence for later, press {next-sequence}.
 - To stop, press <kbd>Esc</kbd>. The Sequences that you have not finished stay as they are.
 

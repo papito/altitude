@@ -123,7 +123,7 @@ import altitude.core.service.FaceDetectionService
      * Setup:
      *
      * A logged-in user with two triaged frames, whose shortcuts for Resolve and for keeping the left frame have three keys, and
-     * whose shortcut for Keep all has two.
+     * whose shortcut for Compare against has two.
      *
      * Assertions:
      *
@@ -137,8 +137,8 @@ import altitude.core.service.FaceDetectionService
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
     login()
-    val (resolve, keepLeft, keepAll) = ("mod alt k", "mod alt l", "mod j")
-    List(Shortcuts.Id.RESOLVE -> resolve, Shortcuts.Id.KEEP_LEFT -> keepLeft, Shortcuts.Id.KEEP_ALL -> keepAll).foreach {
+    val (resolve, keepLeft, pin) = ("mod alt k", "mod alt l", "mod j")
+    List(Shortcuts.Id.RESOLVE -> resolve, Shortcuts.Id.KEEP_LEFT -> keepLeft, Shortcuts.Id.PIN -> pin).foreach {
       (id, keys) => testApp.service.shortcuts.change(testContext.user.persistedId, id, keys)
     }
     val frames = List.fill(2)(frame())
@@ -153,8 +153,8 @@ import altitude.core.service.FaceDetectionService
             shell should include(Shortcuts.html(long))
             (set should not).include(Shortcuts.html(long))
         }
-        set should include(Shortcuts.html(keepAll))
-        shell should include(Shortcuts.html(keepAll))
+        set should include(Shortcuts.html(pin))
+        shell should include(Shortcuts.html(pin))
     }
   }
 

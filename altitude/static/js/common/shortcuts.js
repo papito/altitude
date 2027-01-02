@@ -23,7 +23,6 @@ export const Shortcut = Object.freeze({
     recycleRight: "recycle-right",
     pin: "pin",
     resolve: "resolve",
-    keepAll: "keep-all",
     recycleBundle: "recycle-bundle",
     histogram: "histogram",
     loupeUp: "loupe-up",

@@ -64,8 +64,8 @@ it.
   and never shows one frame under another's name.
 - A Face's box is in upright pixels, while `asset.width` and `height` are the file header's. Measure a box against the
   shown image's `naturalWidth` and `naturalHeight`.
-- A queue row is done once its set is resolved or kept, even if nothing changed or the server still queues it (a
-  Sequence bigger than the window).
+- A queue row is done once its set is resolved, even if nothing changed or the server still queues it (a Sequence
+  bigger than the window).
 - A finished set leaves no screen of its own. The next open set shows. With none left, or off the queue, Curation closes
   (`finish`), and the last outcome's Undo moves to a snackbar over the results. Exit shows no such snackbar.
 - A `move` that finds no open row stays on the set on show, without wrapping. With no set on show, it wraps as `readSet`
@@ -73,7 +73,7 @@ it.
 
 ## Writes
 
-A new write follows `settle`: `exclusively`, `postWrite`, a return if `isClosed`, then `recycledIds` and
+A new write follows `resolve`: `exclusively`, `postWrite`, a return if `isClosed`, then `recycledIds` and
 `clearedSequenceIds` (what the session leaves changed, net of its Undos), the one undo entry (of the last write that
 changed something), `readAhead.forget` for the Sequence, `announceChanged()` (a move announces nothing), and the set
 read again, the next one, or the close.
@@ -113,8 +113,9 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
   layouts differ.
 - Enter and Space belong to a focused button or link. So a pointer click hands focus back to `#curation`
   (`refocusAfterPointer`), or the next Enter would press the clicked button again.
-- The step buttons are `aria-disabled` at the ends, not `disabled`, which would lose the focus: the next Enter could then
-  resolve. They step onto the compared-against frame too, so the place between them counts it.
+- The step buttons at the ends, and Resolve with no frame to keep, are `aria-disabled`, not `disabled`, which would lose
+  the focus: the next Enter could then resolve.
+- The step buttons step onto the compared-against frame too, so the place between them counts it.
 - Call `keepFocusInside` on every change of the set: the focused control may have left with the old fragment or been
   disabled.
 - The Sequence rail is one Tab stop with a roving `tabindex`. Arrows move focus only, and a press moves the walk. A done

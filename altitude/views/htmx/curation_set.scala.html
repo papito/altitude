@@ -137,6 +137,9 @@
       id = histogramId,
       disabled = s"isImageUnreadable('$imageId', $frame)")
     <figcaption>
+      <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
+        <span class="same-place"><span x-text="keepLabel(@frame)"></span><span class="vacant">Keep Right</span></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
+      </button>
       <span class="file-name" x-text="fileNameOf(@frame)" :title="fileNameOf(@frame)"></span>
       @if(frame == "focusedId") {
         <div class="steps">
@@ -149,12 +152,7 @@
         <span class="pinned-label" :class="{ vacant: @frame !== pinnedId }"><i class="fas fa-columns" aria-hidden="true"></i> Comparing against</span>
         <button type="button" class="action-button small" :class="{ vacant: @frame === pinnedId }" x-on:click="pinFocused()">Compare against this @ShortcutHints.onButton(Id.PIN)</button>
       </div>
-      <div class="caption-actions">
-        <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
-          <span class="same-place"><span x-text="keepLabel(@frame)"></span><span class="vacant">Keep Right</span></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
-        </button>
-        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @sideKeys(frame, Id.RECYCLE_LEFT, Id.RECYCLE_RIGHT)</button>
-      </div>
+      <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @sideKeys(frame, Id.RECYCLE_LEFT, Id.RECYCLE_RIGHT)</button>
     </figcaption>
   </figure>
 }
@@ -261,20 +259,16 @@
 
       <footer>
         <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-        <div class="resolve same-place">
-          <span class="keep-hint" :class="{ vacant: keepIds.length > 0 }">
-            @if(ShortcutHints.isLong(Id.KEEP_LEFT) || ShortcutHints.isLong(Id.KEEP_RIGHT)) {
-              No frame kept yet
-            } else {
-              Press @ShortcutHints.html(Id.KEEP_LEFT) or @ShortcutHints.html(Id.KEEP_RIGHT) to keep a frame
-            }
-          </span>
-          <button type="button" class="action-button" x-show="keepIds.length > 0" data-app-click-once x-on:click="resolve()"><span x-text="resolveLabel"></span> @ShortcutHints.onButton(Id.RESOLVE)</button>
-          <button type="button" class="action-button vacant" disabled>Keep Right, trash 999 @ShortcutHints.onButton(Id.RESOLVE)</button>
-        </div>
-        <div class="actions">
-          <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.onButton(Id.KEEP_ALL)</button>
-        </div>
+        <span class="keep-hint" :class="{ vacant: keepIds.length > 0 }">
+          @if(ShortcutHints.isLong(Id.KEEP_LEFT) || ShortcutHints.isLong(Id.KEEP_RIGHT)) {
+            No frame kept yet
+          } else {
+            Press @ShortcutHints.html(Id.KEEP_LEFT) or @ShortcutHints.html(Id.KEEP_RIGHT) to keep a frame
+          }
+        </span>
+        <button type="button" class="action-button" :aria-disabled="keepIds.length === 0" data-app-click-once x-on:click="resolve()">
+          <span class="same-place"><span x-text="resolveLabel"></span><span class="vacant">Keep Right, trash 999</span></span> @ShortcutHints.onButton(Id.RESOLVE)
+        </button>
       </footer>
     </article>
     }
