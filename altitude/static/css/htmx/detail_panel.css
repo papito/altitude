@@ -529,13 +529,42 @@
     flex: 1;
 }
 
-#detailPanelFields [data-app-custom-field-kind^="boolean"] button[aria-pressed="true"] {
-    background: var(--theme-accent);
-    color: var(--theme-on-accent);
+#detailPanelFields .yes-no {
+    display: flex;
+    gap: var(--space-3);
+    padding-block: var(--space-1);
+}
+
+#detailPanelFields .yes-no button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-4);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    background: none;
+    color: var(--theme-neutral-3);
+    font: inherit;
+    cursor: pointer;
+}
+
+#detailPanelFields .yes-no button:hover {
+    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+}
+
+#detailPanelFields .yes-no button[aria-pressed="true"] {
+    border-color: transparent;
+    background: hsl(from var(--field-color) h s l / 0.24);
+    color: var(--theme-neutral-4);
+}
+
+#detailPanelFields [data-field-color] > .fas {
+    color: var(--field-color);
 }
 
 #detailPanelFields .detail-rows {
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    align-items: baseline;
 }
 
 #detailPanelFields dd li {
