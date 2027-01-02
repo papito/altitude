@@ -128,7 +128,21 @@ object ObjectStoreService:
           .build())
       .build()
 
-  private def limitsFor(uploadBytes: Long): AwsRequestOverrideConfiguration =
+  def markerOf(libraryId: String): String = s"$libraryId/library.json"
+
+  def markIn(client: S3Client, bucket: String, name: String): Map[String, String] =
+    val content = client.getObject(
+      GetObjectRequest.builder().bucket(bucket).key(name).build(),
+      // Read in here, as the SDK's time limits do not cover a stream that is read once the call has returned
+      (_: GetObjectResponse, body: AbortableInputStream) => body.readNBytes(MAX_MARKER_BYTES)
+    )
+    Try(ujson.read(content).obj.toMap).getOrElse(Map.empty).collect { case (key, ujson.Str(value)) => key -> value }
+
+  def checksumOf(name: String, body: RequestBody): String =
+    try Using.resource(body.contentStreamProvider.newStream())(bytes => Base64.getEncoder.encodeToString(DigestUtils.md5(bytes)))
+    catch case ex: IOException => throw StorageException(s"Error reading what is to be stored as $name: $ex")
+
+  def limitsFor(uploadBytes: Long): AwsRequestOverrideConfiguration =
     val attempt = SILENCE_LIMIT.plusSeconds(uploadBytes / SLOWEST_BYTES_PER_SECOND)
     AwsRequestOverrideConfiguration.builder().apiCallAttemptTimeout(attempt).apiCallTimeout(attempt.multipliedBy(2)).build()
 
@@ -152,7 +166,7 @@ object ObjectStoreService:
       opened.foreach(_.close())
       opened = None
 
-  private def reasonOf(failure: Throwable): Reason =
+  def reasonOf(failure: Throwable): Reason =
     failure match
       case _ if Thread.currentThread.isInterrupted => Reason.Other
       case _: AbortedException => Reason.Other
@@ -171,7 +185,7 @@ object ObjectStoreService:
   private def codeOf(refusal: AwsServiceException): Option[String] =
     Option(refusal.awsErrorDetails).flatMap(details => Option(details.errorCode))
 
-  private def causeOf(failure: Throwable): String =
+  def causeOf(failure: Throwable): String =
     failure match
       // Without the service's own message, which can have the access key in it
       case refusal: AwsServiceException =>
@@ -334,10 +348,6 @@ class ObjectStoreService(
       .key(name)
       .contentMD5(checksumOf(name, body))
 
-  private def checksumOf(name: String, body: RequestBody): String =
-    try Using.resource(body.contentStreamProvider.newStream())(bytes => Base64.getEncoder.encodeToString(DigestUtils.md5(bytes)))
-    catch case ex: IOException => throw StorageException(s"Error reading what is to be stored as $name: $ex")
-
   override protected def read(name: String): Array[Byte] = Using.resource(get(name))(_.readAllBytes())
 
   override protected def delete(name: String): Unit =
@@ -461,25 +471,14 @@ class ObjectStoreService(
 
   private def unfit(problem: String): ObjectStoreException = ObjectStoreException(Reason.Other, problem)
 
-  private def markerOf(libraryId: String): String = s"$libraryId/library.json"
-
   private def mark(name: String, libraryId: String): Unit =
     val content = ujson.Obj(FieldConst.ID -> libraryId, FieldConst.SystemMetadata.SERVER_ID -> app.service.system.serverId)
     val body = RequestBody.fromString(ujson.write(content))
     request("store", name)(_.putObject(putOf(name, body).contentType("application/json").build(), body)): Unit
 
   private def markIn(name: String): Map[String, String] =
-    val content =
-      try
-        request("read", name) {
-          _.getObject(
-            GetObjectRequest.builder().bucket(store.bucket).key(name).build(),
-            // Read in here, as the SDK's time limits do not cover a stream that is read once the call has returned
-            (_: GetObjectResponse, body: AbortableInputStream) => body.readNBytes(MAX_MARKER_BYTES)
-          )
-        }
-      catch case _: NotFoundException => Array.emptyByteArray
-    Try(ujson.read(content).obj.toMap).getOrElse(Map.empty).collect { case (key, ujson.Str(value)) => key -> value }
+    try request("read", name)(ObjectStoreService.markIn(_, store.bucket, name))
+    catch case _: NotFoundException => Map.empty
 
   private def call[A](what: String, name: String)(ask: S3Client => A): A =
     gate.requireReachable(libraryOf(name))

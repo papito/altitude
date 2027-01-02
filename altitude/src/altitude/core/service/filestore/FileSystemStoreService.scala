@@ -29,8 +29,30 @@ object FileSystemStoreService:
 
   def isTemporary(file: Path): Boolean = file.getFileName.toString.endsWith(TEMPORARY)
 
+  def storeWhole(destination: Path, data: Array[Byte]): Unit =
+    val temporary = destination.resolveSibling(s"${destination.getFileName}$TEMPORARY")
+    try
+      Files.createDirectories(destination.getParent)
+      Using.resource(
+        FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+        channel =>
+          val buffer = ByteBuffer.wrap(data)
+          while buffer.hasRemaining do channel.write(buffer): Unit
+          // The rename can reach the disk before the content does, so a crash could leave a truncated image under its name
+          channel.force(true)
+      }
+      Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING): Unit
+    catch
+      case ex: IOException =>
+        deleteOrLog(deleteFile(temporary))
+        throw StorageException(s"Error storing $destination: $ex")
+
+  private def deleteFile(file: Path): Unit =
+    try Files.deleteIfExists(file): Unit
+    catch case ex: IOException => throw StorageException(s"Could not delete $file: $ex")
+
 class FileSystemStoreService(app: Altitude) extends FileStoreService:
-  import FileSystemStoreService.TEMPORARY
+  import FileSystemStoreService.*
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
@@ -85,23 +107,8 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
 
   override protected def storeImage(name: String, data: Array[Byte]): Unit =
     val destination = pathOf(name)
-    val temporary = destination.resolveSibling(s"${destination.getFileName}$TEMPORARY")
     logger.trace(s"Storing $destination")
-    try
-      Files.createDirectories(destination.getParent)
-      Using.resource(
-        FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-        channel =>
-          val buffer = ByteBuffer.wrap(data)
-          while buffer.hasRemaining do channel.write(buffer): Unit
-          // The rename can reach the disk before the content does, so a crash could leave a truncated image under its name
-          channel.force(true)
-      }
-      Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING): Unit
-    catch
-      case ex: IOException =>
-        deleteOrLog(deleteFile(temporary))
-        throw StorageException(s"Error storing $destination: $ex")
+    storeWhole(destination, data)
 
   override def namesOf(assetId: String, kind: String): List[String] =
     val directory = pathOf(nameOf(kind, assetId)).getParent
@@ -122,9 +129,5 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
       case ex: IOException => throw StorageException(s"Error reading $file: $ex")
 
   override protected def delete(name: String): Unit = deleteFile(pathOf(name))
-
-  private def deleteFile(file: Path): Unit =
-    try Files.deleteIfExists(file): Unit
-    catch case ex: IOException => throw StorageException(s"Could not delete $file: $ex")
 
   private def pathOf(name: String): Path = Path.of(app.dataPath, C.DataStore.REPOSITORIES, name)
