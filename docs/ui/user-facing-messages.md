@@ -1980,7 +1980,7 @@ asset is being changed. Try again shortly."
 **Opening it where External assets leave fewer than two**, a warning snackbar: "Select at least two images outside External
 folders to compare."
 
-**Header:** "No sequences left" · "1 sequence left" · "{n} sequences left"
+**Header, except over picked photos:** "No sequences left" · "1 sequence left" · "{n} sequences left"
 
 **A set:**
 - "Fewer than two images are left to compare"
