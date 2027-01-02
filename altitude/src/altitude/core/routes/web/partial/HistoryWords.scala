@@ -128,7 +128,8 @@ object HistoryWords:
 
   def sentenceOf(listed: HistoryListed, undone: Map[String, LibraryHistoryEntry]): Html = listed match
     case HistoryListed.OfExternalFolder(entry, files) =>
-      html"""External folder ${name(entry.name)}: <span class="external">${changeOf(entry, files)}</span>"""
+      val why = reasonOf(entry).filter(_ => entry.kind == ExternalHistoryKind.Paused).fold(html"")(words => html" $words")
+      html"""External folder ${name(entry.name)}: <span class="external">${changeOf(entry, files)}$why</span>"""
     case HistoryListed.OfLibrary(entry) if entry.action == HistoryAction.ChangeUndone =>
       entry.undoesId.flatMap(undone.get) match
         case None => html"Undid a change"
@@ -338,15 +339,17 @@ object HistoryWords:
 
   def linesOf(listed: HistoryListed): List[Line] = listed match
     case HistoryListed.OfExternalFolder(entry, _) =>
-      val reason = entry.reason.map(includes.html.external_history_reason(_, entry.kind)).filter(_.body.trim.nonEmpty)
       val purges = Set(ExternalHistoryKind.PurgedNow, ExternalHistoryKind.WindowEnded)
-      List(Some(Line("Path", html"<bdi>${entry.path}</bdi>")), reason.map(Line("Reason", _))).flatten ++
+      List(Some(Line("Path", html"<bdi>${entry.path}</bdi>")), reasonOf(entry).map(Line("Reason", _))).flatten ++
         Option.when(purges(entry.kind))(Line("Undo", html"The assets were permanently deleted, so this can’t be undone."))
     case HistoryListed.OfLibrary(entry) =>
       val purges = Set(HistoryAction.AssetsPurged, HistoryAction.TrashEmptied)
       entry.detail.changes.map(lineOf(entry, _)) ++ resultOf(entry).map(words => Line("Result", html"$words")) ++
         filesOf(entry) ++
         Option.when(purges(entry.action))(Line("Undo", html"The files were deleted, so this can’t be undone."))
+
+  private def reasonOf(entry: ExternalHistoryEntry): Option[Html] =
+    entry.reason.map(includes.html.external_history_reason(_, entry.kind)).filter(_.body.trim.nonEmpty)
 
   private def resultOf(entry: LibraryHistoryEntry): Option[String] =
     val numbers = entry.detail.numbers
