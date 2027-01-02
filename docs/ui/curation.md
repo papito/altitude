@@ -5,9 +5,9 @@ paths are under `altitude/static/`, templates under `altitude/views/`.
 
 ## Do
 
-- **Never recycle a frame on a guess.** Resolve keeps `keepIds`: the Picks, else the one frame alone on the stage, else
-  nothing, and then it does nothing. With no Pick, Enter on a lone frame recycles every other, so only the user leaves
-  one frame alone, by focusing the pinned one.
+- **Never recycle a frame on a guess.** Resolve keeps the Picks, and with none it does nothing.
+- **Always show two different frames**, the compared-against one on the left. Whatever sets `focusedId` passes over
+  `pinnedId` (`neighbourOf`, `stageOf`), and the compared-against frame's own thumbnail does nothing.
 - **Leave no set on show once its outcome may be saved**, or it could be acted on twice. Read what is to be shown
   through `reading`, and write through `postWrite`. A failed read, and a write that got no answer, a 502 or a 504
   (`isOutcomeUnknown`), show the unread state, and after such a write the close searches the grid again. Any other error
@@ -28,8 +28,9 @@ paths are under `altitude/static/`, templates under `altitude/views/`.
 - **Restate no server constant in the client.** The fragment carries them: the opening frames, the live count, the
   measurement's levels and box.
 - **Keep the panes' height still while frames are compared.** What comes and goes with a Pick or with focus holds its
-  room while empty (`.vacant`, `min-height`). A label that changes with a Pick must not change how the footer wraps: the
-  footer holds the room of Resolve's longest label, so a longer one goes there too.
+  room while empty (`.vacant`, `min-height`), and what takes another's place shares its room (`.same-place`). A label
+  that changes with a Pick must not change how the footer wraps: the footer holds the room of Resolve's longest label,
+  so a longer one goes there too. Only a photo of another shape changes its pane's height.
 - **Name a frame on a button by its side, Left or Right, never by its file** (`curation-stage.js`). A Pick off the stage
   has no side, so count it. A file name shown elsewhere is cut with an ellipsis and given whole in a `title`.
 - **Put a rule that needs no DOM into a tested module**, a `curation-*.js` that ESLint keeps DOM-free or
@@ -57,13 +58,14 @@ it.
 - What a binding reads is component data on the shell's root (`x-data="curation"`), which outlives each set. The rest
   stays in the closure of `curation()`: some of it is a byte per pixel, which Alpine must not make reactive.
 - Give a Sequence rail row no Alpine binding (`paintRail`, `paintQueueRow` write to it), so a long queue stays cheap.
-- There is no unpinning, by design: it would lose the comparison with no way back.
+- The compared-against frame (`pinnedId`) can be replaced but not cleared, by design: that would lose the comparison with
+  no way back.
 - A reused `<img>` paints the old picture until the new one is in. So a pane hides what it shows while `isPaneLoading`,
   and never shows one frame under another's name.
 - A Face's box is in upright pixels, while `asset.width` and `height` are the file header's. Measure a box against the
   shown image's `naturalWidth` and `naturalHeight`.
-- A queue row is done once its set is resolved or kept, even if nothing changed or the server still queues it (a
-  Sequence bigger than the window).
+- A queue row is done once its set is resolved, even if nothing changed or the server still queues it (a Sequence
+  bigger than the window).
 - A finished set leaves no screen of its own. The next open set shows. With none left, or off the queue, Curation closes
   (`finish`), and the last outcome's Undo moves to a snackbar over the results. Exit shows no such snackbar.
 - A `move` that finds no open row stays on the set on show, without wrapping. With no set on show, it wraps as `readSet`
@@ -71,12 +73,12 @@ it.
 
 ## Writes
 
-A new write follows `settle`: `exclusively`, `postWrite`, a return if `isClosed`, then `recycledIds` and
+A new write follows `resolve`: `exclusively`, `postWrite`, a return if `isClosed`, then `recycledIds` and
 `clearedSequenceIds` (what the session leaves changed, net of its Undos), the one undo entry (of the last write that
 changed something), `readAhead.forget` for the Sequence, `announceChanged()` (a move announces nothing), and the set
 read again, the next one, or the close.
 
-Recycling a Bundle spares its Picks, while recycling a stage frame takes a Pick too.
+Recycling a stage frame takes a Pick too.
 
 **Two limits in order.** `Const.http.requestTimeoutMs` must stay longer than `Const.Curation.WRITE_LIMIT`, or a write
 could commit after the client gave it up (**Write timeouts**, `docs/concurrency.md`). `curation-writes.test.mjs`
@@ -92,22 +94,39 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
 
 ## Layout
 
-- The face strip shrinks, scrolling, before the photos do. The stage must still be able to shrink, or a header tall with
-  long shortcuts pushes the footer out of a low window.
-- The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower.
-- Size nothing for the default keys: an account's shortcuts can be any width (`fitKeyHints`).
-- A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). A new button with a shortcut
-  joins `offButtons` in `htmx/curation.scala.html`.
+- The strip under the stage has a group for the Contenders and for each Bundle. Every frame has a cell for each Person, a
+  dash where the Person is missing, all of one height, or a Person's crops leave their row.
+- The frames' order in the strip is the order they are stepped through, and is `CurationSet.stripFrames`.
+- The strip shrinks, scrolling, before the photos do. The stage must still be able to shrink, or a header tall with long
+  shortcuts pushes the footer out of a low window.
+- A pane takes its photo's shape (`--photo-ratio`, set once the photo loads) as far as the height allows, so the file name
+  and the problems stand at the photo's own edges.
+- The compare label centers between its buttons and the photo's far edge, or the pane's where that is too narrow
+  (`comparisonShift`). Move it with `translate` only: a change to its room would change the measurement.
+- The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower. The right one mirrors
+  the left: Keep outside, Trash inside.
+- The compared-against photo has a green mark outside each of its four edges, at the photo's edge and not the pane's
+  (`.framed`). Give both panes room for the marks.
+- The Histograms stand at the two ends of the strip, each under its own side's buttons, and share the width that the strip
+  leaves. The strip alone sets the height of that row: a Histogram's own size must not count (`contain: size`), or it
+  takes room from the photos.
+- Size nothing for the default keys: an account's shortcuts can be any width.
+- A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). The Keys panel lists every
+  row of Curation's, so a new key needs nothing there. While the panel is open, Curation ignores
+  its keys, and Escape closes the panel before Curation (`dismissKeys`).
 
 ## Keys and focus
 
 - A new key is a row of `Shortcuts.rows` (`altitude/src/altitude/core/models/Shortcuts.scala`) and an ID in
-  `js/common/shortcuts.js`. It joins `CURATION_SHORTCUTS` and the `once` map of `handleKey`, which ignores repeats: only
+  `js/common/shortcuts.js`. It joins the `once` map of `handleKey`, which ignores repeats: only
   the arrows and the Loupe's steps repeat, or a held key would resolve set after set.
 - Tell a registry shortcut by `pressedShortcut` and a fixed key by `keysOf`, never by `event.key` or `event.code` alone:
   layouts differ.
 - Enter and Space belong to a focused button or link. So a pointer click hands focus back to `#curation`
   (`refocusAfterPointer`), or the next Enter would press the clicked button again.
+- The step buttons at the ends, and Resolve with no frame to keep, are `aria-disabled`, not `disabled`, which would lose
+  the focus: the next Enter could then resolve.
+- The step buttons pass over the compared-against frame, but the place between them counts it.
 - Call `keepFocusInside` on every change of the set: the focused control may have left with the old fragment or been
   disabled.
 - The Sequence rail is one Tab stop with a roving `tabindex`. Arrows move focus only, and a press moves the walk. A done

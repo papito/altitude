@@ -21,6 +21,7 @@ import altitude.core.models.BundleKind
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.Feature
+import altitude.core.models.ImageQuality
 import altitude.core.models.Person
 import altitude.core.models.Restoration
 import altitude.core.models.RestoreResult
@@ -413,7 +414,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Keep all on the window clears and changes nothing. The resolve recycles the window's other frames and clears nothing: the
+     * Keeping the whole window clears and changes nothing. The resolve recycles the window's other frames and clears nothing: the
      * Pick and the three frames past the window stay in the Sequence, which reads next as those four.
      */
     val frames = longSequence(MAX_FRAMES + 3)
@@ -666,25 +667,30 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of two frames, read at a dark-luminance limit that every frame is under, and at limits that none is under.
+     * A burst of two frames at 40% and 45% luminance, read at a dark-luminance limit between the two, and at one that both are
+     * over.
      *
      * Assertions:
      *
-     * The set carries the Too dark notice under the first and not under the others, with no write in between: nothing the rule
+     * The darker frame is Too dark under the first and a Contender under the other, with no write in between: nothing the rule
      * decides is stored.
      */
-    val sequenceId = sequenceOf(burst(0))
+    val frames = burst(0)
+    val sequenceId = sequenceOf(frames)
+    frames.zip(List(0.4, 0.45)).foreach {
+      (frame, luminance) =>
+        testContext.setAssetImageQuality(
+          frame.persistedId,
+          Some(ImageQuality(sharpness = 100, luminance = luminance, clippedHighlights = 0, crushedShadows = 0, score = 50)))
+    }
+    def bundled: List[(BundleKind, List[String])] =
+      curation.sequenceSet(sequenceId).value.bundles.map(bundle => bundle.kind -> bundle.frames.map(_.frame.asset.persistedId))
 
-    // The dark limit stays under the bright one
-    withSetting(Settings.CURATION_BRIGHT_LUMINANCE, "1") {
-      withSetting(Settings.CURATION_DARK_LUMINANCE, "0.99") {
-        curation.sequenceSet(sequenceId).value.notices.map(_.kind) should contain(BundleKind.TooDark)
-      }
+    withSetting(Settings.CURATION_DARK_LUMINANCE, "0.42") {
+      bundled shouldBe List(BundleKind.TooDark -> List(frames.head.persistedId))
     }
     withSetting(Settings.CURATION_DARK_LUMINANCE, "0") {
-      withSetting(Settings.CURATION_CRUSHED_FRACTION, "1") {
-        curation.sequenceSet(sequenceId).value.notices.map(_.kind) should not contain BundleKind.TooDark
-      }
+      bundled shouldBe empty
     }
   }
 
@@ -835,7 +841,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(2)
   }
 
-  test("Keep all clears a complete Sequence and leaves a partial Sequence intact") {
+  test("Keeping every frame clears a complete Sequence and leaves a partial Sequence intact") {
 
     /**
      * Setup:
@@ -845,8 +851,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Keep all on part of a Sequence clears and changes nothing. Keep all on a whole Sequence dismisses it: its frames carry no
-     * Sequence, none is recycled, and it leaves the queue.
+     * Keeping every frame of part of a Sequence clears and changes nothing. Keeping every frame of a whole Sequence dismisses it:
+     * its frames carry no Sequence, none is recycled, and it leaves the queue.
      */
     val part = burst(0, frames = 3)
     val whole = burst(3, startingAt = 30, model = "Nikon Z8")
@@ -910,14 +916,14 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of three frames whose set is open twice: one Keep all dismisses the Sequence, then the other resolves the
-     * Sequence's set with the first frame as the Pick. Then another burst of three whose Sequence is merged into one with another
-     * ID after its set was read, resolved under its old ID.
+     * A burst of three frames whose set is open twice: one resolve keeps every frame and dismisses the Sequence, then the other
+     * resolves the Sequence's set with the first frame as the Pick. Then another burst of three whose Sequence is merged into one
+     * with another ID after its set was read, resolved under its old ID.
      *
      * Assertions:
      *
-     * The second resolve recycles nothing and clears nothing, and says so: the Keep all left no frame in a Sequence. After the
-     * merge the frames are in the Pick's Sequence, so they are recycled as read and the Pick leaves the Sequence it is in now.
+     * The second resolve recycles nothing and clears nothing, and says so: the first left no frame in a Sequence. After the merge
+     * the frames are in the Pick's Sequence, so they are recycled as read and the Pick leaves the Sequence it is in now.
      */
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
@@ -1183,7 +1189,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Edge cases:
      *
-     * The Keep all left no frame carrying its Sequence, and its Undo still puts both Picks back in it.
+     * Keeping the burst whole left no frame carrying its Sequence, and its Undo still puts both Picks back in it.
      */
     val frames = burst(0, frames = 3)
     val kept = burst(3, startingAt = 30, model = "Nikon Z8")

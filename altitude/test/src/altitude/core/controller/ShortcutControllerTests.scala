@@ -224,25 +224,25 @@ import altitude.core.models.Shortcuts.Id
     /**
      * Setup:
      *
-     * A User changes Keep all to K and reads the list.
+     * A User changes the Histogram to K and reads the list.
      *
      * Assertions:
      *
-     * The answer is the tab's panel with K in Keep all's row; Keep all's Reset puts the default back with no dialog, as A is
-     * free. A Reset whose default another shortcut has by then opens the editor on that default instead.
+     * The answer is the tab's panel with K in the Histogram's row; the Histogram's Reset puts the default back with no dialog, as
+     * H is free. A Reset whose default another shortcut has by then opens the editor on that default instead.
      */
     loginAs(AccountType.User, Permissions.none)
 
     withServer(App) {
       host =>
-        change(host, Id.KEEP_ALL, "k").statusCode shouldBe 200
+        change(host, Id.HISTOGRAM, "k").statusCode shouldBe 200
         val list = get(host, "htmx/account/shortcuts").text()
         list should include("""<section id="shortcuts" role="tabpanel"""")
         list should include("""hx-put="/htmx/account/shortcuts/reset"""")
 
-        change(host, Id.PREVIOUS_SEQUENCE, "a").statusCode shouldBe 200
+        change(host, Id.PREVIOUS_SEQUENCE, "h").statusCode shouldBe 200
         get(host, "htmx/account/shortcuts").text() should include(
-          """hx-get="/htmx/account/dialogs/shortcut?shortcut=keep-all&amp;keys=a"""")
+          """hx-get="/htmx/account/dialogs/shortcut?shortcut=histogram&amp;keys=h"""")
     }
   }
 }

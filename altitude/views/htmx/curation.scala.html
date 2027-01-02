@@ -1,38 +1,18 @@
 @import altitude.core.ShortcutHints
+@import altitude.core.models.FixedShortcut
+@import altitude.core.models.Shortcut
+@import altitude.core.models.ShortcutScreen
+@import altitude.core.models.Shortcuts
 @import altitude.core.models.Shortcuts.Id
+@import play.twirl.api.Html
 @()
-
-@offButtons = @{
-  List(
-    Id.KEEP_LEFT -> "Keep Left",
-    Id.KEEP_RIGHT -> "Keep Right",
-    Id.RECYCLE_LEFT -> "Trash Left",
-    Id.RECYCLE_RIGHT -> "Trash Right",
-    Id.PIN -> "Pin",
-    Id.RESOLVE -> "Trash others",
-    Id.KEEP_ALL -> "Keep all",
-    Id.CURATION_UNDO -> "Undo",
-    Id.NEXT_SEQUENCE -> "Next Sequence",
-    Id.PREVIOUS_SEQUENCE -> "Previous Sequence",
-    Id.SEQUENCE_RAIL -> "Sequences").filter((id, _) => ShortcutHints.isLong(id))
-}
-@queueOnly = @{ Set(Id.NEXT_SEQUENCE, Id.PREVIOUS_SEQUENCE, Id.SEQUENCE_RAIL) }
-@withoutSet = @{ queueOnly + Id.CURATION_UNDO }
-
-@isKeyList = @{
-  offButtons.nonEmpty ||
-    List(Id.HISTOGRAM, Id.LOUPE_UP, Id.LOUPE_DOWN, Id.RECYCLE_BUNDLE).exists(ShortcutHints.isLong)
-}
-
-@hint(label: String, onQueue: Boolean = false, needsSet: Boolean = true)(keys: Html) = {
-  <span class="hint" @if(onQueue) {x-show="isQueue"} @if(needsSet) {:class="{ vacant: !showsSet }"}><span class="keys">@keys</span> <span>@label</span></span>
-}
 
 <div id="curation"
      data-app-fragment="curation"
      tabindex="-1"
      x-data="curation"
      :aria-busy="writing"
+     x-on:keydown="dismissKeys($event)"
      x-on:click.capture="dropRepeatedClick($event)"
      x-on:click="refocusAfterPointer($event)">
   <header>
@@ -41,30 +21,25 @@
       <span class="count" x-show="!selectionIds" x-text="$store.sequencesToCurate.remaining"></span>
       <i class="fas fa-spinner fa-spin busy vacant" :class="{ vacant: !showsBusySpinner }" aria-hidden="true"></i>
     </div>
-    <div id="curationKeyHints" @if(isKeyList) {class="list"}>
-      <div class="group">
-        @hint("Move") {<kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd><kbd>&darr;</kbd>}
-      </div>
-      <div class="group">
-        @hint("Histogram") {@ShortcutHints.html(Id.HISTOGRAM)}
-        @hint("Loupe zoom") {@ShortcutHints.html(Id.LOUPE_UP)@ShortcutHints.html(Id.LOUPE_DOWN)}
-      </div>
-      <div class="group">
-        @hint("Recycle Bundle") {@ShortcutHints.html(Id.RECYCLE_BUNDLE)}
-      </div>
-      @if(offButtons.nonEmpty) {
-        <div class="group">
-          @for((id, label) <- offButtons) {
-            @hint(label, onQueue = queueOnly(id), needsSet = !withoutSet(id)) {@ShortcutHints.html(id)}
-          }
-        </div>
-      }
-    </div>
-    <div class="actions">
-      <button type="button" class="action-button small" :class="{ vacant: !showsHeaderUndo }" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.onButton(Id.CURATION_UNDO)</button>
-      <button type="button" class="action-button small" x-show="isQueue" :aria-pressed="showsSequenceRail" x-on:click="toggleSequenceRail()">Sequences @ShortcutHints.onButton(Id.SEQUENCE_RAIL)</button>
+    <div class="session-actions">
+      <button type="button" class="action-button small" popovertarget="curationKeysPanel">Keys</button>
       <button type="button" class="action-button small" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
     </div>
+    <div class="queue-actions">
+      <button type="button" class="action-button small" :class="{ vacant: !showsHeaderUndo }" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.onButton(Id.CURATION_UNDO)</button>
+      <button type="button" class="action-button small" x-show="isQueue" :aria-pressed="showsSequenceRail" x-on:click="toggleSequenceRail()">Sequences @ShortcutHints.onButton(Id.SEQUENCE_RAIL)</button>
+    </div>
+    <dl id="curationKeysPanel" popover="auto" tabindex="0" aria-label="Curation shortcuts">
+      @for(row <- Shortcuts.rows if row.screen == ShortcutScreen.Curation) {
+        <div>
+          <dt>@row match {
+            case shortcut: Shortcut => { @ShortcutHints.html(shortcut.id) }
+            case fixed: FixedShortcut => { @Html(Shortcuts.ticksHtml(fixed.keysText)) }
+          }</dt>
+          <dd>@Html(Shortcuts.ticksHtml(row.label))</dd>
+        </div>
+      }
+    </dl>
   </header>
 
   <div id="curationMain">

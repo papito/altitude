@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose from a burst: three ways</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #161719; --panel: #1f2123; --raised: #2a2d30; --line: #3a3e42;
+  --text: #eceef0; --soft: #a9aeb4; --keep: #7de3ff; --on-keep: #06222b;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--keep); outline-offset: 2px; }
+
+.page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 100vh; }
+main { padding: 20px 24px 24px; min-width: 0; }
+aside { background: var(--panel); border-left: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 22px; }
+
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; }
+.way { align-self: start; text-align: left; background: none; border: 0; border-top: 3px solid var(--line); padding: 10px 12px 8px 0; color: var(--soft); }
+.way strong { display: block; font-size: 22px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; }
+.way .trial { display: block; font-size: 13px; min-height: 19px; color: var(--keep); }
+.way[aria-selected="true"] { border-top-color: var(--text); color: var(--text); }
+.way:hover { color: var(--text); }
+
+.say { min-height: 24px; margin: 0 0 10px; font-size: 16px; }
+.stage-box { display: flex; justify-content: center; }
+.stage { position: relative; width: min(100%, calc((100vh - 370px) * var(--ratio, 1.5))); min-width: min(100%, 480px); aspect-ratio: var(--ratio, 1.5); background: #000; overflow: hidden; border-radius: 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.stage > canvas { width: 100%; height: 100%; display: block; }
+.over { position: absolute; inset: 0; pointer-events: none; }
+.over > * { pointer-events: auto; }
+
+.bead { position: absolute; width: 24px; height: 24px; margin: -12px; padding: 0; border: 0; background: none; }
+.bead::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0009; }
+.bead.on::after { inset: 4px; }
+.bead.kept::after { inset: 3px; background: var(--keep); box-shadow: 0 0 0 2px #06222b; }
+
+.ask { position: absolute; border-radius: 50%; border: 2px dashed #fff; background: none; padding: 0; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px #0007; }
+.ask.met { border-style: solid; border-color: var(--keep); }
+.spot { position: absolute; border-radius: 50%; border: 2px solid #fffc; transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 1px #0007; }
+.veil { position: absolute; inset: 0; background: #0b0c0dcc; }
+.petal { position: absolute; padding: 0; border: 0; background: none; border-radius: 50%; transform: translate(-50%, -50%); animation: open .22s cubic-bezier(.2, .8, .3, 1) backwards; }
+.petal canvas { width: 100%; height: 100%; border-radius: 50%; display: block; box-shadow: 0 0 0 2px #fff5; }
+.petal:hover canvas { box-shadow: 0 0 0 3px #fff; }
+.petal[aria-pressed="true"] canvas { box-shadow: 0 0 0 5px var(--keep); }
+.petal .times { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); background: #0b0c0d; border-radius: 10px; padding: 0 7px; font-size: 13px; }
+.hub { position: absolute; transform: translate(-50%, -50%); text-align: center; width: 150px; }
+@keyframes open { from { left: var(--x0); top: var(--y0); opacity: 0; } }
+
+.start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--text); color: #111; border: 0; border-radius: 30px; padding: 14px 30px; font-size: 18px; font-weight: 600; box-shadow: 0 2px 20px #0008; }
+.glow { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 calc(30px + 90px * var(--p, 0)) calc(6px + 18px * var(--p, 0)) var(--keep); opacity: 0; }
+.glow.on { opacity: 1; }
+.breath { position: absolute; inset: 0; display: grid; place-items: center; background: #0b0c0dcc; font-size: 26px; font-weight: 600; pointer-events: none; }
+
+.strip { display: flex; gap: 8px; align-items: flex-start; min-height: 88px; margin-top: 12px; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
+.thumb { padding: 0; border: 0; background: none; text-align: left; color: var(--soft); font-size: 13px; }
+.thumb canvas { height: 59px; display: block; border-radius: 3px; }
+.thumb.dim canvas { opacity: .35; }
+.thumb:hover canvas { opacity: 1; }
+.thumb.shown canvas { box-shadow: 0 0 0 2px #fff; }
+.thumb.kept canvas { box-shadow: 0 0 0 3px var(--keep); opacity: 1; }
+.thumb.kept { color: var(--keep); }
+.bar { display: block; height: 4px; margin-top: 5px; background: var(--keep); border-radius: 2px; }
+.empty { color: var(--soft); margin: 0; align-self: center; }
+
+.do { background: var(--keep); color: var(--on-keep); border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; white-space: nowrap; }
+.plain { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; white-space: nowrap; }
+.plain:hover { border-color: var(--soft); }
+
+h2 { font-size: 15px; margin: 0 0 8px; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg [aria-pressed="true"] { background: var(--text); color: #111; border-color: var(--text); }
+.hint { color: var(--soft); font-size: 13px; margin: 6px 0 0; }
+.knob { display: block; margin-bottom: 12px; }
+.knob span { display: flex; justify-content: space-between; gap: 8px; }
+.knob output { color: var(--soft); font-family: ui-monospace, monospace; font-size: 13px; }
+input[type=range] { width: 100%; accent-color: var(--keep); }
+input[type=checkbox] { accent-color: var(--keep); }
+select { width: 100%; background: var(--bg); color: inherit; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 7px 8px; margin-bottom: 8px; }
+textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; margin-top: 8px; }
+dl { margin: 0; } dt { font-weight: 600; } dd { margin: 0 0 8px; color: var(--soft); }
+
+.prompt { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; display: flex; gap: 16px; align-items: flex-start; }
+.prompt p { margin: 0; flex: 1; font: 13px/1.55 ui-monospace, monospace; color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+
+@media (max-width: 900px) {
+  .page { grid-template-columns: minmax(0, 1fr); }
+  main { padding: 14px; }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+  .stage { width: 100%; min-width: 0; }
+  .way strong { font-size: 18px; }
+  .strip, .prompt { flex-wrap: wrap; }
+  .prompt p { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .petal { animation: none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <main>
+    <div class="ways" role="tablist" aria-label="Ways to choose"></div>
+    <p class="say" id="say" aria-live="polite"></p>
+    <div class="stage-box"><div class="stage" id="stage"><canvas id="photo"></canvas><div class="over" id="over"></div><div class="glow" id="glow"></div></div></div>
+    <div class="strip" id="strip"></div>
+    <div class="prompt"><p id="prompt"></p><button class="do" id="copy">Copy prompt</button></div>
+  </main>
+  <aside>
+    <section>
+      <h2>Photos</h2>
+      <select id="scenes" aria-label="Which photos"></select>
+      <button class="plain" id="open">Open your own…</button>
+      <input type="file" id="files" accept="image/*" multiple hidden>
+      <p class="hint" id="source"></p>
+    </section>
+    <section><h2>Presets</h2><div class="seg" id="presets"></div></section>
+    <section><h2 id="knobs-title"></h2><div id="knobs"></div></section>
+    <section id="about"></section>
+    <section>
+      <h2 id="verdict-title"></h2>
+      <div class="seg" id="verdict"></div>
+      <textarea id="note" rows="2" aria-label="Your note on this way" placeholder="What works, what doesn’t"></textarea>
+    </section>
+  </aside>
+</div>
+<script src="burst-choosing-photos.js"></script>
+<script>
+'use strict'
+const $ = (id) => document.getElementById(id)
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+const smooth = (lo, hi, v) => { const t = clamp((v - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t) }
+const range = (n) => Array.from({ length: n }, (_, i) => i)
+const sum = (list) => list.reduce((a, b) => a + b, 0)
+function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...kids)
+  return node
+}
+const listOf = (ids) => ids.map((i) => i + 1).sort((a, b) => a - b).join(', ').replace(/, (\d+)$/, ' and $1')
+const photos = (n) => `${n} photo${n === 1 ? '' : 's'}`
+
+/* ---------- The example burst ---------- */
+const TAKES = [
+  { mia: ['open', 'flat', 0], tom: ['open', 'talk', .05], jx: 0, jy: 0 },
+  { mia: ['open', 'smile', -.03], tom: ['open', 'talk', .05], jx: 3, jy: -2 },
+  { mia: ['shut', 'smile', -.03], tom: ['open', 'smile', .03], jx: 5, jy: 1 },
+  { mia: ['open', 'smile', -.05], tom: ['open', 'smile', .03], jx: 2, jy: 4, blur: 15 },
+  { mia: ['open', 'laugh', -.06], tom: ['shut', 'smile', 0], jx: -2, jy: 3 },
+  { mia: ['open', 'laugh', -.06], tom: ['open', 'laugh', -.04], jx: -4, jy: 0 },
+  { mia: ['shut', 'laugh', -.06], tom: ['open', 'laugh', -.04], jx: -5, jy: -3 },
+  { mia: ['open', 'smile', -.03], tom: ['open', 'laugh', -.04], jx: -1, jy: -4 },
+  { mia: ['open', 'smile', 0], tom: ['shut', 'laugh', 0], jx: 2, jy: -1 },
+  { mia: ['away', 'flat', .04], tom: ['open', 'smile', .03], jx: 4, jy: 2 },
+]
+const noise = (() => {
+  const c = canvasOf(256, 256), x = c.getContext('2d'), d = x.createImageData(256, 256)
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() * 255; d.data[i + 3] = 14 }
+  x.putImageData(d, 0, 0)
+  return c
+})()
+
+function oval(c, x, y, rx, ry, fill, turn = 0) { c.beginPath(); c.ellipse(x, y, rx, ry, turn, 0, 7); c.fillStyle = fill; c.fill() }
+function curve(c, color, width, points) {
+  c.beginPath(); c.moveTo(points[0], points[1]); c.quadraticCurveTo(...points.slice(2))
+  c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.stroke()
+}
+function person(c, x, y, r, look, [eyes, mouth, tilt]) {
+  c.save(); c.translate(x, y); c.scale(r, r)
+  c.beginPath(); c.moveTo(-1.75, 3.2); c.bezierCurveTo(-1.7, 1.75, -1.2, 1.5, -.45, 1.3)
+  c.lineTo(.45, 1.3); c.bezierCurveTo(1.2, 1.5, 1.7, 1.75, 1.75, 3.2); c.fillStyle = look.shirt; c.fill()
+  c.save(); c.translate(0, 1); c.rotate(tilt); c.translate(0, -1)
+  if (look.long) { c.beginPath(); c.moveTo(-.95, -.2); c.bezierCurveTo(-1.1, -1.5, 1.1, -1.5, .95, -.2); c.bezierCurveTo(1, .6, 1.25, 1.2, .95, 1.75); c.lineTo(-.95, 1.75); c.bezierCurveTo(-1.25, 1.2, -1, .6, -.95, -.2); c.fillStyle = look.hair; c.fill() }
+  c.beginPath(); c.moveTo(-.32, .7); c.lineTo(-.4, 1.45); c.quadraticCurveTo(0, 1.75, .4, 1.45); c.lineTo(.32, .7); c.fillStyle = look.shade; c.fill()
+  if (!look.long) { oval(c, -.82, .05, .13, .2, look.shade); oval(c, .82, .05, .13, .2, look.skin) }
+  const light = c.createLinearGradient(-.8, 0, .9, 0); light.addColorStop(0, look.shade); light.addColorStop(.45, look.skin); light.addColorStop(1, look.lit)
+  c.beginPath(); c.moveTo(-.8, -.25); c.bezierCurveTo(-.8, -1.25, .8, -1.25, .8, -.25); c.bezierCurveTo(.82, .5, .45, 1, 0, 1); c.bezierCurveTo(-.45, 1, -.82, .5, -.8, -.25); c.fillStyle = light; c.fill()
+  oval(c, -.46, .28, .17, .11, '#e0605033'); oval(c, .46, .28, .17, .11, '#e0605033')
+  for (const s of [-1, 1]) {
+    const ex = s * .33
+    curve(c, look.hair, .065, [ex - .17, -.3, ex, mouth === 'laugh' ? -.42 : -.37, ex + .17, -.3])
+    if (eyes === 'shut') { curve(c, '#3a1f18', .05, [ex - .15, -.05, ex, .06, ex + .15, -.05]); continue }
+    const ry = mouth === 'laugh' ? .085 : .105
+    c.save(); c.beginPath(); c.ellipse(ex, -.06, .155, ry, 0, 0, 7); c.fillStyle = '#fbf6f0'; c.fill(); c.clip()
+    const ix = ex + (eyes === 'away' ? .09 : 0)
+    oval(c, ix, -.06, .085, .085, look.eye); oval(c, ix, -.06, .045, .045, '#140c0a'); oval(c, ix + .03, -.09, .02, .02, '#fff')
+    c.restore(); curve(c, '#3a1f18', .045, [ex - .17, -.07, ex, -.07 - ry * 1.5, ex + .17, -.07])
+  }
+  curve(c, '#8a4a3877', .05, [-.07, .25, .02, .33, .11, .24])
+  if (mouth === 'flat') curve(c, '#96453e', .055, [-.17, .56, 0, .58, .17, .56])
+  if (mouth === 'smile') curve(c, '#96453e', .065, [-.28, .48, 0, .74, .28, .48])
+  if (mouth === 'talk') oval(c, 0, .56, .12, .1, '#6b2626')
+  if (mouth === 'laugh') {
+    c.beginPath(); c.moveTo(-.34, .43); c.quadraticCurveTo(0, .5, .34, .43); c.quadraticCurveTo(.25, .84, 0, .84); c.quadraticCurveTo(-.25, .84, -.34, .43); c.closePath()
+    c.fillStyle = '#6b2020'; c.fill(); c.save(); c.clip(); c.fillStyle = '#fffaf2'; c.fillRect(-.4, .38, .8, .2); oval(c, 0, .85, .2, .12, '#d5655f'); c.restore()
+  }
+  c.beginPath()
+  if (look.long) { c.moveTo(-.9, .15); c.bezierCurveTo(-1.05, -1.5, 1.05, -1.5, .9, .15); c.bezierCurveTo(.8, -.3, .6, -.65, .15, -.8); c.bezierCurveTo(-.3, -.65, -.75, -.4, -.9, .15) }
+  else { c.moveTo(-.86, -.1); c.bezierCurveTo(-1.1, -1.5, -.1, -1.5, .1, -1.25); c.bezierCurveTo(.8, -1.45, 1, -.7, .86, -.1); c.bezierCurveTo(.78, -.45, .6, -.65, .3, -.62); c.bezierCurveTo(-.2, -.55, -.7, -.7, -.86, -.1) }
+  c.fillStyle = look.hair; c.fill()
+  c.restore(); c.restore()
+}
+function dog(c, x, y, turn, hasDisc) {
+  c.save(); c.translate(x, y); c.rotate(turn)
+  const coat = '#5a3320', far = '#40230f', white = '#f0dfcb'
+  curve(c, far, 17, [52, 14, 92, 30, 112, 52]); curve(c, far, 19, [-58, 10, -96, 34, -124, 40])
+  curve(c, coat, 13, [-72, -12, -112, -30, -134, -62])
+  c.beginPath(); c.moveTo(-82, -6); c.bezierCurveTo(-70, -36, 30, -38, 66, -30); c.bezierCurveTo(92, -20, 80, 30, 50, 32); c.bezierCurveTo(10, 24, -30, 20, -60, 26); c.bezierCurveTo(-82, 24, -90, 10, -82, -6); c.fillStyle = coat; c.fill()
+  oval(c, 62, 8, 21, 26, white, -.3)
+  curve(c, coat, 19, [-62, 12, -94, 48, -132, 58]); curve(c, coat, 17, [50, 22, 98, 42, 128, 40]); oval(c, 129, 40, 10, 8, white)
+  c.lineCap = 'round'; c.strokeStyle = coat; c.lineWidth = 34; c.beginPath(); c.moveTo(62, -16); c.lineTo(88, -40); c.stroke()
+  oval(c, 96, -48, 27, 23, coat); c.beginPath(); c.moveTo(104, -62); c.lineTo(145, -48); c.quadraticCurveTo(150, -38, 138, -34); c.lineTo(104, -30); c.fillStyle = white; c.fill()
+  oval(c, 145, -48, 7, 6, '#1a1010'); oval(c, 105, -55, 4, 4.5, '#140c0a')
+  c.beginPath(); c.moveTo(84, -66); c.quadraticCurveTo(56, -82, 46, -56); c.quadraticCurveTo(64, -44, 82, -48); c.fillStyle = far; c.fill()
+  if (hasDisc) disc(c, 152, -34)
+  c.restore()
+}
+function disc(c, x, y) { oval(c, x, y + 4, 35, 10, '#9c2030', -.08); oval(c, x, y, 35, 9, '#ff5a5f', -.08) }
+
+function exampleFrame(i, scene) {
+  const take = TAKES[i], out = canvasOf(1200, 800), c = out.getContext('2d')
+  c.fillStyle = '#e9a77c'; c.fillRect(0, 0, 1200, 800)
+  c.save(); c.translate(take.jx, take.jy)
+  if (scene === 'portrait') { c.translate(600, 400); c.scale(1.6, 1.6); c.translate(-592, -552) }
+  const sky = c.createLinearGradient(0, 0, 0, 390); sky.addColorStop(0, '#5f86b3'); sky.addColorStop(.55, '#c9b3b5'); sky.addColorStop(1, '#ffcf9a')
+  c.fillStyle = sky; c.fillRect(-60, -60, 1320, 450)
+  const sun = c.createRadialGradient(1010, 335, 10, 1010, 335, 330); sun.addColorStop(0, '#fff6d8'); sun.addColorStop(.12, '#ffe3a6dd'); sun.addColorStop(1, '#ffd08a00')
+  c.fillStyle = sun; c.fillRect(-60, -60, 1320, 450)
+  for (const [x, y, w] of [[210, 95, 150], [300, 120, 110], [760, 70, 170], [860, 95, 90]]) oval(c, x, y, w, 11, '#fff3e255')
+  c.beginPath(); c.moveTo(-60, 390); c.lineTo(-60, 292); c.quadraticCurveTo(70, 268, 160, 318); c.quadraticCurveTo(250, 340, 360, 390); c.fillStyle = '#56617c'; c.fill()
+  const sea = c.createLinearGradient(0, 385, 0, 480); sea.addColorStop(0, '#6f9bb0'); sea.addColorStop(1, '#3f7688'); c.fillStyle = sea; c.fillRect(-60, 385, 1320, 100)
+  for (let k = 0; k < 26; k++) { c.fillStyle = '#ffe9bf66'; c.fillRect(1010 - 90 + (k * 53) % 180, 390 + k * 3.1, 46, 2) }
+  const sand = c.createLinearGradient(0, 465, 0, 860); sand.addColorStop(0, '#e2bd8c'); sand.addColorStop(1, '#a87650'); c.fillStyle = sand; c.fillRect(-60, 465, 1320, 420)
+  c.fillStyle = '#f7ead6aa'; c.fillRect(-60, 462, 1320, 7)
+  for (let k = 0; k < 90; k++) oval(c, (k * 137) % 1260 - 30, 490 + (k * 71) % 330, 9 + k % 7, 2, '#8b5c3a33')
+  if (scene === 'leap') {
+    const t = (i - 5.3) / 5, x = 130 + 104 * i, y = 175 + 185 * t * t
+    dog(c, x, y, t * .42, i >= 6)
+    if (i < 6) disc(c, 1185 - i * 72, 70 + i * 11)
+  }
+  person(c, 395, 545, 100, { skin: '#dc9f78', shade: '#b87853', lit: '#f7c79c', hair: '#3b2018', eye: '#5b3a22', shirt: '#f2e5cf', long: true }, take.mia)
+  person(c, 790, 535, 104, { skin: '#eab48f', shade: '#c78a66', lit: '#ffd9b3', hair: '#a5592b', eye: '#3f6f86', shirt: '#2f5d62' }, take.tom)
+  c.restore()
+  let result = out
+  if (take.blur) {
+    result = canvasOf(1200, 800); const b = result.getContext('2d')
+    for (let k = 0; k < 15; k++) { b.globalAlpha = 1 / (k + 1); b.drawImage(out, (k - 7) * take.blur / 7, (k - 7) * 2 / 7) }
+  }
+  const g = result.getContext('2d'); g.globalAlpha = 1
+  for (let y = -(i * 37) % 256; y < 800; y += 256) for (let x = -(i * 91) % 256; x < 1200; x += 256) g.drawImage(noise, x, y)
+  return result
+}
+
+/* ---------- What differs between the photos ---------- */
+const AW = 480
+let burst = null
+
+function pixels(source, w, h) {
+  const c = canvasOf(w, h), x = c.getContext('2d', { willReadFrequently: true })
+  x.imageSmoothingQuality = 'high'; x.drawImage(source, 0, 0, w, h)
+  return x.getImageData(0, 0, w, h).data
+}
+function greys(source, w, h) {
+  const d = pixels(source, w, h), g = new Float32Array(w * h)
+  for (let i = 0; i < g.length; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2]
+  return g
+}
+function blurred(src, w, h, r) {
+  const pass = (a, n, m, at) => {
+    const out = new Float32Array(a.length)
+    for (let j = 0; j < m; j++) {
+      let total = 0
+      for (let i = -r; i <= r; i++) total += a[at(clamp(i, 0, n - 1), j)]
+      for (let i = 0; i < n; i++) { out[at(i, j)] = total / (2 * r + 1); total += a[at(Math.min(n - 1, i + r + 1), j)] - a[at(Math.max(0, i - r), j)] }
+    }
+    return out
+  }
+  return pass(pass(src, w, h, (i, j) => j * w + i), h, w, (i, j) => i * w + j)
+}
+function bestShift(ref, img, w, h, from, reach, step) {
+  let best = { cost: Infinity, dx: 0, dy: 0 }
+  const edge = reach + Math.max(Math.abs(from.dx), Math.abs(from.dy))
+  for (let dy = from.dy - reach; dy <= from.dy + reach; dy++) for (let dx = from.dx - reach; dx <= from.dx + reach; dx++) {
+    let cost = 0
+    for (let y = edge; y < h - edge; y += step) for (let x = edge; x < w - edge; x += step) cost += Math.min(30, Math.abs(ref[y * w + x] - img[(y - dy) * w + x - dx]))
+    if (cost < best.cost) best = { cost, dx, dy }
+  }
+  return best
+}
+function aligned(raw, W, H) {
+  const AH = Math.round(AW * H / W), sw = 160, sh = Math.round(AH / 3), mid = raw.length >> 1
+  const small = raw.map((f) => greys(f, sw, sh)), large = raw.map((f) => greys(f, AW, AH))
+  return raw.map((frame, i) => {
+    if (i === mid) return frame
+    const rough = bestShift(small[mid], small[i], sw, sh, { dx: 0, dy: 0 }, 8, 2)
+    const fine = bestShift(large[mid], large[i], AW, AH, { dx: rough.dx * 3, dy: rough.dy * 3 }, 3, 3)
+    const out = canvasOf(W, H), c = out.getContext('2d')
+    c.drawImage(frame, 0, 0); c.drawImage(frame, fine.dx * W / AW, fine.dy * W / AW)
+    return out
+  })
+}
+function commonPicture(frames, W, H) {
+  const data = frames.map((f) => pixels(f, W, H)), n = data.length, row = new Uint8Array(n)
+  const out = canvasOf(W, H), c = out.getContext('2d'), image = c.createImageData(W, H), d = image.data
+  for (let p = 0; p < d.length; p++) {
+    if (p % 4 === 3) { d[p] = 255; continue }
+    for (let i = 0; i < n; i++) { const v = data[i][p]; let j = i; while (j > 0 && row[j - 1] > v) { row[j] = row[j - 1]; j-- } row[j] = v }
+    d[p] = row[n >> 1]
+  }
+  c.putImageData(image, 0, 0)
+  return out
+}
+function cutOut(frame, mask, w, h) {
+  const m = canvasOf(w, h), mc = m.getContext('2d'), image = mc.createImageData(w, h)
+  for (let i = 0; i < mask.length; i++) image.data[i * 4 + 3] = mask[i] * 255
+  mc.putImageData(image, 0, 0)
+  const out = canvasOf(frame.width, frame.height), c = out.getContext('2d')
+  c.drawImage(frame, 0, 0); c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0, out.width, out.height)
+  return out
+}
+function pilesIn(pile, w, h) {
+  const wide = blurred(pile, w, h, 6), seen = new Uint8Array(w * h), piles = []
+  for (let start = 0; start < wide.length; start++) {
+    if (seen[start] || wide[start] < .25) continue
+    const box = { x0: w, x1: 0, y0: h, y1: 0, area: 0 }, todo = [start]; seen[start] = 1
+    while (todo.length) {
+      const p = todo.pop(), x = p % w, y = (p - x) / w
+      box.area++; box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x); box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y)
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) if (q >= 0 && q < seen.length && !seen[q] && wide[q] >= .25) { seen[q] = 1; todo.push(q) }
+    }
+    if (box.area > w * h * .003) piles.push(box)
+  }
+  return piles.sort((a, b) => b.area - a.area)
+}
+function agreement(frames, rects, W, AH) {
+  const k = AW / W, x0 = Math.max(...rects.map((r) => r.x * k)) + 14, x1 = Math.min(...rects.map((r) => (r.x + r.w) * k)) - 14
+  const y0 = Math.max(...rects.map((r) => r.y * k)) + 14, y1 = Math.min(...rects.map((r) => (r.y + r.h) * k)) - 14
+  const detail = frames.map((f) => { const g = blurred(greys(f, AW, AH), AW, AH, 1), soft = blurred(g, AW, AH, 8); return g.map((v, i) => v - soft[i]) })
+  const match = (a, b) => {
+    let ab = 0, aa = 0, bb = 0
+    for (let y = Math.ceil(y0); y < y1; y++) for (let x = Math.ceil(x0); x < x1; x++) { const i = y * AW + x; ab += a[i] * b[i]; aa += a[i] ** 2; bb += b[i] ** 2 }
+    return ab / Math.sqrt(aa * bb || 1)
+  }
+  const mid = frames.length >> 1, all = detail.filter((_, i) => i !== mid).map((d) => match(detail[mid], d)).sort((a, b) => a - b)
+  return all[all.length >> 1]
+}
+function prepare(raw, name, people) {
+  const { width: W, height: H } = raw[0], n = raw.length, AH = Math.round(AW * H / W), rects = raw.map((f) => f.rect ?? { x: 0, y: 0, w: W, h: H })
+  const basic = { name, n, W, H, AH, rects, steady: false }
+  if (people) return { ...basic, frames: raw, ...people }
+  const frames = aligned(raw, W, H)
+  if (agreement(frames, rects, W, AH) < .5) return { ...basic, frames: raw, faces: raw.map(() => []), cuts: raw.map((f, i) => ({ image: f, from: rects[i], box: rects[i] })) }
+  const common = commonPicture(frames, W, H), base = pixels(common, AW, AH)
+  const masks = frames.map((f) => {
+    const d = pixels(f, AW, AH), m = new Float32Array(AW * AH)
+    for (let i = 0; i < m.length; i++) m[i] = smooth(22, 64, Math.max(Math.abs(d[i * 4] - base[i * 4]), Math.abs(d[i * 4 + 1] - base[i * 4 + 1]), Math.abs(d[i * 4 + 2] - base[i * 4 + 2])))
+    const solid = blurred(m, AW, AH, 3).map((v) => clamp(v * 2.2 - .35, 0, 1))
+    return blurred(solid, AW, AH, 2)
+  })
+  const count = new Float32Array(AW * AH)
+  for (const m of masks) for (let i = 0; i < m.length; i++) count[i] += m[i] > .25 ? 1 / n : 0
+  const pile = blurred(count.map((v) => v >= .4 ? 1 : 0), AW, AH, 4)
+  const travel = masks.map((m) => m.map((v, i) => v * clamp(1 - 2 * pile[i], 0, 1)))
+  const peaks = travel.map((m) => {
+    const heavy = blurred(blurred(m, AW, AH, 14), AW, AH, 14); let at = 0
+    for (let i = 1; i < heavy.length; i++) if (heavy[i] > heavy[at]) at = i
+    return { x: at % AW, y: Math.floor(at / AW), force: heavy[at] }
+  })
+  const strong = peaks.filter((p) => p.force > .18), spread = (key) => { const mean = sum(strong.map((p) => p[key])) / strong.length; return Math.sqrt(sum(strong.map((p) => (p[key] - mean) ** 2)) / strong.length) }
+  const travels = strong.length >= n * .6 && Math.max(spread('x'), spread('y')) > AW * .07
+  return {
+    ...basic, steady: true, frames, common, travel, peaks, travels, piles: pilesIn(pile, AW, AH),
+    layers: frames.map((f, i) => cutOut(f, masks[i], AW, AH)),
+    movers: frames.map((f, i) => cutOut(f, travel[i], AW, AH)),
+  }
+}
+
+/* ---------- State ---------- */
+const WAYS = {
+  ghosts: {
+    name: 'Ghosts', line: 'See every version in one picture',
+    good: 'Poses, gestures, and anything that moves. You compare people, not pictures.',
+    fails: 'Only a detail differs, such as eyes, or the photos are about a place and not about someone.',
+    how: 'put everyone from all the photos of the burst into one picture. If the camera moved between the shots, as in most real Sequences, cut the people out of each photo, bring them to one height, and stand them side by side. If the camera was still, lay the photos over each other, so that what moves shows as ghosts along its path. Touching a figure brings it forward, holding shows its whole photo, and a click keeps that photo. This needs a model that cuts people out of a photo.',
+    knobs: [['room', 'Room between the figures', .3, 1, .05, '%'], ['strength', 'Ghost strength', .15, .9, .05, '%'], ['trail', 'How visible the others stay', 0, 1, .05, '%'], ['beads', 'Show a dot for each photo']],
+  },
+  bloom: {
+    name: 'Bloom', line: 'Point at what matters',
+    good: 'People. You say what has to be right, and the photo that has it all comes up.',
+    fails: 'The whole picture matters more than any part of it, or you don’t know what you want yet.',
+    how: 'never compare whole photos. Clicking a face, a hand or anything else on a person opens a ring with every version of it in the burst, found again in each photo even if the camera moved, with look-alikes merged into one. Use the faces that Altitude already finds and recognizes. The person picks the versions they like, for as many spots as they want, and the picture turns into the photo that has most of them.',
+    knobs: [['spot', 'Size of the spot', 80, 300, 10, 'px'], ['merge', 'Merge look-alikes', 0, 60, 2, '']],
+  },
+  pulse: {
+    name: 'Pulse', line: 'Press when it feels right',
+    good: 'Speed, and choosing by feeling. It takes seconds, and there is nothing to compare.',
+    fails: 'The flaw is small, such as eyes half shut. At this pace, nobody sees it.',
+    how: 'play the burst in a shuffled order, one photo at a time at full size. The person presses for as long as they like what they see, and each press counts for the photo that was there when the hand decided. Photos that got no press drop out after each round, and the ones left at the end are kept.',
+    knobs: [['pace', 'Time for each photo', 350, 1500, 50, 'ms'], ['delay', 'Reaction time taken off', 0, 500, 20, 'ms'], ['rounds', 'Rounds', 1, 5, 1, ''], ['shuffle', 'Shuffle every round']],
+  },
+}
+const DEFAULTS = { way: 'ghosts', room: .7, strength: .5, trail: .5, beads: true, spot: 200, merge: 20, pace: 650, delay: 260, rounds: 3, shuffle: true }
+const PRESETS = {
+  'As designed': {},
+  'Quick': { way: 'pulse', room: .55, strength: .7, trail: .2, spot: 240, merge: 34, pace: 450, delay: 240, rounds: 2 },
+  'Careful': { way: 'bloom', strength: .35, trail: .3, spot: 130, merge: 8, pace: 1100, delay: 300, rounds: 4 },
+  'Bare': { way: 'ghosts', room: 1, strength: .3, trail: 0, beads: false, pace: 800 },
+}
+const VERDICTS = { build: 'Build this', borrow: 'Borrow from it', drop: 'Drop it' }
+const SEQUENCES = window.SEQUENCES ?? []
+const state = { ...DEFAULTS, scene: null }
+const verdict = {}, notes = {}
+let own = null, trials, shown, asks, ring, pulse, lost = false, whole = false, holding = null
+
+function reset() {
+  trials = Object.fromEntries(Object.keys(WAYS).map((w) => [w, { kept: new Set(), started: null, seconds: null }]))
+  shown = null; asks = []; ring = null; lost = false; whole = false; stopPulse()
+}
+const kept = () => trials[state.way].kept
+function begin() { trials[state.way].started ??= performance.now() }
+function timed() { const t = trials[state.way]; t.seconds = Math.max(1, Math.round((performance.now() - (t.started ?? performance.now())) / 1000)) }
+function toggleKeep(i) {
+  begin()
+  if (!kept().delete(i)) kept().add(i)
+  timed(); renderAll()
+}
+
+/* ---------- Ghosts ---------- */
+function lineUp() {
+  const { cuts, W, H } = burst, shapes = cuts.map((c) => c.box.w / c.box.h)
+  const roomAt = (h) => (W * .96 - shapes.at(-1) * h) / sum(shapes.slice(0, -1).map((a) => a * h))
+  let h = H * .86
+  while (h > H * .2 && roomAt(h) < state.room) h -= 4
+  const room = Math.min(1.04, roomAt(h)), total = room * sum(shapes.slice(0, -1)) * h + shapes.at(-1) * h
+  let x = (W - total) / 2
+  return shapes.map((a) => { const at = { x, y: (H * .93 - h) / (h < H * .6 ? 1.6 : 1), w: a * h, h }; x += a * h * room; return at })
+}
+function drawLineUp(c) {
+  const { n, W, H, cuts, frames, rects } = burst, mood = rects[shown ?? 0], tiny = canvasOf(18, 12)
+  c.fillStyle = '#000'; c.fillRect(0, 0, W, H)
+  if (whole && shown !== null) { c.drawImage(frames[shown], 0, 0); return }
+  tiny.getContext('2d').drawImage(frames[shown ?? 0], mood.x, mood.y, mood.w, mood.h, 0, 0, 18, 12)
+  c.imageSmoothingQuality = 'high'; c.drawImage(tiny, 1, 1, 16, 10, 0, 0, W, H); c.fillStyle = '#0b0c0d99'; c.fillRect(0, 0, W, H)
+  const places = lineUp(), figure = (i) => { const f = cuts[i].from, p = places[i]; c.drawImage(cuts[i].image, f.x, f.y, f.w, f.h, p.x, p.y, p.w, p.h) }
+  for (const i of range(n)) { if (i === shown) continue; c.globalAlpha = shown === null || kept().has(i) ? 1 : state.trail; figure(i) }
+  c.globalAlpha = 1
+  if (shown !== null) figure(shown)
+}
+function ghostBeads() {
+  const { n, AH, peaks, travels, piles } = burst
+  if (!burst.steady) return lineUp().map((p) => ({ x: (p.x + p.w / 2) / burst.W, y: Math.min(.965, (p.y + p.h) / burst.H + .04) }))
+  if (travels) return peaks.map((p) => p.force > .1 ? { x: p.x / AW, y: p.y / AH } : null)
+  const pile = piles[0]
+  if (!pile) return range(n).map((i) => ({ x: (i + 1) / (n + 1), y: .94 }))
+  const y = Math.min(.96, (pile.y1 + 12) / AH)
+  const wide = Math.max(pile.x1 - pile.x0, n * AW * .035), left = clamp((pile.x0 + pile.x1 - wide) / 2, 0, AW - wide)
+  return range(n).map((i) => ({ x: (left + (i + .5) / n * wide) / AW, y }))
+}
+function ghostAt(fx, fy) {
+  if (!burst.steady) {
+    const places = lineUp(), x = fx * burst.W, y = fy * burst.H, last = places.at(-1)
+    if (x < places[0].x || x > last.x + last.w || y < places[0].y) return null
+    const gap = (p) => Math.abs(p.x + p.w / 2 - x)
+    return range(burst.n).sort((a, b) => gap(places[a]) - gap(places[b]))[0]
+  }
+  const { n, AH, travel, peaks, piles } = burst, x = clamp(Math.round(fx * AW), 3, AW - 4), y = clamp(Math.round(fy * AH), 3, AH - 4)
+  if (burst.travels) {
+    const near = range(n).filter((i) => [0, -3, 3].some((a) => [0, -3, 3].some((b) => travel[i][(y + a) * AW + x + b] > .25)))
+    if (near.length) return near.sort((a, b) => Math.hypot(peaks[a].x - x, peaks[a].y - y) - Math.hypot(peaks[b].x - x, peaks[b].y - y))[0]
+  }
+  const pile = piles.find((p) => x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1)
+  return pile ? clamp(Math.floor((x - pile.x0) / (pile.x1 - pile.x0 + 1) * n), 0, n - 1) : null
+}
+function drawGhosts(c) {
+  if (!burst.steady) return drawLineUp(c)
+  const { n, frames, common, layers, movers } = burst
+  c.drawImage(shown === null ? common : frames[shown], 0, 0)
+  for (const i of range(n)) {
+    if (i === shown) continue
+    c.globalAlpha = kept().has(i) ? 1 : shown === null ? state.strength : state.strength * state.trail
+    c.drawImage(shown === null ? layers[i] : movers[i], 0, 0)
+  }
+  c.globalAlpha = 1
+  if (shown !== null) c.drawImage(movers[shown], 0, 0)
+}
+function ghostOverlay(over) {
+  if (!state.beads || whole) return
+  ghostBeads().forEach((p, i) => {
+    if (!p) return
+    const bead = el('button', { className: `bead${i === shown ? ' on' : ''}${kept().has(i) ? ' kept' : ''}`, ariaLabel: `Photo ${i + 1}${kept().has(i) ? ', kept' : ''}` })
+    bead.style.left = `${p.x * 100}%`; bead.style.top = `${p.y * 100}%`
+    bead.dataset.frame = i
+    over.append(bead)
+  })
+}
+
+/* ---------- Bloom ---------- */
+function inBurst(ask, i) {
+  const { steady, faces, cuts, W } = burst
+  if (steady) return { x: ask.x, y: ask.y, size: state.spot }
+  const inBody = (u, v, size) => { const b = cuts[i].box; return { x: b.x + u * b.w, y: b.y + v * b.h, size: size * b.h } }
+  if (ask.who === undefined) return inBody(ask.u, ask.v, state.spot / cuts[ask.from].box.h)
+  const round = (face) => ({ x: face.x + face.w / 2, y: face.y + face.h / 2, size: Math.max(face.w, face.h) * 1.55 * state.spot / DEFAULTS.spot })
+  const face = faces[i].find((f) => f.who === ask.who)
+  if (face) return round(face)
+  if (faces[i].length) return null
+  const known = round(faces[ask.from].find((f) => f.who === ask.who)), body = cuts[ask.from].box
+  return inBody((known.x - body.x) / body.w, (known.y - body.y) / body.h, known.size / body.h)
+}
+function askAt(x, y) {
+  const from = bloomShown(), picked = new Set()
+  if (burst.steady) return { x, y, from, picked }
+  const face = burst.faces[from].find((f) => Math.hypot((x - f.x - f.w / 2) / f.w, (y - f.y - f.h / 2) / f.h) < .8)
+  if (face) return { who: face.who, from, picked }
+  const b = burst.cuts[from].box, u = (x - b.x) / b.w, v = (y - b.y) / b.h
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v, from, picked } : null
+}
+function patch(i, { x, y, size }, px) {
+  const c = canvasOf(px, px), g = c.getContext('2d', { willReadFrequently: true })
+  g.imageSmoothingQuality = 'high'; g.drawImage(burst.frames[i], x - size / 2, y - size / 2, size, size, 0, 0, px, px)
+  return c
+}
+function patchGap(a, b, px) {
+  let best = Infinity
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const gaps = []
+    for (let y = 3; y < px - 3; y++) for (let x = 3; x < px - 3; x++) gaps.push(Math.abs(a[y * px + x] - b[(y + dy) * px + x + dx]))
+    gaps.sort((p, q) => q - p)
+    const top = Math.round(gaps.length * .04)
+    best = Math.min(best, sum(gaps.slice(0, top)) / top)
+  }
+  return best
+}
+function versionsOf(ask) {
+  const px = 32, looks = range(burst.n).map((i) => { const at = inBurst(ask, i); return at && blurred(greys(patch(i, at, px), px, px), px, px, 1) }), groups = []
+  looks.forEach((look, i) => {
+    if (!look) return
+    const like = groups.map((g) => ({ g, gap: patchGap(looks[g[0]], look, px) })).sort((a, b) => a.gap - b.gap)[0]
+    if (like && like.gap <= state.merge) like.g.push(i)
+    else groups.push([i])
+  })
+  return groups
+}
+const wants = () => asks.filter((a) => a.picked.size)
+const meets = (i) => wants().filter((a) => a.picked.has(i)).length
+const ranked = () => range(burst.n).sort((a, b) => meets(b) - meets(a) || a - b)
+const matching = () => wants().length ? range(burst.n).filter((i) => meets(i) === wants().length) : []
+const bloomShown = () => shown ?? ranked()[0]
+function openRing(ask) { ring = ask; ring.groups = versionsOf(ask); lost = false; renderAll() }
+function closeRing() { ring = null; asks = wants(); renderAll() }
+function bloomOverlay(over) {
+  const { W, H } = burst, box = $('stage').getBoundingClientRect(), scale = box.width / W
+  const place = (node, x, y, size) => { node.style.left = `${x}px`; node.style.top = `${y}px`; if (size) node.style.width = node.style.height = `${size}px`; return node }
+  if (!ring) {
+    for (const ask of asks) {
+      const at = inBurst(ask, bloomShown())
+      if (!at) continue
+      const mark = el('button', { className: `ask${ask.picked.has(bloomShown()) ? ' met' : ''}`, ariaLabel: 'Change what you picked here' })
+      mark.onclick = (e) => { e.stopPropagation(); openRing(ask) }
+      over.append(place(mark, at.x * scale, at.y * scale, at.size * scale * .8))
+    }
+    return
+  }
+  const spot = inBurst(ring, bloomShown()) ?? inBurst(ring, ring.from)
+  over.append(el('div', { className: 'veil' }))
+  const n = ring.groups.length, reach = Math.min(box.width, box.height) / 2 - 10, tight = 2 * Math.sin(Math.PI / Math.max(n, 2))
+  const size = Math.min(150, reach * .72, n < 3 ? 150 : (reach * tight - 5) / (1 + tight / 2)), r = n === 1 ? 0 : Math.min(reach - size / 2, Math.max(size * .8, (size + 10) / tight))
+  const cx = clamp(spot.x * scale, r + size / 2 + 8, box.width - r - size / 2 - 8), cy = clamp(spot.y * scale, r + size / 2 + 8, box.height - r - size / 2 - 8)
+  ring.groups.forEach((group, k) => {
+    const turn = k / n * 6.283 - 1.571, picked = group.every((i) => ring.picked.has(i))
+    const petal = el('button', { className: 'petal', title: `${group.length === 1 ? 'Photo' : 'Photos'} ${listOf(group)}`, ariaLabel: `Version ${k + 1}, in ${photos(group.length)}` }, patch(group[0], inBurst(ring, group[0]), 300))
+    petal.setAttribute('aria-pressed', picked)
+    if (group.length > 1) petal.append(el('span', { className: 'times', textContent: `×${group.length}` }))
+    petal.style.setProperty('--x0', `${cx}px`); petal.style.setProperty('--y0', `${cy}px`)
+    if (ring.drawn) petal.style.animation = 'none'
+    petal.onclick = (e) => { e.stopPropagation(); group.forEach((i) => picked ? ring.picked.delete(i) : ring.picked.add(i)); shown = null; renderAll() }
+    over.append(place(petal, cx + r * Math.cos(turn), cy + r * Math.sin(turn), size))
+  })
+  if (n > 2 && r - size / 2 > 62) over.append(place(el('div', { className: 'hub', textContent: ring.picked.size ? 'Click outside the ring when done' : 'Pick all you like' }), cx, cy))
+  ring.drawn = true
+}
+
+/* ---------- Pulse ---------- */
+function stopPulse() { if (pulse?.raf) cancelAnimationFrame(pulse.raf); pulse = { phase: 'idle', heat: [] }; glow(0) }
+function glow(p) { $('glow').classList.toggle('on', p > 0); $('glow').style.setProperty('--p', p) }
+function startPulse() {
+  stopPulse(); trials.pulse = { kept: new Set(), started: performance.now(), seconds: null }
+  pulse = { phase: 'play', alive: range(burst.n), round: 1, heat: new Array(burst.n).fill(0), pressed: false, pressedAt: 0, last: performance.now(), plan: [] }
+  document.activeElement?.blur()
+  playRound(performance.now() + 150); renderAll(); pulse.raf = requestAnimationFrame(beat)
+}
+function playRound(from) {
+  const order = []
+  while (order.length < Math.max(6, pulse.alive.length)) {
+    const lap = [...pulse.alive]
+    if (state.shuffle) for (let i = lap.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [lap[i], lap[j]] = [lap[j], lap[i]] }
+    if (lap.length > 1 && lap[0] === order.at(-1)) lap.push(lap.shift())
+    order.push(...lap)
+  }
+  pulse.plan = order.map((frame, k) => ({ frame, from: from + k * state.pace, to: from + (k + 1) * state.pace }))
+  pulse.end = pulse.plan.at(-1).to; pulse.felt = new Array(burst.n).fill(0); pulse.phase = 'play'
+}
+const planned = (at) => pulse.plan.find((p) => at >= p.from && at < p.to)?.frame
+const liked = () => { const most = Math.max(...pulse.felt); return pulse.alive.filter((i) => pulse.felt[i] > 0 && pulse.felt[i] >= most * .25) }
+function feel(now, ms) { const i = planned(now - state.delay); if (i !== undefined) { pulse.heat[i] += ms; pulse.felt[i] += ms } }
+function beat(now) {
+  if (pulse.pressed) { feel(now, now - pulse.last); glow(clamp((now - pulse.pressedAt) / 700, .15, 1)) }
+  pulse.last = now
+  if (pulse.phase === 'play') {
+    const i = planned(now)
+    if (now >= pulse.end) { pulse.phase = 'gap'; renderAll() }
+    else if (i !== undefined && i !== shown) { shown = i; drawPhoto() }
+  } else if (now > pulse.end + Math.max(900, state.delay + 300)) {
+    const felt = liked()
+    if (felt.length) pulse.alive = felt
+    pulse.round++
+    if (pulse.round > state.rounds || pulse.alive.length === 1) { finishPulse(); return }
+    playRound(now + 50); renderAll()
+  }
+  pulse.raf = requestAnimationFrame(beat)
+}
+function finishPulse() {
+  const { heat, alive } = pulse
+  pulse.phase = 'done'; pulse.pressed = false; glow(0)
+  trials.pulse.kept = new Set(alive.filter((i) => heat[i] > 0))
+  shown = heat.some((h) => h > 0) ? byHeat()[0] : null
+  timed(); renderAll()
+}
+const byHeat = () => range(burst.n).sort((a, b) => pulse.heat[b] - pulse.heat[a])
+const playing = () => state.way === 'pulse' && (pulse.phase === 'play' || pulse.phase === 'gap')
+function press(on) {
+  if (!playing() || pulse.pressed === on) return
+  pulse.pressed = on
+  const now = performance.now()
+  if (on) { pulse.pressedAt = now; feel(now, 120) } else glow(0)
+}
+function pulseOverlay(over) {
+  if (pulse.phase === 'idle') {
+    const start = el('button', { className: 'start', textContent: 'Start' })
+    start.onclick = (e) => { e.stopPropagation(); startPulse() }
+    over.append(start)
+  }
+  if (pulse.phase === 'gap') {
+    const left = liked().length
+    over.append(el('div', { className: 'breath', textContent: left ? `${left} left` : 'None yet' }))
+  }
+}
+
+/* ---------- Drawing the page ---------- */
+function drawPhoto() {
+  const c = $('photo').getContext('2d'); c.globalAlpha = 1
+  if (state.way === 'ghosts') return drawGhosts(c)
+  c.drawImage(burst.frames[state.way === 'bloom' ? bloomShown() : shown ?? burst.n >> 1], 0, 0)
+}
+function sayText() {
+  if (state.way === 'ghosts') {
+    if (shown !== null) return `Photo ${shown + 1}. ${kept().has(shown) ? 'Kept. Click to let it go.' : 'Click to keep it.'}${burst.steady ? '' : ' Hold to see the whole photo.'}`
+    if (!burst.steady) return 'These all come from different photos. Touch the one you like best.'
+    return burst.travels ? 'All your photos are in this one picture. Touch the moment you want.' : 'Little moves in these photos. Move across a face to run through them.'
+  }
+  if (state.way === 'bloom') {
+    const unseen = ring ? burst.n - sum(ring.groups.map((g) => g.length)) : 0
+    if (ring) return ring.groups.length === 1 && !unseen ? 'This spot looks the same in every photo. Click anywhere to go back.' : `${ring.groups.length} ${ring.groups.length === 1 ? 'version' : 'versions'}. Pick the ones you like.${unseen ? ` Not found in ${photos(unseen)}.` : ''}`
+    const all = matching(), n = wants().length
+    if (lost) return 'The camera moved between these photos, so only people can be followed. Click someone.'
+    if (!n) return `Click what matters most: a face, a hand${burst.steady ? ', the dog' : ''}.`
+    if (all.length) return `${photos(all.length)} ${all.length === 1 ? 'has' : 'have'} ${n === 1 ? 'what you picked' : `all ${n} things you picked`}. Click another spot to narrow it down.`
+    return `No photo has all ${n} things you picked. Photo ${ranked()[0] + 1} comes closest, with ${meets(ranked()[0])}.`
+  }
+  if (pulse.phase === 'idle') return 'The photos will play one by one. Hold Space, or press on the picture, while you like what you see.'
+  if (pulse.phase === 'done') return kept().size ? `Your hand chose ${kept().size === 1 ? 'photo' : 'photos'} ${listOf([...kept()])}.` : 'You kept none. Go again, or try another way.'
+  return `Round ${Math.min(pulse.round, state.rounds)} of ${state.rounds}. Press while you like what you see.`
+}
+function thumbOf(i, { dim, note, bar } = {}) {
+  const from = burst.rects[i], c = canvasOf(Math.round(118 * from.w / from.h), 118), g = c.getContext('2d')
+  g.imageSmoothingQuality = 'high'; g.drawImage(burst.frames[i], from.x, from.y, from.w, from.h, 0, 0, c.width, c.height)
+  const isShown = state.way === 'bloom' ? bloomShown() === i : shown === i
+  const thumb = el('button', { className: `thumb${dim ? ' dim' : ''}${kept().has(i) ? ' kept' : ''}${isShown ? ' shown' : ''}` }, c)
+  if (bar !== undefined) { const b = el('span', { className: 'bar' }); b.style.width = `${bar * 100}%`; thumb.append(b) }
+  thumb.append(`${i + 1}${kept().has(i) ? ' kept' : note ? ` · ${note}` : ''}`)
+  thumb.setAttribute('aria-pressed', kept().has(i))
+  thumb.onpointerenter = () => { shown = i; drawPhoto(); renderOver(); $('say').textContent = sayText() }
+  thumb.onclick = () => toggleKeep(i)
+  return thumb
+}
+function renderStrip() {
+  const strip = $('strip'), thumbs = el('div', { className: 'thumbs' })
+  const empty = (text) => thumbs.append(el('p', { className: 'empty', textContent: text }))
+  strip.replaceChildren(thumbs)
+  if (state.way === 'ghosts') {
+    if (kept().size) [...kept()].sort((a, b) => a - b).forEach((i) => thumbs.append(thumbOf(i)))
+    else empty('The photos you keep line up here.')
+  } else if (state.way === 'bloom') {
+    const n = wants().length, all = matching()
+    ranked().forEach((i) => thumbs.append(thumbOf(i, { dim: n > 0 && meets(i) < n, note: n ? `${meets(i)} of ${n}` : '' })))
+    if (all.length && all.some((i) => !kept().has(i)))
+      strip.append(el('button', { className: 'do', textContent: all.length === 1 ? `Keep photo ${all[0] + 1}` : `Keep these ${all.length}`, onclick: () => { trials.bloom.kept = new Set(all); timed(); renderAll() } }))
+  } else if (pulse.phase === 'done') {
+    const top = Math.max(...pulse.heat, 1)
+    byHeat().forEach((i) => thumbs.append(thumbOf(i, { dim: !pulse.heat[i], bar: pulse.heat[i] / top })))
+    strip.append(el('button', { className: 'do', textContent: 'Go again', onclick: startPulse }))
+  } else empty(playing() ? 'The ones you never press for drop out.' : 'The photos line up here by how long you pressed.')
+  if (state.way !== 'pulse' && (kept().size || asks.length && state.way === 'bloom'))
+    strip.append(el('button', { className: 'plain', textContent: 'Start over', onclick: () => { trials[state.way] = { kept: new Set(), started: null, seconds: null }; shown = null; asks = state.way === 'bloom' ? [] : asks; ring = null; renderAll() } }))
+}
+function renderOver() {
+  const over = $('over'); over.replaceChildren()
+  ;({ ghosts: ghostOverlay, bloom: bloomOverlay, pulse: pulseOverlay })[state.way](over)
+}
+function renderWays() {
+  document.querySelector('.ways').replaceChildren(...Object.entries(WAYS).map(([key, way]) => {
+    const t = trials[key], tab = el('button', { className: 'way', role: 'tab', onclick: () => { stopPulse(); ring = null; shown = null; state.way = key; renderAll(); renderPanel() } },
+      el('strong', { textContent: way.name }), way.line, el('span', { className: 'trial', textContent: t.kept.size ? `You kept ${listOf([...t.kept])} in ${t.seconds} s` : '' }))
+    tab.setAttribute('aria-selected', key === state.way)
+    return tab
+  }))
+}
+function renderAll() { if (!burst) return; drawPhoto(); renderOver(); $('say').textContent = sayText(); renderStrip(); renderWays(); renderPrompt() }
+
+function shownValue(value, unit) { return unit === '%' ? `${Math.round(value * 100)}%` : unit ? `${value} ${unit}` : `${value}` }
+function pressable(label, on, onclick) { const b = el('button', { className: 'plain', textContent: label, onclick }); b.setAttribute('aria-pressed', on); return b }
+function renderPanel() {
+  const way = WAYS[state.way]
+  const option = ([value, label]) => el('option', { value, textContent: label, selected: value === state.scene }), group = (label, list) => list.length ? [el('optgroup', { label }, ...list.map(option))] : []
+  $('scenes').replaceChildren(...group('Sequences in your library', SEQUENCES.map((q, i) => [`s${i}`, q.name])), ...group('Drawn, with a still camera', [['leap', 'A leap, 10 photos'], ['portrait', 'Two faces, 10 photos']]), ...group('Yours', own ? [['own', `Opened, ${photos(own.length)}`]] : []))
+  $('presets').replaceChildren(...Object.entries(PRESETS).map(([name, values]) => {
+    const target = { ...DEFAULTS, ...values }
+    return pressable(name, Object.keys(target).every((k) => state[k] === target[k]), () => { Object.assign(state, target); reset(); renderAll(); renderPanel() })
+  }))
+  $('knobs-title').textContent = `Tune ${way.name}`
+  $('knobs').replaceChildren(...way.knobs.filter(([key]) => key !== (burst?.steady ? 'room' : 'strength')).map(([key, label, min, max, step, unit]) => {
+    const isSwitch = min === undefined, out = el('output', { textContent: isSwitch ? '' : shownValue(state[key], unit) })
+    const input = el('input', isSwitch ? { type: 'checkbox', checked: state[key] } : { type: 'range', min, max, step, value: state[key] })
+    input.oninput = () => {
+      state[key] = isSwitch ? input.checked : Number(input.value)
+      if (!isSwitch) out.textContent = shownValue(state[key], unit)
+      if (ring) ring.groups = versionsOf(ring)
+      renderAll(); markPreset()
+    }
+    return isSwitch ? el('label', { className: 'knob' }, input, ` ${label}`) : el('label', { className: 'knob' }, el('span', {}, label, out), input)
+  }))
+  $('about').replaceChildren(el('dl', {}, el('dt', { textContent: 'Best for' }), el('dd', { textContent: way.good }), el('dt', { textContent: 'Fails when' }), el('dd', { textContent: way.fails })))
+  $('verdict-title').textContent = `Your verdict on ${way.name}`
+  $('verdict').replaceChildren(...Object.entries(VERDICTS).map(([key, label]) => pressable(label, verdict[state.way] === key, () => { verdict[state.way] = verdict[state.way] === key ? undefined : key; renderPanel(); renderPrompt() })))
+  $('note').value = notes[state.way] ?? ''
+}
+function markPreset() {
+  ;[...$('presets').children].forEach((b) => { const target = { ...DEFAULTS, ...PRESETS[b.textContent] }; b.setAttribute('aria-pressed', Object.keys(target).every((k) => state[k] === target[k])) })
+}
+function renderPrompt() {
+  const marked = (v) => Object.keys(WAYS).filter((w) => verdict[w] === v), build = marked('build').length ? marked('build') : verdict[state.way] ? [] : [state.way]
+  const lines = ['Design a new way to choose the best shot, or several, from a burst of about ten near-identical photos in Altitude. Start from scratch: ignore the current Curation screen.']
+  const tuned = (w) => {
+    const changed = WAYS[w].knobs.filter(([key]) => state[key] !== DEFAULTS[key]).map(([key, label, min, , , unit]) => min === undefined ? `${label.toLowerCase()}: ${state[key] ? 'yes' : 'no'}` : `${label.toLowerCase()} ${shownValue(state[key], unit)}`)
+    return changed.length ? ` Tune it like this: ${changed.join(', ')}.` : ''
+  }
+  build.forEach((w) => lines.push(`Build “${WAYS[w].name}”: ${WAYS[w].how}${tuned(w)}`))
+  marked('borrow').forEach((w) => lines.push(`Borrow what fits from “${WAYS[w].name}”: ${WAYS[w].how}${tuned(w)}`))
+  if (marked('drop').length) lines.push(`Leave out ${marked('drop').map((w) => `“${WAYS[w].name}”`).join(' and ')}.`)
+  const tried = Object.keys(WAYS).filter((w) => trials[w].kept.size)
+  if (tried.length) lines.push(`When I tried it on ${burst.name}: ${tried.map((w) => `with ${WAYS[w].name} I kept ${listOf([...trials[w].kept])} in ${trials[w].seconds} s`).join('; ')}.`)
+  Object.keys(WAYS).filter((w) => notes[w]?.trim()).forEach((w) => lines.push(`My note on ${WAYS[w].name}: ${notes[w].trim()}`))
+  $('prompt').textContent = lines.join('\n')
+}
+
+/* ---------- Photos ---------- */
+function framed(image) {
+  const W = 1200, H = 800, k = Math.min(W / image.width, H / image.height), w = image.width * k, h = image.height * k, c = canvasOf(W, H), g = c.getContext('2d')
+  c.rect = { x: (W - w) / 2, y: (H - h) / 2, w, h }
+  g.fillStyle = '#0b0c0d'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high'; g.drawImage(image, c.rect.x, c.rect.y, w, h)
+  return c
+}
+async function fromLibrary({ name, photos: list }) {
+  const read = async (src) => { const image = new Image(); image.src = src; await image.decode(); return image }
+  const raw = (await Promise.all(list.map((p) => read(p.src)))).map(framed), images = await Promise.all(list.map((p) => read(p.cut.src)))
+  const placed = (b, { rect: r }) => ({ x: r.x + b.x * r.w, y: r.y + b.y * r.h, w: b.w * r.w, h: b.h * r.h })
+  return prepare(raw, `my Sequence of ${name}`, {
+    faces: list.map((p, i) => p.faces.map((f) => ({ who: f.who, ...placed(f, raw[i]) }))),
+    cuts: list.map((p, i) => ({ image: images[i], from: { x: 0, y: 0, w: images[i].width, h: images[i].height }, box: placed(p.cut, raw[i]) })),
+  })
+}
+async function load(scene) {
+  reset(); burst = null; state.scene = scene; $('over').replaceChildren(); $('say').textContent = 'Laying the photos over each other…'
+  await new Promise((done) => setTimeout(done, 30))
+  const sequence = SEQUENCES[scene.slice(1)], real = scene.startsWith('s') && sequence
+  if (real) burst = await fromLibrary(sequence)
+  else burst = prepare(scene === 'own' ? own : TAKES.map((_, i) => exampleFrame(i, scene)), { own: 'my own photos', leap: 'the drawn leap', portrait: 'the two drawn faces' }[scene])
+  const canvas = $('photo'); canvas.width = burst.W; canvas.height = burst.H
+  $('stage').style.setProperty('--ratio', burst.W / burst.H)
+  document.querySelector('.stage-box').style.setProperty('--ratio', burst.W / burst.H)
+  if (scene !== 'own') $('source').textContent = real ? 'Copied from the server on port 8080. Nothing you do here changes your library.' : 'Opened photos never leave this page. It takes 2 to 12.'
+  renderAll(); renderPanel()
+}
+$('scenes').onchange = (e) => load(e.target.value)
+$('open').onclick = () => $('files').click()
+$('files').onchange = async (e) => {
+  const files = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); e.target.value = ''
+  if (!files.length) return
+  const read = (await Promise.all(files.slice(0, 12).map((f) => createImageBitmap(f).catch(() => null)))).filter(Boolean)
+  if (read.length < 2) { $('source').textContent = 'That takes at least two photos that this browser can open, such as JPEGs.'; return }
+  own = read.map(framed)
+  const left = files.length - read.length
+  $('source').textContent = `${photos(read.length)}, in the order of their names.${left ? ` ${left} left out: too many, or this browser can’t open them.` : ''}`
+  load('own')
+}
+
+/* ---------- Hands ---------- */
+const stage = $('stage')
+const spotOf = (e) => { const b = stage.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height] }
+function reach(e) {
+  if (!burst || state.way !== 'ghosts') return
+  const bead = e.target.closest('.bead'), next = bead ? Number(bead.dataset.frame) : ghostAt(...spotOf(e))
+  if (next !== null) begin()
+  if (next === shown || whole) return
+  shown = next; drawPhoto(); $('say').textContent = sayText()
+  ;[...document.querySelectorAll('.bead')].forEach((b) => b.classList.toggle('on', Number(b.dataset.frame) === shown))
+}
+stage.onpointermove = reach
+stage.onpointerleave = () => { if (burst && state.way === 'ghosts') { shown = null; renderAll() } }
+stage.onpointerdown = (e) => { if (state.way === 'ghosts') { reach(e); if (burst && !burst.steady && shown !== null) holding = setTimeout(() => { whole = true; drawPhoto(); renderOver() }, 220) } else if (!e.target.closest('button')) press(true) }
+window.addEventListener('pointerup', () => { press(false); clearTimeout(holding); if (whole) setTimeout(() => { whole = false; drawPhoto(); renderOver() }) })
+window.addEventListener('pointercancel', () => press(false))
+window.addEventListener('blur', () => press(false))
+stage.onclick = (e) => {
+  if (!burst || whole) return
+  if (state.way === 'ghosts') { const bead = e.target.closest('.bead'); if (bead) shown = Number(bead.dataset.frame); if (shown !== null) toggleKeep(shown) }
+  if (state.way !== 'bloom') return
+  if (ring) return closeRing()
+  begin(); const [x, y] = spotOf(e), ask = askAt(x * burst.W, y * burst.H)
+  if (!ask) { lost = true; $('say').textContent = sayText(); return }
+  asks.push(ask); openRing(ask)
+}
+window.addEventListener('keydown', (e) => {
+  if (!burst || e.target.closest('textarea, input')) return
+  if (e.code === 'Space' && playing()) { e.preventDefault(); if (!e.repeat) press(true); return }
+  if (e.key === 'Escape' && ring) return closeRing()
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+  if (step && !playing() && !ring) { e.preventDefault(); begin(); const at = state.way === 'bloom' ? bloomShown() : shown; shown = at === null ? (step > 0 ? 0 : burst.n - 1) : (at + step + burst.n) % burst.n; renderAll() }
+  if (e.key === 'Enter' && !e.target.closest('button') && shown !== null && !playing() && !ring) toggleKeep(shown)
+})
+window.addEventListener('keyup', (e) => { if (e.code === 'Space') press(false) })
+window.addEventListener('resize', () => burst && renderOver())
+$('note').oninput = (e) => { notes[state.way] = e.target.value; renderPrompt() }
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('prompt').textContent); $('copy').textContent = 'Copied!' }
+  catch { getSelection().selectAllChildren($('prompt')); $('copy').textContent = 'Press ⌘C' }
+  setTimeout(() => { $('copy').textContent = 'Copy prompt' }, 1500)
+}
+load(SEQUENCES.length ? `s${range(SEQUENCES.length).sort((a, b) => SEQUENCES[b].photos.length - SEQUENCES[a].photos.length)[0]}` : 'leap')
+</script>
+</body>
+</html>

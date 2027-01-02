@@ -1,63 +1,70 @@
-function placeOf(frameId, { leftId, rightId }) {
-    if (frameId === rightId) {
-        return "Right"
+export function resolveLabelOf(pickIds, frameCount, { pinnedId, focusedId }) {
+    const [pick] = pickIds
+    let keep = pickIds.length
+    if (keep === 1) {
+        if (pick === pinnedId) {
+            keep = "Left"
+        } else if (pick === focusedId) {
+            keep = "Right"
+        }
     }
-    if (frameId !== leftId) {
-        return null
-    }
-    return rightId === null ? "this" : "Left"
-}
 
-export function resolveLabelOf(keepIds, frameCount, stage) {
-    const place = keepIds.length === 1 ? placeOf(keepIds[0], stage) : null
-    return place
-        ? `Only keep ${place} and trash others`
-        : `Keep ${keepIds.length}, trash ${frameCount - keepIds.length}`
+    const trash = pickIds.length ? frameCount - pickIds.length : 0
+    return `Keep ${keep}, trash ${trash}`
 }
 
 export function keepMarkOf(pickCount) {
     return pickCount > 1 ? `Keep and ${pickCount - 1} more` : "Keep"
 }
 
-export function stageOf({ view, openingPinnedId, openingFocusedId, isInSet }) {
-    const remains = (frameId) =>
-        frameId !== undefined && (frameId === null || isInSet(frameId))
-    const pinnedRemains = remains(view?.pinnedId)
-    const focusedRemains = remains(view?.focusedId)
-
-    let pinnedId = pinnedRemains ? view.pinnedId : openingPinnedId
-    let focusedId = focusedRemains ? view.focusedId : openingFocusedId
-
-    if (pinnedId !== null && pinnedId === focusedId) {
-        if (!pinnedRemains) {
-            pinnedId = openingFocusedId
-        } else if (!focusedRemains && openingPinnedId !== null) {
-            focusedId = openingPinnedId
-        }
+export function neighbourOf(frames, index, pinnedId, step) {
+    if (index < 0) {
+        return null
     }
-
-    return { pinnedId, focusedId }
-}
-
-export function viewWithout(view, frameId, nextId) {
-    const { pinnedId, focusedId } = view
-    if (frameId !== pinnedId && frameId !== focusedId) {
-        return view
-    }
-
-    const stayingId = [pinnedId, focusedId].find(
-        (id) => id !== null && id !== frameId,
+    const next = index + step
+    const candidate = frames[next]?.id
+    return (
+        (candidate === pinnedId ? frames[next + step]?.id : candidate) ?? null
     )
-    return { ...view, pinnedId: stayingId, focusedId: nextId ?? undefined }
 }
 
-export function viewAfterUndo({ current, undoneView, stage, restored }) {
+export function stageOf({ view, openingPinnedId, openingFocusedId, isInSet }) {
+    const pinned = isInSet(view?.pinnedId) ? view.pinnedId : null
+    const focused = isInSet(view?.focusedId) ? view.focusedId : null
+    const pinnedId =
+        pinned ??
+        (focused === openingPinnedId ? openingFocusedId : openingPinnedId)
+    const openingOther =
+        pinnedId === openingFocusedId ? openingPinnedId : openingFocusedId
+    return {
+        pinnedId,
+        focusedId: focused && focused !== pinnedId ? focused : openingOther,
+    }
+}
+
+export function viewAfterRecycle(view, recycled, nextId) {
+    if (recycled.includes(view.pinnedId)) {
+        return { ...view, pinnedId: view.focusedId, focusedId: nextId }
+    }
+    if (recycled.includes(view.focusedId)) {
+        return { ...view, focusedId: nextId }
+    }
+    return view
+}
+
+export function viewAfterUndo({ current, undoneView, restored }) {
     const restoredPicks = undoneView.pickIds.filter((id) =>
         restored.includes(id),
     )
     return {
         ...current,
-        ...stage,
+        pinnedId: undoneView.pinnedId,
+        focusedId: undoneView.focusedId,
         pickIds: [...new Set([...current.pickIds, ...restoredPicks])],
     }
+}
+
+export function comparisonShift({ paneWidth, photoWidth, room, labelWidth }) {
+    const inset = (paneWidth - photoWidth) / 2
+    return room < paneWidth && room - inset >= labelWidth ? inset / 2 : 0
 }

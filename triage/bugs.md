@@ -395,3 +395,35 @@ Source: When reviewing "Store originals with a file extension" (PR #186)
 `ServerRestore.listLeftOut` takes any file under `files/` whose name starts with an asset's ID as its original. `BackupWriter.takeOut` asks for the exact name. If a misnamed file such as `<asset-id>.bak` is damaged in the Backup, the list tells the Admin to copy it back to a path that Altitude never reads, though the real original may have been restored. Found by reading the code, not seen happening.
 
 Source: When reviewing "Store originals with a file extension" (PR #186)
+
+## A Detail panel test expects the file name that the panel no longer shows
+
+`MEDIUM` · fix `TRIVIAL` · tests · 2027-01-02 01:50 EST
+
+`AssetActionControllerTests` "The Detail panel lists the asset's Faces with details and links, marks Hidden people and omits bad matches" expects the panel to include the asset's file name. PR #194 removed the File line from the panel, so the test fails every time on trunk, and with it `make test`. Drop the check, or put the name back if its removal was not intended.
+
+Source: When running the full test suite on PRs #198 to #201
+
+## A test run can report no failures although a test failed
+
+`HIGH` · fix `UNCLEAR` · tests · 2027-01-02 01:50 EST
+
+Two separate runs of `make test-sqlite` logged a test as `*** FAILED ***`, but ended with "failed 0" and exit code 0. At least one of them was a real failure, caused by a change under way. The controller suite did count its failure in a full run, so this may concern only some suites. The cause is not known. Until it is, search the log for `FAILED`.
+
+Source: When fixing "External folder goes on hold for more than half of the files" and "Library History lists an External folder as Paused twice"
+
+## The test that a missing file's asset becomes recoverable failed once
+
+`MINOR` · fix `UNCLEAR` · flaky test · 2027-01-02 01:50 EST
+
+"A missing file's asset becomes recoverable after two confirming scans or Admin removal" (`ExternalFolderRemovalTests.scala`) failed once in a full SQLite run: the stored removal time was two minutes before the time the test took at its start. It passed three times alone, and in a later full run on SQLite and PostgreSQL. That later run included PR #201, which changes this test and the clock helper it uses. The cause is not known.
+
+Source: When fixing "Library History lists an External folder as Paused twice" (PR #200)
+
+## An External folder can still go on hold for files that came back
+
+`MINOR` · fix `HIGH` · External folders · 2027-01-02 01:50 EST
+
+PR #201 stops counting a removed asset once it comes back. Files without an asset, such as sidecars and duplicates, still count for 24 hours after they return, because the database does not record which of them were removed. The same happens when only some of a removal's assets came back, or when another removal of the last 24 hours is still missing. The folder can then go on hold although few files are affected. Nothing is removed. A fix needs a schema change that records each removed file. Found by reading the code, not seen happening.
+
+Source: When reviewing PR #201

@@ -6,11 +6,13 @@ import { attachLoupe } from "../../common/loupe.js"
 import { createRepeatedClickGuard } from "./curation-input.js"
 import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import {
+    comparisonShift,
     keepMarkOf,
+    neighbourOf,
     resolveLabelOf,
     stageOf,
     viewAfterUndo,
-    viewWithout,
+    viewAfterRecycle,
 } from "./curation-stage.js"
 import { hasChanged, isOutcomeUnknown } from "./curation-writes.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
@@ -60,26 +62,6 @@ const CLIPPING_ID_OF = {
 }
 
 const BUSY_SPINNER_DELAY_MS = 1000
-
-const KEY_HINTS_BESIDE_MIN_REM = 76
-
-const CURATION_SHORTCUTS = [
-    Shortcut.keepLeft,
-    Shortcut.keepRight,
-    Shortcut.recycleLeft,
-    Shortcut.recycleRight,
-    Shortcut.pin,
-    Shortcut.resolve,
-    Shortcut.keepAll,
-    Shortcut.recycleBundle,
-    Shortcut.histogram,
-    Shortcut.loupeUp,
-    Shortcut.loupeDown,
-    Shortcut.curationUndo,
-    Shortcut.nextSequence,
-    Shortcut.previousSequence,
-    Shortcut.sequenceRail,
-]
 
 const CLIPPING_READS_KEPT = 4
 
@@ -232,28 +214,6 @@ function rememberedLoupeLevel() {
     }
 }
 
-function rememberedDetailKinds() {
-    try {
-        const kinds = JSON.parse(
-            localStorage.getItem(Const.localStore.curationDetails),
-        )
-        return Array.isArray(kinds) ? kinds : []
-    } catch {
-        return []
-    }
-}
-
-function saveDetailKinds(kinds) {
-    try {
-        localStorage.setItem(
-            Const.localStore.curationDetails,
-            JSON.stringify(kinds),
-        )
-    } catch {
-        // Storage blocked or full: the choice lasts until Curation closes
-    }
-}
-
 function saveLoupeLevel(level) {
     try {
         localStorage.setItem(Const.localStore.loupeLevel, String(level))
@@ -262,41 +222,17 @@ function saveLoupeLevel(level) {
     }
 }
 
-function rememberedHistogramShown() {
+function readToggle(key) {
     try {
-        return (
-            localStorage.getItem(Const.localStore.curationHistogram) !== "false"
-        )
+        return localStorage.getItem(key) === "true"
     } catch {
-        return true
+        return false
     }
 }
 
-function saveHistogramShown(shown) {
+function saveToggle(key, shown) {
     try {
-        localStorage.setItem(Const.localStore.curationHistogram, String(shown))
-    } catch {
-        // Storage blocked or full: the choice lasts until Curation closes
-    }
-}
-
-function rememberedSequenceRailShown() {
-    try {
-        return (
-            localStorage.getItem(Const.localStore.curationSequenceRail) !==
-            "false"
-        )
-    } catch {
-        return true
-    }
-}
-
-function saveSequenceRailShown(shown) {
-    try {
-        localStorage.setItem(
-            Const.localStore.curationSequenceRail,
-            String(shown),
-        )
+        localStorage.setItem(key, String(shown))
     } catch {
         // Storage blocked or full: the choice lasts until Curation closes
     }
@@ -333,20 +269,13 @@ function replaceSetHost(hostEl, html = "") {
     hostEl.innerHTML = html
 }
 
-function fitKeyHints(headerEl, hintsEl) {
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
-
-    hintsEl.classList.remove("own-row")
-    hintsEl.classList.toggle(
-        "own-row",
-        headerEl.clientWidth < KEY_HINTS_BESIDE_MIN_REM * rem ||
-            hintsEl.scrollWidth > hintsEl.clientWidth,
-    )
+function openKeysPanel() {
+    return document.querySelector("#curationKeysPanel:popover-open")
 }
 
 function faceBoxOf(personId, frameId) {
     const cropEl = document.querySelector(
-        `#curationFaces [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
+        `#curationStrip [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
     )
     if (!cropEl) {
         return null
@@ -359,7 +288,6 @@ function faceBoxOf(personId, frameId) {
 export function curation() {
     let onKeydown = null
     let stageObserver = null
-    let headerObserver = null
     const dropsRepeatedClick = createRepeatedClickGuard()
     let loupe = null
     let isBusy = false
@@ -436,18 +364,16 @@ export function curation() {
         phase: Phase.loading,
 
         frames: [],
-        bundleOf: {},
         focusedId: null,
         pinnedId: null,
         pickIds: [],
         zoomPersonId: null,
-        detailKinds: rememberedDetailKinds(),
         loupeLevel: rememberedLoupeLevel(),
         settledSrcs: {},
         unreadableSrcs: {},
         clippingBlink: false,
-        showsHistogram: rememberedHistogramShown(),
-        showsSequenceRail: rememberedSequenceRailShown(),
+        showsHistogram: readToggle(Const.localStore.curationHistogram),
+        showsSequenceRail: readToggle(Const.localStore.curationSequenceRail),
         writing: false,
         showsBusySpinner: false,
 
@@ -466,20 +392,7 @@ export function curation() {
 
             onKeydown = (event) => this.handleKey(event)
             document.addEventListener("keydown", onKeydown)
-            stageObserver = new ResizeObserver(() => this.applyZoom())
-
-            const hintsEl = document.getElementById("curationKeyHints")
-            const headerEl = hintsEl.parentElement
-            headerObserver = new ResizeObserver(() =>
-                fitKeyHints(headerEl, hintsEl),
-            )
-            // `fitKeyHints` resizes the header and the hints; observing either
-            // would set the observer off again
-            for (const el of [this.$root, ...headerEl.children]) {
-                if (el !== hintsEl) {
-                    headerObserver.observe(el)
-                }
-            }
+            stageObserver = new ResizeObserver(() => this.fitStage())
 
             this.$watch("$store.modal.activeHost", (host) => {
                 if (host !== ModalHost.curation) {
@@ -528,7 +441,6 @@ export function curation() {
                 .getElementById("curationQueueHost")
                 ?.removeEventListener("focusin", onQueueFocus)
             stageObserver.disconnect()
-            headerObserver.disconnect()
             detachLoupe()
         },
 
@@ -565,35 +477,16 @@ export function curation() {
             return count === 0 ? "" : `${this.position + 1} of ${count}`
         },
 
-        get showsPinnedPane() {
-            return this.pinnedId !== null && this.pinnedId !== this.focusedId
+        get focusedIndex() {
+            return this.frames.findIndex((frame) => frame.id === this.focusedId)
         },
 
-        get leftFrameId() {
-            return this.showsPinnedPane ? this.pinnedId : this.focusedId
-        },
-
-        get rightFrameId() {
-            return this.showsPinnedPane ? this.focusedId : null
-        },
-
-        get keepIds() {
-            if (this.pickIds.length > 0) {
-                return this.pickIds
-            }
-            return this.showsPinnedPane ? [] : [this.focusedId].filter(Boolean)
-        },
-
-        get stageFrames() {
-            return { leftId: this.leftFrameId, rightId: this.rightFrameId }
+        get focusedPlace() {
+            return `${this.focusedIndex + 1} of ${this.frames.length}`
         },
 
         get resolveLabel() {
-            return resolveLabelOf(
-                this.keepIds,
-                this.frames.length,
-                this.stageFrames,
-            )
+            return resolveLabelOf(this.pickIds, this.frames.length, this)
         },
 
         get keepMark() {
@@ -605,13 +498,13 @@ export function curation() {
         },
 
         get recycledInAlbumOrLocationNote() {
-            if (this.keepIds.length === 0) {
+            if (this.pickIds.length === 0) {
                 return ""
             }
 
             const count = this.frames.filter(
                 (frame) =>
-                    frame.inAlbumOrLocation && !this.keepIds.includes(frame.id),
+                    frame.inAlbumOrLocation && !this.pickIds.includes(frame.id),
             ).length
 
             if (count === 0) {
@@ -649,7 +542,7 @@ export function curation() {
             if (!frame?.histogram) {
                 return null
             }
-            const peaks = [this.leftFrameId, this.rightFrameId]
+            const peaks = [this.pinnedId, this.focusedId]
                 .filter((id) => id && id !== frameId)
                 .map((id) => this.frameOf(id)?.histogramPeak)
                 .filter((peak) => peak > 0)
@@ -689,10 +582,16 @@ export function curation() {
             this.settledSrcs[imageEl.id] = src
             if (imageEl.naturalWidth > 0 && imageEl.naturalHeight > 0) {
                 delete this.unreadableSrcs[imageEl.id]
+                imageEl
+                    .closest("figure")
+                    .style.setProperty(
+                        "--photo-ratio",
+                        imageEl.naturalWidth / imageEl.naturalHeight,
+                    )
             } else {
                 this.unreadableSrcs[imageEl.id] = src
             }
-            this.applyZoom()
+            this.fitStage()
             this.$nextTick(() => loupe?.refresh())
             if (this.clippingBlink) {
                 this.drawClipping(imageEl.id)
@@ -798,7 +697,7 @@ export function curation() {
             }
 
             this.showsHistogram = !this.showsHistogram
-            saveHistogramShown(this.showsHistogram)
+            saveToggle(Const.localStore.curationHistogram, this.showsHistogram)
             if (!this.showsHistogram) {
                 this.clippingBlink = false
                 if (HISTOGRAM_IDS.includes(document.activeElement?.id)) {
@@ -819,57 +718,31 @@ export function curation() {
             return this.pickIds.includes(frameId)
         },
 
-        bundleHoldsPick(kind) {
-            return this.pickIds.some((id) => this.bundleOf[id] === kind)
-        },
-
-        showsDetails(kind) {
-            return this.detailKinds.includes(kind)
-        },
-
-        columnClasses(frameId) {
-            return {
-                focused: this.focusedId === frameId,
-                pinned: this.pinnedId === frameId,
-            }
-        },
-
-        keepLabel(frameId) {
-            if (!this.showsPinnedPane) {
-                return "Keep"
-            }
-            return frameId === this.leftFrameId ? "Keep Left" : "Keep Right"
-        },
-
         focusFrame(frameId) {
+            if (!frameId || frameId === this.pinnedId) {
+                return
+            }
+
             this.focusedId = frameId
             this.preloadNeighbours()
-
-            for (const selector of [
-                `#curationRail [${Const.attributes.frameId}="${CSS.escape(frameId)}"]`,
-                `#curationFaces [${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
-            ]) {
-                document
-                    .querySelector(selector)
-                    ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-            }
+            this.scrollToFocused()
         },
 
-        neighbourOf(step, exceptId = null) {
-            const from = this.frames.findIndex(
-                (frame) => frame.id === this.focusedId,
+        scrollToFocused() {
+            document
+                .querySelector(
+                    `#curationStrip [${Const.attributes.frameId}="${CSS.escape(this.focusedId)}"]`,
+                )
+                ?.scrollIntoView({ block: "nearest", inline: "nearest" })
+        },
+
+        neighbourOf(step) {
+            return neighbourOf(
+                this.frames,
+                this.focusedIndex,
+                this.pinnedId,
+                step,
             )
-            for (
-                let index = from + step;
-                from >= 0 && index >= 0 && index < this.frames.length;
-                index += step
-            ) {
-                const frameId = this.frames[index].id
-                if (frameId !== exceptId) {
-                    return frameId
-                }
-            }
-            return null
         },
 
         moveFocus(step) {
@@ -889,28 +762,20 @@ export function curation() {
         },
 
         pinFocused() {
-            if (!this.focusedId || this.focusedId === this.pinnedId) {
+            const index = this.focusedIndex
+            const next = this.frames[index + 1] ?? this.frames[index - 1]
+            if (index < 0 || !next) {
                 return
             }
 
             this.pinnedId = this.focusedId
-            const nextId = this.neighbourOf(1) ?? this.neighbourOf(-1)
-            if (nextId) {
-                this.focusFrame(nextId)
-            }
+            this.focusFrame(next.id)
         },
 
         togglePick(frameId) {
             this.pickIds = this.isPick(frameId)
                 ? this.pickIds.filter((id) => id !== frameId)
                 : [...this.pickIds, frameId]
-        },
-
-        toggleDetails(kind) {
-            this.detailKinds = this.showsDetails(kind)
-                ? this.detailKinds.filter((shown) => shown !== kind)
-                : [...this.detailKinds, kind]
-            saveDetailKinds(this.detailKinds)
         },
 
         zoomToPerson(personId) {
@@ -957,12 +822,21 @@ export function curation() {
             }
         },
 
-        viewWithout(frameId) {
-            const view = this.currentView()
-            const nextId =
-                this.neighbourOf(1, view.pinnedId) ??
-                this.neighbourOf(-1, view.pinnedId)
-            return viewWithout(view, frameId, nextId)
+        fitStage() {
+            this.applyZoom()
+            for (const figure of document.querySelectorAll(
+                "#curationStage figure",
+            )) {
+                const comparison = figure.querySelector(".comparison")
+                const label = comparison.firstElementChild
+                const shift = comparisonShift({
+                    paneWidth: figure.clientWidth,
+                    photoWidth: figure.querySelector(".framed").clientWidth,
+                    room: comparison.clientWidth,
+                    labelWidth: label.offsetWidth,
+                })
+                label.style.setProperty("--comparison-shift", `${shift}px`)
+            }
         },
 
         showSet(html, { view = null, loads = [] } = {}) {
@@ -988,7 +862,6 @@ export function curation() {
                 id: frameEl.dataset.frameId,
                 fileName: frameEl.dataset.fileName,
                 imageUrl: frameEl.dataset.imageUrl,
-                bundleKind: frameEl.dataset.bundleKind ?? null,
                 inAlbumOrLocation: frameEl.dataset.inAlbumOrLocation === "true",
                 problems: frameEl.dataset.problems?.split(",") ?? [],
                 histogram: frameEl.dataset.histogram ?? null,
@@ -1000,13 +873,10 @@ export function curation() {
                 frames.some((frame) => frame.id === frameId)
 
             this.frames = frames
-            this.bundleOf = Object.fromEntries(
-                frames.map((frame) => [frame.id, frame.bundleKind]),
-            )
             const { pinnedId, focusedId } = stageOf({
                 view,
-                openingPinnedId: setEl.dataset.openingPinnedId ?? null,
-                openingFocusedId: setEl.dataset.openingFocusedId ?? null,
+                openingPinnedId: setEl.dataset.openingPinnedId,
+                openingFocusedId: setEl.dataset.openingFocusedId,
                 isInSet,
             })
             this.pinnedId = pinnedId
@@ -1029,6 +899,11 @@ export function curation() {
             this.watchStage()
             this.keepFocusInside()
             this.preloadNeighbours()
+            this.$nextTick(() => {
+                if (!isClosed && this.showsSet) {
+                    this.scrollToFocused()
+                }
+            })
         },
 
         paintQueueRow(sequenceId, setEl) {
@@ -1067,6 +942,9 @@ export function curation() {
                 const lensEl = document.getElementById(lensId)
                 if (imageEl) {
                     stageObserver.observe(imageEl)
+                    stageObserver.observe(
+                        imageEl.closest("figure").querySelector("figcaption"),
+                    )
                 }
                 if (imageEl && lensEl) {
                     panes.push({
@@ -1095,8 +973,18 @@ export function curation() {
             }
         },
 
+        dismissKeys(event) {
+            const panel = keysOf(event) === "escape" && openKeysPanel()
+            if (panel) {
+                event.stopPropagation()
+            }
+        },
+
         refocusAfterPointer(event) {
-            if (event.detail > 0) {
+            if (
+                event.detail > 0 &&
+                !event.target.closest("[popovertarget], #curationKeysPanel")
+            ) {
                 document.getElementById("curation").focus()
             }
         },
@@ -1131,7 +1019,6 @@ export function curation() {
             histogramPathsOf.clear()
             drawnSrcs.clear()
             this.frames = []
-            this.bundleOf = {}
             this.focusedId = null
             this.pinnedId = null
             this.pickIds = []
@@ -1442,7 +1329,10 @@ export function curation() {
             }
 
             this.showsSequenceRail = !this.showsSequenceRail
-            saveSequenceRailShown(this.showsSequenceRail)
+            saveToggle(
+                Const.localStore.curationSequenceRail,
+                this.showsSequenceRail,
+            )
             if (this.showsSequenceRail) {
                 this.$nextTick(() => this.paintRail())
             }
@@ -1560,14 +1450,7 @@ export function curation() {
         },
 
         resolve() {
-            return this.settle(this.keepIds)
-        },
-
-        keepAll() {
-            return this.settle(this.frames.map((frame) => frame.id))
-        },
-
-        settle(keepIds) {
+            const keepIds = this.pickIds
             if (keepIds.length === 0) {
                 return
             }
@@ -1607,36 +1490,20 @@ export function curation() {
             })
         },
 
-        recycleBundle(kind) {
-            const assetIds = this.frames
-                .filter(
-                    (frame) =>
-                        frame.bundleKind === kind && !this.isPick(frame.id),
-                )
-                .map((frame) => frame.id)
-            if (assetIds.length === 0) {
-                return
-            }
-
-            return this.recycleFrames(assetIds)
-        },
-
         recycleFrame(frameId) {
             if (!frameId) {
                 return
             }
 
-            return this.recycleFrames([frameId], frameId)
-        },
-
-        recycleFrames(assetIds, stageFrameId = null) {
             return this.exclusively(async () => {
-                const response = await this.postWrite("/recycle", { assetIds })
+                const response = await this.postWrite("/recycle", {
+                    assetIds: [frameId],
+                })
                 if (isClosed) {
                     return
                 }
-                const { recycled, undo } = response.data
 
+                const { recycled, undo } = response.data
                 const view = this.currentView()
                 if (recycled.length > 0) {
                     this.undoEntry = {
@@ -1644,20 +1511,15 @@ export function curation() {
                         report: `Trashed ${framesText(recycled.length)}`,
                         sequenceId: this.shownSequenceId,
                         view,
-                        stage: stageFrameId
-                            ? {
-                                  pinnedId: view.pinnedId,
-                                  focusedId: view.focusedId,
-                              }
-                            : null,
                     }
+                    recycled.forEach((id) => recycledIds.add(id))
                 }
-                recycled.forEach((id) => recycledIds.add(id))
+
                 readAhead.forget(this.shownSequenceId)
                 announceChanged()
-
+                const nextId = this.neighbourOf(1) ?? this.neighbourOf(-1)
                 await this.openSet({
-                    view: stageFrameId ? this.viewWithout(stageFrameId) : view,
+                    view: viewAfterRecycle(view, recycled, nextId),
                 })
             })
         },
@@ -1694,7 +1556,6 @@ export function curation() {
                         ? viewAfterUndo({
                               current: this.currentView(),
                               undoneView: entry.view,
-                              stage: entry.stage,
                               restored,
                           })
                         : entry.view)
@@ -1722,6 +1583,7 @@ export function curation() {
         handleKey(event) {
             if (
                 getActiveModalHost() !== ModalHost.curation ||
+                openKeysPanel() ||
                 isTextEditingTarget(event.target)
             ) {
                 return
@@ -1771,16 +1633,13 @@ export function curation() {
             const once = {
                 [Shortcut.pin]: () => this.pinFocused(),
                 [Shortcut.keepLeft]: () =>
-                    this.leftFrameId && this.togglePick(this.leftFrameId),
+                    this.pinnedId && this.togglePick(this.pinnedId),
                 [Shortcut.keepRight]: () =>
-                    this.rightFrameId && this.togglePick(this.rightFrameId),
-                [Shortcut.recycleLeft]: () =>
-                    this.recycleFrame(this.leftFrameId),
+                    this.focusedId && this.togglePick(this.focusedId),
+                [Shortcut.recycleLeft]: () => this.recycleFrame(this.pinnedId),
                 [Shortcut.recycleRight]: () =>
-                    this.recycleFrame(this.rightFrameId),
+                    this.recycleFrame(this.focusedId),
                 [Shortcut.resolve]: () => this.resolve(),
-                [Shortcut.keepAll]: () => this.keepAll(),
-                [Shortcut.recycleBundle]: () => this.recycleFocusedBundle(),
                 [Shortcut.histogram]: () => this.toggleHistogram(),
                 [Shortcut.sequenceRail]: () => this.toggleSequenceRail(),
                 [Shortcut.nextSequence]: () => this.moveNext(),
@@ -1788,20 +1647,16 @@ export function curation() {
                 [Shortcut.curationUndo]: () => this.undo(),
             }
 
-            const id = pressedShortcut(event, CURATION_SHORTCUTS)
+            const id = pressedShortcut(event, [
+                ...Object.keys(loupeSteps),
+                ...Object.keys(once),
+            ])
             if (Object.hasOwn(loupeSteps, id)) {
                 event.preventDefault()
                 loupeSteps[id]()
             } else if (Object.hasOwn(once, id) && !event.repeat) {
                 event.preventDefault()
                 once[id]()
-            }
-        },
-
-        recycleFocusedBundle() {
-            const kind = this.bundleOf[this.focusedId]
-            if (kind) {
-                this.recycleBundle(kind)
             }
         },
     }

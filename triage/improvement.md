@@ -516,3 +516,19 @@ Source: When working on "Repository management" (PR #181)
 `SettingsService.save` and `saveOverrides` write each change to the server's log alone, where only the account's ID says who made it. An Admin without access to the log can't find out who turned a Feature off.
 
 Source: When investigating "Audit, recent changes, delayed undo"
+
+## Thumbnails can be dragged when there is nowhere to drop them
+
+`MINOR` · fix `LOW` · drag and drop · 2027-01-02 01:50 EST
+
+If an account may organize but not recycle, and all explorer features and the Fields tab are off, thumbnails can still be dragged although no drop target exists (`static/js/dragdrop/index.js`). It should log no error. Found by reading the code, not seen happening.
+
+Source: When fixing "Dragging an item in the Trash logs a JavaScript error"
+
+## The check for a held Shift, Ctrl or Cmd key is repeated in five places
+
+`MINOR` · fix `LOW` · duplication · 2027-01-02 01:50 EST
+
+With PR #199, five places test the modifier keys of a click or drag themselves. Three of them could use `boxModeOf` of `static/js/search-results/box-selection.js`.
+
+Source: When reviewing PR #199

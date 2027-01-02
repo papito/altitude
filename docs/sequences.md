@@ -42,8 +42,8 @@
 - Use only Sequence mates for relative comparisons of whole-frame sharpness and luminance. Compare Faces of the same
   Person. Use the best reading per frame for Face quality and Eye openness. Compare Face sharpness at similar measured
   sizes using a relative threshold.
-- Use an absolute cutoff for closed eyes. If no Pick can avoid an absolute problem, emit a `CurationNotice` in place
-  of that check's Bundle. Keep dark luminance below bright luminance with a `CrossRule`, and use `minExclusive` where
+- Use an absolute cutoff for closed eyes. Bundle no frame for an absolute problem that no Pick can
+  avoid. Keep dark luminance below bright luminance with a `CrossRule`, and use `minExclusive` where
   `>= 0` would flag every frame. Keep `BundleKind` ordered by seriousness.
 - See the [Curation modal](ui/curation.md) for browser behavior.
 

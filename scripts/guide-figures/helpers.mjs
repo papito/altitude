@@ -469,18 +469,15 @@ export function framesOf(page) {
                 return image.checkVisibility() && image.complete
             })
             .map((pane) => {
-                const chips = [
-                    ...pane.querySelectorAll(".curation-chip"),
-                ].filter((chip) => chip.checkVisibility())
-                const { x, y, width, height } = pane
-                    .querySelector("button[aria-pressed]:not(.histogram)")
-                    .getBoundingClientRect()
-
+                const keep = pane.querySelector(
+                    ".outcomes button[aria-pressed]",
+                )
+                const { x, y, width, height } = keep.getBoundingClientRect()
                 return {
                     frame: pane.querySelector("img").alt,
-                    isPick: chips.some((chip) => chip.matches(".keep")),
-                    problems: chips
-                        .filter((chip) => !chip.matches(".keep"))
+                    isPick: keep.getAttribute("aria-pressed") === "true",
+                    problems: [...pane.querySelectorAll(".curation-chip")]
+                        .filter((chip) => chip.checkVisibility())
                         .map((chip) => chip.textContent.trim()),
                     keep: { x, y, width, height },
                 }
