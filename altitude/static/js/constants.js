@@ -231,6 +231,8 @@ export const Const = {
         detailFieldTyped: "data-app-detail-field-typed",
         detailFieldPart: "data-app-detail-field-part",
         detailFieldStatus: "data-app-detail-field-status",
+        detailFieldUnlisted: "data-app-detail-field-unlisted",
+        emptyFieldsToggle: "data-app-empty-fields-toggle",
         detailLine: "data-app-detail-line",
         detailPicker: "data-app-detail-picker",
         detailOffer: "data-app-detail-offer",

@@ -61,7 +61,7 @@ then shows the Preview, a Video's too, under a notice, and asks nothing of the o
 
 ## Detail panel
 
-The asset's file name, Stack, People, Curation set, Fields, Details and Versions. `js/search-results/detail-panel.js`
+The asset's file name, Stack, People, Fields, Curation set, Details and Versions. `js/search-results/detail-panel.js`
 owns the panel, the selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every
 correction's request.
 
@@ -99,6 +99,9 @@ stays typable meanwhile.
 
 - A field is a row with its value until pressed (`startEditing`). It closes once its value is saved or it is left with
   nothing typed. A field of several values, and any that lost a value, stays open while it has the focus.
+- A field with no value is out of the list unless the person chose to see such fields, for every asset. The list is made
+  only as the asset or that choice changes, never on a save, so a field just cleared stays. A field in use, or with a value,
+  is never hidden.
 - A field with chips has an empty input. Any other input holds the value, and saving it empty clears the field. So a
   `value` that differs from `defaultValue` is typed and not saved.
 - A Text field saves as it loses focus, unless what takes the focus leaves the asset or closes the panel: the warning

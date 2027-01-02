@@ -348,6 +348,19 @@
     box-shadow: none;
 }
 
+#detailPanelFields > header {
+    align-items: baseline;
+}
+
+#detailPanelFields > header .link-button {
+    font-size: var(--font-size-small);
+    text-decoration: none;
+}
+
+#detailPanelFields > header .link-button:hover {
+    text-decoration: underline;
+}
+
 #detailPanelFields .search-panel {
     display: grid;
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
@@ -373,6 +386,14 @@
 #detailPanelFields .field > .field-name {
     align-self: start;
     padding-block: var(--space-3);
+}
+
+#detailPanelFields .field:not(:has(> .shown .empty)) > .field-name {
+    color: var(--theme-neutral-4);
+}
+
+#detailPanelFields .field[data-app-detail-field-unlisted]:not([data-app-detail-field-open]):has(> .shown .empty) {
+    display: none;
 }
 
 #detailPanelFields .field > .error {

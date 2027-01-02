@@ -290,7 +290,7 @@ function isDetailDivider(target) {
 }
 
 function isInDetailFields(target) {
-    return Boolean(target?.closest?.("#detailPanelFields"))
+    return Boolean(target?.closest?.("#detailPanelFields .field"))
 }
 
 function isInEditTools(target) {

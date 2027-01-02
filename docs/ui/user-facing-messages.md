@@ -1753,7 +1753,8 @@ their keys: "Only the latest version can be edited" · "Face highlights are show
 **Stack**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each member with its file name
 as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove from stack · Unstack All.
 
-**Curation set**, for an asset in one: "In a curation set with {n} other items", where "curation set" opens Curation on it.
+**Fields:** "Add" where the asset has no value. **The link beside the heading**, where the asset has a field with no value:
+"Show" where no field has one, "Show all" where some do · "Hide" once they are shown.
 
 **Unstack All** asks first. **Title:** Unstack all
 
@@ -1761,7 +1762,7 @@ as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make pr
 
 **Buttons:** Cancel · Unstack All
 
-**Fields:** "Add" where the asset has no value.
+**Curation set**, for an asset in one: "In a curation set with {n} other items", where "curation set" opens Curation on it.
 
 **Details:** "No date" where the asset has none. "All details" opens the other rows.
 

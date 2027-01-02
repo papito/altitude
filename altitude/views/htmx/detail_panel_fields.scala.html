@@ -121,7 +121,10 @@
          data-app-asset-id="@{asset.persistedId}"
          data-app-value-url="@{Urls.CustomField.valueOfAsset(asset.persistedId)}"
          data-app-values-url="@{Urls.CustomField.valuesOfAsset(asset.persistedId)}">
-    <h3>Fields</h3>
+    <header>
+        <h3 id="detailFieldsHeading">Fields</h3>
+        <button type="button" id="emptyFieldsToggle" class="link-button" aria-describedby="detailFieldsHeading" data-app-empty-fields-toggle>Show</button>
+    </header>
     <div class="search-panel">
         @for(shown <- fields) {
         @form(shown)

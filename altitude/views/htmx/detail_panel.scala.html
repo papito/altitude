@@ -134,14 +134,14 @@
         </section>
         }
 
+        @htmx.html.detail_panel_fields(asset, detail.fields)
+
         @for(size <- detail.curationSetSize; sequenceId <- asset.sequenceId) {
         <section class="detail-section">
             <h3>Curation set</h3>
             <p class="curation-set">In a <a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, "curate" -> sequenceId)}" target="_blank" data-app-curate-sequence="@{sequenceId}">curation set</a> with @{Util.counted(size - 1, "other item")}</p>
         </section>
         }
-
-        @htmx.html.detail_panel_fields(asset, detail.fields)
 
         <section class="detail-section">
             <h3>Details</h3>

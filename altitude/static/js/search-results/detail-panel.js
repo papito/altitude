@@ -118,6 +118,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         editing.start()
         editing.addKind(versionComments)
         fields.start()
+        loadedListeners.add(fields.onLoaded)
 
         Alpine.effect(() => {
             if (getActiveModalHost() !== ModalHost.assetDetail) {
