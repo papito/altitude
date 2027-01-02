@@ -98,6 +98,7 @@ import altitude.core.util.TriageSubset
           "Triage To-dos",
           """aria-label="Search in"""",
           "will appear in Triage",
+          "batchCurateRequested",
           "<dt>Triage</dt>"
         ),
         shownWith = Seq("To Triage" -> Feature.Folders, "Skip Triage" -> Feature.Folders),

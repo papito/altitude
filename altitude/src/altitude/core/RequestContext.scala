@@ -4,6 +4,7 @@ import java.sql.Connection
 import java.time.Instant
 
 import altitude.core.models.AccountType
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
@@ -51,7 +52,8 @@ object RequestContext:
 
   def isMember: Boolean = account.value.exists(_.accountType != AccountType.Guest)
 
-  def curatesIn(view: String): Boolean = holds(Permission.CurateOwn, Permission.CurateAll) && recyclesIn(view)
+  def curatesIn(view: String): Boolean =
+    holds(Permission.CurateOwn, Permission.CurateAll) && recyclesIn(view) && App.altitude.settings.library.has(Feature.Triage)
 
   def recyclesIn(view: String): Boolean = view match
     case Const.Search.View.TRIAGE => holds(Permission.CurateOwn, Permission.CurateAll)
