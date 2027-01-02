@@ -7,7 +7,7 @@
 
 @(listed: ListedPeople, pane: String)
 
-@if(listed.leftOffByTriage) {
+@if(listed.leftOffByTriage && !RequestContext.isGuest) {
 <p class="empty">Turn on Show triaged items to see people who appear only in Triage.</p>
 } else if(listed.people.isEmpty) {
 <p class="empty">No people match these filters.</p>
