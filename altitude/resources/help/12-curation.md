@@ -39,7 +39,7 @@ ready. They no longer belong to a Sequence.
 - **Zoom in**: rest the pointer on a photo. A lens enlarges that spot. {loupe-up} and {loupe-down} change how much.
 - **Compare with another photo**: press {pin}. The photo on the right moves to the left and stays there, while you
   go through the others.
-- **See what may be wrong**: the list on the left puts photos with the same problem together, such as **Blurry** or
+- **See what may be wrong**: the strip under the photos puts those with the same problem together, such as **Blurry** or
   **Eyes closed**. These are only hints, and nothing goes to the Trash until you say so.
 
 ## Take back a choice

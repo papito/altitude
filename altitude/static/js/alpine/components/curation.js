@@ -333,7 +333,7 @@ function replaceSetHost(hostEl, html = "") {
 
 function faceBoxOf(personId, frameId) {
     const cropEl = document.querySelector(
-        `#curationFaces [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
+        `#curationStrip [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
     )
     if (!cropEl) {
         return null
@@ -787,6 +787,11 @@ export function curation() {
             return this.frameOf(frameId)?.problems ?? []
         },
 
+        reasonsOf(frameId) {
+            const frame = this.frameOf(frameId)
+            return this.showsDetails(frame?.bundleKind) ? frame.reasons : []
+        },
+
         isPick(frameId) {
             return this.pickIds.includes(frameId)
         },
@@ -817,14 +822,11 @@ export function curation() {
             this.focusedId = frameId
             this.preloadNeighbours()
 
-            for (const selector of [
-                `#curationRail [${Const.attributes.frameId}="${CSS.escape(frameId)}"]`,
-                `#curationFaces [${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
-            ]) {
-                document
-                    .querySelector(selector)
-                    ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-            }
+            document
+                .querySelector(
+                    `#curationStrip [${Const.attributes.frameId}="${CSS.escape(frameId)}"]`,
+                )
+                ?.scrollIntoView({ block: "nearest", inline: "nearest" })
         },
 
         neighbourOf(step, exceptId = null) {
@@ -963,6 +965,7 @@ export function curation() {
                 bundleKind: frameEl.dataset.bundleKind ?? null,
                 inAlbumOrLocation: frameEl.dataset.inAlbumOrLocation === "true",
                 problems: frameEl.dataset.problems?.split(",") ?? [],
+                reasons: frameEl.dataset.reasons?.split("\n") ?? [],
                 histogram: frameEl.dataset.histogram ?? null,
                 histogramPeak: Number(frameEl.dataset.histogramPeak) || null,
                 crushed: percentLabel(frameEl.dataset.crushedShadows),

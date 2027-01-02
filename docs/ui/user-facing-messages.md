@@ -2008,7 +2008,7 @@ folders to compare."
 - A warning where a Person's eyes are closed in every frame of a Sequence: "1 person's eyes are closed or lowered in every
   frame of a Sequence." · "{n} people's eyes are closed or lowered in every frame of a Sequence."
 - A Bundle's name: Poor faces · Eyes closed · Blurry · Too dark · Too bright
-- A frame's reasons, the Bundle showing the first, then ", and {n} more":
+- A frame's reasons, over its photo while its Bundle's Details is on:
   - Face quality {v} (personal best {b}).
   - Missing here. Detected in {x} of {n} frames.
   - Eye openness {v} (personal best {b}). · Eye openness {v} (limit {l})., where no other frame of the Sequence read that
@@ -2020,7 +2020,7 @@ folders to compare."
   - Luminance {v}, under {l}
   - Luminance {v}, over {l}
   - Brightness {v} (closest to target {b}).
-- A face strip crop's label: "Zoom to this person" · "Zoom to this person. Eyes closed", where the crop carries the mark of
+- A face crop's label: "Zoom to this person" · "Zoom to this person. Eyes closed", where the crop carries the mark of
   closed eyes
 
 **Footer:** "1 frame marked for Trash belongs to an album or Location." · "{n} frames marked for Trash belong to an album or Location."
