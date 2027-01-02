@@ -242,13 +242,17 @@ object LargePreviews extends BatchedWork:
 
     def download(name: String, destination: Path): Unit =
       asked("read", name) {
-        val request = GetObjectRequest.builder().bucket(store.bucket).key(name).build()
-        Using.resource(client.getObject(request)) {
-          content =>
-            val size = Files.copy(content, destination, StandardCopyOption.REPLACE_EXISTING)
-            if !Option(content.response.contentLength).exists(_.longValue == size) then
-              throw IOException(s"$name ended after $size bytes")
-        }
+        val content = client.getObject(GetObjectRequest.builder().bucket(store.bucket).key(name).build())
+        try
+          val size = Files.copy(content, destination, StandardCopyOption.REPLACE_EXISTING)
+          if !Option(content.response.contentLength).exists(_.longValue == size) then
+            throw IOException(s"$name ended after $size bytes")
+          content.close()
+        catch
+          case failure: Throwable =>
+            // A close would first read all that is left, which for a Video can be many GB
+            content.abort()
+            throw failure
       }
 
     def upload(name: String, data: Array[Byte]): Unit =
