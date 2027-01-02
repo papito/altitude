@@ -2,7 +2,12 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { askInDialog, closeChoiceDialog } from "../common/choice-dialog.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
-import { getActiveModalHost, ModalHost } from "../common/modal.js"
+import {
+    getActiveModalHost,
+    getModalOpenId,
+    isModalOpenActive,
+    ModalHost,
+} from "../common/modal.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
 
@@ -60,22 +65,33 @@ export function createDetailStack({
         return getActiveModalHost() === ModalHost.assetDetail
     }
 
-    function show({ assetId, stack }) {
-        shown = { assetId, stack }
-        document
-            .querySelectorAll(`[${Const.attributes.stackKey}]`)
-            .forEach((keyEl) => (keyEl.hidden = !stack))
+    function show(subject) {
+        shown = subject
+        for (const hint of document.querySelectorAll(
+            `[${Const.attributes.stackKey}]`,
+        )) {
+            hint.hidden = subject.stack === null
+        }
     }
 
     async function change(action) {
         if (isChanging) {
             return
         }
-        const { assetId } = shown
-        if (action === "unstack" && !(await confirmsUnstack())) {
+        const subject = shown
+        const openId = getModalOpenId()
+        const byPointer = isLastPressByPointer()
+        if (
+            action === "unstack" &&
+            (!(await confirmsUnstack()) ||
+                !isOpen() ||
+                !isModalOpenActive(openId) ||
+                shown !== subject ||
+                isChanging)
+        ) {
             return
         }
-        const byPointer = isLastPressByPointer()
+        const { assetId } = subject
         isChanging = true
 
         try {
@@ -132,12 +148,14 @@ export function createDetailStack({
         }
 
         hasChanged = true
-        const { assetId } = shown
+        const subject = shown
+        const openId = getModalOpenId()
+        const { assetId } = subject
         try {
             const { data } = await http.get(
                 `/htmx/asset/r/${context.getRepoId()}/modals/asset-detail/${assetId}`,
             )
-            if (isOpen() && shown.assetId === assetId) {
+            if (isOpen() && isModalOpenActive(openId) && shown === subject) {
                 await reloadWith(data.stack ?? null, isLastPressByPointer())
             }
         } catch (error) {
@@ -148,11 +166,18 @@ export function createDetailStack({
 
     async function reloadWith(stack, byPointer) {
         show({ assetId: shown.assetId, stack })
+        const subject = shown
+        const openId = getModalOpenId()
         const wasFocused = document.activeElement?.hasAttribute(
             Const.attributes.stackAction,
         )
         await detailPanel.reload()
-        if (wasFocused) {
+        if (
+            wasFocused &&
+            isOpen() &&
+            isModalOpenActive(openId) &&
+            shown === subject
+        ) {
             focusBack(
                 document.querySelector(`[${Const.attributes.stackAction}]`) ??
                     document.querySelector(

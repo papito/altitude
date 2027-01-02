@@ -177,7 +177,7 @@ import altitude.core.util.BatchOp
         actions(hidden, guest) shouldBe Nil
 
         def previewsIn(panel: String): List[String] =
-          "data-app-detail-member=[^>]+><img src=\"([^\"]+)\"".r.findAllMatchIn(panel).map(_.group(1)).toList
+          "data-app-detail-member=[^>]+>\\s*<img src=\"([^\"]+)\"".r.findAllMatchIn(panel).map(_.group(1)).toList
         val previews = stack.assetIds.map(id => Urls.Content.preview(assets.find(_.persistedId == id).get))
         for (cookies <- List(testContext.cookies, guest); asset <- List(primary, hidden)) {
           val panel = get("detail-panel", asset, cookies)

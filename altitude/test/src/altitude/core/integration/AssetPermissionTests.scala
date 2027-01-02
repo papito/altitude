@@ -314,9 +314,9 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * Holding Curate own, every Curation read counts only the account's frames: the queue holds the first Sequence with two
-     * members, the second Sequence has too few to compare, a selection of all six frames holds its three, the set size of its
-     * frame is two and another account's frame of the same Sequence has none (a set opened from it would not hold it), and the
-     * grouped grid's counts are two and one.
+     * members, the second Sequence has too few to compare, and a selection of all six frames holds its three. The Detail panel
+     * identifies the first set with its size of two for the account's frame. It omits the set for another account's frame or when
+     * the account has only one frame in the Sequence. The grouped grid's counts are two and one.
      *
      * Edge cases:
      *
@@ -331,7 +331,7 @@ import altitude.core.util.SearchQuery
     testContext.setAssetSequence(secondFrames, second)
     val curation = testApp.service.curation
     def frameIds(set: Option[CurationSet]) = set.toList.flatMap(_.frames).map(_.asset.persistedId).toSet
-    def setSizeOf(asset: Asset) = curation.setSizeOf(testApp.service.asset.getById(asset.persistedId))
+    def panelSetOf(asset: Asset) = testApp.service.asset.detailOf(asset.persistedId).curationSet
 
     as(Permission.CurateOwn) {
       curation.queue().map(queued => queued.sequenceId -> queued.members) shouldBe List(first -> 2)
@@ -339,20 +339,21 @@ import altitude.core.util.SearchQuery
       frameIds(curation.sequenceSet(first)) shouldBe ids(firstFrames.take(2)*)
       curation.sequenceSet(second) shouldBe None
       frameIds(curation.selectionSet(ids(firstFrames ++ secondFrames*))) shouldBe ids(firstFrames.take(2) :+ secondFrames.head*)
-      setSizeOf(firstFrames.head) shouldBe Some(2)
-      setSizeOf(firstFrames.last) shouldBe None
+      panelSetOf(firstFrames.head) shouldBe Some(CurationSet.Summary(first, 2))
+      panelSetOf(secondFrames.head) shouldBe None
+      panelSetOf(firstFrames.last) shouldBe None
       curation.curatableFrameCounts(Set(first, second, UUID.randomUUID.toString)) shouldBe Some(Map(first -> 2, second -> 1))
     }
 
     as(Permission.CurateAll) {
       curation.queue().map(_.members).toSet shouldBe Set(3)
       curation.countQueue() shouldBe 2
-      setSizeOf(firstFrames.last) shouldBe Some(3)
+      panelSetOf(firstFrames.last) shouldBe Some(CurationSet.Summary(first, 3))
       curation.curatableFrameCounts(Set(first, second)) shouldBe None
     }
 
     as(Permission.Organize) {
-      setSizeOf(firstFrames.head) shouldBe None
+      panelSetOf(firstFrames.head) shouldBe None
     }
   }
 

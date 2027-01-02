@@ -98,29 +98,28 @@ export function createSearchDetailCoordinator({
         return el
     }
 
-    function showCell(cellEl) {
-        currentCell = cellEl
-        loadAssetDetail(assetIdOf(cellEl), cellEl)
-    }
-
     function loadMember(assetId) {
         loadAssetDetail(assetId, cellsOf(assetId)[0] ?? currentCellEl())
     }
 
-    async function mayLeave() {
-        return (
-            isAssetDetailActive() &&
-            (await detailLeave.beforeLeave()) &&
-            isAssetDetailActive()
-        )
+    function activeRequest() {
+        return { token: imageRequestToken, openId: getModalOpenId() }
+    }
+
+    function mayLeave() {
+        return isAssetDetailActive() && detailLeave.beforeLeave()
+    }
+
+    function isCurrentNavigation(request) {
+        return isAssetDetailActive() && isCurrentImageRequest(request)
     }
 
     async function step({ direction, loadBeyond = null }) {
-        if (!(await mayLeave())) {
+        const request = activeRequest()
+        if (!(await mayLeave()) || !isCurrentNavigation(request)) {
             return
         }
 
-        const openId = getModalOpenId()
         const cellEl = currentCellEl()
         if (!cellEl) {
             return
@@ -136,7 +135,7 @@ export function createSearchDetailCoordinator({
                 return
             }
 
-            if (!isModalOpenActive(openId) || currentCell !== cellEl) {
+            if (!isCurrentNavigation(request) || currentCellEl() !== cellEl) {
                 return
             }
 
@@ -150,7 +149,8 @@ export function createSearchDetailCoordinator({
         }
 
         if (targetEl) {
-            showCell(targetEl)
+            currentCell = targetEl
+            loadAssetDetail(assetIdOf(targetEl), targetEl)
         }
     }
 
@@ -165,20 +165,29 @@ export function createSearchDetailCoordinator({
         return step({ direction: "previousElementSibling" })
     }
 
-    async function stepInStack({ forward }) {
-        if (!detailStack.shown().stack || !(await mayLeave())) {
-            return
-        }
-
-        const memberId = memberBeside({ ...detailStack.shown(), forward })
-        if (memberId) {
-            loadMember(memberId)
+    async function stepInStack(forward) {
+        const from = detailStack.shown()
+        const request = activeRequest()
+        const destination = memberBeside(from.stack, from.assetId, forward)
+        if (
+            destination &&
+            (await mayLeave()) &&
+            isCurrentNavigation(request) &&
+            detailStack.shown() === from
+        ) {
+            loadMember(destination)
         }
     }
 
     async function showMember(assetId) {
+        const from = detailStack.shown()
+        const request = activeRequest()
         const byPointer = isLastPressByPointer()
-        if (!(await mayLeave())) {
+        if (
+            !(await mayLeave()) ||
+            !isCurrentNavigation(request) ||
+            detailStack.shown() !== from
+        ) {
             return
         }
 

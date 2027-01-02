@@ -1,34 +1,24 @@
-/**
- * Where a step inside a Stack goes in Asset detail (`altitude/static/js/search-results/stack-walk.js`). Run by
- * `make test-js`.
- */
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { memberBeside } from "../../altitude/static/js/search-results/stack-walk.js"
 
-const stack = { primaryId: "B", ids: ["B", "b2", "b3"] }
+const stack = { ids: ["primary", "second", "third"] }
 
-function walk({ from, forward, steps }) {
-    const seen = [from]
-    while (seen.length <= steps) {
-        seen.push(memberBeside({ stack, assetId: seen.at(-1), forward }))
-    }
-    return seen
-}
-
-test("A step goes through the Stack in its order, back in the reverse, and around at either end", () => {
-    assert.deepEqual(walk({ from: "B", forward: true, steps: 4 }), [
-        ...["B", "b2", "b3"],
-        ...["B", "b2"],
-    ])
-    assert.deepEqual(walk({ from: "B", forward: false, steps: 4 }), [
-        ...["B", "b3", "b2"],
-        ...["B", "b3"],
-    ])
+test("Stack steps follow member order and wrap in either direction", () => {
+    assert.equal(memberBeside(stack, "second", true), "third")
+    assert.equal(memberBeside(stack, "third", true), "primary")
+    assert.equal(memberBeside(stack, "second", false), "primary")
+    assert.equal(memberBeside(stack, "primary", false), "third")
 })
 
-test("An asset in no Stack has nothing beside it", () => {
+test("Stack steps need a current member and another member to show", () => {
     for (const forward of [true, false]) {
-        assert.equal(memberBeside({ stack: null, assetId: "A", forward }), null)
+        assert.equal(memberBeside(null, "primary", forward), null)
+        assert.equal(memberBeside({ ids: [] }, "primary", forward), null)
+        assert.equal(
+            memberBeside({ ids: ["primary"] }, "primary", forward),
+            null,
+        )
+        assert.equal(memberBeside(stack, "missing", forward), null)
     }
 })

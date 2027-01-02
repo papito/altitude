@@ -23,30 +23,22 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
-    gap: var(--space-9);
 }
 
 #imageDetailView:is([data-detail-dock-side="top"], [data-detail-dock-side="bottom"]) .detail-sections {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-9);
 }
 
 #imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > * + * {
-    position: relative;
-}
-
-#imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > * + *::before {
-    content: "";
-    position: absolute;
-    inset: calc(var(--space-9) / -2) 0 auto;
-    border-top: var(--border-hairline) var(--popover-border-color);
+    --section-half-gap: calc(var(--space-9) / 2);
+    margin-block-start: var(--section-half-gap);
+    padding-block-start: var(--section-half-gap);
+    border-block-start: var(--border-hairline) var(--popover-border-color);
 }
 
 #imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > .asset-file {
-    margin-top: calc(var(--space-7) - var(--space-9));
-}
-
-#imageDetailView:is([data-detail-dock-side="left"], [data-detail-dock-side="right"]) .detail-sections > .asset-file::before {
-    top: calc(var(--space-7) / -2);
+    --section-half-gap: calc(var(--space-7) / 2);
 }
 
 .detail-panel section > header {
@@ -174,6 +166,10 @@
 .detail-panel .asset-file {
     display: grid;
     gap: var(--space-9);
+}
+
+.detail-panel .asset-file:not(:has(> :not([hidden]))) {
+    display: none;
 }
 
 .detail-panel .asset-actions {

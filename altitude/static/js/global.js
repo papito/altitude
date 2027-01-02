@@ -137,11 +137,15 @@ document.addEventListener("keydown", (event) => {
     }
 })
 
+const STEP_EVENTS = {
+    [Shortcut.previousAsset]: Const.events.showPrevious,
+    [Shortcut.nextAsset]: Const.events.showNext,
+    [Shortcut.previousInStack]: Const.events.showPreviousInStack,
+    [Shortcut.nextInStack]: Const.events.showNextInStack,
+}
+
 const DETAIL_SHORTCUTS = [
-    Shortcut.previousAsset,
-    Shortcut.nextAsset,
-    Shortcut.previousInStack,
-    Shortcut.nextInStack,
+    ...Object.keys(STEP_EVENTS),
     Shortcut.play,
     Shortcut.detailPanel,
     Shortcut.faceHighlights,
@@ -153,13 +157,6 @@ const DETAIL_SHORTCUTS = [
     Shortcut.redo,
     Shortcut.cropGuide,
 ]
-
-const STEP_EVENTS = {
-    [Shortcut.previousAsset]: Const.events.showPrevious,
-    [Shortcut.nextAsset]: Const.events.showNext,
-    [Shortcut.previousInStack]: Const.events.showPreviousInStack,
-    [Shortcut.nextInStack]: Const.events.showNextInStack,
-}
 
 const DETAIL_EVENTS = {
     [Shortcut.detailPanel]: Const.events.toggleDetailPanel,

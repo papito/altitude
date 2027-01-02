@@ -175,6 +175,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     function attach(fragmentEl) {
         ensureChoiceMenus(fragmentEl)
         loadedAssetId = null
+        fields.resetVisibility()
         state.panelOpen =
             detailUrl.panelOpenInLocation() ?? rememberedState().panelOpen
         applyOpenState()
@@ -198,6 +199,9 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             flushLeaving()
         }
 
+        if (subject?.assetId !== assetId) {
+            fields.resetVisibility()
+        }
         subject = { assetId, isCurrent, isOlderVersion }
         shownSize = isOlderVersion ? uprightOf(latestVersion) : null
         shownEdit = null

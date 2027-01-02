@@ -1,5 +1,6 @@
-import { Const } from "../constants.js"
+import { getModalOpenId, isModalOpenActive } from "../common/modal.js"
 import { askInDialog } from "../common/choice-dialog.js"
+import { Const } from "../constants.js"
 import { isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { allowHttpStatuses, http } from "../http/client.js"
@@ -23,7 +24,7 @@ export function createFaceCorrections({
                 `[${Const.attributes.faceUnmatch}]`,
             )
             if (buttonEl) {
-                askToRemoveMatch(buttonEl)
+                confirmRemoval(buttonEl)
             }
         })
 
@@ -64,29 +65,28 @@ export function createFaceCorrections({
             )
     }
 
-    function faceIdOf(el) {
-        return el
-            .closest(`[${Const.attributes.faceId}]`)
-            ?.getAttribute(Const.attributes.faceId)
-    }
-
-    async function askToRemoveMatch(buttonEl) {
-        const faceId = faceIdOf(buttonEl)
-        const { personName } = buttonEl.closest(
-            `[${Const.attributes.faceId}]`,
-        ).dataset
-        if (await confirmsRemoval(personName)) {
-            removeMatch(faceId, isLastPressByPointer())
-        }
-    }
-
-    async function confirmsRemoval(personName) {
+    async function confirmRemoval(buttonEl) {
+        const rowEl = buttonEl.closest(`[${Const.attributes.faceId}]`)
+        const faceId = rowEl.getAttribute(Const.attributes.faceId)
         const dialogEl = document.getElementById("faceUnmatchDialog")
+        if (dialogEl.open || inFlight.has(faceId)) {
+            return
+        }
+
+        const openId = getModalOpenId()
+        const byPointer = isLastPressByPointer()
         dialogEl.querySelector(
             `[${Const.attributes.faceUnmatchName}]`,
-        ).textContent = personName
+        ).textContent = rowEl.dataset.personName
+
         const choice = await askInDialog(dialogEl, { destructive: "remove" })
-        return choice === "remove"
+        if (
+            choice === "remove" &&
+            isModalOpenActive(openId) &&
+            sectionEl()?.contains(rowEl)
+        ) {
+            return removeMatch(faceId, byPointer)
+        }
     }
 
     function removeMatch(faceId, byPointer) {

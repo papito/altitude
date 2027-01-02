@@ -5,14 +5,19 @@
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.Album
-@import altitude.core.models.Feature
-@import altitude.core.models.Location
-@import altitude.core.util.Util
+@import altitude.core.models.Asset
 @import altitude.core.models.DetailPanelData
+@import altitude.core.models.Feature
 @import altitude.core.models.ListedVersion
+@import altitude.core.models.Location
 @import altitude.core.service.AssetRules
+@import altitude.core.util.Util
 
 @(detail: DetailPanelData, versions: List[ListedVersion], offersTriaged: Boolean)
+
+@asset = @{ detail.asset }
+
+@mayOrganize = @{ AssetRules.mayOrganize(asset) }
 
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
@@ -73,17 +78,17 @@
 }
 }
 
-@dateTaken = @{ detail.asset.originalCreatedAt.fold("No date")(Util.humanReadableDateTaken(_, detail.asset.originalCreatedAtSource)) }
+@dateTaken = @{ asset.originalCreatedAt.fold("No date")(Util.humanReadableDateTaken(_, asset.originalCreatedAtSource)) }
 
-@dateSource = {@for(_ <- detail.asset.originalCreatedAt; source <- detail.asset.originalCreatedAtSource) {<span class="under">from @{source.label}</span>}}
+@dateSource = {@for(_ <- asset.originalCreatedAt; source <- asset.originalCreatedAtSource) {<span class="under">from @{source.label}</span>}}
 
 @dateForm = {
 <form class="field" data-app-detail-picker="dateTaken" data-app-detail-field-name="Date Taken">
     <div class="offer"
          data-app-detail-offer
-         data-taken-date="@{detail.asset.originalCreatedAt.fold("")(_.toLocalDate.toString)}"
-         data-taken-time="@{detail.asset.originalCreatedAt.filter(_ => detail.asset.originalCreatedAtSource.forall(_.hasTime)).fold("")(_.toLocalTime.truncatedTo(ChronoUnit.MINUTES).toString)}">
-        @if(detail.asset.originalCreatedAt.isEmpty) {@pill("Set date taken")} else {@dateTaken <button type="button" class="add-more" aria-label="Change date taken" title="Change date taken" data-app-detail-pick><i class="fas fa-pen" aria-hidden="true"></i></button>@dateSource}
+         data-taken-date="@{asset.originalCreatedAt.fold("")(_.toLocalDate.toString)}"
+         data-taken-time="@{asset.originalCreatedAt.filter(_ => asset.originalCreatedAtSource.forall(_.hasTime)).fold("")(_.toLocalTime.truncatedTo(ChronoUnit.MINUTES).toString)}">
+        @if(asset.originalCreatedAt.isEmpty) {@pill("Set date taken")} else {@dateTaken <button type="button" class="add-more" aria-label="Change date taken" title="Change date taken" data-app-detail-pick><i class="fas fa-pen" aria-hidden="true"></i></button>@dateSource}
     </div>
     <div class="editor date-editor">
         <label>Date <input type="date" name="@{Api.Field.TAKEN_DATE}" min="0001-01-01" max="9999-12-31" required></label>
@@ -97,34 +102,121 @@
 </form>
 }
 
-@defining(detail.asset) { asset =>
-@defining(asset.publicMetadata) { metadata =>
-@defining(List("Camera" -> metadata.deviceModel, "Focal Length" -> metadata.focalLength, "Aperture" -> metadata.fNumber, "Shutter Speed" -> metadata.exposureTime, "ISO" -> metadata.iso)) { cameraRows =>
+@stackSection(stack: List[Asset]) = {
+<section class="detail-section">
+    <header>
+        <h3>Stack</h3>
+        <span>@for((member, index) <- stack.zipWithIndex if member.persistedId == asset.persistedId) {@{index + 1} of }@{stack.size}</span>
+    </header>
+    <ul class="members" data-app-detail-members>
+        @for((member, index) <- stack.zipWithIndex; isPrimary = index == 0) {
+        <li>
+            <button type="button" title="@{member.fileName}@if(isPrimary) { (primary)}" data-app-detail-member="@{member.persistedId}"@if(member.persistedId == asset.persistedId) { aria-current="true"}>
+                <img src="@{Urls.Content.preview(member)}" alt="" loading="lazy">
+                @if(isPrimary) {<i class="fas fa-star" aria-hidden="true"></i>}
+            </button>
+        </li>
+        }
+    </ul>
+    @if(AssetRules.mayStack(asset)) {
+    <div class="member-actions">
+        @if(asset.stackPrimaryId.isDefined) {<button type="button" class="action-button small" data-app-stack-action="primary">Make primary</button>}
+        <button type="button" class="action-button small" data-app-stack-action="remove">Remove from stack</button>
+        <button type="button" class="action-button small" data-app-stack-action="unstack">Unstack All</button>
+    </div>
+    }
+</section>
+}
+
+@locationLine = {
+@if(has(Feature.Locations) && (detail.location.isDefined || mayOrganize)) {
+    @line("Location", "fa-map-marker-alt", Some("location")) {
+        @detail.location match {
+            case Some(location) if mayOrganize => {
+                <ul class="chips">
+                    @chip(location.persistedId, location.name, "location", stackOthers) {<span class="name">@locationLink(location)</span>}
+                </ul>
+            }
+            case Some(location) => {@locationLink(location)}
+            case None => {
+                @picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}
+            }
+        }
+    }
+}
+}
+
+@albumLine = {
+@if(has(Feature.Albums) && (detail.albums.nonEmpty || mayOrganize)) {
+    @line("Albums", "fa-book", Option.when(mayOrganize)("album")) {
+        @if(mayOrganize) {
+            @picker("album", "Album", "Search albums", Urls.Album.options()) {
+                @if(detail.albums.isEmpty) {@pill("Add to album")} else {@albumChips}
+            }
+        } else {
+            @for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }@albumLink(album)}
+        }
+    }
+}
+}
+
+@cameraRows = @{
+    val metadata = asset.publicMetadata
+    List(
+        "Camera" -> metadata.deviceModel,
+        "Focal Length" -> metadata.focalLength,
+        "Aperture" -> metadata.fNumber,
+        "Shutter Speed" -> metadata.exposureTime,
+        "ISO" -> metadata.iso
+    )
+}
+
+@detailsSection = {
+<section class="detail-section">
+    <h3>Details</h3>
+    <dl class="detail-summary">
+        @line("Date Taken", "fa-calendar-alt", Some("dateTaken")) {
+            @if(AssetRules.mayEditMetadata(asset)) {@dateForm} else {@dateTaken@dateSource}
+        }
+        @locationLine
+        @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
+            @line("Folder", "fa-folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
+        }
+        @albumLine
+    </dl>
+    <details data-app-all-details>
+        <summary>All details</summary>
+        <dl class="detail-rows">
+            @for((label, recorded) <- cameraRows; value <- recorded) {
+                @row(label) {@value}
+            }
+            @for((width, height) <- asset.uprightRawSize) {
+                @row("Raw dimensions") {@width × @height px}
+            }
+            @row("MIME Type") {@{asset.assetType.mime}}
+            @row("Date Imported") {@{Util.humanReadableDateTime(asset.createdAt.map(Util.inServerZone))}}
+            @for(latitude <- asset.latitude; longitude <- asset.longitude) {
+                @row("Position") {@{"%.5f, %.5f".formatLocal(Locale.ROOT, latitude, longitude)}}
+            }
+        </dl>
+    </details>
+</section>
+}
+
+@fileType = @{
+    asset.assetType.rawFormat.map(_.label)
+        .orElse(asset.extractedMetadata.getFieldValues("File Type").get("Detected File Type Name"))
+}
+
 <div id="detailPanelSections" class="detail-panel" data-app-asset-id="@{asset.persistedId}">
     <header class="detail-title">
         <h2>@{asset.fileName}</h2>
-        <p class="under"><span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>@for(duration <- asset.durationMs) { · @{Util.humanReadableDuration(duration)}} · @{Util.humanReadableByteCount(asset.sizeBytes)}@for(fileType <- asset.assetType.rawFormat.map(_.label).orElse(asset.extractedMetadata.getFieldValues("File Type").get("Detected File Type Name"))) { · @fileType}</p>
+        <p class="under"><span data-app-detail-dimensions>@{asset.width} × @{asset.height} px</span>@for(duration <- asset.durationMs) { · @{Util.humanReadableDuration(duration)}} · @{Util.humanReadableByteCount(asset.sizeBytes)}@for(kind <- fileType) { · @kind}</p>
     </header>
+
     <div class="detail-sections">
         @for(stack <- detail.stack) {
-        <section class="detail-section">
-            <header>
-                <h3>Stack</h3>
-                <span>@for(index <- Some(stack.indexWhere(_.persistedId == asset.persistedId)) if index >= 0) {@{index + 1} of }@{stack.size}</span>
-            </header>
-            <ul class="members" data-app-detail-members>
-                @for((member, index) <- stack.zipWithIndex; isPrimary = index == 0) {
-                <li><button type="button" title="@{member.fileName}@if(isPrimary) { (primary)}" data-app-detail-member="@{member.persistedId}"@if(member.persistedId == asset.persistedId) { aria-current="true"}><img src="@{Urls.Content.preview(member)}" alt="" loading="lazy">@if(isPrimary) {<i class="fas fa-star" aria-hidden="true"></i>}</button></li>
-                }
-            </ul>
-            @if(AssetRules.mayStack(asset)) {
-            <div class="member-actions">
-                @if(asset.stackPrimaryId.isDefined) {<button type="button" class="action-button small" data-app-stack-action="primary">Make primary</button>}
-                <button type="button" class="action-button small" data-app-stack-action="remove">Remove from stack</button>
-                <button type="button" class="action-button small" data-app-stack-action="unstack">Unstack All</button>
-            </div>
-            }
-        </section>
+            @stackSection(stack)
         }
 
         @if(has(Feature.People)) {
@@ -136,61 +228,22 @@
 
         @htmx.html.detail_panel_fields(asset, detail.fields)
 
-        @for(size <- detail.curationSetSize; sequenceId <- asset.sequenceId) {
+        @for(set <- detail.curationSet) {
         <section class="detail-section">
             <h3>Curation set</h3>
-            <p class="curation-set">In a <a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, "curate" -> sequenceId)}" target="_blank" data-app-curate-sequence="@{sequenceId}">curation set</a> with @{Util.counted(size - 1, "other item")}</p>
+            <p class="curation-set">In a <a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, "curate" -> set.sequenceId)}" target="_blank" data-app-curate-sequence="@{set.sequenceId}">curation set</a> with @{Util.counted(set.size - 1, "other item")}</p>
         </section>
         }
 
-        <section class="detail-section">
-            <h3>Details</h3>
-            <dl class="detail-summary">
-                @line("Date Taken", "fa-calendar-alt", Some("dateTaken")) {@if(AssetRules.mayEditMetadata(asset)) {@dateForm} else {@dateTaken@dateSource}}
-                @for(location <- detail.location if has(Feature.Locations)) {
-                    @line("Location", "fa-map-marker-alt", Some("location")) {@if(AssetRules.mayOrganize(asset)) {<ul class="chips">@chip(location.persistedId, location.name, "location", stackOthers) {<span class="name">@locationLink(location)</span>}</ul>} else {@locationLink(location)}}
-                }
-                @if(detail.location.isEmpty && has(Feature.Locations) && AssetRules.mayOrganize(asset)) {
-                    @line("Location", "fa-map-marker-alt", Some("location")) {@picker("location", "Location", "Search locations", locationOptionsUrl, stackOthers) {@pill("Set location")}}
-                }
-                @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
-                    @line("Folder", "fa-folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
-                }
-                @if(has(Feature.Albums) && AssetRules.mayOrganize(asset)) {
-                    @line("Albums", "fa-book", Some("album")) {@picker("album", "Album", "Search albums", Urls.Album.options()) {@if(detail.albums.isEmpty) {@pill("Add to album")} else {@albumChips}}}
-                }
-                @if(detail.albums.nonEmpty && has(Feature.Albums) && !AssetRules.mayOrganize(asset)) {
-                    @line("Albums", "fa-book") {@for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }@albumLink(album)}}
-                }
-            </dl>
-            <details data-app-all-details>
-                <summary>All details</summary>
-                <dl class="detail-rows">
-                    @for((label, recorded) <- cameraRows; value <- recorded) {
-                    @row(label) {@value}
-                    }
-                    @for((width, height) <- asset.uprightRawSize) {
-                    @row("Raw dimensions") {@width × @height px}
-                    }
-                    @row("MIME Type") {@{asset.assetType.mime}}
-                    @row("Date Imported") {@{Util.humanReadableDateTime(asset.createdAt.map(Util.inServerZone))}}
-                    @for(latitude <- asset.latitude; longitude <- asset.longitude) {
-                    @row("Position") {@{"%.5f, %.5f".formatLocal(Locale.ROOT, latitude, longitude)}}
-                    }
-                </dl>
-            </details>
-        </section>
+        @detailsSection
 
         <div class="asset-file">
             @if(!asset.isRecycled) {
-            @htmx.html.detail_panel_actions(asset, versions)
+                @htmx.html.detail_panel_actions(asset, versions)
             }
             @if(versions.nonEmpty) {
-            @htmx.html.detail_panel_versions(asset, versions)
+                @htmx.html.detail_panel_versions(asset, versions)
             }
         </div>
     </div>
 </div>
-}
-}
-}
