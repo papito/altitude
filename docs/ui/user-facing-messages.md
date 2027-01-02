@@ -1673,7 +1673,7 @@ unavailable" or ", on hold" where it is.
 ### People tab
 
 **Empty pane:**
-- "Turn on Show triaged items to see people who appear only in Triage."
+- "Turn on Show triaged items to see people who appear only in Triage.", for anybody but a Guest
 - "No people match these filters."
 
 ### Map

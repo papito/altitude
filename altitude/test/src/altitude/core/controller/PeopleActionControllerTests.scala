@@ -379,6 +379,31 @@ import altitude.core.models.Person
     }
   }
 
+  test("The People list does not mention Triage to a Guest") {
+
+    /**
+     * Setup:
+     *
+     * A Guest's repository with one Person, "Eve", who has only triaged assets.
+     *
+     * Assertions:
+     *
+     * The list says no one is in the buckets, and neither names Eve nor speaks of Triage.
+     */
+    val repoId = loginAs(AccountType.Guest, Permissions.none)
+    val eve = testApp.service.person.addPerson(Person(name = Some("Eve")))
+    testContext.addTestFacesAndAssets(eve, assetCount = 2, isTriaged = true)
+
+    withServer(App) {
+      host =>
+        val listed = listPeople(host, repoId, Const.PeopleBucket.MATCHED)
+        listed.statusCode shouldBe 200
+        listed.text() should include("No people match these filters.")
+        (listed.text() should not).include(eve.persistedId)
+        (listed.text().toLowerCase should not).include("triage")
+    }
+  }
+
   test("A non-boolean triaged parameter returns 400 on the People list") {
 
     /**
