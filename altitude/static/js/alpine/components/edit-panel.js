@@ -1,4 +1,4 @@
-import { channelPaths, NO_PATHS, percentLabel } from "../../common/histogram.js"
+import { channelPaths, percentLabel } from "../../common/histogram.js"
 import { Const } from "../../constants.js"
 import {
     addCurvePoint,
@@ -59,8 +59,7 @@ export function editPanel() {
         heldCount: 0,
         tool: null,
         clippingBlink: false,
-        histogram: NO_PATHS,
-        histogramSettled: false,
+        histogram: null,
         crushedLabel: "",
         blownLabel: "",
         histogramVersion: 0,
@@ -129,12 +128,9 @@ export function editPanel() {
                 luminanceBins = snapshot.histogram?.luminance ?? null
                 this.histogram = snapshot.histogram
                     ? channelPaths(snapshot.histogram)
-                    : NO_PATHS
+                    : null
                 this.histogramVersion++
             }
-            this.histogramSettled = Boolean(
-                snapshot.histogram && snapshot.fractions,
-            )
             this.crushedLabel = percentLabel(snapshot.fractions?.crushed)
             this.blownLabel = percentLabel(snapshot.fractions?.blown)
         },

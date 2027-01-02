@@ -282,7 +282,6 @@
     --custom-field-blue: light-dark(#0e5fa8, #6cacfb);
     --custom-field-purple: light-dark(#6b3fc4, #b79bf7);
     --custom-field-pink: light-dark(#a8326f, #f08dc4);
-    /* The Histogram's channels, a soft red, green and blue */
     --histogram-red: light-dark(#c0392b, #d5594b);
     --histogram-green: light-dark(#3f8f34, #6fbb63);
     --histogram-blue: light-dark(#3d5fe0, #5879f7);

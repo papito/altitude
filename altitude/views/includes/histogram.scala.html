@@ -1,25 +1,28 @@
-@(paths: String, crushed: String, blown: String, shows: String = "", id: String = "", disabled: String = "", settled: String = "")
+@(paths: String, crushed: String, blown: String, shows: String = "", id: String = "", disabled: String = "", waitForPaths: Boolean = false)
 
 <button type="button"
         @if(id.nonEmpty) {id="@id"}
         class="histogram"
         @if(shows.nonEmpty) {x-show="@shows"}
         @if(disabled.nonEmpty) {x-bind:disabled="@disabled"}
-        @if(settled.nonEmpty) {x-bind:data-settling="!@settled"}
+        @if(waitForPaths) {data-pending x-bind:data-pending="!(@paths)"}
         x-bind:aria-pressed="clippingBlink"
         x-on:click="toggleClippingBlink()"
         aria-label="Clipping blink"
         title="Blink the blown highlights and crushed shadows">
   <span class="lanes" aria-hidden="true">
     @for(channel <- Seq("luminance", "red", "green", "blue")) {
-      <span class="@channel">
-        <svg class="fill" viewBox="0 0 64 16" preserveAspectRatio="none"><path x-bind:d="@{paths}.@{channel}.area"></path></svg>
-        <svg viewBox="0 0 64 16" preserveAspectRatio="none"><path x-bind:d="@{paths}.@{channel}.line"></path></svg>
-      </span>
+      <svg class="@channel" viewBox="0 0 64 16" preserveAspectRatio="none">
+        <path class="area" x-bind:d="(@paths)?.@{channel}.area ?? ''"></path>
+        <path class="line" x-bind:d="(@paths)?.@{channel}.line ?? ''"></path>
+      </svg>
     }
   </span>
   <span class="amounts">
-    <span class="crushed" x-show="@crushed" x-bind:data-clipped="parseFloat(@crushed) > 0">Crushed <span x-text="@crushed"></span></span>
-    <span class="blown" x-show="@blown" x-bind:data-clipped="parseFloat(@blown) > 0">Blown <span x-text="@blown"></span></span>
+    @for((kind, label, value) <- Seq(("crushed", "Crushed", crushed), ("blown", "Blown", blown))) {
+      <span class="@kind" x-bind:data-missing="!(@value)" x-bind:data-clipped="parseFloat(@value) > 0">
+        @label <span x-text="@value"></span>
+      </span>
+    }
   </span>
 </button>

@@ -590,6 +590,7 @@ export function createEditPanel({
             return
         }
         histogram = renderer.readHistogram()
+        clippingToken++
         push()
         clearTimeout(clippingTimer)
         clippingTimer = setTimeout(readClippingNow, CLIPPING_READ_DELAY_MS)
@@ -625,8 +626,10 @@ export function createEditPanel({
         if (token !== clippingToken) {
             return
         }
-        fractions = { blown: read?.blown, crushed: read?.crushed }
-        if (read && clippingBlink) {
+        fractions = read && { blown: read.blown, crushed: read.crushed }
+        if (!read) {
+            hideClipping()
+        } else if (clippingBlink) {
             paintClipping(read)
         }
         push()

@@ -13,45 +13,25 @@ function rounded(value) {
     return Math.round(value * 100) / 100
 }
 
-export function binTop(bin) {
-    const { height } = HISTOGRAM_BOX
-    return rounded(height - height * Math.sqrt(bin / HISTOGRAM_TALLEST))
-}
-
-export function pointsOf(bins) {
-    const step = HISTOGRAM_BOX.width / Math.max(1, bins.length - 1)
-    return Array.from(
-        bins,
-        (bin, index) => `${rounded(index * step)},${binTop(bin)}`,
-    ).join("L")
-}
-
-export function areaPath(bins) {
+function lanePaths(bins) {
+    if (bins.length === 0) {
+        return { line: "", area: "" }
+    }
     const { width, height } = HISTOGRAM_BOX
-    return `M0,${height}L${pointsOf(bins)}L${width},${height}Z`
+    const step = width / Math.max(1, bins.length - 1)
+    const points = Array.from(bins, (bin, index) => {
+        const rise = height * Math.sqrt(bin / HISTOGRAM_TALLEST)
+        return `${rounded(index * step)},${rounded(height - rise)}`
+    })
+    const line = `M${points.join("L")}`
+    return { line, area: `${line}L${width},${height}H0Z` }
 }
-
-export function linePath(bins) {
-    return `M${pointsOf(bins)}`
-}
-
-export const NO_PATHS = Object.freeze(
-    Object.fromEntries(
-        HISTOGRAM_CHANNELS.map((channel) => [
-            channel,
-            Object.freeze({ area: "", line: "" }),
-        ]),
-    ),
-)
 
 export function channelPaths(binsByChannel) {
     return Object.fromEntries(
         HISTOGRAM_CHANNELS.map((channel) => [
             channel,
-            {
-                area: areaPath(binsByChannel[channel]),
-                line: linePath(binsByChannel[channel]),
-            },
+            lanePaths(binsByChannel[channel]),
         ]),
     )
 }
