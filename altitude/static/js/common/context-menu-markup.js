@@ -177,7 +177,9 @@ export function buildChoiceMenuCtrl(hostEl) {
         btnEl.setAttribute("aria-label", label)
         btnEl.title = label
         const glyphEl = shownEl?.querySelector(".glyph")
-        if (glyphEl) {
+        if (hostEl.dataset.choiceMenuIcon) {
+            btnEl.append(_buildIcon(hostEl))
+        } else if (glyphEl) {
             btnEl.append(glyphEl.cloneNode(true))
         }
     } else if ("choiceMenuChoiceOnly" in hostEl.dataset) {
@@ -212,7 +214,9 @@ export function buildChoiceMenuCtrl(hostEl) {
     const panelEl = _buildPanel({ panelId })
     panelEl.setAttribute("role", "menu")
     panelEl.setAttribute("aria-labelledby", triggerId)
-    panelEl.setAttribute("x-on:click", "handleActionClick")
+    if (!("choiceMenuStayOpen" in hostEl.dataset)) {
+        panelEl.setAttribute("x-on:click", "handleActionClick")
+    }
 
     const actionsEl = document.createElement("div")
     actionsEl.className = "actions"

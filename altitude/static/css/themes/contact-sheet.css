@@ -1,4 +1,4 @@
-:root:not([data-theme="light"]) {
+:root[data-theme="contact-sheet"] {
     --theme-primary: #e4573d;
     --theme-primary-text: #ff9d88;
     --theme-on-primary: #1a0703;

@@ -160,6 +160,7 @@ A choice menu picks one of several values. The server renders a `data-choice-men
   `aria-checked="true"`. After an `hr` come actions, each with its own `hx-get` into `#popoverContent`.
 - A pick that searches never updates the trigger: the results bring a new control, and a failed search keeps the old
   choice. A pick that a script applies has to check the option and renew the trigger itself, as `js/common/dock.js` does.
+- A pick closes the menu, unless the host has `data-choice-menu-stay-open`.
 - Give a `.glyph` `width` and `height` attributes: an SVG that no style reaches is drawn 300 by 150.
 
 ## Forms

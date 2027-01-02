@@ -30,7 +30,7 @@ From left to right:
   change.
 - **Account**: shows your account, and has [**Change password**](22-account.md#change-your-password) and **Log out**.
 - **Help** (the question mark): opens these pages in a new tab.
-- **Light and dark theme**: switches between light and dark colors.
+- **Theme** (the palette): changes the [colors of the app](22-account.md#choose-a-theme).
 
 In a narrow window, some names are hidden. Rest the pointer on an icon to see its name.
 

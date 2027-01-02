@@ -1,4 +1,7 @@
 @import "core.css";
+@import "themes/darkroom.css";
+@import "themes/contact-sheet.css";
+@import "themes/blueprint.css";
 @import "tabs.css";
 @import "pages/index.css";
 @import "pages/setup.css";

@@ -523,7 +523,7 @@ body[data-toolbar-shrunk~="batch-ops"] footer :is(.batch-ops, .batch-ops > .acti
 }
 
 /* Each step is the least that keeps the name at 4.6:1, just over WCAG AA's 4.5:1, on the badge's tint over the cell's
-   tile, in every look. Measure again when any of those colors changes */
+   tile, in every theme. Measure again when any of those colors changes */
 #assets .todo-badge[data-triage-todo="noFolder"] {
   --todo-color: var(--info-color);
   --todo-step-light: 4;

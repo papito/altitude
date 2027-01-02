@@ -10,9 +10,7 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, have, include, not, should, shouldBe, startWith }
 
 import altitude.core.App
-import altitude.core.Assets
 import altitude.core.Const
-import altitude.core.Look
 import altitude.core.ObjectStoreException
 import altitude.core.models.AccountType
 import altitude.core.models.CustomFieldType
@@ -900,60 +898,28 @@ import altitude.core.models.Storage
     lastActiveRepoIdOf(user) shouldBe Some(b.persistedId)
   }
 
-  test("Every page links the look's stylesheet after the bundle and offers the theme switch") {
+  test("The main page and the login page show the remembered theme, and the nav offers the theme menu") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository, on a server with the default look and then with Darkroom.
+     * A logged-in user's repository.
      *
      * Assertions:
      *
-     * With the default look the main page and the login page link no look stylesheet. With Darkroom both link its stylesheet
-     * after the bundle. With either look both pages run the script that shows the remembered theme, and the nav has the theme
-     * switch.
-     *
-     * Edge cases:
-     *
-     * The stylesheet of every look but the default is served as CSS.
+     * The main page and the login page both run the script that shows the remembered theme. The main page's nav has the theme
+     * menu.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
-    val themeBoot = "/static/js/theme-boot.js"
-    val themeSwitch = "data-app-theme-switch"
 
     withServer(App) {
       host =>
-        def mainPage(): String = requests.get(s"$host/r/$repoId", cookies = testContext.cookies).text()
-        def loginPage(): String = requests.get(s"$host/login").text()
+        val mainPage = requests.get(s"$host/r/$repoId", cookies = testContext.cookies).text()
+        val loginPage = requests.get(s"$host/login").text()
 
-        Seq(mainPage(), loginPage()).foreach {
-          page =>
-            (page should not).include("/static/css/looks/")
-            page should include(themeBoot)
-        }
-        mainPage() should include(themeSwitch)
-
-        App.look = Look.Darkroom
-        try {
-          val link = """<link rel="stylesheet" href="/static/css/looks/darkroom.css">"""
-          Seq(mainPage(), loginPage()).foreach {
-            page =>
-              page.indexOf(link) should be > page.indexOf(Assets.appCss)
-              page should include(themeBoot)
-          }
-          mainPage() should include(themeSwitch)
-        } finally App.look = Look.Default
-
-        Look.values.flatMap(_.stylesheet).toSeq should have size (Look.values.length - 1)
-        Look.values.flatMap(_.stylesheet).foreach {
-          path =>
-            withClue(path) {
-              val response = requests.get(s"$host$path", check = false)
-              response.statusCode shouldBe 200
-              response.contentType.head should startWith("text/css")
-            }
-        }
+        Seq(mainPage, loginPage).foreach(page => page should include("/static/js/theme-boot.js"))
+        mainPage should include("data-app-theme=")
     }
   }
 }

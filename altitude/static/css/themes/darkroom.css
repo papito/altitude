@@ -1,4 +1,4 @@
-:root:not([data-theme="light"]) {
+:root[data-theme="darkroom"] {
     --theme-primary: #d18a33;
     --theme-primary-text: #f1bb7c;
     --theme-on-primary: #1d1205;

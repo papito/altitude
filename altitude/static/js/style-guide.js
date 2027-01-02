@@ -1,14 +1,14 @@
 import { showErrorSnackBar, showSuccessSnackBar } from "./common/snackbar.js"
 import { asFontFamily, isFontAvailable } from "./common/font-availability.js"
 import {
-    applyTheme,
     chooseTheme,
-    inTheme,
-    rememberedTheme,
+    inScheme,
     resolveColor,
-    THEMES,
-    themeColorsOf,
-    withThemeColor,
+    schemeColorsOf,
+    schemeOf,
+    SCHEMES,
+    shownTheme,
+    withSchemeColor,
 } from "./common/theme.js"
 import {
     groupOf,
@@ -61,15 +61,13 @@ function styleGuide() {
     const scan = JSON.parse(
         document.getElementById("styleGuideScan").textContent,
     )
-    const theme = rememberedTheme()
-    applyTheme(theme)
     const rootTokens = resolveRootTokens(scan)
     const rootValues = new Map(
         rootTokens.map(({ name, resolved }) => [name, resolved]),
     )
 
     return {
-        theme,
+        theme: shownTheme(),
         rootTokens,
         scopedTokens: scan.scopedTokens,
         runtimeTokens: scan.runtimeTokens,
@@ -138,7 +136,7 @@ function styleGuide() {
             token.draggedValue =
                 alpha === token.alpha
                     ? token.value
-                    : withAlpha(token.value, alpha, this.theme)
+                    : withAlpha(token.value, alpha, schemeOf(this.theme))
             document.documentElement.style.setProperty(
                 token.name,
                 token.draggedValue,
@@ -188,10 +186,10 @@ function alphaOfColor(color) {
     return Number(alpha)
 }
 
-function withAlpha(value, alpha, theme) {
-    const colors = themeColorsOf(value)
-    const color = colors ? colors[THEMES.indexOf(theme)] : value
-    return withThemeColor(value, theme, withColorAlpha(color, alpha))
+function withAlpha(value, alpha, scheme) {
+    const colors = schemeColorsOf(value)
+    const color = colors ? colors[SCHEMES.indexOf(scheme)] : value
+    return withSchemeColor(value, scheme, withColorAlpha(color, alpha))
 }
 
 function withColorAlpha(color, alpha) {
@@ -253,13 +251,13 @@ function resolveRootTokens(scan) {
     })
 
     const colorTokens = tokens.filter(({ kind }) => kind === "color")
-    const colorsByTheme = THEMES.map((theme) =>
-        inTheme(theme, () =>
+    const colorsByScheme = SCHEMES.map((scheme) =>
+        inScheme(scheme, () =>
             colorTokens.map(({ resolved }) => resolveColor(resolved)),
         ),
     )
     colorTokens.forEach((token, index) => {
-        token.identity = colorsByTheme
+        token.identity = colorsByScheme
             .map((colors) => colors[index])
             .join(" | ")
     })
