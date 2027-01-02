@@ -163,6 +163,10 @@ export function buildChoiceMenuCtrl(hostEl) {
     const rootEl = _buildComponentRoot("choice-menu-ctrl")
     rootEl.dataset.menuAlign = "center"
     rootEl.dataset.menuKind = "choice"
+    rootEl.toggleAttribute(
+        "data-menu-stay-open",
+        "choiceMenuStayOpen" in hostEl.dataset,
+    )
 
     const btnEl = _buildTrigger({ id: triggerId, panelId })
     btnEl.className =
@@ -214,9 +218,7 @@ export function buildChoiceMenuCtrl(hostEl) {
     const panelEl = _buildPanel({ panelId })
     panelEl.setAttribute("role", "menu")
     panelEl.setAttribute("aria-labelledby", triggerId)
-    if (!("choiceMenuStayOpen" in hostEl.dataset)) {
-        panelEl.setAttribute("x-on:click", "handleActionClick")
-    }
+    panelEl.setAttribute("x-on:click", "handleActionClick")
 
     const actionsEl = document.createElement("div")
     actionsEl.className = "actions"

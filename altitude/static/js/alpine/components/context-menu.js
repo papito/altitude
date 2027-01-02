@@ -37,6 +37,16 @@ export function closeOpenContextMenu({
     })
 }
 
+function isInWindow(el) {
+    const { top, right, bottom, left } = el.getBoundingClientRect()
+    return (
+        bottom > 0 &&
+        right > 0 &&
+        top < window.innerHeight &&
+        left < window.innerWidth
+    )
+}
+
 export function contextMenu() {
     let dialogRequest = null
 
@@ -52,8 +62,20 @@ export function contextMenu() {
             return this.$refs.panel.matches(":popover-open")
         },
 
+        staysOpen() {
+            return "menuStayOpen" in this.$root.dataset
+        },
+
         close(reason, { returnFocus = false } = {}) {
             closeContextMenu(this.$refs.panel, { reason, returnFocus })
+        },
+
+        closeOrFollowTrigger(reason) {
+            if (this.staysOpen() && isInWindow(this.$refs.trigger)) {
+                this.place()
+            } else {
+                this.close(reason)
+            }
         },
 
         // `toggle` is queued: placed there, the panel first paints centered
@@ -140,7 +162,7 @@ export function contextMenu() {
         },
 
         handleActionClick(event) {
-            if (!event.target.closest(ACTION_SELECTOR)) {
+            if (this.staysOpen() || !event.target.closest(ACTION_SELECTOR)) {
                 return
             }
 
@@ -217,7 +239,7 @@ export function contextMenu() {
                     return
                 }
 
-                this.close("scrolled")
+                this.closeOrFollowTrigger("scrolled")
             }
             const onResize = () => this.close("window resized")
 
@@ -228,9 +250,12 @@ export function contextMenu() {
             window.addEventListener("resize", onResize)
 
             let observer = null
-            const explorer = document.getElementById("explorer")
+            const observed = [
+                document.getElementById("explorer"),
+                this.staysOpen() ? this.$refs.panel : null,
+            ].filter(Boolean)
 
-            if (explorer && window.ResizeObserver) {
+            if (observed.length > 0 && window.ResizeObserver) {
                 let initialSizeReported = false
 
                 observer = new ResizeObserver(() => {
@@ -239,9 +264,9 @@ export function contextMenu() {
                         return
                     }
 
-                    this.close("explorer resized")
+                    this.closeOrFollowTrigger("explorer resized")
                 })
-                observer.observe(explorer)
+                observed.forEach((el) => observer.observe(el))
             }
 
             this.detachOpenListeners = () => {
