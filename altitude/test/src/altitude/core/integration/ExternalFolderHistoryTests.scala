@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.test.IntegrationTestUtil
 import altitude.test.IntegrationTestUtil.pngWithTextChunk
 import altitude.test.LoggedLine
+import altitude.test.Markup.plain
 import altitude.test.StatementCall
 import ch.qos.logback.classic.Level
 import java.nio.file.Files
@@ -24,11 +25,14 @@ import altitude.core.models.ExternalHistoryEntry
 import altitude.core.models.ExternalHistoryFile
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryReason
+import altitude.core.models.HistoryListed
 import altitude.core.models.HoldReason
+import altitude.core.models.LibraryHistoryFilter
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.User
+import altitude.core.routes.web.partial.HistoryWords
 import altitude.core.service.scan.ExternalReturns
 import altitude.core.service.scan.Losses
 import altitude.core.service.scan.ScanResult
@@ -594,6 +598,37 @@ import altitude.core.util.Util
     (saidOf(first), asAdmin(secondLibrary)(saidOf(second)), saidOf(paused)) shouldBe
       (List(demoted), List(demoted), before)
     saidOf(others) shouldBe Nil
+  }
+
+  test("The Library history tells apart the pauses of an External folder whose owner is demoted and then deactivated") {
+
+    /**
+     * Setup:
+     *
+     * An Admin who owns an External folder is demoted to a User, and then their account is deactivated.
+     *
+     * Assertions:
+     *
+     * The second change replaces the reason of the pause, so each has its entry with its own reason. The sentences of the two in
+     * the Library history differ, and each has the words of its reason.
+     */
+    val owner = testContext.persistAdmin()
+    val theirs = ownedBy(owner)
+    demote(admin, owner)
+    testApp.service.user.deactivate(admin.persistedId, owner.persistedId)
+
+    val was = AccountSnapshot.of(owner)
+    saidOf(theirs) shouldBe List(
+      Said(Kind.Paused, admin.id, why(ExternalHistoryCause.OwnerDemoted(was))),
+      Said(Kind.Paused, admin.id, why(ExternalHistoryCause.OwnerDeactivated(was))))
+
+    val pauses = testApp.service.libraryHistory.page(LibraryHistoryFilter(), limit = 100).entries.collect {
+      case listed @ HistoryListed.OfExternalFolder(entry, _) if entry.externalFolderId == theirs.persistedId => (listed, entry)
+    }
+    val sentences = pauses.map((listed, _) => plain(HistoryWords.sentenceOf(listed, Map.empty).body))
+    sentences.distinct should have size 2
+    for (((_, entry), sentence) <- pauses.zip(sentences))
+      sentence should include(plain(includes.html.external_history_reason(entry.reason.get, entry.kind).body))
   }
 
   test("A failed history write rolls back its change, and a rolled-back change leaves no history entry") {

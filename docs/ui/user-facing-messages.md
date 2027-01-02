@@ -2426,7 +2426,8 @@ bold. Of more than three, the first three show: "{a}, {b}, {c} and {n} more". An
   Removed Watch folder {name}, and its edits and renames as those of a Custom field
 - Imports: Uploaded {assets} · Uploaded {assets} from {name} · Imported {assets} from Watch folder {name} · Imported {assets}
   from External folder {name}
-- External folders: "External folder {name}: ", then **What an entry says changed** of the External folder history
+- External folders: "External folder {name}: ", then **What an entry says changed** of the External folder history, and on
+  a pause its reason, as in **Why, on an entry**
 - Undo: Undid “{the sentence of the change}” · Undid a change by {name}: “{the sentence of the change}” · Undid a change. The
   change that it took back is marked "Undone"
 
