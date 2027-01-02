@@ -136,9 +136,9 @@ page's half:
 
 ## Context menus
 
-- A menu is placed by script and never follows its trigger: it closes as focus leaves it and on a scroll or resize.
-  Whatever hides a trigger first calls `closeOpenContextMenu({ within })`. A panel that has to follow its trigger uses CSS
-  anchor positioning.
+- A menu is placed by script and never follows its trigger: it closes as focus leaves it and on a scroll or resize. The
+  exception is a choice menu that stays open (**Choice menus**). Whatever hides a trigger first calls
+  `closeOpenContextMenu({ within })`. A panel that has to follow its trigger uses CSS anchor positioning.
 - The markup is built twice, by `js/common/context-menu-markup.js` and by `includes/menu_ctrl`. Change both.
 - A panel built by `buildContextMenuCtrl` holds action buttons alone, never a form or a dialog host. An action requests
   its dialog, or has a `run`, which must close the menu itself.
@@ -160,6 +160,8 @@ A choice menu picks one of several values. The server renders a `data-choice-men
   `aria-checked="true"`. After an `hr` come actions, each with its own `hx-get` into `#popoverContent`.
 - A pick that searches never updates the trigger: the results bring a new control, and a failed search keeps the old
   choice. A pick that a script applies has to check the option and renew the trigger itself, as `js/common/dock.js` does.
+- A pick closes the menu, unless the host has `data-choice-menu-stay-open`. That menu also stays open on a scroll or a
+  resize of the explorer, and follows its trigger until it leaves the window.
 - Give a `.glyph` `width` and `height` attributes: an SVG that no style reaches is drawn 300 by 150.
 
 ## Forms

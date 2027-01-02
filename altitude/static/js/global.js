@@ -23,7 +23,8 @@ import { keysOf } from "./common/shortcut-keys.js"
 import { pressedShortcut, Shortcut } from "./common/shortcuts.js"
 import { pressUndoOnShow } from "./common/snackbar.js"
 import { isTextEditingTarget } from "./common/text-editing.js"
-import { toggleTheme } from "./common/theme.js"
+import { markShownTheme } from "./common/theme-menus.js"
+import { chooseTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
 import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
 import { closeOpenDetailPicker } from "./search-results/detail-picker.js"
@@ -34,12 +35,15 @@ import {
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
 
 markFailedImages()
+markShownTheme()
 
 let didPressUndo = false
 
 document.addEventListener("click", (event) => {
-    if (event.target.closest?.("[data-app-theme-switch]")) {
-        toggleTheme()
+    const optionEl = event.target.closest?.("[data-app-theme]")
+    if (optionEl) {
+        chooseTheme(optionEl.dataset.appTheme)
+        markShownTheme()
     }
 })
 

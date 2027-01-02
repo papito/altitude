@@ -34,7 +34,7 @@ export async function findJar(repoRoot) {
     return path.join(folder, jars[0])
 }
 
-export async function startServer({ jar, dataDir, logFile, look }) {
+export async function startServer({ jar, dataDir, logFile }) {
     const port = await freePort()
     const url = `http://localhost:${port}`
     const java = process.env.JAVA_HOME
@@ -56,7 +56,6 @@ export async function startServer({ jar, dataDir, logFile, look }) {
             ALTITUDE_DATA_DIR: dataDir,
             ALTITUDE_DB_ENGINE: "sqlite",
             ALTITUDE_PORT: String(port),
-            ALTITUDE_UI_LOOK: look,
         },
         stdio: ["ignore", "pipe", "pipe"],
     })

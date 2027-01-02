@@ -6,14 +6,15 @@ Only what the code, its comments and Stylelint do not show. The CSS rules are in
 ## Do
 
 - `scripts/checks/contrast.test.mjs` checks only the pairs it lists. Measure any other text and surface yourself: at
-  least 4.5:1, in the light theme and in every look's dark one.
+  least 4.5:1, in every theme.
 - Measure the TODO badges again (`css/includes/search_results.css`) after a change to `--theme-secondary`,
   `--theme-neutral-2` or `--cell-background` too: the comments in `core.css` name only the other colors.
-- A look changes the dark theme only: every look shares the light theme of `core.css`. Write its colors as plain hex
-  values: the contrast check skips any other value and measures the default look's instead.
-- Keep `js/theme-boot.js` in step with `applyTheme` (`js/common/theme.js`), and its `data-key` in
-  `includes/header_common` with `Const.localStore.theme`.
-- Declare `color-scheme: dark` on an element over a pane that is dark in either theme.
+- Light and Default dark are the two halves of each `light-dark()` in `core.css`. Every other theme is dark: one
+  `:root[data-theme="<name>"]` block in `css/themes/<name>.css`, over Default dark. Write its colors as plain hex
+  values: the contrast check skips any other value and measures Default dark's instead.
+- Keep `js/theme-boot.js` in step with `js/common/theme.js`, and its `data-key` in `includes/header_common` with
+  `Const.localStore.theme`.
+- Declare `color-scheme: dark` on an element over a pane that is dark in every theme.
 - In a script, read a token's color as a computed `color`: the custom property comes back as the unresolved pair.
 - Show motion only where `prefers-reduced-motion` allows it. Color and shadow changes are exempt.
 
@@ -21,7 +22,7 @@ Only what the code, its comments and Stylelint do not show. The CSS rules are in
 
 - `--theme-primary` marks selection and focus. As text, use `--theme-primary-text`.
 - `--theme-accent` marks where you are and what to do next, and Triage. `--warning-color` marks the Trash.
-- `--theme-neutral-1` is light in both themes: for a sheen or a mark over a picture, never a surface.
+- `--theme-neutral-1` is light in every theme: for a sheen or a mark over a picture, never a surface.
 - `--theme-magenta` is a spare hue, for where the others are taken.
 - Set no accent or semantic color as text on `--theme-secondary`.
 - Text on a semantic fill, and small type on any tint, is `--theme-neutral-4`.

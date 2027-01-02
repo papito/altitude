@@ -49,7 +49,7 @@ object StyleGuideScan:
       )
 
   private val EXTENSIONS = Seq(".css", ".js", ".html")
-  private val LIB_DIR = "lib"
+  private val SKIPPED_DIRS = Set("lib", "themes")
 
   private val BLOCK_COMMENTS = Seq("""(?s)/\*.*?\*/""".r, """(?s)<!--.*?-->""".r, """(?s)@\*.*?\*@""".r)
   private val LINE_COMMENT = """(?m)(?<=^|\s)//.*$""".r
@@ -122,7 +122,7 @@ object StyleGuideScan:
           file =>
             val name = file.getFileName.toString
             EXTENSIONS.exists(name.endsWith) && !excludedFiles.contains(name) &&
-            !root.relativize(file).iterator.asScala.exists(_.toString == LIB_DIR)
+            !root.relativize(file).iterator.asScala.exists(dir => SKIPPED_DIRS.contains(dir.toString))
         }
         .toSeq
         .sorted

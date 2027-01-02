@@ -66,8 +66,9 @@
 
 ## Nav refresh
 
-- `reloadNav` (`js/common/navigation.js`) swaps the nav. The quick search form, the Library menu's host and
-  `#searchPanel` are `hx-preserve`, and an open popover stays open only in a browser with `Element.moveBefore`.
+- `reloadNav` (`js/common/navigation.js`) swaps the nav. The quick search form, the hosts of the Library menu and the
+  theme menu, and `#searchPanel` are `hx-preserve`, and an open popover stays open only in a browser with
+  `Element.moveBefore`.
 - An element that a swap must keep has to be in the answer too, with its ID and `hx-preserve`. It may be empty there.
 - Give each control of the nav an ID, or a reload loses its focus (**Keyboard focus**, `docs/ui/themes.md`).
 - **To build a list again after a change, call `afterChange`, then the reload**: the count read then stands down. A

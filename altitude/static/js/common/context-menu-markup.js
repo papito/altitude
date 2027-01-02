@@ -163,6 +163,10 @@ export function buildChoiceMenuCtrl(hostEl) {
     const rootEl = _buildComponentRoot("choice-menu-ctrl")
     rootEl.dataset.menuAlign = "center"
     rootEl.dataset.menuKind = "choice"
+    rootEl.toggleAttribute(
+        "data-menu-stay-open",
+        "choiceMenuStayOpen" in hostEl.dataset,
+    )
 
     const btnEl = _buildTrigger({ id: triggerId, panelId })
     btnEl.className =
@@ -177,7 +181,9 @@ export function buildChoiceMenuCtrl(hostEl) {
         btnEl.setAttribute("aria-label", label)
         btnEl.title = label
         const glyphEl = shownEl?.querySelector(".glyph")
-        if (glyphEl) {
+        if (hostEl.dataset.choiceMenuIcon) {
+            btnEl.append(_buildIcon(hostEl))
+        } else if (glyphEl) {
             btnEl.append(glyphEl.cloneNode(true))
         }
     } else if ("choiceMenuChoiceOnly" in hostEl.dataset) {

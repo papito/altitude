@@ -1,34 +1,27 @@
 import { Const } from "../constants.js"
 import { splitOutsideParentheses } from "./token-kinds.js"
 
-export const THEMES = ["light", "dark"]
+export const SCHEMES = ["light", "dark"]
+export const DEFAULT_THEME = "dark"
 const LIGHT_DARK = /^light-dark\((.*)\)$/s
 
-export function themeOrStylesheets(theme) {
-    return THEMES.includes(theme)
-        ? theme
-        : getComputedStyle(document.documentElement).colorScheme
+export function schemeOf(theme) {
+    return theme === "light" ? "light" : "dark"
 }
 
-export function rememberedTheme() {
-    return themeOrStylesheets(localStorage.getItem(Const.localStore.theme))
-}
-
-export function applyTheme(theme) {
-    document.documentElement.style.colorScheme = theme
-    document.documentElement.dataset.theme = theme
+export function shownTheme() {
+    return document.documentElement.dataset.theme ?? DEFAULT_THEME
 }
 
 export function chooseTheme(theme) {
-    applyTheme(theme)
-    localStorage.setItem(Const.localStore.theme, theme)
-    document.body.dispatchEvent(
-        new CustomEvent(Const.events.themeChanged, { detail: { theme } }),
-    )
-}
-
-export function toggleTheme() {
-    chooseTheme(themeOrStylesheets() === "light" ? "dark" : "light")
+    document.documentElement.style.colorScheme = schemeOf(theme)
+    document.documentElement.dataset.theme = theme
+    try {
+        localStorage.setItem(Const.localStore.theme, theme)
+    } catch {
+        // Browsers can block storage; the theme then lasts until the next load
+    }
+    document.body.dispatchEvent(new CustomEvent(Const.events.themeChanged))
 }
 
 export function resolveColor(value) {
@@ -40,30 +33,30 @@ export function resolveColor(value) {
     return color
 }
 
-export function inTheme(theme, resolve) {
+export function inScheme(scheme, resolve) {
     const rootStyle = document.documentElement.style
     const shownScheme = rootStyle.colorScheme
 
-    rootStyle.colorScheme = theme
+    rootStyle.colorScheme = scheme
     const result = resolve()
     rootStyle.colorScheme = shownScheme
     return result
 }
 
-export function themeColorsOf(value) {
+export function schemeColorsOf(value) {
     const [, colors] = value.match(LIGHT_DARK) ?? []
     const parts =
         colors === undefined ? [] : splitOutsideParentheses(colors, ",")
 
-    return parts.length === THEMES.length ? parts : null
+    return parts.length === SCHEMES.length ? parts : null
 }
 
-export function withThemeColor(value, theme, color) {
-    const colors = themeColorsOf(value)
+export function withSchemeColor(value, scheme, color) {
+    const colors = schemeColorsOf(value)
     if (!colors) {
         return color
     }
 
-    colors[THEMES.indexOf(theme)] = color
+    colors[SCHEMES.indexOf(scheme)] = color
     return `light-dark(${colors.join(", ")})`
 }

@@ -1,7 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { basename } from "node:path"
 
-import { read } from "./sources.mjs"
+import { files, read } from "./sources.mjs"
 
 const READABLE = 4.5
 const TEXT_ON = {
@@ -52,33 +53,21 @@ function contrast(a, b) {
     return (light + 0.05) / (dark + 0.05)
 }
 
-const looks = [
-    ...read("altitude/src/altitude/core/Look.scala").matchAll(
-        /\bcase \w+ extends Look\("([^"]+)"\)/g,
-    ),
-]
-    .map(([, name]) => name)
-    .filter((name) => name !== "default")
+const themeFiles = files(/^altitude\/static\/css\/themes\/[^/]+\.css$/)
 
 const themes = {
-    "default, light": LIGHT,
-    "default, dark": DARK,
+    light: LIGHT,
+    "default dark": DARK,
     ...Object.fromEntries(
-        looks.map((name) => [
-            `${name}, dark`,
-            {
-                ...DARK,
-                ...colorsOf(
-                    `altitude/static/css/looks/${name}.css`,
-                    /--([\w-]+):\s*(#\w+);/g,
-                ),
-            },
+        themeFiles.map((path) => [
+            basename(path, ".css"),
+            { ...DARK, ...colorsOf(path, /--([\w-]+):\s*(#\w+);/g) },
         ]),
     ),
 }
 
-test("Text in a theme or semantic color reads at least 4.5:1 on the surfaces it is for, in every look", () => {
-    assert.ok(looks.length > 0, "No looks in Look.scala")
+test("Text in a theme or semantic color reads at least 4.5:1 on the surfaces it is for, in every theme", () => {
+    assert.ok(themeFiles.length > 0, "No themes in css/themes/")
 
     const unreadable = Object.entries(themes).flatMap(([theme, colors]) =>
         Object.entries(TEXT_ON).flatMap(([surface, texts]) =>

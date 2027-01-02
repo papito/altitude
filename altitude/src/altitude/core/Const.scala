@@ -29,8 +29,6 @@ object Const:
 
     val MODELS_DIR = "models.dir"
 
-    val UI_LOOK = "ui.look"
-
     val DEV_USER = "dev.user"
     val DEV_PASSWORD = "dev.password"
     val DEV_SQL_EXPLAIN = "dev.sql_explain"

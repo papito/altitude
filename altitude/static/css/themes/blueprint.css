@@ -1,4 +1,4 @@
-:root:not([data-theme="light"]) {
+:root[data-theme="blueprint"] {
     --theme-primary: #ffd84a;
     --theme-primary-text: #ffe58a;
     --theme-on-primary: #1f1800;

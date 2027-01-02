@@ -4,8 +4,8 @@ group: Your account
 guests: true
 ---
 
-Change your password, switch between light and dark colors, and choose your own keys. Every account can do this, and it
-changes nothing for anybody else.
+Change your password, choose a theme, and choose your own keys. Every account can do this, and it changes nothing for
+anybody else.
 
 ![The list of keyboard shortcuts.](shortcut-list "1240x960")
 
@@ -21,9 +21,13 @@ You stay logged in here. Everywhere else, such as on your phone, you have to log
 
 If you forgot your password, ask an Admin for a new one. An Admin can also change your name and email address.
 
-## Switch between light and dark
+## Choose a theme
 
-Click the sun or moon at the right end of the bar at the top.
+A theme sets the colors and shapes of the whole app. One is light, and the others are dark.
+
+1. Click the palette at the right end of the bar at the top.
+2. Click a theme. The page changes at once, and the menu stays open, so you can try another one.
+3. Press <kbd>Esc</kbd>, or click elsewhere, to close the menu.
 
 Only this browser remembers your choice. In another browser or on another device, choose again.
 
