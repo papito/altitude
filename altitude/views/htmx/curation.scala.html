@@ -7,14 +7,12 @@
 @import play.twirl.api.Html
 @()
 
-@ticks(text: String) = @{ Html(Shortcuts.ticksHtml(text)) }
-
 <div id="curation"
      data-app-fragment="curation"
      tabindex="-1"
      x-data="curation"
      :aria-busy="writing"
-     x-on:keydown.escape="closeKeys($event)"
+     x-on:keydown="dismissKeys($event)"
      x-on:click.capture="dropRepeatedClick($event)"
      x-on:click="refocusAfterPointer($event)">
   <header>
@@ -23,22 +21,22 @@
       <span class="count" x-show="!selectionIds" x-text="$store.sequencesToCurate.remaining"></span>
       <i class="fas fa-spinner fa-spin busy vacant" :class="{ vacant: !showsBusySpinner }" aria-hidden="true"></i>
     </div>
-    <div class="actions">
-      <button type="button" id="curationKeysBtn" class="action-button small" popovertarget="curationKeysPanel">Keys</button>
+    <div class="session-actions">
+      <button type="button" class="action-button small" popovertarget="curationKeysPanel">Keys</button>
       <button type="button" class="action-button small" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
     </div>
-    <div class="actions">
+    <div class="queue-actions">
       <button type="button" class="action-button small" :class="{ vacant: !showsHeaderUndo }" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.onButton(Id.CURATION_UNDO)</button>
       <button type="button" class="action-button small" x-show="isQueue" :aria-pressed="showsSequenceRail" x-on:click="toggleSequenceRail()">Sequences @ShortcutHints.onButton(Id.SEQUENCE_RAIL)</button>
     </div>
-    <dl id="curationKeysPanel" popover="auto" aria-label="Curation shortcuts">
+    <dl id="curationKeysPanel" popover="auto" tabindex="0" aria-label="Curation shortcuts">
       @for(row <- Shortcuts.rows if row.screen == ShortcutScreen.Curation) {
         <div>
           <dt>@row match {
             case shortcut: Shortcut => { @ShortcutHints.html(shortcut.id) }
-            case fixed: FixedShortcut => { @ticks(fixed.keysText) }
+            case fixed: FixedShortcut => { @Html(Shortcuts.ticksHtml(fixed.keysText)) }
           }</dt>
-          <dd>@ticks(row.label)</dd>
+          <dd>@Html(Shortcuts.ticksHtml(row.label))</dd>
         </div>
       }
     </dl>

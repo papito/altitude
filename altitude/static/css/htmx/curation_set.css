@@ -4,119 +4,69 @@
   height: 100%;
 }
 
-#curationSetView .same-place {
-  display: inline-grid;
-  place-items: center;
-}
-
-#curationSetView .same-place > * {
-  grid-area: 1 / 1;
-  margin-left: 0;
-}
-
-.curation-preview {
-  position: relative;
-  width: 5rem;
-  height: 5rem;
-  padding: 0;
-  overflow: hidden;
-  cursor: pointer;
-  background: var(--theme-secondary);
-  border: var(--border-heavy) transparent;
-  border-radius: var(--radius);
-}
-
-.curation-preview[aria-disabled="true"] {
-  cursor: default;
-}
-
-.curation-preview img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-#curationStrip .fa-exchange-alt {
-  position: absolute;
-  top: var(--space-1);
-  left: var(--space-1);
-  padding: var(--space-1);
-  color: var(--theme-on-primary);
-  font-size: var(--font-size-base);
-  background-color: var(--success-color);
-  border-radius: var(--chip-border-radius);
-}
-
-.curation-preview .fa-check-circle {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  color: var(--success-color);
-  text-shadow: var(--drop-shadow);
-}
-
 #curationStage {
   flex: 1 1 min(28rem, 62cqh);
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  column-gap: var(--space-4);
+  grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
   min-height: 0;
   padding: var(--panel-padding) var(--space-4) var(--space-3);
 }
 
 #curationStage figure {
-  grid-row: 1 / -1;
+  grid-row: span 2;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: subgrid;
+  min-width: 0;
   margin: 0;
 }
 
 #curationStage .photo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  --edge-mark: 0.219rem;
+  --filename-height: 1.25rem;
+  --photo-chrome: calc(var(--filename-height) + var(--space-3) + 2 * var(--edge-mark));
+  container-type: size;
+  display: grid;
+  place-items: center;
   min-height: 0;
+  padding-inline: var(--edge-mark);
 }
 
-#curationStage .framed {
-  --edge-mark-width: 0.219rem;
-  position: relative;
-  width: 100%;
-  aspect-ratio: var(--photo-ratio, 1.5);
-  min-height: 0;
-  margin-bottom: var(--edge-mark-width);
-}
-
-#curationStage figure:first-child .framed::after {
-  --edge-mark: linear-gradient(var(--success-color) 0 0) no-repeat;
-  --edge-mark-length: calc(0.195 * var(--photo-width, 100%));
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--edge-mark-width));
-  width: calc(var(--photo-width, 100%) + 2 * var(--edge-mark-width));
-  margin-inline: auto;
-  background:
-    var(--edge-mark) top / var(--edge-mark-length) var(--edge-mark-width),
-    var(--edge-mark) right / var(--edge-mark-width) var(--edge-mark-length),
-    var(--edge-mark) bottom / var(--edge-mark-length) var(--edge-mark-width),
-    var(--edge-mark) left / var(--edge-mark-width) var(--edge-mark-length);
-  pointer-events: none;
+#curationStage .photo-box {
+  --ratio: var(--photo-ratio, 1.5);
+  width: min(100cqw, max(0px, 100cqh - var(--photo-chrome)) * var(--ratio));
 }
 
 #curationStage .file-name {
-  flex: none;
-  max-width: 100%;
-  margin-bottom: var(--space-3);
+  display: block;
+  height: var(--filename-height);
+  margin-bottom: calc(var(--space-3) + var(--edge-mark));
   overflow: hidden;
-  color: hsl(from var(--theme-neutral-3) h s l / 0.8);
+  color: var(--theme-neutral-3);
   font-size: var(--font-size-small);
+  line-height: var(--filename-height);
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+#curationStage .framed {
+  position: relative;
+  aspect-ratio: var(--ratio);
+  margin-bottom: var(--edge-mark);
+}
+
+#curationStage figure:first-child .framed::after {
+  --mark: linear-gradient(var(--success-color) 0 0) no-repeat;
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--edge-mark));
+  background:
+    var(--mark) top / 20% var(--edge-mark),
+    var(--mark) bottom / 20% var(--edge-mark),
+    var(--mark) left / var(--edge-mark) 20%,
+    var(--mark) right / var(--edge-mark) 20%;
+  pointer-events: none;
 }
 
 #curationStage .pane {
@@ -173,53 +123,6 @@
   transition: visibility 0s 150ms;
 }
 
-#curationStage .marks {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: start;
-  max-width: 100%;
-  height: 100%;
-  margin: auto;
-  aspect-ratio: var(--photo-ratio, 1.5);
-  pointer-events: none;
-  color-scheme: dark;
-}
-
-#curationStage .problems {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  margin: var(--space-5);
-}
-
-#curationStage .curation-chip {
-  padding: var(--chip-padding);
-  color: var(--warning-color);
-  font-size: var(--font-size-xs);
-  letter-spacing: 0.06em;
-  text-align: center;
-  text-transform: uppercase;
-  background-color: hsl(from var(--shadow-color) h s l / 0.5);
-  backdrop-filter: blur(8px);
-  border: var(--border-hairline) currentColor;
-}
-
-#curationStage .keep {
-  justify-self: start;
-  white-space: nowrap;
-  margin: var(--space-4) 0 0 var(--space-4);
-  padding: var(--chip-padding);
-  color: var(--theme-on-primary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  border-radius: var(--chip-border-radius);
-  background-color: var(--success-color);
-}
-
 #curationStage .loupe {
   position: absolute;
   width: min(calc(100% / 3), 20rem);
@@ -252,15 +155,47 @@
   cursor: none;
 }
 
-#curationStage figcaption {
-  display: flex;
-  flex-wrap: wrap;
+#curationStage .marks {
+  position: absolute;
+  inset: var(--space-4);
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-2);
+  pointer-events: none;
+  color-scheme: dark;
 }
 
+#curationStage .problems {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-self: center;
+}
+
+#curationStage :is(.keep, .curation-chip) {
+  padding: var(--chip-padding);
+  font-size: var(--font-size-xs);
+  border-radius: var(--chip-border-radius);
+}
+
+#curationStage .keep {
+  color: var(--theme-on-primary);
+  background: var(--success-color);
+}
+
+#curationStage .curation-chip {
+  color: var(--warning-color);
+  text-transform: uppercase;
+  background: hsl(from var(--shadow-color) h s l / 0.5);
+  border: var(--border-hairline) currentColor;
+}
+
+#curationStage figcaption,
 #curationStage .outcomes {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4) var(--space-8);
+  gap: var(--space-3) var(--space-4);
 }
 
 #curationStage figure:last-child :is(figcaption, .outcomes) {
@@ -278,33 +213,24 @@
 }
 
 #curationStage .comparison {
-  flex: 1;
-  display: flex;
-  justify-content: center;
+  flex: 1 1 auto;
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
-#curationStage .comparison > div {
-  display: flex;
-  padding-inline: var(--space-4);
-  translate: calc(-1 * var(--comparison-shift, 0px));
-}
-
-#curationStage figure:last-child .comparison > div {
-  translate: var(--comparison-shift, 0px);
-}
-
-#curationStage :is(.compared, .compare) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
+#curationStage .comparison > * {
+  max-width: 100%;
   padding: var(--space-3) var(--space-4);
   color: var(--theme-neutral-4);
   font-size: var(--font-size-medium);
-  white-space: nowrap;
+  text-align: center;
+  translate: calc(-1 * var(--comparison-shift, 0px));
 }
 
-#curationStage :is(.compared, .compare) i {
-  font-size: 1.2em;
+#curationStage figure:last-child .comparison > * {
+  translate: var(--comparison-shift, 0px);
 }
 
 #curationStage .compared i {
@@ -314,26 +240,27 @@
 #curationStage .compare {
   cursor: pointer;
   background: none;
-  border: 1.5px dashed currentColor;
+  border: var(--border-hairline) currentColor;
+  border-style: dashed;
   border-radius: var(--chip-border-radius);
 }
 
 #curationStage .compare:hover {
-  background-color: hsl(from var(--theme-neutral-4) h s l / 0.08);
+  background: hsl(from var(--theme-neutral-4) h s l / 0.08);
 }
 
 #curationStripRow {
   flex: 0 999 auto;
   display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  column-gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
   min-height: 0;
   max-height: 18rem;
   padding: 0 var(--space-4) var(--space-4);
 }
 
 #curationStripRow.with-histograms {
-  grid-template-columns: minmax(7.5rem, 1fr) minmax(0, max-content) minmax(7.5rem, 1fr);
+  grid-template-columns: minmax(4rem, 1fr) minmax(0, max-content) minmax(4rem, 1fr);
 }
 
 #curationStripRow .histogram {
@@ -346,12 +273,16 @@
 }
 
 #curationStrip {
-  --curation-crop-size: 2.5rem;
+  --crop-size: 2.5rem;
+  min-height: 0;
   overflow: auto;
 }
 
-#curationStrip .groups {
+#curationStrip :is(.groups, .frames) {
   display: flex;
+}
+
+#curationStrip .groups {
   gap: var(--space-7);
   width: max-content;
   margin-inline: auto;
@@ -359,7 +290,7 @@
 
 #curationStrip .group {
   padding: var(--space-4) var(--space-5) var(--space-5);
-  background-color: hsl(from var(--theme-neutral-4) h s l / 0.05);
+  background: hsl(from var(--theme-neutral-4) h s l / 0.05);
   border-radius: var(--radius-large);
 }
 
@@ -367,14 +298,13 @@
   margin: 0 0 var(--space-5);
   color: var(--theme-neutral-3);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
   text-align: center;
   white-space: nowrap;
 }
 
 #curationStrip .frames {
-  display: flex;
   justify-content: center;
+  gap: var(--space-4);
 }
 
 #curationStrip .frame {
@@ -382,11 +312,20 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  padding-inline: var(--space-2);
 }
 
 #curationStrip .frame:not(.focused, .pinned, :hover, :focus-within) {
   opacity: 0.5;
+}
+
+#curationStrip :is(.curation-preview, .crop) {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--theme-secondary);
+  border: var(--border-heavy) transparent;
+  border-radius: var(--radius);
 }
 
 #curationStrip .curation-preview {
@@ -394,42 +333,49 @@
   max-width: 10rem;
   height: 3.5rem;
   aspect-ratio: var(--photo-ratio, 1);
-  border: none;
 }
 
-#curationStrip .crop {
-  position: relative;
-  width: var(--curation-crop-size);
-  height: var(--curation-crop-size);
-  padding: 0;
-  overflow: hidden;
-  cursor: pointer;
-  background: none;
-  border: var(--border-heavy) transparent;
-  border-radius: var(--radius);
+#curationStrip :is([aria-current="true"], .crop[aria-pressed="true"]) {
+  border-color: var(--theme-primary);
 }
 
-#curationStrip .crop[aria-pressed="true"] {
-  border-color: var(--theme-accent);
+#curationStrip .curation-preview[aria-disabled="true"] {
+  cursor: default;
 }
 
-#curationStrip .crop img {
+#curationStrip img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-#curationStrip .crop .fa-eye-slash {
+#curationStrip .frame i {
   position: absolute;
-  bottom: var(--space-2);
-  left: var(--space-2);
-  color: var(--warning-color);
+  color: var(--success-color);
   text-shadow: var(--drop-shadow);
 }
 
+#curationStrip .fa-exchange-alt {
+  inset: var(--space-2) auto auto var(--space-2);
+}
+
+#curationStrip .fa-check-circle {
+  inset: var(--space-2) var(--space-2) auto auto;
+}
+
+#curationStrip .crop {
+  width: var(--crop-size);
+  height: var(--crop-size);
+}
+
+#curationStrip .crop .fa-eye-slash {
+  inset: auto auto var(--space-2) var(--space-2);
+  color: var(--warning-color);
+}
+
 #curationStrip .no-face {
-  line-height: var(--curation-crop-size);
+  line-height: var(--crop-size);
   color: var(--theme-neutral-3);
 }
 
@@ -456,6 +402,17 @@
   color: var(--theme-neutral-3);
 }
 
+#curationSetView .same-place {
+  display: inline-grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#curationSetView .same-place > * {
+  grid-area: 1 / 1;
+  margin-left: 0;
+}
+
 #curationSetView .steps {
   display: flex;
   align-items: center;
@@ -469,4 +426,26 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
+}
+
+@container (width < 42rem) {
+  #curationStage .outcomes {
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+
+  #curationStage .outcomes .action-button {
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--font-size-small);
+  }
+
+  #curationSetView footer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #curationSetView .keep-hint {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
 }

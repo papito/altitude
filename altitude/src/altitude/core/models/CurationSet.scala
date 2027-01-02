@@ -7,29 +7,7 @@ case class CurationFrame(asset: Asset, faces: List[Face], inAlbumOrLocation: Boo
 enum BundleKind:
   case PoorFaces, EyesClosed, Blurry, TooDark, TooBright
 
-enum ExposureMeasure:
-  case CrushedShadows, DarkLuminance, ClippedHighlights, BrightLuminance
-
-sealed trait CurationReason
-
-object CurationReason:
-  case class FaceQuality(personId: String, quality: Double, best: Double) extends CurationReason
-
-  case class PersonMissing(personId: String, foundIn: Int, frames: Int) extends CurationReason
-
-  case class EyesClosed(personId: String, openness: Double, limit: Double, best: Option[Double]) extends CurationReason
-
-  case class FaceSharpness(personId: String, sharpness: Double, best: Double) extends CurationReason
-
-  case class FrameSharpness(sharpness: Double, sharpest: Double) extends CurationReason
-
-  case class Exposure(measure: ExposureMeasure, value: Double, limit: Double) extends CurationReason
-
-  case class LuminanceGap(luminance: Double, nearest: Double) extends CurationReason
-
-case class CurationProblem(kind: BundleKind, reasons: List[CurationReason])
-
-case class BundledFrame(frame: CurationFrame, reasons: List[CurationReason], chips: List[CurationProblem])
+case class BundledFrame(frame: CurationFrame, otherProblems: List[BundleKind])
 
 case class CurationBundle(kind: BundleKind, frames: List[BundledFrame])
 
@@ -51,15 +29,11 @@ case class CurationSet(
     closedEyes: Set[(String, String)] = Set.empty,
     heldBack: Int = 0):
 
-  def railFrames: List[CurationFrame] = contenders ++ bundles.flatMap(_.frames.map(_.frame))
-
-  def openingFrames: (CurationFrame, CurationFrame) =
-    val opening = railFrames
-    (opening.head, opening(1))
+  def stripFrames: List[CurationFrame] = contenders ++ bundles.flatMap(_.frames.map(_.frame))
 
   def faceRows: List[CurationFaceRow] =
     val placed = for
-      frame <- railFrames
+      frame <- stripFrames
       face <- frame.faces
       personId <- face.personId
     yield (personId, frame.asset.persistedId, face)

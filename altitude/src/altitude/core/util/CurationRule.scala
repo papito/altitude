@@ -6,11 +6,7 @@ import altitude.core.models.BundledFrame
 import altitude.core.models.BundleKind
 import altitude.core.models.CurationBundle
 import altitude.core.models.CurationFrame
-import altitude.core.models.CurationProblem
-import altitude.core.models.CurationReason
-import altitude.core.models.CurationReason._
 import altitude.core.models.CurationSet
-import altitude.core.models.ExposureMeasure
 import altitude.core.models.Face
 import altitude.core.models.ImageQuality
 import altitude.core.models.LibrarySettings
@@ -21,47 +17,43 @@ object CurationRule:
 
   def assess(frames: List[CurationFrame], settings: LibrarySettings): CurationSet =
     val inCaptureOrder = frames.sorted(captureOrder)
-    val isDarkThroughout = inCaptureOrder.forall(absoluteDark(_, settings).nonEmpty)
-    val isBrightThroughout = inCaptureOrder.forall(absoluteBright(_, settings).nonEmpty)
+    val darkFrames = inCaptureOrder.filter(_.asset.imageQuality.exists(isDark(_, settings)))
+    val brightFrames = inCaptureOrder.filter(_.asset.imageQuality.exists(isBright(_, settings)))
+    val darkIds = avoidableIds(darkFrames, frames.size)
+    val brightIds = avoidableIds(brightFrames, frames.size)
 
-    val inSequence = inCaptureOrder.map {
+    val assessed = inCaptureOrder.map {
       frame =>
-        val sequenceMates = inCaptureOrder.filter(other => (other ne frame) && isSameSequence(frame, other))
-        (frame, sequenceMates, closedEyes(frame, sequenceMates, settings))
-    }
-
-    val assessed = inSequence.map {
-      (frame, sequenceMates, eyes) =>
         val others = inCaptureOrder.filterNot(_ eq frame)
-        val (darker, brighter) = luminanceGap(frame, sequenceMates, settings).toList
-          .partition(_.luminance < ImageMeasurement.TARGET_LUMINANCE)
-
-        val dark = if isDarkThroughout then Nil else absoluteDark(frame, settings)
-        val bright = if isBrightThroughout then Nil else absoluteBright(frame, settings)
-
-        val problems =
-          if frame.isMeasured then
+        val mates = others.filter(other => frame.asset.sequenceId.exists(other.asset.sequenceId.contains))
+        val closed = closedEyes(frame, settings)
+        val mateEyes = mates.flatMap(eyesByPerson).groupMap(_._1)(_._2)
+        val avoidableBlink = closed.exists(person => mateEyes.get(person).forall(_.exists(_ >= settings.curationEyesClosedLimit)))
+        val id = frame.asset.persistedId
+        val problems = frame.asset.imageQuality.toList.flatMap {
+          quality =>
+            val distant = hasLuminanceGap(quality, mates, settings)
+            val darker = quality.luminance < ImageMeasurement.TARGET_LUMINANCE
             List(
-              CurationProblem(BundleKind.PoorFaces, poorFaces(frame, others, sequenceMates, settings)),
-              CurationProblem(BundleKind.EyesClosed, eyes.collect { case (_, Some(reason)) => reason }),
-              CurationProblem(BundleKind.Blurry, blurry(frame, others, sequenceMates, settings)),
-              CurationProblem(BundleKind.TooDark, dark ++ darker),
-              CurationProblem(BundleKind.TooBright, bright ++ brighter)
-            ).filter(_.reasons.nonEmpty)
-          else Nil
-
-        frame -> problems
+              BundleKind.PoorFaces -> hasPoorFaces(frame, others, mates, settings),
+              BundleKind.EyesClosed -> avoidableBlink,
+              BundleKind.Blurry -> isBlurry(frame, quality, others, mates, settings),
+              BundleKind.TooDark -> (darkIds(id) || (distant && darker)),
+              BundleKind.TooBright -> (brightIds(id) || (distant && !darker))
+            ).collect { case (kind, true) => kind }
+        }
+        (frame, problems, closed.map(id -> _))
     }
 
-    val bundledByKind = assessed
-      .collect { case (frame, main :: chips) => main.kind -> BundledFrame(frame, main.reasons, chips) }
+    val byKind = assessed
+      .collect { case (frame, main :: rest, _) => main -> BundledFrame(frame, rest) }
       .groupMap(_._1)(_._2)
 
     CurationSet(
       frames = inCaptureOrder,
-      bundles = BundleKind.values.toList.flatMap(kind => bundledByKind.get(kind).map(CurationBundle(kind, _))),
-      contenders = assessed.collect { case (frame, Nil) => frame },
-      closedEyes = inSequence.flatMap((frame, _, eyes) => eyes.map((person, _) => frame.asset.persistedId -> person)).toSet
+      bundles = BundleKind.values.toList.flatMap(kind => byKind.get(kind).map(CurationBundle(kind, _))),
+      contenders = assessed.collect { case (frame, Nil, _) => frame },
+      closedEyes = assessed.flatMap(_._3).toSet
     )
 
   private val captureOrder: Ordering[CurationFrame] =
@@ -69,117 +61,71 @@ object CurationRule:
     Ordering.by(
       frame => (frame.asset.originalCreatedAt.isEmpty, frame.asset.originalCreatedAt, frame.asset.createdAt, frame.asset.id))
 
-  private def poorFaces(
+  private def avoidableIds(flagged: List[CurationFrame], total: Int): Set[String] =
+    if flagged.size == total then Set.empty else flagged.map(_.asset.persistedId).toSet
+
+  private def hasPoorFaces(
       frame: CurationFrame,
       others: List[CurationFrame],
-      sequenceMates: List[CurationFrame],
-      settings: LibrarySettings): List[CurationReason] =
-    val belowBest = for
-      (person, faces) <- facesByPerson(frame)
-      quality = faces.map(_.quality).max
-      best <- facesOf(person, others).map(_.quality).maxOption
-      if best - quality >= settings.curationFaceQualityGap
-    yield FaceQuality(person, quality, best)
-
-    val sequenceSize = sequenceMates.size + 1
-    val foundInMates = sequenceMates.flatMap(mate => personIds(mate).distinct)
-    val missing = foundInMates.distinct.filterNot(personIds(frame).contains).flatMap {
-      person =>
-        val foundIn = foundInMates.count(_ == person)
-        Option.when(foundIn * 2 > sequenceSize)(PersonMissing(person, foundIn, sequenceSize))
+      mates: List[CurationFrame],
+      settings: LibrarySettings): Boolean =
+    val people = facesByPerson(frame)
+    val belowBest = people.exists {
+      (person, faces) =>
+        val bestHere = faces.map(_.quality).max
+        others.exists(
+          _.faces.exists(face => face.personId.contains(person) && face.quality - bestHere >= settings.curationFaceQualityGap))
     }
+    val mateAppearances = mates.flatMap(mate => facesByPerson(mate).keys).groupMapReduce(identity)(_ => 1)(_ + _)
+    belowBest || mateAppearances.exists((person, count) => !people.contains(person) && count * 2 > mates.size + 1)
 
-    belowBest ++ missing
-
-  private def isSameSequence(frame: CurationFrame, other: CurationFrame): Boolean =
-    frame.asset.sequenceId.exists(other.asset.sequenceId.contains)
-
-  private def closedEyes(
-      frame: CurationFrame,
-      sequenceMates: List[CurationFrame],
-      settings: LibrarySettings): List[(String, Option[EyesClosed])] =
-    val limit = settings.curationEyesClosedLimit
-    val matesEyes = sequenceMates.map(eyesByPerson(_).toMap)
-    for
-      (person, openness) <- eyesByPerson(frame)
-      if openness < limit
-      best = matesEyes.flatMap(_.get(person)).maxOption
-    yield person -> Option.when(best.forall(_ >= limit))(EyesClosed(person, openness, limit, best))
-
-  private def eyesByPerson(frame: CurationFrame): List[(String, Double)] =
+  private def eyesByPerson(frame: CurationFrame): Map[String, Double] =
     facesByPerson(frame).flatMap((person, faces) => faces.flatMap(_.eyeOpenness).maxOption.map(person -> _))
 
-  private def blurry(
+  private def closedEyes(frame: CurationFrame, settings: LibrarySettings): Set[String] =
+    eyesByPerson(frame).collect { case (person, openness) if openness < settings.curationEyesClosedLimit => person }.toSet
+
+  private def isBlurry(
       frame: CurationFrame,
+      quality: ImageQuality,
       others: List[CurationFrame],
-      sequenceMates: List[CurationFrame],
-      settings: LibrarySettings): List[CurationReason] =
+      mates: List[CurationFrame],
+      settings: LibrarySettings): Boolean =
     val ratio = settings.curationBlurRatio
-    val comparablePeople = for
-      (person, faces) <- facesByPerson(frame)
-      compared = for
-        face <- faces
-        sharpness <- face.sharpness
-        best <- others
-          .flatMap(other => facesOf(person, List(other)).filter(isSimilarSize(face, frame, _, other)))
-          .flatMap(_.sharpness)
-          .maxOption
-      yield FaceSharpness(person, sharpness, best)
-      bestCompared <- compared.maxByOption(reason => reason.sharpness - ratio * reason.best)
-    yield bestCompared
+    val comparisons = facesByPerson(frame).toList.flatMap {
+      (person, faces) =>
+        val bestByFace = for
+          face <- faces
+          sharpness <- face.sharpness
+          best <- others.flatMap {
+            other =>
+              other.faces
+                .filter(candidate => candidate.personId.contains(person) && isSimilarSize(face, frame, candidate, other))
+                .flatMap(_.sharpness)
+          }.maxOption
+        yield sharpness < ratio * best
 
-    if comparablePeople.nonEmpty then comparablePeople.filter(reason => reason.sharpness < ratio * reason.best)
-    else
-      (for
-        quality <- frame.asset.imageQuality
-        sharpest <- sequenceMates.flatMap(_.asset.imageQuality).map(_.sharpness).maxOption
-        if quality.sharpness < ratio * sharpest
-      yield FrameSharpness(quality.sharpness, sharpest)).toList
-
-  private def absoluteDark(frame: CurationFrame, settings: LibrarySettings): List[Exposure] =
-    exposureReadings(frame) {
-      quality =>
-        List(
-          Option.when(quality.crushedShadows >= settings.curationCrushedFraction)(
-            Exposure(ExposureMeasure.CrushedShadows, quality.crushedShadows, settings.curationCrushedFraction)),
-          Option.when(quality.luminance < settings.curationDarkLuminance)(
-            Exposure(ExposureMeasure.DarkLuminance, quality.luminance, settings.curationDarkLuminance))
-        )
+        Option.when(bestByFace.nonEmpty)(bestByFace.forall(identity))
     }
 
-  private def absoluteBright(frame: CurationFrame, settings: LibrarySettings): List[Exposure] =
-    exposureReadings(frame) {
-      quality =>
-        List(
-          Option.when(quality.clippedHighlights >= settings.curationClippedFraction)(
-            Exposure(ExposureMeasure.ClippedHighlights, quality.clippedHighlights, settings.curationClippedFraction)),
-          Option.when(quality.luminance > settings.curationBrightLuminance)(
-            Exposure(ExposureMeasure.BrightLuminance, quality.luminance, settings.curationBrightLuminance))
-        )
-    }
+    if comparisons.nonEmpty then comparisons.contains(true)
+    else mates.exists(_.asset.imageQuality.exists(other => quality.sharpness < ratio * other.sharpness))
 
-  private def exposureReadings(frame: CurationFrame)(tests: ImageQuality => List[Option[Exposure]]): List[Exposure] =
-    frame.asset.imageQuality.toList.flatMap(tests(_).flatten)
+  private def isDark(quality: ImageQuality, settings: LibrarySettings): Boolean =
+    quality.crushedShadows >= settings.curationCrushedFraction || quality.luminance < settings.curationDarkLuminance
 
-  private def luminanceGap(
-      frame: CurationFrame,
-      sequenceMates: List[CurationFrame],
-      settings: LibrarySettings): Option[LuminanceGap] =
-    for
-      quality <- frame.asset.imageQuality
-      nearest <- sequenceMates.flatMap(_.asset.imageQuality).map(_.luminance).minByOption(distanceFromTarget)
-      if distanceFromTarget(quality.luminance) - distanceFromTarget(nearest) >= settings.curationLuminanceGap
-    yield LuminanceGap(quality.luminance, nearest)
+  private def isBright(quality: ImageQuality, settings: LibrarySettings): Boolean =
+    quality.clippedHighlights >= settings.curationClippedFraction || quality.luminance > settings.curationBrightLuminance
+
+  private def hasLuminanceGap(quality: ImageQuality, mates: List[CurationFrame], settings: LibrarySettings): Boolean =
+    val distance = distanceFromTarget(quality.luminance)
+    mates.exists(
+      _.asset.imageQuality.exists(other => distance - distanceFromTarget(other.luminance) >= settings.curationLuminanceGap))
 
   private def distanceFromTarget(luminance: Double): Double = Math.abs(luminance - ImageMeasurement.TARGET_LUMINANCE)
 
-  private def facesOf(person: String, frames: List[CurationFrame]): List[Face] =
-    frames.flatMap(_.faces).filter(_.personId.contains(person))
-
-  private def personIds(frame: CurationFrame): List[String] = frame.faces.flatMap(_.personId)
-
-  private def facesByPerson(frame: CurationFrame): List[(String, List[Face])] =
-    personIds(frame).distinct.map(person => person -> frame.faces.filter(_.personId.contains(person)))
+  private def facesByPerson(frame: CurationFrame): Map[String, List[Face]] =
+    frame.faces.flatMap(face => face.personId.map(_ -> face)).groupMap(_._1)(_._2)
 
   private def isSimilarSize(face: Face, frame: CurationFrame, other: Face, otherFrame: CurationFrame): Boolean =
     val (area, otherArea) = (measuredArea(face, frame), measuredArea(other, otherFrame))

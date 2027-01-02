@@ -12,10 +12,7 @@ import altitude.core.models.AssetType
 import altitude.core.models.BundledFrame
 import altitude.core.models.BundleKind
 import altitude.core.models.CurationFrame
-import altitude.core.models.CurationProblem
-import altitude.core.models.CurationReason.*
 import altitude.core.models.CurationSet
-import altitude.core.models.ExposureMeasure
 import altitude.core.models.Face
 import altitude.core.models.ImageQuality
 import altitude.core.models.LibrarySettings
@@ -114,14 +111,13 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Under the ratio the softer frame is Blurry, with the Person, its sharpness and the best as the reason, and the other is a
-     * Contender; exactly half is not under it. Boxes within twice the area either way are compared, larger ones are not.
+     * Under the ratio the softer frame is Blurry, and the other is a Contender; exactly half is not under it. Boxes within twice
+     * the area either way are compared, larger ones are not.
      */
     val sharp = frame("a", faces = List(face("anna", sharpness = Some(100))))
 
     val under = assess(sharp, frame("b", faces = List(face("anna", sharpness = Some(49)))))
     bundlesOf(under) shouldBe List(BundleKind.Blurry -> List("b"))
-    bundledFrame(under, "b").reasons shouldBe List(FaceSharpness("anna", 49, 100))
     idsOf(under.contenders) shouldBe List("a")
 
     bundlesOf(assess(sharp, frame("b", faces = List(face("anna", sharpness = Some(50)))))) shouldBe empty
@@ -155,7 +151,6 @@ import altitude.core.util.CurationRule
     )
 
     bundlesOf(set) shouldBe List(BundleKind.Blurry -> List("middle"))
-    bundledFrame(set, "middle").reasons shouldBe List(FaceSharpness("anna", 40, 100))
   }
 
   test("The Blurry comparison measures Face size in the measurement image so different resolutions can be compared") {
@@ -179,7 +174,6 @@ import altitude.core.util.CurationRule
       frame("b", size = small, faces = List(face("anna", sharpness = Some(40), width = 100, height = 100)))
     )
     bundlesOf(framedAlike) shouldBe List(BundleKind.Blurry -> List("b"))
-    bundledFrame(framedAlike, "b").reasons shouldBe List(FaceSharpness("anna", 40, 100))
 
     bundlesOf(
       assess(
@@ -198,14 +192,13 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * The frame with the soft Person is Blurry with that Person alone as the reason. The two Persons are not compared.
+     * The frame with the soft Person is Blurry. The two Persons are not compared.
      */
     val set = assess(
       frame("a", faces = List(face("anna"), face("ben"))),
       frame("b", faces = List(face("anna"), face("ben", sharpness = Some(10))))
     )
     bundlesOf(set) shouldBe List(BundleKind.Blurry -> List("b"))
-    bundledFrame(set, "b").reasons shouldBe List(FaceSharpness("ben", 10, 100))
 
     bundlesOf(
       assess(
@@ -224,12 +217,11 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Under the ratio the frame is Blurry with the whole-frame reason, naming the sharpest frame's value; exactly half is not. A
-     * frame in no Sequence is neither judged nor taken as the sharpest.
+     * Under the ratio the frame is Blurry; exactly half is not. A frame in no Sequence is neither judged nor taken as the
+     * sharpest.
      */
     val set = assess(frame("a", sequence = Burst), frame("b", measuring(sharpness = 49), Burst))
     bundlesOf(set) shouldBe List(BundleKind.Blurry -> List("b"))
-    bundledFrame(set, "b").reasons shouldBe List(FrameSharpness(49, 100))
 
     bundlesOf(assess(frame("a", sequence = Burst), frame("b", measuring(sharpness = 50), Burst))) shouldBe empty
 
@@ -246,7 +238,6 @@ import altitude.core.util.CurationRule
       frame("b", measuring(sharpness = 49), Burst),
       frame("c", measuring(sharpness = 200), Burst))
     bundlesOf(three) shouldBe List(BundleKind.Blurry -> List("a", "b"))
-    bundledFrame(three, "b").reasons shouldBe List(FrameSharpness(49, 200))
   }
 
   test("Whole-frame sharpness is used only to compare frames within one Sequence") {
@@ -292,7 +283,6 @@ import altitude.core.util.CurationRule
         frame("b", measuring(sharpness = 10), Burst, List(face("ben"))),
         frame("c", sequence = Burst))
     bundlesOf(alone) shouldBe wholeFrame
-    bundledFrame(alone, "b").reasons shouldBe List(FrameSharpness(10, 100))
 
     bundlesOf(
       assess(
@@ -332,12 +322,11 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * At the gap the frame has Poor faces, with the Person, the quality and the best as the reason; inside it, not. Quality is
-     * never compared across Persons, and a Face with no Person is compared with nothing.
+     * At the gap the frame has Poor faces; inside it, it stays a Contender. Quality is never compared across Persons, and a Face
+     * with no Person is compared with nothing.
      */
     val set = assess(frame("a", faces = List(face("anna", quality = 20))), frame("b", faces = List(face("anna", quality = 18))))
     bundlesOf(set) shouldBe List(BundleKind.PoorFaces -> List("b"))
-    bundledFrame(set, "b").reasons shouldBe List(FaceQuality("anna", 18, 20))
     idsOf(set.contenders) shouldBe List("a")
 
     bundlesOf(
@@ -353,7 +342,7 @@ import altitude.core.util.CurationRule
     val onePoor = assess(
       frame("a", faces = List(face("anna"), face("ben", quality = 22))),
       frame("b", faces = List(face("anna"), face("ben", quality = 15))))
-    bundledFrame(onePoor, "b").reasons shouldBe List(FaceQuality("ben", 15, 22))
+    bundlesOf(onePoor) shouldBe List(BundleKind.PoorFaces -> List("b"))
 
     val unnamed = face("anna", quality = 10).copy(personId = None)
     bundlesOf(assess(frame("a", faces = List(face("anna"))), frame("b", faces = List(unnamed)))) shouldBe empty
@@ -377,7 +366,6 @@ import altitude.core.util.CurationRule
 
     val set = assess(twins, frame("other", faces = List(face("anna", quality = 16))))
     bundlesOf(set) shouldBe List(BundleKind.PoorFaces -> List("other"))
-    bundledFrame(set, "other").reasons shouldBe List(FaceQuality("anna", 16, 22))
   }
 
   test("Poor faces and Blurry compare each frame's best Face of a Person against the best in other frames") {
@@ -391,8 +379,7 @@ import altitude.core.util.CurationRule
      * Assertions:
      *
      * With the same pair in both frames neither frame has Poor faces or is Blurry: each frame's better Face matches the other's
-     * best, as the face strip shows a frame's better Face. A frame whose better Face is still under the gap has Poor faces, with
-     * that better Face's quality as the reason.
+     * best, as the face strip shows a frame's better Face. A frame whose better Face is still under the gap has Poor faces.
      */
     val pairOfQualities = List(face("anna", quality = 22), face("anna", quality = 15))
     val qualities = assess(frame("a", faces = pairOfQualities), frame("b", faces = pairOfQualities))
@@ -406,13 +393,11 @@ import altitude.core.util.CurationRule
       frame("a", faces = List(face("anna", quality = 22))),
       frame("b", faces = List(face("anna", quality = 15), face("anna", quality = 18))))
     bundlesOf(bothUnder) shouldBe List(BundleKind.PoorFaces -> List("b"))
-    bundledFrame(bothUnder, "b").reasons shouldBe List(FaceQuality("anna", 18, 22))
 
     val bothSoft = assess(
       frame("a", faces = List(face("anna", sharpness = Some(100)))),
       frame("b", faces = List(face("anna", sharpness = Some(20)), face("anna", sharpness = Some(40)))))
     bundlesOf(bothSoft) shouldBe List(BundleKind.Blurry -> List("b"))
-    bundledFrame(bothSoft, "b").reasons shouldBe List(FaceSharpness("anna", 40, 100))
   }
 
   test("A Sequence frame gets Poor faces when it lacks a Person found in most of the Sequence") {
@@ -425,8 +410,8 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * With the Person in more than half, the frames without it have Poor faces, with the count as the reason; in half or fewer,
-     * nothing does. Out of a Sequence the clause does not apply, and it counts only the frames of the Sequence.
+     * With the Person in more than half, the frames without it have Poor faces. With the Person in half or fewer, no frame does.
+     * Out of a Sequence the clause does not apply, and it counts only the frames of the Sequence.
      */
     val withAnna = List(face("anna"))
 
@@ -437,7 +422,6 @@ import altitude.core.util.CurationRule
       frame("d", sequence = Burst)
     )
     bundlesOf(most) shouldBe List(BundleKind.PoorFaces -> List("d"))
-    bundledFrame(most, "d").reasons shouldBe List(PersonMissing("anna", 3, 4))
 
     bundlesOf(
       assess(
@@ -451,7 +435,7 @@ import altitude.core.util.CurationRule
         frame("a", sequence = Burst, faces = withAnna),
         frame("b", sequence = Burst, faces = withAnna),
         frame("c", sequence = Burst))
-    bundledFrame(twoOfThree, "c").reasons shouldBe List(PersonMissing("anna", 2, 3))
+    bundlesOf(twoOfThree) shouldBe List(BundleKind.PoorFaces -> List("c"))
 
     bundlesOf(
       assess(frame("a", sequence = Burst, faces = withAnna), frame("b", sequence = Burst), frame("c", sequence = Burst))) shouldBe
@@ -467,7 +451,6 @@ import altitude.core.util.CurationRule
       frame("e")
     )
     bundlesOf(mixed) shouldBe List(BundleKind.PoorFaces -> List("c"))
-    bundledFrame(mixed, "c").reasons shouldBe List(PersonMissing("anna", 2, 3))
   }
 
   test("A Person must appear in more than half of a Sequence to count as missing from another frame") {
@@ -509,8 +492,7 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * The second frame is in the Eyes closed Bundle, its reason the Person's eye openness there with the limit and their most
-     * open eyes in the other frames. The other two are Contenders.
+     * The second frame is in the Eyes closed Bundle. The other two are Contenders.
      *
      * Edge cases:
      *
@@ -522,7 +504,6 @@ import altitude.core.util.CurationRule
       frame("c", sequence = Burst, faces = List(face("anna", eyes = Some(0.25))))
     )
     bundlesOf(set) shouldBe List(BundleKind.EyesClosed -> List("b"))
-    bundledFrame(set, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, Some(0.3)))
     idsOf(set.contenders) shouldBe List("a", "c")
 
     val atLimit = assess(
@@ -541,8 +522,7 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Every frame with closed eyes is in the Eyes closed Bundle, its reason the eye openness against the limit, with no personal
-     * best.
+     * Every frame with closed eyes is in the Eyes closed Bundle.
      *
      * Edge cases:
      *
@@ -554,8 +534,6 @@ import altitude.core.util.CurationRule
       frame("c", faces = List(face("anna", eyes = Some(0.05))))
     )
     bundlesOf(acrossScenes) shouldBe List(BundleKind.EyesClosed -> List("b", "c"))
-    bundledFrame(acrossScenes, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
-    bundledFrame(acrossScenes, "c").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
 
     val readOnce = assess(
       frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.05)))),
@@ -576,7 +554,7 @@ import altitude.core.util.CurationRule
      * Assertions:
      *
      * The first set has no Bundle, and counts both frames as ones where the Person's eyes are closed, for the face crops' mark.
-     * In the second set the second frame is in the Eyes closed Bundle with the second Person's reason alone.
+     * In the second set the second frame is in the Eyes closed Bundle.
      *
      * Edge cases:
      *
@@ -594,7 +572,6 @@ import altitude.core.util.CurationRule
       frame("b", sequence = Burst, faces = List(face("anna", eyes = Some(0.08)), face("bob", eyes = Some(0.1))))
     )
     bundlesOf(blinked) shouldBe List(BundleKind.EyesClosed -> List("b"))
-    bundledFrame(blinked, "b").reasons shouldBe List(EyesClosed("bob", 0.1, 0.15, Some(0.3)))
 
     val off = CurationRule.assess(asleep, TestSettings.library(Map(Settings.CURATION_EYES_CLOSED_LIMIT -> "0")))
     off.closedEyes shouldBe empty
@@ -628,9 +605,8 @@ import altitude.core.util.CurationRule
       frame("c", sequence = Burst, faces = List(face("anna", sharpness = Some(10), eyes = Some(0.06))))
     )
     bundlesOf(ranked) shouldBe List(BundleKind.PoorFaces -> List("b"), BundleKind.EyesClosed -> List("c"))
-    bundledFrame(ranked, "b").chips.map(_.kind) shouldBe List(BundleKind.EyesClosed, BundleKind.Blurry)
-    bundledFrame(ranked, "c").reasons shouldBe List(EyesClosed("anna", 0.06, 0.15, Some(0.3)))
-    bundledFrame(ranked, "c").chips.map(_.kind) shouldBe List(BundleKind.Blurry)
+    bundledFrame(ranked, "b").otherProblems shouldBe List(BundleKind.EyesClosed, BundleKind.Blurry)
+    bundledFrame(ranked, "c").otherProblems shouldBe List(BundleKind.Blurry)
     ranked.closedEyes shouldBe Set("b" -> "anna", "c" -> "anna")
   }
 
@@ -643,8 +619,7 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Crushed shadows and clipped highlights count at the limit, and luminance past it. Each reason gives the value and the
-     * limit.
+     * Crushed shadows and clipped highlights count at the limit, and luminance past it.
      */
     def bundled(quality: Option[ImageQuality]): CurationSet = assess(frame("clean"), frame("b", quality))
     val tooDark = List(BundleKind.TooDark -> List("b"))
@@ -652,22 +627,18 @@ import altitude.core.util.CurationRule
 
     val crushed = bundled(measuring(crushed = 0.05))
     bundlesOf(crushed) shouldBe tooDark
-    bundledFrame(crushed, "b").reasons shouldBe List(Exposure(ExposureMeasure.CrushedShadows, 0.05, 0.05))
     bundlesOf(bundled(measuring(crushed = 0.04))) shouldBe empty
 
     val dark = bundled(measuring(luminance = 0.14))
     bundlesOf(dark) shouldBe tooDark
-    bundledFrame(dark, "b").reasons shouldBe List(Exposure(ExposureMeasure.DarkLuminance, 0.14, 0.15))
     bundlesOf(bundled(measuring(luminance = 0.15))) shouldBe empty
 
     val clipped = bundled(measuring(clipped = 0.05))
     bundlesOf(clipped) shouldBe tooBright
-    bundledFrame(clipped, "b").reasons shouldBe List(Exposure(ExposureMeasure.ClippedHighlights, 0.05, 0.05))
     bundlesOf(bundled(measuring(clipped = 0.04))) shouldBe empty
 
     val bright = bundled(measuring(luminance = 0.76))
     bundlesOf(bright) shouldBe tooBright
-    bundledFrame(bright, "b").reasons shouldBe List(Exposure(ExposureMeasure.BrightLuminance, 0.76, 0.75))
     bundlesOf(bundled(measuring(luminance = 0.75))) shouldBe empty
   }
 
@@ -681,23 +652,20 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Past the gap below is Too dark and above Too bright, with the frame's luminance and the nearest's as the reason; inside the
-     * gap nothing holds. The gap compares distances from the target, not the distance between the two frames.
+     * Past the gap below is Too dark and above Too bright. Inside the gap there is no Bundle. The gap compares distances from the
+     * target, not the distance between the two frames.
      */
     def sequenceOf(nearest: Double, judged: Double): CurationSet =
       assess(frame("a", measuring(luminance = nearest), Burst), frame("b", measuring(luminance = judged), Burst))
 
     val darker = sequenceOf(0.45, 0.3)
     bundlesOf(darker) shouldBe List(BundleKind.TooDark -> List("b"))
-    bundledFrame(darker, "b").reasons shouldBe List(LuminanceGap(0.3, 0.45))
     bundlesOf(sequenceOf(0.45, 0.36)) shouldBe empty
 
     val brighter = sequenceOf(0.45, 0.6)
     bundlesOf(brighter) shouldBe List(BundleKind.TooBright -> List("b"))
-    bundledFrame(brighter, "b").reasons shouldBe List(LuminanceGap(0.6, 0.45))
     bundlesOf(sequenceOf(0.45, 0.54)) shouldBe empty
 
-    bundledFrame(sequenceOf(0.5, 0.25), "b").reasons shouldBe List(LuminanceGap(0.25, 0.5))
     bundlesOf(sequenceOf(0.5, 0.25)) shouldBe List(BundleKind.TooDark -> List("b"))
     bundlesOf(sequenceOf(0.5, 0.38)) shouldBe empty
     bundlesOf(sequenceOf(0.4, 0.65)) shouldBe List(BundleKind.TooBright -> List("b"))
@@ -797,13 +765,12 @@ import altitude.core.util.CurationRule
       frame("a", measuring(clipped = 0.1, luminance = 0.45), Burst),
       frame("b", measuring(clipped = 0.1, luminance = 0.6), Burst))
     bundlesOf(gap) shouldBe List(BundleKind.TooBright -> List("b"))
-    bundledFrame(gap, "b").reasons shouldBe List(LuminanceGap(0.6, 0.45))
 
     val soft = assess(
       frame("a", measuring(crushed = 0.1), faces = List(face("anna"))),
       frame("b", measuring(crushed = 0.1), faces = List(face("anna", sharpness = Some(10)))))
     bundlesOf(soft) shouldBe List(BundleKind.Blurry -> List("b"))
-    bundledFrame(soft, "b").chips shouldBe empty
+    bundledFrame(soft, "b").otherProblems shouldBe empty
   }
 
   test("Each frame goes in the highest-priority Bundle and lists other problems in priority order") {
@@ -816,8 +783,8 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * The Bundles come in priority order. A frame sits in one Bundle only, with the reasons of that problem, and its others are
-     * chips in priority order, each with its reasons. A Contender is in no Bundle.
+     * The Bundles come in priority order. A frame sits in one Bundle only and lists its other problems in priority order. A
+     * Contender is in no Bundle.
      */
     val single = assess(
       frame("bright", measuring(clipped = 0.1)),
@@ -841,15 +808,8 @@ import altitude.core.util.CurationRule
     )
     bundlesOf(all) shouldBe List(BundleKind.PoorFaces -> List("worst"), BundleKind.Blurry -> List("two"))
 
-    val worst = bundledFrame(all, "worst")
-    worst.reasons shouldBe List(FaceQuality("anna", 15, 20))
-    worst.chips shouldBe List(
-      CurationProblem(BundleKind.Blurry, List(FaceSharpness("anna", 10, 100))),
-      CurationProblem(BundleKind.TooDark, List(Exposure(ExposureMeasure.CrushedShadows, 0.1, 0.05))),
-      CurationProblem(BundleKind.TooBright, List(Exposure(ExposureMeasure.ClippedHighlights, 0.2, 0.05)))
-    )
-    bundledFrame(all, "two").chips shouldBe List(
-      CurationProblem(BundleKind.TooBright, List(Exposure(ExposureMeasure.ClippedHighlights, 0.3, 0.05))))
+    bundledFrame(all, "worst").otherProblems shouldBe List(BundleKind.Blurry, BundleKind.TooDark, BundleKind.TooBright)
+    bundledFrame(all, "two").otherProblems shouldBe List(BundleKind.TooBright)
   }
 
   test("An unmeasured frame stays a Contender and its Faces still inform comparisons of other frames") {
@@ -984,7 +944,7 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Each set gains the Bundle its Setting governs, and carries the Setting's value as a limit where the reason names one.
+     * Each set gains the Bundle its Setting governs.
      */
     def under(key: String, value: String)(frames: CurationFrame*): CurationSet =
       CurationRule.assess(frames.toList, TestSettings.library(Map(key -> value)))
@@ -1006,16 +966,16 @@ import altitude.core.util.CurationRule
       BundleKind.EyesClosed -> List("b"))
 
     val crushed = under(Settings.CURATION_CRUSHED_FRACTION, "0.01")(frame("a"), frame("b", measuring(crushed = 0.02)))
-    bundledFrame(crushed, "b").reasons shouldBe List(Exposure(ExposureMeasure.CrushedShadows, 0.02, 0.01))
+    bundlesOf(crushed) shouldBe List(BundleKind.TooDark -> List("b"))
 
     val clipped = under(Settings.CURATION_CLIPPED_FRACTION, "0.01")(frame("a"), frame("b", measuring(clipped = 0.02)))
-    bundledFrame(clipped, "b").reasons shouldBe List(Exposure(ExposureMeasure.ClippedHighlights, 0.02, 0.01))
+    bundlesOf(clipped) shouldBe List(BundleKind.TooBright -> List("b"))
 
     val dark = under(Settings.CURATION_DARK_LUMINANCE, "0.3")(frame("a"), frame("b", measuring(luminance = 0.2)))
-    bundledFrame(dark, "b").reasons shouldBe List(Exposure(ExposureMeasure.DarkLuminance, 0.2, 0.3))
+    bundlesOf(dark) shouldBe List(BundleKind.TooDark -> List("b"))
 
     val bright = under(Settings.CURATION_BRIGHT_LUMINANCE, "0.6")(frame("a"), frame("b", measuring(luminance = 0.7)))
-    bundledFrame(bright, "b").reasons shouldBe List(Exposure(ExposureMeasure.BrightLuminance, 0.7, 0.6))
+    bundlesOf(bright) shouldBe List(BundleKind.TooBright -> List("b"))
 
     bundlesOf(
       under(Settings.CURATION_LUMINANCE_GAP, "0.02")(
@@ -1023,7 +983,7 @@ import altitude.core.util.CurationRule
         frame("b", measuring(luminance = 0.42), Burst))) shouldBe List(BundleKind.TooDark -> List("b"))
   }
 
-  test("Curation orders the rail by Contenders and Bundles and chooses the opening frames and face rows") {
+  test("Curation orders the strip by Contenders and Bundles and chooses a face for each Person") {
 
     /**
      * Setup:
@@ -1033,12 +993,11 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * The rail lists the Contenders, then each Bundle in the rule's order, and the set opens on its first two frames. The row of
-     * the Person in the most frames comes first, holding that Person's better Face of each frame.
+     * The strip lists the Contenders, then each Bundle in the rule's order. The row of the Person in the most frames comes first,
+     * holding that Person's better Face of each frame.
      *
      * Edge cases:
      *
-     * One Contender opens pinned beside the first frame of a Bundle, and with none the set opens on the first two bundled frames.
      * A frame with no Person adds no row, and a Face with no Person is left out.
      */
     val betterAnna = face("anna", quality = 22)
@@ -1049,10 +1008,7 @@ import altitude.core.util.CurationRule
       frame("second", faces = List(face("anna", quality = 21), face("anna", quality = 20).copy(personId = None)))
     )
 
-    idsOf(set.railFrames) shouldBe List("first", "second", "dark", "blown")
-    val (pinned, focused) = set.openingFrames
-    pinned.asset.id shouldBe Some("first")
-    focused.asset.id shouldBe Some("second")
+    idsOf(set.stripFrames) shouldBe List("first", "second", "dark", "blown")
 
     set.faceRows.map(_.personId) shouldBe List("anna", "ben")
     set.faceRows.head.faces.keySet shouldBe Set("first", "second")
@@ -1061,13 +1017,11 @@ import altitude.core.util.CurationRule
 
     val lone = assess(frame("only", sequence = Burst), frame("blurry", measuring(sharpness = 10), Burst))
     idsOf(lone.contenders) shouldBe List("only")
-    lone.openingFrames._1.asset.id shouldBe Some("only")
-    lone.openingFrames._2.asset.id shouldBe Some("blurry")
+    idsOf(lone.stripFrames) shouldBe List("only", "blurry")
     lone.faceRows shouldBe empty
 
     val allBundled = assess(frame("blown", measuring(clipped = 0.2)), frame("dark", measuring(luminance = 0.05)))
     allBundled.contenders shouldBe empty
-    allBundled.openingFrames._1.asset.id shouldBe Some("dark")
-    allBundled.openingFrames._2.asset.id shouldBe Some("blown")
+    idsOf(allBundled.stripFrames) shouldBe List("dark", "blown")
   }
 }

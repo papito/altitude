@@ -45,48 +45,42 @@
 #curation > header {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-4) var(--space-6);
   padding: var(--space-4) var(--space-6);
   border-bottom: var(--border-hairline) var(--panel-border-color);
 }
 
-#curation > header :is(.status, .actions) {
+#curation > header > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-4) var(--space-6);
 }
 
-#curation > header .actions:last-of-type {
+#curation > header .queue-actions {
   justify-content: end;
 }
 
-#curation > header h2 {
+#curationTitle {
   margin: 0;
   font-size: var(--font-size-medium);
   font-weight: var(--font-weight-bold);
 }
 
-#curation > header .busy {
+#curation > header :is(.busy, .count) {
   color: var(--theme-neutral-3);
-}
-
-#curation > header .count {
-  color: var(--theme-neutral-3);
-}
-
-#curationKeysBtn {
-  anchor-name: --curation-keys;
 }
 
 #curationKeysPanel {
-  position-anchor: --curation-keys;
   position-area: bottom;
+  position-try-fallbacks: flip-inline;
+  max-width: min(32rem, 90vw);
   max-height: 80vh;
   margin: var(--space-4) 0 0;
   padding: var(--space-5) var(--space-6);
-  overflow-y: auto;
+  overflow: auto;
   border: var(--border-hairline) var(--popover-border-color);
   border-radius: var(--radius-large);
   color: var(--theme-neutral-4);
@@ -98,10 +92,10 @@
 
 #curationKeysPanel > div {
   display: grid;
-  grid-template-columns: 9rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: baseline;
   gap: var(--space-5);
-  padding: var(--space-3) 0;
+  padding-block: var(--space-3);
 }
 
 #curationKeysPanel dd {
@@ -182,4 +176,19 @@
 .curation-no-set .actions {
   display: flex;
   gap: var(--space-6);
+}
+
+@container (width < 36rem) {
+  #curation > header {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+  }
+
+  #curation > header > div {
+    gap: var(--space-3);
+  }
+
+  #curation > header .status {
+    grid-column: 1 / -1;
+  }
 }

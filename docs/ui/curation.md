@@ -96,7 +96,7 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
 
 - The strip under the stage has a group for the Contenders and for each Bundle. Every frame has a cell for each Person, a
   dash where the Person is missing, all of one height, or a Person's crops leave their row.
-- The frames' order in the strip is the order they are stepped through, and is `CurationSet.railFrames`.
+- The frames' order in the strip is the order they are stepped through, and is `CurationSet.stripFrames`.
 - The strip shrinks, scrolling, before the photos do. The stage must still be able to shrink, or a header tall with long
   shortcuts pushes the footer out of a low window.
 - A pane takes its photo's shape (`--photo-ratio`, set once the photo loads) as far as the height allows, so the file name
@@ -106,20 +106,19 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
 - The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower. The right one mirrors
   the left: Keep outside, Trash inside.
 - The compared-against photo has a green mark outside each of its four edges, at the photo's edge and not the pane's
-  (`--photo-width`, set by `fitStage`). Both photos hold the room of the lower mark. The others stand in the gaps around
-  the photo, so keep those wider than a mark.
+  (`.framed`). Give both panes room for the marks.
 - The Histograms stand at the two ends of the strip, each under its own side's buttons, and share the width that the strip
   leaves. The strip alone sets the height of that row: a Histogram's own size must not count (`contain: size`), or it
   takes room from the photos.
 - Size nothing for the default keys: an account's shortcuts can be any width.
 - A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). The Keys panel lists every
   row of Curation's, so a new key needs nothing there. While the panel is open, Curation ignores
-  its keys, and Escape closes the panel before Curation (`closeKeys`).
+  its keys, and Escape closes the panel before Curation (`dismissKeys`).
 
 ## Keys and focus
 
 - A new key is a row of `Shortcuts.rows` (`altitude/src/altitude/core/models/Shortcuts.scala`) and an ID in
-  `js/common/shortcuts.js`. It joins `CURATION_SHORTCUTS` and the `once` map of `handleKey`, which ignores repeats: only
+  `js/common/shortcuts.js`. It joins the `once` map of `handleKey`, which ignores repeats: only
   the arrows and the Loupe's steps repeat, or a held key would resolve set after set.
 - Tell a registry shortcut by `pressedShortcut` and a fixed key by `keysOf`, never by `event.key` or `event.code` alone:
   layouts differ.
