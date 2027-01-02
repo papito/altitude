@@ -53,3 +53,5 @@ trait ExternalFolderDao extends BaseDao[ExternalFolder] with ScannedDirectoryDao
   def removalsSince(id: String, since: OffsetDateTime): Removals
 
   def addRemoval(id: String, removal: Removals, at: OffsetDateTime, forgottenBy: OffsetDateTime): Unit
+
+  def takeFromRemoval(id: String, removedAt: LocalDateTime): Int

@@ -87,7 +87,8 @@ cannot hold thousands of IDs.
 - One missed scan proves nothing: a program that rewrites a file, or a stale network listing, hides a file that is
   there. Nor do two with a gap between them: code that lets stopped scans go on calls `ExternalMemory.countAnew`.
 - Removals of the last 24 hours count toward the limit, as a directory moved to another disk goes a few files at a time.
-  An Admin's do not.
+  An Admin's do not, nor does an asset that came back. A return finds its removal by time, so write
+  the same time to the removal's row and to `recycled_at`.
 - "More than half" is of the files found before the first loss: later ones may be another volume's.
 - Walk again right before a removal: hours may have passed.
 - An Admin decides only on what was shown (`bound`). On `EXTERNAL_HOLD_CHANGED`, answer with the dialog and its new

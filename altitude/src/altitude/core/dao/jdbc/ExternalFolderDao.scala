@@ -223,7 +223,7 @@ abstract class ExternalFolderDao(override val config: Config)
   override def removalsSince(id: String, since: OffsetDateTime): Removals =
     import dialect.*
     val rows = ExternalRemovalRow.select.filter(row => row.repositoryId === repositoryId && row.externalFolderId === id)
-    val removals = Db.read(dialect)(_.run(rows)).filter(_.removedAt.isAfter(since))
+    val removals = Db.read(dialect)(_.run(rows)).filter(row => row.removedAt.isAfter(since) && row.files > 0)
     Removals(
       assets = removals.map(_.assets).sum,
       files = removals.map(_.files).sum,
@@ -243,6 +243,17 @@ abstract class ExternalFolderDao(override val config: Config)
     """
     val lostAt = removal.lostSince.fold(at)(_.atOffset(ZoneOffset.UTC))
     addRecord(sql, List(nativeUtcTimestamp(at), nativeUtcTimestamp(lostAt), removal.assets, removal.files, repositoryId, id))
+
+  override def takeFromRemoval(id: String, removedAt: LocalDateTime): Int =
+    val sql = s"""
+      UPDATE $REMOVALS
+         SET ${R.ASSETS} = ${R.ASSETS} - 1, ${R.FILES} = ${R.FILES} - 1
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${R.EXTERNAL_FOLDER_ID} = ?
+         AND ${R.REMOVED_AT} = ?
+         AND ${R.ASSETS} > 0
+    """
+    updateByBySql(sql, List(repositoryId, id, nativeUtcTimestamp(removedAt.atOffset(ZoneOffset.UTC))))
 
   private def set(id: String, column: String, value: Any): Int =
     val sql = s"""

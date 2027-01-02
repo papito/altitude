@@ -204,6 +204,9 @@ import altitude.core.util.Util
       (watchFolder, file)
     }
 
+  /** When the scans of an [[unscannedExternalFolder]] last removed an asset */
+  private val removedAt = Util.utcNow
+
   /** [[TestContext.insertExternalFolder]] that remembers one file */
   private def unscannedExternalFolder(name: String): (ExternalFolder, ExternalFile) =
     testApp.txManager.withTransaction {
@@ -221,7 +224,7 @@ import altitude.core.util.Util
       testApp.DAO.externalFolder.addRemoval(
         externalFolder.persistedId,
         Removals(assets = 1, files = 1),
-        Util.utcNow,
+        removedAt,
         forgottenBy = Util.utcNow.minusDays(1))
       (externalFolder, file)
     }
@@ -633,6 +636,7 @@ import altitude.core.util.Util
       testApp.DAO.externalFolder.closedDirectories(id) shouldBe empty
       testApp.DAO.externalFolder.setClosedDirectories(id, Nil)
       testApp.DAO.externalFolder.removalsSince(id, Util.utcNow.minusDays(1)) shouldBe Removals()
+      testApp.DAO.externalFolder.takeFromRemoval(id, removedAt.toLocalDateTime) shouldBe 0
       testApp.DAO.externalFolder.addRemoval(id, Removals(1, 1), Util.utcNow, forgottenBy = Util.utcNow)
       testApp.DAO.externalFolder.setPathProven(id, externalFolderOf(repos).path) shouldBe 0
       testApp.DAO.externalFolder.setRemoved(id, Util.utcNow) shouldBe 0

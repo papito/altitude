@@ -726,6 +726,70 @@ import altitude.core.util.Sha256
     (statusOf(fourth), originalsOf(fourth).size) shouldBe (ExternalFolderStatus.Available, 4)
   }
 
+  test("Removed files that came back no longer count toward a Removal hold") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with 24 assets, 20 of whose files are taken away: the scans remove the assets of the first two, and an
+     * Admin those of the other 18. All 20 files are put back. Then one file is deleted and another gets a different picture.
+     *
+     * Assertions:
+     *
+     * All 20 assets come back. The one deleted file's asset is removed without asking, the other is refreshed from its file, and
+     * there is no Removal hold.
+     *
+     * Edge cases:
+     *
+     * More files deleted after that, three between scans, lead to a Removal hold while at least half of the 24 assets are left.
+     *
+     * Of 10 assets the scans remove 5, one file comes back and 10 new files arrive. The other four still count, so the loss of
+     * two of the five that never left leads to a Removal hold.
+     */
+    def takeAway(from: Path, to: Path, range: Range): Unit =
+      numbered(range).foreach(path => Files.move(from.resolve(path), to.resolve(path)))
+
+    val (dir, away) = (directory(), directory("away"))
+    val archive = withImages(dir, numbered(1 to 24))
+    val before = originalsOf(archive)
+    takeAway(dir, away, 1 to 2)
+    scanTwice(archive)
+    takeAway(dir, away, 3 to 20)
+    scanTwice(archive)
+    val hold = externalFolders.removalHold(archive.persistedId).get
+    externalFolders.removeGone(archive.persistedId, hold.bound).removed shouldBe 18
+    takeAway(away, dir, 1 to 20)
+    scanTwice(archive)
+    originalsOf(archive) shouldBe before
+
+    Files.delete(dir.resolve("21.png"))
+    image(dir, "22.png", size = 90)
+    for (_ <- 1 to 3) scanAndSettle(archive)
+    externalFolders.holdInDetail(archive.persistedId).map(_.reasons) shouldBe None
+    originalsOf(archive).values.toSet shouldBe before.values.toSet - "21.png"
+    assetAt(archive, "22.png").checksum shouldBe Sha256.hex(dir.resolve("22.png"))
+
+    for (files <- (1 to 18).grouped(3)) {
+      files.foreach(n => Files.delete(dir.resolve(s"$n.png")))
+      scanTwice(archive)
+    }
+    statusOf(archive) shouldBe ExternalFolderStatus.OnHold
+    originalsOf(archive).size should be >= 12
+
+    val (half, gone) = (directory(), directory("gone"))
+    val other = withImages(half, numbered(1 to 10))
+    takeAway(half, gone, 1 to 5)
+    scanTwice(other)
+    originalsOf(other) should have size 5
+    takeAway(gone, half, 1 to 1)
+    for ((path, n) <- numbered(11 to 20).zipWithIndex) image(half, path, size = 60 + n)
+    scanTwice(other)
+    originalsOf(other) should have size 16
+    for (n <- 6 to 7) Files.delete(half.resolve(s"$n.png"))
+    scanTwice(other)
+    externalFolders.holdInDetail(other.persistedId).map(_.reasons) shouldBe Some(List(HoldReason.MostFiles(4)))
+  }
+
   test("Moving files into an unlistable directory preserves their assets") {
 
     /**
