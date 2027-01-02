@@ -1039,7 +1039,7 @@ import altitude.core.util.CurationRule
      * Edge cases:
      *
      * One Contender opens pinned beside the first frame of a Bundle, and with none the set opens on the first two bundled frames.
-     * A single frame opens alone. A frame with no Person adds no row, and a Face with no Person is left out.
+     * A frame with no Person adds no row, and a Face with no Person is left out.
      */
     val betterAnna = face("anna", quality = 22)
     val set = assess(
@@ -1051,7 +1051,7 @@ import altitude.core.util.CurationRule
 
     idsOf(set.railFrames) shouldBe List("first", "second", "dark", "blown")
     val (pinned, focused) = set.openingFrames
-    idsOf(pinned.toList) shouldBe List("first")
+    pinned.asset.id shouldBe Some("first")
     focused.asset.id shouldBe Some("second")
 
     set.faceRows.map(_.personId) shouldBe List("anna", "ben")
@@ -1061,17 +1061,13 @@ import altitude.core.util.CurationRule
 
     val lone = assess(frame("only", sequence = Burst), frame("blurry", measuring(sharpness = 10), Burst))
     idsOf(lone.contenders) shouldBe List("only")
-    idsOf(lone.openingFrames._1.toList) shouldBe List("only")
+    lone.openingFrames._1.asset.id shouldBe Some("only")
     lone.openingFrames._2.asset.id shouldBe Some("blurry")
     lone.faceRows shouldBe empty
 
     val allBundled = assess(frame("blown", measuring(clipped = 0.2)), frame("dark", measuring(luminance = 0.05)))
     allBundled.contenders shouldBe empty
-    idsOf(allBundled.openingFrames._1.toList) shouldBe List("dark")
+    allBundled.openingFrames._1.asset.id shouldBe Some("dark")
     allBundled.openingFrames._2.asset.id shouldBe Some("blown")
-
-    val single = assess(frame("a"))
-    single.openingFrames._1 shouldBe None
-    single.openingFrames._2.asset.id shouldBe Some("a")
   }
 }

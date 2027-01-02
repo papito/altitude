@@ -53,9 +53,9 @@ case class CurationSet(
 
   def railFrames: List[CurationFrame] = contenders ++ bundles.flatMap(_.frames.map(_.frame))
 
-  def openingFrames: (Option[CurationFrame], CurationFrame) = railFrames match
-    case first :: second :: _ => (Some(first), second)
-    case only => (None, only.head)
+  def openingFrames: (CurationFrame, CurationFrame) =
+    val opening = railFrames
+    (opening.head, opening(1))
 
   def faceRows: List[CurationFaceRow] =
     val placed = for

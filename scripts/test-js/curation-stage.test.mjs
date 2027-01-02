@@ -1,8 +1,8 @@
 /**
  * The frames Curation's stage shows when a set is read again (`altitude/static/js/alpine/components/curation-stage.js`):
- * what the view held where it remains, else the opening frames, never one frame left alone by a fallback; and the views
- * that trashing a stage frame and a recycling's Undo read the set again in. Then how the stage's buttons name its
- * frames and where its compare label stands. Run by `make test-js`.
+ * what the view held where it remains, else the opening frames, and always two different ones; and the views that
+ * trashing a stage frame and a recycling's Undo read the set again in. Then which frame a step goes to, how the stage's
+ * buttons name its frames, how wide a photo is shown and where its compare label stands. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -10,6 +10,8 @@ import assert from "node:assert/strict"
 import {
     comparisonShift,
     keepMarkOf,
+    neighbourOf,
+    photoWidthOf,
     resolveLabelOf,
     stageOf,
     viewAfterUndo,
@@ -36,8 +38,7 @@ test("A new Curation set opens on its initial frames and preserves a view that s
 })
 
 test("A missing focused frame falls back to its initial frame or the other frame if that one is pinned", () => {
-    // C2 pinned, focus on a frame recycled elsewhere: the opening focused frame is C2 itself, so the stage would
-    // show C2 alone and Enter would keep it
+    // C2 pinned, focus on a frame recycled elsewhere: the opening focused frame is C2 itself, which would stand on both sides
     assert.deepEqual(reread({ pinnedId: "C2", focusedId: "B1" }, { gone: ["B1"] }), {
         pinnedId: "C2",
         focusedId: "C1",
@@ -70,34 +71,20 @@ test("An unset frame role uses its opening frame and avoids the frame in the oth
     })
 })
 
-test("Intentionally focusing the compared-against frame or opening a one-frame set shows a single frame", () => {
-    assert.deepEqual(reread({ pinnedId: "C2", focusedId: "C2" }), {
-        pinnedId: "C2",
-        focusedId: "C2",
-    })
-    assert.deepEqual(reread({ pinnedId: null, focusedId: "B1" }, { gone: ["B1"] }), {
-        pinnedId: null,
-        focusedId: "C2",
-    })
-    assert.deepEqual(
-        reread(
-            { pinnedId: "C2", focusedId: "B1" },
-            { gone: ["B1"], openingPinnedId: null, openingFocusedId: "C2" },
-        ),
-        { pinnedId: "C2", focusedId: "C2" },
-    )
-})
-
-test("Trashing a frame shown alone focuses the next frame beside a different one", () => {
-    // Enter keeps a frame left alone, and the user chose only the one that is gone
-    for (const [nextId, pinnedId] of [
-        ["B2", "C1"],
-        ["C1", "C2"],
-        ["C2", "C1"],
+test("A step goes to the next frame and over the compared-against one, or nowhere past the ends", () => {
+    const frameIds = ["A", "B", "C", "D"]
+    for (const [pinnedId, focusedId, previousId, nextId] of [
+        ["A", "C", "B", "D"],
+        ["B", "C", "A", "D"],
+        ["B", "A", null, "C"],
+        ["A", "B", null, "C"],
+        ["D", "C", "B", null],
     ]) {
-        const view = viewWithout({ pinnedId: "B1", focusedId: "B1" }, "B1", nextId)
-        assert.deepEqual(reread(view, { gone: ["B1"] }), { pinnedId, focusedId: nextId })
+        const stage = { pinnedId, focusedId }
+        assert.equal(neighbourOf(frameIds, stage, -1), previousId)
+        assert.equal(neighbourOf(frameIds, stage, 1), nextId)
     }
+    assert.equal(neighbourOf([], { pinnedId: null, focusedId: null }, 1), null)
 })
 
 test("Trashing either frame of a pair pins the other one beside the next", () => {
@@ -127,7 +114,7 @@ test("Undoing a recycle restores the removed Picks and stage position while keep
 })
 
 test("Resolve names the side of the one frame it keeps, and always counts the frames it trashes", () => {
-    const pair = { leftId: "C1", rightId: "C2" }
+    const pair = { pinnedId: "C1", focusedId: "C2" }
     const sides = /\b(Left|Right)\b/
     for (const [keepIds, stage, side, counts] of [
         [["C1"], pair, "Left", ["3"]],
@@ -136,8 +123,6 @@ test("Resolve names the side of the one frame it keeps, and always counts the fr
         [["B1"], pair, null, ["1", "3"]],
         // Naming a side would suggest that only that frame is kept
         [["C1", "B1"], pair, null, ["2", "2"]],
-        // Alone on the stage, it has no other side
-        [["C1"], { leftId: "C1", rightId: null }, null, ["3"]],
         // With nothing kept, Resolve trashes nothing
         [[], pair, null, ["0", "0"]],
     ]) {
@@ -151,6 +136,12 @@ test("The Keep mark counts the other Picks, and shows no count for a single Pick
     assert.doesNotMatch(keepMarkOf(1), /\d/)
     assert.match(keepMarkOf(2), /\b1\b/)
     assert.match(keepMarkOf(4), /\b3\b/)
+})
+
+test("A photo is as wide as its pane, or as its shape allows at the pane's height", () => {
+    const pane = { paneWidth: 600, paneHeight: 400 }
+    assert.equal(photoWidthOf({ ...pane, photoRatio: 3 }), 600)
+    assert.equal(photoWidthOf({ ...pane, photoRatio: 0.5 }), 200)
 })
 
 test("The compare label centers between the buttons and the photo's far edge, or the pane's where that is too tight", () => {

@@ -470,10 +470,10 @@ export function framesOf(page) {
             })
             .map((pane) => {
                 const chips = [
-                    ...pane.querySelectorAll(".curation-chip"),
+                    ...pane.querySelectorAll(".marks .keep, .curation-chip"),
                 ].filter((chip) => chip.checkVisibility())
                 const { x, y, width, height } = pane
-                    .querySelector("button[aria-pressed]:not(.histogram)")
+                    .querySelector("button[aria-pressed]")
                     .getBoundingClientRect()
 
                 return {

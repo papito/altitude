@@ -8,6 +8,8 @@ import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import {
     comparisonShift,
     keepMarkOf,
+    neighbourOf,
+    photoWidthOf,
     resolveLabelOf,
     stageOf,
     viewAfterUndo,
@@ -516,10 +518,6 @@ export function curation() {
             return count === 0 ? "" : `${this.position + 1} of ${count}`
         },
 
-        get showsPinnedPane() {
-            return this.pinnedId !== null && this.pinnedId !== this.focusedId
-        },
-
         get focusedIndex() {
             return this.frames.findIndex((frame) => frame.id === this.focusedId)
         },
@@ -528,31 +526,8 @@ export function curation() {
             return `${this.focusedIndex + 1} of ${this.frames.length}`
         },
 
-        get leftFrameId() {
-            return this.showsPinnedPane ? this.pinnedId : this.focusedId
-        },
-
-        get rightFrameId() {
-            return this.showsPinnedPane ? this.focusedId : null
-        },
-
-        get keepIds() {
-            if (this.pickIds.length > 0) {
-                return this.pickIds
-            }
-            return this.showsPinnedPane ? [] : [this.focusedId].filter(Boolean)
-        },
-
-        get stageFrames() {
-            return { leftId: this.leftFrameId, rightId: this.rightFrameId }
-        },
-
         get resolveLabel() {
-            return resolveLabelOf(
-                this.keepIds,
-                this.frames.length,
-                this.stageFrames,
-            )
+            return resolveLabelOf(this.pickIds, this.frames.length, this)
         },
 
         get keepMark() {
@@ -564,13 +539,12 @@ export function curation() {
         },
 
         get recycledInAlbumOrLocationNote() {
-            if (this.keepIds.length === 0) {
+            if (this.pickIds.length === 0) {
                 return ""
             }
 
             const count = this.frames.filter(
-                (frame) =>
-                    frame.inAlbumOrLocation && !this.keepIds.includes(frame.id),
+                (frame) => frame.inAlbumOrLocation && !this.isPick(frame.id),
             ).length
 
             if (count === 0) {
@@ -608,7 +582,7 @@ export function curation() {
             if (!frame?.histogram) {
                 return null
             }
-            const peaks = [this.leftFrameId, this.rightFrameId]
+            const peaks = [this.pinnedId, this.focusedId]
                 .filter((id) => id && id !== frameId)
                 .map((id) => this.frameOf(id)?.histogramPeak)
                 .filter((peak) => peak > 0)
@@ -791,14 +765,11 @@ export function curation() {
             }
         },
 
-        keepLabel(frameId) {
-            if (!this.showsPinnedPane) {
-                return "Keep"
-            }
-            return frameId === this.leftFrameId ? "Keep Left" : "Keep Right"
-        },
-
         focusFrame(frameId) {
+            if (frameId === this.pinnedId) {
+                return
+            }
+
             this.focusedId = frameId
             this.preloadNeighbours()
             this.scrollStripToFocused()
@@ -812,19 +783,12 @@ export function curation() {
                 ?.scrollIntoView({ block: "nearest", inline: "nearest" })
         },
 
-        neighbourOf(step, exceptId = null) {
-            const from = this.focusedIndex
-            for (
-                let index = from + step;
-                from >= 0 && index >= 0 && index < this.frames.length;
-                index += step
-            ) {
-                const frameId = this.frames[index].id
-                if (frameId !== exceptId) {
-                    return frameId
-                }
-            }
-            return null
+        neighbourOf(step) {
+            return neighbourOf(
+                this.frames.map((frame) => frame.id),
+                this,
+                step,
+            )
         },
 
         moveFocus(step) {
@@ -844,15 +808,12 @@ export function curation() {
         },
 
         pinFocused() {
-            if (!this.focusedId || this.focusedId === this.pinnedId) {
+            if (!this.focusedId) {
                 return
             }
 
             this.pinnedId = this.focusedId
-            const nextId = this.neighbourOf(1) ?? this.neighbourOf(-1)
-            if (nextId) {
-                this.focusFrame(nextId)
-            }
+            this.focusFrame(this.neighbourOf(1) ?? this.neighbourOf(-1))
         },
 
         togglePick(frameId) {
@@ -900,17 +861,23 @@ export function curation() {
             this.applyZoom()
             for (const imageId of [PINNED_IMAGE_ID, FOCUSED_IMAGE_ID]) {
                 const imageEl = document.getElementById(imageId)
-                const comparisonEl = imageEl
-                    ?.closest("figure")
-                    .querySelector(".comparison")
-                if (!imageEl?.naturalHeight || !comparisonEl) {
+                if (!imageEl?.naturalHeight) {
                     continue
                 }
 
-                const shift = comparisonShift({
+                const figureEl = imageEl.closest("figure")
+                const comparisonEl = figureEl.querySelector(".comparison")
+                const shown = {
                     paneWidth: imageEl.clientWidth,
                     paneHeight: imageEl.clientHeight,
                     photoRatio: imageEl.naturalWidth / imageEl.naturalHeight,
+                }
+                figureEl.style.setProperty(
+                    "--photo-width",
+                    `${photoWidthOf(shown)}px`,
+                )
+                const shift = comparisonShift({
+                    ...shown,
                     room: comparisonEl.clientWidth,
                     labelWidth: comparisonEl.firstElementChild.offsetWidth,
                 })
@@ -931,11 +898,11 @@ export function curation() {
         },
 
         viewWithout(frameId) {
-            const view = this.currentView()
-            const nextId =
-                this.neighbourOf(1, view.pinnedId) ??
-                this.neighbourOf(-1, view.pinnedId)
-            return viewWithout(view, frameId, nextId)
+            return viewWithout(
+                this.currentView(),
+                frameId,
+                this.neighbourOf(1) ?? this.neighbourOf(-1),
+            )
         },
 
         showSet(html, { view = null, loads = [] } = {}) {
@@ -974,8 +941,8 @@ export function curation() {
             this.frames = frames
             const { pinnedId, focusedId } = stageOf({
                 view,
-                openingPinnedId: setEl.dataset.openingPinnedId ?? null,
-                openingFocusedId: setEl.dataset.openingFocusedId ?? null,
+                openingPinnedId: setEl.dataset.openingPinnedId,
+                openingFocusedId: setEl.dataset.openingFocusedId,
                 isInSet,
             })
             this.pinnedId = pinnedId
@@ -1538,7 +1505,7 @@ export function curation() {
         },
 
         resolve() {
-            const { keepIds } = this
+            const keepIds = this.pickIds
             if (keepIds.length === 0) {
                 return
             }
@@ -1723,13 +1690,12 @@ export function curation() {
             const once = {
                 [Shortcut.pin]: () => this.pinFocused(),
                 [Shortcut.keepLeft]: () =>
-                    this.leftFrameId && this.togglePick(this.leftFrameId),
+                    this.pinnedId && this.togglePick(this.pinnedId),
                 [Shortcut.keepRight]: () =>
-                    this.rightFrameId && this.togglePick(this.rightFrameId),
-                [Shortcut.recycleLeft]: () =>
-                    this.recycleFrame(this.leftFrameId),
+                    this.focusedId && this.togglePick(this.focusedId),
+                [Shortcut.recycleLeft]: () => this.recycleFrame(this.pinnedId),
                 [Shortcut.recycleRight]: () =>
-                    this.recycleFrame(this.rightFrameId),
+                    this.recycleFrame(this.focusedId),
                 [Shortcut.resolve]: () => this.resolve(),
                 [Shortcut.histogram]: () => this.toggleHistogram(),
                 [Shortcut.sequenceRail]: () => this.toggleSequenceRail(),

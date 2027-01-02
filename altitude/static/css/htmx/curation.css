@@ -45,8 +45,7 @@
 #curation > header {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: max-content max-content;
-  justify-content: space-between;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-6);
   padding: var(--space-4) var(--space-6);
@@ -57,6 +56,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
+}
+
+#curation > header .actions:last-of-type {
+  justify-content: end;
 }
 
 #curation > header h2 {
@@ -79,7 +82,7 @@
 
 #curationKeysPanel {
   position-anchor: --curation-keys;
-  position-area: bottom span-left;
+  position-area: bottom;
   max-height: 80vh;
   margin: var(--space-4) 0 0;
   padding: var(--space-5) var(--space-6);

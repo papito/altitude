@@ -927,7 +927,7 @@ _Avoid_: Winner, Best.
 **Compared-against frame**:
 The frame held in the stage's left pane to compare the focused frame against.
 Its mark reads "Comparing against". Holding it there keeps nothing: Resolve
-keeps the Picks, or with none the one frame on the stage.
+keeps only the Picks.
 _Avoid_: Pinned frame (a **Pin** is a Location's), Reference.
 
 **Bundle**:

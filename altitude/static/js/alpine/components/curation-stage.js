@@ -1,37 +1,41 @@
-function placeOf(frameId, { leftId, rightId }) {
-    if (frameId === rightId) {
+function sideOf(frameId, { pinnedId, focusedId }) {
+    if (frameId === focusedId) {
         return "Right"
     }
-    if (frameId !== leftId) {
-        return null
-    }
-    return rightId === null ? "this" : "Left"
+    return frameId === pinnedId ? "Left" : null
 }
 
 export function resolveLabelOf(keepIds, frameCount, stage) {
-    const place = keepIds.length === 1 ? placeOf(keepIds[0], stage) : null
+    const side = keepIds.length === 1 ? sideOf(keepIds[0], stage) : null
     const trashCount = keepIds.length === 0 ? 0 : frameCount - keepIds.length
-    return `Keep ${place ?? keepIds.length}, trash ${trashCount}`
+    return `Keep ${side ?? keepIds.length}, trash ${trashCount}`
 }
 
 export function keepMarkOf(pickCount) {
     return pickCount > 1 ? `Keep and ${pickCount - 1} more` : "Keep"
 }
 
+export function neighbourOf(frameIds, { pinnedId, focusedId }, step) {
+    const from = frameIds.indexOf(focusedId)
+    if (from < 0) {
+        return null
+    }
+    const next = from + step
+    return frameIds[frameIds[next] === pinnedId ? next + step : next] ?? null
+}
+
 export function stageOf({ view, openingPinnedId, openingFocusedId, isInSet }) {
-    const remains = (frameId) =>
-        frameId !== undefined && (frameId === null || isInSet(frameId))
-    const pinnedRemains = remains(view?.pinnedId)
-    const focusedRemains = remains(view?.focusedId)
+    const pinnedRemains = isInSet(view?.pinnedId)
+    const focusedRemains = isInSet(view?.focusedId)
 
     let pinnedId = pinnedRemains ? view.pinnedId : openingPinnedId
     let focusedId = focusedRemains ? view.focusedId : openingFocusedId
 
-    if (pinnedId !== null && pinnedId === focusedId) {
-        if (!pinnedRemains) {
-            pinnedId = openingFocusedId
-        } else if (!focusedRemains && openingPinnedId !== null) {
+    if (pinnedId === focusedId) {
+        if (pinnedRemains) {
             focusedId = openingPinnedId
+        } else {
+            pinnedId = openingFocusedId
         }
     }
 
@@ -44,10 +48,8 @@ export function viewWithout(view, frameId, nextId) {
         return view
     }
 
-    const stayingId = [pinnedId, focusedId].find(
-        (id) => id !== null && id !== frameId,
-    )
-    return { ...view, pinnedId: stayingId, focusedId: nextId ?? undefined }
+    const stayingId = frameId === pinnedId ? focusedId : pinnedId
+    return { ...view, pinnedId: stayingId, focusedId: nextId }
 }
 
 export function viewAfterUndo({ current, undoneView, stage, restored }) {
@@ -61,6 +63,10 @@ export function viewAfterUndo({ current, undoneView, stage, restored }) {
     }
 }
 
+export function photoWidthOf({ paneWidth, paneHeight, photoRatio }) {
+    return Math.min(paneWidth, paneHeight * photoRatio)
+}
+
 export function comparisonShift({
     paneWidth,
     paneHeight,
@@ -68,7 +74,8 @@ export function comparisonShift({
     room,
     labelWidth,
 }) {
-    const photoInset = Math.max(0, (paneWidth - paneHeight * photoRatio) / 2)
+    const photoInset =
+        (paneWidth - photoWidthOf({ paneWidth, paneHeight, photoRatio })) / 2
     const isBesideButtons = room < paneWidth
     return isBesideButtons && room - photoInset >= labelWidth
         ? photoInset / 2

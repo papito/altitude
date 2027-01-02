@@ -5,9 +5,9 @@ paths are under `altitude/static/`, templates under `altitude/views/`.
 
 ## Do
 
-- **Never recycle a frame on a guess.** Resolve keeps `keepIds`: the Picks, else the one frame alone on the stage, else
-  nothing, and then it does nothing. With no Pick, Enter on a lone frame recycles every other, so only the user leaves
-  one frame alone, by focusing the compared-against one.
+- **Never recycle a frame on a guess.** Resolve keeps the Picks, and with none it does nothing.
+- **Always show two different frames**, the compared-against one on the left. Whatever sets `focusedId` passes over
+  `pinnedId` (`neighbourOf`, `stageOf`), and the compared-against frame's own thumbnail does nothing.
 - **Leave no set on show once its outcome may be saved**, or it could be acted on twice. Read what is to be shown
   through `reading`, and write through `postWrite`. A failed read, and a write that got no answer, a 502 or a 504
   (`isOutcomeUnknown`), show the unread state, and after such a write the close searches the grid again. Any other error
@@ -104,7 +104,13 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
 - The compare label centers between its buttons and the photo's far edge, or the pane's where that is too narrow
   (`comparisonShift`). Move it with `translate` only: a change to its room would change the measurement.
 - The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower. The right one mirrors
-  the left: Keep outside, Trash inside. A frame alone on the stage keeps its buttons on the right.
+  the left: Keep outside, Trash inside.
+- The compared-against photo has a green mark outside each of its four edges, at the photo's edge and not the pane's
+  (`--photo-width`, set by `fitStage`). Both photos hold the room of the lower mark. The others stand in the gaps around
+  the photo, so keep those wider than a mark.
+- The Histograms stand at the two ends of the strip, each under its own side's buttons, and share the width that the strip
+  leaves. The strip alone sets the height of that row: a Histogram's own size must not count (`contain: size`), or it
+  takes room from the photos.
 - Size nothing for the default keys: an account's shortcuts can be any width.
 - A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). The Keys panel lists every
   row of Curation's, so a new key needs nothing there. While the panel is open, Curation ignores
@@ -121,7 +127,7 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
   (`refocusAfterPointer`), or the next Enter would press the clicked button again.
 - The step buttons at the ends, and Resolve with no frame to keep, are `aria-disabled`, not `disabled`, which would lose
   the focus: the next Enter could then resolve.
-- The step buttons step onto the compared-against frame too, so the place between them counts it.
+- The step buttons pass over the compared-against frame, but the place between them counts it.
 - Call `keepFocusInside` on every change of the set: the focused control may have left with the old fragment or been
   disabled.
 - The Sequence rail is one Tab stop with a roving `tabindex`. Arrows move focus only, and a press moves the walk. A done

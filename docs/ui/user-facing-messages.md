@@ -1995,9 +1995,8 @@ folders to compare."
 - "Fewer than two images are left to compare"
 - "Press {keep left} or {keep right} to keep a frame", beside Resolve while no frame is kept: the account's
   keys, 1 and 2 by default. "No frame kept yet" where either has more than two keys
-- The button that ends the set: "Keep {Left / Right}, trash {m}" · "Keep this, trash {m}", with one frame on the stage ·
-  "Keep {n}, trash {m}", for several frames or one that is not on the stage · "Keep 0, trash 0", disabled, while no frame
-  is kept
+- The button that ends the set: "Keep {Left / Right}, trash {m}" · "Keep {n}, trash {m}", for several frames or one that
+  is not on the stage · "Keep 0, trash 0", disabled, while no frame is kept
 - The mark on the compared-against frame, under its photo and in the strip: "Comparing against". Under any other frame, the
   button "Compare against this"
 - At the lower right: "{x} of {n}", the focused frame's place in the strip, between two arrows read aloud as "Previous frame" and

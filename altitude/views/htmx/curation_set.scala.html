@@ -32,7 +32,7 @@
        @for(quality <- frame.asset.imageQuality) {data-crushed-shadows="@{quality.crushedShadows}"
        data-clipped-highlights="@{quality.clippedHighlights}"}
        :class="columnClasses('@{frameId}')">
-    <button type="button" class="curation-preview" @if(width > 0 && height > 0) {style="--photo-ratio: @width / @height"} title="@{frame.asset.fileName}" :aria-current="focusedId === '@{frameId}'" x-on:click="focusFrame('@{frameId}')">
+    <button type="button" class="curation-preview" @if(width > 0 && height > 0) {style="--photo-ratio: @width / @height"} title="@{frame.asset.fileName}" :aria-current="focusedId === '@{frameId}'" :aria-disabled="pinnedId === '@{frameId}'" x-on:click="focusFrame('@{frameId}')">
       <img loading="lazy" src="@{Urls.Content.preview(frameId, frame.asset.fileKey)}" alt="@{frame.asset.fileName}">
       <i class="fas fa-exchange-alt" role="img" aria-label="Comparing against" x-show="pinnedId === '@{frameId}'"></i>
       <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
@@ -68,51 +68,45 @@
   </section>
 }
 
-@sideKeys(frame: String, left: String, right: String) = {
-  <span class="same-place"><span :class="{ vacant: @frame === rightFrameId }">@ShortcutHints.onButton(left)</span><span :class="{ vacant: @frame !== rightFrameId }">@ShortcutHints.onButton(right)</span></span>
-}
-
-@stagePane(imageId: String, loupeId: String, histogramId: String, clippingId: String, frame: String, shows: String) = {
-  <figure x-show="@shows">
+@stagePane(imageId: String, loupeId: String, clippingId: String, frame: String, side: String, keepKey: String, recycleKey: String)(comparison: Html) = {
+  <figure>
     <div class="photo">
       <span class="file-name" x-text="fileNameOf(@frame)" :title="fileNameOf(@frame)"></span>
-      <div class="pane" :class="{ loading: isPaneLoading('@imageId', @frame) }">
-        <img id="@imageId" :src="imageUrlOf(@frame)" :alt="fileNameOf(@frame)" x-on:load="onImageSettled($event)" x-on:error="onImageSettled($event)">
-        <canvas id="@clippingId" class="clipping" :hidden="!showsClippingBlink('@imageId', @frame)" aria-hidden="true"></canvas>
-        <div class="media-spinner"><i class="fas fa-spinner fa-spin"></i></div>
-        <div class="marks">
-          <span class="curation-chip keep" x-show="isPick(@frame)" x-text="keepMark"></span>
-          <div class="problems">
-            <template x-for="problem in problemsOf(@frame)" :key="problem">
-              <span class="curation-chip" x-text="problem"></span>
-            </template>
+      <div class="framed">
+        <div class="pane" :class="{ loading: isPaneLoading('@imageId', @frame) }">
+          <img id="@imageId" :src="imageUrlOf(@frame)" :alt="fileNameOf(@frame)" x-on:load="onImageSettled($event)" x-on:error="onImageSettled($event)">
+          <canvas id="@clippingId" class="clipping" :hidden="!showsClippingBlink('@imageId', @frame)" aria-hidden="true"></canvas>
+          <div class="media-spinner"><i class="fas fa-spinner fa-spin"></i></div>
+          <div class="marks">
+            <span class="keep" x-show="isPick(@frame)" x-text="keepMark"></span>
+            <div class="problems">
+              <template x-for="problem in problemsOf(@frame)" :key="problem">
+                <span class="curation-chip" x-text="problem"></span>
+              </template>
+            </div>
           </div>
+          <div id="@loupeId" class="loupe" hidden aria-hidden="true"></div>
         </div>
-        <div id="@loupeId" class="loupe" hidden aria-hidden="true"></div>
       </div>
     </div>
-    @includes.html.histogram(
-      paths = s"histogramOf($frame)",
-      crushed = s"crushedLabel($frame)",
-      blown = s"blownLabel($frame)",
-      shows = "showsHistogram",
-      id = histogramId,
-      disabled = s"isImageUnreadable('$imageId', $frame)")
     <figcaption>
       <div class="outcomes">
-        <button type="button" class="action-button" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
-          <span class="same-place"><span x-text="keepLabel(@frame)"></span><span class="vacant">Keep Right</span></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
-        </button>
-        <button type="button" class="action-button warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @sideKeys(frame, Id.RECYCLE_LEFT, Id.RECYCLE_RIGHT)</button>
+        <button type="button" class="action-button" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">Keep @side @ShortcutHints.onButton(keepKey)</button>
+        <button type="button" class="action-button warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @ShortcutHints.onButton(recycleKey)</button>
       </div>
-      <div class="comparison">
-        <div class="same-place">
-          <span class="compared" :class="{ vacant: @frame !== pinnedId }"><i class="fas fa-exchange-alt" aria-hidden="true"></i> Comparing against</span>
-          <button type="button" class="compare" :class="{ vacant: @frame === pinnedId }" x-on:click="pinFocused()"><i class="fas fa-exchange-alt" aria-hidden="true"></i> Compare against this @ShortcutHints.onButton(Id.PIN)</button>
-        </div>
-      </div>
+      <div class="comparison"><div>@comparison</div></div>
     </figcaption>
   </figure>
+}
+
+@histogram(id: String, imageId: String, frame: String) = {
+  @includes.html.histogram(
+    paths = s"histogramOf($frame)",
+    crushed = s"crushedLabel($frame)",
+    blown = s"blownLabel($frame)",
+    shows = "showsHistogram",
+    id = id,
+    disabled = s"isImageUnreadable('$imageId', $frame)")
 }
 
 @set match {
@@ -122,47 +116,55 @@
   case Some(curationSet) => {
     @defining(curationSet.openingFrames) { opening =>
     <article id="curationSetView"
-             @if(opening._1.isDefined) {data-opening-pinned-id="@{opening._1.get.asset.persistedId}"}
+             data-opening-pinned-id="@{opening._1.asset.persistedId}"
              data-opening-focused-id="@{opening._2.asset.persistedId}"
              data-sequence-frames="@{curationSet.frames.size + curationSet.heldBack}"
              data-cover-src="@defining(curationSet.frames.head.asset) { cover =>@{Urls.Content.preview(cover.persistedId, cover.fileKey)}}"
              data-clipped-level="@{ImageMeasurement.CLIPPED_LEVEL}"
              data-crushed-level="@{ImageMeasurement.CRUSHED_LEVEL}"
              data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}">
-      <div id="curationStage" :class="{ alone: !showsPinnedPane }">
-        @stagePane("curationStagePinned", "curationLoupePinned", "curationHistogramPinned", "curationClippingPinned", "pinnedId", "showsPinnedPane")
-        @stagePane("curationStageFocused", "curationLoupeFocused", "curationHistogramFocused", "curationClippingFocused", "focusedId", "focusedId")
+      <div id="curationStage">
+        @stagePane("curationStagePinned", "curationLoupePinned", "curationClippingPinned", "pinnedId", "Left", Id.KEEP_LEFT, Id.RECYCLE_LEFT) {
+          <span class="compared"><i class="fas fa-exchange-alt" aria-hidden="true"></i> Comparing against</span>
+        }
+        @stagePane("curationStageFocused", "curationLoupeFocused", "curationClippingFocused", "focusedId", "Right", Id.KEEP_RIGHT, Id.RECYCLE_RIGHT) {
+          <button type="button" class="compare" x-on:click="pinFocused()"><i class="fas fa-exchange-alt" aria-hidden="true"></i> Compare against this @ShortcutHints.onButton(Id.PIN)</button>
+        }
       </div>
 
-      <section id="curationStrip" aria-label="Frames">
-        <div class="groups">
-          @if(curationSet.contenders.nonEmpty) {
-            @stripGroup("Contenders") {
-              @for(frame <- curationSet.contenders) {
-                @stripFrame(frame, curationSet, Nil)
+      <div id="curationStripRow" :class="{ 'with-histograms': showsHistogram }">
+        @histogram("curationHistogramPinned", "curationStagePinned", "pinnedId")
+        <section id="curationStrip" aria-label="Frames">
+          <div class="groups">
+            @if(curationSet.contenders.nonEmpty) {
+              @stripGroup("Contenders") {
+                @for(frame <- curationSet.contenders) {
+                  @stripFrame(frame, curationSet, Nil)
+                }
               }
             }
-          }
-          @for(bundle <- curationSet.bundles) {
-            @stripGroup(bundleName(bundle.kind)) {
-              @for(bundled <- bundle.frames) {
-                @stripFrame(bundled.frame, curationSet, bundle.kind :: bundled.chips.map(_.kind))
+            @for(bundle <- curationSet.bundles) {
+              @stripGroup(bundleName(bundle.kind)) {
+                @for(bundled <- bundle.frames) {
+                  @stripFrame(bundled.frame, curationSet, bundle.kind :: bundled.chips.map(_.kind))
+                }
               }
             }
-          }
-        </div>
-      </section>
+          </div>
+        </section>
+        @histogram("curationHistogramFocused", "curationStageFocused", "focusedId")
+      </div>
 
       <footer>
         <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-        <span class="keep-hint" :class="{ vacant: keepIds.length > 0 }">
+        <span class="keep-hint" :class="{ vacant: pickIds.length > 0 }">
           @if(ShortcutHints.isLong(Id.KEEP_LEFT) || ShortcutHints.isLong(Id.KEEP_RIGHT)) {
             No frame kept yet
           } else {
             Press @ShortcutHints.html(Id.KEEP_LEFT) or @ShortcutHints.html(Id.KEEP_RIGHT) to keep a frame
           }
         </span>
-        <button type="button" class="action-button primary" :aria-disabled="keepIds.length === 0" data-app-click-once x-on:click="resolve()">
+        <button type="button" class="action-button primary" :aria-disabled="pickIds.length === 0" data-app-click-once x-on:click="resolve()">
           <span class="same-place"><span x-text="resolveLabel"></span><span class="vacant">Keep Right, trash 999</span></span> @ShortcutHints.onButton(Id.RESOLVE)
         </button>
         <div class="steps">

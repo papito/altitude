@@ -41,8 +41,8 @@ ready. They no longer belong to a Sequence.
 - **Zoom in**: rest the pointer on a photo. A lens enlarges that spot. {loupe-up} and {loupe-down} change how much.
 - **Compare with another photo**: press {pin} or click **Compare against this**. The photo on the right moves to the left
   and stays there, while you go through the others.
-- **See what may be wrong**: a photo names its problems at the bottom, such as **Blurry** or **Eyes closed**, and the strip
-  under the photos puts those with the same main problem together. These are only hints, and nothing goes to the Trash
+- **See what may be wrong**: a photo names its problems at the top, such as **Blurry** or **Eyes closed**, and the
+  strip under the photos puts those with the same main problem together. These are only hints, and nothing goes to the Trash
   until you say so.
 
 ## Take back a choice
