@@ -102,6 +102,32 @@ object ObjectStoreService:
       .socketTimeout(SILENCE_LIMIT)
       .build()
 
+  def clientOf(store: ObjectStore, http: SdkHttpClient): S3Client =
+    val region = Region.of(store.region)
+    S3Client
+      .builder()
+      .httpClient(http)
+      .region(region)
+      .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(store.accessKey, store.secretKey)))
+      .forcePathStyle(store.isPathStyle)
+      // Set for AWS too, all three: the SDK would take a missing one from the `AWS_` variables, `aws.` properties or ~/.aws of
+      // other software, which could send photos elsewhere
+      .endpointOverride(store.endpoint.getOrElse(URI(s"https://${S3Client.serviceMetadata.endpointFor(region)}")))
+      .dualstackEnabled(false)
+      .fipsEnabled(false)
+      // Some S3-compatible services do not understand the SDK's own checksums, nor a body signed in chunks
+      .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+      .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
+      .serviceConfiguration(S3Configuration.builder().chunkedEncodingEnabled(false).build())
+      .overrideConfiguration(
+        ClientOverrideConfiguration
+          .builder()
+          .apiCallAttemptTimeout(ATTEMPT_LIMIT)
+          .apiCallTimeout(CALL_LIMIT)
+          .retryStrategy(DefaultRetryStrategy.standardStrategyBuilder().maxAttempts(ATTEMPTS).build())
+          .build())
+      .build()
+
   private def limitsFor(uploadBytes: Long): AwsRequestOverrideConfiguration =
     val attempt = SILENCE_LIMIT.plusSeconds(uploadBytes / SLOWEST_BYTES_PER_SECOND)
     AwsRequestOverrideConfiguration.builder().apiCallAttemptTimeout(attempt).apiCallTimeout(attempt.multipliedBy(2)).build()
@@ -165,31 +191,7 @@ class ObjectStoreService(
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private val client: S3Client =
-    val region = Region.of(store.region)
-    S3Client
-      .builder()
-      .httpClient(http)
-      .region(region)
-      .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(store.accessKey, store.secretKey)))
-      .forcePathStyle(store.isPathStyle)
-      // Set for AWS too, all three: the SDK would take a missing one from the `AWS_` variables, `aws.` properties or ~/.aws of
-      // other software, which could send photos elsewhere
-      .endpointOverride(store.endpoint.getOrElse(URI(s"https://${S3Client.serviceMetadata.endpointFor(region)}")))
-      .dualstackEnabled(false)
-      .fipsEnabled(false)
-      // Some S3-compatible services do not understand the SDK's own checksums, nor a body signed in chunks
-      .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
-      .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
-      .serviceConfiguration(S3Configuration.builder().chunkedEncodingEnabled(false).build())
-      .overrideConfiguration(
-        ClientOverrideConfiguration
-          .builder()
-          .apiCallAttemptTimeout(ATTEMPT_LIMIT)
-          .apiCallTimeout(CALL_LIMIT)
-          .retryStrategy(DefaultRetryStrategy.standardStrategyBuilder().maxAttempts(ATTEMPTS).build())
-          .build())
-      .build()
+  private val client: S3Client = clientOf(store, http)
 
   override def openOriginal(original: OriginalFile): OpenOriginal =
     val name = nameOf(original)

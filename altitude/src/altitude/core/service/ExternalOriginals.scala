@@ -30,6 +30,8 @@ import altitude.core.transactions.TransactionManager
 import altitude.core.util.Util
 
 object ExternalOriginals:
+  private val logger: Logger = LoggerFactory.getLogger(classOf[ExternalOriginals])
+
   private val MOST_HANGING = 8
 
   def toImport(externalFolder: ExternalFolder, file: Found, described: AssetWithData, importFileId: String): AssetWithData =
@@ -46,8 +48,20 @@ object ExternalOriginals:
       file.sizeBytes,
       file.modifiedAt)
 
+  def fileAt(directory: String, relPath: String): Option[Path] =
+    try
+      val root = Path.of(directory).toRealPath()
+      val file = root.resolve(relPath)
+      Option.when(DirectoryWalk.isWithin(root, file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))(file)
+    catch
+      case unreadable @ (_: IOException | _: InvalidPathException) =>
+        logger.debug(s"No file to read in an External folder's directory: ${Util.printable(unreadable)}")
+        None
+
 class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path => Boolean):
-  private val logger: Logger = LoggerFactory.getLogger(getClass)
+  import ExternalOriginals.fileAt
+  import ExternalOriginals.logger
+
   private val txManager: TransactionManager = app.txManager
   private val fileDao: ExternalFileDao = app.DAO.externalFile
   private val looks = DirectoryCalls[Boolean]("external-directories", RealPaths.LIMIT)
@@ -159,13 +173,3 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
             .result
             .contains(true)
     }
-
-  private def fileAt(directory: String, relPath: String): Option[Path] =
-    try
-      val root = Path.of(directory).toRealPath()
-      val file = root.resolve(relPath)
-      Option.when(DirectoryWalk.isWithin(root, file) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))(file)
-    catch
-      case unreadable @ (_: IOException | _: InvalidPathException) =>
-        logger.debug(s"No file to read in an External folder's directory: ${Util.printable(unreadable)}")
-        None
