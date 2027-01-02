@@ -38,6 +38,7 @@ import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Query
 import altitude.core.util.SearchQuery
+import altitude.core.util.Sha256
 
 /** The Migration of a database that is behind, with the versions of [[TestMigrations]] or, from version 1, the app's own */
 @DoNotDiscover class MigrationTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
@@ -413,9 +414,10 @@ import altitude.core.util.SearchQuery
     val (archive, top) = (BaseDao.genId, BaseDao.genId)
     val List(own, orphan, external) = List.fill(3)(BaseDao.genId): @unchecked
     val dir = Files.createDirectories(Path.of(testApp.dataPath, "archive"))
-    Files.write(dir.resolve("c.png"), IntegrationTestUtil.generateRandomImagBytesBgr(40))
+    val file = Files.write(dir.resolve("c.png"), IntegrationTestUtil.generateRandomImagBytesBgr(40))
     def importedBy(id: String) = s"""{"id": "$id", "name": "Ann", "username": "ann", "email": "ann@example.com"}"""
-    val List(ownSum, orphanSum, externalSum) = List.fill(3)(TestContext.randomChecksum): @unchecked
+    val List(ownSum, orphanSum) = List.fill(2)(TestContext.randomChecksum): @unchecked
+    val externalSum = Sha256.hex(file)
     testApp.txManager.withTransaction {
       addLibraryOf(account, library)
       for ((id, name) <- List(library -> "root", top -> "archive"))
@@ -435,8 +437,9 @@ import altitude.core.util.SearchQuery
                               '$archive', 'c.png', '1', 103, TRUE, 0, '${importedBy(account)}', '2024-01-02 03:04:05.678',
                               '2025-01-02 03:04:05.678')""")
       update(s"""INSERT INTO external_file (id, repository_id, external_folder_id, rel_path, size_bytes, modified_at, found_at,
-                                            state, asset_id)
-                      VALUES ('${BaseDao.genId}', '$library', '$archive', 'c.png', 103, 1, '2024-01-02 03:04:05.678', 'indexed',
+                                            checksum, state, asset_id)
+                      VALUES ('${BaseDao.genId}', '$library', '$archive', 'c.png', ${Files.size(file)},
+                              ${Files.getLastModifiedTime(file).toMillis}, '2024-01-02 03:04:05.678', '$externalSum', 'indexed',
                               '$external')""")
       for (edited <- List(orphan, external))
         update(s"""INSERT INTO asset_edit (repository_id, asset_id, recipe, edit_version, is_edited, width, height)

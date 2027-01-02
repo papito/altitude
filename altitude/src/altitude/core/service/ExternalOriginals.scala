@@ -58,6 +58,11 @@ object ExternalOriginals:
         logger.debug(s"No file to read in an External folder's directory: ${Util.printable(unreadable)}")
         None
 
+  def contentAt(directory: String, file: ExternalFile): Option[String] =
+    fileAt(directory, file.relPath)
+      .filter(DirectoryWalk.isAs(_, file))
+      .flatMap(_ => file.content)
+
 class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path => Boolean):
   import ExternalOriginals.fileAt
   import ExternalOriginals.logger
@@ -114,12 +119,7 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
   private def requireRemembered(rows: Int): Unit = if rows == 0 then throw FileChangedException()
 
   def contentOf(assetId: String): Option[String] =
-    rememberedOf(assetId).flatMap {
-      (directory, file) =>
-        fileAt(directory, file.relPath)
-          .filter(DirectoryWalk.isAs(_, file))
-          .flatMap(_ => file.content)
-    }
+    rememberedOf(assetId).flatMap(ExternalOriginals.contentAt(_, _))
 
   private def rememberedOf(assetId: String): Option[(String, ExternalFile)] =
     txManager.asReadOnly {

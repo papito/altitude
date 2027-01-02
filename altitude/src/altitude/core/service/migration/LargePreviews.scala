@@ -27,6 +27,8 @@ import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
+import altitude.core.models.ExternalFile
+import altitude.core.models.ExternalFileState
 import altitude.core.models.Storage
 import altitude.core.service.ExternalOriginals
 import altitude.core.service.VideoService
@@ -50,8 +52,9 @@ object LargePreviews extends BatchedWork:
       assetId: String,
       libraryId: String,
       storage: Storage,
-      externalFile: Option[(String, String)],
+      externalFile: Option[(String, ExternalFile)],
       isExternal: Boolean,
+      checksum: String,
       fileKey: String,
       assetType: AssetType):
     def name: String = FileStoreService.originalNameIn(libraryId, assetId, fileKey, assetType)
@@ -61,7 +64,8 @@ object LargePreviews extends BatchedWork:
       FileStoreService.nameIn(libraryId, preview.kind, assetId, preview.suffix)
 
     def place(filesDir: Path): String = (externalFile, storage) match
-      case (Some((directory, relPath)), _) => Util.printable(s"$directory/$relPath", Const.ScannedDirectory.MAX_PATH_BYTES)
+      case (Some((directory, file)), _) =>
+        Util.printable(s"$directory/${file.relPath}", Const.ScannedDirectory.MAX_PATH_BYTES)
       case (None, _) if isExternal => "a file that no External folder has"
       case (None, Storage.ThisServer) => filesDir.resolve(name).toString
       case (None, Storage.OnObjectStore(objectStore)) => s"$name on Object store [$objectStore]"
@@ -102,11 +106,13 @@ object LargePreviews extends BatchedWork:
 
   private def originalsAfter(context: StepContext, after: Option[String]): List[Original] =
     val sql =
-      s"""SELECT b.id, b.repository_id, b.file_store_type, b.file_store_config, b.external_folder_id, x.path, f.rel_path,
-                 COALESCE(v.file_key, b.file_key), COALESCE(v.media_type, b.media_type),
-                 COALESCE(v.media_subtype, b.media_subtype), COALESCE(v.mime_type, b.mime_type)
-            FROM (SELECT a.id, a.repository_id, a.external_folder_id, a.file_key, a.media_type, a.media_subtype, a.mime_type,
-                         r.file_store_type, r.file_store_config
+      s"""SELECT b.id, b.repository_id, b.file_store_type, b.file_store_config, b.external_folder_id AS of_external_folder,
+                 b.checksum AS asset_checksum, x.path, f.external_folder_id, f.rel_path, f.size_bytes, f.modified_at,
+                 f.checksum, f.new_checksum, f.state, COALESCE(v.file_key, b.file_key) AS file_key,
+                 COALESCE(v.media_type, b.media_type) AS media_type,
+                 COALESCE(v.media_subtype, b.media_subtype) AS media_subtype, COALESCE(v.mime_type, b.mime_type) AS mime_type
+            FROM (SELECT a.id, a.repository_id, a.external_folder_id, a.checksum, a.file_key, a.media_type, a.media_subtype,
+                         a.mime_type, r.file_store_type, r.file_store_config
                     $ASSETS_TO_DO ${if after.isDefined then "AND a.id > ?" else ""}
                    ORDER BY a.id
                    LIMIT $ASSETS_PER_BATCH) b
@@ -122,17 +128,31 @@ object LargePreviews extends BatchedWork:
     }
 
   private def originalIn(row: ResultSet): Original =
-    val config = ujson.read(row.getString(4)).obj.map((key, value) => key -> value.str).toMap
+    import row.getString
+    val config = ujson.read(getString("file_store_config")).obj.map((key, value) => key -> value.str).toMap
     Original(
-      assetId = row.getString(1),
-      libraryId = row.getString(2),
+      assetId = getString("id"),
+      libraryId = getString("repository_id"),
       storage = Storage
-        .of(row.getString(3), config)
-        .getOrElse(throw IllegalStateException(s"The storage of Library [${row.getString(2)}] is not known")),
-      externalFile = Option(row.getString(6)).map(_ -> row.getString(7)),
-      isExternal = row.getString(5) != null,
-      fileKey = row.getString(8),
-      assetType = AssetType(row.getString(9), row.getString(10), row.getString(11))
+        .of(getString("file_store_type"), config)
+        .getOrElse(throw IllegalStateException(s"The storage of Library [${getString("repository_id")}] is not known")),
+      externalFile = Option(getString("path")).map(_ -> externalFileIn(row)),
+      isExternal = getString("of_external_folder") != null,
+      checksum = getString("asset_checksum"),
+      fileKey = getString("file_key"),
+      assetType = AssetType(getString("media_type"), getString("media_subtype"), getString("mime_type"))
+    )
+
+  private def externalFileIn(row: ResultSet): ExternalFile =
+    import row.getString
+    ExternalFile(
+      externalFolderId = getString("external_folder_id"),
+      relPath = getString("rel_path"),
+      sizeBytes = row.getLong("size_bytes"),
+      modifiedAt = row.getLong("modified_at"),
+      checksum = Option(getString("checksum")),
+      newChecksum = Option(getString("new_checksum")),
+      state = ExternalFileState.fromDbValue(getString("state"))
     )
 
   private def frameChoiceOf(context: StepContext, libraryId: String): FrameChoice =
@@ -176,7 +196,7 @@ object LargePreviews extends BatchedWork:
           val content = Files.readAllBytes(file)
           ImageUtil.makeImageThumbnail(if original.assetType.isRaw then RawFile.cameraPicture(content) else content, BOX_PIXELS)
     }
-    stores.store(original, preview)
+    preview.foreach(stores.store(original, _))
 
   private def ofVideo(file: Path, frames: FrameChoice): Array[Byte] =
     val durationMs = VideoService.probe(file).durationMs
@@ -199,20 +219,33 @@ object LargePreviews extends BatchedWork:
         }
       )
 
-    def reading[A](original: Original)(read: Path => A): A =
-      if original.isExternal then
-        val file = original.externalFile.flatMap(ExternalOriginals.fileAt(_, _))
-        read(file.getOrElse(throw NoSuchFileException(original.place(context.filesDir))))
+    def reading[A](original: Original)(read: Path => A): Option[A] =
+      if original.isExternal then readingExternal(original)(read)
       else
         original.storage match
-          case Storage.ThisServer => read(context.filesDir.resolve(original.name))
+          case Storage.ThisServer => Some(read(context.filesDir.resolve(original.name)))
           case Storage.OnObjectStore(name) =>
             Files.createDirectories(context.stagingDir)
             val copy = context.stagingDir.resolve(UUID.randomUUID.toString)
             try
               bucketOf(name).download(original.name, copy)
-              read(copy)
+              Some(read(copy))
             finally Files.deleteIfExists(copy): Unit
+
+    private def readingExternal[A](original: Original)(read: Path => A): Option[A] =
+      val found =
+        for
+          (directory, remembered) <- original.externalFile
+          file <- ExternalOriginals.fileAt(directory, remembered.relPath)
+        yield file -> ExternalOriginals.contentAt(directory, remembered)
+      found match
+        case Some((file, content)) if content.contains(original.checksum) => Some(read(file))
+        case Some(_) =>
+          logger.warn(
+            s"Asset [${original.assetId}] gets no Large Preview, as ${original.place(context.filesDir)} is not the file that " +
+              "the asset was made from")
+          None
+        case None => throw NoSuchFileException(original.place(context.filesDir))
 
     def store(original: Original, preview: Array[Byte]): Unit =
       original.storage match
