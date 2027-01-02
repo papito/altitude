@@ -15,24 +15,28 @@ import {
     pointsOf,
 } from "../../altitude/static/js/common/histogram.js"
 
-test("Histogram bins reach the top at the highest byte value and the baseline at zero", () => {
+test("Histogram bins rise by the square root of their value, from the baseline at zero to the top at the highest byte", () => {
     assert.equal(binTop(255), 0)
     assert.equal(binTop(0), 16)
-    assert.equal(binTop(127.5), 8)
+    assert.equal(binTop(63.75), 8)
 })
 
-test("Each color channel forms a closed shape through one point per bin, and luminance forms an open line", () => {
+test("Each channel forms a closed shape and an open line through one point per bin", () => {
     const bins = [0, 255, 51, 0]
-    assert.equal(areaPath(bins), "M0,16L0,16L21.33,0L42.67,12.8L64,16L64,16Z")
-    assert.equal(linePath(bins), "M0,16L21.33,0L42.67,12.8L64,16")
+    assert.equal(areaPath(bins), "M0,16L0,16L21.33,0L42.67,8.84L64,16L64,16Z")
+    assert.equal(linePath(bins), "M0,16L21.33,0L42.67,8.84L64,16")
     const paths = channelPaths({
         luminance: bins,
         red: bins,
         green: bins,
         blue: bins,
     })
-    assert.equal(paths.luminance, linePath(bins))
-    assert.equal(paths.blue, areaPath(bins))
+    for (const channel of ["luminance", "red", "green", "blue"]) {
+        assert.deepEqual(paths[channel], {
+            area: areaPath(bins),
+            line: linePath(bins),
+        })
+    }
 })
 
 test("The points span the box whatever the number of bins, and a lone bin sits on its left edge", () => {
@@ -40,8 +44,14 @@ test("The points span the box whatever the number of bins, and a lone bin sits o
     assert.equal(pointsOf([255]), "0,0")
 })
 
-test("A missing Histogram produces an empty path for each channel", () => {
-    assert.deepEqual(NO_PATHS, { luminance: "", red: "", green: "", blue: "" })
+test("A missing Histogram produces empty paths for each channel", () => {
+    const none = { area: "", line: "" }
+    assert.deepEqual(NO_PATHS, {
+        luminance: none,
+        red: none,
+        green: none,
+        blue: none,
+    })
 })
 
 test("An exposure fraction is displayed as a percentage to one decimal, with missing values left blank", () => {

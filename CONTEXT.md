@@ -948,8 +948,8 @@ _Avoid_: Magnifier, Magnifying glass, Zoom (the stage's zoom to a Person's
 face).
 
 **Histogram**:
-The red, green and blue shapes and the luminance line of an image, with the
-fractions of its pixels crushed and blown in its corners. Under a frame on
+The luminance, red, green and blue lanes of an image, with the fractions of its
+pixels crushed and blown under them. Under a frame on
 Curation's stage it is measured at import. In the Edit panel it reads the edited
 image as it is drawn.
 _Avoid_: Levels, Tone curve.

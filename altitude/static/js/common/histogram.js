@@ -15,7 +15,7 @@ function rounded(value) {
 
 export function binTop(bin) {
     const { height } = HISTOGRAM_BOX
-    return rounded(height - (height * bin) / HISTOGRAM_TALLEST)
+    return rounded(height - height * Math.sqrt(bin / HISTOGRAM_TALLEST))
 }
 
 export function pointsOf(bins) {
@@ -36,16 +36,22 @@ export function linePath(bins) {
 }
 
 export const NO_PATHS = Object.freeze(
-    Object.fromEntries(HISTOGRAM_CHANNELS.map((channel) => [channel, ""])),
+    Object.fromEntries(
+        HISTOGRAM_CHANNELS.map((channel) => [
+            channel,
+            Object.freeze({ area: "", line: "" }),
+        ]),
+    ),
 )
 
 export function channelPaths(binsByChannel) {
     return Object.fromEntries(
         HISTOGRAM_CHANNELS.map((channel) => [
             channel,
-            channel === "luminance"
-                ? linePath(binsByChannel[channel])
-                : areaPath(binsByChannel[channel]),
+            {
+                area: areaPath(binsByChannel[channel]),
+                line: linePath(binsByChannel[channel]),
+            },
         ]),
     )
 }

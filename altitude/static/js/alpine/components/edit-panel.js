@@ -60,6 +60,7 @@ export function editPanel() {
         tool: null,
         clippingBlink: false,
         histogram: NO_PATHS,
+        histogramSettled: false,
         crushedLabel: "",
         blownLabel: "",
         histogramVersion: 0,
@@ -131,6 +132,9 @@ export function editPanel() {
                     : NO_PATHS
                 this.histogramVersion++
             }
+            this.histogramSettled = Boolean(
+                snapshot.histogram && snapshot.fractions,
+            )
             this.crushedLabel = percentLabel(snapshot.fractions?.crushed)
             this.blownLabel = percentLabel(snapshot.fractions?.blown)
         },

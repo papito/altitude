@@ -616,18 +616,17 @@ export function createEditPanel({
             return
         }
         const token = ++clippingToken
-        let read
+        let read = null
         try {
             read = await readClipping(canvas, clippingLevels())
         } catch (error) {
             console.warn(`Could not read the Edit's clipping: ${error.message}`)
-            return
         }
         if (token !== clippingToken) {
             return
         }
-        fractions = { blown: read.blown, crushed: read.crushed }
-        if (clippingBlink) {
+        fractions = { blown: read?.blown, crushed: read?.crushed }
+        if (read && clippingBlink) {
             paintClipping(read)
         }
         push()
