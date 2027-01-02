@@ -39,11 +39,11 @@ export function bindBoxSelection({
 }
 
 export function boxModeOf({ shiftKey, ctrlKey, metaKey }) {
-    if (!shiftKey) {
-        return BoxMode.REPLACE
+    if (shiftKey) {
+        return BoxMode.ADD
     }
 
-    return ctrlKey || metaKey ? BoxMode.EXCLUDE : BoxMode.ADD
+    return ctrlKey || metaKey ? BoxMode.EXCLUDE : BoxMode.REPLACE
 }
 
 export function commitBox(assetIds, mode) {
@@ -51,6 +51,8 @@ export function commitBox(assetIds, mode) {
 
     if (mode === BoxMode.EXCLUDE && store.isAll) {
         store.exclude(assetIds)
+    } else if (mode === BoxMode.EXCLUDE) {
+        store.deselect(assetIds)
     } else if (mode === BoxMode.REPLACE) {
         store.replaceWith(assetIds)
     } else {
@@ -102,7 +104,7 @@ function createBoxSelection({
         const target = event.target instanceof Element ? event.target : null
         const overItem = target?.closest(itemSelector)
 
-        if (!target || (overItem && !event.shiftKey)) {
+        if (!target || (overItem && boxModeOf(event) === BoxMode.REPLACE)) {
             return false
         }
 

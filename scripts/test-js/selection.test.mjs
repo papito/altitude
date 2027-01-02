@@ -423,11 +423,11 @@ test("With picked assets, the exclusion gesture toggles the pick", () => {
 
 for (const modifier of ["Ctrl", "Cmd"]) {
     for (const on of ["image", "badge", "marker"]) {
-        test(`In the all state a Shift+${modifier}+click on the ${on} excludes the asset, and the same click puts it back`, () => {
+        test(`In the all state a ${modifier}+click on the ${on} excludes the asset, and the same click puts it back`, () => {
             selection().selectAll()
             selection().toggleExclusion("B")
 
-            click("A", on, "Shift", modifier)
+            click("A", on, modifier)
             assert.equal(selection().isAll, true)
             assert.deepEqual(selection().excludedIds(), ["B", "A"])
             assert.deepEqual(painted(), [
@@ -437,19 +437,19 @@ for (const modifier of ["Ctrl", "Cmd"]) {
                 "D selected",
             ])
 
-            click("A", on, "Shift", modifier)
+            click("A", on, modifier)
             assert.equal(selection().isAll, true)
             assert.deepEqual(selection().excludedIds(), ["B"])
             assert.equal(painted()[0], "A selected")
         })
 
-        test(`With picked assets a Shift+${modifier}+click on the ${on} toggles the pick`, () => {
+        test(`With picked assets a ${modifier}+click on the ${on} toggles the pick`, () => {
             selection().select("B")
 
-            click("A", on, "Shift", modifier)
+            click("A", on, modifier)
             assert.deepEqual(selection().toArray(), ["B", "A"])
 
-            click("A", on, "Shift", modifier)
+            click("A", on, modifier)
             assert.deepEqual(selection().toArray(), ["B"])
             assert.equal(selection().isAll, false)
             assert.equal(selection().excludedCount, 0)
@@ -458,12 +458,10 @@ for (const modifier of ["Ctrl", "Cmd"]) {
 }
 
 test("Shift-clicking the image selects the asset, while clicks on its marker or metadata do not", () => {
-    for (const held of [[], ["Ctrl"], ["Cmd"]]) {
-        click("A", "image", ...held)
-        click("A", "marker", ...held)
-    }
+    click("A", "image")
+    click("A", "marker")
     click("A", "marker", "Shift")
-    for (const held of [[], ["Shift"], ["Shift", "Ctrl"], ["Shift", "Cmd"]]) {
+    for (const held of [[], ["Shift"], ["Ctrl"], ["Cmd"]]) {
         click("A", "metadata", ...held)
     }
     assert.equal(selection().isEmpty, true)
@@ -473,7 +471,7 @@ test("Shift-clicking the image selects the asset, while clicks on its marker or 
 
     // In the all state too: the metadata is no part of the thumbnail
     selection().selectAll()
-    click("A", "metadata", "Shift", "Ctrl")
+    click("A", "metadata", "Ctrl")
     assert.equal(selection().isAll, true)
     assert.equal(selection().excludedCount, 0)
 })
@@ -591,19 +589,19 @@ test("A plain selection box replaces Select all, and Shift restores Exclusions i
 })
 
 for (const modifier of ["Ctrl", "Cmd"]) {
-    test(`In the all state a Shift+${modifier} box excludes every asset under it, those excluded already too`, () => {
+    test(`In the all state a ${modifier} box excludes every asset under it, those excluded already too`, () => {
         // An asset that changed its group between two pages has a cell in each
         show("A", "B", "C", "A")
         selection().selectAll()
-        box(["A", "B"], "Shift", modifier)
+        box(["A", "B"], modifier)
         assert.equal(selection().isAll, true)
         assert.deepEqual(selection().excludedIds(), ["A", "B"])
 
         // An overlapping box undoes none of the first, and one over no cell changes nothing
         thumbnailQueries = 0
-        box(["B", "C"], "Shift", modifier)
+        box(["B", "C"], modifier)
         assert.equal(thumbnailQueries, 1)
-        box([], "Shift", modifier)
+        box([], modifier)
         assert.equal(selection().isAll, true)
         assert.deepEqual(selection().excludedIds(), ["A", "B", "C"])
         assert.deepEqual(painted(), [
@@ -617,26 +615,29 @@ for (const modifier of ["Ctrl", "Cmd"]) {
         assert.deepEqual(selection().excludedIds(), ["B"])
     })
 
-    test(`A ${modifier} box with no Shift is a plain one: it replaces what is selected`, () => {
-        selection().selectAll()
+    test(`With picked assets a ${modifier} box unpicks what is under it and picks nothing`, () => {
+        selection().select("A")
+        selection().select("B")
 
-        box(["B"], modifier)
+        box(["B", "C"], modifier)
 
         assert.equal(selection().isAll, false)
-        assert.deepEqual(selection().toArray(), ["B"])
+        assert.deepEqual(selection().toArray(), ["A"])
+        assert.equal(selection().excludedCount, 0)
+        assert.deepEqual(painted(), ["A selected", "B", "C", "D"])
+    })
+
+    test(`Shift+${modifier} does what Shift alone does`, () => {
+        selection().select("A")
+        box(["A", "B"], "Shift", modifier)
+        assert.deepEqual(selection().toArray(), ["A", "B"])
+
+        selection().selectAll()
+        click("A", "image", "Shift", modifier)
+        assert.equal(selection().isAll, false)
+        assert.deepEqual(selection().toArray(), ["B", "C", "D"])
     })
 }
-
-// With picked assets both modifiers pick (commitBox), so one of them is enough; the loop above maps each to its mode
-test("With picked assets a Shift+Ctrl box picks what is under it, as a Shift box does", () => {
-    selection().select("A")
-
-    box(["A", "B"], "Shift", "Ctrl")
-
-    assert.equal(selection().isAll, false)
-    assert.deepEqual(selection().toArray(), ["A", "B"])
-    assert.equal(selection().excludedCount, 0)
-})
 
 test("Bulk exclusion leaves individual picks unchanged", () => {
     selection().select("A")

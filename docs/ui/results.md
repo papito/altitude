@@ -223,8 +223,8 @@ can continue a group with no header.
 
 ## Box selection
 
-- With Shift a drag is always a box, also from a thumbnail, so anything draggable in the grid declines a Shift drag, as
-  `js/dragdrop/assets.js` does.
+- With Shift, Ctrl or Cmd a drag is always a box, also from a thumbnail, so anything draggable in the grid declines such
+  a drag, as `js/dragdrop/assets.js` does.
 - The Duplicates page shares `bindBoxSelection`, so check both after a change to it.
 - `js/search-results/box-selection.js` works around Viselect 3.9.0. Read its comments before you upgrade the library.
 

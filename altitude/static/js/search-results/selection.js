@@ -304,7 +304,7 @@ export function bindAssetSelection({ assetsElement }) {
 
         const selectedAssets = Alpine.store(Const.state.selectedAssets)
 
-        if (event.shiftKey && (event.ctrlKey || event.metaKey)) {
+        if (!event.shiftKey && (event.ctrlKey || event.metaKey)) {
             selectedAssets.toggleExclusion(assetId)
         } else if (
             target.closest(".checkmark") ||

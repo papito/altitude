@@ -38,7 +38,8 @@ again.
 
 ## Act on many sets at once
 
-- **Some sets**: check the box of each set, or hold <kbd>Shift</kbd> and click the sets. Then click **Keep the marked
+- **Some sets**: check the box of each set, or hold <kbd>Shift</kbd> and click the sets. To deselect sets, hold
+  <kbd>Ctrl</kbd>, or <kbd>Cmd</kbd> on a Mac, and click them or drag a box over them. Then click **Keep the marked
   copies**, **Take all largest** or **Not duplicates** at the top.
 - **All sets**: select none, and click **Take all … largest** or **Mark all … as not duplicates** at the top. Check the
   numbers, then confirm.

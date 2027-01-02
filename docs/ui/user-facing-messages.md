@@ -2614,8 +2614,8 @@ sentence as the label; Change shortcut shows all of it.
 
 - Everywhere: "Dismisses the active menu, dialog, or panel"
 - Results grid: "Select all. Press again to include excluded assets." · "Undoes the last change while its message shows" ·
-  "Toggles asset selection" · "Includes or excludes an asset after Select all" · "Selects assets inside the box" ·
-  "Excludes boxed assets from Select all" · "Cancels box selection"
+  "Toggles asset selection" · "Deselects or selects an asset" · "Selects assets inside the box" ·
+  "Deselects assets inside the box" · "Cancels box selection"
 - Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." · "Exits fullscreen, clears the
   selected face, ends Compare, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" · "Turns off the Level tool, prompts about unsaved edits, or
