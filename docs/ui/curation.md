@@ -102,7 +102,8 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
   stage keeps its caption as wide as in a pair and on the right, so it wraps the same and the step buttons stay put.
 - Size nothing for the default keys: an account's shortcuts can be any width.
 - A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). The Keys panel lists every
-  row of Curation's, so a new key needs nothing there. Escape closes the open panel before Curation (`closeKeys`).
+  row of Curation's, so a new key needs nothing there. While the panel is open, Curation ignores
+  its keys, and Escape closes the panel before Curation (`closeKeys`).
 
 ## Keys and focus
 

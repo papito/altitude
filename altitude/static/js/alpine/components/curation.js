@@ -330,6 +330,10 @@ function replaceSetHost(hostEl, html = "") {
     hostEl.innerHTML = html
 }
 
+function openKeysPanel() {
+    return document.querySelector("#curationKeysPanel:popover-open")
+}
+
 function faceBoxOf(personId, frameId) {
     const cropEl = document.querySelector(
         `#curationStrip [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
@@ -1076,8 +1080,8 @@ export function curation() {
         },
 
         closeKeys(event) {
-            const panelEl = document.getElementById("curationKeysPanel")
-            if (panelEl.matches(":popover-open")) {
+            const panelEl = openKeysPanel()
+            if (panelEl) {
                 event.preventDefault()
                 event.stopPropagation()
                 panelEl.hidePopover()
@@ -1704,6 +1708,7 @@ export function curation() {
         handleKey(event) {
             if (
                 getActiveModalHost() !== ModalHost.curation ||
+                openKeysPanel() ||
                 isTextEditingTarget(event.target)
             ) {
                 return
