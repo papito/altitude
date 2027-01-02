@@ -541,6 +541,14 @@ export function curation() {
             return this.pinnedId !== null && this.pinnedId !== this.focusedId
         },
 
+        get focusedIndex() {
+            return this.frames.findIndex((frame) => frame.id === this.focusedId)
+        },
+
+        get focusedPlace() {
+            return `${this.focusedIndex + 1} of ${this.frames.length}`
+        },
+
         get leftFrameId() {
             return this.showsPinnedPane ? this.pinnedId : this.focusedId
         },
@@ -830,9 +838,7 @@ export function curation() {
         },
 
         neighbourOf(step, exceptId = null) {
-            const from = this.frames.findIndex(
-                (frame) => frame.id === this.focusedId,
-            )
+            const from = this.focusedIndex
             for (
                 let index = from + step;
                 from >= 0 && index >= 0 && index < this.frames.length;

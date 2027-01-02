@@ -20,7 +20,8 @@ With Curate own, you see only the photos that you imported. With Curate all, you
 
 1. Click **Triage** in the bar at the top, then **Curate all sequences** above the grid. The button says how many
    there are, and is missing if there are none.
-2. Compare the two photos. If there are more, press <kbd>→</kbd> or <kbd>←</kbd> to change the one on the right.
+2. Compare the two photos. If there are more, press <kbd>→</kbd> or <kbd>←</kbd>, or click the arrows under
+   the photo on the right, to change that photo.
 3. Press {keep-left} to keep the left photo or {keep-right} to keep the right one. You can keep several.
 4. Press {resolve}. **Every photo you didn’t mark to keep goes to the Trash**, including photos you haven’t viewed.
    The button at the bottom says what will happen, such as **Keep 2, trash 3**.
@@ -37,8 +38,8 @@ ready. They no longer belong to a Sequence.
 ## Look more closely
 
 - **Zoom in**: rest the pointer on a photo. A lens enlarges that spot. {loupe-up} and {loupe-down} change how much.
-- **Compare with another photo**: press {pin}. The photo on the right moves to the left and stays there, while you
-  go through the others.
+- **Compare with another photo**: press {pin} or click **Compare against this**. The photo on the right moves to the left
+  and stays there, while you go through the others.
 - **See what may be wrong**: the strip under the photos puts those with the same problem together, such as **Blurry** or
   **Eyes closed**. These are only hints, and nothing goes to the Trash until you say so.
 

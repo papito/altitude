@@ -771,7 +771,7 @@ import altitude.core.service.FaceDetectionService
         heading(measured) should include("""data-crushed-shadows="0.005"""")
         heading(measured) should include("""data-clipped-highlights="0.142"""")
         response.text() should include(s""":aria-current="focusedId === '${measured.persistedId}'"""")
-        response.text() should include("""role="img" aria-label="Pinned"""")
+        response.text() should include("""role="img" aria-label="Comparing against"""")
         response.text() should include("""role="img" aria-label="Keep"""")
         List("data-histogram", "data-crushed-shadows", "data-clipped-highlights").foreach {
           attribute => (heading(unmeasured) should not).include(attribute)

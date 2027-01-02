@@ -1999,6 +1999,10 @@ folders to compare."
   frame kept yet" where either has more than two keys
 - The button that ends the set: "Keep {Left / Right}, trash {m}" · "Keep this, trash {m}", with one frame on the stage ·
   "Keep {n}, trash {m}", for several frames or one that is not on the stage
+- The mark on the compared-against frame, under its photo and in the strip: "Comparing against". Under any other frame, the
+  button "Compare against this"
+- Under the focused frame: "{x} of {n}", its place in the strip, between two arrows read aloud as "Previous frame" and
+  "Next frame"
 - The mark on a Pick: "Keep" · "Keep and {n} more"
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged

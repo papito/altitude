@@ -16,6 +16,16 @@
   margin-top: var(--panel-padding);
 }
 
+#curationSetView .same-place {
+  display: inline-grid;
+  place-items: center;
+}
+
+#curationSetView .same-place > * {
+  grid-area: 1 / 1;
+  margin-left: 0;
+}
+
 .curation-preview {
   position: relative;
   width: 5rem;
@@ -35,7 +45,7 @@
   object-fit: cover;
 }
 
-.curation-preview .fa-thumbtack {
+.curation-preview .fa-columns {
   position: absolute;
   top: var(--space-2);
   left: var(--space-2);
@@ -229,6 +239,8 @@
   margin-top: var(--space-3);
   font-size: var(--font-size-small);
   padding-left: var(--space-8);
+  justify-self: end;
+  width: calc(50cqi - var(--panel-padding) - var(--space-4) / 2);
 }
 
 #curationStage .file-name {
@@ -238,6 +250,19 @@
   overflow: hidden;
   font-size: var(--font-size-medium);
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#curationStage .steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+#curationStage .place {
+  min-width: 9ch;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
   white-space: nowrap;
 }
 
@@ -410,12 +435,6 @@
 
 #curationSetView .resolve {
   flex: auto;
-  display: grid;
-  place-items: center;
-}
-
-#curationSetView .resolve > * {
-  grid-area: 1 / 1;
 }
 
 #curationSetView .actions {

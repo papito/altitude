@@ -132,7 +132,7 @@ object Shortcuts:
     Shortcut(Id.KEEP_RIGHT, Curation, "Toggles Keep for the right frame", "2"),
     Shortcut(Id.RECYCLE_LEFT, Curation, "Moves the left frame to the Trash", "shift 1"),
     Shortcut(Id.RECYCLE_RIGHT, Curation, "Moves the right frame to the Trash", "shift 2"),
-    Shortcut(Id.PIN, Curation, "Pins the focused frame and moves to the next", "space"),
+    Shortcut(Id.PIN, Curation, "Compares against the focused frame and moves to the next", "space"),
     Shortcut(Id.RESOLVE, Curation, "Keeps the marked frames and moves the rest to the Trash", "enter"),
     Shortcut(Id.KEEP_ALL, Curation, "Keep all", "a"),
     Shortcut(Id.RECYCLE_BUNDLE, Curation, "Moves the focused Bundle to the Trash, except marked frames", "r"),

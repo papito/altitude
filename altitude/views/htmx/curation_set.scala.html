@@ -94,7 +94,7 @@
       :class="columnClasses('@{frameId}')">
     <button type="button" class="curation-preview" title="@{frame.asset.fileName}" :aria-current="focusedId === '@{frameId}'" x-on:click="focusFrame('@{frameId}')">
       <img loading="lazy" src="@{Urls.Content.preview(frameId, frame.asset.fileKey)}" alt="@{frame.asset.fileName}">
-      <i class="fas fa-thumbtack" role="img" aria-label="Pinned" x-show="pinnedId === '@{frameId}'"></i>
+      <i class="fas fa-columns" role="img" aria-label="Comparing against" x-show="pinnedId === '@{frameId}'"></i>
       <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
     </button>
     @if(!frame.isMeasured) {<small class="unmeasured">Not measured</small>}
@@ -107,7 +107,7 @@
 }
 
 @sideKeys(frame: String, left: String, right: String) = {
-  <span x-show="@frame !== rightFrameId">@ShortcutHints.onButton(left)</span><span x-show="@frame === rightFrameId">@ShortcutHints.onButton(right)</span>
+  <span class="same-place"><span :class="{ vacant: @frame === rightFrameId }">@ShortcutHints.onButton(left)</span><span :class="{ vacant: @frame !== rightFrameId }">@ShortcutHints.onButton(right)</span></span>
 }
 
 @stagePane(imageId: String, loupeId: String, histogramId: String, clippingId: String, frame: String, shows: String) = {
@@ -138,11 +138,20 @@
       disabled = s"isImageUnreadable('$imageId', $frame)")
     <figcaption>
       <span class="file-name" x-text="fileNameOf(@frame)" :title="fileNameOf(@frame)"></span>
-      <span class="pinned-label" x-show="@frame === pinnedId"><i class="fas fa-thumbtack" aria-hidden="true"></i> Pinned</span>
+      @if(frame == "focusedId") {
+        <div class="steps">
+          <button type="button" class="action-button small" aria-label="Previous frame" title="Previous frame" :aria-disabled="!neighbourOf(-1)" x-on:click="moveFocus(-1)"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+          <span class="place" x-text="focusedPlace"></span>
+          <button type="button" class="action-button small" aria-label="Next frame" title="Next frame" :aria-disabled="!neighbourOf(1)" x-on:click="moveFocus(1)"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+        </div>
+      }
+      <div class="same-place">
+        <span class="pinned-label" :class="{ vacant: @frame !== pinnedId }"><i class="fas fa-columns" aria-hidden="true"></i> Comparing against</span>
+        <button type="button" class="action-button small" :class="{ vacant: @frame === pinnedId }" x-on:click="pinFocused()">Compare against this @ShortcutHints.onButton(Id.PIN)</button>
+      </div>
       <div class="caption-actions">
-        <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin @ShortcutHints.onButton(Id.PIN)</button>
         <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
-          <span x-text="keepLabel(@frame)"></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
+          <span class="same-place"><span x-text="keepLabel(@frame)"></span><span class="vacant">Keep Right</span></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
         </button>
         <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @sideKeys(frame, Id.RECYCLE_LEFT, Id.RECYCLE_RIGHT)</button>
       </div>
@@ -252,7 +261,7 @@
 
       <footer>
         <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-        <div class="resolve">
+        <div class="resolve same-place">
           <span class="keep-hint" :class="{ vacant: keepIds.length > 0 }">
             @if(ShortcutHints.isLong(Id.KEEP_LEFT) || ShortcutHints.isLong(Id.KEEP_RIGHT)) {
               No frame kept yet

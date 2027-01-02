@@ -7,7 +7,7 @@ paths are under `altitude/static/`, templates under `altitude/views/`.
 
 - **Never recycle a frame on a guess.** Resolve keeps `keepIds`: the Picks, else the one frame alone on the stage, else
   nothing, and then it does nothing. With no Pick, Enter on a lone frame recycles every other, so only the user leaves
-  one frame alone, by focusing the pinned one.
+  one frame alone, by focusing the compared-against one.
 - **Leave no set on show once its outcome may be saved**, or it could be acted on twice. Read what is to be shown
   through `reading`, and write through `postWrite`. A failed read, and a write that got no answer, a 502 or a 504
   (`isOutcomeUnknown`), show the unread state, and after such a write the close searches the grid again. Any other error
@@ -28,8 +28,9 @@ paths are under `altitude/static/`, templates under `altitude/views/`.
 - **Restate no server constant in the client.** The fragment carries them: the opening frames, the live count, the
   measurement's levels and box.
 - **Keep the panes' height still while frames are compared.** What comes and goes with a Pick or with focus holds its
-  room while empty (`.vacant`, `min-height`). A label that changes with a Pick must not change how the footer wraps: the
-  footer holds the room of Resolve's longest label, so a longer one goes there too.
+  room while empty (`.vacant`, `min-height`), and what takes another's place shares its room (`.same-place`). A label
+  that changes with a Pick must not change how the footer wraps: the footer holds the room of Resolve's longest label,
+  so a longer one goes there too.
 - **Name a frame on a button by its side, Left or Right, never by its file** (`curation-stage.js`). A Pick off the stage
   has no side, so count it. A file name shown elsewhere is cut with an ellipsis and given whole in a `title`.
 - **Put a rule that needs no DOM into a tested module**, a `curation-*.js` that ESLint keeps DOM-free or
@@ -57,7 +58,8 @@ it.
 - What a binding reads is component data on the shell's root (`x-data="curation"`), which outlives each set. The rest
   stays in the closure of `curation()`: some of it is a byte per pixel, which Alpine must not make reactive.
 - Give a Sequence rail row no Alpine binding (`paintRail`, `paintQueueRow` write to it), so a long queue stays cheap.
-- There is no unpinning, by design: it would lose the comparison with no way back.
+- The compared-against frame (`pinnedId`) can be replaced but not cleared, by design: that would lose the comparison with
+  no way back.
 - A reused `<img>` paints the old picture until the new one is in. So a pane hides what it shows while `isPaneLoading`,
   and never shows one frame under another's name.
 - A Face's box is in upright pixels, while `asset.width` and `height` are the file header's. Measure a box against the
@@ -96,7 +98,8 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
   Person. All its rows keep the order of `CurationSet.railFrames`, or a heading spans another group's frames.
 - The strip shrinks, scrolling, before the photos do. The stage must still be able to shrink, or a header tall with long
   shortcuts pushes the footer out of a low window.
-- The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower.
+- The two figures share their rows (`subgrid`), so a wrapped caption does not make one photo lower. A frame alone on the
+  stage keeps its caption as wide as in a pair and on the right, so it wraps the same and the step buttons stay put.
 - Size nothing for the default keys: an account's shortcuts can be any width.
 - A shortcut of more than two keys is not written on its button (`ShortcutHints.onButton`). The Keys panel lists every
   row of Curation's, so a new key needs nothing there. Escape closes the open panel before Curation (`closeKeys`).
@@ -110,6 +113,8 @@ compares the client's with its own 45 s, so change that with `WRITE_LIMIT`.
   layouts differ.
 - Enter and Space belong to a focused button or link. So a pointer click hands focus back to `#curation`
   (`refocusAfterPointer`), or the next Enter would press the clicked button again.
+- The step buttons are `aria-disabled` at the ends, not `disabled`, which would lose the focus: the next Enter could then
+  resolve. They step onto the compared-against frame too, so the place between them counts it.
 - Call `keepFocusInside` on every change of the set: the focused control may have left with the old fragment or been
   disabled.
 - The Sequence rail is one Tab stop with a roving `tabindex`. Arrows move focus only, and a press moves the walk. A done
