@@ -12,10 +12,10 @@ can rename or delete it. A deleted Library is gone from the app at once, and the
 server removes its files and records in the background.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
-**Look**:
-The colors and shapes of the whole app, chosen for the server in its config. The
-default look has a light and a dark theme; every other look is dark only.
-_Avoid_: Theme (light or dark, which each browser chooses), Skin.
+**Theme**:
+The colors and shapes of the whole app. One is light and the others are dark. Each
+browser remembers the one picked in it, and until then shows Default dark.
+_Avoid_: Look, Skin, Appearance, Mode.
 
 **Feature**:
 One of Triage, Folders, Albums, Locations and People, which a Library can be
