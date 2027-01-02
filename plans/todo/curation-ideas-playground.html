@@ -1,0 +1,2939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ten ways to choose</title>
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #14161b;
+    --panel: #1a1d24;
+    --raised: #232731;
+    --line: #2d323d;
+    --text: #e7eaf0;
+    --dim: #a0a8b7;
+    --primary: #6aa2ff;
+    --on-primary: #06122b;
+    --keep: #87d575;
+    --bad: #f88a81;
+    --hand: "Bradley Hand", "Segoe Print", "Noteworthy", "Comic Sans MS", cursive;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.app {
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr) 300px;
+    height: 100vh;
+}
+.side, .panel { background: var(--panel); overflow: auto; padding: 16px 12px; }
+.side { border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.panel { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+h1 { font-size: 17px; margin: 0 8px 2px; letter-spacing: -.01em; }
+.sub { margin: 0 8px; color: var(--dim); font-size: 12.5px; }
+h3 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
+
+.ideas { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ideas button {
+    width: 100%; text-align: left; background: none; border: 0; border-radius: 7px; padding: 7px 8px;
+    display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: center;
+}
+.ideas button:hover { background: var(--raised); }
+.ideas button[aria-current="true"] { background: #2a3550; }
+.verdict { font-size: 11.5px; color: var(--dim); }
+.verdict.build { color: var(--keep); }
+.verdict.borrow { color: var(--primary); }
+.ticks { grid-column: 1 / -1; display: flex; gap: 3px; }
+.ticks i { flex: 1; height: 4px; border-radius: 2px; background: #363c49; }
+.ticks i.on { background: var(--keep); }
+
+.tally { padding: 0 8px; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 46px; }
+.bars i { flex: 1; background: #363c49; border-radius: 2px 2px 0 0; min-height: 3px; }
+.bars i.top { background: var(--keep); }
+.bars + div { display: flex; gap: 3px; font-size: 11px; color: var(--dim); text-align: center; }
+.bars + div span { flex: 1; }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.head { padding: 14px 20px 10px; }
+.head h2 { margin: 0; font-size: 21px; letter-spacing: -.015em; }
+.head h2 span { font-weight: 400; color: var(--dim); margin-left: 6px; }
+.head p { margin: 4px 0 0; max-width: 78ch; }
+.stage {
+    flex: 1; min-height: 0; margin: 0 20px; border-radius: 10px; background: #0c0d10; position: relative;
+    overflow: hidden; display: flex; flex-direction: column; touch-action: none; user-select: none;
+}
+.status { min-height: 21px; margin: 8px 20px 0; color: var(--dim); }
+.tray { display: flex; align-items: center; gap: 12px; padding: 8px 20px 14px; min-height: 84px; }
+.tray .kept { display: flex; gap: 7px; flex: 1; min-width: 0; overflow-x: auto; padding: 3px; }
+.tray .none { color: var(--dim); align-self: center; }
+
+.button {
+    border: 1px solid var(--line); background: var(--raised); border-radius: 7px; padding: 7px 13px; white-space: nowrap;
+}
+.button:hover { border-color: #4b5364; }
+.button.main-action { background: var(--primary); color: var(--on-primary); border-color: transparent; font-weight: 600; }
+.button:disabled { opacity: .45; cursor: default; }
+
+.thumb {
+    position: relative; border: 0; padding: 0; height: 56px; aspect-ratio: var(--aspect); border-radius: 5px; flex: none;
+    background: #222 center / cover; transition: opacity .3s, filter .3s, transform .3s;
+}
+.thumb b {
+    position: absolute; left: 3px; bottom: 3px; font-size: 11px; line-height: 15px; min-width: 15px; text-align: center;
+    background: rgba(0, 0, 0, .68); border-radius: 3px; padding: 0 3px; font-weight: 600;
+}
+.thumb.kept-mark { box-shadow: 0 0 0 2px var(--keep); }
+.thumb.gone { opacity: .2; filter: grayscale(1); transform: translateY(6px); }
+.thumb.now { box-shadow: 0 0 0 2px var(--text); }
+
+.panel dl { margin: 0; display: grid; gap: 9px; }
+.panel dt { color: var(--dim); font-size: 12.5px; }
+.panel dd { margin: 0; }
+.segments { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.segments button { background: none; border: 0; padding: 7px 4px; }
+.segments button + button { border-left: 1px solid var(--line); }
+.segments button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.segments button:focus-visible { outline-offset: -3px; }
+textarea.note {
+    width: 100%; margin-top: 8px; min-height: 58px; resize: vertical; background: #12141a; border: 1px solid var(--line);
+    border-radius: 7px; padding: 8px 10px;
+}
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.presets button { border: 1px solid var(--line); background: none; border-radius: 99px; padding: 3px 10px; font-size: 12.5px; }
+.presets button[aria-pressed="true"] { border-color: var(--primary); color: #bcd5ff; }
+.knob { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin-bottom: 10px; }
+.knob output { font-variant-numeric: tabular-nums; color: var(--dim); }
+.knob input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--primary); margin: 2px 0; }
+.knob input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px; }
+.prompt {
+    font: 12px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: #12141a; border: 1px solid var(--line);
+    border-radius: 7px; padding: 10px; white-space: pre-wrap; margin: 0 0 8px; max-height: 260px; overflow: auto; user-select: text;
+}
+
+.surface { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.area { position: relative; flex: 1; min-height: 0; }
+.shelf { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(255, 255, 255, .035); min-height: 66px; }
+.shelf .thumbs { display: flex; gap: 5px; flex: 1; min-width: 0; }
+.shelf .thumb { height: auto; flex: 1 1 0; max-width: 74px; min-width: 0; }
+.chips { display: flex; gap: 6px; }
+.flaw { position: relative; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; border: 2px solid var(--bad); padding: 0; background: none; }
+.flaw canvas { width: 100%; height: 100%; display: block; }
+.flaw:hover::after, .flaw:focus-visible::after {
+    content: "Undo"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .7); font-size: 11px;
+}
+.cover { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 20px; background: rgba(12, 13, 16, .6); }
+.cover p { margin: 0; max-width: 46ch; font-size: 16px; }
+
+.fork { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 180px minmax(0, 1fr); gap: 20px; align-items: center; padding: 18px 20px 8px; }
+.road { display: flex; flex-direction: column; gap: 10px; align-items: center; background: none; border: 0; min-height: 0; padding: 0; height: 100%; justify-content: center; }
+.road canvas { max-width: 100%; max-height: calc(100% - 62px); border-radius: 12px; transition: box-shadow .15s; }
+.road:hover canvas, .road:focus-visible canvas { box-shadow: 0 0 0 4px var(--primary); }
+.road .thumbs { display: flex; gap: 4px; height: 34px; max-width: 100%; }
+.road .thumb { height: auto; width: 51px; flex: 0 1 auto; min-width: 0; align-self: center; }
+.fork .middle { display: grid; gap: 14px; justify-items: center; text-align: center; }
+.fork .middle canvas { width: 100%; border-radius: 6px; }
+
+.veto { flex: 1; min-height: 0; display: grid; grid-template-columns: 148px 1fr; }
+.voters { display: flex; flex-direction: column; gap: 6px; padding: 14px 10px; background: rgba(255, 255, 255, .035); overflow: auto; }
+.voter { display: flex; align-items: center; gap: 9px; border: 0; background: none; border-radius: 8px; padding: 6px; text-align: left; }
+.voter[aria-current="true"] { background: #2a3550; }
+.voter canvas { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.voter small { display: block; color: var(--dim); }
+.ballot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 14px; align-content: center; justify-content: center; max-height: 100%; }
+.ballot button { position: relative; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: none; aspect-ratio: 1; }
+.ballot canvas { width: 100%; height: 100%; display: block; transition: filter .2s, opacity .2s; }
+.ballot button.no canvas { filter: grayscale(1) brightness(.45); }
+.ballot button.no::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to top right, transparent calc(50% - 3px), var(--bad) calc(50% - 3px) calc(50% + 3px), transparent calc(50% + 3px));
+}
+.ballot button.out canvas { opacity: .22; filter: grayscale(1); }
+.ballot b { position: absolute; left: 6px; bottom: 5px; background: rgba(0, 0, 0, .66); border-radius: 4px; padding: 0 5px; font-size: 12px; z-index: 1; }
+
+.leaver { position: absolute; border-radius: 6px; background: center / cover; border: 0; padding: 0; transition: left .5s, top .5s, width .5s, opacity .4s, transform .5s; aspect-ratio: var(--aspect); }
+.leaver b { position: absolute; left: 6px; bottom: 5px; background: rgba(0, 0, 0, .66); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+.leaver.caught { box-shadow: 0 0 0 3px var(--keep); }
+.leaver.going { z-index: 5; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
+.leaver.left { background-image: none !important; border: 1.5px dashed #434a59; }
+.fuse { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--bad); transform-origin: left; z-index: 6; }
+
+.morsel { position: absolute; left: 0; top: 0; border-radius: 9px; background: center / cover; will-change: transform, width, height; }
+.morsel.dead { transition: opacity .5s; opacity: 0; pointer-events: none; }
+.morsel b { position: absolute; left: 6px; bottom: 5px; background: rgba(0, 0, 0, .6); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+
+.home { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.5fr 1.25fr minmax(150px, .8fr); grid-template-rows: 1.35fr 1fr; grid-template-areas: "wall wall phone" "fridge chat phone"; }
+.place { position: relative; display: grid; place-items: center; overflow: hidden; cursor: crosshair; min-height: 0; min-width: 0; }
+.place .name { position: absolute; left: 12px; bottom: 9px; font-size: 13px; background: rgba(0, 0, 0, .55); border-radius: 5px; padding: 2px 8px; z-index: 3; }
+.place .down { position: absolute; right: 10px; top: 9px; z-index: 3; font-size: 12.5px; padding: 3px 9px; }
+.slot { position: relative; background: #0007; display: block; border: 0; padding: 0; }
+.slot { --mat: 0px; }
+.slot canvas { position: absolute; left: var(--mat); top: var(--mat); width: calc(100% - 2 * var(--mat)); height: calc(100% - 2 * var(--mat)); display: block; }
+.slot.empty::after { content: "Move across to try them"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 12.5px; color: #fffb; text-align: center; padding: 6px; }
+.place.trying .slot { outline: 2px solid var(--primary); outline-offset: 2px; }
+.wall { grid-area: wall; background: radial-gradient(ellipse at 50% 0, #8b9c8c, #58695e 62%, #48574d); align-items: start; }
+.wall::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: -9%; height: 19%; border-radius: 26px 26px 0 0; background: linear-gradient(90deg, transparent calc(50% - 1px), #7a432f calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(#b0694a, #8d4f37); box-shadow: 0 -10px 30px rgba(0, 0, 0, .25); }
+.wall .slot { --mat: 14px; height: 82%; margin-top: 2.2%; aspect-ratio: 3 / 2; border: 10px solid #2a1d15; box-shadow: 0 18px 34px rgba(0, 0, 0, .45); background: #f2ede2; }
+.wall .slot.empty::after { color: #6b6457; }
+.fridge { grid-area: fridge; background: linear-gradient(100deg, #cfd5d9, #aeb6bc 60%, #c5ccd1); }
+.fridge .slot { height: 74%; aspect-ratio: 1; transform: rotate(-3deg); background: #fff; --mat: 7px; box-shadow: 0 5px 14px rgba(0, 0, 0, .35); }
+.fridge .slot::before { content: ""; position: absolute; top: -9px; left: 50%; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff9b8c, #c9402f); z-index: 2; }
+.fridge .slot.empty::after { color: #5a636b; }
+.chat { grid-area: chat; background: #10161f; align-content: center; justify-items: start; padding: 10px 20px 34px; gap: 7px; }
+.chat .says { background: #253144; border-radius: 15px 15px 15px 4px; padding: 5px 12px; font-size: 13px; }
+.chat .slot { justify-self: end; height: 88%; max-width: 84%; align-self: start; min-height: 0; aspect-ratio: 4 / 3; border-radius: 15px 15px 4px 15px; overflow: hidden; }
+.chat { grid-template-rows: auto minmax(0, 1fr); }
+.phone { grid-area: phone; background: linear-gradient(#3a3340, #26222c); }
+.phone .slot { height: min(88%, 560px); max-width: 84%; aspect-ratio: 9 / 18.5; border-radius: 26px; overflow: hidden; box-shadow: 0 0 0 6px #0b0b0d, 0 0 0 7px #55525c, 0 20px 40px rgba(0, 0, 0, .5); background: #1c1a22; }
+.phone .clock { position: absolute; top: 8%; left: 0; right: 0; text-align: center; font-size: 42px; font-weight: 600; letter-spacing: -.02em; z-index: 2; pointer-events: none; text-shadow: 0 1px 10px #0006; line-height: 1.1; }
+.phone .clock small { display: block; font-size: 13px; letter-spacing: 0; font-weight: 500; }
+
+.table { flex: 1; position: relative; background: radial-gradient(ellipse at 50% 35%, #4d3a2d, #2c2019 75%); perspective: 1600px; }
+.print { position: absolute; aspect-ratio: var(--aspect); transition: left .55s, top .55s, width .55s, transform .55s, opacity .5s, filter .5s; border: 0; padding: 0; background: none; display: block; }
+.print .card { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .7s; cursor: pointer; }
+.print.turned .card { transform: rotateY(180deg); }
+.print .front, .print .back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+.print .front { background: #faf7ef; padding: 3.4%; }
+.print .front div { width: 100%; height: 100%; background: center / cover; }
+.print .back { transform: rotateY(180deg); background: repeating-linear-gradient(#f6efdc 0 43px, #d9cfb4 43px 44px); padding: 18px 26px; }
+.print textarea { width: 100%; height: 100%; background: none; border: 0; outline: 0; resize: none; color: #23407a; font: 27px/44px var(--hand); }
+.print textarea::placeholder { color: #8d8467; }
+.print.silent { opacity: .38; filter: grayscale(.6); }
+.print.said .front { box-shadow: 0 0 0 3px var(--keep), 0 8px 22px rgba(0, 0, 0, .5); }
+.print .caption { position: absolute; left: 2%; right: 2%; top: calc(100% + 5px); font: 16px/1.15 var(--hand); color: #f6e9cd; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; background: rgba(44, 32, 25, .82); border-radius: 4px; }
+.print.said { z-index: 5; }
+.print.open { z-index: 20; }
+.print.open .caption { display: none; }
+
+dialog { border: 0; padding: 0; background: none; max-width: 94vw; max-height: 94vh; }
+dialog::backdrop { background: rgba(0, 0, 0, .86); }
+dialog img { display: block; max-width: 92vw; max-height: 88vh; border-radius: 6px; }
+
+@media (max-width: 1120px) {
+    .app { grid-template-columns: 210px minmax(0, 1fr); height: auto; min-height: 100vh; }
+    .main { height: 100vh; }
+    .panel { grid-column: 1 / -1; border: 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 720px) {
+    .app { display: block; }
+    .side { border: 0; }
+    .ideas { grid-auto-flow: column; overflow-x: auto; grid-auto-columns: 150px; }
+    .tally { display: none; }
+    .main { height: 88vh; }
+    .head, .status, .tray { padding-left: 12px; padding-right: 12px; margin-left: 0; margin-right: 0; }
+    .status { padding-top: 6px; }
+    .stage { margin: 0; border-radius: 0; }
+    .fork { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 10px; }
+    .shelf { flex-wrap: wrap; }
+    .shelf .thumbs { flex-basis: 100%; }
+    .fork .middle { grid-column: 1 / -1; order: 3; }
+    .fork .middle canvas { display: none; }
+    .veto { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .voters { flex-direction: row; }
+    .home { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; grid-template-areas: "wall wall" "fridge phone" "chat phone"; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .thumb, .leaver, .print, .print .card { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+    <nav class="side" aria-label="Ideas">
+        <div>
+            <h1>Ten ways to choose</h1>
+            <p class="sub">Ten shots of one moment. Which ones stay?</p>
+        </div>
+        <ul class="ideas"></ul>
+        <div class="tally">
+            <h3>Where they agree</h3>
+            <div class="bars" aria-hidden="true"></div><div></div>
+            <p class="sub" style="margin:8px 0 0"></p>
+        </div>
+        <div style="display:grid;gap:6px;margin-top:auto">
+            <button class="button own">Use your own photos</button>
+            <button class="button sample" hidden>Back to the sample</button>
+            <input class="files" type="file" accept="image/*" multiple hidden>
+            <p class="sub">3 to 10 shots of one burst. They stay in this browser.</p>
+        </div>
+    </nav>
+    <main class="main">
+        <header class="head"><h2></h2><p></p></header>
+        <div class="stage"></div>
+        <p class="status" role="status">Drawing the sample burst…</p>
+        <div class="tray"><div class="kept"></div><span class="cost sub" style="margin:0"></span><button class="button again">Start over</button></div>
+    </main>
+    <aside class="panel" aria-label="Your verdict">
+        <dl class="about"></dl>
+        <section>
+            <h3>Your verdict</h3>
+            <div class="segments"><button data-verdict="build">Build</button><button data-verdict="borrow">Borrow</button><button data-verdict="drop">Drop</button></div>
+            <textarea class="note" aria-label="Note on this idea" placeholder="What would you change?"></textarea>
+        </section>
+        <section>
+            <h3>Settings</h3>
+            <div class="presets"></div>
+            <div class="knobs"></div>
+        </section>
+        <section>
+            <h3>Prompt for Claude</h3>
+            <pre class="prompt"></pre>
+            <button class="button main-action copy" style="width:100%">Copy prompt</button>
+        </section>
+    </aside>
+</div>
+<dialog aria-label="Shot"><img alt=""></dialog>
+<script>
+const PW = 1200, PH = 800
+const FRAMES = 10
+
+function randomFrom(seed) {
+    return () => {
+        seed = (seed + 0x6d2b79f5) | 0
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+}
+
+function newCanvas(width, height) {
+    const canvas = document.createElement("canvas")
+    canvas.width = width
+    canvas.height = height
+    return canvas
+}
+
+const BEACH = {
+    shake: [[-7, 4], [6, -3], [-3, 2], [2, -4], [0, 0], [4, 3], [-2, -2], [5, 1], [-6, 3], [3, -5]],
+    light: [0.85, 0.95, 1, 1, 1, 1.03, 1, 1, 0.98, 1.17],
+    kidLift: [0, 6, 78, 140, 178, 172, 128, 62, 0, 0],
+    kidArms: [0.05, 0.1, 0.55, 0.85, 1, 1, 0.9, 0.7, 0.35, 0.15],
+    kidEyes: [1, 1, 1, 1, 0, 1, 1, 1, 1, 1],
+    kidSmile: [0.1, 0.25, 0.6, 0.9, 1, 1, 1, 0.9, 0.6, 0.4],
+    kidOpen: [0, 0.1, 0.5, 0.8, 1, 0.9, 1, 0.6, 0.2, 0],
+    dadEyes: [1, 1, 0, 1, 1, 0, 1, 1, 1, 1],
+    dadSmile: [0, 0.1, 0.3, 0.55, 0.8, 0.8, 1, 0.9, 0.6, 0.4],
+    dadOpen: [0, 0, 0, 0.2, 0.45, 0.5, 0.6, 0.5, 0, 0],
+    dadTurn: [0, 0, 0, 0, 0, 0.05, 0.55, 0.9, 0.8, 0.3],
+    mumEyes: [1, 1, 1, 1, 1, 1, 1, 0, 1, 1],
+    mumSmile: [0, 0.1, 0.45, 0.7, 0.9, 1, 1, 1, 0.7, 0.5],
+    mumOpen: [0.5, 0.35, 0.2, 0.3, 0.55, 0.8, 0.8, 1, 0.2, 0],
+    mumTurn: [-0.85, -0.5, 0, 0, 0, 0, 0.1, 0, 0.35, 0.8],
+    mumHair: [0.1, 0.2, 0.5, 1, 0.45, 0.2, 0.15, 0.1, 0.2, 0.1],
+    dogX: [1290, 1225, 1155, 1090, 1035, 990, 960, 940, 925, 915],
+    dogLift: [0, 4, 18, 62, 120, 176, 200, 140, 40, 0],
+    dogPitch: [0, 0.03, 0.14, 0.3, 0.38, 0.32, 0.12, -0.14, -0.2, 0],
+    dogJaw: [0.3, 0.3, 0.4, 0.6, 0.9, 1, 0.35, 0.35, 0.35, 0.35],
+}
+
+function limb(ctx, points, width, color) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.lineCap = "round"
+    ctx.lineJoin = "round"
+    ctx.beginPath()
+    ctx.moveTo(...points[0])
+    for (const point of points.slice(1)) ctx.lineTo(...point)
+    ctx.stroke()
+}
+
+function oval(ctx, x, y, rx, ry, color, turn = 0) {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), turn, 0, Math.PI * 2)
+    ctx.fill()
+}
+
+function paintBackdrop(ctx, i) {
+    const sky = ctx.createLinearGradient(0, -20, 0, 350)
+    sky.addColorStop(0, "#5f9fca")
+    sky.addColorStop(0.55, "#a9cbd6")
+    sky.addColorStop(1, "#fbdcae")
+    ctx.fillStyle = sky
+    ctx.fillRect(-40, -40, PW + 80, 400)
+
+    const sun = ctx.createRadialGradient(1010, 232, 10, 1010, 232, 420)
+    sun.addColorStop(0, "rgba(255,246,214,1)")
+    sun.addColorStop(0.1, "rgba(255,233,170,.85)")
+    sun.addColorStop(1, "rgba(255,214,140,0)")
+    ctx.fillStyle = sun
+    ctx.fillRect(-40, -40, PW + 80, 560)
+
+    for (const [x, y, w] of [[140, 92, 150], [330, 60, 90], [620, 128, 190], [860, 74, 110]]) {
+        for (let k = 0; k < 5; k++) {
+            oval(ctx, x + k * w * 0.2 + i * 0.6, y + Math.sin(k * 1.7) * 7, w * 0.19, 11 + (k % 3) * 5, "rgba(255,250,240,.38)")
+        }
+    }
+
+    ctx.fillStyle = "#7c93a0"
+    ctx.beginPath()
+    ctx.moveTo(-40, 348)
+    ctx.quadraticCurveTo(60, 268, 150, 290)
+    ctx.quadraticCurveTo(270, 312, 360, 348)
+    ctx.fill()
+    ctx.fillStyle = "#f3ead9"
+    ctx.beginPath()
+    ctx.moveTo(108, 284)
+    ctx.lineTo(114, 212)
+    ctx.lineTo(130, 212)
+    ctx.lineTo(137, 286)
+    ctx.fill()
+    ctx.fillStyle = "#c9503f"
+    ctx.fillRect(112, 234, 21, 13)
+    ctx.fillRect(110, 262, 25, 13)
+    ctx.fillRect(113, 200, 18, 12)
+
+    const sea = ctx.createLinearGradient(0, 345, 0, 470)
+    sea.addColorStop(0, "#5aa0ac")
+    sea.addColorStop(0.6, "#3f8d9c")
+    sea.addColorStop(1, "#7fbdb9")
+    ctx.fillStyle = sea
+    ctx.fillRect(-40, 345, PW + 80, 130)
+    for (let k = 0; k < 46; k++) {
+        const y = 350 + (k * 37 % 100)
+        const x = (k * 173 + i * (9 + (k % 4) * 5)) % (PW + 80) - 40
+        ctx.fillStyle = Math.abs(x - 1000) < 190 ? "rgba(255,236,190,.75)" : "rgba(235,250,246,.34)"
+        ctx.fillRect(x, y, 26 + (k % 5) * 13, 1.5 + (y - 345) / 42)
+    }
+
+    const sand = ctx.createLinearGradient(0, 455, 0, PH)
+    sand.addColorStop(0, "#cfae82")
+    sand.addColorStop(0.12, "#e6c797")
+    sand.addColorStop(1, "#c89a66")
+    ctx.fillStyle = sand
+    ctx.beginPath()
+    ctx.moveTo(-40, PH + 40)
+    ctx.lineTo(-40, 462)
+    for (let x = -40; x <= PW + 40; x += 20) ctx.lineTo(x, 463 + Math.sin(x / 95 + i * 0.35) * 7 + Math.sin(x / 31) * 2)
+    ctx.lineTo(PW + 40, PH + 40)
+    ctx.fill()
+    ctx.strokeStyle = "rgba(255,255,255,.88)"
+    ctx.lineWidth = 7
+    ctx.beginPath()
+    for (let x = -40; x <= PW + 40; x += 20) ctx.lineTo(x, 461 + Math.sin(x / 95 + i * 0.35) * 7 + Math.sin(x / 31) * 2)
+    ctx.stroke()
+
+    const random = randomFrom(5)
+    for (let k = 0; k < 420; k++) {
+        const y = 485 + random() * 330
+        ctx.fillStyle = random() > 0.5 ? "rgba(120,80,40,.15)" : "rgba(255,240,210,.24)"
+        ctx.fillRect(random() * (PW + 80) - 40, y, 2 + random() * (y - 440) / 22, 1.6)
+    }
+    for (const [x, y] of [[345, 742], [520, 770], [800, 752], [1060, 718], [90, 700]]) {
+        oval(ctx, x, y, 22, 6, "rgba(120,80,40,.14)", 0.2)
+    }
+}
+
+function paintGull(ctx, i) {
+    if (i < 2 || i > 5) return
+    const x = 265 + (i - 2) * 118
+    const y = 150 - (i - 2) * 17
+    const flap = [16, -20, 10, -24][i - 2]
+    ctx.strokeStyle = "#f7f5ef"
+    ctx.lineWidth = 9
+    ctx.lineCap = "round"
+    ctx.beginPath()
+    ctx.moveTo(x - 58, y + flap)
+    ctx.quadraticCurveTo(x - 24, y - 20, x, y)
+    ctx.quadraticCurveTo(x + 24, y - 20, x + 58, y + flap)
+    ctx.stroke()
+    oval(ctx, x + 6, y + 4, 24, 9, "#ffffff", -0.1)
+    limb(ctx, [[x + 30, y + 3], [x + 40, y + 5]], 5, "#eba23c")
+    limb(ctx, [[x - 58, y + flap], [x - 46, y + flap - 7]], 8, "#4a4f55")
+    limb(ctx, [[x + 58, y + flap], [x + 46, y + flap - 7]], 8, "#4a4f55")
+}
+
+function paintFace(ctx, x, y, R, o) {
+    const shift = o.turn * R * 0.42
+    const squeeze = 1 - Math.abs(o.turn) * 0.22
+    if (o.turn > -0.6) oval(ctx, x - R * 0.84, y + R * 0.06, R * 0.15, R * 0.22, o.skinDark)
+    if (o.turn < 0.6) oval(ctx, x + R * 0.84, y + R * 0.06, R * 0.15, R * 0.22, o.skin)
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.ellipse(x, y, R * 0.84, R, 0, 0, Math.PI * 2)
+    ctx.clip()
+    const light = ctx.createLinearGradient(x - R, y, x + R, y - R * 0.2)
+    light.addColorStop(0, o.skinDark)
+    light.addColorStop(0.5, o.skin)
+    light.addColorStop(1, o.skinLight)
+    ctx.fillStyle = light
+    ctx.fillRect(x - R, y - R, R * 2, R * 2)
+    if (o.beard) {
+        ctx.fillStyle = o.beard
+        ctx.beginPath()
+        ctx.moveTo(x - R, y + R * 0.1)
+        ctx.quadraticCurveTo(x - R * 0.62 + shift, y + R * 0.3, x - R * 0.42 + shift, y + R * 0.24)
+        ctx.quadraticCurveTo(x + shift, y + R * 0.16, x + R * 0.42 + shift, y + R * 0.24)
+        ctx.quadraticCurveTo(x + R * 0.62 + shift, y + R * 0.3, x + R, y + R * 0.1)
+        ctx.lineTo(x + R, y + R * 1.1)
+        ctx.lineTo(x - R, y + R * 1.1)
+        ctx.fill()
+    }
+    const cheek = `rgba(224,84,62,${0.1 + o.smile * 0.2})`
+    oval(ctx, x - R * 0.5 * squeeze + shift, y + R * 0.27, R * 0.19, R * 0.13, cheek)
+    oval(ctx, x + R * 0.5 * squeeze + shift, y + R * 0.27, R * 0.19, R * 0.13, cheek)
+
+    for (const side of [-1, 1]) {
+        const ex = x + side * R * 0.35 * squeeze + shift
+        const ey = y - R * 0.06
+        limb(ctx, [[ex - R * 0.19, ey - R * 0.27 - o.smile * 2], [ex, ey - R * 0.34 - o.smile * 3], [ex + R * 0.19, ey - R * 0.27 - o.smile * 2]], R * 0.075, o.brow)
+        if (o.eyes) {
+            const tall = R * (0.16 - o.smile * 0.03)
+            oval(ctx, ex, ey, R * 0.185, tall, "#fffaf2")
+            const gaze = ex + o.turn * R * 0.08
+            oval(ctx, gaze, ey, R * 0.105, Math.min(tall, R * 0.12), o.iris)
+            oval(ctx, gaze, ey, R * 0.055, R * 0.06, "#15100d")
+            oval(ctx, gaze + R * 0.04, ey - R * 0.045, R * 0.027, R * 0.027, "#fff")
+            ctx.strokeStyle = "#2b1a12"
+            ctx.lineWidth = R * 0.055
+            ctx.beginPath()
+            ctx.ellipse(ex, ey, R * 0.195, tall * 1.05, 0, Math.PI * 1.06, Math.PI * 1.94)
+            ctx.stroke()
+        } else {
+            ctx.strokeStyle = "#2b1a12"
+            ctx.lineWidth = R * 0.07
+            ctx.lineCap = "round"
+            ctx.beginPath()
+            ctx.ellipse(ex, ey - R * 0.02, R * 0.18, R * 0.09, 0, Math.PI * 0.05, Math.PI * 0.95)
+            ctx.stroke()
+        }
+    }
+
+    ctx.strokeStyle = o.skinDark
+    ctx.lineWidth = R * 0.06
+    ctx.beginPath()
+    ctx.moveTo(x + shift * 1.15 - R * 0.09, y + R * 0.21)
+    ctx.quadraticCurveTo(x + shift * 1.25, y + R * 0.3, x + shift * 1.15 + R * 0.1, y + R * 0.21)
+    ctx.stroke()
+
+    const mx = x + shift * 1.05
+    const my = y + R * 0.47
+    const wide = R * (0.2 + o.smile * 0.25) * squeeze
+    if (o.open > 0.12) {
+        const deep = R * (0.06 + o.open * 0.32)
+        ctx.fillStyle = "#6c1f22"
+        ctx.beginPath()
+        ctx.moveTo(mx - wide, my - R * 0.06 * o.smile)
+        ctx.quadraticCurveTo(mx, my + R * 0.04, mx + wide, my - R * 0.06 * o.smile)
+        ctx.bezierCurveTo(mx + wide * 0.8, my + deep * 1.25, mx - wide * 0.8, my + deep * 1.25, mx - wide, my - R * 0.06 * o.smile)
+        ctx.save()
+        ctx.fill()
+        ctx.clip()
+        ctx.fillStyle = "#fffdf6"
+        ctx.fillRect(mx - wide, my - R * 0.1, wide * 2, R * 0.17)
+        oval(ctx, mx, my + deep * 1.05, wide * 0.55, deep * 0.38, "#d9686a")
+        ctx.restore()
+    } else {
+        ctx.strokeStyle = "#8c3b34"
+        ctx.lineWidth = R * 0.085
+        ctx.lineCap = "round"
+        ctx.beginPath()
+        ctx.moveTo(mx - wide, my - R * 0.02)
+        ctx.quadraticCurveTo(mx, my + R * (0.02 + o.smile * 0.24), mx + wide, my - R * 0.02)
+        ctx.stroke()
+    }
+    ctx.restore()
+}
+
+function paintHand(ctx, x, y, r, color) {
+    oval(ctx, x, y, r, r, color)
+}
+
+function shadow(ctx, x, y, width, lift) {
+    const grow = 1 + lift / 420
+    oval(ctx, x - 26, y, width * grow, 15 * grow, `rgba(74,44,20,${0.36 - lift / 900})`)
+}
+
+function paintDad(ctx, i, f) {
+    const x = 218, ground = 768, head = 262, R = 60
+    shadow(ctx, x, ground, 108, 0)
+    limb(ctx, [[x - 30, 560], [x - 38, 750]], 40, "#b87c52")
+    limb(ctx, [[x + 30, 560], [x + 40, 750]], 40, "#c98a5e")
+    oval(ctx, x - 48, 762, 32, 13, "#b87c52")
+    oval(ctx, x + 52, 762, 32, 13, "#c98a5e")
+    limb(ctx, [[x - 30, 545], [x - 35, 632]], 62, "#cdb68d")
+    limb(ctx, [[x + 30, 545], [x + 36, 632]], 62, "#dcc79f")
+    limb(ctx, [[x - 74, 388], [x - 104, 478], [x - 66, 548]], 33, "#b87c52")
+    paintHand(ctx, x - 62, 552, 19, "#b87c52")
+    const point = f.dadTurn[i]
+    const elbow = [x + 108, 462 - point * 30]
+    const hand = [x + 72 + point * 104, 534 - point * 142]
+    ctx.fillStyle = "#256873"
+    ctx.beginPath()
+    ctx.moveTo(x - 88, 366)
+    ctx.quadraticCurveTo(x, 322, x + 88, 366)
+    ctx.lineTo(x + 76, 568)
+    ctx.quadraticCurveTo(x, 582, x - 76, 568)
+    ctx.fill()
+    ctx.fillStyle = "rgba(255,214,150,.2)"
+    ctx.beginPath()
+    ctx.moveTo(x + 30, 340)
+    ctx.quadraticCurveTo(x + 66, 346, x + 88, 366)
+    ctx.lineTo(x + 76, 568)
+    ctx.lineTo(x + 40, 574)
+    ctx.fill()
+    limb(ctx, [[x - 70, 378], [x - 92, 438]], 50, "#1f5963")
+    limb(ctx, [[x + 72, 380], elbow, hand], 33, "#c98a5e")
+    limb(ctx, [[x + 70, 378], [x + 94, 432 - point * 14]], 50, "#2f7c88")
+    paintHand(ctx, hand[0] + 4, hand[1] + 3, 19, "#d29a6e")
+    limb(ctx, [[x, 300], [x, 342]], 46, "#b87c52")
+    oval(ctx, x, head - 18, R * 0.93, R * 0.96, "#33241b")
+    paintFace(ctx, x, head, R, {
+        eyes: f.dadEyes[i], smile: f.dadSmile[i], open: f.dadOpen[i], turn: f.dadTurn[i],
+        skin: "#d49c70", skinDark: "#b27a50", skinLight: "#ecbd8f", brow: "#2e2019", iris: "#4b3422", beard: "rgba(58,38,26,.82)",
+    })
+    ctx.fillStyle = "#3a291e"
+    ctx.beginPath()
+    ctx.moveTo(x - R * 0.88, head - R * 0.18)
+    ctx.quadraticCurveTo(x - R * 0.95, head - R * 1.16, x, head - R * 1.2)
+    ctx.quadraticCurveTo(x + R * 0.98, head - R * 1.16, x + R * 0.88, head - R * 0.18)
+    ctx.quadraticCurveTo(x + R * 0.7, head - R * 0.72, x + R * 0.1, head - R * 0.66)
+    ctx.quadraticCurveTo(x - R * 0.6, head - R * 0.62, x - R * 0.88, head - R * 0.18)
+    ctx.fill()
+    return { x, y: head, r: R * 1.45 }
+}
+
+function paintMum(ctx, i, f) {
+    const x = 668, ground = 764, head = 304, R = 56
+    const wind = f.mumHair[i]
+    shadow(ctx, x, ground, 92, 0)
+    limb(ctx, [[x - 20, 640], [x - 24, 748]], 29, "#74462c")
+    limb(ctx, [[x + 22, 640], [x + 28, 748]], 29, "#8a563a")
+    oval(ctx, x - 32, 758, 26, 11, "#74462c")
+    oval(ctx, x + 38, 758, 26, 11, "#8a563a")
+    ctx.fillStyle = "#2a1712"
+    ctx.beginPath()
+    ctx.moveTo(x - R * 0.9, head - R * 0.5)
+    ctx.quadraticCurveTo(x - R * 1.55 - wind * 34, head + R * 0.9, x - R * 1.15 - wind * 76, head + R * 2.25 - wind * 34)
+    ctx.quadraticCurveTo(x, head + R * 1.7, x + R * 1.12 - wind * 20, head + R * 2.15)
+    ctx.quadraticCurveTo(x + R * 1.42, head + R * 0.6, x + R * 0.9, head - R * 0.5)
+    ctx.fill()
+    limb(ctx, [[x + 56, 412], [x + 88, 486], [x + 50, 538]], 27, "#8a563a")
+    limb(ctx, [[x - 56, 412], [x - 92, 484], [x - 58, 540]], 27, "#74462c")
+    paintHand(ctx, x - 55, 543, 15, "#74462c")
+    ctx.fillStyle = "#de5f46"
+    ctx.beginPath()
+    ctx.moveTo(x - 64, 404)
+    ctx.quadraticCurveTo(x, 376, x + 64, 404)
+    ctx.quadraticCurveTo(x + 46, 500, x + 56, 530)
+    ctx.quadraticCurveTo(x + 92 + wind * 12, 620, x + 96 + wind * 22, 676)
+    ctx.quadraticCurveTo(x, 700, x - 92 + wind * 12, 676)
+    ctx.quadraticCurveTo(x - 78, 600, x - 52, 530)
+    ctx.quadraticCurveTo(x - 46, 490, x - 64, 404)
+    ctx.fill()
+    ctx.fillStyle = "rgba(255,214,150,.22)"
+    ctx.beginPath()
+    ctx.moveTo(x + 22, 390)
+    ctx.lineTo(x + 64, 404)
+    ctx.quadraticCurveTo(x + 46, 500, x + 56, 530)
+    ctx.lineTo(x + 96 + wind * 22, 676)
+    ctx.lineTo(x + 52, 688)
+    ctx.fill()
+    for (let k = 0; k < 15; k++) {
+        oval(ctx, x - 46 + (k * 37 % 98), 430 + (k * 53 % 236), 4.6, 4.6, "rgba(255,240,224,.72)")
+    }
+    limb(ctx, [[x - 50, 528], [x + 52, 528]], 9, "#8f3529")
+    paintHand(ctx, x + 47, 542, 15, "#8a563a")
+    limb(ctx, [[x, 344], [x, 392]], 34, "#74462c")
+    paintFace(ctx, x, head, R, {
+        eyes: f.mumEyes[i], smile: f.mumSmile[i], open: f.mumOpen[i], turn: f.mumTurn[i],
+        skin: "#93603f", skinDark: "#704329", skinLight: "#b67c54", brow: "#23130e", iris: "#3a2317",
+    })
+    ctx.fillStyle = "#38201a"
+    ctx.beginPath()
+    ctx.moveTo(x - R * 0.96, head + R * 0.5)
+    ctx.quadraticCurveTo(x - R * 1.15, head - R * 1.1, x + R * 0.05, head - R * 1.22)
+    ctx.quadraticCurveTo(x + R * 1.15, head - R * 1.1, x + R * 0.96, head + R * 0.5)
+    ctx.quadraticCurveTo(x + R * 0.86, head - R * 0.42, x + R * 0.16, head - R * 0.78)
+    ctx.quadraticCurveTo(x - R * 0.72, head - R * 0.5, x - R * 0.96, head + R * 0.5)
+    ctx.fill()
+    if (wind > 0.7) {
+        for (let k = 0; k < 6; k++) {
+            ctx.strokeStyle = k % 2 ? "#38201a" : "#4a2b22"
+            ctx.lineWidth = 9 - k * 0.7
+            ctx.lineCap = "round"
+            ctx.beginPath()
+            ctx.moveTo(x + R * (0.6 - k * 0.05), head - R * 0.86)
+            ctx.bezierCurveTo(x + R * (0.5 - k * 0.13), head - R * 0.1 + k * 3, x - R * 0.3, head - R * 0.2 + k * 11, x - R * (1.25 + k * 0.07), head + R * (0.02 + k * 0.16))
+            ctx.stroke()
+        }
+    }
+    return { x, y: head, r: R * 1.5 }
+}
+
+function paintKid(ctx, i, f) {
+    const lift = f.kidLift[i]
+    const ground = 776
+    const crouch = i === 1 ? 20 : 0
+    const x = 440, R = 53
+    const head = ground - 318 - lift + crouch
+    const hip = head + 196
+    const tuck = Math.min(1, lift / 120)
+    const arms = f.kidArms[i]
+    shadow(ctx, x, ground, 72, lift)
+    const footY = ground - lift - tuck * 34
+    const kneeY = (hip + footY) / 2 - tuck * 6
+    limb(ctx, [[x - 20, hip - 8], [x - 30 - tuck * 26, kneeY], [x - 24 - tuck * 10, footY - 12]], 27, "#a06a45")
+    limb(ctx, [[x + 20, hip - 8], [x + 30 + tuck * 30, kneeY - tuck * 8], [x + 26 + tuck * 30, footY - 14 - tuck * 16]], 27, "#b67d54")
+    oval(ctx, x - 33 - tuck * 10, footY - 6, 23, 10, "#a06a45")
+    oval(ctx, x + 36 + tuck * 30, footY - 8 - tuck * 16, 23, 10, "#b67d54", -tuck * 0.4)
+    limb(ctx, [[x - 18, hip - 16], [x - 26 - tuck * 16, kneeY - 12]], 43, "#2f4d86")
+    limb(ctx, [[x + 18, hip - 16], [x + 27 + tuck * 20, kneeY - 14 - tuck * 6]], 43, "#3b5d9c")
+
+    const raise = (from, to) => from + (to - from) * arms
+    const shoulder = head + 84
+    limb(ctx, [[x - 46, shoulder], [raise(x - 76, x - 92), raise(shoulder + 54, shoulder - 34)], [raise(x - 62, x - 118), raise(shoulder + 104, shoulder - 108)]], 23, "#a06a45")
+    limb(ctx, [[x + 46, shoulder], [raise(x + 76, x + 90), raise(shoulder + 54, shoulder - 38)], [raise(x + 62, x + 108), raise(shoulder + 104, shoulder - 116)]], 23, "#b67d54")
+    paintHand(ctx, raise(x - 62, x - 120), raise(shoulder + 108, shoulder - 114), 15, "#a06a45")
+    paintHand(ctx, raise(x + 62, x + 110), raise(shoulder + 108, shoulder - 122), 15, "#b67d54")
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(x - 58, shoulder - 12)
+    ctx.quadraticCurveTo(x, shoulder - 34, x + 58, shoulder - 12)
+    ctx.lineTo(x + 50, hip + 2)
+    ctx.quadraticCurveTo(x, hip + 12, x - 50, hip + 2)
+    ctx.clip()
+    ctx.fillStyle = "#f4b93a"
+    ctx.fillRect(x - 70, shoulder - 40, 140, 180)
+    ctx.fillStyle = "#fff4dc"
+    for (let y = shoulder; y < hip + 20; y += 31) ctx.fillRect(x - 70, y, 140, 12)
+    ctx.restore()
+    limb(ctx, [[x - 47, shoulder], [raise(x - 64, x - 72), raise(shoulder + 30, shoulder - 20)]], 34, "#e2a62c")
+    limb(ctx, [[x + 47, shoulder], [raise(x + 64, x + 72), raise(shoulder + 30, shoulder - 22)]], 34, "#f9c653")
+    limb(ctx, [[x, head + 40], [x, shoulder - 14]], 31, "#a06a45")
+    const bounce = tuck * 8
+    for (const [dx, dy, r] of [[-44, -18, 23], [-34, -44, 26], [-6, -58, 29], [24, -52, 27], [44, -26, 23], [48, 0, 15], [-50, 4, 15]]) {
+        oval(ctx, x + dx, head + dy - bounce, r, r, "#40271b")
+    }
+    paintFace(ctx, x, head, R, {
+        eyes: f.kidEyes[i], smile: f.kidSmile[i], open: f.kidOpen[i], turn: 0,
+        skin: "#bd835a", skinDark: "#99633f", skinLight: "#dba577", brow: "#38221a", iris: "#3e5c3a",
+    })
+    for (const [dx, dy, r] of [[-30, -44, 17], [-8, -50, 18], [16, -48, 18], [34, -38, 14]]) {
+        oval(ctx, x + dx, head + dy - bounce * 0.6, r, r, "#4d3022")
+    }
+    return { x, y: head, r: R * 1.45 }
+}
+
+function paintDog(ctx, i, f) {
+    const lift = f.dogLift[i]
+    const x = f.dogX[i]
+    const y = 664 - lift
+    const pitch = f.dogPitch[i]
+    shadow(ctx, x + 10, 758, 96, lift)
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(pitch)
+    const air = Math.min(1, lift / 90)
+    const stride = Math.sin(i * 2.1) * (1 - air)
+    limb(ctx, [[62, 12], [88 + air * 24, 46 - air * 6], [72 + air * 62 + stride * 20, 88 - air * 22]], 19, "#9c6230")
+    limb(ctx, [[-58, 16], [-70 - air * 22, 50 - air * 12], [-58 - air * 40 - stride * 20, 90 - air * 46]], 17, "#9c6230")
+    ctx.strokeStyle = "#c98a48"
+    ctx.lineWidth = 17
+    ctx.lineCap = "round"
+    ctx.beginPath()
+    ctx.moveTo(86, -14)
+    ctx.quadraticCurveTo(128, -28, 138, -70 + Math.sin(i * 2.6) * 22)
+    ctx.stroke()
+    oval(ctx, 0, 0, 98, 41, "#c98a48")
+    oval(ctx, 56, 2, 47, 42, "#c98a48")
+    oval(ctx, -52, 8, 48, 41, "#cf9350")
+    oval(ctx, -66, 24, 28, 24, "#f3e3c6")
+    limb(ctx, [[74, 14], [102 + air * 24, 44 - air * 4], [90 + air * 60 - stride * 24, 90 - air * 14]], 20, "#c07f3e")
+    limb(ctx, [[-44, 20], [-54 - air * 26, 54 - air * 18], [-44 - air * 52 + stride * 24, 92 - air * 58]], 18, "#c98a48")
+    limb(ctx, [[-74, -8], [-104, -38]], 52, "#cf9350")
+    limb(ctx, [[-76, 8], [-96, -14]], 9, "#2f6fb0")
+    const jaw = f.dogJaw[i]
+    ctx.save()
+    ctx.translate(-116, -48)
+    limb(ctx, [[-16, 16], [-50, 18 + jaw * 22]], 15, "#b57738")
+    if (jaw > 0.5) limb(ctx, [[-14, 14], [-42, 16 + jaw * 14]], 10, "#e4777a")
+    oval(ctx, 0, 0, 38, 34, "#cf9350")
+    limb(ctx, [[-20, 6], [-56, 7 - jaw * 4]], 25, "#dca865")
+    oval(ctx, -68, 1 - jaw * 5, 9, 8, "#20150f")
+    oval(ctx, -17, -9, 6.5, 7, "#1d130d")
+    oval(ctx, -19, -11.5, 2.2, 2.2, "#fff")
+    const flap = Math.sin(i * 1.9) * 14 + air * 16
+    limb(ctx, [[14, -20], [32, 2 - flap], [30 + flap * 0.6, 26 - flap * 1.5]], 21, "#8a5429")
+    ctx.restore()
+    ctx.restore()
+
+    const local = [-162, -33 + jaw * 8]
+    const mouth = [
+        x + local[0] * Math.cos(pitch) - local[1] * Math.sin(pitch),
+        y + local[0] * Math.sin(pitch) + local[1] * Math.cos(pitch),
+    ]
+    const along = i / 6
+    const ball = i >= 6 ? mouth : [520 + along * 280, 60 + along * along * 385]
+    oval(ctx, ball[0], ball[1], 21, 21, "#d8402f")
+    oval(ctx, ball[0] + 6, ball[1] - 7, 8, 6, "rgba(255,225,200,.75)")
+    const head = [x - 128 * Math.cos(pitch) + 50 * Math.sin(pitch), y - 128 * Math.sin(pitch) - 50 * Math.cos(pitch)]
+    return { x: head[0], y: head[1], r: 88 }
+}
+
+function paintStranger(ctx, i) {
+    if (i < 7) return
+    const x = [18, 74, 128][i - 7]
+    const y = 590
+    limb(ctx, [[x - 4, 500], [x + (i % 2 ? 26 : -20), 548], [x + (i % 2 ? 6 : -40), y]], 15, "#c08a68")
+    limb(ctx, [[x + 2, 500], [x + (i % 2 ? -18 : 24), 552], [x + (i % 2 ? -44 : 22), y]], 15, "#c08a68")
+    limb(ctx, [[x, 492], [x, 512]], 34, "#e8e04a")
+    limb(ctx, [[x, 424], [x, 482]], 38, "#f05ba0")
+    limb(ctx, [[x + 10, 428], [x + 32, 458], [x + 48, 436]], 12, "#c08a68")
+    oval(ctx, x + 4, 388, 20, 24, "#cf9b78")
+    oval(ctx, x + 1, 376, 21, 15, "#e9e4da")
+}
+
+function paintBeachFrame(i) {
+    const sharp = newCanvas(PW, PH)
+    const ctx = sharp.getContext("2d")
+    const [dx, dy] = BEACH.shake[i]
+    ctx.translate(dx, dy)
+    paintBackdrop(ctx, i)
+    paintGull(ctx, i)
+    paintStranger(ctx, i)
+    const faces = {
+        dad: paintDad(ctx, i, BEACH),
+        mum: paintMum(ctx, i, BEACH),
+        kid: paintKid(ctx, i, BEACH),
+        dog: paintDog(ctx, i, BEACH),
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+
+    const canvas = newCanvas(PW, PH)
+    const out = canvas.getContext("2d")
+    const offsets = i === 1
+        ? Array.from({ length: 15 }, (_, k) => [(k - 7) * 1.5, (k - 7) * 0.4])
+        : i === 8
+            ? Array.from({ length: 24 }, (_, k) => [Math.cos(k * 2.4) * Math.sqrt(k) * 0.95, Math.sin(k * 2.4) * Math.sqrt(k) * 0.95])
+            : [[0, 0]]
+    out.drawImage(sharp, 0, 0)
+    offsets.forEach(([ox, oy], k) => {
+        out.globalAlpha = 1 / (k + 1)
+        out.drawImage(sharp, ox, oy)
+    })
+    out.globalAlpha = 1
+
+    out.globalCompositeOperation = "soft-light"
+    const warm = out.createLinearGradient(PW, 0, 0, PH)
+    warm.addColorStop(0, "rgba(255,196,110,.5)")
+    warm.addColorStop(1, "rgba(50,44,110,.34)")
+    out.fillStyle = warm
+    out.fillRect(0, 0, PW, PH)
+    out.globalCompositeOperation = "source-over"
+
+    const light = BEACH.light[i]
+    if (light < 1) {
+        out.fillStyle = `rgba(14,16,34,${(1 - light) * 1.9})`
+        out.fillRect(0, 0, PW, PH)
+    } else if (light > 1) {
+        const flare = out.createRadialGradient(1000, 220, 20, 1000, 220, 1150)
+        flare.addColorStop(0, `rgba(255,246,222,${Math.min(0.95, (light - 1) * 3.4)})`)
+        flare.addColorStop(1, `rgba(255,232,190,${(light - 1) * 0.9})`)
+        out.fillStyle = flare
+        out.fillRect(0, 0, PW, PH)
+    }
+
+    const vignette = out.createRadialGradient(PW / 2, PH / 2, PH * 0.45, PW / 2, PH / 2, PW * 0.68)
+    vignette.addColorStop(0, "rgba(20,10,30,0)")
+    vignette.addColorStop(1, "rgba(20,10,30,.3)")
+    out.fillStyle = vignette
+    out.fillRect(0, 0, PW, PH)
+
+    for (const face of Object.values(faces)) {
+        face.x += dx
+        face.y += dy
+    }
+    return { canvas, faces }
+}
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
+const ramp = (from, to, value) => {
+    const t = clamp((value - from) / (to - from), 0, 1)
+    return t * t * (3 - 2 * t)
+}
+const counted = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+const listed = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
+const shots = (indexes) => `${indexes.length === 1 ? "shot" : "shots"} ${listed(indexes.map((i) => i + 1))}`
+const sentence = (text) => text[0].toUpperCase() + text.slice(1)
+const el = (html) => {
+    const template = document.createElement("template")
+    template.innerHTML = html.trim()
+    return template.content.firstElementChild
+}
+
+let burst = null
+
+const ANALYSIS_WIDTH = 240
+
+function pixelsOf(source, width, height) {
+    const canvas = newCanvas(width, height)
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })
+    ctx.imageSmoothingQuality = "high"
+    ctx.drawImage(source, 0, 0, width, height)
+    return ctx.getImageData(0, 0, width, height).data
+}
+
+function grayOf(source, width, height) {
+    const data = pixelsOf(source, width, height)
+    const gray = new Float32Array(width * height)
+    let sum = 0
+    for (let p = 0; p < gray.length; p++) {
+        gray[p] = data[p * 4] * 0.3 + data[p * 4 + 1] * 0.59 + data[p * 4 + 2] * 0.11
+        sum += gray[p]
+    }
+    const mean = sum / gray.length
+    for (let p = 0; p < gray.length; p++) gray[p] -= mean
+    return gray
+}
+
+function bestShift(base, other, width, height, around, reach, step, skip) {
+    let best = { dx: around.dx, dy: around.dy, cost: Infinity }
+    const edge = Math.ceil(reach + Math.max(Math.abs(around.dx), Math.abs(around.dy))) + 1
+    for (let dy = around.dy - reach; dy <= around.dy + reach; dy += step) {
+        for (let dx = around.dx - reach; dx <= around.dx + reach; dx += step) {
+            let cost = 0
+            for (let y = edge; y < height - edge; y += skip) {
+                for (let x = edge; x < width - edge; x += skip) {
+                    cost += Math.min(36, Math.abs(base[y * width + x] - other[(y + dy) * width + x + dx]))
+                }
+            }
+            if (cost < best.cost) best = { dx, dy, cost }
+        }
+    }
+    return best
+}
+
+function shiftsAgainst(canvases, reference) {
+    const { width, height } = canvases[0]
+    const small = Math.round(width / 5)
+    const smallHeight = Math.round(height / 5)
+    const coarse = canvases.map((canvas) => grayOf(canvas, small, smallHeight))
+    const fine = canvases.map((canvas) => grayOf(canvas, width, height))
+    return canvases.map((_, i) => {
+        if (i === reference) return { dx: 0, dy: 0 }
+        const rough = bestShift(coarse[reference], coarse[i], small, smallHeight, { dx: 0, dy: 0 }, 9, 1, 3)
+        return bestShift(fine[reference], fine[i], width, height, { dx: rough.dx * 5, dy: rough.dy * 5 }, 4, 1, 9)
+    })
+}
+
+function heldStill(canvas, { dx, dy }) {
+    const still = newCanvas(canvas.width, canvas.height)
+    const ctx = still.getContext("2d")
+    ctx.drawImage(canvas, 0, 0)
+    ctx.drawImage(canvas, -dx, -dy)
+    return still
+}
+
+function blurred(values, width, height, radius) {
+    const pass = (from, stepIn, stepOut, lengthIn, lengthOut) => {
+        const to = new Float32Array(from.length)
+        for (let o = 0; o < lengthOut; o++) {
+            for (let k = 0; k < lengthIn; k++) {
+                let sum = 0, count = 0
+                for (let r = -radius; r <= radius; r++) {
+                    if (k + r < 0 || k + r >= lengthIn) continue
+                    sum += from[o * stepOut + (k + r) * stepIn]
+                    count++
+                }
+                to[o * stepOut + k * stepIn] = sum / count
+            }
+        }
+        return to
+    }
+    return pass(pass(values, 1, width, width, height), width, 1, height, width)
+}
+
+function matchedColors(source, width, height, target) {
+    const data = pixelsOf(source, width, height)
+    const colors = new Float32Array(width * height * 3)
+    const stats = []
+    for (let c = 0; c < 3; c++) {
+        let sum = 0, squares = 0
+        for (let p = 0; p < width * height; p++) {
+            const value = data[p * 4 + c]
+            sum += value
+            squares += value * value
+        }
+        const mean = sum / (width * height)
+        stats.push({ mean, spread: Math.sqrt(Math.max(1, squares / (width * height) - mean * mean)) })
+    }
+    const aim = target ?? stats
+    for (let p = 0; p < width * height; p++) {
+        for (let c = 0; c < 3; c++) {
+            const gain = clamp(aim[c].spread / stats[c].spread, 0.5, 2)
+            colors[p * 3 + c] = (data[p * 4 + c] - stats[c].mean) * gain + aim[c].mean
+        }
+    }
+    return { colors, stats }
+}
+
+function sharpnessOf(canvas) {
+    const width = 600, height = Math.round(600 * canvas.height / canvas.width)
+    const gray = grayOf(canvas, width, height)
+    let sum = 0, squares = 0, count = 0
+    for (let y = 1; y < height - 1; y++) {
+        for (let x = 1; x < width - 1; x++) {
+            const p = y * width + x
+            const edge = 4 * gray[p] - gray[p - 1] - gray[p + 1] - gray[p - width] - gray[p + width]
+            sum += edge
+            squares += edge * edge
+            count++
+        }
+    }
+    return squares / count - (sum / count) ** 2
+}
+
+async function prepare(canvases, { people = [], sample = false }) {
+    const n = canvases.length
+    const reference = Math.floor((n - 1) / 2)
+    const { width, height } = canvases[0]
+    const shifts = shiftsAgainst(canvases, reference)
+    const frames = canvases.map((canvas, i) => ({ canvas: heldStill(canvas, shifts[i]) }))
+    await Promise.all(frames.map(async (frame) => {
+        const blob = await new Promise((resolve) => frame.canvas.toBlob(resolve, "image/jpeg", 0.92))
+        frame.url = URL.createObjectURL(blob)
+    }))
+
+    const aw = ANALYSIS_WIDTH
+    const ah = Math.round(aw * height / width)
+    const aim = matchedColors(frames[reference].canvas, aw, ah).stats
+    const colors = frames.map((frame) => matchedColors(frame.canvas, aw, ah, aim).colors)
+
+    const median = new Float32Array(aw * ah * 3)
+    const column = new Float32Array(n)
+    for (let p = 0; p < median.length; p++) {
+        for (let i = 0; i < n; i++) column[i] = colors[i][p]
+        column.sort()
+        median[p] = n % 2 ? column[(n - 1) / 2] : (column[n / 2 - 1] + column[n / 2]) / 2
+    }
+    const change = colors.map((own) => {
+        const raw = new Float32Array(aw * ah)
+        for (let p = 0; p < raw.length; p++) {
+            raw[p] = (Math.abs(own[p * 3] - median[p * 3]) + Math.abs(own[p * 3 + 1] - median[p * 3 + 1]) + Math.abs(own[p * 3 + 2] - median[p * 3 + 2])) / 3
+        }
+        return blurred(raw, aw, ah, 2)
+    })
+
+    let weight = 0, cx = 0, cy = 0
+    for (const map of change) {
+        for (let p = 0; p < map.length; p++) {
+            const w = Math.max(0, map[p] - 14)
+            weight += w
+            cx += w * (p % aw)
+            cy += w * Math.floor(p / aw)
+        }
+    }
+    const focus = weight ? { x: cx / weight / aw, y: cy / weight / ah } : { x: 0.5, y: 0.5 }
+
+    const made = {
+        n, width, height, aspect: width / height, frames, aw, ah, colors, change, focus, sample, reference,
+        sharpness: frames.map((frame) => sharpnessOf(frame.canvas)),
+        people: people.map((person) => ({
+            ...person,
+            faces: person.faces.map((face, i) => ({ x: face.x - shifts[i].dx, y: face.y - shifts[i].dy, r: face.r })),
+        })),
+    }
+    made.apart = frames.map((_, i) => frames.map((_, j) => spotDistance(made, i, j, 0.5, 0.5, 1)))
+    return made
+}
+
+function spotDistance(of, i, j, u, v, size) {
+    const half = size * of.aw / 2
+    const x0 = Math.round(clamp(u * of.aw - half, 0, of.aw - 1)), x1 = Math.round(clamp(u * of.aw + half, 1, of.aw))
+    const y0 = Math.round(clamp(v * of.ah - half, 0, of.ah - 1)), y1 = Math.round(clamp(v * of.ah + half, 1, of.ah))
+    const a = of.colors[i], b = of.colors[j]
+    let sum = 0, count = 0
+    for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+            const p = (y * of.aw + x) * 3
+            sum += Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2])
+            count += 3
+        }
+    }
+    return sum / count
+}
+
+function sharpest(indexes) {
+    return indexes.reduce((best, i) => burst.sharpness[i] > burst.sharpness[best] ? i : best)
+}
+
+function fitted(width, height, aspect) {
+    const w = Math.min(width, height * aspect)
+    const h = w / aspect
+    return { x: (width - w) / 2, y: (height - h) / 2, w, h }
+}
+
+function cropOf(i, u, v, size, pixels = 200, aspect = 1) {
+    const canvas = newCanvas(pixels, Math.round(pixels / aspect))
+    const w = size * burst.width
+    const h = w / aspect
+    const x = clamp(u * burst.width - w / 2, 0, Math.max(0, burst.width - w))
+    const y = clamp(v * burst.height - h / 2, 0, Math.max(0, burst.height - h))
+    canvas.getContext("2d").drawImage(burst.frames[i].canvas, x, y, w, h, 0, 0, canvas.width, canvas.height)
+    return canvas
+}
+
+function thumb(i, classes = "") {
+    return el(`<button class="thumb ${classes}" data-shot="${i}" aria-label="Shot ${i + 1}" style="background-image:url(${burst.frames[i].url})"><b>${i + 1}</b></button>`)
+}
+
+async function sampleBurst() {
+    const painted = Array.from({ length: FRAMES }, (_, i) => paintBeachFrame(i))
+    return prepare(painted.map((frame) => frame.canvas), {
+        sample: true,
+        people: [["mum", "Mom"], ["dad", "Dad"], ["kid", "Kid"], ["dog", "Dog"]].map(([id, name]) => ({
+            id, name, faces: painted.map((frame) => frame.faces[id]),
+        })),
+    })
+}
+
+async function burstFromFiles(files) {
+    const chosen = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).slice(0, 10)
+    const opened = []
+    const refused = []
+    for (const file of chosen) {
+        try {
+            opened.push(await createImageBitmap(file))
+        } catch {
+            refused.push(file.name)
+        }
+    }
+    if (opened.length < 3) {
+        throw new Error(refused.length
+            ? `This browser could not open ${listed(refused)}. Save them as JPEG and try again.`
+            : "Pick at least 3 photos.")
+    }
+    const scale = Math.min(1, 1200 / Math.max(opened[0].width, opened[0].height))
+    const width = Math.round(opened[0].width * scale)
+    const height = Math.round(opened[0].height * scale)
+    const canvases = opened.map((image) => {
+        const canvas = newCanvas(width, height)
+        const cover = Math.max(width / image.width, height / image.height)
+        canvas.getContext("2d").drawImage(image, (width - image.width * cover) / 2, (height - image.height * cover) / 2, image.width * cover, image.height * cover)
+        image.close()
+        return canvas
+    })
+    return { made: await prepare(canvases, {}), refused }
+}
+
+function followed(u, v) {
+    const size = 0.13
+    const half = Math.round(size * burst.aw / 2)
+    const places = new Array(burst.n)
+    places[burst.reference] = { u, v }
+    const follow = (from, to) => {
+        const was = places[from]
+        const bx = Math.round(was.u * burst.aw), by = Math.round(was.v * burst.ah)
+        let best = { cost: Infinity, x: bx, y: by }
+        for (let dy = -22; dy <= 22; dy++) {
+            for (let dx = -14; dx <= 14; dx++) {
+                let cost = (Math.abs(dx) + Math.abs(dy)) * 0.12, count = 0, sum = 0
+                for (let y = -half; y <= half; y += 2) {
+                    for (let x = -half; x <= half; x += 2) {
+                        const ax = bx + x, ay = by + y, cx = ax + dx, cy = ay + dy
+                        if (ax < 0 || ay < 0 || cx < 0 || cy < 0 || ax >= burst.aw || cx >= burst.aw || ay >= burst.ah || cy >= burst.ah) continue
+                        const p = (ay * burst.aw + ax) * 3, q = (cy * burst.aw + cx) * 3
+                        sum += Math.abs(burst.colors[from][p] - burst.colors[to][q]) + Math.abs(burst.colors[from][p + 1] - burst.colors[to][q + 1])
+                        count += 2
+                    }
+                }
+                cost += count ? sum / count : Infinity
+                if (cost < best.cost) best = { cost, x: bx + dx, y: by + dy }
+            }
+        }
+        places[to] = { u: best.x / burst.aw, v: best.y / burst.ah }
+    }
+    for (let i = burst.reference + 1; i < burst.n; i++) follow(i - 1, i)
+    for (let i = burst.reference - 1; i >= 0; i--) follow(i + 1, i)
+    return places.map((place) => ({ x: place.u * burst.width, y: place.v * burst.height, r: size * burst.width / 2 }))
+}
+
+function stillPicture() {
+    const { n, width, height, frames } = burst
+    const canvas = newCanvas(width, height)
+    const ctx = canvas.getContext("2d")
+    const all = frames.map((frame) => pixelsOf(frame.canvas, width, height))
+    const out = ctx.createImageData(width, height)
+    const column = new Uint8Array(n)
+    const middle = n >> 1
+    for (let p = 0; p < out.data.length; p++) {
+        if (p % 4 === 3) {
+            out.data[p] = 255
+            continue
+        }
+        for (let i = 0; i < n; i++) {
+            const value = all[i][p]
+            let k = i
+            while (k > 0 && column[k - 1] > value) {
+                column[k] = column[k - 1]
+                k--
+            }
+            column[k] = value
+        }
+        out.data[p] = column[middle]
+    }
+    ctx.putImageData(out, 0, 0)
+    return canvas
+}
+
+function movedLayers() {
+    const { aw, ah, width, height, frames, change } = burst
+    return frames.map((frame, i) => {
+        const mask = newCanvas(aw, ah)
+        const maskCtx = mask.getContext("2d")
+        const pixels = maskCtx.createImageData(aw, ah)
+        for (let p = 0; p < change[i].length; p++) pixels.data[p * 4 + 3] = ramp(13, 34, change[i][p]) * 255
+        maskCtx.putImageData(pixels, 0, 0)
+        const layer = newCanvas(width, height)
+        const ctx = layer.getContext("2d")
+        ctx.imageSmoothingQuality = "high"
+        ctx.drawImage(mask, 0, 0, width, height)
+        ctx.globalCompositeOperation = "source-in"
+        ctx.drawImage(frame.canvas, 0, 0)
+        return layer
+    })
+}
+
+function ghosts(stage, api) {
+    burst.still ??= stillPicture()
+    burst.layers ??= movedLayers()
+    const surface = api.surface(stage)
+    const shown = new Float32Array(burst.n)
+    let hovered = null
+    let box = fitted(1, 1, burst.aspect)
+
+    const shotAt = (event) => {
+        const rect = surface.canvas.getBoundingClientRect()
+        const u = (event.clientX - rect.left - box.x) / box.w
+        const v = (event.clientY - rect.top - box.y) / box.h
+        if (u < 0 || v < 0 || u >= 1 || v >= 1) return null
+        const p = Math.floor(v * burst.ah) * burst.aw + Math.floor(u * burst.aw)
+        let best = null, most = 15
+        for (let i = 0; i < burst.n; i++) {
+            const value = burst.change[i][p] * (i === hovered ? 1.15 : 1)
+            if (value > most) {
+                most = value
+                best = i
+            }
+        }
+        return best
+    }
+    const look = (event) => {
+        hovered = shotAt(event)
+        api.say(hovered === null ? "Nothing moved here." : `Shot ${hovered + 1}. Click to ${api.isKept(hovered) ? "let it go" : "keep it"}.`)
+    }
+    api.say("Move over anything that moved.")
+    api.on(surface.canvas, "pointermove", look)
+    api.on(surface.canvas, "pointerleave", () => { hovered = null })
+    api.on(surface.canvas, "click", (event) => {
+        const before = hovered
+        hovered = shotAt(event)
+        if (hovered === null || (event.pointerType === "touch" && before !== hovered)) return
+        api.act()
+        api.toggle(hovered)
+        look(event)
+    })
+
+    api.loop((now, dt) => {
+        const { ctx, w, h } = surface.size()
+        box = fitted(w, h, burst.aspect)
+        const strength = api.knob("strength") / 100
+        ctx.clearRect(0, 0, w, h)
+        ctx.globalAlpha = 1
+        ctx.drawImage(burst.still, box.x, box.y, box.w, box.h)
+        ctx.fillStyle = `rgba(12,13,16,${hovered === null ? 0.22 : 0})`
+        ctx.fillRect(box.x, box.y, box.w, box.h)
+        const wave = (now / 260) % (burst.n + 6)
+        for (let i = 0; i < burst.n; i++) {
+            const breath = api.still ? 0 : Math.max(0, 1 - Math.abs(wave - i - 1) / 1.6) * 0.45
+            const rest = api.isKept(i) ? 1 : Math.min(1, strength * (0.75 + breath))
+            const goal = hovered === null ? rest : i === hovered ? 1 : rest * 0.28
+            shown[i] += (goal - shown[i]) * Math.min(1, dt * 11)
+        }
+        const order = [...shown.keys()].filter((i) => i !== hovered)
+        for (const i of order) {
+            ctx.globalAlpha = shown[i]
+            ctx.drawImage(burst.layers[i], box.x, box.y, box.w, box.h)
+        }
+        if (hovered !== null) {
+            ctx.globalAlpha = shown[hovered] * 0.9
+            ctx.drawImage(burst.frames[hovered].canvas, box.x, box.y, box.w, box.h)
+        }
+        ctx.globalAlpha = 1
+    })
+}
+
+const FLAW_SIZE = 0.05
+const FLAW_RANGE = 25
+
+function complaint(stage, api) {
+    const area = el('<div class="area" style="cursor:crosshair"></div>')
+    const shelf = el('<div class="shelf"><div class="thumbs"></div><div class="chips"></div><button class="button main-action">No complaints</button></div>')
+    stage.append(area, shelf)
+    const surface = api.surface(area)
+    const done = shelf.querySelector("button")
+    const complaints = []
+    let current = burst.reference
+    let previous = current
+    let changedAt = -1e9
+    let mark = null
+    let box = fitted(1, 1, burst.aspect)
+
+    const sharing = (flaw) => {
+        const limit = FLAW_RANGE * api.knob("alike") / 100
+        return burst.frames.flatMap((_, i) => spotDistance(burst, flaw.shot, i, flaw.u, flaw.v, FLAW_SIZE) <= limit ? [i] : [])
+    }
+    const gone = () => new Set(complaints.flatMap(sharing))
+    const alive = () => burst.frames.map((_, i) => i).filter((i) => !gone().has(i))
+    const show = (i) => {
+        if (i === current) return
+        previous = current
+        current = i
+        changedAt = performance.now()
+    }
+    const paint = () => {
+        const left = alive()
+        const out = gone()
+        shelf.querySelector(".thumbs").replaceChildren(...burst.frames.map((_, i) =>
+            thumb(i, [out.has(i) && "gone", i === current && left.length && "now", api.isKept(i) && "kept-mark"].filter(Boolean).join(" "))))
+        shelf.querySelector(".chips").replaceChildren(...complaints.map((flaw, k) => {
+            const chip = el(`<button class="flaw" data-flaw="${k}" aria-label="Take back complaint ${k + 1}"></button>`)
+            chip.append(cropOf(flaw.shot, flaw.u, flaw.v, FLAW_SIZE * 2.3, 92))
+            return chip
+        }))
+        done.disabled = left.length === 0 || api.isKept(current)
+    }
+    const nextBest = (left, flaw) => {
+        const fresh = left.filter((i) => !api.isKept(i))
+        const pool = fresh.length ? fresh : left
+        return pool.reduce((best, i) => {
+            const cost = burst.apart[current][i] - (flaw ? spotDistance(burst, current, i, flaw.u, flaw.v, FLAW_SIZE) * 0.02 : 0)
+            return cost < best.cost ? { i, cost } : best
+        }, { i: pool[0], cost: Infinity }).i
+    }
+
+    api.say("This is one shot from the burst. What bothers you about it?")
+    paint()
+    api.on(surface.canvas, "click", (event) => {
+        const rect = surface.canvas.getBoundingClientRect()
+        const u = (event.clientX - rect.left - box.x) / box.w
+        const v = (event.clientY - rect.top - box.y) / box.h
+        if (u < 0 || v < 0 || u > 1 || v > 1 || !alive().length) return
+        api.act()
+        const before = gone()
+        const flaw = { shot: current, u, v }
+        complaints.push(flaw)
+        mark = { u, v, at: performance.now() }
+        const left = alive()
+        const lost = [...gone()].filter((i) => !before.has(i)).sort((a, b) => a - b)
+        api.setKept(api.kept().filter((i) => left.includes(i)))
+        if (left.length) {
+            show(nextBest(left, flaw))
+            api.say(`${lost.length > 1 ? `That flaw was in ${shots(lost)}. They are gone.` : `Shot ${lost[0] + 1} is gone.`} This is the closest one without it. ${left.length} left.`)
+        } else {
+            api.say("You found fault with every shot. Click a round complaint to take it back: which one can you live with?")
+        }
+        paint()
+    })
+    api.on(shelf, "click", (event) => {
+        const chip = event.target.closest("[data-flaw]")
+        const picked = event.target.closest("[data-shot]")
+        if (chip) {
+            api.act()
+            complaints.splice(Number(chip.dataset.flaw), 1)
+            const left = alive()
+            if (left.length && gone().has(current)) show(nextBest(left))
+            api.say(left.length ? `Complaint taken back. ${left.length} left.` : "Your other complaints still rule out every shot. Take back one more.")
+            paint()
+        } else if (picked && !gone().has(Number(picked.dataset.shot))) {
+            show(Number(picked.dataset.shot))
+            paint()
+        }
+    })
+    api.on(done, "click", () => {
+        api.act()
+        const kept = current
+        api.keep(kept)
+        const more = alive().filter((i) => !api.isKept(i))
+        if (more.length) show(nextBest(more))
+        api.say(more.length ? `Shot ${kept + 1} is kept. Stop here, or look at this one too.` : `Shot ${kept + 1} is kept.`)
+        paint()
+    })
+    api.onKnob(paint)
+
+    api.loop((now) => {
+        const { ctx, w, h } = surface.size()
+        box = fitted(w, h, burst.aspect)
+        const t = api.still ? 1 : ramp(0, 420, now - changedAt)
+        ctx.clearRect(0, 0, w, h)
+        ctx.globalAlpha = 1
+        ctx.drawImage(burst.frames[previous].canvas, box.x, box.y, box.w, box.h)
+        ctx.globalAlpha = t
+        ctx.drawImage(burst.frames[current].canvas, box.x, box.y, box.w, box.h)
+        ctx.globalAlpha = 1
+        if (!alive().length) {
+            ctx.fillStyle = "rgba(12,13,16,.7)"
+            ctx.fillRect(box.x, box.y, box.w, box.h)
+        }
+        if (mark && now - mark.at < 900) {
+            const age = (now - mark.at) / 900
+            ctx.strokeStyle = `rgba(248,138,129,${1 - age})`
+            ctx.lineWidth = 4
+            ctx.beginPath()
+            ctx.arc(box.x + mark.u * box.w, box.y + mark.v * box.h, box.w * FLAW_SIZE * (0.7 + age * 0.6), 0, Math.PI * 2)
+            ctx.stroke()
+        }
+    })
+}
+
+function forkWindows() {
+    const windows = []
+    for (const size of [0.13, 0.22]) {
+        const across = Math.round(1.6 / size)
+        const down = Math.round(across / burst.aspect)
+        for (let y = 0; y < down; y++) {
+            for (let x = 0; x < across; x++) {
+                const u = size / 2 + (1 - size) * x / (across - 1)
+                const tall = size * burst.aspect
+                const v = tall / 2 + (1 - tall) * y / (down - 1)
+                windows.push({
+                    u, v, size,
+                    apart: burst.frames.map((_, i) => burst.frames.map((_, j) => j > i ? spotDistance(burst, i, j, u, v, size) : 0)),
+                })
+            }
+        }
+    }
+    return windows
+}
+
+function fork(stage, api) {
+    burst.windows ??= forkWindows()
+    const between = (w, i, j) => i === j ? 0 : w.apart[Math.min(i, j)][Math.max(i, j)]
+    const all = burst.frames.map((_, i) => i)
+    let left = all
+    let settled = []
+    const trail = []
+    let question = null
+
+    const nextQuestion = () => {
+        let best = null
+        for (const w of burst.windows) {
+            if (settled.some((spot) => Math.hypot(spot.u - w.u, (spot.v - w.v) / burst.aspect) < (spot.size + w.size) * 0.42)) continue
+            let far = { gap: 0 }
+            for (const a of left) for (const b of left) if (b > a && between(w, a, b) > far.gap) far = { a, b, gap: between(w, a, b) }
+            if (far.gap < api.knob("smallest")) continue
+            const sides = [[], []]
+            let loose = 0
+            for (const i of left) {
+                const side = between(w, i, far.a) <= between(w, i, far.b) ? 0 : 1
+                sides[side].push(i)
+                loose += Math.min(between(w, i, far.a), between(w, i, far.b))
+            }
+            const even = Math.min(sides[0].length, sides[1].length) / left.length
+            const score = far.gap * (1 - 0.8 * loose / left.length / far.gap) * Math.sqrt(even + 0.06)
+            if (!best || score > best.score) best = { ...w, sides, score }
+        }
+        return best
+    }
+    const typical = (w, side) => {
+        const clear = Math.max(...side.map((i) => burst.sharpness[i])) * 0.5
+        return side.filter((i) => burst.sharpness[i] >= clear).reduce((best, i) => {
+            const cost = side.reduce((sum, j) => sum + between(w, i, j), 0)
+            return cost < best.cost ? { i, cost } : best
+        }, { i: side[0], cost: Infinity }).i
+    }
+
+    const ask = () => {
+        question = left.length > 1 ? nextQuestion() : null
+        stage.replaceChildren()
+        if (question) askSpot()
+        else finish()
+        stage.append(shelf())
+    }
+    const shelf = () => {
+        const row = el('<div class="shelf"><div class="thumbs"></div><div class="chips"></div></div>')
+        row.querySelector(".thumbs").append(...all.map((i) => thumb(i, left.includes(i) ? api.isKept(i) ? "kept-mark" : "" : "gone")))
+        row.querySelector(".chips").append(...trail.map((step, k) => {
+            const chip = el(`<button class="flaw" style="border-color:var(--primary)" data-step="${k}" aria-label="Go back to question ${k + 1}"></button>`)
+            chip.append(step.picture)
+            return chip
+        }))
+        return row
+    }
+    const askSpot = () => {
+        api.setKept([])
+        const view = Math.min(1, question.size * 1.3 + 0.13)
+        const layout = el(`<div class="fork">
+            <button class="road" data-side="0" aria-label="The left one"></button>
+            <div class="middle"><strong>Which is better?</strong><button class="button" data-either>Either is fine</button></div>
+            <button class="road" data-side="1" aria-label="The right one"></button></div>`)
+        layout.querySelectorAll(".road").forEach((road, k) => {
+            const side = question.sides[k]
+            const face = typical(question, side)
+            const picture = cropOf(face, question.u, question.v, view, 620, 1.05)
+            const pile = el('<span class="thumbs"></span>')
+            pile.append(...side.slice(0, 6).map((i) => {
+                const small = el(`<span class="thumb" style="background-image:url(${burst.frames[i].url})"><b>${i + 1}</b></span>`)
+                return small
+            }))
+            road.append(picture, pile)
+            let turn = side.indexOf(face)
+            let timer = null
+            const cycle = () => {
+                turn = (turn + 1) % side.length
+                picture.getContext("2d").drawImage(cropOf(side[turn], question.u, question.v, view, 620, 1.05), 0, 0)
+            }
+            api.on(road, "pointerenter", () => { if (side.length > 1) timer = api.every(cycle, 420) })
+            api.on(road, "pointerleave", () => clearInterval(timer))
+        })
+        const map = newCanvas(380, Math.round(380 / burst.aspect))
+        const ctx = map.getContext("2d")
+        ctx.drawImage(burst.frames[typical(question, question.sides[0])].canvas, 0, 0, map.width, map.height)
+        ctx.fillStyle = "rgba(12,13,16,.62)"
+        const bw = view * map.width, bh = bw / 1.05
+        const bx = clamp(question.u * map.width - bw / 2, 0, map.width - bw), by = clamp(question.v * map.height - bh / 2, 0, map.height - bh)
+        ctx.beginPath()
+        ctx.rect(0, 0, map.width, map.height)
+        ctx.rect(bx, by, bw, bh)
+        ctx.fill("evenodd")
+        layout.querySelector(".middle").prepend(map)
+        stage.append(layout)
+        api.say(`Question ${trail.length + 1}. ${left.length} shots left. They differ most at this spot.`)
+    }
+    const finish = () => {
+        const winner = sharpest(left)
+        api.setKept([winner])
+        const area = el('<div class="area"></div>')
+        area.style.background = `url(${burst.frames[winner].url}) center / contain no-repeat`
+        stage.append(area)
+        api.say(left.length === 1
+            ? `Only shot ${winner + 1} is left, after ${counted(trail.length, "question")}.`
+            : `Nothing left to ask: ${shots(left)} differ only where you don't mind. Keeping the sharpest. Click another to keep it too.`)
+    }
+    const answer = (side) => {
+        if (!question) return
+        api.act()
+        trail.push({
+            left, settled,
+            picture: cropOf(typical(question, question.sides[side ?? 0]), question.u, question.v, question.size * 1.3, 92),
+        })
+        if (side === null) settled = [...settled, question]
+        else left = question.sides[side]
+        ask()
+    }
+    api.on(stage, "click", (event) => {
+        const road = event.target.closest("[data-side]")
+        const step = event.target.closest("[data-step]")
+        const picked = event.target.closest(".shelf [data-shot]")
+        if (road) answer(Number(road.dataset.side))
+        else if (event.target.closest("[data-either]")) answer(null)
+        else if (step) {
+            api.act()
+            const back = trail[Number(step.dataset.step)]
+            trail.length = Number(step.dataset.step)
+            left = back.left
+            settled = back.settled
+            ask()
+        } else if (picked && !question && left.includes(Number(picked.dataset.shot))) {
+            api.act()
+            api.toggle(Number(picked.dataset.shot))
+            stage.lastElementChild.replaceWith(shelf())
+        }
+    })
+    api.onKey((event) => {
+        const side = { ArrowLeft: 0, ArrowRight: 1, ArrowDown: null }[event.key]
+        if (side === undefined) return false
+        answer(side)
+        return true
+    })
+    api.onKnob(() => {
+        if (!trail.length) ask()
+    })
+    ask()
+}
+
+function veto(stage, api) {
+    const people = burst.people
+    const refused = new Map(people.map((person) => [person.id, new Set()]))
+    const voted = new Set()
+    let turn = 0
+
+    if (!people.length) return choosePeople(stage, api)
+
+    const against = (i) => people.filter((person) => refused.get(person.id).has(i))
+    const faceOf = (person, i, pixels) => {
+        const face = person.faces[i]
+        return cropOf(i, face.x / burst.width, face.y / burst.height, face.r * 2 / burst.width, pixels)
+    }
+    const settle = () => {
+        if (voted.size < people.length) {
+            api.setKept([])
+            return
+        }
+        const allowed = api.knob("survive")
+        const fewest = Math.min(...burst.frames.map((_, i) => against(i).length))
+        const limit = Math.max(allowed, fewest)
+        const kept = burst.frames.map((_, i) => i).filter((i) => against(i).length <= limit)
+        api.setKept(kept)
+        api.say(fewest > allowed
+            ? kept.length > 3
+                ? `No shot suits everyone. ${kept.length} shots upset ${counted(fewest, "person", "people")} each.`
+                : `No shot suits everyone. The least bad: ${kept.map((i) => `shot ${i + 1} upsets ${listed(against(i).map((person) => person.name))}`).join("; ")}.`
+            : `${kept.length === 1 ? "One shot nobody minds" : `${kept.length} shots nobody minds`}: ${listed(kept.map((i) => i + 1))}.${kept.length > 3 ? " Be harsher to narrow them down." : ""}`)
+    }
+    const paint = () => {
+        const person = people[turn]
+        const mine = refused.get(person.id)
+        const layout = el('<div class="veto"><div class="voters"></div><div class="ballot"></div></div>')
+        layout.querySelector(".voters").append(...people.map((voter, k) => {
+            const button = el(`<button class="voter" data-turn="${k}" ${k === turn ? 'aria-current="true"' : ""}><span>${voter.name}<small>${voted.has(voter.id) || k === turn ? `${refused.get(voter.id).size} refused` : "Not asked"}</small></span></button>`)
+            button.prepend(faceOf(voter, burst.reference, 88))
+            return button
+        }))
+        const ballot = layout.querySelector(".ballot")
+        ballot.append(...burst.frames.map((_, i) => {
+            const others = against(i).some((voter) => voter !== person)
+            const button = el(`<button data-face="${i}" aria-pressed="${mine.has(i)}" aria-label="Shot ${i + 1}" class="${mine.has(i) ? "no" : others ? "out" : ""}"><b>${i + 1}</b></button>`)
+            button.prepend(faceOf(person, i, 260))
+            return button
+        }))
+        const shelf = el(`<div class="shelf"><div class="thumbs"></div><button class="button main-action">${people.some((other) => other !== person && !voted.has(other.id)) ? "Done, next person" : "Done"}</button></div>`)
+        shelf.querySelector(".thumbs").append(...burst.frames.map((_, i) => thumb(i, against(i).length ? "gone" : api.isKept(i) ? "kept-mark" : "")))
+        stage.replaceChildren(layout, shelf)
+        const room = layout.getBoundingClientRect()
+        const side = Math.min((room.width - (room.width > 600 ? 148 : 0) - 28 - 40) / 5, (room.height - 38) / Math.ceil(burst.n / 5))
+        ballot.style.gridTemplateColumns = `repeat(5, ${Math.max(40, side)}px)`
+    }
+    const introduce = () => api.say(`You are ${people[turn].name}. Click every shot ${people[turn].name} would hate. Dimmed ones are already refused.`)
+    api.on(stage, "click", (event) => {
+        const face = event.target.closest("[data-face]")
+        const voter = event.target.closest("[data-turn]")
+        if (face) {
+            api.act()
+            const mine = refused.get(people[turn].id)
+            const i = Number(face.dataset.face)
+            if (!mine.delete(i)) mine.add(i)
+            if (voted.size === people.length) settle()
+            paint()
+        } else if (voter) {
+            turn = Number(voter.dataset.turn)
+            introduce()
+            paint()
+        } else if (event.target.closest(".main-action")) {
+            api.act()
+            voted.add(people[turn].id)
+            const next = people.findIndex((person) => !voted.has(person.id))
+            if (next >= 0) {
+                turn = next
+                introduce()
+            } else {
+                settle()
+            }
+            paint()
+        }
+    })
+    api.onKnob(() => {
+        settle()
+        paint()
+    })
+    api.onResize(paint)
+    introduce()
+    paint()
+}
+
+function choosePeople(stage, api) {
+    const area = el('<div class="area" style="cursor:crosshair"></div>')
+    const shelf = el('<div class="shelf"><div class="chips" style="flex:1"></div><button class="button main-action" disabled>Start</button></div>')
+    stage.append(area, shelf)
+    const surface = api.surface(area)
+    const found = []
+    let box = fitted(1, 1, burst.aspect)
+    api.say("Click each face in this photo, then start.")
+    api.on(surface.canvas, "click", (event) => {
+        const rect = surface.canvas.getBoundingClientRect()
+        const u = (event.clientX - rect.left - box.x) / box.w
+        const v = (event.clientY - rect.top - box.y) / box.h
+        if (u < 0 || v < 0 || u > 1 || v > 1) return
+        const k = found.length + 1
+        found.push({ id: `p${k}`, name: `Person ${k}`, faces: followed(u, v) })
+        const chip = el('<span class="flaw" style="border-color:var(--primary)"></span>')
+        chip.append(cropOf(burst.reference, u, v, 0.13, 92))
+        shelf.querySelector(".chips").append(chip)
+        shelf.querySelector("button").disabled = false
+    })
+    api.on(shelf.querySelector("button"), "click", (event) => {
+        event.stopPropagation()
+        burst.people = found
+        api.restart()
+    })
+    api.loop(() => {
+        const { ctx, w, h } = surface.size()
+        box = fitted(w, h, burst.aspect)
+        ctx.clearRect(0, 0, w, h)
+        ctx.drawImage(burst.frames[burst.reference].canvas, box.x, box.y, box.w, box.h)
+    })
+}
+
+function shutter(stage, api) {
+    const area = el('<div class="area" style="cursor:none"></div>')
+    const shelf = el('<div class="shelf"><div class="thumbs" style="flex:1"></div><span class="count"></span><button class="button">New roll</button></div>')
+    stage.append(area, shelf)
+    const surface = api.surface(area)
+    const roll = []
+    let box = fitted(1, 1, burst.aspect)
+    let time = 0
+    let zoom = 1.25
+    let aim = { u: 0.5, v: 0.5 }
+    let flash = -1e9
+    let sound = null
+
+    const loaded = () => roll.length < api.knob("roll")
+    const finder = () => {
+        const size = 1 / zoom
+        return { size, u: clamp(aim.u, size / 2, 1 - size / 2), v: clamp(aim.v, size / 2, 1 - size / 2) }
+    }
+    const click = () => {
+        if (!api.knob("sound")) return
+        sound ??= new AudioContext()
+        for (const [at, loud] of [[0, 0.5], [0.07, 0.3]]) {
+            const noise = sound.createBuffer(1, sound.sampleRate * 0.03, sound.sampleRate)
+            const samples = noise.getChannelData(0)
+            for (let k = 0; k < samples.length; k++) samples[k] = (Math.random() * 2 - 1) * (1 - k / samples.length) ** 4 * loud
+            const source = sound.createBufferSource()
+            source.buffer = noise
+            source.connect(sound.destination)
+            source.start(sound.currentTime + at)
+        }
+    }
+    const paintRoll = () => {
+        shelf.querySelector(".thumbs").replaceChildren(...roll.map((shot) => {
+            const print = el(`<button class="thumb" style="aspect-ratio:${burst.aspect}" aria-label="Shot ${shot.i + 1}, throw away" title="Throw away"><b>${shot.i + 1}</b></button>`)
+            print.prepend(Object.assign(cropOf(shot.i, shot.u, shot.v, shot.size, 150, burst.aspect), { style: "width:100%;display:block;border-radius:5px" }))
+            print.onclick = () => {
+                roll.splice(roll.indexOf(shot), 1)
+                changed()
+            }
+            return print
+        }))
+        const left = api.knob("roll") - roll.length
+        shelf.querySelector(".count").textContent = left > 0 ? `${counted(left, "shot")} left` : "The roll is full"
+        area.style.cursor = left > 0 ? "none" : "default"
+    }
+    const changed = () => {
+        api.setKept([...new Set(roll.map((shot) => shot.i))], { crops: roll.map((shot) => ({ ...shot })) })
+        paintRoll()
+    }
+    const shoot = () => {
+        if (!loaded()) return
+        api.act()
+        const reaction = api.knob("reaction") / 1000 * api.knob("speed") * 0.6
+        const i = clamp(Math.round(time - reaction), 0, burst.n - 1)
+        roll.push({ i, time, ...finder() })
+        flash = performance.now()
+        click()
+        changed()
+        api.say(loaded()
+            ? `You got shot ${i + 1}. Time now slows down around it, so you can try again.`
+            : "The roll is full. Click a print to throw it away and shoot again.")
+    }
+    const point = (event) => {
+        const rect = surface.canvas.getBoundingClientRect()
+        aim = { u: (event.clientX - rect.left - box.x) / box.w, v: (event.clientY - rect.top - box.y) / box.h }
+    }
+    api.say("It is happening again. Click when it looks right.")
+    paintRoll()
+    api.on(surface.canvas, "pointermove", point)
+    api.on(surface.canvas, "pointerdown", (event) => {
+        point(event)
+        shoot()
+    })
+    api.on(surface.canvas, "wheel", (event) => {
+        event.preventDefault()
+        zoom = clamp(zoom * Math.exp(-event.deltaY * 0.0016), 1, 3)
+    })
+    api.on(shelf.querySelector(".button"), "click", () => {
+        roll.length = 0
+        changed()
+        api.say("New roll. Click when it looks right.")
+    })
+    api.onKey((event) => {
+        if (event.key !== " ") return false
+        shoot()
+        return true
+    })
+    api.onKnob(paintRoll)
+
+    api.loop((now, dt) => {
+        const { ctx, w, h } = surface.size()
+        box = fitted(w, h, burst.aspect)
+        const slow = roll.reduce((pace, shot) => Math.min(pace, 1 - 0.68 * Math.exp(-(((time - shot.i) / 1.1) ** 2))), 1)
+        time += dt * api.knob("speed") * slow
+        if (time > burst.n - 0.2) time = -0.8
+        const at = clamp(time, 0, burst.n - 1)
+        const i = Math.floor(at)
+        const blend = ramp(0.55, 1, at - i)
+        ctx.clearRect(0, 0, w, h)
+        ctx.globalAlpha = 1
+        ctx.drawImage(burst.frames[i].canvas, box.x, box.y, box.w, box.h)
+        if (blend > 0 && i + 1 < burst.n) {
+            ctx.globalAlpha = blend
+            ctx.drawImage(burst.frames[i + 1].canvas, box.x, box.y, box.w, box.h)
+            ctx.globalAlpha = 1
+        }
+        const { size, u, v } = finder()
+        const fw = box.w * size, fh = box.h * size
+        const fx = box.x + u * box.w - fw / 2, fy = box.y + v * box.h - fh / 2
+        ctx.fillStyle = "rgba(8,9,12,.56)"
+        ctx.beginPath()
+        ctx.rect(box.x, box.y, box.w, box.h)
+        ctx.rect(fx, fy, fw, fh)
+        ctx.fill("evenodd")
+        ctx.strokeStyle = loaded() ? "#fff" : "rgba(255,255,255,.3)"
+        ctx.lineWidth = 2.5
+        const arm = Math.min(fw, fh) * 0.13
+        for (const [x, y, sx, sy] of [[fx, fy, 1, 1], [fx + fw, fy, -1, 1], [fx, fy + fh, 1, -1], [fx + fw, fy + fh, -1, -1]]) {
+            ctx.beginPath()
+            ctx.moveTo(x + sx * arm, y)
+            ctx.lineTo(x, y)
+            ctx.lineTo(x, y + sy * arm)
+            ctx.stroke()
+        }
+        const spent = (now - flash) / 260
+        if (spent < 1) {
+            ctx.fillStyle = `rgba(0,0,0,${0.95 * (1 - spent)})`
+            ctx.fillRect(box.x, box.y, box.w, box.h)
+        }
+        ctx.fillStyle = "rgba(255,255,255,.3)"
+        ctx.fillRect(box.x, box.y + box.h - 4, box.w, 4)
+        ctx.fillStyle = "#fff"
+        ctx.fillRect(box.x, box.y + box.h - 4, box.w * clamp((time + 0.5) / burst.n, 0, 1), 4)
+    })
+}
+
+function tide(stage, api) {
+    const area = el('<div class="area"></div>')
+    stage.append(area)
+    const surface = api.surface(area)
+    const cover = el('<div class="cover"><p>The photos play one at a time. Move the pointer up when you like what you see and down when you don\'t. Don\'t think about it.</p><button class="button main-action">Start</button></div>')
+    area.append(cover)
+    const felt = burst.frames.map(() => [])
+    let phase = "ready"
+    let order = []
+    let pass = 0
+    let step = 0
+    let since = 0
+    let feeling = 0.5
+    let water = 0.5
+    let risen = 0
+    let heights = null
+    let hovered = null
+    let dragging = false
+    const land = (h) => ({ top: h * 0.52, height: h * 0.48 })
+
+    const shuffled = (last) => {
+        const list = burst.frames.map((_, i) => i)
+        for (let k = list.length - 1; k > 0; k--) {
+            const j = Math.floor(Math.random() * (k + 1));
+            [list[k], list[j]] = [list[j], list[k]]
+        }
+        if (list[0] === last) list.push(list.shift())
+        return list
+    }
+    const begin = () => {
+        api.act()
+        cover.remove()
+        phase = "feeling"
+        pass = 0
+        step = 0
+        since = 0
+        order = shuffled()
+        api.say("Up is yes, down is no.")
+    }
+    const reveal = () => {
+        phase = "tide"
+        const means = felt.map((values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0.5)
+        const low = Math.min(...means), high = Math.max(...means)
+        heights = means.map((mean) => high - low < 0.02 ? 0.6 : 0.16 + 0.74 * (mean - low) / (high - low))
+        const ranked = [...heights].sort((a, b) => b - a)
+        const wanted = Math.min(api.knob("islands"), burst.n - 1)
+        water = clamp((ranked[wanted - 1] + ranked[wanted]) / 2, 0.04, 0.97)
+        risen = 0
+        apply()
+    }
+    const apply = () => {
+        const above = heights.flatMap((height, i) => height > water ? [i] : [])
+        api.setKept(above)
+        api.say(`${counted(above.length, "island")} above the water. Drag the water up or down.`)
+    }
+    const setWater = (event) => {
+        const rect = surface.canvas.getBoundingClientRect()
+        const { top, height } = land(rect.height)
+        water = clamp(1 - (event.clientY - rect.top - top) / height, 0.02, 0.99)
+        apply()
+    }
+    api.say(`${counted(api.knob("passes"), "run")} through the burst, in a random order.`)
+    api.on(cover.querySelector("button"), "click", begin)
+    api.on(area, "pointermove", (event) => {
+        const rect = surface.canvas.getBoundingClientRect()
+        const y = (event.clientY - rect.top) / rect.height
+        feeling = clamp(1.1 - y * 1.2, 0, 1)
+        if (phase !== "tide") return
+        hovered = y > 0.5 ? clamp(Math.floor((event.clientX - rect.left) / rect.width * burst.n), 0, burst.n - 1) : hovered
+        if (dragging) setWater(event)
+    })
+    api.on(area, "pointerdown", (event) => {
+        if (phase !== "tide") return
+        api.act()
+        dragging = true
+        surface.canvas.setPointerCapture(event.pointerId)
+        setWater(event)
+    })
+    api.on(area, "pointerup", () => { dragging = false })
+    api.onKey((event) => {
+        const way = { ArrowUp: 1, ArrowDown: -1 }[event.key]
+        if (!way) return false
+        if (phase === "tide") {
+            water = clamp(water + way * 0.04, 0.02, 0.99)
+            apply()
+        } else {
+            feeling = clamp(feeling + way * 0.12, 0, 1)
+        }
+        return true
+    })
+
+    api.loop((now, dt) => {
+        const { ctx, w, h } = surface.size()
+        ctx.clearRect(0, 0, w, h)
+        if (phase === "ready") {
+            const box = fitted(w, h, burst.aspect)
+            ctx.globalAlpha = 0.35
+            ctx.drawImage(burst.frames[burst.reference].canvas, box.x, box.y, box.w, box.h)
+            ctx.globalAlpha = 1
+            return
+        }
+        if (phase === "feeling") {
+            const length = api.knob("seconds")
+            since += dt
+            const i = order[step]
+            if (since > Math.min(0.35, length * 0.4)) felt[i].push(feeling)
+            const box = fitted(w - 90, h, burst.aspect)
+            ctx.drawImage(burst.frames[i].canvas, box.x, box.y, box.w, box.h)
+            const gx = w - 48, gh = h - 60
+            ctx.fillStyle = "#232731"
+            ctx.beginPath()
+            ctx.roundRect(gx, 30, 16, gh, 8)
+            ctx.fill()
+            ctx.fillStyle = `hsl(${20 + feeling * 95} 65% 62%)`
+            ctx.beginPath()
+            ctx.roundRect(gx, 30 + gh * (1 - feeling), 16, gh * feeling, 8)
+            ctx.fill()
+            ctx.beginPath()
+            ctx.arc(gx + 8, 30 + gh * (1 - feeling), 15, 0, Math.PI * 2)
+            ctx.fill()
+            const total = api.knob("passes") * burst.n
+            ctx.fillStyle = "rgba(255,255,255,.7)"
+            ctx.fillRect(0, h - 4, w * (pass * burst.n + step + since / length) / total, 4)
+            if (since >= length) {
+                since = 0
+                step++
+                if (step === burst.n) {
+                    step = 0
+                    pass++
+                    if (pass >= api.knob("passes")) reveal()
+                    else order = shuffled(i)
+                }
+            }
+            return
+        }
+        risen = Math.min(1, risen + dt * 1.1)
+        const { top, height } = land(h)
+        const best = heights.indexOf(Math.max(...heights))
+        const box = fitted(w, top - 54, burst.aspect)
+        ctx.drawImage(burst.frames[hovered ?? best].canvas, box.x, 0, box.w, box.h)
+        const column = w / burst.n
+        const levelAt = (x) => {
+            let level = 0.03
+            for (let i = 0; i < burst.n; i++) {
+                const d = Math.abs(x - (i + 0.5) * column) / column
+                if (d < 0.68) level = Math.max(level, heights[i] * Math.cos(d / 0.68 * Math.PI / 2) ** 1.1)
+            }
+            return level * ramp(0, 1, risen) + Math.sin(x / 9) * 0.004 + Math.sin(x / 23) * 0.006
+        }
+        const ground = ctx.createLinearGradient(0, top, 0, h)
+        ground.addColorStop(0, "#7fa65d")
+        ground.addColorStop(0.45, "#a79a63")
+        ground.addColorStop(1, "#6f5c40")
+        ctx.fillStyle = ground
+        ctx.beginPath()
+        ctx.moveTo(0, h)
+        for (let x = 0; x <= w; x += 4) ctx.lineTo(x, top + height * (1 - levelAt(x)))
+        ctx.lineTo(w, h)
+        ctx.fill()
+        const surfaceAt = (x) => top + height * (1 - water) + (api.still ? 0 : Math.sin(x / 46 + now / 700) * 3 + Math.sin(x / 19 - now / 500) * 1.5)
+        const sea = ctx.createLinearGradient(0, top + height * (1 - water), 0, h)
+        sea.addColorStop(0, "rgba(70,150,190,.74)")
+        sea.addColorStop(1, "rgba(18,52,92,.95)")
+        ctx.fillStyle = sea
+        ctx.beginPath()
+        ctx.moveTo(0, h)
+        for (let x = 0; x <= w; x += 6) ctx.lineTo(x, surfaceAt(x))
+        ctx.lineTo(w, h)
+        ctx.fill()
+        ctx.strokeStyle = "rgba(220,244,255,.85)"
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        for (let x = 0; x <= w; x += 6) ctx.lineTo(x, surfaceAt(x))
+        ctx.stroke()
+        for (let i = 0; i < burst.n; i++) {
+            const above = heights[i] > water
+            const tw = Math.min(column * 0.66, 84), th = tw / burst.aspect
+            const px = (i + 0.5) * column
+            const py = top + height * (1 - heights[i] * ramp(0, 1, risen))
+            ctx.globalAlpha = above ? 1 : 0.34
+            ctx.strokeStyle = "#f3ead9"
+            ctx.lineWidth = 2
+            ctx.beginPath()
+            ctx.moveTo(px - tw / 2, py + 3)
+            ctx.lineTo(px - tw / 2, py - th - 10)
+            ctx.stroke()
+            ctx.drawImage(burst.frames[i].canvas, px - tw / 2, py - th - 10, tw, th)
+            if (above) {
+                ctx.strokeStyle = "#87d575"
+                ctx.strokeRect(px - tw / 2, py - th - 10, tw, th)
+            }
+            ctx.fillStyle = "#fff"
+            ctx.font = "600 12px system-ui, sans-serif"
+            ctx.fillText(String(i + 1), px - tw / 2 + 4, py - 14)
+            ctx.globalAlpha = 1
+        }
+    })
+}
+
+function going(stage, api) {
+    const area = el('<div class="area"></div>')
+    const shelf = el('<div class="shelf"><span style="flex:1">Nothing is deleted. Click an empty place to bring a photo back.</span><button class="button">Pause</button></div>')
+    stage.append(area, shelf)
+    const pause = shelf.querySelector("button")
+    const cover = el('<div class="cover" style="z-index:30"><p>The photos leave one by one, the most alike first. When one goes that you would miss, click it.</p><button class="button main-action">Let them go</button></div>')
+    const state = burst.frames.map(() => "waiting")
+    const random = randomFrom(11)
+    const tilts = burst.frames.map(() => (random() - 0.5) * 5)
+    const photos = burst.frames.map((frame, i) => el(`<button class="leaver" data-photo="${i}" aria-label="Shot ${i + 1}" style="background-image:url(${frame.url})"><b>${i + 1}</b></button>`))
+    const fuse = el('<div class="fuse" hidden></div>')
+    area.append(...photos, fuse, cover)
+    let current = null
+    let spent = 0
+    let paused = false
+    let rest = 0
+    let running = false
+
+    const place = () => {
+        const { width, height } = area.getBoundingClientRect()
+        const across = width > 640 ? 5 : 3
+        const down = Math.ceil(burst.n / across)
+        const w = Math.min(width / across * 0.84, height / down * 0.8 * burst.aspect)
+        const big = Math.min(width * 0.8, height * 0.88 * burst.aspect)
+        photos.forEach((photo, i) => {
+            const isGoing = i === current
+            const size = isGoing ? big : w
+            const cx = isGoing ? width / 2 : (i % across + 0.5) * width / across
+            const cy = isGoing ? height / 2 : (Math.floor(i / across) + 0.5) * height / down
+            photo.style.width = `${size}px`
+            photo.style.left = `${cx - size / 2}px`
+            photo.style.top = `${cy - size / burst.aspect / 2}px`
+            photo.style.transform = isGoing ? "none" : `rotate(${tilts[i]}deg)`
+            photo.className = `leaver ${state[i] === "caught" ? "caught" : state[i] === "left" ? "left" : isGoing ? "going" : ""}`
+            if (!isGoing) {
+                photo.style.opacity = current === null ? 1 : 0.28
+                photo.style.filter = "none"
+            }
+        })
+    }
+    const nextToLeave = () => {
+        const here = state.flatMap((value, i) => value === "left" ? [] : [i])
+        const waiting = here.filter((i) => state[i] === "waiting")
+        if (!waiting.length || here.length === 1) return null
+        let best = { cost: Infinity }
+        for (const i of waiting) {
+            for (const j of here) {
+                if (i !== j && burst.apart[i][j] < best.cost) best = { i, j, cost: burst.apart[i][j] }
+            }
+        }
+        return state[best.j] === "waiting" && burst.sharpness[best.j] < burst.sharpness[best.i] ? best.j : best.i
+    }
+    const advance = () => {
+        current = nextToLeave()
+        spent = 0
+        fuse.hidden = current === null
+        if (current === null) {
+            running = false
+            pause.disabled = true
+            state.forEach((value, i) => { if (value === "waiting") state[i] = "caught" })
+            api.setKept(state.flatMap((value, i) => value === "caught" ? [i] : []))
+            api.say(`It's over. ${sentence(shots(api.kept()))} stayed.`)
+        } else {
+            api.say(`Shot ${current + 1} is leaving. Would you miss it?`)
+        }
+        place()
+    }
+    const release = (outcome) => {
+        state[current] = outcome
+        current = null
+        fuse.hidden = true
+        rest = 0.55
+        api.setKept(state.flatMap((value, i) => value === "caught" ? [i] : []))
+        place()
+    }
+    const caught = () => {
+        api.act()
+        api.say(`You caught shot ${current + 1}.`)
+        release("caught")
+    }
+    api.say(`${burst.n} photos. Most of them will go.`)
+    place()
+    api.on(cover.querySelector("button"), "click", () => {
+        api.act()
+        cover.remove()
+        running = true
+        advance()
+    })
+    api.on(pause, "click", () => {
+        paused = !paused
+        pause.textContent = paused ? "Go on" : "Pause"
+    })
+    api.on(area, "click", (event) => {
+        const photo = event.target.closest("[data-photo]")
+        if (!photo) return
+        const i = Number(photo.dataset.photo)
+        if (i === current) return caught()
+        if (state[i] === "left") {
+            api.act()
+            state[i] = "caught"
+            api.keep(i)
+            api.say(`Shot ${i + 1} is back.`)
+            place()
+        } else if (state[i] === "caught" && !running) {
+            api.act()
+            state[i] = "left"
+            api.drop(i)
+            place()
+        }
+    })
+    api.onKey((event) => {
+        if (event.key !== " " || current === null) return false
+        caught()
+        return true
+    })
+    api.onResize(place)
+    api.loop((now, dt) => {
+        if (!running || paused) return
+        if (current === null) {
+            rest -= dt
+            if (rest <= 0) advance()
+            return
+        }
+        const length = api.knob("seconds")
+        spent += dt
+        const t = spent / length
+        fuse.style.transform = `scaleX(${1 - t})`
+        const fade = ramp(0.35, 1, t)
+        photos[current].style.opacity = 1 - fade * 0.94
+        photos[current].style.filter = `blur(${fade * 9}px) saturate(${1 - fade * 0.7})`
+        if (t >= 1) release("left")
+    })
+}
+
+function hungry(stage, api) {
+    const area = el('<div class="area"></div>')
+    const shelf = el('<div class="shelf"><div class="thumbs"></div><button class="button">That\'s enough</button></div>')
+    stage.append(area, shelf)
+    const random = randomFrom(3)
+    const bodies = burst.frames.map((frame, i) => {
+        const node = el(`<div class="morsel" style="background-image:url(${frame.url})"><b>${i + 1}</b></div>`)
+        area.append(node)
+        return { i, node, food: 1 / burst.n, x: 0, y: 0, w: 0, looked: 0, alive: true }
+    })
+    let hovered = null
+    let pointer = null
+    let over = false
+    let placed = false
+
+    const living = () => bodies.filter((body) => body.alive)
+    const floorOf = (body) => body.looked ? 0.022 : 0.055
+    const paint = () => shelf.querySelector(".thumbs").replaceChildren(...bodies.map((body) => thumb(body.i, body.alive ? over ? "kept-mark" : "" : "gone")))
+    const finish = () => {
+        over = true
+        api.setKept(living().map((body) => body.i))
+        api.say(`${sentence(shots(api.kept()))} had most of your attention.`)
+        shelf.querySelector(".button").disabled = true
+        paint()
+    }
+    api.say("Look around. Rest the pointer on what you like.")
+    paint()
+    api.on(area, "pointermove", (event) => {
+        const rect = area.getBoundingClientRect()
+        pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+    })
+    api.on(area, "pointerdown", (event) => {
+        const rect = area.getBoundingClientRect()
+        pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+    })
+    api.on(area, "pointerleave", () => { pointer = null })
+    api.on(shelf.querySelector(".button"), "click", () => {
+        api.act()
+        finish()
+    })
+    api.on(shelf, "click", (event) => {
+        const picked = event.target.closest("[data-shot]")
+        const body = picked && bodies[Number(picked.dataset.shot)]
+        if (!body || body.alive) return
+        api.act()
+        body.alive = true
+        body.food = 0.1
+        body.looked = 0
+        body.node.classList.remove("dead")
+        over = false
+        shelf.querySelector(".button").disabled = false
+        api.setKept([])
+        api.say(`Shot ${body.i + 1} is back, and hungry.`)
+        paint()
+    })
+
+    api.loop((now, dt) => {
+        const width = area.clientWidth, height = area.clientHeight
+        if (!placed) {
+            bodies.forEach((body, k) => {
+                const across = Math.max(2, Math.ceil(Math.sqrt(burst.n * width / height / burst.aspect) + 0.3))
+                const rows = Math.ceil(burst.n / across)
+                const row = Math.floor(k / across)
+                const inRow = Math.min(across, burst.n - row * across)
+                body.x = width * ((k % across) + 0.5 + (across - inRow) / 2) / across + (random() - 0.5) * 20
+                body.y = height * (row + 0.5) / rows + (random() - 0.5) * 20
+            })
+            placed = true
+        }
+        const here = living()
+        const inside = (body) => pointer && Math.abs(pointer.x - body.x) < body.w / 2 && Math.abs(pointer.y - body.y) < body.w / burst.aspect / 2
+        if (!hovered || !hovered.alive || !inside(hovered)) hovered = here.filter(inside).at(-1) ?? null
+
+        if (hovered && !over) {
+            api.begin()
+            hovered.looked += dt
+            const gain = Math.min(0.07 * api.knob("hunger") * dt, 0.62 - hovered.food)
+            if (gain > 0) {
+                hovered.food += gain
+                const others = here.filter((body) => body !== hovered)
+                const givers = others.filter((body) => body.food > floorOf(body))
+                for (const body of givers) body.food -= gain / givers.length
+                for (const body of givers) {
+                    if (body.food > floorOf(body)) continue
+                    if (!body.looked || living().length <= api.knob("survivors")) {
+                        body.food = floorOf(body)
+                        continue
+                    }
+                    body.alive = false
+                    body.node.classList.add("dead")
+                    api.say(`Shot ${body.i + 1} starved. ${living().length} left.`)
+                    paint()
+                }
+            }
+            const total = living().reduce((sum, body) => sum + body.food, 0)
+            for (const body of living()) body.food /= total
+            if (living().length <= api.knob("survivors")) finish()
+        }
+
+        const room = width * height * 0.5
+        for (const body of living()) {
+            let goal = Math.min(Math.sqrt(body.food * room * burst.aspect), width * 0.92, height * 0.92 * burst.aspect)
+            if (body === hovered) goal = Math.max(goal, Math.min(width * 0.3, 300))
+            body.w += (goal - body.w) * Math.min(1, dt * 7)
+        }
+        for (let round = 0; round < 4; round++) {
+            for (const a of living()) {
+                for (const b of living()) {
+                    if (a.i >= b.i) continue
+                    const gapX = (a.w + b.w) / 2 + 9 - Math.abs(a.x - b.x)
+                    const gapY = (a.w + b.w) / 2 / burst.aspect + 9 - Math.abs(a.y - b.y)
+                    if (gapX <= 0 || gapY <= 0) continue
+                    const shareOfA = a === hovered ? 0.04 : b === hovered ? 0.96 : b.w / (a.w + b.w)
+                    if (gapX / burst.aspect < gapY) {
+                        const way = a.x < b.x ? -1 : 1
+                        a.x += way * gapX * shareOfA * 0.35
+                        b.x -= way * gapX * (1 - shareOfA) * 0.35
+                    } else {
+                        const way = a.y < b.y ? -1 : 1
+                        a.y += way * gapY * shareOfA * 0.35
+                        b.y -= way * gapY * (1 - shareOfA) * 0.35
+                    }
+                }
+            }
+            for (const body of living()) {
+                const halfW = body.w / 2 + 4, halfH = body.w / burst.aspect / 2 + 4
+                body.x = clamp(body.x, Math.min(halfW, width / 2), Math.max(width - halfW, width / 2))
+                body.y = clamp(body.y, Math.min(halfH, height / 2), Math.max(height - halfH, height / 2))
+            }
+        }
+        for (const body of bodies) {
+            const h = body.w / burst.aspect
+            body.node.style.width = `${body.w}px`
+            body.node.style.height = `${h}px`
+            body.node.style.transform = `translate(${body.x - body.w / 2}px, ${body.y - h / 2}px)`
+            body.node.style.zIndex = body === hovered ? 50 : Math.round(body.food * 30)
+            body.node.style.boxShadow = over && body.alive ? "0 0 0 3px var(--keep)" : body === hovered ? "0 14px 40px rgba(0,0,0,.6)" : "none"
+        }
+    })
+}
+
+function places(stage, api) {
+    const home = el('<div class="home"></div>')
+    stage.append(home)
+    const kid = burst.people.find((person) => person.id === "kid")
+    const centre = (i) => kid ? { u: kid.faces[i].x / burst.width, v: burst.focus.v } : burst.focus
+    const spots = [
+        { id: "wall", name: "On the wall", aspect: 3 / 2, width: 1, html: "" },
+        { id: "phone", name: "On my phone", aspect: 9 / 18.5, width: null, html: '<div class="clock"><small>Saturday, 2 January</small>9:41</div>' },
+        { id: "fridge", name: "On the fridge", aspect: 1, width: null, html: "" },
+        { id: "chat", name: "Sent to Grandma", aspect: 4 / 3, width: null, html: "" },
+    ]
+    const hung = {}
+    const paintSlot = (spot, i) => {
+        const size = Math.min(1, spot.aspect / burst.aspect)
+        const { u, v } = spot.width ? { u: 0.5, v: 0.5 } : centre(i)
+        const picture = cropOf(i, u, v ?? 0.5, size, Math.round(900 * Math.max(0.5, size)), spot.aspect)
+        spot.slot.querySelector("canvas")?.remove()
+        spot.slot.prepend(picture)
+        spot.slot.classList.remove("empty")
+    }
+    const empty = (spot) => {
+        spot.slot.querySelector("canvas")?.remove()
+        spot.slot.classList.add("empty")
+    }
+    const changed = () => {
+        const wanted = spots.filter((spot) => api.knob(spot.id) && hung[spot.id] !== undefined)
+        api.setKept([...new Set(wanted.map((spot) => hung[spot.id]))], { places: wanted.map((spot) => ({ name: spot.name, i: hung[spot.id] })) })
+        for (const spot of spots) {
+            spot.node.querySelector(".down").hidden = hung[spot.id] === undefined
+            spot.node.style.filter = api.knob(spot.id) ? "" : "brightness(.3) saturate(.4)"
+            spot.node.style.pointerEvents = api.knob(spot.id) ? "" : "none"
+        }
+    }
+    for (const spot of spots) {
+        spot.node = el(`<div class="place ${spot.id}" tabindex="0" role="group" aria-label="${spot.name}">
+            ${spot.id === "chat" ? '<span class="says">How was the beach?</span>' : ""}
+            <div class="slot empty">${spot.html}</div><span class="name">${spot.name}</span><button class="button down" hidden>Take down</button></div>`)
+        spot.slot = spot.node.querySelector(".slot")
+        spot.trying = null
+        home.append(spot.node)
+        const back = () => {
+            spot.trying = null
+            spot.node.classList.remove("trying")
+            if (hung[spot.id] === undefined) empty(spot)
+            else paintSlot(spot, hung[spot.id])
+        }
+        const attempt = (i) => {
+            if (i === spot.trying) return
+            spot.trying = i
+            spot.node.classList.add("trying")
+            paintSlot(spot, i)
+            api.say(`${spot.name}: shot ${i + 1}. Click to hang it.`)
+        }
+        const hang = () => {
+            if (spot.trying === null) return
+            api.act()
+            hung[spot.id] = spot.trying
+            spot.node.classList.remove("trying")
+            const empties = spots.filter((other) => api.knob(other.id) && hung[other.id] === undefined)
+            api.say(empties.length ? `Hung. ${empties.length === 1 ? "One place is" : `${empties.length} places are`} still empty, and may stay so.` : "Every place has a photo.")
+            changed()
+        }
+        api.on(spot.node, "pointermove", (event) => {
+            if (event.target.closest(".down")) return
+            const rect = spot.node.getBoundingClientRect()
+            attempt(clamp(Math.floor(((event.clientX - rect.left) / rect.width * 1.1 - 0.05) * burst.n), 0, burst.n - 1))
+        })
+        api.on(spot.node, "pointerleave", back)
+        api.on(spot.node, "blur", back)
+        api.on(spot.node, "click", (event) => {
+            if (event.target.closest(".down")) {
+                api.act()
+                delete hung[spot.id]
+                back()
+                changed()
+            } else {
+                hang()
+            }
+        })
+        api.on(spot.node, "keydown", (event) => {
+            if (event.target !== spot.node) return
+            const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+            if (way) {
+                event.preventDefault()
+                attempt(clamp((spot.trying ?? hung[spot.id] ?? (way > 0 ? -1 : burst.n)) + way, 0, burst.n - 1))
+            } else if (event.key === "Enter") {
+                hang()
+            }
+        })
+    }
+    api.say("Four places to fill. Start anywhere.")
+    api.onKnob(changed)
+    changed()
+}
+
+function backOfPrint(stage, api) {
+    const table = el('<div class="table"></div>')
+    stage.append(table)
+    const random = randomFrom(21)
+    const notes = burst.frames.map(() => "")
+    const seen = new Set()
+    let open = null
+    const hints = ["What would you write here?", "Who is this for?", "What happened next?", "What did it sound like?", "Why this one?"]
+    const spots = burst.frames.map((_, i) => ({
+        x: 0.115 + (i % 5) * 0.1925 + (random() - 0.5) * 0.02,
+        y: (Math.floor(i / 5) + 0.5) / Math.ceil(burst.n / 5) + (random() - 0.5) * 0.15 - 0.02,
+        tilt: (random() - 0.5) * 13,
+    }))
+    const prints = burst.frames.map((frame, i) => {
+        const print = el(`<div class="print" data-print="${i}"><div class="card" role="button" tabindex="0" aria-label="Shot ${i + 1}">
+            <div class="front"><div style="background-image:url(${frame.url})"></div></div>
+            <div class="back"><textarea tabindex="-1" maxlength="160" placeholder="${hints[i % hints.length]}" aria-label="The back of shot ${i + 1}"></textarea></div></div>
+            <div class="caption"></div></div>`)
+        table.append(print)
+        return print
+    })
+    const words = (text) => text.trim() ? text.trim().split(/\s+/).length : 0
+    const counts = (i) => words(notes[i]) >= api.knob("words")
+    const arrange = () => {
+        const { width, height } = table.getBoundingClientRect()
+        const rows = Math.ceil(burst.n / 5)
+        const small = Math.min(width * 0.195, height / rows * 0.66 * burst.aspect)
+        const big = Math.min(width * 0.78, height * 0.86 * burst.aspect)
+        prints.forEach((print, i) => {
+            const isOpen = i === open
+            const w = isOpen ? big : small
+            const x = isOpen ? width / 2 : spots[i].x * width
+            const y = isOpen ? height / 2 : spots[i].y * height
+            print.style.width = `${w}px`
+            print.style.left = `${x - w / 2}px`
+            print.style.top = `${y - w / burst.aspect / 2}px`
+            print.style.transform = isOpen ? "none" : `rotate(${spots[i].tilt}deg)`
+            print.classList.toggle("open", isOpen)
+            if (!isOpen) print.classList.remove("turned")
+            print.classList.toggle("said", counts(i))
+            print.classList.toggle("silent", !isOpen && seen.has(i) && !counts(i))
+            print.querySelector(".caption").textContent = notes[i].trim()
+        })
+    }
+    const changed = () => {
+        const kept = notes.flatMap((_, i) => counts(i) ? [i] : [])
+        api.setKept(kept, { notes: kept.map((i) => ({ i, text: notes[i].trim() })) })
+    }
+    const close = () => {
+        if (open === null) return
+        const was = open
+        seen.add(was)
+        open = null
+        prints[was].querySelector("textarea").blur()
+        api.say(counts(was) ? `Shot ${was + 1} is kept, with what you wrote.` : `Nothing to say about shot ${was + 1}. Pick another.`)
+        arrange()
+    }
+    api.say("Pick up a print.")
+    arrange()
+    api.on(table, "click", (event) => {
+        const print = event.target.closest("[data-print]")
+        if (!print) return close()
+        const i = Number(print.dataset.print)
+        if (event.target.closest("textarea") && i === open) return
+        if (i === open) {
+            print.classList.toggle("turned")
+            if (print.classList.contains("turned")) print.querySelector("textarea").focus({ preventScroll: true })
+            return
+        }
+        close()
+        api.act()
+        open = i
+        arrange()
+        print.querySelector("textarea").focus({ preventScroll: true })
+        api.say("Look at it. If something comes to mind, start typing. If not, click the table to put it back.")
+    })
+    api.on(table, "input", (event) => {
+        const i = Number(event.target.closest("[data-print]").dataset.print)
+        notes[i] = event.target.value
+        prints[i].classList.add("turned")
+        changed()
+    })
+    api.on(table, "keydown", (event) => {
+        if (event.key === "Escape") close()
+        else if (event.key === "Enter" && event.target.matches(".card")) event.target.click()
+        else return
+        event.preventDefault()
+    })
+    api.onKnob(() => {
+        changed()
+        arrange()
+    })
+    api.onResize(arrange)
+}
+
+const PRESETS = [
+    ["normal", "Normal"],
+    ["fast", "In a hurry"],
+    ["slow", "Taking my time"],
+    ["one", "Keep one"],
+    ["many", "Keep several"],
+]
+
+const range = (id, label, min, max, step, unit, normal, presets = {}) => ({ id, label, min, max, step, unit, values: { normal, ...presets } })
+const toggle = (id, label, normal, presets = {}) => ({ id, label, toggle: true, values: { normal, ...presets } })
+
+const IDEAS = [
+    {
+        id: "ghosts", name: "Ghosts", line: "All ten moments in one picture", mount: ghosts,
+        how: "Everything that moved is shown at once. Move over the moment you like and its shot comes into focus. Click to keep it.",
+        bet: "You see the best moment faster when all of them are in one place.",
+        weak: "Little to touch when only a face changes. Breaks when the camera moved a lot.",
+        needs: "Shots lined up with each other, then compared pixel by pixel.",
+        spec: "Show the whole burst as one picture: the still background once, and everything that moved as ten see-through ghosts. Pointing at a ghost brings its shot into focus, and a click keeps that shot.",
+        knobs: [range("strength", "How solid the ghosts are", 20, 100, 5, "%", 60, { many: 80, one: 45 })],
+    },
+    {
+        id: "complaint", name: "The complaint", line: "Point at what's wrong", mount: complaint,
+        how: "Click whatever bothers you. Every shot with the same flaw leaves, and you get the closest shot without it. Stop when you have no complaints.",
+        bet: "Naming a flaw is easier than naming a favorite, and one click can remove several shots.",
+        weak: "You can talk yourself out of a good photo over something small.",
+        needs: "Shots lined up, then compared at the spot you click.",
+        spec: "Show one shot. Clicking anything that bothers the person removes every shot with the same flaw at that spot, and shows the most similar shot without it. They stop when they have no complaints. Each complaint can be taken back.",
+        knobs: [range("alike", "How alike counts as the same flaw", 10, 100, 5, "%", 40, { fast: 60, slow: 30, one: 55, many: 25 })],
+    },
+    {
+        id: "fork", name: "The fork", line: "It asks only about what differs", mount: fork,
+        how: "Pick the better of two spots, or say either is fine. It stops asking when the shots left look the same to you. Arrow keys work too.",
+        bet: "Ten shots take about three questions, not ten looks.",
+        weak: "A spot can win while the rest of its shot is worse.",
+        needs: "Shots lined up, and a search for the spot that splits them best.",
+        spec: "Find the spot where the remaining shots differ most, show its two versions, and ask which is better. Each answer drops one pile of shots, and \"either is fine\" drops none. Stop when the remaining differences are too small to matter.",
+        knobs: [range("smallest", "Smallest difference it asks about", 4, 50, 1, "", 16, { fast: 28, slow: 9, one: 9, many: 30 })],
+    },
+    {
+        id: "veto", name: "The veto", line: "Everyone in the picture gets a say", mount: veto,
+        how: "Be each person in turn, and refuse the shots they would hate of themselves. What nobody refuses is kept.",
+        bet: "The best group photo is the one that nobody minds.",
+        weak: "No use without people, and you have to guess for the others.",
+        needs: "The faces in each shot. Altitude already finds them.",
+        spec: "Take each person in the burst in turn, show only their face from every shot, and let the user refuse the ones that person would hate. Keep the shots nobody refused. If there are none, offer the one that upsets the fewest people and say whom.",
+        knobs: [range("survive", "Refusals a shot can survive", 0, 3, 1, "", 0, { many: 1 })],
+    },
+    {
+        id: "shutter", name: "Second shutter", line: "Stand there again and take it again", mount: shutter,
+        how: "The moment replays. Aim with the pointer, scroll to zoom, and click or press Space to shoot. Time slows down where you shot before.",
+        bet: "You felt the right moment once. Reliving it beats inspecting it, and you can frame it better this time.",
+        weak: "A short blink is easy to miss at speed.",
+        needs: "Nothing from the server. It saves which shot, and the crop.",
+        spec: "Replay the burst in a loop behind a camera viewfinder that the pointer aims and the wheel zooms. Each click takes a shot: it keeps the frame on show, with that crop. The roll is short, and time slows down around earlier shots.",
+        knobs: [
+            range("roll", "Shots on the roll", 1, 8, 1, "", 3, { one: 1, many: 6 }),
+            range("speed", "Burst shots per second", 0.5, 5, 0.1, "", 1.7, { fast: 3, slow: 1 }),
+            range("reaction", "Reaction time forgiven", 0, 400, 10, " ms", 150, {}),
+            toggle("sound", "Shutter sound", false),
+        ],
+    },
+    {
+        id: "tide", name: "The tide", line: "Feel first, decide after", mount: tide,
+        how: "Move the pointer up when you like a photo and down when you don't. Your feelings become islands. Then drag the water until only enough of them are left.",
+        bet: "A gut feeling caught twice is honest, and the water answers how many to keep.",
+        weak: "You sit through the whole run even when the answer is obvious.",
+        needs: "Nothing from the server.",
+        spec: "Play the burst in a random order, more than once, while the height of the pointer records how much the person likes each shot. Turn the result into a landscape of islands, one per shot, and let them drag a waterline. The islands above the water are kept.",
+        knobs: [
+            range("seconds", "Seconds per photo", 0.4, 4, 0.1, " s", 1.2, { fast: 0.6, slow: 2.4 }),
+            range("passes", "Runs through the burst", 1, 4, 1, "", 2, { fast: 1, slow: 3 }),
+            range("islands", "Islands at the start", 1, 8, 1, "", 3, { one: 1, many: 5 }),
+        ],
+    },
+    {
+        id: "going", name: "Going, going", line: "They leave. Stop the ones you'd miss", mount: going,
+        how: "Each photo says goodbye in turn, the most alike first. Click it or press Space to keep it. Do nothing and it goes.",
+        bet: "Losing something tells you what it was worth, and doing nothing already tidies up.",
+        weak: "It puts pressure on you. Some people will catch them all.",
+        needs: "An order: how alike each pair of shots is, and which is sharper.",
+        spec: "Let the shots leave one at a time, the most alike first. Each fills the screen and fades over a few seconds. A click while it fades keeps it, and doing nothing lets it go. Anything that left can be brought back.",
+        knobs: [range("seconds", "Seconds to catch one", 1, 10, 0.5, " s", 4, { fast: 2, slow: 7, many: 5 })],
+    },
+    {
+        id: "hungry", name: "Hungry photos", line: "Looking feeds them", mount: hungry,
+        how: "Rest the pointer on photos you like. They grow, and the others starve. You never have to choose.",
+        bet: "Where you keep looking is already the answer.",
+        weak: "Staring at a flaw feeds it too.",
+        needs: "Nothing from the server.",
+        spec: "Lay out all the shots in one crowded space. The one under the pointer grows and the others shrink to make room, until the neglected ones vanish. The last few are kept, without a single click.",
+        knobs: [
+            range("hunger", "How fast they grow", 0.3, 4, 0.1, "×", 1.3, { fast: 3, slow: 0.7 }),
+            range("survivors", "How many survive", 1, 6, 1, "", 2, { one: 1, many: 4 }),
+        ],
+    },
+    {
+        id: "places", name: "A place for each", line: "Not the best shot. The best one for the wall", mount: places,
+        how: "Move across a place to try every shot there. Click to hang one. A place can stay empty.",
+        bet: "Best depends on where it goes, so several shots can win for different reasons.",
+        weak: "Slow when you want just one and don't know what for.",
+        needs: "A crop for each place, centered on the person or the action.",
+        spec: "Show the places a photo could end up: a frame on the wall, a phone's lock screen, the fridge, a message. Moving across a place tries every shot there in its own crop, and a click hangs one. The shots that got a place are kept.",
+        knobs: [
+            toggle("wall", "On the wall", true),
+            toggle("phone", "On my phone", true, { one: false }),
+            toggle("fridge", "On the fridge", true, { one: false, fast: false }),
+            toggle("chat", "Sent to Grandma", true, { one: false, fast: false }),
+        ],
+    },
+    {
+        id: "print", name: "The back of the print", line: "Keep what you have something to say about", mount: backOfPrint,
+        how: "Pick up a print and look. If something comes to mind, start typing and it turns over. A photo with nothing on the back is not kept.",
+        bet: "In twenty years the story matters more than the sharpness, and you get the caption for free.",
+        weak: "It asks for words, which is work.",
+        needs: "Somewhere to save the note with the photo.",
+        spec: "Scatter the shots on a table as paper prints. Picking one up shows it large, and typing turns it over to write on its back. The shots with something written on them are kept, and the words become their captions.",
+        knobs: [range("words", "Words a note needs", 1, 8, 1, "", 1, { one: 4, slow: 3 })],
+    },
+]
+
+const STORE = "curation-ideas-playground"
+const presetValue = (knob, preset) => knob.values[preset] ?? knob.values.normal
+const knobsOf = (preset) => Object.fromEntries(IDEAS.map((idea) => [idea.id, Object.fromEntries(idea.knobs.map((knob) => [knob.id, presetValue(knob, preset)]))]))
+
+const state = { idea: "ghosts", verdicts: {}, notes: {}, knobs: knobsOf("normal") }
+const results = {}
+
+try {
+    const saved = JSON.parse(localStorage.getItem(STORE))
+    if (saved) {
+        Object.assign(state.verdicts, saved.verdicts)
+        Object.assign(state.notes, saved.notes)
+        for (const idea of IDEAS) Object.assign(state.knobs[idea.id], saved.knobs?.[idea.id])
+    }
+} catch (error) {
+    console.debug("Nothing saved to restore", error)
+}
+
+const $ = (selector) => document.querySelector(selector)
+const ideaOf = (id) => IDEAS.find((idea) => idea.id === id)
+const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches
+let session = null
+
+function save() {
+    try {
+        localStorage.setItem(STORE, JSON.stringify({ verdicts: state.verdicts, notes: state.notes, knobs: state.knobs }))
+    } catch (error) {
+        console.debug("Could not save", error)
+    }
+}
+
+function open(id) {
+    session?.stop.abort()
+    session?.timers.forEach(clearInterval)
+    state.idea = id
+    const idea = ideaOf(id)
+    const result = { kept: new Set(), clicks: 0, first: null, last: null, extra: {} }
+    const stop = new AbortController()
+    const own = session = { stop, result, timers: [], keys: [], knobs: [], resizes: [] }
+    const stage = $(".stage")
+    stage.replaceChildren()
+
+    const changed = () => {
+        result.last = performance.now()
+        paintTray()
+        paintSide()
+        paintPrompt()
+    }
+    const api = {
+        still: isStill,
+        say: (text) => { $(".status").textContent = text },
+        knob: (knob) => state.knobs[id][knob],
+        begin: () => {
+            result.first ??= performance.now()
+            results[id] = result
+        },
+        act: () => {
+            api.begin()
+            result.clicks++
+        },
+        kept: () => [...result.kept].sort((a, b) => a - b),
+        isKept: (i) => result.kept.has(i),
+        keep: (i) => {
+            result.kept.add(i)
+            changed()
+        },
+        drop: (i) => {
+            result.kept.delete(i)
+            changed()
+        },
+        toggle: (i) => api.isKept(i) ? api.drop(i) : api.keep(i),
+        setKept: (list, extra = {}) => {
+            const same = list.length === result.kept.size && list.every((i) => result.kept.has(i))
+            result.kept = new Set(list)
+            result.extra = extra
+            if (!same || Object.keys(extra).length) changed()
+        },
+        on: (target, type, listener) => target.addEventListener(type, listener, { signal: stop.signal, passive: false }),
+        onKey: (listener) => own.keys.push(listener),
+        onKnob: (listener) => own.knobs.push(listener),
+        onResize: (listener) => own.resizes.push(listener),
+        every: (listener, ms) => {
+            const timer = setInterval(listener, ms)
+            own.timers.push(timer)
+            return timer
+        },
+        restart: () => open(id),
+        loop: (draw) => {
+            let before = performance.now()
+            const turn = (now) => {
+                if (stop.signal.aborted) return
+                draw(now, Math.min(0.05, Math.max(0, (now - before) / 1000)))
+                before = now
+                requestAnimationFrame(turn)
+            }
+            requestAnimationFrame(turn)
+        },
+        surface: (parent) => {
+            const canvas = el('<canvas class="surface"></canvas>')
+            const ctx = canvas.getContext("2d")
+            parent.prepend(canvas)
+            return {
+                canvas,
+                size: () => {
+                    const scale = Math.min(2, devicePixelRatio || 1)
+                    const w = canvas.clientWidth, h = canvas.clientHeight
+                    if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) {
+                        canvas.width = Math.round(w * scale)
+                        canvas.height = Math.round(h * scale)
+                    }
+                    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+                    ctx.imageSmoothingQuality = "high"
+                    return { ctx, w, h }
+                },
+            }
+        },
+    }
+
+    $(".head h2").innerHTML = `${idea.name}<span>${idea.line}</span>`
+    $(".head p").textContent = idea.how
+    api.say("")
+    idea.mount(stage, api)
+    paintTray()
+    paintSide()
+    paintPanel()
+    paintPrompt()
+}
+
+function paintSide() {
+    const list = $(".ideas")
+    list.replaceChildren(...IDEAS.map((idea, k) => {
+        const verdict = state.verdicts[idea.id]
+        const label = { build: "Build", borrow: "Borrow", drop: "Drop" }[verdict] ?? ""
+        const kept = results[idea.id]?.kept ?? new Set()
+        const item = el(`<li><button data-idea="${idea.id}" ${idea.id === state.idea ? 'aria-current="true"' : ""}>
+            <span>${k + 1}. ${idea.name}</span><span class="verdict ${verdict ?? ""}">${label}</span><span class="ticks" aria-hidden="true"></span></button></li>`)
+        item.querySelector(".ticks").append(...burst.frames.map((_, i) => el(`<i class="${kept.has(i) ? "on" : ""}"></i>`)))
+        return item
+    }))
+    const votes = burst.frames.map((_, i) => IDEAS.filter((idea) => results[idea.id]?.kept.has(i)).length)
+    const most = Math.max(...votes)
+    $(".bars").replaceChildren(...votes.map((vote) => el(`<i class="${vote && vote === most ? "top" : ""}" style="height:${most ? vote / most * 100 : 0}%"></i>`)))
+    $(".bars + div").replaceChildren(...votes.map((_, i) => el(`<span>${i + 1}</span>`)))
+    const tried = IDEAS.filter((idea) => results[idea.id]?.kept.size).length
+    $(".tally p").textContent = tried < 2
+        ? "Try a few ideas to see whether they lead you to the same shot."
+        : most < 2
+            ? "No shot has won twice yet."
+            : `${sentence(shots(votes.flatMap((vote, i) => vote === most ? [i] : [])))} kept most often, by ${most} of the ${tried} ideas you tried.`
+}
+
+const costOf = (result) => {
+    if (!result?.first || !result.last || result.last < result.first) return ""
+    return `${Math.max(1, Math.round((result.last - result.first) / 1000))} s, ${counted(result.clicks, "click")}`
+}
+
+function paintTray() {
+    const { result } = session
+    const kept = [...result.kept].sort((a, b) => a - b)
+    const tray = $(".tray .kept")
+    tray.replaceChildren(...(kept.length ? kept.map((i) => thumb(i, "kept-mark")) : [el('<span class="none">Nothing kept yet</span>')]))
+    $(".tray .cost").textContent = kept.length ? `Kept ${kept.length} of ${burst.n} in ${costOf(result) || "0 clicks"}` : ""
+}
+
+function activePreset() {
+    return PRESETS.find(([id]) => {
+        const values = knobsOf(id)
+        return IDEAS.every((idea) => idea.knobs.every((knob) => values[idea.id][knob.id] === state.knobs[idea.id][knob.id]))
+    })?.[0]
+}
+
+const shownValue = (knob, value) => knob.toggle ? (value ? "on" : "off") : `${value}${knob.unit}`
+
+function paintPresets() {
+    const active = activePreset()
+    $(".presets").replaceChildren(...PRESETS.map(([id, name]) => el(`<button data-preset="${id}" aria-pressed="${id === active}">${name}</button>`)))
+}
+
+function paintPanel() {
+    const idea = ideaOf(state.idea)
+    $(".about").innerHTML = `<div><dt>Why it could work</dt><dd>${idea.bet}</dd></div><div><dt>Where it's weak</dt><dd>${idea.weak}</dd></div><div><dt>What it needs</dt><dd>${idea.needs}</dd></div>`
+    for (const button of document.querySelectorAll(".segments button")) {
+        button.setAttribute("aria-pressed", String(state.verdicts[idea.id] === button.dataset.verdict))
+    }
+    $("textarea.note").value = state.notes[idea.id] ?? ""
+    $(".knobs").replaceChildren(...idea.knobs.map((knob) => {
+        const value = state.knobs[idea.id][knob.id]
+        const row = knob.toggle
+            ? el(`<label class="knob"><span>${knob.label}</span><input type="checkbox" ${value ? "checked" : ""}></label>`)
+            : el(`<label class="knob"><span>${knob.label}</span><output>${shownValue(knob, value)}</output><input type="range" min="${knob.min}" max="${knob.max}" step="${knob.step}" value="${value}"></label>`)
+        row.querySelector("input").addEventListener("input", (event) => {
+            state.knobs[idea.id][knob.id] = knob.toggle ? event.target.checked : Number(event.target.value)
+            if (!knob.toggle) row.querySelector("output").textContent = shownValue(knob, state.knobs[idea.id][knob.id])
+            session.knobs.forEach((listener) => listener())
+            paintPresets()
+            paintPrompt()
+            save()
+        })
+        return row
+    }))
+    paintPresets()
+}
+
+function promptText() {
+    const by = (verdict) => IDEAS.filter((idea) => state.verdicts[idea.id] === verdict)
+    const describe = (idea) => {
+        const tuned = idea.knobs.filter((knob) => state.knobs[idea.id][knob.id] !== knob.values.normal)
+            .map((knob) => `${knob.label.toLowerCase()}: ${shownValue(knob, state.knobs[idea.id][knob.id])}`)
+        const note = state.notes[idea.id]?.trim()
+        return [`${idea.name}. ${idea.spec}`, tuned.length && `Settings I liked: ${tuned.join("; ")}.`, note && `My note: ${note}`].filter(Boolean).join(" ")
+    }
+    const build = by("build"), borrow = by("borrow"), drop = by("drop")
+    const noted = IDEAS.filter((idea) => !state.verdicts[idea.id] && state.notes[idea.id]?.trim())
+    if (!build.length && !borrow.length && !drop.length && !noted.length) return null
+    const parts = ["Design a new way to choose the best shot, or several, from a burst of about ten near-identical photos in Altitude. Start from scratch: don't build on today's Curation."]
+    if (build.length) parts.push(`${build.length > 1 ? "Combine these into one feature" : "Build this"}:\n${build.map((idea) => `- ${describe(idea)}`).join("\n")}`)
+    if (borrow.length) parts.push(`Borrow from ${borrow.length > 1 ? "these" : "this"}, where it fits:\n${borrow.map((idea) => `- ${describe(idea)}`).join("\n")}`)
+    if (noted.length) parts.push(`Undecided, but I noted:\n${noted.map((idea) => `- ${idea.name}: ${state.notes[idea.id].trim()}`).join("\n")}`)
+    if (drop.length) parts.push(`Leave out: ${listed(drop.map((idea) => {
+        const note = state.notes[idea.id]?.trim()
+        return note ? `${idea.name} (${note})` : idea.name
+    }))}.`)
+    const tried = [...build, ...borrow].filter((idea) => results[idea.id]?.kept.size && costOf(results[idea.id]))
+    if (tried.length) parts.push(`When I tried them on ${burst.sample ? "the sample burst" : "my own photos"}: ${tried.map((idea) => `${idea.name} kept ${shots([...results[idea.id].kept].sort((a, b) => a - b))} in ${costOf(results[idea.id])}`).join("; ")}.`)
+    parts.push("Working sketches of all ten are in plans/todo/curation-ideas-playground.html. Plan it with me before you write code.")
+    return parts.join("\n\n")
+}
+
+function paintPrompt() {
+    const text = promptText()
+    $(".prompt").textContent = text ?? "Mark an idea Build, Borrow or Drop, or write a note. The prompt appears here."
+    $(".copy").disabled = !text
+}
+
+async function loadFiles(files) {
+    if (!files.length) return
+    $(".status").textContent = "Lining up your photos…"
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    try {
+        const { made, refused } = await burstFromFiles(files)
+        useBurst(made)
+        if (refused.length) $(".status").textContent = `This browser could not open ${listed(refused)}. The others are here.`
+    } catch (error) {
+        $(".status").textContent = error.message
+    }
+}
+
+function useBurst(made) {
+    burst?.frames.forEach((frame) => URL.revokeObjectURL(frame.url))
+    burst = made
+    document.documentElement.style.setProperty("--aspect", burst.aspect)
+    for (const id of Object.keys(results)) delete results[id]
+    $(".sample").hidden = burst.sample
+    open(state.idea)
+}
+
+$(".ideas").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-idea]")
+    if (!button) return
+    open(button.dataset.idea)
+    $(`[data-idea="${button.dataset.idea}"]`).focus({ preventScroll: true })
+})
+$(".again").addEventListener("click", () => open(state.idea))
+$(".files").addEventListener("change", (event) => {
+    loadFiles([...event.target.files])
+    event.target.value = ""
+})
+$(".own").addEventListener("click", () => $(".files").click())
+$(".sample").addEventListener("click", async () => useBurst(await sampleBurst()))
+addEventListener("dragover", (event) => event.preventDefault())
+addEventListener("drop", (event) => {
+    event.preventDefault()
+    loadFiles([...event.dataTransfer.files])
+})
+$(".segments").addEventListener("click", (event) => {
+    const verdict = event.target.closest("[data-verdict]")?.dataset.verdict
+    if (!verdict) return
+    if (state.verdicts[state.idea] === verdict) delete state.verdicts[state.idea]
+    else state.verdicts[state.idea] = verdict
+    paintPanel()
+    paintSide()
+    paintPrompt()
+    save()
+})
+$("textarea.note").addEventListener("input", (event) => {
+    state.notes[state.idea] = event.target.value
+    paintPrompt()
+    save()
+})
+$(".presets").addEventListener("click", (event) => {
+    const preset = event.target.closest("[data-preset]")?.dataset.preset
+    if (!preset) return
+    state.knobs = knobsOf(preset)
+    save()
+    open(state.idea)
+})
+$(".copy").addEventListener("click", async () => {
+    const button = $(".copy")
+    try {
+        await navigator.clipboard.writeText(promptText())
+        button.textContent = "Copied"
+    } catch {
+        getSelection().selectAllChildren($(".prompt"))
+        button.textContent = "Selected. Press Copy on your keyboard"
+    }
+    setTimeout(() => { button.textContent = "Copy prompt" }, 1600)
+})
+$(".tray .kept").addEventListener("click", (event) => {
+    const picked = event.target.closest("[data-shot]")
+    if (!picked) return
+    const dialog = $("dialog")
+    dialog.querySelector("img").src = burst.frames[Number(picked.dataset.shot)].url
+    dialog.querySelector("img").alt = `Shot ${Number(picked.dataset.shot) + 1}`
+    dialog.showModal()
+})
+$("dialog").addEventListener("click", () => $("dialog").close())
+addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || $("dialog").open) return
+    if (event.target.closest("textarea, input, .place")) return
+    if (event.key === " " && event.target.closest("button, [role=button]") && !event.target.closest(".stage, .ideas")) return
+    if (session?.keys.some((listener) => listener(event))) event.preventDefault()
+})
+new ResizeObserver(() => session?.resizes.forEach((listener) => listener())).observe($(".stage"))
+
+sampleBurst().then(useBurst)
+</script>
+</body>
+</html>
