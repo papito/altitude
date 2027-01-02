@@ -5,7 +5,6 @@ import java.nio.file.Path
 
 import altitude.core.App
 import altitude.core.Environment
-import altitude.core.Look
 import altitude.core.Urls
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
@@ -26,7 +25,7 @@ object StyleGuideController:
     "style-guide.js",
     "setup.css",
     "design-tweaks.js"
-  ) ++ Look.values.map(look => s"${look.name}.css")
+  )
 
 class StyleGuideController extends BaseController:
   import StyleGuideController.{ excludedFiles, scanRoots }

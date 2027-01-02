@@ -145,18 +145,14 @@ async function main() {
     try {
         for (const scene of scenes) {
             for (const theme of THEMES) {
-                await withLibrary(
-                    jar,
-                    seeded,
-                    { folder: runFolder, look: scene.look },
-                    async (session) =>
-                        figures.push(
-                            await makeFigure(browser, {
-                                session,
-                                scene,
-                                theme,
-                            }),
-                        ),
+                await withLibrary(jar, seeded, runFolder, async (session) =>
+                    figures.push(
+                        await makeFigure(browser, {
+                            session,
+                            scene,
+                            theme,
+                        }),
+                    ),
                 )
             }
             await listFigures(scene, figures.slice(-THEMES.length))

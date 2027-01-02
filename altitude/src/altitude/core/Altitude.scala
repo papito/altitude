@@ -604,7 +604,6 @@ object Altitude:
     config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
     config.getBoolean(Const.Conf.IMPORT_ENABLED)
     ImportParallelism.requireValidCap(config)
-    lookOf(config)
     if config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.SQLITE then ensureSqliteDir(sqliteFileOf(config).getParent)
     config
 
@@ -650,14 +649,6 @@ object Altitude:
         s"""${Const.Conf.SERVER_PORT} is "$value", which is no port number: set """ +
           s"the ALTITUDE_PORT environment variable, or ${Const.Conf.SERVER_PORT} in the config file, to a whole number from 0 " +
           "(any free port) to 65535")
-    }
-
-  def lookOf(config: Config): Look =
-    val name = config.getString(Const.Conf.UI_LOOK)
-    Look.values.find(_.name == name).getOrElse {
-      throw IllegalStateException(
-        s"""${Const.Conf.UI_LOOK} is "$name", which names no look: set the ALTITUDE_UI_LOOK environment variable, or """ +
-          s"${Const.Conf.UI_LOOK} in the config file, to one of ${Look.values.map(_.name).mkString(", ")}")
     }
 
   private val NON_LOCAL_FILE_STORES = Set("nfs", "nfs4", "cifs", "smb3", "9p", "virtiofs", "fakeowner")

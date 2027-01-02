@@ -99,8 +99,6 @@ object App extends ServerApp:
 
   lazy val altitude: Altitude = started.fold(failure => throw failure, identity)
 
-  @volatile var look: Look = Look.Default
-
   @volatile private var stoppable: Option[ActorSystem[?]] = None
 
   @volatile private var server: Option[HttpServer] = None
@@ -121,7 +119,6 @@ object App extends ServerApp:
     val loadedConfig = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig()
     val objectStores = ObjectStore.allOf(loadedConfig)
     val config = Altitude.prepareConfig(loadedConfig)
-    look = Altitude.lookOf(config)
 
     // OpenCV's own Java loader does not link Bytedeco's native build: https://stackoverflow.com/a/58064096/53687
     Loader.load(classOf[opencv_java])
