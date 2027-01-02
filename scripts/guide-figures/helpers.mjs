@@ -17,6 +17,7 @@ const DETAIL_PANEL = "#detailPanel"
 const DETAIL_PANEL_TOGGLE = "[data-app-detail-panel-toggle]"
 const DETAIL_KEYS = "#detailKeys"
 const DETAIL_FIELDS = "#detailPanelFields form"
+const EMPTY_FIELDS_TOGGLE = "[data-app-empty-fields-toggle]"
 const DETAIL_PEOPLE = `${DETAIL_PANEL} [data-person-id]`
 const EDIT_PANEL = "#editPanel"
 const EDIT_PANEL_TOGGLE = "[data-app-edit-panel-toggle]"
@@ -319,7 +320,7 @@ export async function setFieldValues(page, fields) {
     await page
         .locator(DETAIL_FIELDS)
         .nth(fields.length - 1)
-        .waitFor()
+        .waitFor({ state: "attached" })
     const assetId = await page
         .locator("#detailPanelFields")
         .getAttribute("data-app-asset-id")
@@ -335,6 +336,11 @@ export async function setFieldValues(page, fields) {
             { fieldId, value },
         )
     }
+}
+
+export async function showEmptyFields(page) {
+    await page.locator(EMPTY_FIELDS_TOGGLE).click()
+    await page.locator(DETAIL_FIELDS).first().waitFor()
 }
 
 export function detailField(page, name) {

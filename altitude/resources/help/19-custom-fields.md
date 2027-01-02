@@ -46,7 +46,8 @@ You can undo each of these.
 `needs: EditMetadata`
 
 1. Open the item, then press {detail-panel} to open the Detail panel.
-2. Under **Fields**, click **Add**, or the value that is there.
+2. Under **Fields**, click the value, or **Add** if the field is empty. If you do not see the field, click **Show** or
+   **Show all** first. Empty fields then stay in the list for every item, until you click **Hide**.
 3. Choose or type the value. If there is a **Save** button, click it.
 
 **You cannot undo a change that you make here.** [History](14-select.md#take-it-back) still shows the former value, but

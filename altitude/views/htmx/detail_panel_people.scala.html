@@ -24,10 +24,6 @@
 
 @readOnly = @{ !AssetRules.mayEditMetadata(asset) }
 
-@canUnmatch(person: Person) = @{
-    person.isNamed || person.numOfFaces > 1 || faces.count(_._2.persistedId == person.persistedId) > 1
-}
-
 @searchUrl(person: Person) = @{
     val triaged = Option.when(asset.isTriaged)(Api.Field.Search.TRIAGED -> "true")
     Urls.Page.results(((Api.Field.Search.PERSON_ID -> person.persistedId) :: triaged.toList)*)
@@ -80,8 +76,8 @@
                 <div class="face-buttons" x-show="!changing">
                     @searchLink(person)
                     <button type="button" class="action-button small" data-app-face-change x-on:click="open()">Change</button>
-                    @if(canUnmatch(person)) {
-                    <button type="button" class="action-button small" data-app-face-unmatch>Remove face match</button>
+                    @if(person.isNamed) {
+                    <button type="button" class="action-button small warning" data-app-face-unmatch>Remove face match</button>
                     }
                 </div>
                 <div class="face-combobox" x-show="changing" x-cloak>

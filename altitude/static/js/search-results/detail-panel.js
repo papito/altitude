@@ -34,6 +34,7 @@ export const DEFAULT_HEIGHT_SHARE = 35
 
 const VIEW_ID = "imageDetailView"
 const STAGE_ID = "imageDetailStage"
+const TITLE_ID = "detailPanelTitle"
 const CONTENT_ID = "detailPanelContent"
 const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
@@ -118,6 +119,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         editing.start()
         editing.addKind(versionComments)
         fields.start()
+        loadedListeners.add(fields.onLoaded)
 
         Alpine.effect(() => {
             if (getActiveModalHost() !== ModalHost.assetDetail) {
@@ -174,6 +176,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     function attach(fragmentEl) {
         ensureChoiceMenus(fragmentEl)
         loadedAssetId = null
+        fields.resetVisibility()
         state.panelOpen =
             detailUrl.panelOpenInLocation() ?? rememberedState().panelOpen
         applyOpenState()
@@ -189,6 +192,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
     function showAsset({
         assetId,
         isCurrent,
+        title = "",
         latestVersion = null,
         isOlderVersion = false,
         load = true,
@@ -197,7 +201,13 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
             flushLeaving()
         }
 
+        if (subject?.assetId !== assetId) {
+            fields.resetVisibility()
+        }
         subject = { assetId, isCurrent, isOlderVersion }
+        const titleEl = document.getElementById(TITLE_ID)
+        titleEl.textContent = title
+        titleEl.title = title
         shownSize = isOlderVersion ? uprightOf(latestVersion) : null
         shownEdit = null
         highlightsShown = true
@@ -246,7 +256,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
 
         if (state.panelOpen) {
             dock.layOut()
-            centerShownMembers()
+            centerShownMember()
             loadIfWanted()
         }
         announceLayout()
@@ -263,17 +273,16 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         }
     }
 
-    function centerShownMembers() {
-        contentEl()
-            ?.querySelectorAll(`[${Const.attributes.detailMembers}]`)
-            .forEach((listEl) => {
-                const shownEl = listEl.querySelector("[aria-current]")
-                if (shownEl) {
-                    listEl.scrollLeft =
-                        shownEl.offsetLeft -
-                        (listEl.clientWidth - shownEl.offsetWidth) / 2
-                }
-            })
+    function centerShownMember() {
+        const listEl = contentEl()?.querySelector(
+            `[${Const.attributes.detailMembers}]`,
+        )
+        const shownEl = listEl?.querySelector("[aria-current]")
+        if (shownEl) {
+            listEl.scrollLeft =
+                shownEl.offsetLeft -
+                (listEl.clientWidth - shownEl.offsetWidth) / 2
+        }
     }
 
     function toggleHighlights({ fromKey = false } = {}) {
@@ -385,7 +394,7 @@ export function createDetailPanel({ context, detailUrl, afterChange }) {
         putFocusBack({ preventScroll: true })
         htmx.process(hostEl)
         hostEl.querySelector(ALL_DETAILS).open = rememberedState().allDetails
-        centerShownMembers()
+        centerShownMember()
         loadedListeners.forEach((listener) => listener())
         writeDimensions()
         paintRows()

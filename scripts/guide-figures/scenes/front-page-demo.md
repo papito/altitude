@@ -21,7 +21,7 @@ Red and orange are the first two colors a field can have, so the tag of each val
 of the Sophie’s Graduation folder gets the note “The horse nearby was seriously obnoxious, never again this location.”
 
 The View options show File Name, Folder Path and Location, and nothing else. The Detail panel is docked on the left and closed,
-and the Library is opened with no folder picked. The Albums Feature is turned off: the explorer is never narrower than its row
+with its empty Fields shown, and the Library is opened with no folder picked. The Albums Feature is turned off: the explorer is never narrower than its row
 of tabs, so one tab fewer makes it about a fifth narrower, and it still fits the longest folder name.
 
 Every rest lasts 1 seconds, every move of the pointer 0.7 seconds, and a drag 0.7 seconds. Each click lands in the

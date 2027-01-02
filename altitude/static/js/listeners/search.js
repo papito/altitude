@@ -9,6 +9,14 @@ export function registerSearchListeners(app) {
         app.searchDetailCoordinator.handleShowPrevious()
     })
 
+    document.body.addEventListener(Const.events.showNextInStack, () => {
+        app.searchDetailCoordinator.stepInStack(true)
+    })
+
+    document.body.addEventListener(Const.events.showPreviousInStack, () => {
+        app.searchDetailCoordinator.stepInStack(false)
+    })
+
     document.body.addEventListener(Const.events.togglePlayback, () => {
         app.searchDetailCoordinator.togglePlayback()
     })

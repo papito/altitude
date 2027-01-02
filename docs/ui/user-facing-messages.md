@@ -1742,18 +1742,19 @@ version on show, and the file of an older one has its number in its name: "{name
 **While an older version is on show**, the tooltip of the Edit toggle and of the Face highlights toggle, and a warning on
 their keys: "Only the latest version can be edited" · "Face highlights are shown on the latest version only".
 
-**The key legend**, each after its keys: "Next" · "Prev" · "Fullscreen" · "Detail" · "Edit" where the Edit panel is
-offered · "Faces" · "Play/Pause" when the video player is shown · "Original (hold)" where Show original is
-offered.
+**The key legend**, each after its keys: "Next" · "Prev" · "Next in stack" and "Prev in stack" for an asset in a Stack ·
+"Fullscreen" · "Detail" · "Edit" where the Edit panel is offered · "Faces" · "Play/Pause" when the video player is shown
+· "Original (hold)" where Show original is offered.
 
 ### Detail panel
 
 **People:** "No one in this image" or "No one in this video" where nobody was found.
 
-**Stack** and **Curation set**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each
-member with its file name as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove
-from stack · Unstack All, and of a Curation set Open in Curation. **A switch**, under a Stack: "Previous/Next steps
-through every asset in a stack".
+**Stack**, for an asset in one: "{n} of {total}", the place of the asset, over a thumbnail of each member with its file name
+as the tooltip, and "{file name} (primary)" on the primary. **Buttons:** Make primary · Remove from stack · Unstack All.
+
+**Fields:** "Add" where the asset has no value. **The link beside the heading**, where the asset has a field with no value:
+"Show" where no field has one, "Show all" where some do · "Hide" once they are shown.
 
 **Unstack All** asks first. **Title:** Unstack all
 
@@ -1761,7 +1762,7 @@ through every asset in a stack".
 
 **Buttons:** Cancel · Unstack All
 
-**Fields:** "Add" where the asset has no value.
+**Curation set**, for an asset in one: "In a curation set with {n} other items", where "curation set" opens Curation on it.
 
 **Details:** "No date" where the asset has none. "All details" opens the other rows.
 
@@ -1813,7 +1814,13 @@ Changes made from a face's row in the Detail panel's People section.
 - A merge's first pick turns its option into a confirmation prompt, which screen readers are told too: "Select again to
   merge {name} into {other}."
 
-**Remove face match**, which moves the face to a new unknown person. Not shown for a nameless person with no other face.
+**Remove face match**, which moves the face to a new unknown person. Shown for a named person only.
+It asks first. **Title:** Remove face match
+
+> This face match will be removed from **{name}**. If you know who this is, use the Change option to fix the match or
+> create a new person record.
+
+**Buttons:** Cancel · Remove face match anyway
 
 **Snackbar, on success:**
 - "Moved to {name}"

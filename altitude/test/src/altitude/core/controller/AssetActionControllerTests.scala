@@ -146,7 +146,7 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * Removing the match of Alice's Face answers its row under a new unnamed Person, with the moved message and no deleted
-     * person, and without the button, as that Person has no other Face. For Bob's Face the answer reports him deleted too.
+     * person, and without the button, as that Person has no name. For Bob's Face the answer reports him deleted too.
      *
      * Edge cases:
      *
@@ -497,9 +497,9 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * The People section lists Alice, Mia (marked Hidden) and the nameless Person, not the bad match, each row with its
-     * corrections, its Person's asset count and whether it is named. The Details show the file data, Date Taken and its source,
-     * the folder, album and Location links (opening their search in a new tab) and the camera rows. A sorted, measured asset has
-     * no Curation set.
+     * corrections, its Person's asset count and whether it is named. Only the named ones offer Remove face match. The Details
+     * show the file data, Date Taken and its source, the folder, album and Location links (opening their search in a new tab) and
+     * the camera rows. A sorted, measured asset has no Curation set.
      *
      * Edge cases:
      *
@@ -559,7 +559,7 @@ import altitude.core.util.ImageMeasurement
         rowTag(namelessFace.persistedId) should include("""data-person-asset-count="2"""")
         (html should not).include("data-app-read-only")
         html should include("data-app-face-change")
-        "data-app-face-unmatch".r.findAllIn(html).size shouldBe 3
+        "data-app-face-unmatch".r.findAllIn(html).size shouldBe 2
         html should include("""role="combobox"""")
         html should include("""role="listbox"""")
 
@@ -575,7 +575,7 @@ import altitude.core.util.ImageMeasurement
         html should include("Canon EOS R5")
         html should include("f/2.8")
         html should include(s"<dd>${image.assetType.mime}</dd>")
-        html should include(" · PNG</span>")
+        html should include(" · PNG</p>")
         (html should not).include("data-app-curate-sequence")
     }
   }
@@ -975,8 +975,8 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * A frame's panel tells its place among the frames, shows each of them, and links to Curation on that Sequence in the Triage
-     * view. In triage it has no folder path.
+     * A frame's panel counts the other frames, shows none of them, and links to Curation on that Sequence in the Triage view. In
+     * triage it has no folder path.
      *
      * Edge cases:
      *
@@ -995,20 +995,18 @@ import altitude.core.util.ImageMeasurement
         val sequenceId = java.util.UUID.randomUUID.toString
         testContext.setAssetSequence(List(first, second, third), sequenceId)
         val link = "data-app-curate-sequence"
-        def framesIn(html: String) = "data-app-detail-member=\"([^\"]+)\"".r.findAllMatchIn(html).map(_.group(1)).toSet
+        def othersIn(html: String) = s"$link=[^>]+>[^<]+</a> with (\\d+) other".r.findFirstMatchIn(html).map(_.group(1).toInt)
 
         val html = detailPanel(host, repoId, first.persistedId).text()
 
         html should include(s"""href="/r/$repoId?view=triage&amp;curate=$sequenceId" target="_blank" $link="$sequenceId"""")
-        (html should include).regex("[1-3] of 3")
-        framesIn(html) shouldBe Set(first, second, third).map(_.persistedId)
+        othersIn(html) shouldBe Some(2)
+        (html should not).include("data-app-detail-member")
         (html should not).include("""class="crumbs"""")
 
         testApp.service.library.recycleAssets(Set(third.persistedId))
 
-        val left = detailPanel(host, repoId, first.persistedId).text()
-        (left should include).regex("[1-2] of 2")
-        framesIn(left) shouldBe Set(first, second).map(_.persistedId)
+        othersIn(detailPanel(host, repoId, first.persistedId).text()) shouldBe Some(1)
         (detailPanel(host, repoId, third.persistedId).text() should not).include(link)
 
         testApp.service.library.recycleAssets(Set(second.persistedId))

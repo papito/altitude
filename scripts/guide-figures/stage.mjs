@@ -56,8 +56,7 @@ const CAPTURE_STYLES = `
 `
 // domotion draws no ::before or ::after that has a mask or a clip path, or
 // whose element has no height, so these get real elements in their place
-const DRAWN_BY_PSEUDO_ELEMENTS =
-    "#assets .checkmark, .histogram .crushed, .histogram .blown"
+const DRAWN_BY_PSEUDO_ELEMENTS = "#assets .checkmark"
 
 // domotion draws no hole in a shadow that spreads around a box, so a child with
 // an outline of the same width takes its place

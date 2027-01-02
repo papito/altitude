@@ -3,6 +3,7 @@
 @import altitude.core.models.Asset
 @import altitude.core.models.AssetField
 @import altitude.core.models.CustomFieldType
+@import altitude.core.models.FieldColor
 @import altitude.core.models.FieldValue
 @import altitude.core.service.AssetRules
 
@@ -11,6 +12,12 @@
 @dotAndName(shown: AssetField) = {@includes.html.custom_field_dot(shown.field.color)<span>@{shown.field.name}</span>}
 
 @openLink(value: FieldValue) = {@for(address <- value.href) {<a href="@address" target="_blank" rel="noreferrer" aria-label="Open @{value.shown}" title="Open"><i class="fas fa-external-link-alt" aria-hidden="true"></i></a>}}
+
+@yesNoColor(yes: Boolean) = {data-field-color="@{(if (yes) FieldColor.Green else FieldColor.Red).dbValue}"}
+
+@yesNoLabel(yes: Boolean, value: FieldValue) = {<i class="fas @{if (yes) "fa-check" else "fa-times"}" aria-hidden="true"></i>@{value.shown}}
+
+@yesNoChip(yes: Boolean, value: FieldValue) = {<span class="custom-field-value" @yesNoColor(yes)>@yesNoLabel(yes, value)</span>}
 
 @chips(shown: AssetField) = {
 <ul class="chips" data-app-detail-field-part="values" aria-label="Values of @{shown.field.name}" x-ref="chips">
@@ -24,7 +31,11 @@
 
 @shownValues(shown: AssetField, id: String) = {
 <div class="shown" data-app-detail-field-part="shown">
-    <button type="button" id="@{id}-edit" aria-labelledby="@{id}-name @{id}-edit" data-app-detail-field-edit>@if(shown.values.isEmpty) {<span class="empty">Add</span>} else {@for(value <- shown.values) {@if(isChip(shown)) {@includes.html.custom_field_value(shown.field.color, value)(Html(""))} else {<span class="plain">@{value.shown}</span>}}}</button>
+    <button type="button" id="@{id}-edit" aria-labelledby="@{id}-name @{id}-edit" data-app-detail-field-edit>@if(shown.values.isEmpty) {<span class="empty">Add</span>} else {@for(value <- shown.values) {@value match {
+        case FieldValue.Boolean(yes) => {@yesNoChip(yes, value)}
+        case _ if isChip(shown) => {@includes.html.custom_field_value(shown.field.color, value)(Html(""))}
+        case _ => {<span class="plain">@{value.shown}</span>}
+    }}}</button>
     @for(value <- shown.values) {@openLink(value)}
 </div>
 }
@@ -60,9 +71,12 @@
 }
 
 @buttons(shown: AssetField, id: String) = {
-<div class="toggle-group" data-app-detail-field-part="buttons" role="group" aria-labelledby="@{id}-name">
+<div class="@{if (shown.field.fieldType == CustomFieldType.Boolean) "yes-no" else "toggle-group"}" data-app-detail-field-part="buttons" role="group" aria-labelledby="@{id}-name">
     @for(value <- shown.buttons) {
-    <button type="button" aria-pressed="@{shown.values.exists(_.key == value.key)}" data-app-custom-field-value="@{value.plain}">@{value.shown}</button>
+    <button type="button" aria-pressed="@{shown.values.exists(_.key == value.key)}" data-app-custom-field-value="@{value.plain}"@value match {
+            case FieldValue.Boolean(yes) => { @yesNoColor(yes)>@yesNoLabel(yes, value)}
+            case _ => {>@{value.shown}}
+        }</button>
     }
 </div>
 }
@@ -121,7 +135,10 @@
          data-app-asset-id="@{asset.persistedId}"
          data-app-value-url="@{Urls.CustomField.valueOfAsset(asset.persistedId)}"
          data-app-values-url="@{Urls.CustomField.valuesOfAsset(asset.persistedId)}">
-    <h3>Fields</h3>
+    <header>
+        <h3 id="detailFieldsHeading">Fields</h3>
+        <button type="button" id="emptyFieldsToggle" class="link-button" aria-describedby="detailFieldsHeading" data-app-empty-fields-toggle>Show</button>
+    </header>
     <div class="search-panel">
         @for(shown <- fields) {
         @form(shown)
@@ -137,7 +154,10 @@
         @for(shown <- fields if shown.values.nonEmpty) {
         <div class="row">
             <dt><span class="field-name">@dotAndName(shown)</span></dt>
-            <dd><ul class="links">@for(value <- shown.values) {<li>@if(value.href.isDefined) {<a href="@{value.href}" target="_blank" rel="noreferrer">@{value.shown}</a>} else {@{value.shown}}</li>}</ul></dd>
+            <dd><ul class="links">@for(value <- shown.values) {<li>@if(value.href.isDefined) {<a href="@{value.href}" target="_blank" rel="noreferrer">@{value.shown}</a>} else {@value match {
+                case FieldValue.Boolean(yes) => {@yesNoChip(yes, value)}
+                case _ => {@{value.shown}}
+            }}</li>}</ul></dd>
         </div>
         }
     </dl>

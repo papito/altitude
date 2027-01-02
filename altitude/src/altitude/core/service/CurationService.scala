@@ -17,8 +17,6 @@ import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
 import altitude.core.models.Feature
 import altitude.core.models.LibraryChange
-import altitude.core.models.Members
-import altitude.core.models.Permission
 import altitude.core.models.QueuedSequence
 import altitude.core.models.RecycleResult
 import altitude.core.models.Restoration
@@ -43,19 +41,13 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       dao.countSequencesToCurate(AssetRules.curatedOwner)
     }
 
-  def framesOf(asset: Asset): Option[Members] =
-    txManager.asReadOnly {
-      val owner = AssetRules.curatedOwner
-      asset.sequenceId
-        .filter(_ => RequestContext.holds(Permission.CurateOwn, Permission.CurateAll))
-        .filterNot(_ => asset.isRecycled || owner.exists(_ != asset.ownerUserId))
-        .map {
-          sequenceId =>
-            val (frames, heldBack) = sequenceWindow(sequenceId, owner)
-            Members(frames, frames.size + heldBack)
-        }
-        .filter(_.total >= C.Curation.MIN_FRAMES)
-    }
+  def setSummaryOf(asset: Asset): Option[CurationSet.Summary] =
+    for
+      sequenceId <- asset.sequenceId
+      if !asset.isRecycled && RequestContext.permissions.value.mayCurate(asset, accountId)
+      size = txManager.asReadOnly(dao.countSequenceFrames(sequenceId, AssetRules.curatedOwner))
+      if size >= C.Curation.MIN_FRAMES
+    yield CurationSet.Summary(sequenceId, size)
 
   private def sequenceWindow(sequenceId: String, owner: Option[String]): (List[Asset], Int) =
     val window = dao.getSequenceFrames(sequenceId, C.Curation.MAX_SEQUENCE_FRAMES, owner)

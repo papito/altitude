@@ -1,3 +1,5 @@
+import { getModalOpenId, isModalOpenActive } from "../common/modal.js"
+import { askInDialog } from "../common/choice-dialog.js"
 import { Const } from "../constants.js"
 import { isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
@@ -22,7 +24,7 @@ export function createFaceCorrections({
                 `[${Const.attributes.faceUnmatch}]`,
             )
             if (buttonEl) {
-                removeMatch(faceIdOf(buttonEl), isLastPressByPointer())
+                confirmRemoval(buttonEl)
             }
         })
 
@@ -63,10 +65,28 @@ export function createFaceCorrections({
             )
     }
 
-    function faceIdOf(el) {
-        return el
-            .closest(`[${Const.attributes.faceId}]`)
-            ?.getAttribute(Const.attributes.faceId)
+    async function confirmRemoval(buttonEl) {
+        const rowEl = buttonEl.closest(`[${Const.attributes.faceId}]`)
+        const faceId = rowEl.getAttribute(Const.attributes.faceId)
+        const dialogEl = document.getElementById("faceUnmatchDialog")
+        if (dialogEl.open || inFlight.has(faceId)) {
+            return
+        }
+
+        const openId = getModalOpenId()
+        const byPointer = isLastPressByPointer()
+        dialogEl.querySelector(
+            `[${Const.attributes.faceUnmatchName}]`,
+        ).textContent = rowEl.dataset.personName
+
+        const choice = await askInDialog(dialogEl, { destructive: "remove" })
+        if (
+            choice === "remove" &&
+            isModalOpenActive(openId) &&
+            sectionEl()?.contains(rowEl)
+        ) {
+            return removeMatch(faceId, byPointer)
+        }
     }
 
     function removeMatch(faceId, byPointer) {

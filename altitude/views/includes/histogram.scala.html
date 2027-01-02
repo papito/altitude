@@ -1,20 +1,28 @@
-@(paths: String, crushed: String, blown: String, shows: String = "", id: String = "", disabled: String = "")
+@(paths: String, crushed: String, blown: String, shows: String = "", id: String = "", disabled: String = "", waitForPaths: Boolean = false)
 
 <button type="button"
         @if(id.nonEmpty) {id="@id"}
         class="histogram"
         @if(shows.nonEmpty) {x-show="@shows"}
         @if(disabled.nonEmpty) {x-bind:disabled="@disabled"}
+        @if(waitForPaths) {data-pending x-bind:data-pending="!(@paths)"}
         x-bind:aria-pressed="clippingBlink"
         x-on:click="toggleClippingBlink()"
         aria-label="Clipping blink"
         title="Blink the blown highlights and crushed shadows">
-  <svg viewBox="0 0 64 16" preserveAspectRatio="none" aria-hidden="true">
-    <path class="red" x-bind:d="@{paths}.red"></path>
-    <path class="green" x-bind:d="@{paths}.green"></path>
-    <path class="blue" x-bind:d="@{paths}.blue"></path>
-    <path class="luminance" x-bind:d="@{paths}.luminance"></path>
-  </svg>
-  <span class="crushed" x-text="@crushed"></span>
-  <span class="blown" x-text="@blown"></span>
+  <span class="lanes" aria-hidden="true">
+    @for(channel <- Seq("luminance", "red", "green", "blue")) {
+      <svg class="@channel" viewBox="0 0 64 16" preserveAspectRatio="none">
+        <path class="area" x-bind:d="(@paths)?.@{channel}.area ?? ''"></path>
+        <path class="line" x-bind:d="(@paths)?.@{channel}.line ?? ''"></path>
+      </svg>
+    }
+  </span>
+  <span class="amounts">
+    @for((kind, label, value) <- Seq(("crushed", "Crushed", crushed), ("blown", "Blown", blown))) {
+      <span class="@kind" x-bind:data-missing="!(@value)" x-bind:data-clipped="parseFloat(@value) > 0">
+        @label <span x-text="@value"></span>
+      </span>
+    }
+  </span>
 </button>

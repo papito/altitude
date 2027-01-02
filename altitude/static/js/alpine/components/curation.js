@@ -17,7 +17,6 @@ import { clippingMask, readClipping } from "../../common/clipping.js"
 import {
     channelPaths,
     HISTOGRAM_CHANNELS,
-    NO_PATHS,
     onSharedScale,
     percentLabel,
 } from "../../common/histogram.js"
@@ -648,7 +647,7 @@ export function curation() {
         histogramOf(frameId) {
             const frame = this.frameOf(frameId)
             if (!frame?.histogram) {
-                return NO_PATHS
+                return null
             }
             const peaks = [this.leftFrameId, this.rightFrameId]
                 .filter((id) => id && id !== frameId)

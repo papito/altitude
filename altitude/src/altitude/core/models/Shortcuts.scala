@@ -46,6 +46,8 @@ object Shortcuts:
     val UNDO_CHANGE = "undo-change"
     val PREVIOUS_ASSET = "previous-asset"
     val NEXT_ASSET = "next-asset"
+    val PREVIOUS_IN_STACK = "previous-in-stack"
+    val NEXT_IN_STACK = "next-in-stack"
     val PLAY = "play"
     val DETAIL_PANEL = "detail-panel"
     val FACE_HIGHLIGHTS = "face-highlights"
@@ -98,6 +100,8 @@ object Shortcuts:
     FixedShortcut(ResultsGrid, "`Esc`", "Cancels box selection"),
     Shortcut(Id.PREVIOUS_ASSET, AssetDetail, "Previous asset", "arrowleft"),
     Shortcut(Id.NEXT_ASSET, AssetDetail, "Next asset", "arrowright"),
+    Shortcut(Id.PREVIOUS_IN_STACK, AssetDetail, "Previous in stack", "shift arrowleft"),
+    Shortcut(Id.NEXT_IN_STACK, AssetDetail, "Next in stack", "shift arrowright"),
     Shortcut(Id.PLAY, AssetDetail, "Plays or pauses a video", "space"),
     Shortcut(Id.DETAIL_PANEL, AssetDetail, "Opens or closes the Detail panel", "d"),
     Shortcut(Id.FACE_HIGHLIGHTS, AssetDetail, "Shows or hides the Face highlights", "p"),

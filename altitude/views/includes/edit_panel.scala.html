@@ -41,7 +41,7 @@
 
     <div class="edit-body">
         <p class="edit-refusal" x-show="refusal" x-text="refusal"></p>
-        @includes.html.histogram(paths = "histogram", crushed = "crushedLabel", blown = "blownLabel", shows = "ready")
+        @includes.html.histogram(paths = "histogram", crushed = "crushedLabel", blown = "blownLabel", shows = "ready", waitForPaths = true)
 
         <div class="edit-sections" x-show="ready" x-bind:inert="locked">
             <div role="tablist" aria-label="Edit sections" x-on:keydown="tabKey($event)">

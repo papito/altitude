@@ -48,6 +48,7 @@ import {
     previewsOf,
     setFieldValues,
     showDetailAlone,
+    showEmptyFields,
     showInTiles,
     sortTriage,
     tileOf,
@@ -57,7 +58,7 @@ import {
     waitForPreviews,
 } from "../helpers.mjs"
 
-export const proseHash = "67f58be926ee"
+export const proseHash = "be484f53ac6f"
 
 export const maxBytes = 3_000_000
 
@@ -99,6 +100,7 @@ export async function setUp(page) {
     await toggleDetailPanel(page)
     await dockDetailPanel(page, "left")
     await setFieldValues(page, [{ name: "Notes", value: NOTE }])
+    await showEmptyFields(page)
     await toggleDetailPanel(page)
     await closeDetail(page)
 }

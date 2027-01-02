@@ -16,10 +16,9 @@ import {
     unloadVideo,
 } from "../common/video-playback.js"
 import { announceLatestVersion, isVersionInGrid } from "./cell-version.js"
-import { assetIdOf, cellsOf, thumbnailOf } from "./cells.js"
+import { assetIdOf, cellsOf } from "./cells.js"
 import { loadNextPage } from "./infinite-scroll.js"
-import { hiddenBy } from "./stack-badges.js"
-import { lastMember, memberBeside } from "./stack-walk.js"
+import { memberBeside } from "./stack-walk.js"
 import { isSpacer, reloadSpacer } from "./page-window.js"
 import { http } from "../http/client.js"
 import { isSameVersion } from "../common/same-version.js"
@@ -99,45 +98,29 @@ export function createSearchDetailCoordinator({
         return el
     }
 
-    function isStackCell(cellEl) {
-        return hiddenBy(thumbnailOf(cellEl)) > 0
+    function loadMember(assetId) {
+        loadAssetDetail(assetId, cellsOf(assetId)[0] ?? currentCellEl())
     }
 
-    function showCell(cellEl, { back }) {
-        currentCell = cellEl
-        loadAssetDetail(assetIdOf(cellEl), cellEl, {
-            entersAtEnd:
-                back && detailStack.showsMembers() && isStackCell(cellEl),
-        })
+    function activeRequest() {
+        return { token: imageRequestToken, openId: getModalOpenId() }
     }
 
-    async function mayLeave() {
-        return (
-            isAssetDetailActive() &&
-            (await detailLeave.beforeLeave()) &&
-            isAssetDetailActive()
-        )
+    function mayLeave() {
+        return isAssetDetailActive() && detailLeave.beforeLeave()
+    }
+
+    function isCurrentNavigation(request) {
+        return isAssetDetailActive() && isCurrentImageRequest(request)
     }
 
     async function step({ direction, loadBeyond = null }) {
-        if (!(await mayLeave())) {
+        const request = activeRequest()
+        if (!(await mayLeave()) || !isCurrentNavigation(request)) {
             return
         }
 
-        const openId = getModalOpenId()
         const cellEl = currentCellEl()
-        const back = direction === "previousElementSibling"
-        const memberId = memberBeside({
-            ...detailStack.shown(),
-            isStackCell: !cellEl || isStackCell(cellEl),
-            showsMembers: detailStack.showsMembers(),
-            forward: !back,
-        })
-
-        if (memberId) {
-            loadAssetDetail(memberId, cellEl)
-            return
-        }
         if (!cellEl) {
             return
         }
@@ -152,7 +135,7 @@ export function createSearchDetailCoordinator({
                 return
             }
 
-            if (!isModalOpenActive(openId) || currentCell !== cellEl) {
+            if (!isCurrentNavigation(request) || currentCellEl() !== cellEl) {
                 return
             }
 
@@ -166,7 +149,8 @@ export function createSearchDetailCoordinator({
         }
 
         if (targetEl) {
-            showCell(targetEl, { back })
+            currentCell = targetEl
+            loadAssetDetail(assetIdOf(targetEl), targetEl)
         }
     }
 
@@ -181,9 +165,29 @@ export function createSearchDetailCoordinator({
         return step({ direction: "previousElementSibling" })
     }
 
+    async function stepInStack(forward) {
+        const from = detailStack.shown()
+        const request = activeRequest()
+        const destination = memberBeside(from.stack, from.assetId, forward)
+        if (
+            destination &&
+            (await mayLeave()) &&
+            isCurrentNavigation(request) &&
+            detailStack.shown() === from
+        ) {
+            loadMember(destination)
+        }
+    }
+
     async function showMember(assetId) {
+        const from = detailStack.shown()
+        const request = activeRequest()
         const byPointer = isLastPressByPointer()
-        if (!(await mayLeave())) {
+        if (
+            !(await mayLeave()) ||
+            !isCurrentNavigation(request) ||
+            detailStack.shown() !== from
+        ) {
             return
         }
 
@@ -191,7 +195,7 @@ export function createSearchDetailCoordinator({
             document.querySelector(`[${Const.attributes.detailPanelToggle}]`),
             byPointer,
         )
-        loadAssetDetail(assetId, cellsOf(assetId)[0] ?? currentCellEl())
+        loadMember(assetId)
     }
 
     function isCurrentImageRequest({ token, openId }) {
@@ -345,6 +349,7 @@ export function createSearchDetailCoordinator({
         const {
             assetId,
             mediaType,
+            title,
             latestVersion = null,
             olderVersion = null,
             editable = false,
@@ -357,6 +362,7 @@ export function createSearchDetailCoordinator({
         detailPanel.showAsset({
             assetId,
             isCurrent,
+            title,
             latestVersion,
             isOlderVersion,
         })
@@ -452,11 +458,7 @@ export function createSearchDetailCoordinator({
         return true
     }
 
-    async function loadAssetDetail(
-        assetId,
-        cellEl,
-        { entersAtEnd = false } = {},
-    ) {
+    async function loadAssetDetail(assetId, cellEl) {
         const repoId = context.getRepoId()
         const imgEl = document.querySelector("#imageDetailModalContent img")
         const videoEl = document.querySelector("#imageDetailModalContent video")
@@ -482,7 +484,7 @@ export function createSearchDetailCoordinator({
             assetId,
             token,
             openId,
-            again: () => loadAssetDetail(assetId, cellEl, { entersAtEnd }),
+            again: () => loadAssetDetail(assetId, cellEl),
         }
         let assetData
         try {
@@ -507,13 +509,6 @@ export function createSearchDetailCoordinator({
         }
 
         reading = null
-        const stack = assetData.stack ?? null
-        if (entersAtEnd && stack) {
-            detailStack.show({ assetId, stack })
-            await loadAssetDetail(lastMember(stack), cellEl)
-            return
-        }
-
         await showMedia({
             openId,
             imgEl,
@@ -530,7 +525,7 @@ export function createSearchDetailCoordinator({
             fileKey: assetData.file_key,
             isExternal: Boolean(assetData.external_folder_id),
             isOriginalAway: assetData.originalUnavailable === true,
-            stack,
+            stack: assetData.stack ?? null,
             cellEl,
             token,
         })
@@ -569,6 +564,7 @@ export function createSearchDetailCoordinator({
         currentCellEl,
         handleShowNext,
         handleShowPrevious,
+        stepInStack,
         showMember,
         showMedia,
         showMediaAgain,

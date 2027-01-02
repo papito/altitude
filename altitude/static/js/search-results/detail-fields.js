@@ -1,5 +1,6 @@
 import { Const } from "../constants.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
+import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { http } from "../http/client.js"
 import {
     editButtonOf,
@@ -13,6 +14,10 @@ const SECTION_ID = "detailPanelFields"
 const FIELD = `[${Const.attributes.customFieldId}]`
 
 export function createDetailFields({ editing, onSaved }) {
+    const preference = Const.localStore.assetDetailView
+    const keptFields = new Set()
+    let showsEmpty = readStoredObject(preference).emptyFields === true
+
     function start() {
         editing.addKind({
             attribute: Const.attributes.customFieldId,
@@ -23,6 +28,17 @@ export function createDetailFields({ editing, onSaved }) {
         })
 
         document.addEventListener("click", (event) => {
+            const toggleEl = event.target.closest?.(
+                `#${SECTION_ID} [${Const.attributes.emptyFieldsToggle}]`,
+            )
+            if (toggleEl) {
+                showsEmpty = !showsEmpty
+                writeStoredFields(preference, { emptyFields: showsEmpty })
+                keptFields.clear()
+                updateVisibility()
+                return
+            }
+
             const fieldEl = event.target.closest?.(`#${SECTION_ID} ${FIELD}`)
             const buttonEl = fieldEl && event.target.closest("button")
             if (buttonEl?.hasAttribute(Const.attributes.customFieldValue)) {
@@ -31,6 +47,43 @@ export function createDetailFields({ editing, onSaved }) {
                 remove(fieldEl, buttonEl)
             }
         })
+    }
+
+    function updateVisibility() {
+        const sectionEl = document.getElementById(SECTION_ID)
+        if (!sectionEl) {
+            return
+        }
+
+        let hasValues = false
+        let hasEmpty = false
+        let hasUnlisted = false
+        for (const fieldEl of sectionEl.querySelectorAll(FIELD)) {
+            const empty =
+                partOf(fieldEl, "shown").querySelector(".empty") !== null
+            const fieldId = idOf(fieldEl)
+            if (!empty) {
+                keptFields.add(fieldId)
+            }
+            const unlisted = !showsEmpty && empty && !keptFields.has(fieldId)
+            fieldEl.toggleAttribute(
+                Const.attributes.detailFieldUnlisted,
+                unlisted,
+            )
+            hasValues ||= !empty
+            hasEmpty ||= empty
+            hasUnlisted ||= unlisted
+        }
+
+        const toggleEl = sectionEl.querySelector(
+            `[${Const.attributes.emptyFieldsToggle}]`,
+        )
+        toggleEl.hidden = showsEmpty ? !hasEmpty : !hasUnlisted
+        toggleEl.textContent = showsEmpty
+            ? "Hide"
+            : hasValues
+              ? "Show all"
+              : "Show"
     }
 
     function idOf(fieldEl) {
@@ -101,6 +154,7 @@ export function createDetailFields({ editing, onSaved }) {
                     return false
                 }
                 replaceParts(shownEl, newEl)
+                updateVisibility()
                 return true
             },
         }
@@ -137,5 +191,9 @@ export function createDetailFields({ editing, onSaved }) {
         )
     }
 
-    return { start }
+    return {
+        start,
+        onLoaded: updateVisibility,
+        resetVisibility: () => keptFields.clear(),
+    }
 }

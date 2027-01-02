@@ -5,7 +5,6 @@ const KIND = "dateTaken"
 const LINE = `[${Const.attributes.detailLine}="${KIND}"]`
 const FORM = pickerSelector(KIND)
 const OFFER = `[${Const.attributes.detailOffer}]`
-const ALL_DETAILS_ROWS = `[${Const.attributes.allDetails}] dl`
 
 function openFormEl() {
     return document.querySelector(
@@ -94,7 +93,6 @@ export function createDetailDate({
     function start() {
         picker.start()
         detailPanel.addForm({ typedEl, keep })
-        detailPanel.onLinesRead(showAllDetails)
     }
 
     function set(taken, formEl) {
@@ -127,13 +125,6 @@ export function createDetailDate({
         if (formEl.contains(focusedEl) && !focusedEl.checkVisibility()) {
             formEl.elements.takenDate.focus({ preventScroll: true })
         }
-    }
-
-    function showAllDetails(newPanelEl) {
-        const [shownEl, newEl] = [document, newPanelEl].map((el) =>
-            el.querySelector(ALL_DETAILS_ROWS),
-        )
-        shownEl.replaceWith(newEl)
     }
 
     return { start }

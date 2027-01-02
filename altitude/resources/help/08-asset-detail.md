@@ -11,6 +11,7 @@ Asset detail gives you a larger view of a photo or video and shows its details. 
 ## Move through the items
 
 - **Next or previous item**: press {next-asset} or {previous-asset}. They follow the order of the grid.
+- **Next or previous item in a stack**: press {next-in-stack} or {previous-in-stack}.
 - **Play or pause a video**: press {play}, or use the buttons under it.
 - **Fill the screen**: press {fullscreen}, and again to go back.
 - **Close**: press <kbd>Esc</kbd>, or click **×** at the top right.
@@ -18,12 +19,14 @@ Asset detail gives you a larger view of a photo or video and shows its details. 
 ## Read about the item
 
 Press {detail-panel}, or click the **i** at the top right, to open or close the Detail panel. It stays open as you move
-to other items. It shows:
+to other items. The file name is at the top, with the size and type of the file. Below it are:
 
 - **Stack**: the other items, if this one is in a stack. Click one to see it.
 - **People**: who is in the photo or video.
 - **Fields**: facts that somebody noted, such as the event. Not every Library has them.
-- **Details**: the date, camera, Location, folder, albums and file. For more, click **All details**.
+- **Curation set**: how many similar items were taken together with this one. Click the link to compare them.
+- **Details**: the date, Location, folder and albums. For more, such as the camera and its settings, click
+  **All details**.
 
 A Location, folder or album is a link. It opens its items in a new tab, so this item stays open.
 

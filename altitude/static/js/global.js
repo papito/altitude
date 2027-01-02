@@ -137,9 +137,15 @@ document.addEventListener("keydown", (event) => {
     }
 })
 
+const STEP_EVENTS = {
+    [Shortcut.previousAsset]: Const.events.showPrevious,
+    [Shortcut.nextAsset]: Const.events.showNext,
+    [Shortcut.previousInStack]: Const.events.showPreviousInStack,
+    [Shortcut.nextInStack]: Const.events.showNextInStack,
+}
+
 const DETAIL_SHORTCUTS = [
-    Shortcut.previousAsset,
-    Shortcut.nextAsset,
+    ...Object.keys(STEP_EVENTS),
     Shortcut.play,
     Shortcut.detailPanel,
     Shortcut.faceHighlights,
@@ -204,12 +210,8 @@ function runDetailShortcut(id, event) {
     }
 
     event.preventDefault()
-    if (id === Shortcut.previousAsset || id === Shortcut.nextAsset) {
-        announce(
-            id === Shortcut.previousAsset
-                ? Const.events.showPrevious
-                : Const.events.showNext,
-        )
+    if (id in STEP_EVENTS) {
+        announce(STEP_EVENTS[id])
         return
     }
     if (event.repeat) {
@@ -285,7 +287,7 @@ function isDetailDivider(target) {
 }
 
 function isInDetailFields(target) {
-    return Boolean(target?.closest?.("#detailPanelFields"))
+    return Boolean(target?.closest?.("#detailPanelFields .field"))
 }
 
 function isInEditTools(target) {

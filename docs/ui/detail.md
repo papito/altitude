@@ -15,7 +15,8 @@ Paths that start with `js/` are under `altitude/static/`, templates under `altit
 - **Never size or place anything by the asset's stored `width` and `height`**, which are read before the EXIF
   orientation. Take the shown element's natural size, or the latest version's `uprightWidth` and `uprightHeight`. The
   stored size is a last resort.
-- **Step by the grid's cells**, and keep no list of the results beside it.
+- **Step by the grid's cells**, and keep no list of the results beside it. Only `stepInStack` goes to the assets that a
+  Stack hides.
 - **Leave the grid alone while Asset detail shows what a correction, a Stack change, a set date, a set Location or an
   album change touched**, since stepping starts from its cells (**The grid after a correction**).
 - **Take two presses for what cannot be undone** (a merge), and disarm the first on any change of what the second would
@@ -60,19 +61,17 @@ then shows the Preview, a Video's too, under a notice, and asks nothing of the o
 
 ## Detail panel
 
-The asset's Stack and Curation set, People, Fields, Details and Versions. `js/search-results/detail-panel.js` owns the
-panel, the selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every correction's
-request.
+The asset's file name, Stack, People, Fields, Curation set, Details and Versions. `js/search-results/detail-panel.js`
+owns the panel, the selected Face and what a correction's answer changes on screen. `face-corrections.js` owns every
+correction's request.
 
 - The sections load only while the panel is open or the Face highlights, which read the People rows, are on
   (`wantsFragment`).
-- `Const.localStore.assetDetailView` is shared with the Edit panel and the Stack toggle: write only your own fields
+- `Const.localStore.assetDetailView` is shared with the Edit panel: write only your own fields
   (`writeStoredFields`). An asset's URL overrides whether the panel is open for that open alone, and
   `?panel=only` also starts with the Edit panel closed. Only a toggle is remembered.
-- A link in the Details opens a new tab, so that Asset detail stays open. A plain click on Open in Curation instead
-  opens Curation in its place.
-- A control that a script sets from remembered state, as the stepping switch, is new with every fragment: set it in an
-  `onLoaded` listener.
+- A link in the Details opens a new tab, so that Asset detail stays open. A plain click on the Curation set's link
+  instead opens Curation in its place.
 
 ### Face corrections
 
@@ -100,6 +99,9 @@ stays typable meanwhile.
 
 - A field is a row with its value until pressed (`startEditing`). It closes once its value is saved or it is left with
   nothing typed. A field of several values, and any that lost a value, stays open while it has the focus.
+- A field with no value is out of the list unless the person chose to see such fields, for every asset. The list is made
+  only as the asset or that choice changes, never on a save, so a field just cleared stays. A field in use, or with a value,
+  is never hidden.
 - A field with chips has an empty input. Any other input holds the value, and saving it empty clears the field. So a
   `value` that differs from `defaultValue` is typed and not saved.
 - A Text field saves as it loses focus, unless what takes the focus leaves the asset or closes the panel: the warning
@@ -244,9 +246,9 @@ the comments and the Date Taken form.
   the asset, or a Text field saves itself.
 - Another dialog that opens in Asset detail's place asks nothing: held changes are saved as Done would, and typed text
   as a submit would. The Curation link has the Detail panel ask first.
-- The warning, like the questions of Unstack All and Set location, is a native modal `<dialog>` inside the fragment, since
-  a dialog in another host would replace Asset detail. Open it with `askInDialog` (`js/common/choice-dialog.js`), or
-  Escape closes Asset detail under it.
+- The warning, like the questions of Unstack All, Set location and Remove face match, is a native modal `<dialog>` inside
+  the fragment, since a dialog in another host would replace Asset detail. Open it with `askInDialog`
+  (`js/common/choice-dialog.js`), or Escape closes Asset detail under it.
 
 ### The Edit's stage
 

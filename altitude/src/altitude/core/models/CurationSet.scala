@@ -43,6 +43,9 @@ case class CurationOutcome(change: LibraryChange.Curate, undo: String):
 
 case class CurationFaceRow(personId: String, faces: Map[String, Face])
 
+object CurationSet:
+  case class Summary(sequenceId: String, size: Int)
+
 case class CurationSet(
     frames: List[CurationFrame],
     notices: List[CurationNotice],

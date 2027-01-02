@@ -282,11 +282,9 @@
     --custom-field-blue: light-dark(#0e5fa8, #6cacfb);
     --custom-field-purple: light-dark(#6b3fc4, #b79bf7);
     --custom-field-pink: light-dark(#a8326f, #f08dc4);
-    /* The Histogram's channels, a soft red, green and blue: drawn as light, two that overlap read yellow, cyan or magenta
-       and the three a neutral. The strip is dark in either theme, so each pair holds one color */
-    --histogram-red: light-dark(#d5594b, #d5594b);
-    --histogram-green: light-dark(#6fbb63, #6fbb63);
-    --histogram-blue: light-dark(#5879f7, #5879f7);
+    --histogram-red: light-dark(#c0392b, #d5594b);
+    --histogram-green: light-dark(#3f8f34, #6fbb63);
+    --histogram-blue: light-dark(#3d5fe0, #5879f7);
     /* The gradient tracks of the Edit panel's sliders: what each end does to the picture, the neutral at the middle
        where the slider is 0 */
     --edit-track-exposure: linear-gradient(to right, var(--shadow-color), var(--theme-neutral-3), var(--theme-neutral-1));

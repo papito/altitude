@@ -1,17 +1,10 @@
-export function memberBeside({
-    stack,
-    assetId,
-    isStackCell,
-    showsMembers,
-    forward,
-}) {
-    if (!stack || !isStackCell || !showsMembers) {
+export function memberBeside(stack, assetId, forward) {
+    const ids = stack?.ids ?? []
+    const index = ids.indexOf(assetId)
+    if (index < 0 || ids.length < 2) {
         return null
     }
-    const at = stack.ids.indexOf(assetId)
-    return stack.ids[at + (forward ? 1 : -1)] ?? null
-}
 
-export function lastMember(stack) {
-    return stack.ids.at(-1)
+    const offset = forward ? 1 : -1
+    return ids[(index + offset + ids.length) % ids.length]
 }

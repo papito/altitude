@@ -384,22 +384,21 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       val folderPath =
         if asset.folderId.isEmpty || folders.isRootFolder(asset.folderId) then Nil
         else folders.getAncestors(asset.folderId) :+ folders.getById(asset.folderId)
-      val locations = app.service.location
       val stack = app.service.stack.membersOf(asset)
-      val stackOthersByLocation =
-        if !app.settings.library.has(Feature.Locations) then Map.empty
-        else
-          val othersIds = stack.toList.flatMap(_.assets).map(_.persistedId).toSet - assetId
-          locations.getLocationsOfAssets(othersIds).values.groupMapReduce(_.persistedId)(_ => 1)(_ + _)
+      val assetIdsForLocations =
+        if app.settings.library.has(Feature.Locations) then stack.iterator.flatten.map(_.persistedId).toSet + assetId
+        else Set(assetId)
+      val locationsByAsset = app.service.location.getLocationsOfAssets(assetIdsForLocations)
+      val stackOthersByLocation = (locationsByAsset - assetId).values.groupMapReduce(_.persistedId)(_ => 1)(_ + _)
 
       DetailPanelData(
         asset = asset,
         faces = app.service.person.getAssetFacesForDetail(assetId),
         folderPath = folderPath,
         albums = app.service.album.getAlbumsOfAsset(assetId),
-        location = locations.getLocationOfAsset(assetId),
+        location = locationsByAsset.get(assetId),
         fields = app.service.customFieldValue.getFieldsOf(assetId),
-        curationSet = app.service.curation.framesOf(asset),
+        curationSet = app.service.curation.setSummaryOf(asset),
         stack = stack,
         stackOthersByLocation = stackOthersByLocation
       )

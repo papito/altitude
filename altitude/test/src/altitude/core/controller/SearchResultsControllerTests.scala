@@ -3170,8 +3170,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The grid cell, the Details and All details show the calendar date alone for the first two, and the date with 12:00AM for
-     * the others. All details credits the source.
+     * The grid cell and the Details show the calendar date alone for the first two, and the date with 12:00AM for the others. The
+     * Details credit the source.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3201,7 +3201,7 @@ import altitude.core.util.Util
           val panel =
             requests.get(s"$host/htmx/asset/r/$repoId/detail-panel/${asset.persistedId}", cookies = testContext.cookies).text()
           panel should include(s"""$shown <button type="button" class="add-more" aria-label="Change date taken"""")
-          panel should include(s"""<dd>$shown <span class="source">from ${source.label}</span></dd>""")
+          panel should include(s"""<span class="under">from ${source.label}</span>""")
         }
     }
   }
