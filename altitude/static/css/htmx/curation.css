@@ -45,9 +45,10 @@
 #curation > header {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-columns: max-content max-content;
+  justify-content: space-between;
   align-items: center;
-  gap: var(--space-4) var(--space-6);
+  gap: var(--space-6);
   padding: var(--space-4) var(--space-6);
   border-bottom: var(--border-hairline) var(--panel-border-color);
 }
@@ -56,10 +57,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-}
-
-#curation > header .actions {
-  grid-column: 3;
 }
 
 #curation > header h2 {

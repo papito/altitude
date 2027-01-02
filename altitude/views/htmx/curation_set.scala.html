@@ -195,22 +195,26 @@
               @if(curationSet.contenders.nonEmpty) {
                 <th colspan="@{curationSet.contenders.size}" scope="colgroup">
                   <div class="group">
-                    <span class="name">Contenders <span class="count">(@{curationSet.contenders.size})</span></span>
+                    <div class="heading">
+                      <span class="name">Contenders <span class="count">(@{curationSet.contenders.size})</span></span>
+                    </div>
                   </div>
                 </th>
               }
               @for(bundle <- curationSet.bundles) {
                 <th colspan="@{bundle.frames.size}" scope="colgroup">
                   <div class="group">
-                    <span class="name">@bundleName(bundle.kind) <span class="count">(@{bundle.frames.size})</span>
-                      <i class="fas fa-check-circle" role="img" aria-label="Holds a frame to keep" x-show="bundleHoldsPick('@{bundle.kind}')"></i></span>
-                    <button type="button"
-                            class="action-button small"
-                            title="Show or hide what is wrong with each frame"
-                            aria-label="Details"
-                            :aria-pressed="showsDetails('@{bundle.kind}')"
-                            x-on:click="toggleDetails('@{bundle.kind}')"><i class="fas fa-info-circle"></i></button>
-                    <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Trash</button>
+                    <div class="heading">
+                      <span class="name">@bundleName(bundle.kind) <span class="count">(@{bundle.frames.size})</span>
+                        <i class="fas fa-check-circle" role="img" aria-label="Holds a frame to keep" :class="{ vacant: !bundleHoldsPick('@{bundle.kind}') }"></i></span>
+                      <button type="button"
+                              class="action-button small"
+                              title="Show or hide what is wrong with each frame"
+                              aria-label="Details"
+                              :aria-pressed="showsDetails('@{bundle.kind}')"
+                              x-on:click="toggleDetails('@{bundle.kind}')"><i class="fas fa-info-circle"></i></button>
+                      <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Trash</button>
+                    </div>
                   </div>
                 </th>
               }

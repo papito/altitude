@@ -47,7 +47,7 @@ test("A missing focused frame falls back to its initial frame or the other frame
     })
 })
 
-test("A missing pinned frame falls back to its initial frame or the other frame if that one is focused", () => {
+test("A missing compared-against frame falls back to its initial frame or the other frame if that one is focused", () => {
     assert.deepEqual(reread({ pinnedId: "B1", focusedId: "C1" }, { gone: ["B1"] }), {
         pinnedId: "C2",
         focusedId: "C1",
@@ -69,7 +69,7 @@ test("An unset frame role uses its opening frame and avoids the frame in the oth
     })
 })
 
-test("Intentionally focusing a pinned frame or opening a one-frame set shows a single frame", () => {
+test("Intentionally focusing the compared-against frame or opening a one-frame set shows a single frame", () => {
     assert.deepEqual(reread({ pinnedId: "C2", focusedId: "C2" }), {
         pinnedId: "C2",
         focusedId: "C2",
