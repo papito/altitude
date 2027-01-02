@@ -550,6 +550,10 @@
     column-gap: var(--space-3);
 }
 
+.detail-panel [data-app-detail-picker="dateTaken"] > .offer > .under {
+    flex: 1 0 100%;
+}
+
 .detail-panel .date-editor {
     display: flex;
     flex-wrap: wrap;
@@ -602,10 +606,6 @@
     font-size: var(--font-size-small);
 }
 
-.detail-panel .detail-summary + .detail-summary {
-    margin-top: var(--space-9);
-}
-
 .detail-panel .detail-summary + details {
     margin-top: var(--space-6);
 }
@@ -639,10 +639,6 @@
 .detail-panel :is(.detail-summary, .detail-rows) dd {
     margin: 0;
     overflow-wrap: anywhere;
-}
-
-.detail-panel .source {
-    color: var(--theme-neutral-3);
 }
 
 .detail-panel .links {

@@ -25,7 +25,8 @@ to other items. The file name is at the top, with the size and type of the file.
 - **People**: who is in the photo or video.
 - **Curation set**: how many similar items were taken together with this one. Click the link to compare them.
 - **Fields**: facts that somebody noted, such as the event. Not every Library has them.
-- **Details**: the date, Location, folder, albums and camera. For more, click **All details**.
+- **Details**: the date, Location, folder and albums. For more, such as the camera and its settings, click
+  **All details**.
 
 A Location, folder or album is a link. It opens its items in a new tab, so this item stays open.
 

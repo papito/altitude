@@ -75,13 +75,15 @@
 
 @dateTaken = @{ detail.asset.originalCreatedAt.fold("No date")(Util.humanReadableDateTaken(_, detail.asset.originalCreatedAtSource)) }
 
+@dateSource = {@for(_ <- detail.asset.originalCreatedAt; source <- detail.asset.originalCreatedAtSource) {<span class="under">from @{source.label}</span>}}
+
 @dateForm = {
 <form class="field" data-app-detail-picker="dateTaken" data-app-detail-field-name="Date Taken">
     <div class="offer"
          data-app-detail-offer
          data-taken-date="@{detail.asset.originalCreatedAt.fold("")(_.toLocalDate.toString)}"
          data-taken-time="@{detail.asset.originalCreatedAt.filter(_ => detail.asset.originalCreatedAtSource.forall(_.hasTime)).fold("")(_.toLocalTime.truncatedTo(ChronoUnit.MINUTES).toString)}">
-        @if(detail.asset.originalCreatedAt.isEmpty) {@pill("Set date taken")} else {@dateTaken <button type="button" class="add-more" aria-label="Change date taken" title="Change date taken" data-app-detail-pick><i class="fas fa-pen" aria-hidden="true"></i></button>}
+        @if(detail.asset.originalCreatedAt.isEmpty) {@pill("Set date taken")} else {@dateTaken <button type="button" class="add-more" aria-label="Change date taken" title="Change date taken" data-app-detail-pick><i class="fas fa-pen" aria-hidden="true"></i></button>@dateSource}
     </div>
     <div class="editor date-editor">
         <label>Date <input type="date" name="@{Api.Field.TAKEN_DATE}" min="0001-01-01" max="9999-12-31" required></label>
@@ -97,7 +99,7 @@
 
 @defining(detail.asset) { asset =>
 @defining(asset.publicMetadata) { metadata =>
-@defining(List(metadata.focalLength, metadata.fNumber, metadata.exposureTime, metadata.iso.map(iso => s"ISO $iso")).flatten) { exposure =>
+@defining(List("Camera" -> metadata.deviceModel, "Focal Length" -> metadata.focalLength, "Aperture" -> metadata.fNumber, "Shutter Speed" -> metadata.exposureTime, "ISO" -> metadata.iso)) { cameraRows =>
 <div id="detailPanelSections" class="detail-panel" data-app-asset-id="@{asset.persistedId}">
     <header class="detail-title">
         <h2>@{asset.fileName}</h2>
@@ -144,7 +146,7 @@
         <section class="detail-section">
             <h3>Details</h3>
             <dl class="detail-summary">
-                @line("Date Taken", "fa-calendar-alt", Some("dateTaken")) {@if(AssetRules.mayEditMetadata(asset)) {@dateForm} else {@dateTaken}}
+                @line("Date Taken", "fa-calendar-alt", Some("dateTaken")) {@if(AssetRules.mayEditMetadata(asset)) {@dateForm} else {@dateTaken@dateSource}}
                 @for(location <- detail.location if has(Feature.Locations)) {
                     @line("Location", "fa-map-marker-alt", Some("location")) {@if(AssetRules.mayOrganize(asset)) {<ul class="chips">@chip(location.persistedId, location.name, "location", stackOthers) {<span class="name">@locationLink(location)</span>}</ul>} else {@locationLink(location)}}
                 }
@@ -161,16 +163,11 @@
                     @line("Albums", "fa-book") {@for((album, index) <- detail.albums.zipWithIndex) {@if(index > 0) {, }@albumLink(album)}}
                 }
             </dl>
-            @if(metadata.deviceModel.isDefined || exposure.nonEmpty) {
-            <dl class="detail-summary">
-                @line("Camera", "fa-camera") {@{metadata.deviceModel}@if(exposure.nonEmpty) {<span class="under">@{exposure.mkString(" · ")}</span>}}
-            </dl>
-            }
             <details data-app-all-details>
                 <summary>All details</summary>
                 <dl class="detail-rows">
-                    @for(takenAt <- asset.originalCreatedAt; source <- asset.originalCreatedAtSource) {
-                    @row("Date Taken") {@{Util.humanReadableDateTaken(takenAt, Some(source))} <span class="source">from @{source.label}</span>}
+                    @for((label, recorded) <- cameraRows; value <- recorded) {
+                    @row(label) {@value}
                     }
                     @for((width, height) <- asset.uprightRawSize) {
                     @row("Raw dimensions") {@width × @height px}
